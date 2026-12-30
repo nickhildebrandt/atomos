@@ -27,6 +27,9 @@ atomos-error = { workspace = true }
 # file forgotten before it is mounted, a sealed key spread onto each of the
 # boot set: the one FAT implementation's editor (D-20261223-0355).
 atomos-fat = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key, an id: atomos-hexadecimal
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # Where the initramfs carries the image's own command line and a test's
 # layer, written once for the build, the test fitting and PID 1 alike: a
 # leaf that depends on nothing.
@@ -62,9 +65,6 @@ atomos-terminal-text = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
-# (decision 0053).
-hex = { workspace = true }
 # Its errors' types (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
 # built, and nothing in the program.
 thiserror = { workspace = true }

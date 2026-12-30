@@ -1010,7 +1010,7 @@ fn a_uki_the_running_image_does_not_admit_is_refused_before_anything_is_written(
             let release = common::osrel(NEWER, &update.manifest.declared);
             let line = format!(
                 "roothash={} systemd.verity_root_options=superblock=false",
-                hex::encode(update.manifest.root_hash)
+                atomos_hexadecimal::encode(update.manifest.root_hash)
             );
             let unsigned = common::unsigned_uki_of(&[
                 (".osrel", release.as_bytes()),
@@ -1112,7 +1112,7 @@ fn uki_saying(osrel: Option<&str>, cmdline: &str) -> Vec<u8> {
 
 /// The command line that names `root_hash`.
 fn rooted(root_hash: &[u8; 32]) -> String {
-    format!("roothash={}", hex::encode(root_hash))
+    format!("roothash={}", atomos_hexadecimal::encode(root_hash))
 }
 
 /// Requirement: decision 0078 -- an update's UKI starts the system its
@@ -1145,7 +1145,7 @@ fn a_uki_is_held_to_its_manifest_by_its_root_hash() {
         let error = written::starts_its_system(&uki_saying(Some(&release), &cmdline), manifest)
             .expect_err("another system");
         assert!(
-            matches!(&error, Error::RootHash { named, .. } if *named == hex::encode(manifest.root_hash)),
+            matches!(&error, Error::RootHash { named, .. } if *named == atomos_hexadecimal::encode(manifest.root_hash)),
             "{cmdline}: {}",
             atomos_error::said(&error)
         );
@@ -1215,7 +1215,7 @@ fn a_uki_is_held_to_its_manifest_by_what_its_image_declares() {
     let manifest = &update.manifest;
     let declared = &manifest.declared;
     let line = rooted(&manifest.root_hash);
-    let named = hex::encode(declared.declaration().digest());
+    let named = atomos_hexadecimal::encode(declared.declaration().digest());
     written::starts_its_system(
         &uki_saying(Some(&common::osrel(NEWER, declared)), &line),
         manifest,
@@ -1241,7 +1241,7 @@ fn a_uki_is_held_to_its_manifest_by_what_its_image_declares() {
         ..declared.clone()
     };
     for carried in [&more, &recovered, &limited] {
-        let digest = hex::encode(carried.declaration().digest());
+        let digest = atomos_hexadecimal::encode(carried.declaration().digest());
         let error = written::starts_its_system(
             &uki_saying(Some(&common::osrel(NEWER, carried)), &line),
             manifest,

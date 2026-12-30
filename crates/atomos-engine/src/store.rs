@@ -852,7 +852,7 @@ impl Cache {
             return None;
         }
         let store = self.recipes.as_ref()?;
-        let named = hex::encode(key);
+        let named = atomos_hexadecimal::encode(key);
         let waiting = || {
             atomos_journal::event!(
                 Info,
@@ -932,7 +932,7 @@ impl Cache {
         if !of_length(length, &bytes) || !digest.holds(&bytes) {
             return Err(Undownloaded::Mismatched {
                 length: bytes.len() as u64,
-                sha256: hex::encode(atomos_cryptography::digest::content(&bytes)),
+                sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes)),
             });
         }
         let unkept = self.keep_file(kept, digest, &bytes).err();
@@ -1415,7 +1415,7 @@ impl RunSteps {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_nanos());
         let this_build = format!("{by}\n{}\n{}\n{opened}", root.display(), std::process::id());
-        let mut noted_as = hex::encode(content(this_build.as_bytes()));
+        let mut noted_as = atomos_hexadecimal::encode(content(this_build.as_bytes()));
         noted_as.truncate(16);
         Ok(Some(Self {
             way,
@@ -1486,7 +1486,7 @@ fn difference(
     first: (&str, &[u8]),
     second: (&str, &[u8]),
 ) -> String {
-    let digest = |entry: &[u8]| hex::encode(entry.get(..NOTED).unwrap_or(entry));
+    let digest = |entry: &[u8]| atomos_hexadecimal::encode(entry.get(..NOTED).unwrap_or(entry));
     let differing = match (opened(address, first.1), opened(address, second.1)) {
         (Some(one), Some(other)) => layer::differences(one, other),
         _ => vec!["an entry that does not match the hash noted for it".to_owned()],
@@ -1626,7 +1626,7 @@ fn token_source_under(registry: &str, repository: &str) -> String {
 /// A name in the store: the [`framed`] digest of what kind of name it is
 /// and the fields it is made of, in hexadecimal.
 fn named(domain: &str, fields: &[&[u8]]) -> String {
-    hex::encode(framed(domain, fields))
+    atomos_hexadecimal::encode(framed(domain, fields))
 }
 
 /// Whether `bytes` are of `length` bytes, where a signed list or a pin
@@ -1767,7 +1767,7 @@ mod tests {
         assert!(cache.recipe_making(&key).is_none(), "no lock in a file");
         let said = format!(
             "the recipe {}: not held, so another build may make it too: ",
-            hex::encode(key)
+            atomos_hexadecimal::encode(key)
         );
         let heard = log.said();
         assert!(

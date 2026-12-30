@@ -391,7 +391,7 @@ pub fn key(own: &[u8; 32], inputs: &[Digest]) -> Key {
 
 /// The name an output of `key` is recorded under in `namespace`.
 fn entry_name(namespace: Namespace, key: &Key) -> String {
-    hex::encode(framed(
+    atomos_hexadecimal::encode(framed(
         "atomos output",
         &[namespace.name().as_bytes(), &key.0],
     ))

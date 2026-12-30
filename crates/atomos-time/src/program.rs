@@ -1064,7 +1064,7 @@ fn said_of_the_running_boot(
         );
         return;
     };
-    let named = hex::encode(boot);
+    let named = atomos_hexadecimal::encode(boot);
     match clocks.first(&boot) {
         Some(retention::Setting {
             realtime,

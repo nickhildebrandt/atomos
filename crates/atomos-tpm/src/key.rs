@@ -207,8 +207,8 @@ pub fn check(
             why: format!(
                 "its policy is {}, not this moment's {}: it was made under another Secure Boot \
                  state or another image's PCR-policy key",
-                hex::encode(&policy),
-                hex::encode(moment.digest())
+                atomos_hexadecimal::encode(&policy),
+                atomos_hexadecimal::encode(moment.digest())
             ),
         });
     }
@@ -431,16 +431,20 @@ mod tests {
         Kind::Ecc {
             signs_with: Some(super::SHA256),
             curve,
-            x: hex::decode("6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296")
-                .expect("hex"),
+            x: atomos_hexadecimal::decode::<Vec<u8>>(
+                "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+            )
+            .expect("hex"),
             y,
         }
     }
 
     /// The y of P-256's generator.
     fn generator_y() -> Vec<u8> {
-        hex::decode("4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5")
-            .expect("hex")
+        atomos_hexadecimal::decode::<Vec<u8>>(
+            "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+        )
+        .expect("hex")
     }
 
     /// The generator of P-256.

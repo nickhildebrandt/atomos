@@ -440,7 +440,7 @@ fn a_machine_started_at_its_field_version_runs_the_version_and_root_hash_its_rec
     assert_eq!(record["version"], update.after.as_str());
     assert_eq!(
         record["image"]["root_hash"],
-        hex::encode(report.root_hash).as_str(),
+        atomos_hexadecimal::encode(report.root_hash).as_str(),
         "the root hash the machine said is its record's"
     );
     // The machine tested at the version it runs in the field: what the
@@ -465,7 +465,7 @@ fn a_machine_started_at_its_field_version_runs_the_version_and_root_hash_its_rec
          at that version, nothing built",
         update.after,
         kept.display(),
-        hex::encode(report.root_hash)
+        atomos_hexadecimal::encode(report.root_hash)
     );
     assert!(said.contains(&started), "{}", tail(&said));
     assert!(passed, "{}", tail(&said));

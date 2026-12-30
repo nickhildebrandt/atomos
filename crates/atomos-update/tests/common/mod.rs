@@ -309,7 +309,7 @@ fn fields_of(version: &str, declared: &Declared) -> String {
     format!(
         "IMAGE_VERSION={version}\n{}={}\n",
         atomos_brake::declaration::FIELD,
-        hex::encode(declared.declaration().digest())
+        atomos_hexadecimal::encode(declared.declaration().digest())
     )
 }
 
@@ -328,7 +328,7 @@ pub(crate) fn image_uki(root_hash: &[u8; 32], version: &str, declared: &Declared
 pub(crate) fn image_uki_saying(root_hash: &[u8; 32], release: &str) -> Vec<u8> {
     let line = format!(
         "roothash={} systemd.verity_root_options=superblock=false",
-        hex::encode(root_hash)
+        atomos_hexadecimal::encode(root_hash)
     );
     signed_as_built(atomos_testkit::uki::with_release(release, &line))
 }
@@ -361,7 +361,7 @@ pub(crate) fn running_uki_saying(release: &str) -> Vec<u8> {
         release,
         &format!(
             "quiet roothash={} systemd.verity_root_options=superblock=false",
-            hex::encode(RUNNING_ROOT)
+            atomos_hexadecimal::encode(RUNNING_ROOT)
         ),
     )
 }
@@ -850,7 +850,7 @@ impl Machine {
             format!(
                 "{}{}\n",
                 atomos_init::verity::identifier::PREFIX,
-                hex::encode(root_hash)
+                atomos_hexadecimal::encode(root_hash)
             ),
         );
     }
@@ -1192,7 +1192,7 @@ impl Machine {
             );
             hasher.update(&std::fs::read(&file).expect("read"));
         }
-        hex::encode(hasher.finish())
+        atomos_hexadecimal::encode(hasher.finish())
     }
 
     /// What slot A holds: what no update touches.

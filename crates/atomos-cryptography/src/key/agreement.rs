@@ -83,18 +83,24 @@ mod tests {
     const SHARED: &str = "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742";
 
     fn bytes(text: &str) -> Vec<u8> {
-        hex::decode(text).expect("hexadecimal")
+        atomos_hexadecimal::decode::<Vec<u8>>(text).expect("hexadecimal")
     }
 
     #[test]
     fn rfc_7748_s_parties_have_its_points_and_agree_its_secret() {
         let alice = Agreeing::from_scalar(&bytes(ALICE)).expect("Alice's key");
         let bob = Agreeing::from_scalar(&bytes(BOB)).expect("Bob's key");
-        assert_eq!(hex::encode(alice.public().expect("public")), ALICE_PUBLIC);
-        assert_eq!(hex::encode(bob.public().expect("public")), BOB_PUBLIC);
+        assert_eq!(
+            atomos_hexadecimal::encode(alice.public().expect("public")),
+            ALICE_PUBLIC
+        );
+        assert_eq!(
+            atomos_hexadecimal::encode(bob.public().expect("public")),
+            BOB_PUBLIC
+        );
         let one = alice.agreed(&bytes(BOB_PUBLIC)).expect("agreed");
         let other = bob.agreed(&bytes(ALICE_PUBLIC)).expect("agreed");
-        assert_eq!(hex::encode(one.expose_secret()), SHARED);
+        assert_eq!(atomos_hexadecimal::encode(one.expose_secret()), SHARED);
         assert_eq!(one.expose_secret(), other.expose_secret());
     }
 

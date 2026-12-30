@@ -19,6 +19,8 @@ kind = "own"
 # 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# A digest written as hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # Its metric families, of the one family type every provider of atomos's
 # answers io.systemd.Metrics with (roadmap M7.2).
 atomos-metrics = { workspace = true }
@@ -30,8 +32,6 @@ atomos-setting-lines = { workspace = true }
 # An approval's signatures, each an administrator's, read and checked as
 # every signature of an administrator is (decisions 0057 and 0060).
 atomos-vault = { workspace = true }
-# A digest written as hexadecimal (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -160,7 +160,7 @@ fn an_image_the_db_key_signed_is_vouched_for_and_no_other() {
     };
     assert_eq!(
         believed,
-        hex::encode(PROJECT.certificate.fingerprint().expect("its SHA-256"))
+        atomos_hexadecimal::encode(PROJECT.certificate.fingerprint().expect("its SHA-256"))
     );
     // The signature's last byte changed: no signature of the key's.
     let (_, found) = atomos_image::authenticode::signed(&image).expect("signed");
@@ -372,7 +372,7 @@ fn an_image_is_admitted_by_the_running_image_s_certificates_and_its_signed_versi
             "the image is signed by another project's key, not by this project's ({}): a \
              machine of this project starts nothing another project signed, and it is not \
              written",
-            hex::encode(PROJECT.certificate.fingerprint().expect("its SHA-256"))
+            atomos_hexadecimal::encode(PROJECT.certificate.fingerprint().expect("its SHA-256"))
         )
     );
     let other = root_naming(&ANOTHER.pem());

@@ -53,7 +53,8 @@ fn keys(side: Side) -> Keys {
 
 /// The bytes the hexadecimal `text` writes.
 fn bytes(text: &str) -> Vec<u8> {
-    hex::decode(text.replace(' ', "")).expect("the test's hexadecimal is well formed")
+    atomos_hexadecimal::decode(text.replace(' ', ""))
+        .expect("the test's hexadecimal is well formed")
 }
 
 /// `header` written with `payload_length` bytes of payload after it, its

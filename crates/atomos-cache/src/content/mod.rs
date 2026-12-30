@@ -120,7 +120,7 @@ impl Digest {
     /// Its sixty-four hexadecimal characters, its name in a place.
     #[must_use]
     pub fn hex(&self) -> String {
-        hex::encode(self.0)
+        atomos_hexadecimal::encode(self.0)
     }
 }
 

@@ -118,8 +118,10 @@ impl Integrity {
     #[must_use]
     pub fn hexadecimal(&self) -> String {
         match self {
-            Self::Sha256(bytes) | Self::GoZip(bytes) | Self::GoMod(bytes) => hex::encode(bytes),
-            Self::Sha512(bytes) => hex::encode(bytes),
+            Self::Sha256(bytes) | Self::GoZip(bytes) | Self::GoMod(bytes) => {
+                atomos_hexadecimal::encode(bytes)
+            }
+            Self::Sha512(bytes) => atomos_hexadecimal::encode(bytes),
         }
     }
 

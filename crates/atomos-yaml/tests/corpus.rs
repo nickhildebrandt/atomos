@@ -65,7 +65,7 @@ fn frozen() -> Frozen {
 
 /// The SHA-256 of `text`, in hexadecimal.
 fn digest(text: &str) -> String {
-    hex::encode(atomos_cryptography::digest::content(text.as_bytes()))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::content(text.as_bytes()))
 }
 
 /// How the frozen files fared.

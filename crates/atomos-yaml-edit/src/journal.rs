@@ -145,7 +145,7 @@ pub(super) fn sealed_text(
     mut text: String,
 ) -> Result<String, Error> {
     let seal = key.sealed(&about(directory, id.as_bytes(), text.as_bytes()))?;
-    let _ = writeln!(text, "{SEAL}{}", hex::encode(seal));
+    let _ = writeln!(text, "{SEAL}{}", atomos_hexadecimal::encode(seal));
     Ok(text)
 }
 
@@ -165,15 +165,17 @@ impl Journal {
     pub fn written(&self) -> String {
         let mut text = format!("{HEADER}\n");
         for file in &self.files {
-            let digest =
-                |digest: &Option<Digest>| digest.map_or_else(|| "-".to_owned(), hex::encode);
+            let digest = |digest: &Option<Digest>| {
+                digest.map_or_else(|| "-".to_owned(), atomos_hexadecimal::encode)
+            };
             let _ = writeln!(
                 text,
                 "{} {} {} {}",
-                hex::encode(file.path.as_os_str().as_bytes()),
-                file.staged
-                    .as_ref()
-                    .map_or_else(|| "-".to_owned(), |name| hex::encode(name.as_bytes())),
+                atomos_hexadecimal::encode(file.path.as_os_str().as_bytes()),
+                file.staged.as_ref().map_or_else(
+                    || "-".to_owned(),
+                    |name| atomos_hexadecimal::encode(name.as_bytes())
+                ),
                 digest(&file.before),
                 digest(&file.after),
             );
@@ -208,8 +210,8 @@ impl Journal {
             .rposition(|byte| *byte == b'\n')
             .map_or(0, |at| at + 1);
         let (text, line) = lines.split_at(last);
-        let mut seal = [0; SEALED];
-        hex::decode_to_slice(line.strip_prefix(SEAL.as_bytes())?, &mut seal).ok()?;
+        let seal: [u8; SEALED] =
+            atomos_hexadecimal::decode(line.strip_prefix(SEAL.as_bytes())?).ok()?;
         key.opens(&seal, &about(directory, id, text))
             .then_some(text)
     }
@@ -289,7 +291,7 @@ fn recorded(line: &str) -> Result<Recorded, Malformed> {
         return Err(Malformed::Fields);
     };
     let path = PathBuf::from(OsString::from_vec(
-        hex::decode(path).map_err(|_| Malformed::PathEncoding)?,
+        atomos_hexadecimal::decode::<Vec<u8>>(path).map_err(|_| Malformed::PathEncoding)?,
     ));
     let plain = path.components().all(|component| {
         matches!(
@@ -303,8 +305,10 @@ fn recorded(line: &str) -> Result<Recorded, Malformed> {
     let staged = match staged {
         "-" => None,
         written => {
-            let name =
-                OsString::from_vec(hex::decode(written).map_err(|_| Malformed::NameEncoding)?);
+            let name = OsString::from_vec(
+                atomos_hexadecimal::decode::<Vec<u8>>(written)
+                    .map_err(|_| Malformed::NameEncoding)?,
+            );
             if kind(&name).map(|(_, kind)| kind) != Some(Kind::Joined)
                 || name.as_bytes().contains(&b'/')
             {
@@ -330,9 +334,9 @@ fn digest(written: &str) -> Result<Option<Digest>, Malformed> {
     if written == "-" {
         return Ok(None);
     }
-    let mut digest = [0; SHA256];
-    hex::decode_to_slice(written, &mut digest).map_err(|_| Malformed::Digest)?;
-    Ok(Some(digest))
+    atomos_hexadecimal::decode(written)
+        .map(Some)
+        .map_err(|_| Malformed::Digest)
 }
 
 /// What a name the editor writes beside a file is.
@@ -973,8 +977,8 @@ mod tests {
         assert_eq!(opened(&key, "/q", "1-1-x", sealed.as_bytes()), None);
         assert_eq!(opened(&key, "/p", "1-1-y", sealed.as_bytes()), None);
         let changed = sealed.replacen("/p/a", "/p/b", 1).replacen(
-            &hex::encode("/p/a"),
-            &hex::encode("/p/b"),
+            &atomos_hexadecimal::encode("/p/a"),
+            &atomos_hexadecimal::encode("/p/b"),
             1,
         );
         assert_eq!(opened(&key, "/p", "1-1-x", changed.as_bytes()), None);
@@ -1001,8 +1005,8 @@ mod tests {
 
     #[test]
     fn bytes_that_are_no_journal_are_refused_at_their_line() {
-        let path = hex::encode("/p/a");
-        let name = hex::encode(".atomos-edit.1-1.joined.a");
+        let path = atomos_hexadecimal::encode("/p/a");
+        let name = atomos_hexadecimal::encode(".atomos-edit.1-1.joined.a");
         let digest = "00".repeat(32);
         let refused = |text: &[u8]| {
             Journal::read(Path::new("j"), text)
@@ -1032,13 +1036,17 @@ mod tests {
                 "j, line 2: a path is not hexadecimal",
             ),
             (
-                format!("atomos-edit-journal\n{} - {digest} -\n", hex::encode("a")).into_bytes(),
+                format!(
+                    "atomos-edit-journal\n{} - {digest} -\n",
+                    atomos_hexadecimal::encode("a")
+                )
+                .into_bytes(),
                 "j, line 2: a path is not an absolute path of a file",
             ),
             (
                 format!(
                     "atomos-edit-journal\n{} - {digest} -\n",
-                    hex::encode("/p/../a")
+                    atomos_hexadecimal::encode("/p/../a")
                 )
                 .into_bytes(),
                 "j, line 2: a path is not an absolute path of a file",
@@ -1046,7 +1054,7 @@ mod tests {
             (
                 format!(
                     "atomos-edit-journal\n{path} {} - {digest}\n",
-                    hex::encode(".atomos-edit.1-1.joined.x/../y")
+                    atomos_hexadecimal::encode(".atomos-edit.1-1.joined.x/../y")
                 )
                 .into_bytes(),
                 "j, line 2: a name is not one the editor writes beside a file",
@@ -1058,7 +1066,7 @@ mod tests {
             (
                 format!(
                     "atomos-edit-journal\n{path} {} - {digest}\n",
-                    hex::encode(".atomos-edit.1-1.staged.a")
+                    atomos_hexadecimal::encode(".atomos-edit.1-1.staged.a")
                 )
                 .into_bytes(),
                 "j, line 2: a name is not one the editor writes beside a file",
@@ -1251,8 +1259,9 @@ mod tests {
         );
         let path = user.wrote(at.path(), (&own, "journal"), &journal);
         let text = std::fs::read_to_string(&path).expect("read");
-        let digest =
-            |text: &str| hex::encode(atomos_cryptography::digest::content(text.as_bytes()));
+        let digest = |text: &str| {
+            atomos_hexadecimal::encode(atomos_cryptography::digest::content(text.as_bytes()))
+        };
         let changed = text.replacen(&digest("new"), &digest("planted"), 1);
         assert_ne!(changed, text);
         std::fs::write(&path, changed).expect("written");

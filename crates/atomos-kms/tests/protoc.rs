@@ -38,7 +38,7 @@ const SERVICE: &str = "k8s.io/kms/apis/v2/api.proto";
 
 /// The SHA-256 of `bytes`, in hexadecimal.
 fn sha256(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::content(bytes))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// The schema held to `SHA256SUMS`: the file it names is the one

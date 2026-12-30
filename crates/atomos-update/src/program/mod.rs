@@ -997,7 +997,7 @@ fn blocked_by_the_brake(
     journal: &mut dyn Journal,
 ) {
     kept_said(&blocked.kept, journal);
-    let statement = hex::encode(blocked.statement);
+    let statement = atomos_hexadecimal::encode(blocked.statement);
     let counts: Vec<String> = blocked.judgements.iter().map(ToString::to_string).collect();
     let (message, since) = if blocked.before {
         (

@@ -194,7 +194,10 @@ fn published_for(
 /// The approval written beside the manifest whose SHA-256 is `statement`
 /// in `directory`, as the machine asks for it.
 fn approval_beside(directory: &Path, statement: [u8; 32]) -> atomos_brake::approval::Signed {
-    let named = directory.join(format!("approval.{}", hex::encode(statement)));
+    let named = directory.join(format!(
+        "approval.{}",
+        atomos_hexadecimal::encode(statement)
+    ));
     atomos_brake::approval::read(&std::fs::read(&named).expect("an approval")).expect("read")
 }
 
@@ -237,7 +240,7 @@ fn bert_released() -> (Workspace, String, [u8; 32]) {
 fn a_second_administrator_is_admitted_to_a_project_of_one_with_the_recovery_key() {
     let (at, name, statement) = bert_released();
     let to = at.join("atomos.project.keys");
-    let statement_hex = hex::encode(statement);
+    let statement_hex = atomos_hexadecimal::encode(statement);
     // Ada alone: every act shown, the approval signed -- and short of the
     // recovery key, which going from one administrator to two needs.
     let (ok, said) = run(
@@ -356,7 +359,7 @@ fn an_approval_and_the_brake_s_record_shown_read_the_project_once() {
     let approval = [
         "--yes",
         "approve",
-        &hex::encode(statement),
+        &atomos_hexadecimal::encode(statement),
         "--because",
         "bert joins the team",
     ];
@@ -569,7 +572,7 @@ fn a_publication_kept_is_read_by_the_key_that_signed_it_after_a_renewal() {
     );
     let line = format!(
         "{name}: 20261216t0100z published, {}",
-        hex::encode(statement)
+        atomos_hexadecimal::encode(statement)
     );
     let (ok, shown) = run(&at, &["brake", "show"], &[]);
     assert!(ok && shown.contains(&line), "{shown}");
@@ -610,21 +613,28 @@ fn an_approval_names_what_it_covers_and_nothing_unnamed_is_approved() {
     }
     .signed(&ada)
     .expect("signed");
-    let beside = to
-        .join(&name)
-        .join("published")
-        .join(format!("approval.{}", hex::encode(statement)));
+    let beside = to.join(&name).join("published").join(format!(
+        "approval.{}",
+        atomos_hexadecimal::encode(statement)
+    ));
     std::fs::write(&beside, narrow.text()).expect("written");
     let (ok, said) = run(
         &at,
-        &["--yes", "approve", &hex::encode(statement)],
+        &["--yes", "approve", &atomos_hexadecimal::encode(statement)],
         &[PHRASE],
     );
     assert!(!ok && said.contains("names other acts"), "{said}");
     std::fs::remove_file(&beside).expect("taken away");
-    // What is not a statement, or none published, or nothing named.
+    // What is not a statement, or none published, or nothing named. A
+    // statement is read as atomos writes it, in lower case alone: the one
+    // published, written in upper case, is no statement.
+    let upper = atomos_hexadecimal::encode_upper(statement);
     for (arguments, refusal) in [
         (vec!["approve", "abc"], "is no statement"),
+        (
+            vec!["approve", &upper],
+            "is no statement: the SHA-256 of a manifest, 64 lower-case hexadecimal digits",
+        ),
         (vec!["approve", &"00".repeat(32)], "no publication kept is"),
         (vec!["approve"], "name what to approve"),
         (vec!["approve", "--machine", "nowhere"], "is no machine of"),
@@ -635,7 +645,7 @@ fn an_approval_names_what_it_covers_and_nothing_unnamed_is_approved() {
     // No reason given for a first signature: refused.
     let (ok, said) = run(
         &at,
-        &["--yes", "approve", &hex::encode(statement)],
+        &["--yes", "approve", &atomos_hexadecimal::encode(statement)],
         &[PHRASE],
     );
     assert!(!ok && said.contains("says why"), "{said}");
@@ -653,7 +663,7 @@ fn approving(at: &Path, key: &Path, arguments: &[&str]) -> (bool, String) {
 fn an_approval_is_signed_only_as_read_and_by_a_key_of_the_project_s() {
     let (at, _, statement) = three_granted("unsigned");
     let ada = common::administrator_key(&at);
-    let hex = hex::encode(statement);
+    let hex = atomos_hexadecimal::encode(statement);
     let because = ["--because", "three join the team"];
     let refused = |arguments: &[&str], why: &str| {
         let (ok, said) = approving(&at, &ada, arguments);
@@ -707,7 +717,7 @@ fn an_approval_is_refused_for_what_it_cannot_count_or_read() {
     let (at, name, statement) = three_granted("uncounted");
     with_second(&at);
     let ada = common::administrator_key(&at);
-    let hex = hex::encode(statement);
+    let hex = atomos_hexadecimal::encode(statement);
     let refused = |arguments: &[&str], why: &str| {
         let (ok, said) = approving(&at, &ada, arguments);
         assert!(!ok && said.contains(why), "{arguments:?}: {said}");
@@ -850,7 +860,7 @@ fn what_against_names_is_held_to_the_owners_before_a_line_of_it_is_read() {
 fn an_approval_that_cannot_be_written_or_put_in_place_is_said() {
     let (at, name, statement) = bert_released();
     let ada = common::administrator_key(&at);
-    let hex = hex::encode(statement);
+    let hex = atomos_hexadecimal::encode(statement);
     let directory = at.join("atomos.project.keys").join(&name).join("published");
     let recovered = [
         "--because",
@@ -898,7 +908,7 @@ fn an_approval_that_cannot_be_written_or_put_in_place_is_said() {
 fn an_approval_that_does_not_hold_is_refused_and_writes_nothing() {
     let (at, name, statement) = three_granted("unheld");
     let ada = common::administrator_key(&at);
-    let hex = hex::encode(statement);
+    let hex = atomos_hexadecimal::encode(statement);
     let because = ["--because", "three join the team"];
     let refused = |arguments: &[&str], why: &str| {
         let (ok, said) = approving(&at, &ada, arguments);
@@ -1069,11 +1079,10 @@ fn one_approval_names_several_machines_and_a_co_signer_the_actor_added_is_no_sec
         "{said}"
     );
     // One taken away: the approvals beside differ, and one names them all.
-    std::fs::remove_file(
-        to.join("second")
-            .join("published")
-            .join(format!("approval.{}", hex::encode(statements[1]))),
-    )
+    std::fs::remove_file(to.join("second").join("published").join(format!(
+        "approval.{}",
+        atomos_hexadecimal::encode(statements[1])
+    )))
     .expect("removed");
     let (ok, said) = approving(&at, &ada_key, &machines);
     assert!(!ok && said.contains("differ"), "{said}");

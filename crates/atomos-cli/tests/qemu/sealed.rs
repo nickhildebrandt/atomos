@@ -88,7 +88,10 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     // Another TPM, none, and Secure Boot off: nothing opens, which the
     // journal says with why, the kept key and the next step;
     // no key made in its place, no SSH offered, and the ESP as it was.
-    let (sealed_7, secure_boot_off) = (hex::encode(recorded.pcr_7), with_secure_boot_off(&at));
+    let (sealed_7, secure_boot_off) = (
+        atomos_hexadecimal::encode(recorded.pcr_7),
+        with_secure_boot_off(&at),
+    );
     for (name, firmware, tpm, failing, cause, next) in [
         (
             "elsewhere",

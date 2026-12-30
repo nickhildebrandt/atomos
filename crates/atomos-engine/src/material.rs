@@ -653,9 +653,7 @@ mod tests {
     }
 
     fn bytes(hex: &str) -> [u8; 32] {
-        let mut out = [0u8; 32];
-        hex::decode_to_slice(hex, &mut out).expect("hex");
-        out
+        atomos_hexadecimal::decode(hex).expect("hex")
     }
 
     #[test]

@@ -126,7 +126,7 @@ impl Verity {
     /// The root hash, as the command line writes it.
     #[must_use]
     pub fn root_hash(&self) -> String {
-        hex::encode(self.root)
+        atomos_hexadecimal::encode(self.root)
     }
 
     /// The words of the kernel command line that say how the system is read:
@@ -149,7 +149,7 @@ impl Verity {
             atomos_init::verity::HASH,
             self.data_blocks,
             self.hash_offset(),
-            hex::encode(self.salt),
+            atomos_hexadecimal::encode(self.salt),
             self.parity_offset(),
         )
     }
@@ -202,9 +202,8 @@ pub fn rooted(cmdline: &str) -> Option<([u8; DIGEST], [u8; SALT])> {
 
 /// The root hash and the salt of `root`, as bytes.
 fn digests(root: &atomos_init::verity::Root) -> Option<([u8; DIGEST], [u8; SALT])> {
-    let (mut hash, mut salt) = ([0; DIGEST], [0; SALT]);
-    hex::decode_to_slice(root.root_hash(), &mut hash).ok()?;
-    hex::decode_to_slice(root.salt(), &mut salt).ok()?;
+    let hash = atomos_hexadecimal::decode(root.root_hash()).ok()?;
+    let salt = atomos_hexadecimal::decode(root.salt()).ok()?;
     Some((hash, salt))
 }
 

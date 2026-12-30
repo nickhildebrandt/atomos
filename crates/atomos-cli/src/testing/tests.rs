@@ -2011,7 +2011,7 @@ fn a_project_s_test_says_what_each_machine_runs_in_the_field_and_nothing_where_n
              finished build is kept whole at {}, held to its build's record and to the root hash \
              {} it said",
             uki.display(),
-            hex::encode(root_hash)
+            atomos_hexadecimal::encode(root_hash)
         )))
     );
     // The machine's own keys, where none are named: beside the project.

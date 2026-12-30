@@ -817,7 +817,7 @@ mod tests {
         let salt = Salt::new(b"somesaltsomesalt").expect("a salt");
         let key = derive(&phrase("password"), Cost::FLOOR, salt).expect("a key");
         assert_eq!(
-            hex::encode(key.expose_secret()),
+            atomos_hexadecimal::encode(key.expose_secret()),
             "81db97a7e67a891784a2599bc879f957cb3512d273984bd97d8a18fc59ff01e2"
         );
         let other = derive(&phrase("passwore"), Cost::FLOOR, salt).expect("a key");

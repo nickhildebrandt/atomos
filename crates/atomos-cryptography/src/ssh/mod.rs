@@ -118,7 +118,7 @@ mod tests {
     use crate::key::{Kind, PrivateKey, PublicKey};
 
     fn hex(digits: &str) -> Vec<u8> {
-        hex::decode(digits).expect("hexadecimal")
+        atomos_hexadecimal::decode::<Vec<u8>>(digits).expect("hexadecimal")
     }
 
     #[test]

@@ -366,7 +366,7 @@ mod tests {
             let mut written = String::from("unix:path=");
             for byte in &path {
                 written.push('%');
-                written.push_str(&hex::encode([*byte]));
+                written.push_str(&atomos_hexadecimal::encode([*byte]));
             }
             let read_back = read(&written).expect("good");
             prop_assert_eq!(read_back[0].value("path"), Some(&path[..]));

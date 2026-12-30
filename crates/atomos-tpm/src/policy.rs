@@ -151,7 +151,7 @@ impl PolicyKey {
             return Err(Error::PolicyKey(format!(
                 "an RSA key of {} bits and the exponent {}, not RSA-2048 with 65537",
                 public.modulus.len() * 8,
-                hex::encode(&public.exponent)
+                atomos_hexadecimal::encode(&public.exponent)
             )));
         }
         Ok(Self {
@@ -268,7 +268,9 @@ impl Moment {
         for (pcr, value) in bound.iter().zip(values) {
             match pcr {
                 7 => secure_boot = value,
-                _ if value != [0u8; 32] => return Err(Error::Configured(hex::encode(value))),
+                _ if value != [0u8; 32] => {
+                    return Err(Error::Configured(atomos_hexadecimal::encode(value)));
+                }
                 _ => {}
             }
         }
@@ -423,16 +425,15 @@ impl SignedPolicy {
                 "not systemd-measure's short JSON of the SHA-256 bank ({why})"
             ))
         })?;
-        let fingerprint = hex::encode(key.fingerprint);
+        let fingerprint = atomos_hexadecimal::encode(key.fingerprint);
         let policed = pcrs(POLICED);
         let mut candidates = Vec::new();
         for signed in measured.sha256 {
             if signed.pcrs != policed || !signed.pkfp.eq_ignore_ascii_case(&fingerprint) {
                 continue;
             }
-            let approved = hex::decode(&signed.pol)
+            let approved = atomos_hexadecimal::decode_either_case::<[u8; 32]>(&signed.pol)
                 .ok()
-                .and_then(|policy| <[u8; 32]>::try_from(policy).ok())
                 .ok_or_else(|| {
                     Error::PolicySignature(format!(
                         "its policy {:?} is no SHA-256 digest",
@@ -511,7 +512,7 @@ mod tests {
         // reference, then PolicyPCR over PCR 7 (bytes of 7) and PCR 12
         // (noughts).
         assert_eq!(
-            hex::encode(Moment::new(key(), [7; 32]).digest()),
+            atomos_hexadecimal::encode(Moment::new(key(), [7; 32]).digest()),
             "01db6a7ae76e9721b087b67679e4da6dac8d1b0bc2151dc805be9ce56ed61201"
         );
     }
@@ -560,8 +561,8 @@ mod tests {
         let approved = policy_pcr(&[0u8; 32], &[11], &[value]);
         let json = format!(
             "{{\"sha256\":[{{\"pcrs\":[11],\"pkfp\":\"{}\",\"pol\":\"{}\",\"sig\":\"AAEC\"}}]}}",
-            hex::encode(key.fingerprint()),
-            hex::encode(approved)
+            atomos_hexadecimal::encode(key.fingerprint()),
+            atomos_hexadecimal::encode(approved)
         );
         let signed = SignedPolicy::read(json.as_bytes(), &key, Some(&value)).expect("read");
         assert_eq!(signed.approved, approved);
@@ -570,9 +571,9 @@ mod tests {
         let other = policy_pcr(&[0u8; 32], &[11], &[[4u8; 32]]);
         let json = format!(
             "{{\"sha256\":[{{\"pcrs\":[11],\"pkfp\":\"{fp}\",\"pol\":\"{}\",\"sig\":\"AAEC\"}},{{\"pcrs\":[11],\"pkfp\":\"{fp}\",\"pol\":\"{}\",\"sig\":\"AAED\"}}]}}",
-            hex::encode(other),
-            hex::encode(approved),
-            fp = hex::encode(key.fingerprint())
+            atomos_hexadecimal::encode(other),
+            atomos_hexadecimal::encode(approved),
+            fp = atomos_hexadecimal::encode(key.fingerprint())
         );
         let signed = SignedPolicy::read(json.as_bytes(), &key, Some(&value)).expect("read");
         assert_eq!(signed.signature, vec![0, 1, 3]);
@@ -592,7 +593,7 @@ mod tests {
         let other_key =
             "{\"sha256\":[{\"pcrs\":[11],\"pkfp\":\"00\",\"pol\":\"00\",\"sig\":\"\"}]}";
         assert!(refused(other_key.as_bytes(), &key).contains("no policy for PCR 11"));
-        let fp = hex::encode(key.fingerprint());
+        let fp = atomos_hexadecimal::encode(key.fingerprint());
         let other_pcr = format!(
             "{{\"sha256\":[{{\"pcrs\":[7],\"pkfp\":\"{fp}\",\"pol\":\"00\",\"sig\":\"\"}}]}}"
         );

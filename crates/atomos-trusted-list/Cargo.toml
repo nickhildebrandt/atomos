@@ -18,11 +18,11 @@ kind = "own"
 # A certificate read, its key's digest, and a signature verified by it; the
 # digests and base64 (decision 0074: the one cryptography crate).
 atomos-cryptography = { workspace = true }
+# A signer's fingerprint written as hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The one XML reader, the document as written and its exclusive
 # canonicalisation.
 atomos-xml = { workspace = true }
-# A signer's fingerprint written as hexadecimal (decision 0053).
-hex = { workspace = true }
 # The calendar an instant is read and written by: the workspace's one
 # library of time (decision 0107).
 jiff = { workspace = true }

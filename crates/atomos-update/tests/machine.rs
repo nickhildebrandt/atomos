@@ -388,7 +388,7 @@ fn a_table_with_one_slot_is_no_disk_to_update() {
 fn an_identifier_of_the_system_that_booted_that_names_no_root_hash_is_said() {
     let machine = Machine::new(None);
     let identified = common::IDENTIFIED;
-    let running = hex::encode(common::RUNNING_ROOT);
+    let running = atomos_hexadecimal::encode(common::RUNNING_ROOT);
     let atomos = atomos_init::verity::identifier::PREFIX;
     // Not the identifier atomos-init makes the verified root with: refused,
     // never guessed.

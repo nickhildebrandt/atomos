@@ -38,7 +38,7 @@ const OPENS: &str = "98ae61b7204cdcaae0f25a40132f77fe0fc0e57494ad5d5db78636842fd
 fn recipient() -> &'static PrivateKey {
     static RECIPIENT: OnceLock<PrivateKey> = OnceLock::new();
     RECIPIENT.get_or_init(|| {
-        let material = hex::decode(IKM).expect("hexadecimal");
+        let material = atomos_hexadecimal::decode::<Vec<u8>>(IKM).expect("hexadecimal");
         PrivateKey::derive(&atomos_secret::bytes(&material)).expect("the appendix's key")
     })
 }
@@ -56,7 +56,11 @@ fn exercise(data: &[u8]) {
         return;
     };
     if let Ok(plain) = context.open(AAD, sealed) {
-        assert_eq!(hex::encode(content(data)), OPENS, "a forgery opened");
+        assert_eq!(
+            atomos_hexadecimal::encode(content(data)),
+            OPENS,
+            "a forgery opened"
+        );
         assert_eq!(plain.expose_secret(), PLAIN);
     }
 }

@@ -175,9 +175,7 @@ fn sha256(checksum: &str) -> Result<[u8; 32], Refusal> {
     {
         return Err(malformed());
     }
-    let mut hash = [0; 32];
-    hex::decode_to_slice(checksum, &mut hash).map_err(|_| malformed())?;
-    Ok(hash)
+    atomos_hexadecimal::decode(checksum).map_err(|_| malformed())
 }
 
 /// The name of a crate's file, as crates.io serves it: `<name>-<version>.crate`.
@@ -337,7 +335,7 @@ fn unpacked_within(
     if !published(name, version) {
         return Err(Unpacked::Misnamed(format!("{name} {version}")));
     }
-    let found = hex::encode(atomos_cryptography::digest::content(bytes));
+    let found = atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes));
     if found != checksum {
         return Err(Unpacked::Mismatched {
             found,
@@ -540,7 +538,7 @@ mod tests {
         gzip.write_all(&tar.finish().expect("finished"))
             .expect("compressed");
         let bytes = gzip.finish().expect("compressed");
-        let checksum = hex::encode(atomos_cryptography::digest::content(&bytes));
+        let checksum = atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes));
         let crated = ("a", "1.0.0", checksum.as_str());
         assert_eq!(
             unpacked_within(crated, &bytes, 6).expect("within").len(),

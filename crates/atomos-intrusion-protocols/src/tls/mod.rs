@@ -517,13 +517,7 @@ fn seen(der: Vec<u8>) -> Option<Seen> {
     Some(Seen {
         subject: certificate.subject_text(),
         issuer: certificate.issuer_text(),
-        serial: certificate
-            .serial()
-            .ok()?
-            .iter()
-            .map(|byte| hex::encode_upper([*byte]))
-            .collect::<Vec<_>>()
-            .join(":"),
+        serial: atomos_hexadecimal::encode_upper_separated(certificate.serial().ok()?, ':'),
         der,
     })
 }

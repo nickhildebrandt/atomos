@@ -243,7 +243,7 @@ fn the_object_is_the_one_whose_digest_the_compiler_record_holds() {
     let object = compiled(directory.path(), "ingress.o");
     let mut hasher = atomos_cryptography::digest::Hashing::content();
     hasher.update(&object);
-    let digest = hex::encode(hasher.finish());
+    let digest = atomos_hexadecimal::encode(hasher.finish());
     assert_eq!(
         digest, COMPILER.object_sha256,
         "the sources, the compiler's arguments or its package's revision changed: review the \

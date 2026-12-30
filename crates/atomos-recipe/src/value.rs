@@ -254,11 +254,9 @@ impl TryFrom<String> for Sha256 {
     type Error = Malformed;
 
     fn try_from(text: String) -> Result<Self, Malformed> {
-        let mut bytes = [0; 32];
-        let lower = text.bytes().all(|byte| !byte.is_ascii_uppercase());
-        match hex::decode_to_slice(&text, &mut bytes) {
-            Ok(()) if lower => Ok(Self(bytes)),
-            _ => Err(Malformed::Sha256(text)),
+        match atomos_hexadecimal::decode(&text) {
+            Ok(bytes) => Ok(Self(bytes)),
+            Err(_) => Err(Malformed::Sha256(text)),
         }
     }
 }
@@ -271,7 +269,7 @@ impl From<Sha256> for String {
 
 impl fmt::Display for Sha256 {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&hex::encode(self.0))
+        formatter.write_str(&atomos_hexadecimal::encode(self.0))
     }
 }
 
@@ -288,11 +286,9 @@ impl TryFrom<String> for GitObject {
     type Error = Malformed;
 
     fn try_from(text: String) -> Result<Self, Malformed> {
-        let mut bytes = [0; 20];
-        let lower = text.bytes().all(|byte| !byte.is_ascii_uppercase());
-        match hex::decode_to_slice(&text, &mut bytes) {
-            Ok(()) if lower => Ok(Self(bytes)),
-            _ => Err(Malformed::GitObject(text)),
+        match atomos_hexadecimal::decode(&text) {
+            Ok(bytes) => Ok(Self(bytes)),
+            Err(_) => Err(Malformed::GitObject(text)),
         }
     }
 }
@@ -307,7 +303,7 @@ impl GitObject {
 
 impl fmt::Display for GitObject {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&hex::encode(self.0))
+        formatter.write_str(&atomos_hexadecimal::encode(self.0))
     }
 }
 

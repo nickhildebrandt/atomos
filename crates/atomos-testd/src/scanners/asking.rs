@@ -233,7 +233,7 @@ fn read_page(pipe: OwnedFd, most: Option<usize>, patience: Duration) -> Result<P
         if want == 0 {
             return Ok(Page {
                 bytes,
-                digest: hex::encode(digest.finish()),
+                digest: atomos_hexadecimal::encode(digest.finish()),
                 cut: true,
             });
         }
@@ -257,7 +257,7 @@ fn read_page(pipe: OwnedFd, most: Option<usize>, patience: Duration) -> Result<P
         if read == 0 {
             return Ok(Page {
                 bytes,
-                digest: hex::encode(digest.finish()),
+                digest: atomos_hexadecimal::encode(digest.finish()),
                 cut: false,
             });
         }
@@ -475,9 +475,9 @@ mod tests {
         assert_eq!(lines[2]["ended"], json!("end"));
         assert_eq!(
             lines[2]["sha256"],
-            json!(hex::encode(atomos_cryptography::digest::content(
-                &vec![7_u8; 100_000]
-            )))
+            json!(atomos_hexadecimal::encode(
+                atomos_cryptography::digest::content(&vec![7_u8; 100_000])
+            ))
         );
         assert_eq!(lines[4]["reply"]["parameters"]["pages"], json!(1));
         assert_eq!(lines[4]["reply"]["continues"], json!(false));

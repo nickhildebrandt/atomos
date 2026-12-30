@@ -296,7 +296,8 @@ mod tests {
 
     /// `text`, hexadecimal as RFC 6979 writes it.
     fn bytes(text: &str) -> Vec<u8> {
-        hex::decode(text.replace([' ', '\n'], "")).expect("hexadecimal")
+        atomos_hexadecimal::decode_either_case::<Vec<u8>>(text.replace([' ', '\n'], ""))
+            .expect("hexadecimal")
     }
 
     /// A curve's vectors of RFC 6979: the curve, the public point's `x` and

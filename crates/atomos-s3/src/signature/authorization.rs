@@ -206,12 +206,12 @@ mod tests {
             let text = format!(
                 "AWS4-HMAC-SHA256 Credential={key}/20240229/us-east-1/s3/aws4_request, SignedHeaders={}, Signature={}",
                 names.join(";"),
-                hex::encode(signature)
+                atomos_hexadecimal::encode(signature)
             );
             let read = Authorization::read(&text).expect("read");
             prop_assert_eq!(read.credential.access_key(), key.as_str());
             prop_assert_eq!(read.signed_headers.names().collect::<Vec<_>>(), names.iter().map(String::as_str).collect::<Vec<_>>());
-            prop_assert_eq!(read.signature.to_string(), hex::encode(signature));
+            prop_assert_eq!(read.signature.to_string(), atomos_hexadecimal::encode(signature));
         }
     }
 }

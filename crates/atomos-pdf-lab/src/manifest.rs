@@ -95,16 +95,7 @@ impl Digest {
     /// The digest `written` spells in 64 lower-case hexadecimal digits.
     #[must_use]
     pub fn read(written: &str) -> Option<Self> {
-        if written.len() != 64
-            || !written
-                .bytes()
-                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        {
-            return None;
-        }
-        let mut bytes = [0; 32];
-        hex::decode_to_slice(written, &mut bytes).ok()?;
-        Some(Self(bytes))
+        atomos_hexadecimal::decode(written).ok().map(Self)
     }
 
     /// The digest of `bytes`.
@@ -117,7 +108,7 @@ impl Digest {
 impl fmt::Display for Digest {
     /// In 64 lower-case hexadecimal digits, as a row writes it.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&hex::encode(self.0))
+        formatter.write_str(&atomos_hexadecimal::encode(self.0))
     }
 }
 

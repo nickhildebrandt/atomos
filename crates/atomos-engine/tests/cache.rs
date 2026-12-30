@@ -324,7 +324,7 @@ fn a_layer_read_back_is_the_change_that_was_written() {
 fn digest_of(bytes: &[u8]) -> atomos_oci::digest::Digest {
     atomos_oci::digest::Digest::read(&format!(
         "sha256:{}",
-        hex::encode(atomos_cryptography::digest::content(bytes))
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
     ))
     .expect("a digest")
 }

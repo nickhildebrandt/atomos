@@ -28,8 +28,7 @@ fn what_the_build_writes_on_the_command_line_is_the_root_atomos_init_reads() {
     let top = &written.partition[at..at + verity::BLOCK];
     assert!(held.tops(top));
     assert_eq!(root.top(top), [&[5u8; 32][..], top].concat());
-    let mut digest = [0u8; 32];
-    hex::decode_to_slice(held.root_hash(), &mut digest).expect("hexadecimal");
+    let digest: [u8; 32] = atomos_hexadecimal::decode(held.root_hash()).expect("hexadecimal");
     assert!(root.tops(&digest));
     // The parity covers the image and the tree, as the build made it.
     assert!(

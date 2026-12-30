@@ -180,7 +180,7 @@ pub(crate) fn unquoted(text: &str, hex: bool) -> Result<Vec<u8>, Error> {
 /// 0053), which refuses an odd count and any other character.
 fn hexadecimal(digits: &str, out: &mut Vec<u8>) -> Result<(), Error> {
     let compact: Vec<u8> = digits.bytes().filter(|byte| *byte != b' ').collect();
-    let bytes = hex::decode(compact).map_err(|_| {
+    let bytes = atomos_hexadecimal::decode_either_case::<Vec<u8>>(compact).map_err(|_| {
         Error::Malformed(format!(
             "|{digits}| is no run of bytes: two hexadecimal digits each"
         ))
@@ -206,7 +206,7 @@ pub(crate) fn quoted(bytes: &[u8]) -> String {
         } else {
             out.push_str(if in_hex { " " } else { "|" });
             in_hex = true;
-            out.push_str(&hex::encode_upper([byte]));
+            out.push_str(&atomos_hexadecimal::encode_upper([byte]));
         }
     }
     if in_hex {

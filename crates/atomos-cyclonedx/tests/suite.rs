@@ -75,7 +75,7 @@ fn pinned(name: &str) -> Vec<u8> {
         .unwrap_or_else(|| panic!("SHA256SUMS has no line for {name}"));
     let bytes = std::fs::read(format!("{SUITE}/{name}")).expect("the file");
     assert_eq!(
-        hex::encode(atomos_cryptography::digest::content(&bytes)),
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes)),
         hash,
         "{name} is not the file pinned"
     );

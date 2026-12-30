@@ -629,7 +629,7 @@ impl SessionManagementHandler for Desktop {
     fn new_session_id(&mut self) -> Option<String> {
         let mut bytes = [0_u8; 16];
         atomos_syscall_process::random::fill(&mut bytes).ok()?;
-        Some(hex::encode(bytes))
+        Some(atomos_hexadecimal::encode(bytes))
     }
 
     fn session_removed(&mut self, session: &str) {

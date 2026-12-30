@@ -46,6 +46,8 @@ zmij = { workspace = true }
 [dev-dependencies]
 # The SHA-256 each vendored suite's file is held to its pin by.
 atomos-cryptography = { workspace = true }
+# A digest written as SHA256SUMS writes it.
+atomos-hexadecimal = { workspace = true }
 # The one definition of a median the measured passes are said in
 # (decision 0343).
 atomos-statistics = { workspace = true }
@@ -55,8 +57,6 @@ atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
-# A digest written as SHA256SUMS writes it.
-hex = { workspace = true }
 # The values every reader and writer is held to (§7).
 proptest = { workspace = true }
 # The types the upstream tests derive their serialisation for.

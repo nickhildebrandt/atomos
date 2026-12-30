@@ -110,7 +110,7 @@ impl AccessPoint {
     pub fn address(&self) -> String {
         self.bssid
             .iter()
-            .map(|octet| hex::encode([*octet]))
+            .map(|octet| atomos_hexadecimal::encode([*octet]))
             .collect::<Vec<_>>()
             .join(":")
     }

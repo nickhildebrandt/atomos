@@ -135,7 +135,7 @@ fn ssdp() -> (Vec<u8>, Vec<u8>) {
 /// Whether `datagram`, in hexadecimal, holds `bytes`, without regard to
 /// case.
 fn holds(datagram: &str, bytes: &[u8]) -> bool {
-    hex::decode(datagram)
+    atomos_hexadecimal::decode_either_case::<Vec<u8>>(datagram)
         .expect("hexadecimal")
         .windows(bytes.len())
         .any(|window| window.eq_ignore_ascii_case(bytes))
@@ -152,7 +152,7 @@ fn words_of(told: &str, who: &str) -> Vec<Vec<String>> {
 /// The datagrams a listener heard, `<kind> <address> <port> <hex>` each,
 /// but the control.
 fn heard_beside_the_control(heard: Vec<Vec<String>>) -> Vec<Vec<String>> {
-    let control = hex::encode(b"control");
+    let control = atomos_hexadecimal::encode(b"control");
     heard
         .into_iter()
         .filter(|words| words[3] != control)
@@ -162,7 +162,7 @@ fn heard_beside_the_control(heard: Vec<Vec<String>>) -> Vec<Vec<String>> {
 /// The control, which the router sends to both groups, heard by each
 /// listener in `told` by both protocols: neither is deaf.
 fn the_control_is_heard(told: &str) {
-    let control = hex::encode(b"control");
+    let control = atomos_hexadecimal::encode(b"control");
     for who in ["server", "other"] {
         for kind in ["mdns", "ssdp"] {
             assert!(
@@ -224,10 +224,10 @@ fn told_by_the_script(work: &std::path::Path) -> String {
             .args([&written, &said])
             .args([
                 env!("CARGO_BIN_EXE_atomos-reflect").to_owned(),
-                hex::encode(&question),
-                hex::encode(&mdns_answer),
-                hex::encode(&search),
-                hex::encode(&ssdp_answer),
+                atomos_hexadecimal::encode(&question),
+                atomos_hexadecimal::encode(&mdns_answer),
+                atomos_hexadecimal::encode(&search),
+                atomos_hexadecimal::encode(&ssdp_answer),
             ]),
     )
     .unwrap_or_else(|error| panic!("the script: {}", atomos_error::said(&error)));
@@ -285,7 +285,8 @@ fn a_client_s_question_within_an_isolated_network_reaches_the_server_alone_and_i
             (ROUTER, "5353"),
             "{told}"
         );
-        let asked = hex::decode(&words[3]).expect("hexadecimal");
+        let asked =
+            atomos_hexadecimal::decode_either_case::<Vec<u8>>(&words[3]).expect("hexadecimal");
         let read = atomos_mdns::message::read(&asked).expect("a question");
         assert!(
             read.questions

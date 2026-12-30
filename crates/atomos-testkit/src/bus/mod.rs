@@ -472,7 +472,7 @@ mod tests {
     /// it -- a nul byte, then `AUTH EXTERNAL` and the user id in hex.
     fn authenticated(stream: &mut UnixStream) -> String {
         let uid = atomos_syscall::process::getuid().as_raw();
-        let hex = hex::encode(uid.to_string());
+        let hex = atomos_hexadecimal::encode(uid.to_string());
         stream
             .write_all(format!("\0AUTH EXTERNAL {hex}\r\n").as_bytes())
             .expect("sent");

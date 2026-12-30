@@ -1614,7 +1614,7 @@ mod tests {
             packet.set_alternative(xmp::DC, "description", xmp::X_DEFAULT, "Moved out");
         })
         .written();
-        let guid = hex::encode_upper(
+        let guid = atomos_hexadecimal::encode_upper(
             atomos_cryptography::digest::Checksum::Md5
                 .of(&extension)
                 .expect("digest"),

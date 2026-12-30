@@ -126,7 +126,7 @@ impl std::fmt::Display for Former {
              is kept whole at {}, held to its build's record and to the root hash {} it said",
             self.version,
             self.uki.display(),
-            hex::encode(self.root_hash)
+            atomos_hexadecimal::encode(self.root_hash)
         )
     }
 }
@@ -171,9 +171,9 @@ impl std::fmt::Display for Unasked {
                 "it runs {version} verified against the root hash {}, and the image kept under \
                  {version}, {}, names {}: another image of the same inputs' moment, never taken \
                  for the version it runs",
-                hex::encode(field),
+                atomos_hexadecimal::encode(field),
                 uki.display(),
-                hex::encode(kept)
+                atomos_hexadecimal::encode(kept)
             ),
         }
     }
@@ -294,7 +294,7 @@ fn held_to_its_record(
         std::fs::read_to_string(record).with_context(|| format!("reading {}", record.display()))?;
     let finished = atomos_engine::manifest::Finished::read(&text)
         .with_context(|| format!("reading {}", record.display()))?;
-    let digest = hex::encode(atomos_cryptography::digest::content(image));
+    let digest = atomos_hexadecimal::encode(atomos_cryptography::digest::content(image));
     let kept_under = uki.parent().unwrap_or(uki);
     anyhow::ensure!(
         finished
@@ -373,7 +373,7 @@ pub(crate) mod tests {
         let output = atomos_engine::manifest::Output {
             format: "uki",
             bytes: uki.len() as u64,
-            sha256: hex::encode(atomos_cryptography::digest::content(uki)),
+            sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(uki)),
         };
         crate::slot::tests::a_record("gw", (version, "13.8"), (uki, verity), vec![output]).json()
     }
@@ -522,7 +522,7 @@ pub(crate) mod tests {
                      its finished build is kept whole at {}, held to its build's record and to the \
                      root hash {} it said",
                     uki.display(),
-                    hex::encode(root_hash)
+                    atomos_hexadecimal::encode(root_hash)
                 ),
             ]
         );
@@ -560,9 +560,9 @@ pub(crate) mod tests {
                 "it runs 20240101t0000z verified against the root hash {}, and the image kept \
                  under 20240101t0000z, {}, names {}: another image of the same inputs' moment, \
                  never taken for the version it runs",
-                hex::encode(field_hash),
+                atomos_hexadecimal::encode(field_hash),
                 uki.display(),
-                hex::encode(kept_hash)
+                atomos_hexadecimal::encode(kept_hash)
             )
         );
         let findings = [

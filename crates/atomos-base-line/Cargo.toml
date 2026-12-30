@@ -35,6 +35,8 @@ atomos-zfs-model = { workspace = true }
 atomos-elf = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A pin written as hexadecimal: atomos-hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The word a test image starts SELinux in AppArmor's place by, held to the
 # line kernel's order of security modules (roadmap M24.103).
 atomos-image-names = { workspace = true }
@@ -56,8 +58,6 @@ atomos-testkit = { workspace = true }
 # A build's switches and the line's toolchain read as their files are, by
 # the reader every YAML file of the project is read with (decision 0282).
 atomos-yaml = { workspace = true }
-# A pin written as hexadecimal: the `hex` crate (decision 0053).
-hex = { workspace = true }
 # A recipe's key and compile line held to their properties (§5d rule 41).
 proptest = { workspace = true }
 # kernel-hardening-checker's report on the line's kernel, its checks read

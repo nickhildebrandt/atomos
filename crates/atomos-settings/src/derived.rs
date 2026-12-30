@@ -72,7 +72,9 @@ pub fn hardware_address(project: &str, machine: &str, network: &str) -> String {
     let mut octets = [0u8; 6];
     octets.copy_from_slice(&digest[..6]);
     octets[0] = (octets[0] & 0xf0) | ADMINISTERED_UNICAST;
-    octets.map(|octet| hex::encode([octet])).join(":")
+    octets
+        .map(|octet| atomos_hexadecimal::encode([octet]))
+        .join(":")
 }
 
 impl Settings {
