@@ -19,7 +19,7 @@ use atomos_modules::systemd::exposure::{
 };
 
 use common::build;
-use common::files::text;
+use common::files::{InImage, contents, text};
 use common::sandboxes::{Nothing, Recording};
 
 /// A machine on a network it only uses.
@@ -1349,13 +1349,6 @@ const WRITTEN: &str = "etc/systemd/system";
 /// Where a package's units lie, as the image's tree keys them.
 const PACKAGED: &str = "usr/lib/systemd/system";
 
-/// The text of the file at `path` of `image`; none for anything else.
-fn contents(image: &Rootfs, path: &str) -> Option<String> {
-    image
-        .read(path)
-        .map(|bytes| String::from_utf8(bytes.to_vec()).expect("a unit is UTF-8"))
-}
-
 /// Every service of `image` whose ceiling atomos wrote -- a unit of its own,
 /// or a package's under its hardening drop-in -- with the texts systemd
 /// reads for it, the unit's own first and the one its ceiling is in last.
@@ -1371,7 +1364,7 @@ fn ceilinged(image: &Rootfs) -> BTreeMap<String, Vec<String>> {
         };
         let own = String::from_utf8(bytes.clone()).expect("a unit is UTF-8");
         if let Some(unit) = rest.strip_suffix(&format!(".d/{}", expectations::HARDENING_DROP_IN)) {
-            let packaged = contents(image, &format!("{PACKAGED}/{unit}")).unwrap_or_default();
+            let packaged = contents(image, &InImage::within(PACKAGED, unit)).unwrap_or_default();
             out.insert(unit.to_owned(), vec![packaged, own]);
         } else if !rest.contains('/') && rest.ends_with(".service") {
             out.insert(rest.to_owned(), vec![own]);
@@ -1517,7 +1510,7 @@ fn scored(image: &Rootfs, units: &[String]) -> BTreeMap<String, Scored> {
         {
             continue;
         }
-        let Some(text) = contents(image, path) else {
+        let Some(text) = contents(image, &InImage::keyed(path)) else {
             continue;
         };
         // Each program it runs, there to be found.
@@ -1684,7 +1677,7 @@ fn systemd_scores_every_unit_of_every_example_as_the_derivation_does() {
         let mut broken = Rootfs::seeded(image.entries().clone()).expect("the image's tree");
         let mut texts = BTreeMap::new();
         for unit in &named {
-            let path = format!("/{WRITTEN}/{unit}");
+            let path = InImage::within(WRITTEN, unit);
             let text = contents(&image, &path).unwrap_or_else(|| panic!("{machine}: no {unit}"));
             assert!(
                 text.lines().any(|line| line == WALL),
@@ -1700,7 +1693,7 @@ fn systemd_scores_every_unit_of_every_example_as_the_derivation_does() {
                     });
             broken
                 .place_unit(
-                    &path,
+                    path.as_str(),
                     atomos_modulekit::rootfs::Entry::file(without.clone().into_bytes(), 0o644),
                     common::granted(),
                 )
@@ -1840,7 +1833,7 @@ fn systemd_scores_a_unit_of_each_class_as_the_derivation_does() {
     let scores = scored(&image, &asked);
     let mut differ = Vec::new();
     for name in &asked {
-        let text = contents(&image, &format!("/{WRITTEN}/{name}")).expect("written");
+        let text = contents(&image, &InImage::within(WRITTEN, name)).expect("written");
         let derived = exposure_read(&[&text], Reading::Offline);
         let (systemd, checks) = &scores[name];
         let checks_differing = differing(&[&text], checks);
