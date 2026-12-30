@@ -10,6 +10,7 @@
 
 mod common;
 
+use std::rc::Rc;
 use std::time::Duration;
 
 use atomos_compositor::desktop::Desktop;
@@ -20,6 +21,7 @@ use atomos_compositor::paint::View;
 use atomos_compositor::session::{
     Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen, Session, wait_of,
 };
+use atomos_compositor::time::Clock;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
     COMPOSITOR_FLIP_OVERDUE, COMPOSITOR_FRAME_FAULT, COMPOSITOR_FRAMES_TIMED_BY_COMMITS,
@@ -56,8 +58,8 @@ struct SlowGpu {
 }
 
 impl Screen for SlowGpu {
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.inner.now_us()
+    fn clock(&self) -> Rc<dyn Clock> {
+        self.inner.clock()
     }
 
     fn hardware(&self) -> Option<Hardware> {

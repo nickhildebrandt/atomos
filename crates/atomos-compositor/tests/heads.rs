@@ -35,7 +35,7 @@ use atomos_compositor::input::Event;
 use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::paint::View;
 use atomos_compositor::session::{Drawing, Error, Flip, Head, Rendered, Screen, Session};
-use atomos_compositor::time::{Monotonic, now_us};
+use atomos_compositor::time::{Clock, Monotonic, now_us};
 use atomos_display_scale::Scale;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
@@ -174,8 +174,8 @@ fn named(mut head: Head, name: &str, serial: u64) -> Head {
 }
 
 impl Screen for Pair {
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.inner.now_us()
+    fn clock(&self) -> Rc<dyn Clock> {
+        self.inner.clock()
     }
 
     fn renderer(&mut self) -> &mut atomos_graphics::Renderer {

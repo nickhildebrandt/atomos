@@ -28,7 +28,7 @@ use atomos_compositor::session::{
     Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, SWITCH_WAIT_US, Screen, Seat, Session,
 };
 use atomos_compositor::shell::HandedRole;
-use atomos_compositor::time::{Clock, now_us};
+use atomos_compositor::time::{Clock, Monotonic, now_us};
 use atomos_display_scale::Scale;
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction};
 use atomos_graphics::{
@@ -94,6 +94,10 @@ impl Screen for Flipping {
     fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
         self.clock_reads.set(self.clock_reads.get() + 1);
         self.inner.now_us()
+    }
+
+    fn clock(&self) -> Rc<dyn Clock> {
+        self.inner.clock()
     }
 
     fn heads(&self) -> Vec<Head> {
@@ -195,8 +199,8 @@ enum HeldCommit {
 }
 
 impl Screen for HoldingScreen {
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.inner.now_us()
+    fn clock(&self) -> Rc<dyn Clock> {
+        self.inner.clock()
     }
 
     fn heads(&self) -> Vec<Head> {
@@ -427,8 +431,8 @@ struct Aimed {
 }
 
 impl Screen for Aimed {
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.inner.now_us()
+    fn clock(&self) -> Rc<dyn Clock> {
+        self.inner.clock()
     }
 
     fn heads(&self) -> Vec<Head> {
@@ -469,8 +473,8 @@ impl Screen for Aimed {
 struct Refusing(Headless);
 
 impl Screen for Refusing {
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.0.now_us()
+    fn clock(&self) -> Rc<dyn Clock> {
+        self.0.clock()
     }
 
     fn heads(&self) -> Vec<Head> {
@@ -583,8 +587,8 @@ impl Mastered {
 }
 
 impl Screen for Mastered {
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.inner.now_us()
+    fn clock(&self) -> Rc<dyn Clock> {
+        self.inner.clock()
     }
 
     fn heads(&self) -> Vec<Head> {
@@ -2074,8 +2078,8 @@ impl Stored {
 
 impl Screen for Stored {
     /// `CLOCK_MONOTONIC`, as a monitor's.
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        now_us()
+    fn clock(&self) -> Rc<dyn Clock> {
+        Rc::new(Monotonic)
     }
 
     fn blank(&mut self) -> Result<(), Error> {

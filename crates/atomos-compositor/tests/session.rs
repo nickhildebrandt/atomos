@@ -5,10 +5,14 @@
 
 mod common;
 
+use std::rc::Rc;
+
 use atomos_compositor::desktop::{HELD_CALLBACKS, Suspension};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::scene::Painted;
 use atomos_compositor::session::{Screen as _, Session};
+use atomos_compositor::time::Monotonic;
+use atomos_display_scale::Scale;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
     BOUND, CLIENT_PID, COMPOSITOR_BUFFER_REFUSED, COMPOSITOR_CLIENT_DISCONNECTED,
@@ -19,7 +23,7 @@ use atomos_statistics::{Level, Sample};
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::quota;
 use atomos_wayland_protocols::role::ShellRole;
-use wayland_client::protocol::{wl_compositor, wl_surface};
+use wayland_client::protocol::{wl_buffer, wl_compositor, wl_surface};
 
 use common::desktop::{held, server_id};
 use common::keyboard::us;
@@ -1371,16 +1375,64 @@ fn presented(feedback: &[Feedback]) -> usize {
         .count()
 }
 
+/// The times of the presentations `feedback` tells of, in order.
+fn presentation_times(feedback: &[Feedback]) -> Vec<u64> {
+    feedback
+        .iter()
+        .filter_map(|told| match told {
+            Feedback::Presented { time_us, .. } => Some(*time_us),
+            Feedback::Discarded => None,
+        })
+        .collect()
+}
+
+/// A sandboxed instance `instance`'s connection, a holder of its own, with
+/// `count` windows of 40x40 shown, each a frame of its own.
+fn sandboxed_windows(
+    world: &mut World<Headless>,
+    instance: &str,
+    count: usize,
+) -> (Guest, Vec<Window>) {
+    let mut guest = world.sandboxed(instance);
+    let windows = world.as_guest(&mut guest, |world| {
+        (0..count)
+            .map(|_| {
+                let window = world.window();
+                world.show(&window.surface, 40, 40, BLUE);
+                window
+            })
+            .collect()
+    });
+    (guest, windows)
+}
+
+/// A launcher of the shell's, a holder of its own, with a window of 40x40
+/// shown: the keyboard's focus goes to it.
+fn shell_window(world: &mut World<Headless>) -> (Guest, Window) {
+    let mut guest = world.shell(ShellRole::Launcher);
+    let window = world.as_guest(&mut guest, |world| {
+        let window = world.window();
+        world.show(&window.surface, 40, 40, GREEN);
+        window
+    });
+    (guest, window)
+}
+
+/// `surface` given `buffer`, of 3840x2160 pixels, shown at a sixteenth of
+/// its size, damaged whole and committed.
+fn commit_whole(surface: &wl_surface::WlSurface, buffer: &wl_buffer::WlBuffer) {
+    surface.set_buffer_scale(16);
+    surface.attach(Some(buffer), 0, 0);
+    surface.damage_buffer(0, 0, 3840, 2160);
+    surface.commit();
+}
+
 /// `surface` given a buffer of 3840x2160 pixels -- the whole of a frame's
 /// reads of one holder -- shown at a sixteenth of its size so that every
 /// one is seen, with its presentation feedback asked for, and committed.
 fn commit_heavy(world: &World<Headless>, surface: &wl_surface::WlSurface) {
     let _feedback = world.feedback(surface);
-    let buffer = world.buffer(3840, 2160, 0xff11_2233);
-    surface.set_buffer_scale(16);
-    surface.attach(Some(&buffer), 0, 0);
-    surface.damage_buffer(0, 0, 3840, 2160);
-    surface.commit();
+    commit_whole(surface, &world.buffer(3840, 2160, 0xff11_2233));
 }
 
 /// `count` windows of the world's client, each committed heavy
@@ -1629,6 +1681,310 @@ fn a_window_and_its_synchronised_subsurface_committed_as_one_are_read_by_one_fra
     world.pump();
     assert_eq!(world.told.released, 2, "the tree read by one frame");
     world.until(|told| presented(&told.feedback) == 2, "both told shown");
+}
+
+/// Verifies: M22.434 (desktop-quality ST-7). Technique: load, scenario --
+/// four sandboxed instances, each a holder of its own, with two windows of
+/// a whole share waiting each, beside a light holder and the focused
+/// window, each committing anew every frame, the focused a whole share.
+/// Oracle: specification (`desktop::reads`: the person's input first, a
+/// holder within its fair share whole, the rest in turn, the holder read
+/// longest ago first, all of it within a refresh's allowance, half the
+/// time since at `desktop::READ_RATE` and one window more) and ST-7's
+/// presentation spacing: the focused and the light window's commits are
+/// each shown a refresh after the one before.
+#[test]
+fn holders_past_the_allowance_are_read_in_turn_beside_the_focused_window_at_its_pace() {
+    const HOLDERS: usize = 4;
+    const FRAMES: usize = 8;
+    // A whole share, and what a refresh of 60 Hz allows: half of 16,667
+    // us at 8,730 bytes a microsecond.
+    const SHARE: u64 = 3840 * 2160 * 4;
+    const ALLOWED: u64 = 72_751_455;
+    let (screen, clock) = stepped_headless(1280, 1024, 60_000);
+    let session = Session::new(screen, us(), None).expect("a session");
+    let mut world = World::serving_stepped(session, clock);
+    // The pointer where no window is: the keyboard's focus alone is the
+    // person's.
+    world.point(1279.0, 1023.0);
+    // Every window shown, each a frame of its own, the person's last: the
+    // keyboard's focus is on the window shown last.
+    let mut floods: Vec<(Guest, Vec<Window>)> = (0..HOLDERS)
+        .map(|instance| sandboxed_windows(&mut world, &instance.to_string(), 2))
+        .collect();
+    let (mut light, small) = shell_window(&mut world);
+    let focused = world.window();
+    world.show(&focused.surface, 40, 40, RED);
+    let before = frames(&world.session);
+    let started_us = world.now_us();
+    let done_before = world.told.done.len();
+    // Each flood's buffers released so far: those shown.
+    let shown: Vec<usize> = floods
+        .iter()
+        .map(|(guest, _)| guest.told.released)
+        .collect();
+    for (guest, windows) in &mut floods {
+        world.as_guest(guest, |world| {
+            for window in windows.iter() {
+                commit_heavy(world, &window.surface);
+            }
+            world.connection.flush().expect("the flood's commits sent");
+        });
+    }
+    let mut read = [0; HOLDERS];
+    for frame in 1..=FRAMES {
+        world.as_guest(&mut light, |world| {
+            let pixel = 0xff00_0000 | (u32::try_from(frame).expect("a frame") * 0x10);
+            let buffer = world.buffer(40, 40, pixel);
+            let _feedback = world.feedback(&small.surface);
+            small.surface.attach(Some(&buffer), 0, 0);
+            small.surface.damage_buffer(0, 0, 40, 40);
+            small.surface.commit();
+            world.connection.flush().expect("the light commit sent");
+        });
+        let _frame = focused.surface.frame(&world.handle(), ());
+        commit_heavy(&world, &focused.surface);
+        world.until(
+            |told| told.done.len() == done_before + frame && presented(&told.feedback) == frame,
+            "the focused window's frame shown",
+        );
+        // The others read what they were sent, the session left alone: a
+        // frame drawn now would come before the next commits.
+        let light_shown = world.as_guest(&mut light, |world| {
+            world.read_sent();
+            presented(&world.told.feedback)
+        });
+        assert_eq!(light_shown, frame, "the light window's frame shown");
+        for (((guest, _), read), shown) in floods.iter_mut().zip(&mut read).zip(&shown) {
+            *read = world.as_guest(guest, |world| {
+                world.read_sent();
+                world.told.released - shown
+            });
+        }
+        let drawn = frames(&world.session) - before;
+        let floods_read: u64 = read
+            .iter()
+            .map(|count| u64::try_from(*count).expect("a count"))
+            .sum();
+        // In turn: no holder's second window before every holder's first.
+        let (least, most) = (read.iter().min(), read.iter().max());
+        assert!(
+            most.zip(least)
+                .is_some_and(|(most, least)| most - least <= 1),
+            "read {read:?} in {drawn} frames"
+        );
+        // Some flood's window every frame that read, until all are.
+        assert!(
+            floods_read >= drawn.min(2 * 4),
+            "read {read:?} in {drawn} frames"
+        );
+        // Within the allowance and one window more: what a refresh grants
+        // whole, half the time since at 8,730 bytes a microsecond, and a
+        // share past it -- the focused window's `frame` and the floods'
+        // windows, beside which the light's are nought.
+        let elapsed = u64::try_from(world.now_us() - started_us).expect("a time");
+        assert!(
+            (u64::try_from(frame).expect("a frame") + floods_read) * SHARE
+                <= ALLOWED + elapsed * 8_730 / 2 + SHARE,
+            "read {read:?} and {frame} in {elapsed} us"
+        );
+    }
+    assert_eq!(read, [2; HOLDERS], "every flood's windows read");
+    // The focused and the light window's commits were shown a refresh
+    // apart: none waited for the floods.
+    let interval_us =
+        u64::try_from(world.session.clock().refresh_interval_us()).expect("an interval");
+    let spaced = |feedback: &[Feedback]| {
+        let times = presentation_times(feedback);
+        times.len() == FRAMES
+            && times
+                .windows(2)
+                .all(|pair| pair[1] - pair[0] == interval_us)
+    };
+    assert!(spaced(&world.told.feedback), "{:?}", world.told.feedback);
+    let told = world.as_guest(&mut light, |world| world.told.feedback.clone());
+    assert!(spaced(&told), "{told:?}");
+}
+
+/// Verifies: M22.434 (the review's first finding; the coordinator's
+/// ruling that the turn is work-conserving). Technique: scenario -- one
+/// window, not the person's, committing a buffer of 7680x4320 at each of
+/// its frames, more than half a refresh allows at the measured rate, and
+/// nothing else waiting. Oracle: specification (`desktop::reads`: a holder
+/// waiting alone is held back by no debt) and ST-7's presentation spacing:
+/// each of its frames is shown a refresh after the one before.
+#[test]
+fn a_window_waiting_alone_is_read_at_its_pace_whatever_it_read_before() {
+    const FRAMES: usize = 6;
+    const STRIDE: i32 = 7680 * 4;
+    let (screen, clock) = stepped_headless(1280, 1024, 60_000);
+    let session = Session::new(screen, us(), None).expect("a session");
+    let mut world = World::serving_stepped(session, clock);
+    world.point(1279.0, 1023.0);
+    let memory = common::world::filled(STRIDE * 4320, 0xff11_2233);
+    let large = world.buffer_in(&memory, 7680, 4320, STRIDE);
+    let alone = world.window();
+    world.show(&alone.surface, 40, 40, RED);
+    // The keyboard's focus on a window of the shell's that commits no more.
+    let _shell = shell_window(&mut world);
+    let done_before = world.told.done.len();
+    for frame in 1..=FRAMES {
+        let _feedback = world.feedback(&alone.surface);
+        let _frame = alone.surface.frame(&world.handle(), ());
+        alone.surface.set_buffer_scale(16);
+        alone.surface.attach(Some(&large), 0, 0);
+        alone.surface.damage_buffer(0, 0, 7680, 4320);
+        alone.surface.commit();
+        world.until(
+            |told| told.done.len() == done_before + frame && presented(&told.feedback) == frame,
+            "the window's frame shown",
+        );
+    }
+    let interval_us =
+        u64::try_from(world.session.clock().refresh_interval_us()).expect("an interval");
+    let times = presentation_times(&world.told.feedback);
+    assert_eq!(times.len(), FRAMES, "{times:?}");
+    assert!(
+        times
+            .windows(2)
+            .all(|pair| pair[1] - pair[0] == interval_us),
+        "{times:?} a refresh of {interval_us} us apart"
+    );
+}
+
+/// Verifies: M22.434 (the review's fifth finding). Technique: state
+/// transition -- a headless screen on a stepped clock, read, stepped, read
+/// again. Oracle: specification (`Screen::now_us`, `Screen::clock`): the
+/// screen's time is its one clock's, shared with every caller, so that the
+/// session's frames and the desktop's timed reads count in one time.
+#[test]
+fn a_screen_s_time_is_its_one_clock_s_shared() {
+    let (screen, clock) = stepped_headless(64, 64, 60_000);
+    assert_eq!(screen.now_us().expect("the time"), clock.now());
+    let shared = screen.clock();
+    clock.advance(1_234);
+    assert_eq!(screen.now_us().expect("the time"), clock.now());
+    assert_eq!(shared.now_us().expect("the time"), clock.now());
+    assert!(Rc::ptr_eq(&shared, &screen.clock()));
+}
+
+/// Verifies: M22.434 (desktop-quality ST-7). Technique: load -- none, 1,
+/// 16 and 64 connections, each a window of 3840x2160 committed whole at
+/// every frame of a player committing one whole at each of its frames, the
+/// player with the keyboard's focus and, again, with a small window of
+/// another holder's shown after it taking the focus: 600 frames on the
+/// real clock and the headless renderer, the pointer away from every
+/// window. The connections are sandboxed
+/// instances' -- one holder for 1 and 16, four for 64 --, all of one
+/// memory, as the tests' one process may hold no more than 16. Oracle:
+/// observation: the player's presentation times, each a refresh after
+/// the one before or frames lost, and the session's own drawing times,
+/// the reads among them. Prints, for each count and focus, the player's
+/// buffers read, its frames shown and the refreshes without one, the
+/// drawing times and the floods' windows read a frame; asserts only that
+/// every frame was measured.
+#[test]
+#[ignore = "a measurement: run it with --ignored when what clients may make a frame read is in question, alone, in a release build"]
+fn frames_of_a_4k_player_beside_floods_of_0_1_16_and_64_connections() {
+    const WARM_UP: usize = 60;
+    const FRAMES: usize = 600;
+    const STRIDE: i32 = 3840 * 4;
+    let memory = common::world::filled(STRIDE * 2160, 0xff11_2233);
+    for (connections, focused) in [0_usize, 1, 16, 64]
+        .into_iter()
+        .flat_map(|connections| [(connections, true), (connections, false)])
+    {
+        let screen = Headless::new(
+            atomos_graphics::Size {
+                width: 1920,
+                height: 1080,
+            },
+            Scale::ONE,
+            60_000,
+            Monotonic,
+        )
+        .expect("a headless screen");
+        let session = Session::new(screen, us(), None).expect("a session");
+        let mut world = World::serving(session);
+        world.point(1919.0, 1079.0);
+        let holders = connections.div_ceil(quota::CONNECTIONS_PER_PROCESS).max(1);
+        let mut floods: Vec<_> = (0..connections)
+            .map(|index| {
+                let (mut guest, windows) =
+                    sandboxed_windows(&mut world, &(index % holders).to_string(), 1);
+                let buffer = world.as_guest(&mut guest, |world| {
+                    world.buffer_in(&memory, 3840, 2160, STRIDE)
+                });
+                (guest, windows, buffer)
+            })
+            .collect();
+        // The player shown last, or before a small window of the shell's
+        // shown after it: the keyboard's focus is on the window shown last.
+        let player = world.window();
+        world.show(&player.surface, 40, 40, RED);
+        let _other = (!focused).then(|| shell_window(&mut world));
+        let done_before = world.told.done.len();
+        let shown = world.buffer_in(&memory, 3840, 2160, STRIDE);
+        let mut times = Vec::with_capacity(FRAMES);
+        let (mut read_before, mut player_before) = (0, 0);
+        for frame in 0..WARM_UP + FRAMES {
+            for (guest, windows, buffer) in &mut floods {
+                world.as_guest(guest, |world| {
+                    for window in windows.iter() {
+                        commit_whole(&window.surface, buffer);
+                    }
+                    world.connection.flush().expect("the flood's commit sent");
+                    // Read what it was sent, the session left alone: the
+                    // session takes the commits in at its next turn, as
+                    // its loop would.
+                    world.read_sent();
+                });
+            }
+            let _feedback = world.feedback(&player.surface);
+            let _frame = player.surface.frame(&world.handle(), ());
+            commit_whole(&player.surface, &shown);
+            world.until(
+                |told| told.done.len() > done_before + frame,
+                "the player's frame",
+            );
+            if frame == WARM_UP {
+                read_before = floods.iter().map(|(guest, ..)| guest.told.released).sum();
+                player_before = world.told.released;
+            }
+            if frame >= WARM_UP {
+                times.push(world.session.render_us().expect("a frame drawn"));
+            }
+        }
+        let read: usize = floods
+            .iter()
+            .map(|(guest, ..)| guest.told.released)
+            .sum::<usize>()
+            - read_before;
+        let interval_us =
+            u64::try_from(world.session.clock().refresh_interval_us()).expect("an interval");
+        let presented: Vec<u64> = presentation_times(&world.told.feedback)
+            .into_iter()
+            .skip(WARM_UP)
+            .collect();
+        let lost: u64 = presented
+            .windows(2)
+            .map(|pair| ((pair[1] - pair[0]) + interval_us / 2) / interval_us - 1)
+            .sum();
+        let [p50, p90, p99, most] = frame_times_said(&times);
+        println!(
+            "renderer {:?}, {connections} connection(s) of {holders} holder(s), the player \
+             focused: {focused}; the player's \
+             buffers read {}, {} frames shown, {lost} refresh(es) without its frame; drawing \
+             with the reads in \
+             microseconds: p50 {p50}, p90 {p90}, p99 {p99}, max {most}; the floods' windows \
+             read: {:.2} a frame",
+            world.session.screen().renderer_name(),
+            world.told.released - player_before,
+            presented.len(),
+            f64::from(u32::try_from(read * 100 / FRAMES).expect("a count")) / 100.0,
+        );
+        assert_eq!(times.len(), FRAMES);
+    }
 }
 
 /// What the session said of windows' first presentations since it was last

@@ -16,6 +16,7 @@
 
 mod common;
 
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_compositor::desktop::Desktop;
@@ -23,7 +24,7 @@ use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::paint::{self, View};
 use atomos_compositor::session::{Error, Head, Rendered, Screen, Session};
-use atomos_compositor::time::{Monotonic, now_us};
+use atomos_compositor::time::{Clock, Monotonic, now_us};
 use atomos_display_scale::Scale;
 use atomos_journal::message::compositor::COMPOSITOR_SCREEN_FAILURE;
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -115,8 +116,8 @@ impl Planes {
 }
 
 impl Screen for Planes {
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.inner.now_us()
+    fn clock(&self) -> Rc<dyn Clock> {
+        self.inner.clock()
     }
 
     fn heads(&self) -> Vec<Head> {
