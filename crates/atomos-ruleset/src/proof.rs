@@ -62,8 +62,8 @@ use crate::evaluation::{
 use crate::reach::{self, Answer, Question};
 use crate::rules::{Hook, Interval, Ruleset, families, protocols, states};
 use crate::space::{
-    Atoms, Boundaries, Class, Dimension, Interface, NO_INTERFACE, NO_SOCKET, Space, destination,
-    reverse_path,
+    Atoms, Boundaries, Class, Dimension, Inconsistent, Interface, NO_INTERFACE, NO_SOCKET, Space,
+    destination, reverse_path,
 };
 
 /// Addresses no packet that arrives at a machine or crosses it has as
@@ -320,7 +320,8 @@ fn said(findings: &[Finding]) -> String {
 ///
 /// # Errors
 ///
-/// [`Error::Unmodelled`] where the ruleset cannot be evaluated;
+/// [`Error::Unmodelled`] where the ruleset cannot be evaluated, or the
+/// evaluation's own sets do not hold together ([`Unmodelled::Inconsistent`]);
 /// [`Error::Refuted`] with every finding where it breaks a property.
 pub fn prove(
     ruleset: &Ruleset,
@@ -350,21 +351,22 @@ pub fn prove(
         space: evaluation.space(),
         intent,
     };
+    let inconsistent = |error: Inconsistent| Error::Unmodelled(error.into());
     let mut findings = Vec::new();
     let mut classes = 0;
-    let (pairs, isolated) = prover.isolation(&mut classes);
+    let (pairs, isolated) = prover.isolation(&mut classes).map_err(inconsistent)?;
     findings.extend(isolated);
     for way in &intent.ways_in {
-        findings.extend(prover.way_in(way, &mut classes));
+        findings.extend(prover.way_in(way, &mut classes).map_err(inconsistent)?);
     }
-    let (ipv6_off, boundary) = prover.ipv6(&mut classes);
+    let (ipv6_off, boundary) = prover.ipv6(&mut classes).map_err(inconsistent)?;
     findings.extend(boundary);
     if findings.is_empty() {
         Ok(Proven {
             classes,
             pairs,
             ways_in: intent.ways_in.len(),
-            answers: reach::answered(&evaluation, questions),
+            answers: reach::answered(&evaluation, questions).map_err(inconsistent)?,
             ipv6_off,
         })
     } else {
@@ -510,32 +512,32 @@ impl Prover<'_> {
 
     /// The classes a crossing permits, of any state: IPv4's alone, as the
     /// plan permits no crossing of IPv6 (Q-570, A-6).
-    fn permitted(&self, crossing: &Crossing) -> Vec<Class> {
+    fn permitted(&self, crossing: &Crossing) -> Result<Vec<Class>, Inconsistent> {
         let base = self
             .space
             .everything()
             .narrowed(
                 Dimension::Family,
                 &self.covering(Dimension::Family, &[Interval::of(families::IPV4)]),
-            )
+            )?
             .narrowed(
                 Dimension::InputInterface,
                 &self.interface(Dimension::InputInterface, &crossing.from),
-            )
+            )?
             .narrowed(
                 Dimension::OutputInterface,
                 &self.interface(Dimension::OutputInterface, &crossing.to),
-            );
+            )?;
         let base = match &crossing.sources {
             Some(sources) => base
                 .narrowed(
                     Dimension::Family,
                     &self.covering(Dimension::Family, &[Interval::of(families::IPV4)]),
-                )
+                )?
                 .narrowed(
                     Dimension::Ipv4Source,
                     &self.covering(Dimension::Ipv4Source, sources),
-                ),
+                )?,
             None => base,
         };
         let base = match &crossing.destinations {
@@ -543,11 +545,11 @@ impl Prover<'_> {
                 .narrowed(
                     Dimension::Family,
                     &self.covering(Dimension::Family, &[Interval::of(families::IPV4)]),
-                )
+                )?
                 .narrowed(
                     Dimension::Ipv4Destination,
                     &self.covering(Dimension::Ipv4Destination, destinations),
-                ),
+                )?,
             None => base,
         };
         let protocol =
@@ -559,42 +561,43 @@ impl Prover<'_> {
                 .collect();
             self.covering(Dimension::DestinationPort, &intervals)
         };
-        match &crossing.carried {
+        let carried = match &crossing.carried {
             Carried::Everything => vec![base],
             Carried::Ordinary => vec![
                 base.clone()
-                    .narrowed(Dimension::Protocol, &protocol(protocols::TCP)),
+                    .narrowed(Dimension::Protocol, &protocol(protocols::TCP))?,
                 base.clone()
-                    .narrowed(Dimension::Protocol, &protocol(protocols::UDP)),
-                base.narrowed(Dimension::Protocol, &protocol(protocols::ICMP))
+                    .narrowed(Dimension::Protocol, &protocol(protocols::UDP))?,
+                base.narrowed(Dimension::Protocol, &protocol(protocols::ICMP))?
                     .narrowed(
                         Dimension::Family,
                         &self.covering(Dimension::Family, &[Interval::of(families::IPV4)]),
-                    )
+                    )?
                     .narrowed(
                         Dimension::IcmpType,
                         &self.covering(Dimension::IcmpType, &[Interval::of(ECHO_REQUEST)]),
-                    ),
+                    )?,
             ],
             Carried::Ports { tcp, udp } => [(protocols::TCP, tcp), (protocols::UDP, udp)]
                 .into_iter()
                 .filter(|(_, ports)| !ports.is_empty())
                 .map(|(number, listed)| {
                     base.clone()
-                        .narrowed(Dimension::Protocol, &protocol(number))
+                        .narrowed(Dimension::Protocol, &protocol(number))?
                         .narrowed(Dimension::DestinationPort, &ports(listed))
                 })
-                .collect(),
-        }
-        .into_iter()
-        .filter(|class| !class.is_empty())
-        .collect()
+                .collect::<Result<_, Inconsistent>>()?,
+        };
+        Ok(carried
+            .into_iter()
+            .filter(|class| !class.is_empty())
+            .collect())
     }
 
     /// V1: what is accepted across never exceeds what the crossings
     /// permit, and what they permit is accepted below the limits in some
     /// state of the sets. How many pairs it held for, and its findings.
-    fn isolation(&self, classes: &mut usize) -> (usize, Vec<Finding>) {
+    fn isolation(&self, classes: &mut usize) -> Result<(usize, Vec<Finding>), Inconsistent> {
         let mut findings = Vec::new();
         let remote = self.covering(Dimension::Destination, &[Interval::of(destination::REMOTE)]);
         // Untracked too: what the kernel's tracker leaves so of ICMPv6
@@ -613,20 +616,18 @@ impl Prover<'_> {
             .narrowed(
                 Dimension::InputInterface,
                 &self.interfaces(Dimension::InputInterface),
-            )
+            )?
             .narrowed(
                 Dimension::OutputInterface,
                 &self.interfaces(Dimension::OutputInterface),
-            )
-            .narrowed(Dimension::Destination, &remote)
-            .narrowed(Dimension::State, &starting);
-        let permitted: Vec<Class> = self
-            .intent
-            .crossings
-            .iter()
-            .flat_map(|crossing| self.permitted(crossing))
-            .collect();
-        let outcomes = self.evaluation.arriving(&across, Load::Any);
+            )?
+            .narrowed(Dimension::Destination, &remote)?
+            .narrowed(Dimension::State, &starting)?;
+        let mut permitted: Vec<Class> = Vec::new();
+        for crossing in &self.intent.crossings {
+            permitted.extend(self.permitted(crossing)?);
+        }
+        let outcomes = self.evaluation.arriving(&across, Load::Any)?;
         *classes += outcomes.len();
         // One finding for each place that accepts what no crossing permits,
         // its root cause, with every pair of interfaces it opens.
@@ -636,7 +637,7 @@ impl Prover<'_> {
             .filter(|outcome| outcome.fate == Fate::Accepted)
         {
             let decided = self.evaluation.decision(outcome).to_string();
-            for piece in outcome.class.without_all(&permitted) {
+            for piece in outcome.class.without_all(&permitted)? {
                 let pairs = self.pairs(&piece);
                 if let Some((known, _)) = opened
                     .iter_mut()
@@ -679,24 +680,28 @@ impl Prover<'_> {
             findings.push(finding);
         }
         for crossing in &self.intent.crossings {
-            if let Some(finding) = self.closed(crossing, classes) {
+            if let Some(finding) = self.closed(crossing, classes)? {
                 findings.push(finding);
             }
         }
-        (self.intent.crossings.len(), findings)
+        Ok((self.intent.crossings.len(), findings))
     }
 
     /// A crossing the ruleset never accepts all of below the limits,
     /// whatever the sets hold: its finding.
-    fn closed(&self, crossing: &Crossing, classes: &mut usize) -> Option<Finding> {
+    fn closed(
+        &self,
+        crossing: &Crossing,
+        classes: &mut usize,
+    ) -> Result<Option<Finding>, Inconsistent> {
         let remote = self.covering(Dimension::Destination, &[Interval::of(destination::REMOTE)]);
-        for permitted in self.permitted(crossing) {
-            let first = ordinary(self.space, permitted, states::NEW, SYN)
-                .narrowed(Dimension::Destination, &remote);
+        for permitted in self.permitted(crossing)? {
+            let first = ordinary(self.space, permitted, states::NEW, SYN)?
+                .narrowed(Dimension::Destination, &remote)?;
             if first.is_empty() {
                 continue;
             }
-            let outcomes = self.evaluation.arriving(&first, Load::Within);
+            let outcomes = self.evaluation.arriving(&first, Load::Within)?;
             *classes += outcomes.len();
             let accepted: Vec<Class> = outcomes
                 .iter()
@@ -705,15 +710,18 @@ impl Prover<'_> {
                 .collect();
             // Every packet of `first` meets a fate, so what no state accepts
             // lies in an outcome that is refused.
-            let refused = outcomes
+            let mut refused = None;
+            for outcome in outcomes
                 .iter()
                 .filter(|outcome| outcome.fate != Fate::Accepted)
-                .find_map(|outcome| {
-                    let missing = outcome.class.without_all(&accepted).into_iter().next()?;
-                    Some((outcome, missing))
-                });
+            {
+                if let Some(missing) = outcome.class.without_all(&accepted)?.into_iter().next() {
+                    refused = Some((outcome, missing));
+                    break;
+                }
+            }
             if let Some((refused, missing)) = refused {
-                return Some(Finding {
+                return Ok(Some(Finding {
                     property: Property::Isolation,
                     what: format!(
                         "a new conversation {} permits is never accepted",
@@ -722,14 +730,14 @@ impl Prover<'_> {
                     packet: missing.packet(self.space).to_string(),
                     decided: self.evaluation.decision(refused).to_string(),
                     assumed: self.evaluation.assumed(&refused.trail),
-                });
+                }));
             }
         }
-        None
+        Ok(None)
     }
 
     /// V2 for one way in: its findings.
-    fn way_in(&self, way: &WayIn, classes: &mut usize) -> Vec<Finding> {
+    fn way_in(&self, way: &WayIn, classes: &mut usize) -> Result<Vec<Finding>, Inconsistent> {
         let point = |dimension, value| self.covering(dimension, &[Interval::of(value)]);
         let to_the_machine = self
             .space
@@ -737,31 +745,31 @@ impl Prover<'_> {
             .narrowed(
                 Dimension::InputInterface,
                 &self.interface(Dimension::InputInterface, &way.interface),
-            )
+            )?
             .narrowed(
                 Dimension::OutputInterface,
-                &Atoms::only(self.space.size(Dimension::OutputInterface), NO_INTERFACE),
-            )
+                &self.space.only(Dimension::OutputInterface, NO_INTERFACE),
+            )?
             .narrowed(
                 Dimension::Destination,
                 &point(Dimension::Destination, destination::ARRIVAL),
-            )
+            )?
             .narrowed(
                 Dimension::Protocol,
                 &point(Dimension::Protocol, way.protocol),
-            )
+            )?
             .narrowed(
                 Dimension::DestinationPort,
                 &point(Dimension::DestinationPort, way.port.into()),
-            )
+            )?
             .narrowed(
                 Dimension::OriginalDestinationPort,
                 &point(Dimension::OriginalDestinationPort, way.port.into()),
-            )
+            )?
             .narrowed(
                 Dimension::Ipv4Source,
                 &self.covering(Dimension::Ipv4Source, &way.sources),
-            );
+            )?;
         // The machine's own address is no administrator's: a packet from it
         // arriving on a wire is forged.
         let to_the_machine = match &way.destination {
@@ -769,13 +777,13 @@ impl Prover<'_> {
                 .narrowed(
                     Dimension::Ipv4Destination,
                     &self.covering(Dimension::Ipv4Destination, &[*address]),
-                )
+                )?
                 .narrowed(
                     Dimension::Ipv4Source,
                     &self
                         .covering(Dimension::Ipv4Source, &[*address])
                         .complement(),
-                ),
+                )?,
             None => to_the_machine,
         };
         let mut findings = Vec::new();
@@ -783,7 +791,7 @@ impl Prover<'_> {
             (states::NEW, SYN, "its first packet"),
             (states::ESTABLISHED, ACK, "a packet of its connection"),
         ] {
-            let class = ordinary(self.space, to_the_machine.clone(), state, flags);
+            let class = ordinary(self.space, to_the_machine.clone(), state, flags)?;
             if class.is_empty() {
                 // Nothing to prove is no proof: the plan lets no
                 // administrator come in this way.
@@ -800,7 +808,7 @@ impl Prover<'_> {
                 });
                 break;
             }
-            let outcomes = self.evaluation.arriving(&class, Load::Within);
+            let outcomes = self.evaluation.arriving(&class, Load::Within)?;
             *classes += outcomes.len();
             if let Some(refused) = outcomes
                 .iter()
@@ -817,9 +825,9 @@ impl Prover<'_> {
             }
         }
         if findings.is_empty() {
-            findings.extend(self.answered(way, classes));
+            findings.extend(self.answered(way, classes)?);
         }
-        findings
+        Ok(findings)
     }
 
     /// V2's way back for one way in: every answer its service sends on it
@@ -829,7 +837,7 @@ impl Prover<'_> {
     /// leaves below the limits, whatever the sets hold. What the kernel
     /// answers by itself, a reset or a SYN cookie's answer, is beyond it, as
     /// what the limits refuse is. Its finding, where one does not.
-    fn answered(&self, way: &WayIn, classes: &mut usize) -> Option<Finding> {
+    fn answered(&self, way: &WayIn, classes: &mut usize) -> Result<Option<Finding>, Inconsistent> {
         let point = |dimension, value| self.covering(dimension, &[Interval::of(value)]);
         let socket = way
             .answered_by
@@ -841,56 +849,58 @@ impl Prover<'_> {
             .narrowed(
                 Dimension::OutputInterface,
                 &self.interface(Dimension::OutputInterface, &way.interface),
-            )
-            .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))
+            )?
+            .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))?
             .narrowed(
                 Dimension::Protocol,
                 &point(Dimension::Protocol, way.protocol),
-            )
+            )?
             .narrowed(
                 Dimension::SourcePort,
                 &point(Dimension::SourcePort, way.port.into()),
-            )
+            )?
             .narrowed(
                 Dimension::OriginalDestinationPort,
                 &point(Dimension::OriginalDestinationPort, way.port.into()),
-            )
+            )?
             .narrowed(
                 Dimension::Ipv4Destination,
-                &self.covering(Dimension::Ipv4Destination, &way.sources).and(
-                    &self
-                        .covering(Dimension::Ipv4Destination, &MARTIANS)
-                        .complement(),
-                ),
-            )
+                &self
+                    .covering(Dimension::Ipv4Destination, &way.sources)
+                    .and(
+                        &self
+                            .covering(Dimension::Ipv4Destination, &MARTIANS)
+                            .complement(),
+                    )?,
+            )?
             .narrowed(
                 Dimension::State,
                 &point(Dimension::State, states::ESTABLISHED),
-            )
-            .narrowed(Dimension::Direction, &point(Dimension::Direction, 1))
+            )?
+            .narrowed(Dimension::Direction, &point(Dimension::Direction, 1))?
             .narrowed(
                 Dimension::Destination,
                 &point(Dimension::Destination, destination::REMOTE),
-            )
-            .narrowed(Dimension::Source, &point(Dimension::Source, 0))
-            .narrowed(Dimension::Fragment, &point(Dimension::Fragment, 0))
+            )?
+            .narrowed(Dimension::Source, &point(Dimension::Source, 0))?
+            .narrowed(Dimension::Fragment, &point(Dimension::Fragment, 0))?
             .narrowed(
                 Dimension::SocketUser,
-                &Atoms::only(self.space.size(Dimension::SocketUser), socket),
-            );
+                &self.space.only(Dimension::SocketUser, socket),
+            )?;
         // From the machine's own address there, where the plan fixes it.
         let back = match &way.destination {
             Some(address) => back
                 .narrowed(
                     Dimension::Ipv4Source,
                     &self.covering(Dimension::Ipv4Source, &[*address]),
-                )
+                )?
                 .narrowed(
                     Dimension::Ipv4Destination,
                     &self
                         .covering(Dimension::Ipv4Destination, &[*address])
                         .complement(),
-                ),
+                )?,
             None => back,
         };
         let flags: &[(u128, &str)] = if way.protocol == protocols::TCP {
@@ -904,23 +914,23 @@ impl Prover<'_> {
         for (flags, what) in flags {
             let class = back
                 .clone()
-                .narrowed(Dimension::Flags, &point(Dimension::Flags, *flags));
-            let outcomes = self.evaluation.sending(&class, Load::Within);
+                .narrowed(Dimension::Flags, &point(Dimension::Flags, *flags))?;
+            let outcomes = self.evaluation.sending(&class, Load::Within)?;
             *classes += outcomes.len();
             if let Some(refused) = outcomes
                 .iter()
                 .find(|outcome| outcome.fate != Fate::Accepted)
             {
-                return Some(Finding {
+                return Ok(Some(Finding {
                     property: Property::WayIn,
                     what: format!("{what} of {} does not leave", way.because),
                     packet: refused.class.packet(self.space).to_string(),
                     decided: self.evaluation.decision(refused).to_string(),
                     assumed: self.evaluation.assumed(&refused.trail),
-                });
+                }));
             }
         }
-        None
+        Ok(None)
     }
 
     /// V6: every IPv6 packet that arrives on an interface the plan does not
@@ -928,24 +938,24 @@ impl Prover<'_> {
     /// reassembles fragments. How many interfaces it held IPv6 off, and its
     /// findings: one for each place that decides such a packet otherwise,
     /// with every interface it lets IPv6 in on.
-    fn ipv6(&self, classes: &mut usize) -> (usize, Vec<Finding>) {
-        let mut on = Atoms::none(self.space.size(Dimension::InputInterface));
+    fn ipv6(&self, classes: &mut usize) -> Result<(usize, Vec<Finding>), Inconsistent> {
+        let mut on = self.space.none(Dimension::InputInterface);
         for name in &self.intent.ipv6.interfaces {
-            on = on.or(&self.interface(Dimension::InputInterface, name));
+            on = on.or(&self.interface(Dimension::InputInterface, name))?;
         }
         if self.intent.ipv6.joined {
-            on = on.or(&self.unplanned());
+            on = on.or(&self.unplanned()?)?;
         }
-        let off = self.interfaces(Dimension::InputInterface).without(&on);
+        let off = self.interfaces(Dimension::InputInterface).without(&on)?;
         let arriving = self
             .space
             .everything()
-            .narrowed(Dimension::InputInterface, &off)
+            .narrowed(Dimension::InputInterface, &off)?
             .narrowed(
                 Dimension::Family,
                 &self.covering(Dimension::Family, &[Interval::of(families::IPV6)]),
-            );
-        let outcomes = self.evaluation.arriving(&arriving, Load::Any);
+            )?;
+        let outcomes = self.evaluation.arriving(&arriving, Load::Any)?;
         *classes += outcomes.len();
         let let_in = outcomes
             .iter()
@@ -958,56 +968,59 @@ impl Prover<'_> {
                  before the kernel reassembles fragments"
             )
         });
-        findings.extend(self.denied_as_over_ipv4(&on, classes));
-        (off.iter().count(), findings)
+        findings.extend(self.denied_as_over_ipv4(&on, classes)?);
+        Ok((off.iter().count(), findings))
     }
 
     /// V6 where IPv6 is on, the interfaces `on`: a new IPv6 conversation to
     /// the machine is accepted only as an essential of the plan's or as the
     /// same conversation over IPv4 there is. Its findings, one for each
     /// place that accepts more, with every interface it does so on.
-    fn denied_as_over_ipv4(&self, on: &Atoms, classes: &mut usize) -> Vec<Finding> {
-        let to_the_machine = self.to_the_machine(on);
+    fn denied_as_over_ipv4(
+        &self,
+        on: &Atoms,
+        classes: &mut usize,
+    ) -> Result<Vec<Finding>, Inconsistent> {
+        let to_the_machine = self.to_the_machine(on)?;
         let family = |number| {
             to_the_machine.clone().narrowed(
                 Dimension::Family,
                 &self.covering(Dimension::Family, &[Interval::of(number)]),
             )
         };
-        let ipv4 = self.evaluation.arriving(&family(families::IPV4), Load::Any);
+        let ipv4 = self
+            .evaluation
+            .arriving(&family(families::IPV4)?, Load::Any)?;
         *classes += ipv4.len();
-        let permitted = self.permitted_over_ipv6(&ipv4);
-        let ipv6 = self.evaluation.arriving(&family(families::IPV6), Load::Any);
+        let permitted = self.permitted_over_ipv6(&ipv4)?;
+        let ipv6 = self
+            .evaluation
+            .arriving(&family(families::IPV6)?, Load::Any)?;
         *classes += ipv6.len();
-        let opened = ipv6
-            .iter()
-            .filter(|outcome| outcome.fate == Fate::Accepted)
-            .flat_map(|outcome| {
-                outcome
-                    .class
-                    .without_all(&permitted)
-                    .into_iter()
-                    .map(move |piece| (piece, outcome))
-            })
-            .collect();
-        self.by_place(opened, |interfaces| {
+        let mut opened = Vec::new();
+        for outcome in ipv6.iter().filter(|outcome| outcome.fate == Fate::Accepted) {
+            for piece in outcome.class.without_all(&permitted)? {
+                opened.push((piece, outcome));
+            }
+        }
+        Ok(self.by_place(opened, |interfaces| {
             format!(
                 "a new IPv6 conversation to the machine in on {interfaces}, which is neither an \
                  essential of ICMPv6 from the link nor accepted over IPv4 there, is accepted"
             )
-        })
+        }))
     }
 
     /// A new, invalid or untracked conversation to the machine, in on the
     /// interfaces `on`, of either family.
-    fn to_the_machine(&self, on: &Atoms) -> Class {
+    fn to_the_machine(&self, on: &Atoms) -> Result<Class, Inconsistent> {
         self.space
             .everything()
-            .narrowed(Dimension::InputInterface, on)
+            .narrowed(Dimension::InputInterface, on)?
             .narrowed(
                 Dimension::OutputInterface,
-                &Atoms::only(self.space.size(Dimension::OutputInterface), NO_INTERFACE),
-            )
+                &self.space.only(Dimension::OutputInterface, NO_INTERFACE),
+            )?
             .narrowed(
                 Dimension::Destination,
                 &self.covering(
@@ -1017,7 +1030,7 @@ impl Prover<'_> {
                         last: destination::MULTICAST,
                     }],
                 ),
-            )
+            )?
             .narrowed(
                 Dimension::State,
                 &self.covering(
@@ -1036,37 +1049,36 @@ impl Prover<'_> {
     /// the link's neighbours alone where it is accepted only from a site's
     /// sources ([`LOCAL_SOURCES`]), from anywhere where from the internet
     /// too -- and each essential of the plan's.
-    fn permitted_over_ipv6(&self, ipv4: &[Outcome]) -> Vec<Class> {
+    fn permitted_over_ipv6(&self, ipv4: &[Outcome]) -> Result<Vec<Class>, Inconsistent> {
         let point = |dimension, value| self.covering(dimension, &[Interval::of(value)]);
         let local = self
             .covering(Dimension::Ipv4Source, &LOCAL_SOURCES)
-            .or(&self.covering(Dimension::Ipv4Source, &MARTIANS));
+            .or(&self.covering(Dimension::Ipv4Source, &MARTIANS))?;
         let link_local = self.covering(Dimension::Ipv6Source, &[LINK_LOCAL]);
-        let mut permitted: Vec<Class> = ipv4
-            .iter()
-            .filter(|outcome| outcome.fate == Fate::Accepted)
-            .map(|outcome| {
-                let same = [
-                    Dimension::InputInterface,
-                    Dimension::Protocol,
-                    Dimension::DestinationPort,
-                ]
-                .into_iter()
-                .fold(self.space.everything(), |class, dimension| {
-                    class.narrowed(dimension, outcome.class.atoms(dimension))
-                });
+        let mut permitted: Vec<Class> = Vec::new();
+        for outcome in ipv4.iter().filter(|outcome| outcome.fate == Fate::Accepted) {
+            let same = [
+                Dimension::InputInterface,
+                Dimension::Protocol,
+                Dimension::DestinationPort,
+            ]
+            .into_iter()
+            .try_fold(self.space.everything(), |class, dimension| {
+                class.narrowed(dimension, outcome.class.atoms(dimension))
+            })?;
+            permitted.push(
                 if outcome
                     .class
                     .atoms(Dimension::Ipv4Source)
-                    .without(&local)
+                    .without(&local)?
                     .is_empty()
                 {
-                    same.narrowed(Dimension::Ipv6Source, &link_local)
+                    same.narrowed(Dimension::Ipv6Source, &link_local)?
                 } else {
                     same
-                }
-            })
-            .collect();
+                },
+            );
+        }
         for essential in &self.intent.ipv6.essentials {
             let types: Vec<Interval> = essential
                 .types
@@ -1076,7 +1088,7 @@ impl Prover<'_> {
             let from = if essential.link_local_source {
                 self.covering(Dimension::Ipv6Source, &[LINK_LOCAL])
             } else {
-                Atoms::all(self.space.size(Dimension::Ipv6Source))
+                self.space.all(Dimension::Ipv6Source)
             };
             permitted.push(
                 self.space
@@ -1084,19 +1096,19 @@ impl Prover<'_> {
                     .narrowed(
                         Dimension::Protocol,
                         &point(Dimension::Protocol, protocols::ICMPV6),
-                    )
+                    )?
                     .narrowed(
                         Dimension::IcmpType,
                         &self.covering(Dimension::IcmpType, &types),
-                    )
+                    )?
                     .narrowed(
                         Dimension::HopLimit,
                         &point(Dimension::HopLimit, essential.hop_limit.into()),
-                    )
-                    .narrowed(Dimension::Ipv6Source, &from),
+                    )?
+                    .narrowed(Dimension::Ipv6Source, &from)?,
             );
         }
-        permitted
+        Ok(permitted)
     }
 
     /// V6's findings of the classes `pieces`, each with the outcome it is
@@ -1148,14 +1160,13 @@ impl Prover<'_> {
 
     /// Every interface the plan names no link of: the atoms of every
     /// interface but the loopback and the plan's.
-    fn unplanned(&self) -> Atoms {
-        let size = self.space.size(Dimension::InputInterface);
-        let mut planned = Atoms::only(size, NO_INTERFACE);
+    fn unplanned(&self) -> Result<Atoms, Inconsistent> {
+        let mut planned = self.space.only(Dimension::InputInterface, NO_INTERFACE);
         planned.insert(self.space.interface("lo"));
         for name in &boundaries(self.intent).names {
-            planned = planned.or(&self.space.matching(name));
+            planned = planned.or(&self.space.matching(name))?;
         }
-        planned.complement()
+        Ok(planned.complement())
     }
 
     /// Whether `outcome` is a drop on the prerouting hook below the kernel's
@@ -1188,21 +1199,30 @@ impl Prover<'_> {
 /// it came in on, no fragment, no source of the machine's own, and
 /// neither address a martian. What V1, V2 and a question of who reaches
 /// what ([`crate::reach`]) each ask of.
-pub(crate) fn ordinary(space: &Space, class: Class, state: u128, flags: u128) -> Class {
+///
+/// # Errors
+///
+/// [`Inconsistent`] where `class` is of another space than `space`.
+pub(crate) fn ordinary(
+    space: &Space,
+    class: Class,
+    state: u128,
+    flags: u128,
+) -> Result<Class, Inconsistent> {
     let point = |dimension, value| space.covering(dimension, &[Interval::of(value)]);
     let plausible = |dimension| space.covering(dimension, &MARTIANS).complement();
     class
-        .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))
-        .narrowed(Dimension::State, &point(Dimension::State, state))
-        .narrowed(Dimension::Flags, &point(Dimension::Flags, flags))
-        .narrowed(Dimension::Direction, &point(Dimension::Direction, 0))
+        .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))?
+        .narrowed(Dimension::State, &point(Dimension::State, state))?
+        .narrowed(Dimension::Flags, &point(Dimension::Flags, flags))?
+        .narrowed(Dimension::Direction, &point(Dimension::Direction, 0))?
         .narrowed(
             Dimension::ReversePath,
             &point(Dimension::ReversePath, reverse_path::STRICT),
-        )
-        .narrowed(Dimension::Source, &point(Dimension::Source, 1))
-        .narrowed(Dimension::Fragment, &point(Dimension::Fragment, 0))
-        .narrowed(Dimension::Ipv4Source, &plausible(Dimension::Ipv4Source))
+        )?
+        .narrowed(Dimension::Source, &point(Dimension::Source, 1))?
+        .narrowed(Dimension::Fragment, &point(Dimension::Fragment, 0))?
+        .narrowed(Dimension::Ipv4Source, &plausible(Dimension::Ipv4Source))?
         .narrowed(
             Dimension::Ipv4Destination,
             &plausible(Dimension::Ipv4Destination),

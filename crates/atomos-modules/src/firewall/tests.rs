@@ -393,7 +393,7 @@ mod walled {
     use atomos_modulekit::module::Legacy as _;
     use atomos_ruleset::evaluation::{Evaluation, Fate, Included, Load, Outcome};
     use atomos_ruleset::rules::{self, Interval, families, protocols};
-    use atomos_ruleset::space::{Atoms, Boundaries, Dimension};
+    use atomos_ruleset::space::{Boundaries, Dimension};
 
     use super::super::resolver::{Walled, walled};
     use super::super::{Firewall, rendered};
@@ -524,20 +524,28 @@ mod walled {
             .everything()
             .narrowed(
                 Dimension::SocketUser,
-                &Atoms::only(space.size(Dimension::SocketUser), space.account(owner)),
+                &space.only(Dimension::SocketUser, space.account(owner)),
             )
+            .expect("of one space")
             .narrowed(Dimension::OutputInterface, &space.matching(on))
+            .expect("of one space")
             .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))
+            .expect("of one space")
             .narrowed(Dimension::Protocol, &point(Dimension::Protocol, protocol))
+            .expect("of one space")
             .narrowed(
                 Dimension::Ipv4Destination,
                 &point(Dimension::Ipv4Destination, address),
             )
+            .expect("of one space")
             .narrowed(
                 Dimension::DestinationPort,
                 &point(Dimension::DestinationPort, port),
-            );
-        evaluation.sending(&class, Load::Within)
+            )
+            .expect("of one space");
+        evaluation
+            .sending(&class, Load::Within)
+            .expect("of its space")
     }
 
     /// Verifies: REQ-FIREWALL-217, REQ-FIREWALL-2. Technique: equivalence
