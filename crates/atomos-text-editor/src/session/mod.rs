@@ -21,6 +21,13 @@
 //! it returns as values, and what a quit could not keep as an error, which
 //! the view shows ([`crate::application::Windows`]).
 //!
+//! What a window is being opened with -- the files a command names, a
+//! window of the session file being restored -- the session keeps from the
+//! moment it is taken until the window holds it ([`Opening`]): the view
+//! awaits questions in between (what each file is, which pages can be
+//! restored), and a quit, or the last window's closing, then writes it as
+//! a window of its own, which the next start restores.
+//!
 //! A session file that cannot be read is set aside, not written over, and
 //! the drafts beside it are offered in the open popover rather than deleted
 //! as no draft's: without the file, which of them a page needed is not
@@ -88,6 +95,46 @@ pub struct Restored {
     pub documents: Vec<Document>,
     /// The document the window showed.
     pub shown: Option<Document>,
+    /// The folder of the window's last page whose file is a folder -- a
+    /// command's, kept while it was being asked what it is -- which the
+    /// window's folder pane shows, as the command would have.
+    pub folder: Option<gio::File>,
+}
+
+/// What a window is being opened with, which the session keeps meanwhile.
+#[derive(Debug, Clone)]
+enum Opened {
+    /// A window of the session file, being restored.
+    Restoring(model::Window),
+    /// The files a command named, each a page or the folder pane's folder
+    /// once it is known which.
+    Files(Vec<gio::File>),
+}
+
+/// What a window is being opened with, which the session keeps -- in each
+/// session file it writes, as a window of its own after the open ones --
+/// from the moment the opening is taken until this is dropped, by when the
+/// window holds it: a quit, or the last window's closing, while the view
+/// awaits keeps it for the next start.
+#[derive(Debug)]
+#[must_use = "the session keeps what is being opened only while it is held"]
+pub struct Opening {
+    /// The session that keeps it.
+    session: glib::WeakRef<Session>,
+    /// Its number among the session's openings.
+    number: u64,
+}
+
+impl Drop for Opening {
+    fn drop(&mut self) {
+        if let Some(session) = self.session.upgrade() {
+            session
+                .imp()
+                .openings
+                .borrow_mut()
+                .retain(|(number, _)| *number != self.number);
+        }
+    }
 }
 
 /// What a quit could not keep: what the person reads of each draft and of
@@ -236,9 +283,11 @@ impl Session {
     /// those no page and no list needs deleted, or, where the file was
     /// refused, every one offered -- and returns the windows to restore, in
     /// the order to open them: none where this process does not keep the
-    /// session. The view restores them, each with
-    /// [`Self::restored_documents`], and then calls [`Self::begin`].
-    pub async fn restoration(&self) -> Vec<model::Window> {
+    /// session. Each is kept, from the moment the file is read, until its
+    /// [`Opening`] is dropped. The view restores them, each with
+    /// [`Self::restored_documents`], dropping its opening once the window
+    /// holds it, and then calls [`Self::begin`].
+    pub async fn restoration(&self) -> Vec<(model::Window, Opening)> {
         let imp = self.imp();
         if !self.kept() {
             return Vec::new();
@@ -246,19 +295,43 @@ impl Session {
         let read = self.read_state().await;
         let refused = read.is_none();
         imp.state.replace(read.unwrap_or_default());
+        let restoring: Vec<(model::Window, Opening)> = {
+            let state = imp.state.borrow();
+            state
+                .restoration(self.restore_pages())
+                .windows
+                .into_iter()
+                .map(|kept| (kept.clone(), self.held(Opened::Restoring(kept.clone()))))
+                .collect()
+        };
         let names = self.draft_names().await;
         if refused {
             self.adopt_drafts(&names);
         } else {
             self.delete_unused_drafts(&names).await;
         }
-        let state = imp.state.borrow();
-        state
-            .restoration(self.restore_pages())
-            .windows
-            .into_iter()
-            .cloned()
-            .collect()
+        restoring
+    }
+
+    /// Opens `files`, a command's: the session keeps them -- each a page
+    /// as [`Self::open_file`] would open it, a folder as the folder pane's
+    /// once restored (see [`Self::restored_documents`]) -- until the
+    /// opening is dropped, once the view has asked what each is and given
+    /// it a page or its folder pane.
+    pub fn opening(&self, files: &[gio::File]) -> Opening {
+        self.held(Opened::Files(files.to_vec()))
+    }
+
+    /// Keeps `opened` until the opening returned is dropped.
+    fn held(&self, opened: Opened) -> Opening {
+        let imp = self.imp();
+        let number = imp.next_opening.get();
+        imp.next_opening.set(number.wrapping_add(1));
+        imp.openings.borrow_mut().push((number, opened));
+        Opening {
+            session: self.downgrade(),
+            number,
+        }
     }
 
     /// The windows are restored: from now on the session is written as it
@@ -425,18 +498,21 @@ impl Session {
 
     /// The documents of `kept`, a window of the session file, each being
     /// read: each page whose file exists or that has a draft or no file,
-    /// with its character set, language and selection. A window left
-    /// without documents is the view's to give a new one.
+    /// with its character set, language and selection; a page without a
+    /// draft whose file is a folder is the folder pane's instead. A window
+    /// left without documents is the view's to give a new one.
     pub async fn restored_documents(&self, kept: &model::Window) -> Restored {
+        let mut restored = Restored::default();
         let mut found = Vec::new();
         for kept_page in &kept.pages {
-            if self.restorable(kept_page).await {
-                found.push(kept_page);
+            match self.restorable(kept_page).await {
+                Restorable::Page => found.push(kept_page),
+                Restorable::Folder(folder) => restored.folder = Some(folder),
+                Restorable::Nothing => {}
             }
         }
         // Made after every question, with no wait between: each document's
         // read starts once the view has given it a page.
-        let mut restored = Restored::default();
         for kept_page in found {
             let file = kept_page
                 .uri
@@ -459,16 +535,23 @@ impl Session {
         restored
     }
 
-    /// Whether `kept_page` is restored: it has a draft, or its file exists;
-    /// a page of neither has nothing to show.
-    async fn restorable(&self, kept_page: &model::Page) -> bool {
+    /// How `kept_page` is restored: as a page where it has a draft, or its
+    /// file exists and is no folder; as the folder pane's folder where its
+    /// file is one -- a command's, kept while it was being asked what it is
+    /// --; a page of neither has nothing to show.
+    async fn restorable(&self, kept_page: &model::Page) -> Restorable {
         let draft = gio::File::for_path(self.drafts_directory().join(kept_page.draft.file_name()));
-        if exists(&draft).await {
-            return true;
+        if kind(&draft).await.is_some() {
+            return Restorable::Page;
         }
-        match &kept_page.uri {
-            Some(uri) => exists(&gio::File::for_uri(uri.as_str())).await,
-            None => false,
+        let Some(uri) = &kept_page.uri else {
+            return Restorable::Nothing;
+        };
+        let file = gio::File::for_uri(uri.as_str());
+        match kind(&file).await {
+            Some(gio::FileType::Directory) => Restorable::Folder(file),
+            Some(_) => Restorable::Page,
+            None => Restorable::Nothing,
         }
     }
 
@@ -1166,14 +1249,66 @@ impl Session {
     }
 
     /// What the session file keeps of the open windows, as they are now
-    /// (see [`kept_window`]).
+    /// (see [`kept_window`]), and after them of each window being opened,
+    /// as a window of its own (see [`kept_after`]): which open window it
+    /// would join is not decided yet.
     fn kept_windows(&self) -> Vec<model::Window> {
-        self.imp()
+        let imp = self.imp();
+        let mut windows: Vec<model::Window> = imp
             .windows
             .borrow()
             .iter()
             .filter_map(|(window, _, _)| kept_window(window))
-            .collect()
+            .collect();
+        for (_, opened) in imp.openings.borrow().iter() {
+            let window = match opened {
+                Opened::Restoring(kept) => kept.clone(),
+                Opened::Files(files) => self.opening_window(files),
+            };
+            if let Some(window) = kept_after(&windows, window) {
+                windows.push(window);
+            }
+        }
+        windows
+    }
+
+    /// The window the session keeps of `files`, a command's being opened,
+    /// in front: a page of each, as [`Self::open_file`] would open it --
+    /// from the draft the session lists for it, else a new one, with the
+    /// cursor and language its history remembers --, the last shown.
+    fn opening_window(&self, files: &[gio::File]) -> model::Window {
+        let state = self.imp().state.borrow();
+        let mut pages: Vec<model::Page> = files
+            .iter()
+            .filter_map(|file| {
+                let uri = Uri::from_str(&file.uri()).ok()?;
+                let draft = match state.drafts.for_uri(&uri) {
+                    Some(listed) => listed.id.clone(),
+                    None => DraftId::from_str(&glib::uuid_string_random()).ok()?,
+                };
+                let recent = state.history.get(&uri);
+                let cursor = recent.and_then(|recent| recent.cursor).unwrap_or_default();
+                Some(model::Page {
+                    language: recent.and_then(|recent| recent.language.clone()),
+                    uri: Some(uri),
+                    draft,
+                    encoding: None,
+                    selection: Selection {
+                        insert: cursor,
+                        bound: cursor,
+                    },
+                    active: false,
+                })
+            })
+            .collect();
+        if let Some(last) = pages.last_mut() {
+            last.active = true;
+        }
+        model::Window {
+            active: true,
+            folder: None,
+            pages,
+        }
     }
 
     /// Whether the desktop's privacy settings let recent files be
@@ -1257,6 +1392,44 @@ fn kept_window(window: &WindowState) -> Option<model::Window> {
     })
 }
 
+/// `window`, a window being opened, as the session file keeps it after the
+/// windows `before`: without each page whose draft, or file, a page before
+/// it has -- in `before` or in it --, as the file keeps a draft for one
+/// page alone and the view shows a file once; in front only where no
+/// window before is; none where it is left with neither page nor folder.
+fn kept_after(before: &[model::Window], window: model::Window) -> Option<model::Window> {
+    let mut pages: Vec<model::Page> = Vec::new();
+    for page in window.pages {
+        let known = before
+            .iter()
+            .flat_map(|kept| &kept.pages)
+            .chain(&pages)
+            .any(|kept| kept.draft == page.draft || (page.uri.is_some() && kept.uri == page.uri));
+        if !known {
+            pages.push(page);
+        }
+    }
+    if pages.is_empty() && window.folder.is_none() {
+        return None;
+    }
+    Some(model::Window {
+        active: window.active && !before.iter().any(|kept| kept.active),
+        folder: window.folder,
+        pages,
+    })
+}
+
+/// How a page of the session file is restored.
+#[derive(Debug)]
+enum Restorable {
+    /// As a page.
+    Page,
+    /// As the folder its window's folder pane shows.
+    Folder(gio::File),
+    /// Not at all: it has nothing to show.
+    Nothing,
+}
+
 /// The open popover's entry of `item`.
 fn recent_of(item: &Item<'_>) -> Recent {
     let used = glib::DateTime::from_unix_local(item.age()).ok();
@@ -1284,15 +1457,17 @@ fn recent_of(item: &Item<'_>) -> Recent {
     }
 }
 
-/// Whether `file` exists, asked without blocking.
-async fn exists(file: &gio::File) -> bool {
+/// What `file` is, a link to one followed, asked without blocking: none
+/// where it does not exist, or cannot be asked.
+async fn kind(file: &gio::File) -> Option<gio::FileType> {
     file.query_info_future(
-        "standard::type",
+        gio::FILE_ATTRIBUTE_STANDARD_TYPE,
         gio::FileQueryInfoFlags::NONE,
         glib::Priority::DEFAULT,
     )
     .await
-    .is_ok()
+    .ok()
+    .map(|info| info.file_type())
 }
 
 /// Deletes `document`'s draft -- which the session, told, takes off its
@@ -1407,14 +1582,35 @@ mod tests {
         test();
     }
 
-    /// The windows `session` restores, its restoration awaited.
+    /// The windows `session` restores, its restoration awaited, each with
+    /// the opening that keeps it until it is restored.
     #[track_caller]
-    fn restored(session: &Session) -> Vec<model::Window> {
+    fn restoring(session: &Session) -> Vec<(model::Window, super::Opening)> {
         let session = session.clone();
         wait::completed(
             "the restoration",
             async move { session.restoration().await },
         )
+    }
+
+    /// The windows `session` restores, its restoration awaited, each
+    /// restored at once.
+    #[track_caller]
+    fn restored(session: &Session) -> Vec<model::Window> {
+        restoring(session)
+            .into_iter()
+            .map(|(window, _)| window)
+            .collect()
+    }
+
+    /// The session file `session` writes now, as the program runs.
+    #[track_caller]
+    fn written_now(session: &Session) -> State {
+        let writing = session.clone();
+        let written = wait::completed("the write", async move { writing.write(false, None).await });
+        assert!(written.is_ok(), "the session was not written: {written:?}");
+        let directory = session.directory();
+        read_state(&directory).unwrap_or_else(|| panic!("no session written"))
     }
 
     /// `session` ended for the test: kept no longer, its pending write
@@ -1748,6 +1944,252 @@ mod tests {
                 read_state(scratch.path()).is_some_and(|state| state.shutdown)
             });
             finished(&session);
+        });
+    }
+
+    /// The session file the test of what is being opened starts from: a
+    /// window in front of one page, `remembered` in the
+    /// history with its cursor at `cursor` and plain text chosen, and a
+    /// draft listed for `drafted`.
+    fn state_of_opened(remembered: &Uri, cursor: model::Position, drafted: &Uri) -> State {
+        let mut state = State {
+            shutdown: true,
+            ..State::default()
+        };
+        state.windows = vec![kept_window(true, &[PAGE_DRAFT])];
+        state.history.visit(remembered, 100);
+        state.history.remember_cursor(remembered, cursor);
+        state
+            .history
+            .remember_language(remembered, Some(Language::Plain));
+        let stashed = state.drafts.stash(Draft {
+            id: draft(LISTED_DRAFT),
+            title: None,
+            uri: Some(drafted.clone()),
+            stashed: 100,
+            remnant: false,
+        });
+        assert!(stashed.is_ok(), "{stashed:?}");
+        state
+    }
+
+    /// What windows are being opened with is kept in each session file
+    /// written until its opening is dropped, after the open windows, each
+    /// as a window of its own: a window of the session file being restored,
+    /// as the file had it; a command's files, each a page from the draft the
+    /// session lists for it, else a new one, with the cursor and language
+    /// its history remembers, the last shown. The window in front stays the
+    /// one in front, and a file named twice is kept once.
+    #[test]
+    fn what_is_being_opened_is_kept_until_its_window_holds_it() {
+        let scratch = scratch();
+        let remembered = uri("file:///remembered.txt");
+        let cursor = model::Position { line: 2, column: 3 };
+        let drafted = uri("file:///drafted.txt");
+        let state = state_of_opened(&remembered, cursor, &drafted);
+        write_state(scratch.path(), &state);
+        let fresh = uri("file:///fresh.txt");
+        let file = |address: &Uri| gio::File::for_uri(address.as_str());
+        on_default_context(|| {
+            let session = kept_session(scratch.path(), true);
+            let restoring = restoring(&session);
+            assert_eq!(
+                written_now(&session).windows,
+                state.windows,
+                "the window being restored is not kept"
+            );
+            let open = WindowState::new(&gio::ListStore::new::<glib::Object>());
+            open.set_folder(Some(&gio::File::for_uri("file:///open")));
+            open.set_active(true);
+            session.add_window(&open);
+            let command = session.opening(&[
+                file(&remembered),
+                file(&drafted),
+                file(&drafted),
+                file(&fresh),
+            ]);
+            let windows = written_now(&session).windows;
+            assert_eq!(windows.len(), 3, "{windows:?}");
+            let (open_kept, restored_kept, opened) = (&windows[0], &windows[1], &windows[2]);
+            assert!(
+                open_kept.active && open_kept.pages.is_empty(),
+                "{windows:?}"
+            );
+            assert_eq!(restored_kept.pages, state.windows[0].pages);
+            assert!(
+                !restored_kept.active && !opened.active,
+                "a second window in front: {windows:?}"
+            );
+            assert_eq!(opened.pages.len(), 3, "{opened:?}");
+            let (first, second, third) = (&opened.pages[0], &opened.pages[1], &opened.pages[2]);
+            assert_eq!(
+                [&first.uri, &second.uri, &third.uri],
+                [&Some(remembered), &Some(drafted), &Some(fresh)]
+            );
+            assert_eq!(
+                first.selection,
+                Selection {
+                    insert: cursor,
+                    bound: cursor
+                }
+            );
+            assert_eq!(first.language, Some(Language::Plain));
+            assert_eq!(second.draft, draft(LISTED_DRAFT));
+            assert_eq!(third.selection, Selection::default());
+            assert_eq!(third.language, None);
+            assert!(
+                first.draft != third.draft
+                    && [first, third]
+                        .iter()
+                        .all(|page| ![PAGE_DRAFT, LISTED_DRAFT].contains(&page.draft.as_str())),
+                "a draft of another page: {opened:?}"
+            );
+            assert_eq!(
+                opened
+                    .pages
+                    .iter()
+                    .map(|page| page.active)
+                    .collect::<Vec<_>>(),
+                [false, false, true]
+            );
+            let open_kept = open_kept.clone();
+            drop(restoring);
+            assert_eq!(
+                written_now(&session).windows.len(),
+                2,
+                "the window restored is kept still"
+            );
+            drop(command);
+            assert_eq!(
+                written_now(&session).windows,
+                [open_kept],
+                "the files opened are kept still"
+            );
+            finished(&session);
+        });
+    }
+
+    /// A command of no file -- standard input's alone -- keeps no window
+    /// while it is opened; its opening, outliving its session, lets it go.
+    #[test]
+    fn an_opening_of_no_file_keeps_no_window_and_may_outlive_its_session() {
+        let scratch = scratch();
+        on_default_context(|| {
+            let session = kept_session(scratch.path(), true);
+            let nothing = session.opening(&[]);
+            assert_eq!(
+                written_now(&session).windows,
+                Vec::<model::Window>::new(),
+                "a command of no file is kept as a window"
+            );
+            finished(&session);
+            let gone = session.downgrade();
+            drop(session);
+            assert!(gone.upgrade().is_none(), "the session outlived its holders");
+            drop(nothing);
+        });
+    }
+
+    /// A window being opened keeps no page whose draft or file a page
+    /// before it has, in the windows before or in itself; it is in front
+    /// only where no window before is, and none where it is left with
+    /// neither page nor folder.
+    #[test]
+    fn a_window_being_opened_keeps_no_draft_or_file_twice_nor_a_second_front() {
+        let page = |address: Option<&str>, id: &str| model::Page {
+            uri: address.map(uri),
+            draft: draft(id),
+            encoding: None,
+            language: None,
+            selection: Selection::default(),
+            active: false,
+        };
+        let window = |active: bool, folder: Option<&str>, pages: Vec<model::Page>| model::Window {
+            active,
+            folder: folder.map(uri),
+            pages,
+        };
+        let before = [window(
+            true,
+            None,
+            vec![
+                page(Some("file:///shown.txt"), PAGE_DRAFT),
+                page(None, OTHER_DRAFT),
+            ],
+        )];
+        let opening = window(
+            true,
+            None,
+            vec![
+                page(None, PAGE_DRAFT),
+                page(Some("file:///shown.txt"), LISTED_DRAFT),
+                page(None, UNUSED_DRAFT),
+                page(Some("file:///new.txt"), UNUSED_DRAFT),
+                page(Some("file:///other.txt"), LISTED_DRAFT),
+            ],
+        );
+        assert_eq!(
+            super::kept_after(&before, opening),
+            Some(window(
+                false,
+                None,
+                vec![
+                    page(None, UNUSED_DRAFT),
+                    page(Some("file:///other.txt"), LISTED_DRAFT)
+                ]
+            ))
+        );
+        let emptied = window(false, None, vec![page(None, OTHER_DRAFT)]);
+        assert_eq!(super::kept_after(&before, emptied), None);
+        let folder = window(true, Some("file:///folder"), vec![page(None, OTHER_DRAFT)]);
+        assert_eq!(
+            super::kept_after(&before, folder.clone()),
+            Some(window(false, Some("file:///folder"), Vec::new()))
+        );
+        assert_eq!(super::kept_after(&[], folder.clone()), Some(folder));
+    }
+
+    /// A page without a draft whose file is a folder -- a command's, kept
+    /// while it was being asked what it is -- is restored as the folder
+    /// pane's folder, the last where several are, and as no document; a
+    /// page whose file is gone restores nothing.
+    #[test]
+    fn a_page_whose_file_is_a_folder_is_restored_as_the_folder_pane_s() {
+        let scratch = scratch();
+        let [first, last] = ["first", "last"].map(|name| scratch.path().join(name));
+        for folder in [&first, &last] {
+            let made = std::fs::create_dir(folder);
+            assert!(made.is_ok(), "{made:?}");
+        }
+        let page = |path: &Path, id: &str| model::Page {
+            uri: Some(uri(&gio::File::for_path(path).uri())),
+            draft: draft(id),
+            encoding: None,
+            language: None,
+            selection: Selection::default(),
+            active: false,
+        };
+        let kept = model::Window {
+            active: true,
+            folder: None,
+            pages: vec![
+                page(&first, PAGE_DRAFT),
+                page(&scratch.path().join("gone.txt"), OTHER_DRAFT),
+                page(&last, LISTED_DRAFT),
+            ],
+        };
+        on_default_context(|| {
+            let session = kept_session(&scratch.path().join("kept"), true);
+            let restored = wait::completed("the documents restored", async move {
+                session.restored_documents(&kept).await
+            });
+            assert!(restored.documents.is_empty() && restored.shown.is_none());
+            assert!(
+                restored
+                    .folder
+                    .is_some_and(|folder| folder.equal(&gio::File::for_path(&last))),
+                "the last folder is not the folder pane's"
+            );
         });
     }
 

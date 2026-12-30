@@ -5,6 +5,7 @@
 use atomos_config::expectations::{Breaker, Check, Level};
 
 use super::common::claims::claims;
+use super::held_apart;
 
 /// A kiosk run by this account, showing this address.
 fn a_kiosk_of(user: &str, url: &str) -> String {
@@ -311,35 +312,23 @@ fn the_page_is_claimed_shown_by_a_browser_of_the_account_s_with_its_address() {
     // has the name it was started by.
     let chromium = at.join("chromium");
     std::os::unix::fs::symlink("/bin/sh", &chromium).expect("a program called chromium");
-    // It runs until the test ends it, reading its standard input, which
-    // the test holds: a browser that slept 30 s had ended before a claim
-    // looking through every process of a loaded machine came to it (the
-    // flake hunt, 2026-12-21). `spawn` returns once it executed.
-    let mut browser = atomos_testkit::run::command(&chromium)
-        .args(["-c", "read -r _; :", url])
-        .stdin(std::process::Stdio::piped())
-        .spawn()
-        .expect("it runs");
+    let chromium = chromium.to_str().expect("text");
 
-    let asked = |user: &str, url: &str| {
-        let claim = claims(&a_kiosk_of(user, url))
+    // The browser runs until its namespace ends, beside the claim alone
+    // (`held_apart`).
+    let asked = |user: &str, page: &str| {
+        let claim = claims(&a_kiosk_of(user, page))
             .into_iter()
             .find(|expectation| expectation.id == "kiosk:shows")
             .expect("claimed");
-        let Check::CommandSucceeds { argv } = &claim.check else {
-            panic!("a script: {:?}", claim.check);
-        };
-        atomos_testkit::run::command(&argv[0])
-            .args(&argv[1..])
-            .status()
-            .expect("sh runs")
-            .success()
+        held_apart(
+            &[chromium, "-c", "read -r _; echo; read -r _", url],
+            &claim.check,
+        )
     };
     let shown = asked(&account, url);
     let elsewhere = asked(&account, "https://example.com/other");
     let somebody_else = asked("nobodyatall", url);
-    let _ = browser.kill();
-    let _ = browser.wait();
     assert!(shown, "the page, shown by {account}'s chromium");
     assert!(!elsewhere, "another page is not this one");
     assert!(!somebody_else, "nor is another account's browser");
@@ -363,14 +352,9 @@ fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space
         .expect("a directory of the test's own");
     let at = temporary.path();
     let script = at.join("run.sh");
-    // Running until the test ends it, as the browser above.
-    std::fs::write(&script, "read -r _\n").expect("a script");
+    // Running until its namespace ends, as the browser above.
+    std::fs::write(&script, "read -r _\necho\nread -r _\n").expect("a script");
     let script = script.to_str().expect("text").to_owned();
-    let mut running = atomos_testkit::run::command("/bin/sh")
-        .arg(&script)
-        .stdin(std::process::Stdio::piped())
-        .spawn()
-        .expect("it runs");
 
     let asked = |program: &str| {
         let claim = claims(&format!(
@@ -380,19 +364,10 @@ fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space
         .into_iter()
         .find(|expectation| expectation.id == "kiosk:shows")
         .expect("claimed");
-        let Check::CommandSucceeds { argv } = &claim.check else {
-            panic!("a script: {:?}", claim.check);
-        };
-        atomos_testkit::run::command(&argv[0])
-            .args(&argv[1..])
-            .status()
-            .expect("sh runs")
-            .success()
+        held_apart(&["/bin/sh", &script], &claim.check)
     };
     let found = asked(&script);
     let elsewhere = asked("/opt/nothing/run.sh");
-    let _ = running.kill();
-    let _ = running.wait();
     assert!(
         found,
         "the script, behind its interpreter, with a space in its path"

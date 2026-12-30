@@ -38,7 +38,7 @@ use atomos_ntp::configuration::{SourceConfiguration, SourceId, Synchronisation};
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange;
 use atomos_ntp::packet::{self, NtpAssociationMode, NtpLeapIndicator, NtpPacket};
-use atomos_ntp::server::cookie::{KeySet, ROTATED_EVERY};
+use atomos_ntp::server::cookie::{KEPT, KeySet, ROTATED_EVERY};
 use atomos_ntp::source::{NtpSourceAction, NtsSession, Unselectable};
 use atomos_ntp::system::System;
 use atomos_ntp::time::{NtpInstant, NtpTimestamp, PollInterval};
@@ -725,26 +725,52 @@ fn a_cookie_opens_while_its_key_is_kept_and_is_refused_once_it_is_forgotten() {
             .expect("sealed");
         packet::read_unopened(&world.asked(&bytes).0).expect("a packet")
     };
-    // A key made, none forgotten yet; and then one forgotten.
-    let forgetting = |entry: &Recorded| {
-        entry
-            .fields
-            .iter()
-            .any(|(name, _)| name == "ATOMOS_COOKIE_KEY_FORGOTTEN")
-    };
-    world.until_said(&NTS_COOKIE_KEYS_ROTATED, &any);
+    // Each cookie names the key it was sealed under first (RFC 8915 section
+    // 6's format, the server's), all of them one: the newest as the
+    // exchange sealed them -- a later one than the server's first where a
+    // turn came before, as on a loaded machine -- so the key followed is
+    // the cookies' own.
+    let key = sealed_under(&agreed.cookies[0]);
     assert!(
-        !world
-            .journal
-            .said()
-            .of(&NTS_COOKIE_KEYS_ROTATED)
-            .into_iter()
-            .any(forgetting)
+        agreed
+            .cookies
+            .iter()
+            .all(|cookie| sealed_under(cookie) == key)
     );
     assert!(!asked_with(&agreed.cookies[0]).is_kiss_ntsn());
+    // Its key forgotten as the KEPT-th key after it is made, kept through
+    // every turn before; and then its cookies refused.
+    let forgetting = |entry: &Recorded| key_in(entry, "ATOMOS_COOKIE_KEY_FORGOTTEN") == Some(key);
     world.until_said(&NTS_COOKIE_KEYS_ROTATED, &forgetting);
+    let said = world.journal.said();
+    let turn = said
+        .of(&NTS_COOKIE_KEYS_ROTATED)
+        .into_iter()
+        .find(|entry| forgetting(entry))
+        .expect("the turn waited for");
+    assert_eq!(
+        key_in(turn, "ATOMOS_COOKIE_KEY"),
+        Some(key.wrapping_add(u32::try_from(KEPT).expect("a few"))),
+        "{said:?}"
+    );
     assert!(asked_with(&agreed.cookies[1]).is_kiss_ntsn());
     assert_eq!(world.ended().0, ExitCode::FAILURE);
+}
+
+/// The key `cookie` was sealed under, by its number: the cookie's first
+/// four bytes, big-endian (RFC 8915 section 6's format, the server's).
+fn sealed_under(cookie: &[u8]) -> u32 {
+    u32::from_be_bytes(*cookie.first_chunk::<4>().expect("a key's number"))
+}
+
+/// The key a turn of the cookies' keys names in its field `field`, by its
+/// number, where the turn names one there.
+fn key_in(entry: &Recorded, field: &str) -> Option<u32> {
+    entry
+        .fields
+        .iter()
+        .find(|(name, _)| name == field)
+        .map(|(_, value)| value.parse().expect("a key's number"))
 }
 
 /// Verifies: REQ-TIME-175. Technique: partition. Oracle: specification.
@@ -827,7 +853,11 @@ fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_
     // Q-499: where the vault did not open, the keyring issues no
     // certificate, and systemd hands the server its unit's default for it
     // (atomos-modules' unit): it serves NTP plain, and refuses the key
-    // exchange at once rather than leave a client waiting.
+    // exchange at once rather than leave a client waiting -- whatever
+    // other descriptor of the key exchange's socket is open: here a copy
+    // the test holds for as long as it asks, as a child forked by another
+    // thread holds every descriptor until its exec. A close alone left the
+    // port taking connections then.
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     for name in [CERTIFICATE, KEY] {
         std::fs::write(
@@ -843,6 +873,7 @@ fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_
     let copy = socket.try_clone().expect("a copy");
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
     let key_exchange = listener.local_addr().expect("its address");
+    let held = listener.try_clone().expect("a copy");
     let (shared, journal) = Heard::journal();
     let credentials = directory.path().to_owned();
     let serving = std::thread::spawn(move || {
@@ -857,9 +888,11 @@ fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_
     plain[0] = (4 << 3) | 3;
     let answer = packet::read_unopened(&asked_at(ntp, &plain).0).expect("a packet");
     assert_eq!(answer.mode(), NtpAssociationMode::Server);
-    // Answered, so the server runs, and closed the key exchange before.
-    let refused = TcpStream::connect(key_exchange).expect_err("closed");
+    // Answered, so the server runs, and shut the key exchange before, its
+    // copy here still open.
+    let refused = TcpStream::connect(key_exchange).expect_err("shut");
     assert_eq!(refused.kind(), std::io::ErrorKind::ConnectionRefused);
+    drop(held);
     // A request over NTS is given no time: the negative acknowledgement
     // alone, a kiss-o'-death a client of NTS takes no time from (RFC 8915
     // section 5.7), so nothing sent makes it fall back to plain.
