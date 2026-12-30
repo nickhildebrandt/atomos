@@ -16,7 +16,7 @@ fn it_links_debian_s_libraries_and_no_others() {
     // The C library and its mathematics, OpenSSL, which NTS's key exchange
     // and its AEAD are made with, and the TPM Software Stack the steerer
     // keeps the latest time the machine vouches for in: ESAPI, its
-    // marshalling and its loader of TCTIs.
+    // marshalling, its words for a response code and its loader of TCTIs.
     assert_eq!(
         linked.libraries,
         [
@@ -27,6 +27,7 @@ fn it_links_debian_s_libraries_and_no_others() {
             "libssl.so.3",
             "libtss2-esys.so.0",
             "libtss2-mu.so.0",
+            "libtss2-rc.so.0",
             "libtss2-tctildr.so.0"
         ]
     );

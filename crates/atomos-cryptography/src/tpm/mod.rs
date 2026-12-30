@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The TPM 2.0, reached through Debian's TPM Software Stack (`libtss2-esys`,
-//! by the `tss-esapi` binding): the one place atomos's own code talks to a
-//! TPM (decision 0074; decision 0065 as amended 2026-12-23). Built only with
-//! the feature `tpm`, so that a program that never reaches a TPM neither
-//! links the stack nor needs its headers to be built.
+//! by atomos's own generated binding, `atomos-tss2`, decision 0422): the
+//! one place atomos's own code talks to a TPM (decision 0074; decision 0065
+//! as amended 2026-12-23) -- but the hardware harness, which still frames
+//! its commands by hand (`crates/atomos-hardware-harness/src/tpm`, a dated
+//! row of `ci/temporary-code.tsv`) until 11-harnesstpm moves it here
+//! (roadmap M3.309, its "Left:"). Built only with the feature `tpm`, so
+//! that a program that never reaches a TPM neither links the stack nor
+//! needs its headers to be built.
 //!
 //! What is here is the mechanism, and nothing of what atomos means by it:
 //! a context on the kernel's resource manager ([`Tpm::open`]), a persistent
@@ -45,8 +49,10 @@ mod object;
 mod policy;
 mod sealed;
 
+use atomos_tss2::response;
+
 pub use attestation::{Attestation, Endorsement, EndorsementRole};
-pub use context::{Device, RANDOM, Tpm};
+pub use context::{Clock, Device, RANDOM, Tpm};
 pub use nv::{COUNT_SIZE, Lockout, NvFound, NvWriter};
 pub use object::{KeyPair, Kind, ObjectPublic, Template};
 pub use policy::{Authorization, Step, Trial};
@@ -182,22 +188,19 @@ pub enum Error {
 }
 
 /// The binding's error said as the command's, in the stack's words.
-fn refused(command: &'static str, error: tss_esapi::Error) -> Error {
+fn refused(command: &'static str, error: &atomos_tss2::Error) -> Error {
     Error::Refused {
         command,
-        answer: atomos_error::said(&error),
+        answer: atomos_error::said(error),
     }
 }
 
 /// [`refused`] for `TPM2_Load`: where the TPM's answer is that the private
 /// part fails its integrity check under the parent (`TPM_RC_INTEGRITY` of
 /// any parameter), [`Error::Foreign`].
-fn refused_to_load(error: tss_esapi::Error) -> Error {
-    use tss_esapi::constants::response_code::Tss2ResponseCodeKind as Answered;
-    match error {
-        tss_esapi::Error::Tss2Error(code) if code.kind() == Some(Answered::Integrity) => {
-            Error::Foreign("TPM2_Load")
-        }
+fn refused_to_load(error: &atomos_tss2::Error) -> Error {
+    match error.response() {
+        Some(response::INTEGRITY) => Error::Foreign("TPM2_Load"),
         _ => refused("TPM2_Load", error),
     }
 }
@@ -206,41 +209,30 @@ fn refused_to_load(error: tss_esapi::Error) -> Error {
 /// where the TPM's answer is that the policy does not hold -- a PCR at
 /// another value, a signature not the key's, a digest that is not the
 /// object's policy -- [`Error::PolicyRefused`].
-fn refused_in_policy(command: &'static str, error: tss_esapi::Error) -> Error {
-    use tss_esapi::constants::response_code::Tss2ResponseCodeKind as Answered;
-    match error {
-        tss_esapi::Error::Tss2Error(code)
-            if matches!(
-                code.kind(),
-                Some(Answered::PolicyFail | Answered::Value | Answered::Signature)
-            ) =>
-        {
-            Error::PolicyRefused(format!("{command}: {}", atomos_error::said(&error)))
+fn refused_in_policy(command: &'static str, error: &atomos_tss2::Error) -> Error {
+    match error.response() {
+        Some(response::POLICY_FAIL | response::VALUE | response::SIGNATURE) => {
+            Error::PolicyRefused(format!("{command}: {}", atomos_error::said(error)))
         }
-        tss_esapi::Error::Tss2Error(code) if code.kind() == Some(Answered::PcrChanged) => {
-            Error::PcrsChanged(command, 1)
-        }
-        tss_esapi::Error::Tss2Error(code)
-            if matches!(code.kind(), Some(Answered::AuthFail | Answered::BadAuth)) =>
-        {
-            Error::Unauthorised(command)
-        }
-        tss_esapi::Error::Tss2Error(code) if code.kind() == Some(Answered::Lockout) => {
-            Error::LockedOut(command)
-        }
+        Some(response::PCR_CHANGED) => Error::PcrsChanged(command, 1),
+        Some(response::AUTH_FAIL | response::BAD_AUTH) => Error::Unauthorised(command),
+        Some(response::LOCKOUT) => Error::LockedOut(command),
         _ => refused(command, error),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use tss_esapi::constants::response_code::Tss2ResponseCode;
-
     use super::{Error, refused_in_policy, refused_to_load};
 
     /// The binding's error for a TPM's response code (TPM 2.0 Part 2, §6.6).
-    fn answered(code: u32) -> tss_esapi::Error {
-        tss_esapi::Error::Tss2Error(Tss2ResponseCode::from(code))
+    fn answered(code: u32) -> atomos_tss2::Error {
+        atomos_tss2::Error::Failed(atomos_foreign_failure(code))
+    }
+
+    /// The failure `Esys_*` reports for `code`.
+    fn atomos_foreign_failure(code: u32) -> atomos_foreign::Failure {
+        atomos_foreign::Failure::new("Esys_PolicyAuthorize", code, "tpm:said")
     }
 
     /// Verifies: REQ-TPM-6. Technique: partition. Oracle: specification.
@@ -250,7 +242,7 @@ mod tests {
         for code in [0x09d, 0x1c4, 0x09b] {
             assert!(
                 matches!(
-                    refused_in_policy("TPM2_PolicyAuthorize", answered(code)),
+                    refused_in_policy("TPM2_PolicyAuthorize", &answered(code)),
                     Error::PolicyRefused(said) if said.starts_with("TPM2_PolicyAuthorize: ")
                 ),
                 "{code:#x} is the policy's refusal"
@@ -258,37 +250,38 @@ mod tests {
         }
         // TPM_RC_PCR_CHANGED.
         assert_eq!(
-            refused_in_policy("TPM2_NV_Write", answered(0x128)),
+            refused_in_policy("TPM2_NV_Write", &answered(0x128)),
             Error::PcrsChanged("TPM2_NV_Write", 1)
         );
         // TPM_RC_AUTH_FAIL of session 1 and TPM_RC_BAD_AUTH of session 1:
         // a wrong authorization value; TPM_RC_LOCKOUT.
         for code in [0x98e, 0x9a2] {
             assert_eq!(
-                refused_in_policy("TPM2_Unseal", answered(code)),
+                refused_in_policy("TPM2_Unseal", &answered(code)),
                 Error::Unauthorised("TPM2_Unseal"),
                 "{code:#x}"
             );
         }
         assert_eq!(
-            refused_in_policy("TPM2_Unseal", answered(0x921)),
+            refused_in_policy("TPM2_Unseal", &answered(0x921)),
             Error::LockedOut("TPM2_Unseal")
         );
         // TPM_RC_HANDLE of handle 1, and an error of the binding's own.
         // (TPM_RC_INTEGRITY is no policy's answer: the command's refusal.)
         for error in [
             answered(0x08b),
-            tss_esapi::Error::WrapperError(tss_esapi::WrapperErrorKind::WrongParamSize),
+            atomos_tss2::Error::Named("a\0b".to_owned()),
         ] {
             assert!(
                 matches!(
-                    refused_in_policy("TPM2_Sign", error),
+                    refused_in_policy("TPM2_Sign", &error),
                     Error::Refused { command: "TPM2_Sign", answer } if !answer.is_empty()
                 ),
                 "another answer is the command's refusal"
             );
         }
     }
+
     /// Verifies: REQ-SECRETS-82. Technique: partition. Oracle: specification.
     ///
     /// `TPM_RC_INTEGRITY` -- bare, or of the private part, parameter 1 --
@@ -300,7 +293,7 @@ mod tests {
     fn only_an_integrity_failure_says_an_object_is_another_tpm_s() {
         for code in [0x09f, 0x1df, 0x2df] {
             assert_eq!(
-                refused_to_load(answered(code)),
+                refused_to_load(&answered(code)),
                 Error::Foreign("TPM2_Load"),
                 "{code:#x}"
             );
@@ -313,11 +306,11 @@ mod tests {
             answered(0x08b),
             answered(0x1d5),
             answered(0x2e5),
-            tss_esapi::Error::WrapperError(tss_esapi::WrapperErrorKind::WrongParamSize),
+            atomos_tss2::Error::Named("a\0b".to_owned()),
         ] {
             assert!(
                 matches!(
-                    refused_to_load(error),
+                    refused_to_load(&error),
                     Error::Refused { command: "TPM2_Load", answer } if !answer.is_empty()
                 ),
                 "another answer is the command's refusal"

@@ -3,21 +3,18 @@
 //! A policy session walked step by step, a digest signed under it, and a
 //! policy's digest as the TPM works it out in a trial session.
 
-use tss_esapi::constants::SessionType;
-use tss_esapi::handles::KeyHandle;
-use tss_esapi::handles::SessionHandle;
-use tss_esapi::interface_types::algorithm::{HashingAlgorithm, PublicAlgorithm};
-use tss_esapi::interface_types::key_bits::RsaKeyBits;
-use tss_esapi::interface_types::resource_handles::Hierarchy;
-use tss_esapi::interface_types::session_handles::{AuthSession, PolicySession};
-use tss_esapi::structures::{
-    Digest, DigestList, HashScheme, HashcheckTicket, Name, Nonce, PcrSelectionListBuilder, Public,
-    PublicBuilder, PublicKeyRsa, PublicRsaParametersBuilder, RsaExponent, RsaScheme, RsaSignature,
-    Signature, SignatureScheme, SymmetricDefinitionObject, VerifiedTicket,
+use atomos_tss2::{
+    Auth, Context, Entity, Hierarchy, Object, Parameters, Public, RsaSignature, Scheme,
+    SessionKind, Signature, Verified,
 };
 
+use super::context::{kept, salted};
+use super::object::load;
 use super::{Error, KeyPair, Tpm, refused, refused_in_policy};
 use crate::public_key::Curve;
+
+/// `TPM_ALG_SHA256`.
+const SHA256: u16 = 0x000b;
 
 /// An approved policy's authorization: the policy, the reference it is
 /// approved under, and a signature over both by an RSA key outside the TPM,
@@ -94,27 +91,26 @@ pub enum Step {
 ///
 /// # Errors
 ///
-/// Where the binding refuses the modulus: not 2048 bits.
-fn checking_key(modulus: &[u8]) -> Result<Public, tss_esapi::Error> {
-    PublicBuilder::new()
-        .with_public_algorithm(PublicAlgorithm::Rsa)
-        .with_name_hashing_algorithm(HashingAlgorithm::Sha256)
-        .with_object_attributes(tss_esapi::attributes::ObjectAttributes::from(
-            super::attribute::DECRYPT | super::attribute::SIGN | super::attribute::USER_WITH_AUTH,
-        ))
-        .with_rsa_parameters(
-            PublicRsaParametersBuilder::new()
-                .with_scheme(RsaScheme::Null)
-                .with_key_bits(RsaKeyBits::Rsa2048)
-                .with_exponent(RsaExponent::create(65537)?)
-                .with_is_signing_key(true)
-                .with_is_decryption_key(true)
-                .with_restricted(false)
-                .with_symmetric(SymmetricDefinitionObject::Null)
-                .build()?,
-        )
-        .with_rsa_unique_identifier(PublicKeyRsa::try_from(modulus.to_vec())?)
-        .build()
+/// [`Error::Unfit`] for a modulus longer than a TPM's RSA key holds; one
+/// of another length than its 2048 bits is the TPM's to refuse
+/// (`TPM_RC_KEY`), as it loads it.
+fn checking_key(modulus: &[u8]) -> Result<Vec<u8>, Error> {
+    let unfit = || Error::Unfit("the approved policy's key is no RSA-2048 key".to_owned());
+    Public {
+        name_algorithm: SHA256,
+        attributes: super::attribute::DECRYPT
+            | super::attribute::SIGN
+            | super::attribute::USER_WITH_AUTH,
+        policy: Vec::new(),
+        parameters: Parameters::Rsa {
+            scheme: Scheme::NULL,
+            bits: 2048,
+            exponent: 65_537,
+            modulus: modulus.to_vec(),
+        },
+    }
+    .marshal()
+    .map_err(|_| unfit())
 }
 
 /// How many sessions a signature, an opening or an NV write under a policy
@@ -142,34 +138,21 @@ pub(super) fn attempted<S, T>(
     }
 }
 
-/// `session` as the policy session it was started as.
-fn policy_session(session: AuthSession) -> Result<PolicySession, Error> {
-    PolicySession::try_from(session).map_err(|why| refused("TPM2_StartAuthSession", why))
-}
-
 /// `reference` as the `policyRef` a `TPM2_PolicyAuthorize` takes: a digest's
 /// length at most.
-fn policy_reference(reference: &[u8]) -> Result<Nonce, Error> {
-    Nonce::try_from(reference.to_vec())
-        .map_err(|_| Error::Unfit("a policy reference of more than 64 bytes".to_owned()))
+fn policy_reference(reference: &[u8]) -> Result<&[u8], Error> {
+    if reference.len() > 64 {
+        return Err(Error::Unfit(
+            "a policy reference of more than 64 bytes".to_owned(),
+        ));
+    }
+    Ok(reference)
 }
 
 /// The SHA-256 of `bytes` a policy takes (TPM 2.0 Part 3, section 23:
-/// [`crate::digest::Standard::TpmPolicy`]) as the digest `command` takes.
-fn sha256_digest(bytes: &[u8], command: &'static str) -> Result<Digest, Error> {
-    Digest::try_from(crate::digest::standard(crate::digest::Standard::TpmPolicy, bytes).to_vec())
-        .map_err(|why| refused(command, why))
-}
-
-/// The ticket a trial session's `TPM2_PolicyAuthorize` is given: the null
-/// hierarchy's, which a trial session does not check.
-fn null_ticket() -> Result<VerifiedTicket, Error> {
-    VerifiedTicket::try_from(tss_esapi::tss2_esys::TPMT_TK_VERIFIED {
-        tag: tss_esapi::constants::tss::TPM2_ST_VERIFIED,
-        hierarchy: tss_esapi::constants::tss::TPM2_RH_NULL,
-        digest: tss_esapi::tss2_esys::TPM2B_DIGEST::default(),
-    })
-    .map_err(|why| refused("TPM2_PolicyAuthorize", why))
+/// [`crate::digest::Standard::TpmPolicy`]).
+fn sha256_digest(bytes: &[u8]) -> [u8; 32] {
+    crate::digest::standard(crate::digest::Standard::TpmPolicy, bytes)
 }
 
 impl Tpm {
@@ -201,13 +184,12 @@ impl Tpm {
                 curve.digest_length()
             )));
         }
-        let parent_handle = self.kept(parent)?;
-        let key = self.load(parent, pair)?;
-        let signed = attempted(self, |tpm| {
-            tpm.signed_once(parent_handle, key, curve, policy, digest)
-        });
-        self.flushed(key.into());
-        signed
+        let context = &self.context;
+        let parent = kept(context, parent)?;
+        let key = load(context, &parent, pair)?;
+        attempted(&mut (), |()| {
+            signed_once(context, &parent, &key, curve, policy, digest)
+        })
     }
 
     /// `digest` signed by the key `pair`, loaded under the persistent
@@ -236,187 +218,11 @@ impl Tpm {
                 curve.digest_length()
             )));
         }
-        let parent_handle = self.kept(parent)?;
-        let key = self.load(parent, pair)?;
-        let signed = self
-            .session(parent_handle, SessionType::Hmac)
-            .and_then(|session| {
-                let signed = self.signed(key, session, curve, digest, refused);
-                self.flushed(SessionHandle::from(session).into());
-                signed
-            });
-        self.flushed(key.into());
-        signed
-    }
-
-    /// One attempt of [`Self::sign`]: a session started, walked through
-    /// `policy`, and `digest` signed in it.
-    fn signed_once(
-        &mut self,
-        parent: KeyHandle,
-        key: KeyHandle,
-        curve: Curve,
-        policy: &[Step],
-        digest: &[u8],
-    ) -> Result<(Vec<u8>, Vec<u8>), Error> {
-        let session = self.session(parent, SessionType::Policy)?;
-        let signed = self
-            .walked(session, policy)
-            .and_then(|()| self.signed(key, session, curve, digest, refused_in_policy));
-        self.flushed(SessionHandle::from(session).into());
-        signed
-    }
-
-    /// `session` walked through `policy`.
-    pub(super) fn walked(&mut self, session: AuthSession, policy: &[Step]) -> Result<(), Error> {
-        let session = policy_session(session)?;
-        for step in policy {
-            match step {
-                Step::Pcrs(pcrs) => self.policy_pcrs(session, pcrs, Digest::default())?,
-                Step::Authorise(authorization) => self.authorised(session, authorization)?,
-                Step::Or(branches) => self.policy_or(session, branches)?,
-                Step::AuthValue => self.auth_value(session)?,
-            }
-        }
-        Ok(())
-    }
-
-    /// `TPM2_PolicyAuthValue` in `session`.
-    fn auth_value(&mut self, session: PolicySession) -> Result<(), Error> {
-        self.context
-            .execute_without_session(|context| context.policy_auth_value(session))
-            .map_err(|why| refused_in_policy("TPM2_PolicyAuthValue", why))
-    }
-
-    /// `TPM2_PolicyPCR` over `pcrs` in the SHA-256 bank in `session`, `held`
-    /// its `pcrDigest`: empty for what the PCRs hold now, which a policy
-    /// session checks, or the values a trial session is given.
-    fn policy_pcrs(
-        &mut self,
-        session: PolicySession,
-        pcrs: &[u8],
-        held: Digest,
-    ) -> Result<(), Error> {
-        let slots = pcrs
-            .iter()
-            .map(|&pcr| super::context::slot(pcr))
-            .collect::<Result<Vec<_>, _>>()?;
-        let selection = PcrSelectionListBuilder::new()
-            .with_selection(HashingAlgorithm::Sha256, &slots)
-            .build()
-            .map_err(|why| refused("TPM2_PolicyPCR", why))?;
-        self.context
-            .execute_without_session(|context| context.policy_pcr(session, held, selection))
-            .map_err(|why| refused_in_policy("TPM2_PolicyPCR", why))
-    }
-
-    /// `TPM2_PolicyAuthorize` of `authorization` in `session`: its key loaded
-    /// as a public key of the owner's hierarchy -- whose ticket a policy
-    /// takes, where the null hierarchy's is no ticket --, its signature
-    /// checked over the approved policy and its `policyRef`, and the key let
-    /// go of.
-    fn authorised(
-        &mut self,
-        session: PolicySession,
-        authorization: &Authorization,
-    ) -> Result<(), Error> {
-        let reference = policy_reference(&authorization.reference)?;
-        self.with_checking_key(&authorization.modulus, |tpm, key, name| {
-            let ticket = tpm.verified(key, authorization)?;
-            tpm.policy_authorised(session, &authorization.approved, reference, name, ticket)
-        })
-    }
-
-    /// `then` asked with the RSA-2048 key of `modulus` loaded as a public
-    /// key of the owner's hierarchy, and with its name, which the TPM works
-    /// out as it loads it; the key let go of after.
-    fn with_checking_key<T>(
-        &mut self,
-        modulus: &[u8],
-        then: impl FnOnce(&mut Self, KeyHandle, &Name) -> Result<T, Error>,
-    ) -> Result<T, Error> {
-        let public = checking_key(modulus)
-            .map_err(|_| Error::Unfit("the approved policy's key is no RSA-2048 key".to_owned()))?;
-        let key = self
-            .context
-            .execute_without_session(|context| {
-                context.load_external_public(public, Hierarchy::Owner)
-            })
-            .map_err(|why| refused("TPM2_LoadExternal", why))?;
-        let result = self
-            .context
-            .tr_get_name(key.into())
-            .map_err(|why| refused("Esys_TR_GetName", why))
-            .and_then(|name| then(self, key, &name));
-        self.flushed(key.into());
-        result
-    }
-
-    /// The ticket `TPM2_VerifySignature` gives where `authorization`'s
-    /// signature is `key`'s over its `aHash`.
-    fn verified(
-        &mut self,
-        key: KeyHandle,
-        authorization: &Authorization,
-    ) -> Result<VerifiedTicket, Error> {
-        // aHash = SHA-256(approvedPolicy || policyRef).
-        let checked = sha256_digest(
-            &[
-                authorization.approved.as_slice(),
-                authorization.reference.as_slice(),
-            ]
-            .concat(),
-            "TPM2_VerifySignature",
-        )?;
-        let signature = PublicKeyRsa::try_from(authorization.signature.clone())
-            .and_then(|bytes| RsaSignature::create(HashingAlgorithm::Sha256, bytes))
-            .map_err(|_| {
-                Error::Unfit("the approved policy's signature is no RSA-2048 signature".to_owned())
-            })?;
-        self.context
-            .execute_without_session(|context| {
-                context.verify_signature(key, checked, Signature::RsaSsa(signature))
-            })
-            .map_err(|why| refused_in_policy("TPM2_VerifySignature", why))
-    }
-
-    /// `TPM2_PolicyAuthorize` in `session`: `approved` taken for the
-    /// session's policy, as the key of `name` approved it under `reference`
-    /// -- which `ticket` says it signed.
-    fn policy_authorised(
-        &mut self,
-        session: PolicySession,
-        approved: &[u8; 32],
-        reference: Nonce,
-        name: &Name,
-        ticket: VerifiedTicket,
-    ) -> Result<(), Error> {
-        let approved = Digest::try_from(approved.to_vec())
-            .map_err(|why| refused("TPM2_PolicyAuthorize", why))?;
-        self.context
-            .execute_without_session(|context| {
-                context.policy_authorize(session, approved, reference, name, ticket)
-            })
-            .map_err(|why| refused_in_policy("TPM2_PolicyAuthorize", why))
-    }
-
-    /// `TPM2_PolicyOR` of `branches` in `session`.
-    fn policy_or(&mut self, session: PolicySession, branches: &[[u8; 32]]) -> Result<(), Error> {
-        if !(2..=8).contains(&branches.len()) {
-            return Err(Error::Unfit(format!(
-                "a PolicyOR of {} branches, where it takes two to eight",
-                branches.len()
-            )));
-        }
-        let mut list = DigestList::new();
-        for branch in branches {
-            Digest::try_from(branch.to_vec())
-                .and_then(|digest| list.add(digest))
-                .map_err(|why| refused("TPM2_PolicyOR", why))?;
-        }
-        self.context
-            .execute_without_session(|context| context.policy_or(session, list))
-            .map_err(|why| refused_in_policy("TPM2_PolicyOR", why))
+        let context = &self.context;
+        let parent = kept(context, parent)?;
+        let key = load(context, &parent, pair)?;
+        let session = salted(context, &parent, SessionKind::Hmac)?;
+        signed(context, &key, &session, curve, digest, refused)
     }
 
     /// The digest of the policy `steps` make, as the TPM works it out
@@ -435,92 +241,236 @@ impl Tpm {
     /// [`Error::Empty`] where nothing is kept at `parent`;
     /// [`Error::Refused`] where the TPM refused a step.
     pub fn trial(&mut self, parent: u32, steps: &[Trial]) -> Result<[u8; 32], Error> {
-        let parent = self.kept(parent)?;
-        let session = self.session(parent, SessionType::Trial)?;
-        let digest = self.tried(session, steps);
-        self.flushed(SessionHandle::from(session).into());
-        digest
+        let context = &self.context;
+        let parent = kept(context, parent)?;
+        let session = salted(context, &parent, SessionKind::Trial)?;
+        tried(context, &session, steps)
     }
+}
 
-    /// The rest of [`Self::trial`], `session` started: walked as a policy
-    /// session is, each step given what it would check.
-    fn tried(&mut self, session: AuthSession, steps: &[Trial]) -> Result<[u8; 32], Error> {
-        let trial = policy_session(session)?;
-        for step in steps {
-            match step {
-                Trial::Pcrs { pcrs, values } => {
-                    if pcrs.len() != values.len() {
-                        return Err(Error::Unfit(format!(
-                            "{} values for {} PCRs",
-                            values.len(),
-                            pcrs.len()
-                        )));
-                    }
-                    let held = sha256_digest(&values.concat(), "TPM2_PolicyPCR")?;
-                    self.policy_pcrs(trial, pcrs, held)?;
-                }
-                Trial::AuthValue => self.auth_value(trial)?,
-                Trial::Authorise { modulus, reference } => {
-                    // The approved policy noughts, and the null ticket.
-                    let reference = policy_reference(reference)?;
-                    self.with_checking_key(modulus, |tpm, _, name| {
-                        tpm.policy_authorised(trial, &[0; 32], reference, name, null_ticket()?)
-                    })?;
-                }
-                Trial::Or(branches) => self.policy_or(trial, branches)?,
-            }
+/// One attempt of [`Tpm::sign`]: a session started, walked through
+/// `policy`, and `digest` signed in it.
+fn signed_once(
+    context: &Context,
+    parent: &Object<'_>,
+    key: &Object<'_>,
+    curve: Curve,
+    policy: &[Step],
+    digest: &[u8],
+) -> Result<(Vec<u8>, Vec<u8>), Error> {
+    let session = salted(context, parent, SessionKind::Policy)?;
+    walked(context, &session, policy)?;
+    signed(context, key, &session, curve, digest, refused_in_policy)
+}
+
+/// `session` walked through `policy`.
+pub(super) fn walked(
+    context: &Context,
+    session: &Object<'_>,
+    policy: &[Step],
+) -> Result<(), Error> {
+    for step in policy {
+        match step {
+            Step::Pcrs(pcrs) => policy_pcrs(context, session, pcrs, &[])?,
+            Step::Authorise(authorization) => authorised(context, session, authorization)?,
+            Step::Or(branches) => policy_or(context, session, branches)?,
+            Step::AuthValue => auth_value(context, session)?,
         }
-        let digest = self
-            .context
-            .execute_without_session(|context| context.policy_get_digest(trial))
-            .map_err(|why| refused("TPM2_PolicyGetDigest", why))?;
-        <[u8; 32]>::try_from(digest.value()).map_err(|_| Error::Unmarshalled("a SHA-256 digest"))
     }
+    Ok(())
+}
 
-    /// `TPM2_Sign` of `digest` by `key`, authorised by `session`, the TPM's
-    /// refusal said by `answered`: as a policy's where a policy authorises
-    /// the key ([`refused_in_policy`]), as any command's where its empty
-    /// authorization does ([`refused`]).
-    fn signed(
-        &mut self,
-        key: KeyHandle,
-        session: AuthSession,
-        curve: Curve,
-        digest: &[u8],
-        answered: fn(&'static str, tss_esapi::Error) -> Error,
-    ) -> Result<(Vec<u8>, Vec<u8>), Error> {
-        let digest = Digest::try_from(digest.to_vec()).map_err(|why| refused("TPM2_Sign", why))?;
-        let hashing = super::object::hashing(curve);
-        // An unrestricted key signs a digest it did not make: the null ticket.
-        let validation = HashcheckTicket::try_from(tss_esapi::tss2_esys::TPMT_TK_HASHCHECK {
-            tag: tss_esapi::constants::tss::TPM2_ST_HASHCHECK,
-            hierarchy: tss_esapi::constants::tss::TPM2_RH_NULL,
-            digest: tss_esapi::tss2_esys::TPM2B_DIGEST::default(),
-        })
-        .map_err(|why| refused("TPM2_Sign", why))?;
-        let signature = self
-            .context
-            .execute_with_session(Some(session), |context| {
-                context.sign(
-                    key,
-                    digest,
-                    SignatureScheme::EcDsa {
-                        hash_scheme: HashScheme::new(hashing),
-                    },
-                    validation,
-                )
-            })
-            .map_err(|why| answered("TPM2_Sign", why))?;
-        match signature {
-            Signature::EcDsa(signature) => Ok((
-                signature.signature_r().value().to_vec(),
-                signature.signature_s().value().to_vec(),
-            )),
-            other => Err(Error::Refused {
-                command: "TPM2_Sign",
-                answer: format!("a signature by {:?}, not ECDSA", other.algorithm()),
+/// `TPM2_PolicyPCR` over `pcrs` in the SHA-256 bank in `session`, `held`
+/// its `pcrDigest`: empty for what the PCRs hold now, which a policy
+/// session checks, or the values a trial session is given.
+fn policy_pcrs(
+    context: &Context,
+    session: &Object<'_>,
+    pcrs: &[u8],
+    held: &[u8],
+) -> Result<(), Error> {
+    for &pcr in pcrs {
+        super::context::slot(pcr)?;
+    }
+    context
+        .policy_pcr(session, held, super::SHA256_BANK, pcrs)
+        .map_err(|why| refused_in_policy("TPM2_PolicyPCR", &why))
+}
+
+/// `TPM2_PolicyAuthorize` of `authorization` in `session`: its key loaded
+/// as a public key of the owner's hierarchy -- whose ticket a policy
+/// takes, where the null hierarchy's is no ticket --, its signature
+/// checked over the approved policy and its `policyRef`, and the key let
+/// go of.
+fn authorised(
+    context: &Context,
+    session: &Object<'_>,
+    authorization: &Authorization,
+) -> Result<(), Error> {
+    let reference = policy_reference(&authorization.reference)?;
+    with_checking_key(context, &authorization.modulus, |key, name| {
+        let ticket = verified(context, key, authorization)?;
+        policy_authorised(
+            context,
+            session,
+            &authorization.approved,
+            reference,
+            name,
+            Some(&ticket),
+        )
+    })
+}
+
+/// `then` asked with the RSA-2048 key of `modulus` loaded as a public key
+/// of the owner's hierarchy, and with its name, which the TPM works out as
+/// it loads it; the key let go of after.
+fn with_checking_key<T>(
+    context: &Context,
+    modulus: &[u8],
+    then: impl FnOnce(&Object<'_>, &[u8]) -> Result<T, Error>,
+) -> Result<T, Error> {
+    let area = checking_key(modulus)?;
+    let key = context
+        .load_external(&area, Entity::Hierarchy(Hierarchy::Owner))
+        .map_err(|why| refused("TPM2_LoadExternal", &why))?;
+    let name = context
+        .tr_get_name(&key)
+        .map_err(|why| refused("Esys_TR_GetName", &why))?;
+    then(&key, &name)
+}
+
+/// The ticket `TPM2_VerifySignature` gives where `authorization`'s
+/// signature is `key`'s over its `aHash`.
+fn verified(
+    context: &Context,
+    key: &Object<'_>,
+    authorization: &Authorization,
+) -> Result<Verified, Error> {
+    // aHash = SHA-256(approvedPolicy || policyRef).
+    let checked = sha256_digest(
+        &[
+            authorization.approved.as_slice(),
+            authorization.reference.as_slice(),
+        ]
+        .concat(),
+    );
+    if authorization.signature.len() != 256 {
+        return Err(Error::Unfit(
+            "the approved policy's signature is no RSA-2048 signature".to_owned(),
+        ));
+    }
+    context
+        .verify_signature(
+            key,
+            &checked,
+            &Signature::Rsassa(RsaSignature {
+                hash: SHA256,
+                signature: authorization.signature.clone(),
             }),
+        )
+        .map_err(|why| refused_in_policy("TPM2_VerifySignature", &why))
+}
+
+/// `TPM2_PolicyAuthorize` in `session`: `approved` taken for the session's
+/// policy, as the key of `name` approved it under `reference` -- which
+/// `ticket` says it signed; the null ticket, which a trial session takes,
+/// where none is given.
+fn policy_authorised(
+    context: &Context,
+    session: &Object<'_>,
+    approved: &[u8; 32],
+    reference: &[u8],
+    name: &[u8],
+    ticket: Option<&Verified>,
+) -> Result<(), Error> {
+    context
+        .policy_authorize(session, approved, reference, name, ticket)
+        .map_err(|why| refused_in_policy("TPM2_PolicyAuthorize", &why))
+}
+
+/// `TPM2_PolicyOR` of `branches` in `session`.
+fn policy_or(context: &Context, session: &Object<'_>, branches: &[[u8; 32]]) -> Result<(), Error> {
+    if !(2..=8).contains(&branches.len()) {
+        return Err(Error::Unfit(format!(
+            "a PolicyOR of {} branches, where it takes two to eight",
+            branches.len()
+        )));
+    }
+    let branches: Vec<&[u8]> = branches.iter().map(<[u8; 32]>::as_slice).collect();
+    context
+        .policy_or(session, &branches)
+        .map_err(|why| refused_in_policy("TPM2_PolicyOR", &why))
+}
+
+/// `TPM2_PolicyAuthValue` in `session`.
+fn auth_value(context: &Context, session: &Object<'_>) -> Result<(), Error> {
+    context
+        .policy_auth_value(session)
+        .map_err(|why| refused_in_policy("TPM2_PolicyAuthValue", &why))
+}
+
+/// The rest of [`Tpm::trial`], `session` started: walked as a policy
+/// session is, each step given what it would check.
+fn tried(context: &Context, session: &Object<'_>, steps: &[Trial]) -> Result<[u8; 32], Error> {
+    for step in steps {
+        match step {
+            Trial::Pcrs { pcrs, values } => {
+                if pcrs.len() != values.len() {
+                    return Err(Error::Unfit(format!(
+                        "{} values for {} PCRs",
+                        values.len(),
+                        pcrs.len()
+                    )));
+                }
+                let held = sha256_digest(&values.concat());
+                policy_pcrs(context, session, pcrs, &held)?;
+            }
+            Trial::Authorise { modulus, reference } => {
+                // The approved policy noughts, and the null ticket.
+                let reference = policy_reference(reference)?;
+                with_checking_key(context, modulus, |_, name| {
+                    policy_authorised(context, session, &[0; 32], reference, name, None)
+                })?;
+            }
+            Trial::Or(branches) => policy_or(context, session, branches)?,
+            Trial::AuthValue => auth_value(context, session)?,
         }
+    }
+    let digest = context
+        .policy_get_digest(session)
+        .map_err(|why| refused("TPM2_PolicyGetDigest", &why))?;
+    <[u8; 32]>::try_from(digest).map_err(|_| Error::Unmarshalled("a SHA-256 digest"))
+}
+
+/// `TPM2_Sign` of `digest` by `key`, authorised by `session`, the TPM's
+/// refusal said by `answered`: as a policy's where a policy authorises the
+/// key ([`refused_in_policy`]), as any command's where its empty
+/// authorization does ([`refused`]).
+fn signed(
+    context: &Context,
+    key: &Object<'_>,
+    session: &Object<'_>,
+    curve: Curve,
+    digest: &[u8],
+    answered: fn(&'static str, &atomos_tss2::Error) -> Error,
+) -> Result<(Vec<u8>, Vec<u8>), Error> {
+    let scheme = Scheme {
+        algorithm: 0x0018,
+        hash: super::object::hashing(curve),
+    };
+    match context
+        .sign(key, &[Auth::Session(session)], digest, scheme)
+        .map_err(|why| answered("TPM2_Sign", &why))?
+    {
+        atomos_tss2::Signature::Ecdsa { r, s, .. } => Ok((r, s)),
+        atomos_tss2::Signature::Rsassa(_) => Err(Error::Refused {
+            command: "TPM2_Sign",
+            answer: "a signature by RSASSA, not ECDSA".to_owned(),
+        }),
+        atomos_tss2::Signature::Other(algorithm) => Err(Error::Refused {
+            command: "TPM2_Sign",
+            answer: format!("a signature by {algorithm:#06x}, not ECDSA"),
+        }),
     }
 }
 
