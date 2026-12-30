@@ -90,9 +90,9 @@ pub struct Refusal {
 ///
 /// # Panics
 ///
-/// Where the table's pairs apart leave a factor no level beside the levels
-/// of a row -- most often two pairs apart that imply a third the table's
-/// list of pairs apart does not name -- said by the factors' and levels'
+/// Where the table's pairs apart leave a pair of levels in no variant --
+/// most often two pairs apart that imply a third the table's list of pairs
+/// apart does not name -- every such pair said by its factors' and levels'
 /// names.
 #[must_use]
 pub fn rows() -> Vec<Variant> {
@@ -994,17 +994,22 @@ fn apart_by_index(pair: Pair) -> bool {
     })
 }
 
-/// What the table leaves unfitted, by the names of its factors and levels:
-/// `the table's pairs apart leave <factor> no level beside <factor>=<level> ...`.
+/// The pairs the table's pairs apart leave in no variant, by the names of
+/// its factors and levels: `the table's pairs apart leave no variant for
+/// <factor>=<level> <factor>=<level>, ...`.
 fn unfitted(error: &Unfitted) -> String {
-    let named = |level: &pairwise::Level| {
+    let named = |level: pairwise::Level| {
         let factor = &FACTORS[level.factor];
         format!("{}={}", factor.name, factor.levels[level.level].0)
     };
     format!(
-        "the table's pairs apart leave {} no level beside {}: name the pair they imply in APART",
-        FACTORS[error.factor].name,
-        error.beside.iter().map(named).collect::<Vec<_>>().join(" ")
+        "the table's pairs apart leave no variant for {}: name each pair they imply in APART",
+        error
+            .implied
+            .iter()
+            .map(|pair| format!("{} {}", named(pair.earlier()), named(pair.later())))
+            .collect::<Vec<_>>()
+            .join(", ")
     )
 }
 
@@ -1139,43 +1144,35 @@ mod tests {
         assert!(!idle.project.contains("domain:"), "{}", idle.project);
     }
 
-    /// Requirement: a table whose pairs apart imply one it does not name is
-    /// said in the table's own words -- the factor left no level, and each
-    /// level beside it by its factor's and its own name. Technique:
-    /// partition (one level beside, several). Oracle: the table's names of
-    /// the indices, read from FACTORS.
+    /// Verifies: REQ-TEST-623. Technique: partition. Oracle: specification.
+    ///
+    /// A table whose pairs apart imply pairs it does not name is said in
+    /// the table's own words -- each pair left in no variant, its levels by
+    /// their factors' and their own names -- for one pair and for several;
+    /// the names of the indices read from FACTORS.
     #[test]
-    fn levels_left_unfitted_are_said_by_their_names() {
+    fn pairs_left_in_no_variant_are_said_by_their_names() {
         let (target, vm) = level_of("target", "vm");
         let (vault, hypervisor) = level_of("vault", "hypervisor");
-        let (pools, _) = level_of("pools", "two disks");
+        let (pools, disks) = level_of("pools", "two disks");
+        let level = |factor, level| pairwise::Level { factor, level };
+        let pair = |one, other| Pair::of(one, other).expect("two factors");
         let said = unfitted(&Unfitted {
-            factor: pools,
-            beside: vec![
-                pairwise::Level {
-                    factor: target,
-                    level: vm,
-                },
-                pairwise::Level {
-                    factor: vault,
-                    level: hypervisor,
-                },
+            implied: vec![
+                pair(level(target, vm), level(vault, hypervisor)),
+                pair(level(pools, disks), level(target, vm)),
             ],
         });
         assert_eq!(
             said,
-            "the table's pairs apart leave pools no level beside target=vm \
-             vault=hypervisor: name the pair they imply in APART"
+            "the table's pairs apart leave no variant for target=vm vault=hypervisor, \
+             target=vm pools=two disks: name each pair they imply in APART"
         );
         let alone = unfitted(&Unfitted {
-            factor: vault,
-            beside: vec![pairwise::Level {
-                factor: target,
-                level: vm,
-            }],
+            implied: vec![pair(level(vault, hypervisor), level(target, vm))],
         });
         assert!(
-            alone.contains("leave vault no level beside target=vm:"),
+            alone.contains("leave no variant for target=vm vault=hypervisor:"),
             "{alone}"
         );
     }
@@ -1327,6 +1324,10 @@ mod tests {
         assert!(gone.is_empty(), "excused, and no block any more: {gone:?}");
     }
 
+    /// Verifies: REQ-TEST-236. Technique: combinatorial. Oracle: specification.
+    ///
+    /// The table's own factors and pairs apart: every pair of levels not
+    /// apart in a variant, and none apart in any.
     #[test]
     fn every_pair_of_levels_not_apart_is_in_a_row_and_none_apart_is() {
         let levels: Vec<usize> = FACTORS.iter().map(|factor| factor.levels.len()).collect();
