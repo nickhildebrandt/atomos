@@ -34,7 +34,7 @@ writes with the reader's own tables -- the versions, the format and version
 codewords and where they lie, the order codewords are placed in, the masks,
 the field --, so one definition of the format serves both.
 
-Upstream is watched: the CI driver (`cargo xtask adopted`) fails the `deps`
+Upstream is watched: the CI driver (`cargo xtask __adopted`) fails the `deps`
 stage where an advisory names a version followed, and a newer release of an
 upstream that changes a file named under `## Files` is a work item. The
 crate's origin is declared in its manifest's

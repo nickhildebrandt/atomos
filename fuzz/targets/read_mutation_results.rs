@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the router's continuous jobs leave in their results directory, as
-//! `cargo xtask continuous import` reads it (decision 0059): the input's
+//! `cargo xtask __continuous import` reads it (decision 0059): the input's
 //! first byte picks the reader -- a list of cargo-mutants' mutants, a
 //! run's `outcomes.json`, a run directory's name, the fuzzing job's record
 //! of its campaigns, the mutation job's record of its parts -- and the rest

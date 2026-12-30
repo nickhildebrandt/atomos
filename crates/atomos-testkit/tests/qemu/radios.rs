@@ -127,7 +127,7 @@ pub(super) fn environment() -> PathBuf {
             || {
                 panic!(
                     "iw is pinned (ci/oracles/packages): lay the environment out with \
-                     `cargo xtask oracles lay` and name its directory in {ENVIRONMENT}"
+                     `cargo xtask build oracles` and name its directory in {ENVIRONMENT}"
                 )
             },
             PathBuf::from,

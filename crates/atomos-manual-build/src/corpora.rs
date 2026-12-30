@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask corpora lay`: the pinned corpora laid before the tests
+//! `cargo xtask setup corpora`: the pinned corpora laid before the tests
 //! (decision 0442; CONTRIBUTING §5d rule 33) into the one store of them --
 //! every public test collection atomos-suites' table pins, and the PDF
 //! engine's corpus files the parse-level gate reads in the run's tier
@@ -20,7 +20,7 @@
 //! answer, which the stage hands the tests as `ATOMOS_CORPORA`. Which
 //! crates' tests read it the CI's driver asks Cargo -- those whose tests
 //! take `atomos-corpora` -- and runs this task to lay it before their
-//! steps (`cargo xtask suites network`, `atomos_ci::corpora`).
+//! steps (`cargo xtask __suites network`, `atomos_ci::corpora`).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -123,7 +123,7 @@ pub(crate) fn task(
             taken,
         } => {
             let into = place(into.as_deref(), cache)?;
-            let reach = Reach::of_tier(tier.as_deref().map(std::ffi::OsStr::new));
+            let reach = Reach::of_tier(tier.map(|tier| std::ffi::OsStr::new(tier.word())));
             if let Some(taken) = taken {
                 let name = Store::at(&into)
                     .take(taken, &pins(corpora, reach))
@@ -477,7 +477,7 @@ mod tests {
         // nothing of it fetched again.
         let lay = |within| CorporaTask::Lay {
             into: Some(store.clone()),
-            tier: Some("release".to_owned()),
+            tier: Some(atomos_ci::model::Tier::Release),
             within,
             taken: None,
         };

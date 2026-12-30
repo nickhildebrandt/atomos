@@ -6,7 +6,7 @@ or draws, and whether atomos runs it ([decision 0442](decisions/0442-public-test
 the owner, D-20261229-1109). A collection atomos runs is a row of
 `crates/atomos-suites/data/suites.tsv`: pinned at a version by its
 archive's SHA-256 and size, laid before the tests by
-`cargo xtask corpora lay` and read by them offline, and read daily by the
+`cargo xtask setup corpora` and read by them offline, and read daily by the
 upstream watch for a newer version, which it tries and proposes with its
 tests' verdict. This page is the list of all of them, run or not; the
 table holds those that run.

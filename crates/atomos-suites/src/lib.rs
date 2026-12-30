@@ -104,13 +104,13 @@ pub enum Repin {
 pub const PINNED_COUNTS: &str = "pinned_counts";
 
 /// The variable that names the store the corpora were laid in to the
-/// tests that read them: the place `cargo xtask corpora lay` says, which
+/// tests that read them: the place `cargo xtask setup corpora` says, which
 /// the stage that lays them hands each test (atomos-corpora's `laid`).
 pub const VARIABLE: &str = "ATOMOS_CORPORA";
 
 /// Where a host keeps the laid corpora, beneath atomos's own directory of
 /// this user's cache: one store across checkouts (decision 0442), which
-/// `cargo xtask corpora lay` lays where it is not told otherwise and the
+/// `cargo xtask setup corpora` lays where it is not told otherwise and the
 /// CI's driver names it.
 pub const STORE: &str = "corpora";
 

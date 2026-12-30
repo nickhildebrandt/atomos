@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! No fold loses a translation: `fold check` after every pick, and `fold
-//! check --base <base> <pin>` over a pin, prove that every message
+//! No fold loses a translation: `validate fold` after every pick, and
+//! `validate fold --base <base> <pin>` over a pin, prove that every message
 //! translated before is translated after, wherever the template still
 //! holds it (roadmap M3.342; decision 0105 and R9.5, the desktop always
 //! fully translated).
@@ -11,10 +11,11 @@
 //! atomos-gettext's one reader of the format reads the file
 //! ([`atomos_gettext::Entry::translated`]). A catalogue is a `.po` file,
 //! and its template the one `.pot` beside it, which the app's catalogue
-//! test merges every catalogue from (`cargo xtask bless <package>
-//! translations`, the command `ci/generated.tsv` names for it); a `.po`
-//! with no template beside it -- a test's fixture, a fuzz target's seed --
-//! is merged from none, and no message stands in a template of it.
+//! test merges every catalogue from (`cargo xtask build golden --package
+//! <package> --test translations`, the command `ci/generated.tsv` names for
+//! it); a `.po` with no template beside it -- a test's fixture, a fuzz
+//! target's seed -- is merged from none, and no message stands in a
+//! template of it.
 //!
 //! - **At every pick:** for every catalogue of the result the four trees do
 //!   not hold alike, every message translated on ours (the stack before
@@ -42,7 +43,7 @@
 //!
 //! Train D lost 51 of the Camera's German translations so, at one pick of
 //! its fold (escape ESC-14): a block written on an older base replaced
-//! `po/de.po` whole, and every check `fold check` had then passed it.
+//! `po/de.po` whole, and every check `validate fold` had then passed it.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -546,7 +547,7 @@ pub fn pinned(root: &Path, base: &str, pin: &str) -> Result<(usize, Vec<Finding>
     judged(root, &listing, &catalogues)
 }
 
-/// `fold check --base <base> <pin>`, said on `output`: how many of its
+/// `validate fold --base <base> <pin>`, said on `output`: how many of its
 /// parts failed -- its one, the translations.
 ///
 /// # Errors
@@ -592,7 +593,7 @@ mod tests {
 
     const TEMPLATE: &str = "crates/atomos-camera/po/atomos-camera.pot";
 
-    const BLESS: &str = "cargo xtask bless atomos-camera translations";
+    const BLESS: &str = "cargo xtask build golden --package atomos-camera --test translations";
 
     /// A catalogue of `entries`, each written as a PO file writes it, after
     /// a header.
@@ -939,14 +940,17 @@ mod tests {
             row("crates/atomos-camera/po/atomos-camera.pot", BLESS),
             row(
                 "crates/atomos-clocks/po/",
-                "cargo xtask bless atomos-clocks translations",
+                "cargo xtask build golden --package atomos-clocks --test translations",
             ),
-            row("crates/atomos-clocks/po", "cargo xtask generate never"),
+            row(
+                "crates/atomos-clocks/po",
+                "cargo xtask build generated never",
+            ),
         ];
         assert_eq!(super::generator(&rows, TEMPLATE), Some(BLESS));
         assert_eq!(
             super::generator(&rows, "crates/atomos-clocks/po/atomos-clocks.pot"),
-            Some("cargo xtask bless atomos-clocks translations")
+            Some("cargo xtask build golden --package atomos-clocks --test translations")
         );
         assert_eq!(
             super::generator(&rows, "crates/atomos-weather/po/w.pot"),

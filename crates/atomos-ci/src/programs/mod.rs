@@ -2,7 +2,7 @@
 
 //! A test step's programs, run side by side (decision 0144; Q-334,
 //! measurement 0133): the runner of the stages' test steps, `cargo xtask
-//! programs`, which slice CI-6 of decision 0200 ported from
+//! __programs`, which slice CI-6 of decision 0200 ported from
 //! `ci/test-programs.py`, deleted with the port.
 //!
 //! `cargo test` starts a step's test programs one after another, each when
@@ -10,37 +10,40 @@
 //! server, or whose tests are fewer than the cores, leaves the machine idle
 //! until it ends, and the next waits for it. Every step that runs cargo's
 //! tests therefore asks cargo only how it starts each program, and the
-//! programs are run here, several at a time, the slowest first. The parts:
+//! programs are run here, several at a time, the slowest first. The
+//! commands, none a person types ([`PROGRAMS`]):
 //!
-//! - `record <file> <program> [<argument>...]`: cargo's runner for a step's
+//! - `record FILE PROGRAM [ARGUMENT...]`: cargo's runner for a step's
 //!   recording pass (`target.<host>.runner`), which notes how cargo starts
-//!   `<program>` and runs nothing ([`recorded`]);
-//! - `targets <recorded> <messages>`: each program of `<recorded>` given the
-//!   target of its crate cargo built it from, as `<messages>`, cargo's
-//!   artifact messages of the step's build, say it ([`targets`]);
-//!   refused, writing nothing, where they name no target of a program;
-//! - `stale <recorded>...`: each recording with a program whose binaries
+//!   `PROGRAM` and runs nothing ([`recorded`]); every word after `FILE` is
+//!   the program's own;
+//! - `targets RECORDED MESSAGES`: each program of `RECORDED` given the
+//!   target of its crate cargo built it from, as `MESSAGES`, cargo's
+//!   artifact messages of the step's build, say it ([`targets`]); refused,
+//!   writing nothing, where they name no target of a program;
+//! - `stale RECORDED...`: each recording with a program whose binaries
 //!   another build has replaced since, a line each;
-//! - `again <recorded> <handed> <to> <handing>`: the programs of
-//!   `<recorded>`, which cargo handed the arguments of the file `<handed>`,
-//!   written to `<to>` as cargo starts them handed those of `<handing>`;
-//!   refused, writing nothing, where one was not handed exactly those or a
-//!   binary it starts was built again since;
-//! - `run --jobs <count> --floor <seconds> --ceiling <seconds> --history
-//!   <file> --times <file> --tier <tier> --commit <commit> --results
-//!   <directory> --machine-bound <file> --jobserver environment|none
-//!   --forking <file>`, each named once, in any order: every program of the
-//!   steps its standard input names, side by side ([`schedule`]), each
-//!   admitted from the run's jobserver its environment names ([`pool`]) --
-//!   `none` where it is started outside a run, by a test -- and run in the
-//!   network [`bound`] says, made as [`network`] makes it, and each of its
-//!   tests that starts a process alone, in a process of its own ([`forking`]);
-//! - `enter <runner> own|machine <low>-<high>|- -- <program>...`: the stage
-//!   of the driver's own every program is started through, in its network
-//!   ([`network`]), which fails the program that leaves a process running
-//!   ([`stage`]);
-//! - `bond <stage> -- <program>...`: the program bound to its stage, which
-//!   it turns into ([`stage::bond`]).
+//! - `again RECORDED HANDED TO HANDING`: the programs of `RECORDED`, which
+//!   cargo handed the arguments of the file `HANDED`, written to `TO` as
+//!   cargo starts them handed those of `HANDING`; refused, writing nothing,
+//!   where one was not handed exactly those or a binary it starts was built
+//!   again since;
+//! - `run --jobs COUNT --floor SECONDS --ceiling SECONDS --history FILE
+//!   --timings FILE --tier TIER --commit COMMIT --results DIRECTORY
+//!   --machine-bound FILE --jobserver environment|none --forking FILE`:
+//!   every program of the steps its standard input names, side by side
+//!   ([`schedule`]), each admitted from the run's jobserver its environment
+//!   names ([`pool`]) -- `none` where it is started outside a run, by a
+//!   test -- and run in the network [`bound`] says, made as [`network`]
+//!   makes it, and each of its tests that starts a process alone, in a
+//!   process of its own ([`forking`]);
+//! - `enter [--runner ID] --network own|machine [--ports LOW-HIGH] --
+//!   PROGRAM [ARGUMENT...]`: the stage of the driver's own every program is
+//!   started through, in its
+//!   network ([`network`]), which fails the program that leaves a process
+//!   running ([`stage`]);
+//! - `bond STAGE -- PROGRAM [ARGUMENT...]`: the program bound to its stage,
+//!   which it turns into ([`stage::bond`]).
 
 pub mod bound;
 pub mod forking;
@@ -57,11 +60,305 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_arguments::{
+    Argument, Arity, Command, Exit, Flag, Invocation, Kind, Operand, Order, Relation,
+};
 use atomos_output::Output;
+
+use crate::model::Kept;
+use crate::task::grammar::{
+    BECOMING_EXITS, DONE, FAILED as FAILED_EXIT, FLOOR, HANGUP, HISTORY, INTERRUPTED, STAGE_EXITS,
+    TASK_EXITS, TERMINATED, TIER, USAGE,
+};
+use crate::task::{self, Misread};
 
 /// The status of a part that could not do its work: a file it could not
 /// read or write.
 const FAILED: u8 = 1;
+
+/// What `run` exits with: the run's status ([`schedule::run`]), 128 and
+/// the signal's number where one ended it.
+static RUN_EXITS: &[&Exit] = &[
+    &DONE,
+    &FAILED_EXIT,
+    &USAGE,
+    &HANGUP,
+    &INTERRUPTED,
+    &TERMINATED,
+];
+
+/// `--jobs`: how many programs run at once, at most.
+static JOBS: Flag = Flag::long("jobs", "run COUNT programs at once at the most")
+    .takes(Argument::new("COUNT", Kind::Number));
+
+/// `--ceiling`: the most a hang raises a deadline to.
+static CEILING: Flag = Flag::long(
+    "ceiling",
+    "the most a hang raises a deadline to, and the bound of a program never measured, in whole \
+     seconds",
+)
+.takes(Argument::new("SECONDS", Kind::Number));
+
+/// `--timings`: the tree's history of the programs' times, which gives the
+/// deadlines.
+static TIMINGS: Flag = Flag::long(
+    "timings",
+    "the tree's history of the programs' times, which gives their deadlines",
+)
+.takes(Argument::new("FILE", Kind::Path));
+
+/// `--results`: where the steps' files are written.
+static RESULTS: Flag = Flag::long("results", "write each step's files in DIRECTORY")
+    .takes(Argument::new("DIRECTORY", Kind::Path));
+
+/// `--machine-bound`: the list of the tests that need the machine.
+static MACHINE_BOUND: Flag = Flag::long(
+    "machine-bound",
+    "the list of the tests that need the machine's network",
+)
+.takes(Argument::new("FILE", Kind::Path));
+
+/// `--jobserver`: the jobserver each program is admitted from.
+static JOBSERVER: Flag = Flag::long(
+    "jobserver",
+    "admit each program from the run's jobserver its environment names (environment), or from \
+     none (none), where it is started outside a run, by a test",
+)
+.takes(Argument::choice::<Jobserver>("JOBSERVER"));
+
+/// `--forking`: the list of the tests that start a process.
+static FORKING: Flag = Flag::long(
+    "forking",
+    "run each test the list in FILE names alone, in a process of its own",
+)
+.takes(Argument::new("FILE", Kind::Path));
+
+/// Which jobserver `run` admits each program from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Jobserver {
+    /// The run's, which its environment names and every cargo of the run
+    /// draws on too ([`pool`]).
+    Environment,
+    /// None: the runner started outside a run, by a test.
+    Unused,
+}
+
+atomos_arguments::choice!(Jobserver {
+    ["environment"] => Environment,
+    ["none"] => Unused,
+});
+
+/// A recording of a step's programs.
+const RECORDED: Operand = Operand::new(
+    Argument::new("RECORDED", Kind::Path),
+    Arity::One,
+    "the recording of a step's programs",
+);
+
+/// A program and its arguments after `--`, as the stage and the bond take
+/// them: the words of the one command they start.
+const COMMAND: Operand = Operand::new(
+    Argument::new("COMMAND", Kind::Text).read_as::<String>(),
+    Arity::Some,
+    "--, then the program to start and its arguments",
+);
+
+/// `__programs record`: cargo's runner of a step's recording pass.
+pub static RECORD: Command = Command {
+    description: "Cargo's runner of a step's recording pass (target.<host>.runner): how cargo \
+                  starts PROGRAM -- its arguments, directory and environment -- noted in FILE, \
+                  and nothing run. Every word after FILE is the program's own, an option among \
+                  them.",
+    order: Order::RequireOrder,
+    operands: &[
+        Operand::new(
+            Argument::new("FILE", Kind::Path),
+            Arity::One,
+            "the recording the start is added to",
+        ),
+        Operand::new(
+            Argument::new("PROGRAM", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "the test program cargo starts",
+        ),
+        Operand::new(
+            Argument::new("ARGUMENT", Kind::Text).read_as::<String>(),
+            Arity::Any,
+            "what cargo hands the program",
+        ),
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "record",
+        "Note how cargo starts a test program, and run nothing",
+    )
+};
+
+/// `__programs targets`: each program given its crate's target.
+pub static TARGETS: Command = Command {
+    description: "Writes RECORDED again, each program with the target of its crate cargo built \
+                  it from, as MESSAGES -- cargo's artifact messages of the step's build -- say \
+                  it; writes nothing where they name no target of a program.",
+    operands: &[
+        RECORDED,
+        Operand::new(
+            Argument::new("MESSAGES", Kind::Path),
+            Arity::One,
+            "cargo's artifact messages of the step's build",
+        ),
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "targets",
+        "Give each recorded program the target cargo built it from",
+    )
+};
+
+/// `__programs stale`: each recording a binary of which was built again.
+pub static STALE: Command = Command {
+    operands: &[Operand::new(
+        Argument::new("RECORDED", Kind::Path),
+        Arity::Some,
+        "a recording of a step's programs",
+    )],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "stale",
+        "Name each recording a binary of which was built again since",
+    )
+};
+
+/// `__programs again`: a step's programs as cargo starts them for
+/// another's arguments.
+pub static AGAIN: Command = Command {
+    description: "The programs of RECORDED, which cargo handed the arguments of the file HANDED, \
+                  written to TO as cargo starts them handed those of HANDING; nothing written \
+                  where one was not handed exactly those, or a binary it starts was built again \
+                  since.",
+    operands: &[
+        RECORDED,
+        Operand::new(
+            Argument::new("HANDED", Kind::Path),
+            Arity::One,
+            "the arguments cargo handed the recorded step, each ended by a NUL",
+        ),
+        Operand::new(
+            Argument::new("TO", Kind::Path),
+            Arity::One,
+            "the recording to write",
+        ),
+        Operand::new(
+            Argument::new("HANDING", Kind::Path),
+            Arity::One,
+            "the arguments this step hands, each ended by a NUL",
+        ),
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "again",
+        "Write a step's programs again, handed another step's arguments",
+    )
+};
+
+/// `__programs run`: the programs of the steps on standard input, side by
+/// side.
+pub static RUN: Command = Command {
+    description: "Every program of the steps standard input names -- a line each: its number, \
+                  its deadline, its recording and its network -- run side by side, the slowest \
+                  first, each admitted from the jobserver --jobserver says and run in its \
+                  network, its time kept in --timings and its step's files written in \
+                  --results. Each test --forking lists, one that starts a process, runs alone, \
+                  in a process of its own.",
+    flags: &[
+        &JOBS,
+        &FLOOR,
+        &CEILING,
+        &HISTORY,
+        &TIMINGS,
+        &TIER,
+        &crate::task::grammar::COMMIT,
+        &RESULTS,
+        &MACHINE_BOUND,
+        &JOBSERVER,
+        &FORKING,
+    ],
+    relations: &[
+        Relation::AtLeastOne(&[&JOBS]),
+        Relation::AtLeastOne(&[&FLOOR]),
+        Relation::AtLeastOne(&[&CEILING]),
+        Relation::AtLeastOne(&[&HISTORY]),
+        Relation::AtLeastOne(&[&TIMINGS]),
+        Relation::AtLeastOne(&[&TIER]),
+        Relation::AtLeastOne(&[&crate::task::grammar::COMMIT]),
+        Relation::AtLeastOne(&[&RESULTS]),
+        Relation::AtLeastOne(&[&MACHINE_BOUND]),
+        Relation::AtLeastOne(&[&JOBSERVER]),
+        Relation::AtLeastOne(&[&FORKING]),
+    ],
+    exits: RUN_EXITS,
+    ..Command::named(
+        "run",
+        "Run every program of the steps on standard input, side by side",
+    )
+};
+
+/// `__programs enter`: the stage every test program is started through.
+pub static ENTER: Command = Command {
+    description: "Starts PROGRAM in its network -- bound to its runner where --runner names one, \
+                  its ephemeral ports kept to --ports where they are named -- and waits for it: \
+                  ends as the program did, 125 where it passed and left a process running, 126 \
+                  where it was not started.",
+    order: Order::RequireOrder,
+    flags: &[&network::RUNNER, &network::NETWORK, &network::PORTS],
+    operands: &[
+        Operand::new(
+            Argument::new("PROGRAM", Kind::Path).read_as::<String>(),
+            Arity::One,
+            "the test program it starts",
+        ),
+        Operand::new(
+            Argument::new("ARGUMENT", Kind::Text).read_as::<String>(),
+            Arity::Any,
+            "the program's own arguments",
+        ),
+    ],
+    relations: &[Relation::AtLeastOne(&[&network::NETWORK])],
+    exits: STAGE_EXITS,
+    ..Command::named(
+        "enter",
+        "Start a test program in its network, and fail what it leaves",
+    )
+};
+
+/// `__programs bond`: the program bound to its stage.
+pub static BOND: Command = Command {
+    description: "This process bound to its stage, whose ID is STAGE, and turned into the \
+                  program, with the environment it was handed; 126 where it was not.",
+    order: Order::RequireOrder,
+    operands: &[
+        Operand::new(
+            Argument::new("STAGE", Kind::Number).read_as::<u32>(),
+            Arity::One,
+            "the stage's process ID",
+        ),
+        COMMAND,
+    ],
+    exits: BECOMING_EXITS,
+    ..Command::named(
+        "bond",
+        "Bind this process to its stage, and turn into the program",
+    )
+};
+
+/// `__programs`: a test step's programs, as cargo starts them.
+pub static PROGRAMS: Command = Command {
+    shown: false,
+    commands: &[&RECORD, &TARGETS, &STALE, &AGAIN, &RUN, &ENTER, &BOND],
+    ..Command::named(
+        "__programs",
+        "Record and run a test step's programs, as cargo starts them",
+    )
+};
 
 /// Why a part could not do its work.
 #[derive(Debug, thiserror::Error)]
@@ -89,13 +386,13 @@ pub enum Error {
          binary it starts was built again since"
     )]
     Unhanded,
-    /// A count is none.
-    #[error("{what} is {word:?}, not a count of at least {least}")]
+    /// A count below its least.
+    #[error("{what} is {count}, not a count of at least {least}")]
     Count {
         /// What it counts.
         what: &'static str,
-        /// The word given.
-        word: String,
+        /// The count given.
+        count: u64,
         /// The least it may be.
         least: u64,
     },
@@ -122,113 +419,199 @@ pub enum Error {
         pool::VARIABLES.join(", ")
     )]
     Unpooled,
-    /// What `--jobserver` says is neither of its words.
-    #[error("--jobserver is {0:?}, neither environment nor none")]
-    Jobserver(String),
     /// The descriptors the runner was started with could not be kept from
     /// its programs.
     #[error("the descriptors the runner was started with could not be kept from its programs")]
     Descriptors(#[source] atomos_syscall_process::Errno),
 }
 
-/// The names `programs run` takes, in the order [`run`] reads them: each
-/// named once, with its value.
-const RUN: [&str; 11] = [
-    "--jobs",
-    "--floor",
-    "--ceiling",
-    "--history",
-    "--times",
-    "--tier",
-    "--commit",
-    "--results",
-    "--machine-bound",
-    "--jobserver",
-    "--forking",
-];
-
-/// How `cargo xtask programs` is used.
-const USAGE: &str = "usage: cargo xtask programs record <file> <program> [<argument>...]\n\
-                     \x20      cargo xtask programs targets <recorded> <messages>\n\
-                     \x20      cargo xtask programs stale <recorded>...\n\
-                     \x20      cargo xtask programs again <recorded> <handed> <to> <handing>\n\
-                     \x20      cargo xtask programs run --jobs <count> --floor <seconds> \
-                     --ceiling <seconds> --history <file> --times <file> --tier <tier> \
-                     --commit <commit> --results <directory> --machine-bound <file> \
-                     --jobserver environment|none --forking <file> < steps\n\
-                     \x20      cargo xtask programs enter <runner> own|machine <low>-<high>|- -- \
-                     <program> [<argument>...]\n\
-                     \x20      cargo xtask programs bond <stage> -- <program> [<argument>...]";
-
-/// The values of `names` in `words`, in the order of `names`: none where a
-/// word is no name of them, a name has no value, or a name is given twice
-/// or not at all.
-fn named<'a, const N: usize>(words: &'a [String], names: &[&str; N]) -> Option<[&'a String; N]> {
-    let mut values: [Option<&String>; N] = [None; N];
-    let mut words = words.iter();
-    while let Some(word) = words.next() {
-        let at = names.iter().position(|name| name == word)?;
-        if values[at].replace(words.next()?).is_some() {
-            return None;
-        }
-    }
-    values
-        .into_iter()
-        .collect::<Option<Vec<&String>>>()?
-        .try_into()
-        .ok()
+/// What `run` was asked, as the tree read it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked {
+    /// How many programs run at once, at most: at least one.
+    pub jobs: u64,
+    /// The least deadline, in seconds.
+    pub floor: u64,
+    /// The most a hang raises a deadline to, in seconds.
+    pub ceiling: u64,
+    /// The machine's history.
+    pub history: PathBuf,
+    /// The tree's history.
+    pub timings: PathBuf,
+    /// The tier the times are kept under.
+    pub tier: Kept,
+    /// The commit the times are kept with.
+    pub commit: String,
+    /// Where the steps' files are written.
+    pub results: PathBuf,
+    /// The list of the tests that need the machine.
+    pub bound: PathBuf,
+    /// The jobserver each program is admitted from.
+    pub jobserver: Jobserver,
+    /// The list of the tests that start a process.
+    pub forking: PathBuf,
 }
 
-/// `cargo xtask programs`.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    let result = match arguments {
-        [part, file, program, handed @ ..] if part == "record" => {
-            recorded::of_this_process(program.clone(), handed.to_vec())
-                .and_then(|recorded| recorded::noted(Path::new(file), &recorded))
-                .map(|()| ExitCode::SUCCESS)
-                .map_err(Error::from)
+/// A command of `__programs`, as the tree read it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Task {
+    /// `record`: the recording, the program and its arguments.
+    Record {
+        /// The recording.
+        file: PathBuf,
+        /// The program.
+        program: String,
+        /// Its arguments.
+        arguments: Vec<String>,
+    },
+    /// `targets`: the recording and cargo's messages.
+    Targets {
+        /// The recording.
+        recorded: PathBuf,
+        /// Cargo's artifact messages.
+        messages: PathBuf,
+    },
+    /// `stale`: the recordings.
+    Stale(Vec<PathBuf>),
+    /// `again`: the recording, what it was handed, where to, what is handed.
+    Again {
+        /// The recording.
+        recorded: PathBuf,
+        /// What cargo handed it.
+        handed: PathBuf,
+        /// Where it is written again.
+        to: PathBuf,
+        /// What cargo hands it now.
+        handing: PathBuf,
+    },
+    /// `run`.
+    Run(Asked),
+    /// `enter`: the program and where it starts.
+    Enter(network::Entered),
+    /// `enter`, its ports named for the machine's network
+    /// ([`network::UNPAIRED`]).
+    Unpaired,
+    /// `bond`: the stage's ID, and the words after it.
+    Bond(u32, Vec<String>),
+}
+
+/// The command `invocation` names, read.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+fn asked(invocation: &Invocation) -> Result<Task, Misread> {
+    let command = invocation.command();
+    let is = |declared: &Command| std::ptr::eq(command, declared);
+    Ok(if is(&RECORD) {
+        Task::Record {
+            file: task::operand(invocation, 0)?,
+            program: task::operand(invocation, 1)?,
+            arguments: task::operands(invocation, 2)?,
         }
-        [part, recorded, messages] if part == "targets" => {
-            targeted(Path::new(recorded), Path::new(messages))
+    } else if is(&TARGETS) {
+        Task::Targets {
+            recorded: task::operand(invocation, 0)?,
+            messages: task::operand(invocation, 1)?,
         }
-        [part, paths @ ..] if part == "stale" => {
-            let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
-            recorded::stale(&paths)
-                .map(|stale| {
-                    let mut said = String::new();
-                    for path in stale {
-                        said.push_str(&path.display().to_string());
-                        said.push('\n');
-                    }
-                    output.answer(&said);
-                    ExitCode::SUCCESS
+    } else if is(&STALE) {
+        Task::Stale(task::operands(invocation, 0)?)
+    } else if is(&AGAIN) {
+        Task::Again {
+            recorded: task::operand(invocation, 0)?,
+            handed: task::operand(invocation, 1)?,
+            to: task::operand(invocation, 2)?,
+            handing: task::operand(invocation, 3)?,
+        }
+    } else if is(&ENTER) {
+        match network::asked(invocation, bound::Network::default())? {
+            Some((network, ports)) => {
+                let mut program = vec![task::operand::<String>(invocation, 0)?];
+                program.extend(task::operands::<String>(invocation, 1)?);
+                Task::Enter(network::Entered {
+                    runner: task::optional(invocation, &network::RUNNER)?,
+                    network,
+                    ports,
+                    program,
                 })
-                .map_err(Error::from)
+            }
+            None => Task::Unpaired,
         }
-        [part, recorded, handed, to, handing] if part == "again" => again(
-            Path::new(recorded),
-            Path::new(handed),
-            Path::new(to),
-            Path::new(handing),
-        ),
-        [part, rest @ ..] if part == "run" => match named(rest, &RUN) {
-            Some(values) => run(values, output),
-            None => return usage(output),
-        },
-        [part, rest @ ..] if part == "enter" => return stage::enter(rest, output),
-        [part, rest @ ..] if part == "bond" => return stage::bond(rest, output),
-        _ => return usage(output),
+    } else if is(&BOND) {
+        Task::Bond(
+            task::operand(invocation, 0)?,
+            task::operands(invocation, 1)?,
+        )
+    } else {
+        Task::Run(Asked {
+            jobs: task::required(invocation, &JOBS)?,
+            floor: task::required(invocation, &FLOOR)?,
+            ceiling: task::required(invocation, &CEILING)?,
+            history: task::required(invocation, &HISTORY)?,
+            timings: task::required(invocation, &TIMINGS)?,
+            tier: task::required(invocation, &TIER)?,
+            commit: task::required(invocation, &crate::task::grammar::COMMIT)?,
+            results: task::required(invocation, &RESULTS)?,
+            bound: task::required(invocation, &MACHINE_BOUND)?,
+            jobserver: task::required(invocation, &JOBSERVER)?,
+            forking: task::required(invocation, &FORKING)?,
+        })
+    })
+}
+
+/// `cargo xtask __programs`, the command `invocation` names, saying what
+/// it does through `output`: what the process exits with.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let asked = asked(invocation)?;
+    let result = match asked {
+        Task::Record {
+            file,
+            program,
+            arguments,
+        } => recorded::of_this_process(program, arguments)
+            .and_then(|recorded| recorded::noted(&file, &recorded))
+            .map(|()| ExitCode::SUCCESS)
+            .map_err(Error::from),
+        Task::Targets { recorded, messages } => targeted(&recorded, &messages),
+        Task::Stale(paths) => recorded::stale(&paths)
+            .map(|stale| {
+                let mut said = String::new();
+                for path in stale {
+                    said.push_str(&path.display().to_string());
+                    said.push('\n');
+                }
+                output.answer(&said);
+                ExitCode::SUCCESS
+            })
+            .map_err(Error::from),
+        Task::Again {
+            recorded,
+            handed,
+            to,
+            handing,
+        } => again(&recorded, &handed, &to, &handing),
+        Task::Run(asked) => run_steps(&asked, output),
+        Task::Enter(entered) => return Ok(stage::enter(&entered, output)),
+        Task::Unpaired => {
+            output.error(&format!("__programs enter: {}", network::UNPAIRED));
+            return Ok(ExitCode::from(USAGE.status));
+        }
+        Task::Bond(stage, words) => return Ok(stage::bond(stage, &words, output)),
     };
+    Ok(said(output, result))
+}
+
+/// What a part came to: its status, or why it failed said and
+/// [`FAILED`].
+fn said(output: &Output, result: Result<ExitCode, Error>) -> ExitCode {
     result.unwrap_or_else(|error| {
         output.error(&format!("programs: {}", atomos_error::said(&error)));
         ExitCode::from(FAILED)
     })
-}
-
-/// The usage said, and the status of a misuse.
-fn usage(output: &Output) -> ExitCode {
-    output.error(USAGE);
-    ExitCode::from(crate::task::USAGE)
 }
 
 /// The `targets` part: the recording at `recorded` written again, each
@@ -254,36 +637,17 @@ fn again(recorded: &Path, handed: &Path, to: &Path, handing: &Path) -> Result<Ex
     Ok(ExitCode::SUCCESS)
 }
 
-/// `word`, a count of `what` of at least `least`.
-fn counted(what: &'static str, word: &str, least: u64) -> Result<u64, Error> {
-    word.parse::<u64>()
-        .ok()
-        .filter(|count| *count >= least && word.bytes().all(|byte| byte.is_ascii_digit()))
-        .ok_or_else(|| Error::Count {
-            what,
-            word: word.to_owned(),
-            least,
-        })
+/// `count`, a count of `what` of at least `least`.
+fn counted(what: &'static str, count: u64, least: u64) -> Result<u64, Error> {
+    if count >= least {
+        Ok(count)
+    } else {
+        Err(Error::Count { what, count, least })
+    }
 }
 
-/// The `run` part, its values in the order of [`RUN`], saying what it
-/// does through `output`.
-fn run(
-    [
-        jobs,
-        floor,
-        ceiling,
-        history,
-        times,
-        tier,
-        commit,
-        results,
-        bound,
-        jobserver,
-        forking,
-    ]: [&String; 11],
-    output: &Output,
-) -> Result<ExitCode, Error> {
+/// The `run` part, saying what it does through `output`.
+fn run_steps(asked: &Asked, output: &Output) -> Result<ExitCode, Error> {
     // What its starter left open across the exec that started it -- the
     // CI's jobserver, which ci/legacy.sh is handed (decision 0200) -- is
     // no test program's: each starts with its standard streams alone. The
@@ -291,18 +655,11 @@ fn run(
     atomos_syscall_process::process::close_on_exec_from(3).map_err(Error::Descriptors)?;
     // The run's jobserver, which every cargo of the run draws on too, where
     // the stage says the runner's is one: never silently none.
-    let pool = match jobserver.as_str() {
-        "environment" => Some(pool::Pool::of_environment()?.ok_or(Error::Unpooled)?),
-        "none" => None,
-        other => return Err(Error::Jobserver(other.to_owned())),
+    let pool = match asked.jobserver {
+        Jobserver::Environment => Some(pool::Pool::of_environment()?.ok_or(Error::Unpooled)?),
+        Jobserver::Unused => None,
     };
-    let jobs = counted("the programs at once", jobs, 1)?;
-    let floor = counted("the least deadline", floor, 0)?;
-    let ceiling = counted(
-        "the most a hang raises a deadline to, and the bound of a program never measured",
-        ceiling,
-        0,
-    )?;
+    let jobs = counted("the programs at once", asked.jobs, 1)?;
     let mut input = String::new();
     std::io::stdin()
         .read_to_string(&mut input)
@@ -310,16 +667,16 @@ fn run(
     let steps = schedule::steps(&input)?;
     let setting = schedule::Setting {
         jobs: usize::try_from(jobs).unwrap_or(usize::MAX),
-        floor: Duration::from_secs(floor),
-        ceiling: Duration::from_secs(ceiling),
-        history: PathBuf::from(history),
-        times: PathBuf::from(times),
-        tier: tier.clone(),
-        kept_with: Some(commit.clone()),
-        results: PathBuf::from(results),
+        floor: Duration::from_secs(asked.floor),
+        ceiling: Duration::from_secs(asked.ceiling),
+        history: asked.history.clone(),
+        times: asked.timings.clone(),
+        tier: asked.tier.word().to_owned(),
+        kept_with: Some(asked.commit.clone()),
+        results: asked.results.clone(),
         driver: std::env::current_exe().map_err(Error::Driver)?,
-        bound: bound::MachineBound::read(Path::new(bound))?,
-        forking: forking::Forking::read(Path::new(forking))?,
+        bound: bound::MachineBound::read(&asked.bound)?,
+        forking: forking::Forking::read(&asked.forking)?,
         order: schedule::Order::Slowest,
         ends_at_red: false,
     };
@@ -334,9 +691,72 @@ fn run(
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::ffi::OsString;
+    use std::path::PathBuf;
     use std::process::ExitCode;
 
-    use super::{RUN, counted, main, named, recorded};
+    use atomos_arguments::{Asked as Read, Environment, Error, Refusal, Why};
+
+    use super::{Asked, Jobserver, Task, asked, counted, recorded};
+    use crate::model::Kept;
+    use crate::task::grammar::PROGRAM;
+
+    /// `words`, after the program's name, read by the tree of `cargo
+    /// xtask`: the command this module's handler reads of them, or the
+    /// refusal.
+    fn read(words: &[&str]) -> Result<Task, Error> {
+        let words: Vec<OsString> = words.iter().map(OsString::from).collect();
+        match atomos_arguments::read(&PROGRAM, &words, &Environment::default())? {
+            Read::Run(invocation) => {
+                Ok(asked(&invocation)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))))
+            }
+            other => panic!("{words:?} asked {other:?}"),
+        }
+    }
+
+    /// The refusal of `words`, with the usage status.
+    fn refused(words: &[&str]) -> Refusal {
+        match read(words) {
+            Err(error) => {
+                assert_eq!(error.status, 3, "{words:?}");
+                error.refusal
+            }
+            Ok(task) => panic!("{words:?} read as {task:?}"),
+        }
+    }
+
+    fn owned(words: &[&str]) -> Vec<String> {
+        words.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    /// The words of `__programs run`, each flag with its value.
+    const RUN: [&str; 24] = [
+        "__programs",
+        "run",
+        "--jobs",
+        "4",
+        "--floor",
+        "1",
+        "--ceiling",
+        "1800",
+        "--history",
+        "h",
+        "--timings",
+        "t",
+        "--tier",
+        "feature",
+        "--commit",
+        "c",
+        "--results",
+        "r",
+        "--machine-bound",
+        "b",
+        "--jobserver",
+        "none",
+        "--forking",
+        "f",
+    ];
 
     /// Verifies: REQ-CI-673. Technique: state transition. Oracle:
     /// specification -- the recording written again with each program's
@@ -356,12 +776,16 @@ mod tests {
         recorded::write(&path, std::slice::from_ref(&program)).expect("recorded");
         let (output, _kept) = atomos_output::Output::kept(false);
         let part = |messages: &std::path::Path| {
-            main(
-                &[
+            crate::task::dispatch(
+                [
+                    "xtask".to_owned(),
+                    "__programs".to_owned(),
                     "targets".to_owned(),
                     path.display().to_string(),
                     messages.display().to_string(),
-                ],
+                ]
+                .map(OsString::from)
+                .to_vec(),
                 &output,
             )
         };
@@ -385,57 +809,365 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-611. Technique: boundary. Oracle: specification.
-    /// A count, its least, and words that are none.
+    /// A count at its least, above it, and below it.
     #[test]
-    fn a_count_that_is_none_is_refused_saying_so() {
-        assert_eq!(counted("the programs at once", "4", 1).ok(), Some(4));
-        assert_eq!(counted("the least deadline", "0", 0).ok(), Some(0));
-        for word in ["many", "0", "+3", "-1", ""] {
-            assert_eq!(
-                counted("the programs at once", word, 1).map_err(|error| error.to_string()),
-                Err(format!(
-                    "the programs at once is {word:?}, not a count of at least 1"
-                ))
-            );
-        }
+    fn a_count_below_its_least_is_refused_saying_so() {
+        assert_eq!(counted("the programs at once", 4, 1).ok(), Some(4));
+        assert_eq!(counted("the programs at once", 1, 1).ok(), Some(1));
+        assert_eq!(counted("the least deadline", 0, 0).ok(), Some(0));
+        assert_eq!(
+            counted("the programs at once", 0, 1).map_err(|error| error.to_string()),
+            Err("the programs at once is 0, not a count of at least 1".to_owned())
+        );
     }
 
-    /// Verifies: REQ-CI-611. Technique: syntax. Oracle: specification.
-    /// The names `programs run` takes: in any order, and none unknown,
-    /// without its value, twice or missing.
+    /// Verifies: REQ-CI-611. Technique: syntax, partition of each flag --
+    /// every one named, in any order, by a whole name or a prefix; one
+    /// missing, one with a value that is no number or no tier, one without
+    /// its value, a word the command does not take. Oracle: specification
+    /// (the tree: each flag required, `--floor` and `--ceiling` whole
+    /// seconds, `--tier` a kept tier's word).
     #[test]
-    fn the_run_s_values_are_named_each_once() {
-        let given = |words: &[&str]| -> Vec<String> {
-            words.iter().map(|word| (*word).to_owned()).collect()
+    fn the_run_s_values_are_read_each_by_its_flag() {
+        let whole = Asked {
+            jobs: 4,
+            floor: 1,
+            ceiling: 1800,
+            history: PathBuf::from("h"),
+            timings: PathBuf::from("t"),
+            tier: Kept::FEATURE,
+            commit: "c".to_owned(),
+            results: PathBuf::from("r"),
+            bound: PathBuf::from("b"),
+            jobserver: Jobserver::Unused,
+            forking: PathBuf::from("f"),
         };
-        let mut whole: Vec<&str> = Vec::new();
-        for (name, value) in RUN.iter().zip([
-            "4", "1", "1800", "h", "t", "feature", "c", "r", "b", "none", "f",
-        ]) {
-            whole.extend([name, value]);
+        assert_eq!(read(&RUN).expect("read"), Task::Run(whole.clone()));
+        // The run's jobserver, as a stage of the run names it.
+        let mut pooled = RUN.to_vec();
+        pooled[21] = "environment";
+        assert_eq!(
+            read(&pooled).expect("read"),
+            Task::Run(Asked {
+                jobserver: Jobserver::Environment,
+                ..whole.clone()
+            })
+        );
+        // In another order, a flag by a prefix, the tier none.
+        let mut turned = RUN.to_vec();
+        turned[2..].rotate_left(4);
+        let at = turned.iter().position(|word| *word == "--machine-bound");
+        turned[at.expect("there")] = "--machine";
+        let tier = turned.iter().position(|word| *word == "feature");
+        turned[tier.expect("there")] = "none";
+        assert_eq!(
+            read(&turned).expect("read"),
+            Task::Run(Asked {
+                tier: Kept::NONE,
+                ..whole.clone()
+            })
+        );
+        // No jobs at all reads; the module refuses it as it runs.
+        let mut none = RUN.to_vec();
+        none[3] = "0";
+        assert!(matches!(read(&none), Ok(Task::Run(Asked { jobs: 0, .. }))));
+        // Each flag missing.
+        for (at, flag) in RUN.iter().enumerate().skip(2).step_by(2) {
+            let missing: Vec<&str> = RUN
+                .iter()
+                .enumerate()
+                .filter(|(place, _)| *place != at && *place != at + 1)
+                .map(|(_, word)| *word)
+                .collect();
+            assert_eq!(
+                refused(&missing),
+                Refusal::Missing(vec![(*flag).to_owned()]),
+                "{flag}"
+            );
         }
-        let words = given(&whole);
-        let values = named(&words, &RUN).map(|values| values.map(String::as_str));
-        assert_eq!(
-            values,
-            Some([
-                "4", "1", "1800", "h", "t", "feature", "c", "r", "b", "none", "f"
-            ])
-        );
-        // In another order.
-        let mut turned = whole.clone();
-        turned.rotate_left(4);
-        assert_eq!(
-            named(&given(&turned), &RUN).map(|values| values[0].clone()),
-            Some("4".to_owned())
-        );
-        for refused in [
-            &whole[2..],
-            &[&whole[..], &["--jobs", "2"]].concat(),
-            &[&whole[..], &["--world", "2"]].concat(),
-            &[&whole[..], &["--jobs"]].concat(),
+        for (place, word, of) in [
+            (3, "many", "--jobs"),
+            (5, "soon", "--floor"),
+            (7, "-1", "--ceiling"),
         ] {
-            assert_eq!(named(&given(refused), &RUN), None, "{refused:?}");
+            let mut wrong = RUN.to_vec();
+            wrong[place] = word;
+            assert!(
+                matches!(
+                    refused(&wrong),
+                    Refusal::InvalidArgument { of: named, why: Why::Unreadable(_), .. }
+                        if named == of
+                ),
+                "{word}"
+            );
+        }
+        let mut tier = RUN.to_vec();
+        tier[13] = "nightly";
+        assert!(matches!(
+            refused(&tier),
+            Refusal::InvalidArgument {
+                why: Why::Choices { .. },
+                ..
+            }
+        ));
+        let mut jobserver = RUN.to_vec();
+        jobserver[21] = "sometimes";
+        assert!(matches!(
+            refused(&jobserver),
+            Refusal::InvalidArgument {
+                why: Why::Choices { .. },
+                ..
+            }
+        ));
+        // The former name of --timings, and a positional word.
+        let mut former = RUN.to_vec();
+        former[10] = "--times";
+        assert!(matches!(refused(&former), Refusal::Scan(_)));
+        assert_eq!(
+            refused(&[&RUN[..], &["more"]].concat()),
+            Refusal::ExtraOperand(OsString::from("more"))
+        );
+        assert!(matches!(
+            refused(&[&RUN[..], &["--jobs"]].concat()),
+            Refusal::Scan(_)
+        ));
+    }
+
+    /// Verifies: REQ-CI-610. Technique: syntax, partition of each
+    /// command's operands -- their number at its least and past it, and
+    /// none -- and the runner's words cargo appends, options among them.
+    /// Oracle: specification (cargo's runner: every word after FILE is the
+    /// program's own, never an option of the driver's).
+    #[test]
+    fn every_command_reads_its_operands_and_cargo_s_words_are_the_program_s_own() {
+        assert_eq!(
+            read(&[
+                "__programs",
+                "record",
+                "/s/0.recorded",
+                "/t/window-01",
+                "--exact",
+                "a",
+                "--help",
+                "-v",
+                "--",
+                "b",
+            ])
+            .expect("read"),
+            Task::Record {
+                file: PathBuf::from("/s/0.recorded"),
+                program: "/t/window-01".to_owned(),
+                arguments: owned(&["--exact", "a", "--help", "-v", "--", "b"]),
+            }
+        );
+        assert_eq!(
+            read(&["__programs", "record", "/s/0.recorded", "/t/window-01"]).expect("read"),
+            Task::Record {
+                file: PathBuf::from("/s/0.recorded"),
+                program: "/t/window-01".to_owned(),
+                arguments: Vec::new(),
+            }
+        );
+        assert_eq!(
+            refused(&["__programs", "record", "/s/0.recorded"]),
+            Refusal::MissingOperand("PROGRAM")
+        );
+        assert_eq!(
+            read(&["__programs", "targets", "r", "m"]).expect("read"),
+            Task::Targets {
+                recorded: PathBuf::from("r"),
+                messages: PathBuf::from("m"),
+            }
+        );
+        assert_eq!(
+            refused(&["__programs", "targets", "r"]),
+            Refusal::MissingOperand("MESSAGES")
+        );
+        assert_eq!(
+            read(&["__programs", "stale", "a", "b"]).expect("read"),
+            Task::Stale(vec![PathBuf::from("a"), PathBuf::from("b")])
+        );
+        assert_eq!(
+            refused(&["__programs", "stale"]),
+            Refusal::MissingOperand("RECORDED")
+        );
+        assert_eq!(
+            read(&["__programs", "again", "r", "h", "t", "n"]).expect("read"),
+            Task::Again {
+                recorded: PathBuf::from("r"),
+                handed: PathBuf::from("h"),
+                to: PathBuf::from("t"),
+                handing: PathBuf::from("n"),
+            }
+        );
+        assert_eq!(
+            refused(&["__programs", "again", "r", "h", "t", "n", "x"]),
+            Refusal::ExtraOperand(OsString::from("x"))
+        );
+        assert!(matches!(
+            refused(&["__programs", "again", "", "h", "t", "n"]),
+            Refusal::InvalidArgument { .. }
+        ));
+        assert!(matches!(
+            refused(&["__programs", "nothing"]),
+            Refusal::UnknownCommand { .. }
+        ));
+        assert_eq!(refused(&["__programs"]), Refusal::MissingCommand);
+    }
+
+    /// Verifies: REQ-CI-613, REQ-CI-612. Technique: syntax -- the stage's
+    /// and the bond's words as their builders write them, the program's
+    /// own options and `--`. Oracle: specification (the stage reads back
+    /// exactly what its builder, [`super::network::command`], wrote; the
+    /// bond's words reach [`super::stage::bond`] as written, its `--`
+    /// among them, which the first operand made an operand).
+    #[test]
+    fn the_stage_and_the_bond_are_handed_exactly_their_builders_words() {
+        let built: Vec<String> = super::network::command(
+            std::path::Path::new("/driver"),
+            Some(7),
+            super::bound::Network::Own,
+            Some(super::network::Ports { low: 1, high: 2 }),
+            "/test",
+            &owned(&["--exact", "a", "--", "-v", "--help"]),
+        )
+        .iter()
+        .map(|word| word.to_string_lossy().into_owned())
+        .collect();
+        let after = built
+            .iter()
+            .position(|word| word == "/driver")
+            .expect("the driver")
+            + 1;
+        let words: Vec<&str> = built[after..].iter().map(String::as_str).collect();
+        assert_eq!(&words[..2], ["__programs", "enter"]);
+        assert_eq!(
+            read(&words).expect("read"),
+            Task::Enter(super::network::Entered {
+                runner: Some(7),
+                network: super::bound::Network::Own,
+                ports: Some(super::network::Ports { low: 1, high: 2 }),
+                program: owned(&["/test", "--exact", "a", "--", "-v", "--help"]),
+            })
+        );
+        assert_eq!(
+            read(&["__programs", "enter", "--network", "machine", "--", "/t"]).expect("read"),
+            Task::Enter(super::network::Entered {
+                runner: None,
+                network: super::bound::Network::Machine,
+                ports: None,
+                program: owned(&["/t"]),
+            })
+        );
+        assert_eq!(
+            read(&[
+                "__programs",
+                "bond",
+                "12",
+                "--",
+                "/usr/bin/setpriv",
+                "--inh-caps=-all"
+            ])
+            .expect("read"),
+            Task::Bond(12, owned(&["--", "/usr/bin/setpriv", "--inh-caps=-all"]))
+        );
+        assert!(matches!(
+            refused(&["__programs", "bond", "seven", "--", "/bin/true"]),
+            Refusal::InvalidArgument { of, .. } if of == "STAGE"
+        ));
+        assert_eq!(
+            refused(&["__programs", "bond", "12"]),
+            Refusal::MissingOperand("COMMAND")
+        );
+    }
+
+    /// Verifies: REQ-CI-613. Technique: partition over the stage's
+    /// options -- each out of its form once, an inverted range of ports,
+    /// ports for the machine's network. Oracle: specification (the tree
+    /// refuses each by its option before the kernel is handed anything;
+    /// ports on the machine's network are no stage's to keep).
+    #[test]
+    fn the_stage_refuses_its_options_out_of_their_form_by_name() {
+        let enter = |words: &[&str]| {
+            let mut given = vec!["__programs", "enter"];
+            given.extend(words);
+            given.extend(["--", "/t"]);
+            given.into_iter().map(str::to_owned).collect::<Vec<_>>()
+        };
+        for (words, of) in [
+            (
+                &["--network", "own", "--ports", "41023-40000"][..],
+                "--ports",
+            ),
+            (&["--network", "own", "--ports", "1"], "--ports"),
+            (&["--network", "own", "--ports", "a-2"], "--ports"),
+            (&["--network", "world"], "--network"),
+            (&["--runner", "seven", "--network", "own"], "--runner"),
+        ] {
+            let words = enter(words);
+            let words: Vec<&str> = words.iter().map(String::as_str).collect();
+            assert!(
+                matches!(refused(&words), Refusal::InvalidArgument { of: named, .. } if named == of),
+                "{words:?}"
+            );
+        }
+        let bare = enter(&[]);
+        let bare: Vec<&str> = bare.iter().map(String::as_str).collect();
+        assert!(matches!(refused(&bare), Refusal::Missing(_)), "{bare:?}");
+        let portless = enter(&["--ports", "1-2"]);
+        let portless: Vec<&str> = portless.iter().map(String::as_str).collect();
+        assert!(
+            matches!(refused(&portless), Refusal::Missing(_)),
+            "{portless:?}"
+        );
+        assert!(matches!(
+            refused(&["__programs", "enter", "--network", "machine"]),
+            Refusal::MissingOperand(_)
+        ));
+        assert_eq!(
+            read(&[
+                "__programs",
+                "enter",
+                "--network",
+                "machine",
+                "--ports",
+                "1-2",
+                "--",
+                "/t"
+            ])
+            .expect("read"),
+            Task::Unpaired
+        );
+    }
+
+    /// Verifies: CLI-051, M3.221 (the review of the port, finding 3).
+    /// Technique: the whole domain of the commands that start a test
+    /// program. Oracle: specification (each declares the statuses it ends
+    /// with: 126 where the program was not started, and the stage 125
+    /// where it passed and left a process running; each one status of the
+    /// program's, of one meaning).
+    #[test]
+    fn a_command_that_starts_a_test_program_declares_the_statuses_it_ends_with() {
+        use crate::task::grammar::{LEFT_RUNNING, UNSTARTED};
+        let statuses = |command: &atomos_arguments::Command| -> Vec<u8> {
+            command.exits.iter().map(|exit| exit.status).collect()
+        };
+        assert_eq!(statuses(&super::ENTER), [0, 1, 3, 125, 126]);
+        assert_eq!(statuses(&super::BOND), [0, 1, 3, 126]);
+        assert_eq!(statuses(&crate::flakes::enter::ENTER), [0, 1, 3, 126]);
+        assert_eq!(
+            (LEFT_RUNNING.status, UNSTARTED.status),
+            (super::stage::LEFT_RUNNING, super::stage::NOT_STARTED)
+        );
+        for exit in [&LEFT_RUNNING, &UNSTARTED] {
+            assert!(
+                PROGRAM
+                    .exits
+                    .iter()
+                    .any(|declared| std::ptr::eq(*declared, exit)),
+                "{}",
+                exit.status
+            );
         }
     }
 }

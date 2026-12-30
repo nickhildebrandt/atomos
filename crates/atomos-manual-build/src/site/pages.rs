@@ -503,7 +503,7 @@ pub(super) fn security(url: &str, policy: &str, dated: Date) -> String {
     let address = atomos_namespace::ADDRESS;
     format!(
         "# Where to report a weakness of atomos: privately, by email, as the security\n\
-         # policy says. Written by `cargo xtask site build` (CONTRIBUTING §8b).\n\
+         # policy says. Written by `cargo xtask build site` (CONTRIBUTING §8b).\n\
          Contact: mailto:{address}\n\
          Expires: {expires}T00:00:00Z\n\
          Policy: {policy}\n\

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask pdf-lab ...`: the PDF engine's corpus (decision 0254
-//! section 8, roadmap M22.193). `survey` writes the corpus table from the
-//! sources table, every source listed at its pinned version and every file
-//! fetched for its digest; `fill` fetches every file the table pins into
-//! the store, each kept only where it is that file; `seeds` writes the
-//! files the table makes seeds into the corpus of the fuzz target that
-//! reads a whole file. Both keep the files in the one store of the pinned
-//! corpora a host keeps (`atomos_corpora::store`, decision 0442) where they
-//! are not told otherwise, which `cargo xtask corpora lay` lays the files
-//! the parse-level gate reads into before the gate runs
-//! ([`crate::corpora`]).
+//! `cargo xtask corpus update`, `build corpus` and `build seeds`: the PDF
+//! engine's corpus (decision 0254 section 8, roadmap M22.193). `corpus
+//! update` writes the corpus table from the sources table, every source
+//! listed at its pinned version and every file fetched for its digest;
+//! `build corpus` fetches every file the table pins into the store, each
+//! kept only where it is that file; `build seeds` writes the files the
+//! table makes seeds into the corpus of the fuzz target that reads a whole
+//! file. Both keep the files in the one store of the pinned corpora a host
+//! keeps (`atomos_corpora::store`, decision 0442) where they are not told
+//! otherwise, which `cargo xtask setup corpora` lays the files the
+//! parse-level gate reads into before the gate runs ([`crate::corpora`]).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

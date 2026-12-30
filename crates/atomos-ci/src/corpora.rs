@@ -13,7 +13,7 @@
 //!   crates whose tests read a public test collection, and the PDF
 //!   engine's corpus gates (`atomos-pdf-syntax`'s and
 //!   `atomos-pdf-interpret`'s `tests/corpus.rs`).
-//! - **The lay** is the workspace's task (`cargo xtask corpora lay`, in
+//! - **The lay** is the workspace's task (`cargo xtask setup corpora`, in
 //!   `atomos-manual-build`): it fetches through the product's one fetch
 //!   scheduler, which the driver does not link (decision 0200), so the
 //!   driver hands the task on, in the target directory as Cargo states it
@@ -194,7 +194,7 @@ impl Placed {
 }
 
 /// The corpora of `placed`'s tier laid into its store by `cargo xtask
-/// corpora lay`, run by `cargo` in the repository at `root` and in
+/// setup corpora`, run by `cargo` in the repository at `root` and in
 /// `target`, the target directory as Cargo states it, within `bounds`;
 /// what the lay says on the driver's own standard error as it says it,
 /// which the lay inherits; its time written down where the run keeps a
@@ -212,7 +212,7 @@ pub fn laid(
 ) -> Result<PathBuf, Error> {
     let lay = cargo
         .clone()
-        .args(["xtask", "corpora", "lay", "--into"])
+        .args(["xtask", "setup", "corpora", "--into"])
         .arg(&placed.store)
         .arg("--within")
         .arg(bounds.laying.as_secs().to_string())
@@ -570,7 +570,7 @@ mod tests {
         assert_eq!(
             lay,
             format!(
-                "xtask\ncorpora\nlay\n--into\n{}\n--within\n{}\n--tier\nrelease\nCARGO_TARGET_DIR={}\n",
+                "xtask\nsetup\ncorpora\n--into\n{}\n--within\n{}\n--tier\nrelease\nCARGO_TARGET_DIR={}\n",
                 store.display(),
                 BOUNDS.laying.as_secs(),
                 target.display()

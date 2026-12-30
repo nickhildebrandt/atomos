@@ -12,7 +12,7 @@
 //! being its own.
 //!
 //! The release is read from the store the stage lays before its tests
-//! (`cargo xtask corpora lay`), offline, held to its pin: its contributors
+//! (`cargo xtask setup corpora`), offline, held to its pin: its contributors
 //! but the University of Edinburgh grant no redistribution, so the
 //! repository keeps none of their cases. The test asks no network and
 //! runs in a network of its own; the feature `network` is the stage that

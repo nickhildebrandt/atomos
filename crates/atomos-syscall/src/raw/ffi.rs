@@ -6,9 +6,9 @@
 // from the headers this package installs:
 // libc6-dev 2.41-12+deb13u6, /usr/include
 //
-// Do not edit: change bindings.list or bindings.h and run `cargo xtask binding atomos-syscall`
-// (atomos-ci's binding), which does all that follows. In this crate's
-// directory, it runs
+// Do not edit: change bindings.list or bindings.h and run
+// `cargo xtask build binding atomos-syscall` (atomos-ci's binding), which does
+// all that follows. In this crate's directory, it runs
 //
 //   LIBCLANG_PATH=/usr/lib/llvm-19/lib bindgen bindings.h \
 //     --rust-edition 2024 \

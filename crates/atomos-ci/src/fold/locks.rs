@@ -23,7 +23,7 @@
 //! The lock is written as Cargo writes it (version 4): the packages in the
 //! order of their names, versions and sources, each dependency list in the
 //! order of what it says. `cargo metadata --locked` holds the result to
-//! Cargo's own resolution (`cargo xtask fold check`).
+//! Cargo's own resolution (`cargo xtask validate fold`).
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};

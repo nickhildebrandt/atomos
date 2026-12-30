@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask verdict <job> <root> <run> <share>`: the tests of
-//! the test job `<job>` of the run whose directory is `<run>` judged as
-//! its program ended ([`super::judged`]) -- the driver's own program,
-//! which the run starts as the job's program ends ([`crate::run`]), so
-//! that the judging is a program as every job is: held to what is left of
-//! the job's deadline, ended with its group, and what its repetitions
-//! spend of the processor counted as the job's. `<root>` is the repository
-//! whose `ci/quarantine.tsv` is read, `<share>` the seconds of the job's
-//! deadline the repetitions may take ([`super::JUDGING_SHARE`]).
+//! `cargo xtask __verdict JOB ROOT RUN SHARE` ([`VERDICT`]): the tests of
+//! the test job `JOB` of the run whose directory is `RUN` judged as its
+//! program ended ([`super::judged`]) -- the driver's own program, which the
+//! run starts as the job's program ends ([`crate::run`]), so that the
+//! judging is a program as every job is: held to what is left of the job's
+//! deadline, ended with its group, and what its repetitions spend of the
+//! processor counted as the job's. `ROOT` is the repository whose
+//! `ci/quarantine.tsv` is read, `SHARE` the seconds of the job's deadline
+//! the repetitions may take ([`super::JUDGING_SHARE`]).
 //!
 //! What the run needs of it -- whether the stage's log found something,
 //! and the tests in quarantine it said -- and what a reader of the run
@@ -26,25 +26,80 @@
 //! does not read.
 
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
+use atomos_arguments::{
+    Argument, Arity, Command, FromArgument, Invocation, Kind, Operand, Unreadable,
+};
 use atomos_conformance::quarantine::{self, Admitted, LIST};
 use atomos_output::Output;
 use atomos_syscall_process::process::{Signal, note_signals, noted_signal};
 use serde::{Deserialize, Serialize};
 
 use super::{Judging, Verdict, honoured, judged, today};
+use crate::task::grammar::TASK_EXITS;
+use crate::task::{self, Misread};
 
-/// The task's name: `cargo xtask verdict`.
-pub const TASK: &str = "verdict";
+/// `__verdict`: a test job's tests judged as its program ends, as the run
+/// starts it ([`crate::run`]).
+pub static VERDICT: Command = Command {
+    description: "The tests of the test job JOB of the run whose directory is RUN judged, in \
+                  the repository ROOT, within SHARE seconds of the job's deadline; the verdict \
+                  written beside the job's log. Ends 128 and the signal's number where a signal \
+                  ended the repetitions, and writes no verdict then.",
+    shown: false,
+    operands: &[
+        Operand::new(
+            Argument::new("JOB", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "the job, as the run's plan names it",
+        ),
+        Operand::new(
+            Argument::new("ROOT", Kind::Path),
+            Arity::One,
+            "the repository whose ci/quarantine.tsv is read",
+        ),
+        Operand::new(
+            Argument::new("RUN", Kind::Path),
+            Arity::One,
+            "the run's directory",
+        ),
+        Operand::new(
+            Argument::new("SHARE", Kind::Text).read_as::<Share>(),
+            Arity::One,
+            "the seconds of the job's deadline the repetitions may take",
+        ),
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "__verdict",
+        "Judge a test job's tests when its program ends",
+    )
+};
 
 /// The extension of the file a job's verdict is written to, beside its
 /// log.
-pub const VERDICT: &str = "verdict.json";
+pub const EXTENSION: &str = "verdict.json";
+
+/// The repetitions' share of a job's deadline, as the command line names
+/// it: seconds, a decimal fraction among them, as the run writes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Share(pub Duration);
+
+impl FromArgument for Share {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        word.to_str()
+            .and_then(|text| text.parse::<f64>().ok())
+            .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
+            .map(Self)
+            .ok_or_else(|| Unreadable::because("not a number of seconds"))
+    }
+}
 
 /// What the run reads of a judging: whether the stage's log found
 /// something, and the tests in quarantine the judging said, each a line
@@ -120,32 +175,18 @@ pub struct Asked {
     pub base: Option<String>,
 }
 
-/// A command line of `verdict` that does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "verdict takes a job, the repository, the run's directory and the repetitions' share of \
-     the job's deadline in seconds: verdict <job> <root> <run> <share>"
-)]
-pub struct Misused;
-
-/// `arguments` read, the run's base `base` where it named one.
+/// What `invocation` asks, the run's base `base` where it named one.
 ///
 /// # Errors
 ///
-/// [`Misused`]: not four, or a share that is no number of seconds.
-pub fn read(arguments: &[String], base: Option<String>) -> Result<Asked, Misused> {
-    let [job, root, run, share] = arguments else {
-        return Err(Misused);
-    };
+/// [`Misread`]: the tree and this reading disagree.
+pub fn asked(invocation: &Invocation, base: Option<String>) -> Result<Asked, Misread> {
+    let Share(share) = task::operand(invocation, 3)?;
     Ok(Asked {
-        job: job.clone(),
-        root: PathBuf::from(root),
-        run: PathBuf::from(run),
-        share: share
-            .parse::<f64>()
-            .ok()
-            .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
-            .ok_or(Misused)?,
+        job: task::operand(invocation, 0)?,
+        root: task::operand(invocation, 1)?,
+        run: task::operand(invocation, 2)?,
+        share,
         base,
     })
 }
@@ -166,18 +207,17 @@ pub enum Unjudged {
     },
 }
 
-/// `cargo xtask verdict`.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
+/// `cargo xtask __verdict`, as `invocation` asks it, said through
+/// `output`.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
     // The environment read here alone: the judging is given its base, so
     // that no test of it depends on the environment its run was given.
-    let asked = match read(arguments, std::env::var(crate::base::VARIABLE).ok()) {
-        Ok(asked) => asked,
-        Err(error) => {
-            output.error(&error.to_string());
-            return ExitCode::from(crate::task::USAGE);
-        }
-    };
-    match judging(&asked, output) {
+    let asked = asked(invocation, std::env::var(crate::base::VARIABLE).ok())?;
+    Ok(match judging(&asked, output) {
         Ok(judged) => {
             output.note(&said(&judged.verdict, judged.unhonoured.as_deref()));
             status(judged.ended)
@@ -186,7 +226,7 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
             output.error(&atomos_error::said(&error));
             ExitCode::FAILURE
         }
-    }
+    })
 }
 
 /// How the judging ends: 0 where it judged, 128 and the signal's number
@@ -251,7 +291,7 @@ pub fn judging(asked: &Asked, output: &Output) -> Result<Judged, Unjudged> {
         .is_none()
         .then(|| {
             written(
-                &crate::run::named(&asked.run, &asked.job, VERDICT),
+                &crate::run::named(&asked.run, &asked.job, EXTENSION),
                 &verdict,
             )
         })
@@ -468,13 +508,17 @@ fn said(verdict: &Verdict, unhonoured: Option<&str>) -> String {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::ffi::{OsStr, OsString};
     use std::path::Path;
     use std::process::ExitCode;
+    use std::time::Duration;
 
+    use atomos_arguments::{Asked as Read, Environment, FromArgument as _, Refusal, Why};
     use atomos_testkit::run::Run;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Asked, Failed, Judgement, Misused, VERDICT, read};
+    use super::{Asked, EXTENSION, Failed, Judgement, Share, asked};
+    use crate::task::grammar::PROGRAM;
     use crate::verdict::{Class, Unrepeatable, Verdict};
 
     /// A test program of the test's own: it lists `closes` as libtest
@@ -700,19 +744,18 @@ echo 'test closes ... ok'
 
     /// The judgement the judging of `run`'s job wrote, where it wrote one.
     fn written(run: &Path) -> Option<Judgement> {
-        std::fs::read_to_string(run.join(format!("affected-legacy.{VERDICT}")))
+        std::fs::read_to_string(run.join(format!("affected-legacy.{EXTENSION}")))
             .ok()
             .map(|text| atomos_json::from_str(&text).expect("a judgement"))
     }
 
-    /// `cargo xtask verdict` of the job `affected/legacy` of `run`, in the
-    /// repository at `root`, what it says kept: its status, and the
-    /// judgement it wrote.
+    /// `cargo xtask __verdict` of the job `affected/legacy` of `run`, in the
+    /// repository at `root`: its status, and the judgement it wrote.
     fn task(root: &Path, run: &Path) -> (String, Option<Judgement>) {
         let status = crate::task::dispatch(
             [
                 "xtask",
-                super::TASK,
+                super::VERDICT.name,
                 "affected/legacy",
                 &root.display().to_string(),
                 &run.display().to_string(),
@@ -942,7 +985,7 @@ exit 101
             ]
         );
         // Why, as data: its keyword, never the words the job's log says.
-        let text = std::fs::read_to_string(run.join(format!("affected-legacy.{VERDICT}")))
+        let text = std::fs::read_to_string(run.join(format!("affected-legacy.{EXTENSION}")))
             .expect("written");
         assert_eq!(
             text,
@@ -1136,21 +1179,38 @@ exit 101
         );
     }
 
+    /// `words`, after the program's name, read by the tree of `cargo
+    /// xtask`: what the judging is asked, the run's base `base`, or the
+    /// refusal.
+    fn read(words: &[&str], base: Option<String>) -> Result<Asked, Refusal> {
+        let words: Vec<OsString> = words.iter().map(OsString::from).collect();
+        match atomos_arguments::read(&PROGRAM, &words, &Environment::default()) {
+            Ok(Read::Run(invocation)) => Ok(asked(&invocation, base)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))),
+            Ok(other) => panic!("{words:?} asked {other:?}"),
+            Err(error) => {
+                assert_eq!(error.status, PROGRAM.usage, "{words:?}");
+                Err(error.refusal)
+            }
+        }
+    }
+
     /// Verifies: REQ-CI-603. Technique: equivalence partitioning of the
-    /// command line -- four words, too few, a share that is no number of
-    /// seconds -- and error guessing (a run's directory that cannot be
-    /// written). Oracle: the usage, and the status 1 a judging that wrote
-    /// no verdict ends with, which fails its job (`crate::run`).
+    /// command line -- four words, too few, too many, a share that is no
+    /// number of seconds, its boundaries -- and error guessing (a run's
+    /// directory that cannot be written). Oracle: the tree's operands, and
+    /// the status 1 a judging that wrote no verdict ends with, which fails
+    /// its job (`crate::run`).
     #[test]
-    fn a_command_line_reads_as_the_usage_says_and_a_verdict_unwritten_fails() {
-        let words = |words: &[&str]| {
-            words
-                .iter()
-                .map(|word| (*word).to_owned())
-                .collect::<Vec<_>>()
-        };
+    fn a_command_line_reads_as_the_tree_says_and_a_verdict_unwritten_fails() {
         let asked = read(
-            &words(&["affected/legacy", "/r", "/r/target/ci/1", "1689.5"]),
+            &[
+                "__verdict",
+                "affected/legacy",
+                "/r",
+                "/r/target/ci/1",
+                "1689.500",
+            ],
             Some("698eb21cd5".to_owned()),
         )
         .expect("read");
@@ -1166,21 +1226,68 @@ exit 101
                 base: Some("698eb21cd5".to_owned()),
             }
         );
-        for misused in [
-            &["affected/legacy", "/r", "/r/target/ci/1"][..],
-            &["affected/legacy", "/r", "/r/target/ci/1", "1", "1"],
-            &["affected/legacy", "/r", "/r/target/ci/1", "-1"],
-            &["affected/legacy", "/r", "/r/target/ci/1", "soon"],
-        ] {
-            assert_eq!(read(&words(misused), None), Err(Misused), "{misused:?}");
+        assert_eq!(
+            read(&["__verdict", "a/b", "/r", "/r/1", "0"], None).map(|asked| asked.share),
+            Ok(Duration::ZERO)
+        );
+        assert_eq!(
+            read(
+                &["__verdict", "affected/legacy", "/r", "/r/target/ci/1"],
+                None
+            ),
+            Err(Refusal::MissingOperand("SHARE"))
+        );
+        assert_eq!(
+            read(
+                &[
+                    "__verdict",
+                    "affected/legacy",
+                    "/r",
+                    "/r/target/ci/1",
+                    "1",
+                    "1"
+                ],
+                None
+            ),
+            Err(Refusal::ExtraOperand(OsString::from("1")))
+        );
+        // A negative share reads as an option the command does not take.
+        assert!(matches!(
+            read(
+                &["__verdict", "affected/legacy", "/r", "/r/target/ci/1", "-1"],
+                None
+            ),
+            Err(Refusal::Scan(_))
+        ));
+        for share in ["soon", "", "1e999", "NaN"] {
+            assert!(
+                matches!(
+                    read(&["__verdict", "affected/legacy", "/r", "/r/target/ci/1", share], None),
+                    Err(Refusal::InvalidArgument { ref of, why: Why::Unreadable(_), .. })
+                        if of == "SHARE"
+                ),
+                "{share:?}"
+            );
         }
+        // A share read is the seconds given, to the millisecond.
+        assert_eq!(
+            Share::from_argument(OsStr::new("60.5")).map(|share| share.0.as_millis()),
+            Ok(60_500)
+        );
         let (output, kept) = atomos_output::Output::kept(false);
-        let usage = crate::task::dispatch(["xtask", super::TASK].map(Into::into).to_vec(), &output);
+        let usage = crate::task::dispatch(
+            ["xtask", super::VERDICT.name].map(Into::into).to_vec(),
+            &output,
+        );
         assert_eq!(
             format!("{usage:?}"),
             format!("{:?}", ExitCode::from(crate::task::USAGE))
         );
-        assert_eq!(kept.status(), format!("error: {}\n", super::Misused));
+        assert!(
+            kept.status().contains("missing job operand"),
+            "the reader's refusal, said through the display: {}",
+            kept.status()
+        );
         // A run's directory that is not there: nothing to judge, and no
         // verdict written.
         let directory = tempfile::tempdir().expect("a directory of the test's own");

@@ -2,7 +2,7 @@
 
 //! The claims a run's machine tests judged, read back from their records
 //! by the driver's program as the effect stage asks it (`cargo xtask
-//! claims counted`, `atomos_ci::claims`, roadmap M0.268), end to end over
+//! __claims counted`, `atomos_ci::claims`, roadmap M0.268), end to end over
 //! records of the test's own. Technique: scenario tests over the
 //! requirement, one cause each; the oracle is the job's rule.
 
@@ -24,7 +24,7 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 fn claims(arguments: &[&str]) -> Said {
     Said::from(
         Run::new(PROGRAM)
-            .args(["claims"])
+            .args(["__claims"])
             .args(arguments)
             .timeout(Timeout::Start)
             .output()
@@ -121,7 +121,8 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
 // said (decision 0200), for the claims job too.
 // Technique: equivalence partitioning of a misused command line -- no
 // verb, no records, no count, an empty directory's name, a count that is
-// no number. Oracle: the driver's rule: exit 3 and its usage.
+// no number. Oracle: the driver's rule: exit 3, the refusal said in GNU's
+// words and the help pointed to.
 #[test]
 fn a_misused_claims_command_line_ends_in_three_saying_its_use() {
     for arguments in [
@@ -134,7 +135,9 @@ fn a_misused_claims_command_line_ends_in_three_saying_its_use() {
         let said = claims(arguments);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
         assert!(
-            said.errors.contains("usage: cargo xtask <task>"),
+            said.errors.starts_with("cargo xtask: ")
+                && said.errors.contains("Try 'cargo xtask __claims")
+                && said.errors.ends_with(" --help' for more information.\n"),
             "{said:?}"
         );
     }

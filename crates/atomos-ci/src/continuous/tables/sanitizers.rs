@@ -45,7 +45,7 @@ pub const HEADER: &str = "\
 # find -- or foreign, a C library's, said with no verdict; the unit whose
 # programs reported it, a crate or fuzz/<target>; the day it was first
 # imported; the revision it was last reported at; and the runtime's
-# summary. Written by `cargo xtask continuous import` alone. Each rust
+# summary. Written by `cargo xtask __continuous import` alone. Each rust
 # row is a task: its fix brings an entry of docs/escapes.md and a
 # regression test at its class, named in ci/sanitizer-regressions.tsv; a
 # run that reports it no more takes the row off once that test is there.

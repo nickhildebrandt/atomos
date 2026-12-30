@@ -9,7 +9,7 @@
 //!
 //! - [`store`]: the files on a machine, each kept by its SHA-256 in
 //!   `sha256/<first two digits>/<digest>`, laid by the stage's preparation
-//!   (`cargo xtask corpora lay`) through the workspace's one fetch
+//!   (`cargo xtask setup corpora`) through the workspace's one fetch
 //!   scheduler, within a bound the bytes it lacks give, saying where it
 //!   stands while it is slow.
 //! - [`laid`]: the store as it was laid, read by a test with no network:

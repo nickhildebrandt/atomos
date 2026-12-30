@@ -21,7 +21,7 @@
 //!
 //! A test never fetches (CONTRIBUTING §5d rule 33): the stage's
 //! preparation lays the files the tests read before any starts
-//! ([`Store::lay`], `cargo xtask corpora lay`) -- within the bound the
+//! ([`Store::lay`], `cargo xtask setup corpora`) -- within the bound the
 //! bytes it lacks give at the scheduler's settings, or the job's own where
 //! that is shorter, saying where it stands each time [`SAID_EVERY`] passes
 //! while it runs on -- and the tests read them as they were laid, offline
@@ -44,7 +44,7 @@ use atomos_suites::Suite;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// The command that lays the corpora, which a failure to find a file names.
-pub const LAY: &str = "cargo xtask corpora lay";
+pub const LAY: &str = "cargo xtask setup corpora";
 
 /// How many files are asked for at once: the scheduler's own number of
 /// connections to a host, so that one host's files keep its connections

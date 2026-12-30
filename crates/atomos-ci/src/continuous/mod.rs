@@ -4,41 +4,43 @@
 //! (decision 0059): fuzzing runs on the router's VM, and mutation on the
 //! gate machines at idle, around the clock, and the sanitizers once a day
 //! ([`crate::sanitizers`]), in none of the three stages, and keep what they
-//! find in a results directory ([`results`]); `cargo xtask continuous
+//! find in a results directory ([`results`]); `cargo xtask __continuous
 //! import` reads it against the repository and makes the repository's own
 //! files of it ([`import`]) -- crashes as regressions and tasks, new seeds
 //! into the corpora, surviving mutants, the sanitizers' reports and the
 //! jobs' state as tracked tables ([`tables`]), which the dashboard and a
 //! release read.
 //!
-//! - `cargo xtask continuous import <results>` -- the results directory
-//!   read, the fuzz targets built as AFL runs them, each crash and each
-//!   new seed tried, and the tables and files written in the checkout;
-//!   0 nothing new was found, 4 something was -- each find said as an
-//!   error, as loudly as a red test -- 1 the import failed, 3 a usage
-//!   error;
-//! - `cargo xtask continuous strike` -- the survivors' rows of code that
-//!   is gone struck from `ci/mutants-survived.tsv` by the import's own
-//!   rule, with no results: what the commit that takes code away runs, so
-//!   that the lists' rule C-LISTS-3 finds no row of it; 0 written, 1 the
-//!   checkout or the table could not be read or written, 3 a usage error;
-//! - `cargo xtask continuous record <results> <target> <revision>
-//!   completed|failed` -- a campaign that ended, recorded in the results'
-//!   `fuzzing.tsv` ([`campaigns`]): what the fuzzing job's state is read
-//!   from;
-//! - `cargo xtask continuous mutate <results> [<i>/<n>]` -- the mutation
-//!   job's step: the next part of the workspace's mutants its plan names,
-//!   run and recorded in the results' `mutation.tsv` ([`mutate`]); 0 it
-//!   tested, 5 ([`DONE`]) every crate is done at its key, 1 it could not,
-//!   or the crate's baseline failed;
-//! - `cargo xtask continuous yield <claims>` -- the mutation job's units
-//!   frozen while a gate claims the machine, thawed once none does
-//!   ([`claims`]); 0 done, 1 it could not;
-//! - `cargo xtask continuous watch <repository> <revision>` -- each of the
-//!   router's jobs' last good run said with its age from the table at a
-//!   commit, and a job without one in the last 24 hours warned of by name
-//!   ([`watch`], rule C-CONTINUOUS-1); 0 none warned of, 4 one or more, 1
-//!   what it reads could not be read, 3 a usage error.
+//! - `cargo xtask __continuous import RESULTS` ([`IMPORT`]) -- the results
+//!   directory read, the fuzz targets built as AFL runs them, each crash
+//!   and each new seed tried, and the tables and files written in the
+//!   checkout; 0 nothing new was found, 4 something was -- each find said
+//!   as an error, as loudly as a red test -- 1 the import failed, 3 a
+//!   usage error;
+//! - `cargo xtask campaign prune` ([`PRUNE`]) -- the survivors' rows of
+//!   code that is gone struck from `ci/mutants-survived.tsv` by the
+//!   import's own rule, with no results: what the commit that takes code
+//!   away runs, so that the lists' rule C-LISTS-3 finds no row of it; 0
+//!   written, 1 the checkout or the table could not be read or written, 3
+//!   a usage error;
+//! - `cargo xtask __mutation run RESULTS [I/N]` ([`MUTATION_RUN`]) -- the
+//!   mutation job's step: the next part of the workspace's mutants its plan
+//!   names, run and recorded in the results' `mutation.tsv` ([`mutate`]); 0
+//!   it tested, 5 ([`DONE`]) every crate is done at its key, 1 it could
+//!   not, or the crate's baseline failed, 3 a usage error;
+//! - `cargo xtask __mutation yield CLAIMS` ([`MUTATION_YIELD`]) -- the
+//!   mutation job's units frozen while a gate claims the machine, thawed
+//!   once none does ([`claims`]); 0 done, 1 it could not, 3 a usage error;
+//! - `cargo xtask __continuous record RESULTS TARGET REVISION
+//!   completed|failed` ([`RECORD`]) -- a campaign that ended, recorded in
+//!   the results' `fuzzing.tsv` ([`campaigns`]): what the fuzzing job's
+//!   state is read from;
+//! - `cargo xtask campaign verify --repository DIRECTORY --revision COMMIT`
+//!   ([`VERIFY`]) -- each of the router's jobs' last good run said with its
+//!   age from the table at a commit, and a job without one in the last 24
+//!   hours warned of by name ([`watch`], rule C-CONTINUOUS-1); 0 none
+//!   warned of, 4 one or more, 1 what it reads could not be read, 3 a usage
+//!   error.
 //!
 //! The import reads the results and writes only into the checkout; where
 //! they come from -- a copy of the router VM's, read over SSH -- is the
@@ -63,6 +65,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_arguments::{
+    Argument, Arity, Command, Example, Exit, Flag, Invocation, Kind, Operand, Relation,
+};
 use atomos_output::Output;
 use jiff::Timestamp;
 
@@ -72,7 +77,206 @@ use self::programs::Programs;
 use self::tables::Second;
 use crate::model::Stage;
 use crate::process::Program;
+use crate::task::grammar::{self, TASK_EXITS};
+use crate::task::{Misread, operand, operands, path_of, required};
 use crate::tools;
+
+/// `--revision`: the commit of the repository whose table is read.
+pub static REVISION: Flag = Flag::long(
+    "revision",
+    "the commit whose table of jobs is read, as Git names it",
+)
+.takes(Argument::new("COMMIT", Kind::Text).read_as::<String>());
+
+/// What a command exits with that names what a person must look at.
+static FINDING_EXITS: &[&Exit] = &[
+    &grammar::DONE,
+    &grammar::FAILED,
+    &grammar::USAGE,
+    &grammar::FOUND,
+];
+
+/// `campaign verify`: the router's jobs' last good runs, held to a day.
+pub static VERIFY: Command = Command {
+    description: "Reads ci/continuous-jobs.tsv as the commit of the repository holds it, and \
+                  says each of the router's jobs, fuzzing and mutation, with the age of its \
+                  last good run; a job whose last good run ended more than a day ago, or that \
+                  has none, is warned of by name (rule C-CONTINUOUS-1). It fails no gate: no \
+                  change of a block mends a job's age.",
+    flags: &[&grammar::REPOSITORY, &REVISION],
+    relations: &[
+        Relation::AtLeastOne(&[&grammar::REPOSITORY]),
+        Relation::AtLeastOne(&[&REVISION]),
+    ],
+    examples: &[Example {
+        line: "cargo xtask campaign verify --repository . --revision develop",
+        says: "each router job's last good run, as develop records it",
+    }],
+    exits: FINDING_EXITS,
+    ..Command::named(
+        "verify",
+        "Name each router job whose last good run is older than a day",
+    )
+};
+
+/// `campaign prune`: the survivors of code that is gone struck from
+/// their table.
+pub static PRUNE: Command = Command {
+    description: "Strikes from ci/mutants-survived.tsv every survivor of code that is gone -- \
+                  a file the checkout no longer has, or a function its file no longer names -- \
+                  by the import's own rule, with no results, and says each file's once; the \
+                  rest of the table stays as it was. The commit that takes code away runs it, \
+                  so that no row of the lists names what the tree no longer has (rule \
+                  C-LISTS-3).",
+    examples: &[Example {
+        line: "cargo xtask campaign prune",
+        says: "the survivors' table without the rows of code that is gone",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "prune",
+        "Strike the survivors of code that is gone from their table",
+    )
+};
+
+/// The noun `campaign`.
+pub static CAMPAIGN: Command = Command {
+    description: "Fuzzing and mutation run on the router's VM around the clock, in none of \
+                  the three stages (decision 0059); what they find comes back into the \
+                  repository by their own job.",
+    commands: &[&PRUNE, &VERIFY],
+    ..Command::named("campaign", "The router's campaigns of fuzzing and mutation")
+};
+
+/// The results directory a command of the router's reads.
+const RESULTS: Operand = Operand::new(
+    Argument::new("RESULTS", Kind::Path),
+    Arity::One,
+    "the router's results directory",
+);
+
+/// `__continuous import`: the router's finds brought into the checkout.
+pub static IMPORT: Command = Command {
+    operands: &[RESULTS],
+    exits: FINDING_EXITS,
+    ..Command::named("import", "Bring the router's finds into the checkout")
+};
+
+/// `__continuous record`: a campaign that ended, recorded.
+pub static RECORD: Command = Command {
+    operands: &[
+        RESULTS,
+        Operand::new(
+            Argument::new("TARGET", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "the fuzz target the campaign ran",
+        ),
+        Operand::new(
+            Argument::new("REVISION", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "the revision of the targets it ran, seven to forty hexadecimal digits",
+        ),
+        Operand::new(
+            Argument::choice::<Ended>("OUTCOME"),
+            Arity::One,
+            "how it ended",
+        ),
+    ],
+    exits: TASK_EXITS,
+    ..Command::named("record", "Record a campaign that ended in the results")
+};
+
+/// `__continuous`: what the router's units start.
+pub static CONTINUOUS: Command = Command {
+    shown: false,
+    commands: &[&IMPORT, &RECORD],
+    ..Command::named(
+        "__continuous",
+        "Bring the router's finds in, and record its campaigns",
+    )
+};
+
+/// What the mutation job's step exits with: 5 where every crate is done at
+/// its key and nothing ran ([`DONE`]).
+static MUTATION_EXITS: &[&Exit] = &[
+    &grammar::DONE,
+    &grammar::FAILED,
+    &grammar::USAGE,
+    &NOTHING_TO_DO,
+];
+
+/// 5: every crate done at its key, nothing run; in the program's table
+/// (the grammar's `EXITS`).
+pub(crate) static NOTHING_TO_DO: Exit = Exit {
+    status: DONE,
+    meaning: "if every crate is done at its key: nothing was run",
+};
+
+/// `__mutation run`: the mutation job's step.
+pub static MUTATION_RUN: Command = Command {
+    description: "The next part of the workspace's mutants the plan names -- the crates by \
+                  risk, each run again only where what decides its mutants moved -- run in \
+                  copies of the checkout and recorded in the results' mutation.tsv. I/N names \
+                  this machine's share of the plan where several machines run it.",
+    operands: &[
+        Operand::new(
+            Argument::new("RESULTS", Kind::Path),
+            Arity::One,
+            "the mutation job's results directory",
+        ),
+        Operand::new(
+            Argument::new("SHARE", Kind::Text).read_as::<Share>(),
+            Arity::Optional,
+            "this machine's share of the plan, I/N, I below N",
+        ),
+    ],
+    exits: MUTATION_EXITS,
+    ..Command::named("run", "Run the next part of the workspace's mutants")
+};
+
+/// `__mutation yield`: the mutation job's units frozen while a gate claims
+/// the machine.
+pub static MUTATION_YIELD: Command = Command {
+    operands: &[Operand::new(
+        Argument::new("CLAIMS", Kind::Path),
+        Arity::One,
+        "the directory the gates' claims on the machine are made in",
+    )],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "yield",
+        "Freeze the mutation job while a gate claims the machine",
+    )
+};
+
+/// `__mutation`: what the mutation job's units start.
+pub static MUTATION: Command = Command {
+    shown: false,
+    commands: &[&MUTATION_RUN, &MUTATION_YIELD],
+    ..Command::named("__mutation", "Run the mutation job's steps")
+};
+
+/// A machine's share of the mutation plan, `i/n`, `i` below `n`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Share(pub usize, pub usize);
+
+impl atomos_arguments::FromArgument for Share {
+    fn from_argument(word: &std::ffi::OsStr) -> Result<Self, atomos_arguments::Unreadable> {
+        String::from_argument(word)?
+            .split_once('/')
+            .and_then(|(index, count)| Some((index.parse().ok()?, count.parse().ok()?)))
+            .filter(|(index, count): &(usize, usize)| index < count)
+            .map(|(index, count)| Self(index, count))
+            .ok_or_else(|| atomos_arguments::Unreadable::because("no share I/N, I below N"))
+    }
+}
+
+// How a campaign ended, named on the command line by the word its record
+// writes ([`Ended::word`]).
+atomos_arguments::choice!(Ended {
+    ["completed"] => Completed,
+    ["failed"] => Failed,
+});
 
 /// The status of an import that found something new.
 pub const FOUND: u8 = 4;
@@ -120,9 +324,9 @@ pub fn is_input_name(name: &str) -> bool {
             .all(|byte| byte.is_ascii_graphic() && byte != b'/')
 }
 
-/// What `cargo xtask continuous` is asked.
+/// What `cargo xtask campaign` or `__continuous` is asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Command {
+pub enum Asked {
     /// The results directory imported into the checkout.
     Import(PathBuf),
     /// The survivors of code that is gone struck from the checkout's table.
@@ -152,14 +356,10 @@ pub enum Command {
     Watch(watch::Asked),
 }
 
-/// A command line `continuous` does not take.
+/// A command line of `__continuous record` its tree takes and the record
+/// does not.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misused {
-    /// Words of no command.
-    #[error(
-        "continuous takes `import <results>`, `strike`, `mutate <results> [<i>/<n>]`, `yield <claims>`, `record <results> <target> <revision> completed|failed` or `watch <repository> <revision>`, not: {0}"
-    )]
-    Words(String),
     /// A target that is no target's name.
     #[error("{0:?} names no fuzz target")]
     Target(String),
@@ -168,61 +368,54 @@ pub enum Misused {
     Revision(String),
 }
 
-/// `arguments` read as a command of `continuous`.
+/// What the command line `invocation` reads asks of `campaign` or
+/// `__continuous`.
 ///
 /// # Errors
 ///
-/// What is wrong with them.
-pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
-    let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
-    match words.as_slice() {
-        ["import", results] => Ok(Command::Import(PathBuf::from(results))),
-        ["strike"] => Ok(Command::Strike),
-        ["yield", claims] => Ok(Command::Yield(PathBuf::from(claims))),
-        ["mutate", results] => Ok(Command::Mutate {
-            results: PathBuf::from(results),
-            machine: None,
-        }),
-        ["mutate", results, share] => share
-            .split_once('/')
-            .and_then(|(index, count)| Some((index.parse().ok()?, count.parse().ok()?)))
-            .filter(|(index, count): &(usize, usize)| index < count)
-            .map(|machine| Command::Mutate {
-                results: PathBuf::from(results),
-                machine: Some(machine),
-            })
-            .ok_or_else(|| Misused::Words(words.join(" "))),
-        ["record", results, target, revision, ended] => {
-            let ended = match *ended {
-                "completed" => Ended::Completed,
-                "failed" => Ended::Failed,
-                _ => return Err(Misused::Words(words.join(" "))),
-            };
-            if !is_name(target) {
-                return Err(Misused::Target((*target).to_owned()));
-            }
-            if !is_revision(revision) {
-                return Err(Misused::Revision((*revision).to_owned()));
-            }
-            Ok(Command::Record {
-                results: PathBuf::from(results),
-                target: (*target).to_owned(),
-                revision: (*revision).to_owned(),
-                ended,
-            })
-        }
-        // A repository and a revision Git takes by any name, but neither
-        // as an option.
-        ["watch", repository, revision]
-            if !repository.starts_with('-') && !revision.starts_with('-') =>
-        {
-            Ok(Command::Watch(watch::Asked {
-                repository: PathBuf::from(repository),
-                revision: (*revision).to_owned(),
-            }))
-        }
-        _ => Err(Misused::Words(words.join(" "))),
+/// [`Misused`], a target or a revision the record does not take, which the
+/// tree cannot say; [`Misread`], a fault of the tree.
+pub fn asked(invocation: &Invocation) -> Result<Result<Asked, Misused>, Misread> {
+    let command = invocation.command();
+    if std::ptr::eq(command, &raw const VERIFY) {
+        // A commit Git takes by any name.
+        return Ok(Ok(Asked::Watch(watch::Asked {
+            repository: required(invocation, &grammar::REPOSITORY)?,
+            revision: required(invocation, &REVISION)?,
+        })));
     }
+    if std::ptr::eq(command, &raw const IMPORT) {
+        return Ok(Ok(Asked::Import(operand(invocation, 0)?)));
+    }
+    if std::ptr::eq(command, &raw const PRUNE) {
+        return Ok(Ok(Asked::Strike));
+    }
+    if std::ptr::eq(command, &raw const MUTATION_RUN) {
+        return Ok(Ok(Asked::Mutate {
+            results: operand(invocation, 0)?,
+            machine: operands::<Share>(invocation, 1)?
+                .into_iter()
+                .next()
+                .map(|Share(index, count)| (index, count)),
+        }));
+    }
+    if std::ptr::eq(command, &raw const MUTATION_YIELD) {
+        return Ok(Ok(Asked::Yield(operand(invocation, 0)?)));
+    }
+    let target: String = operand(invocation, 1)?;
+    let revision: String = operand(invocation, 2)?;
+    if !is_name(&target) {
+        return Ok(Err(Misused::Target(target)));
+    }
+    if !is_revision(&revision) {
+        return Ok(Err(Misused::Revision(revision)));
+    }
+    Ok(Ok(Asked::Record {
+        results: operand(invocation, 0)?,
+        target,
+        revision,
+        ended: operand(invocation, 3)?,
+    }))
 }
 
 /// Why a command of `continuous` failed.
@@ -280,28 +473,33 @@ pub enum Failure {
     Yield(#[from] claims::Failure),
 }
 
-/// `cargo xtask continuous`: what the process exits with.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    let command = match read_command(arguments) {
-        Ok(command) => command,
+/// The command of `campaign` or `__continuous` `invocation` names, run,
+/// saying what it does on `output`: what the process exits with.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let asked = match asked(invocation)? {
+        Ok(asked) => asked,
         Err(misused) => {
-            output.error(&atomos_error::said(&misused));
-            return ExitCode::from(crate::task::USAGE);
+            output.error(&format!(
+                "{}: {}",
+                path_of(invocation),
+                atomos_error::said(&misused)
+            ));
+            return Ok(ExitCode::from(crate::task::USAGE));
         }
     };
-    let ran = match command {
-        Command::Import(results) => std::env::current_dir()
+    let ran = match asked {
+        Asked::Import(results) => std::env::current_dir()
             .map_err(Failure::Here)
             .and_then(|here| crate::repository::root(&here).map_err(Failure::Checkout))
             .and_then(|root| {
                 let cargo = std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
                 imported(&root, &results, &cargo, output)
             }),
-        Command::Strike => std::env::current_dir()
+        Asked::Strike => std::env::current_dir()
             .map_err(Failure::Here)
             .and_then(|here| crate::repository::root(&here).map_err(Failure::Checkout))
             .and_then(|root| struck(&root, output)),
-        Command::Mutate { results, machine } => std::env::current_dir()
+        Asked::Mutate { results, machine } => std::env::current_dir()
             .map_err(Failure::Here)
             .and_then(|here| crate::repository::root(&here).map_err(Failure::Checkout))
             .and_then(|root| {
@@ -326,13 +524,13 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
                     ExitCode::from(DONE)
                 }
             }),
-        Command::Yield(directory) => claims::yielded(&directory, &[])
+        Asked::Yield(directory) => claims::yielded(&directory, &[])
             .map(|said| {
                 output.note(&said);
                 ExitCode::SUCCESS
             })
             .map_err(Failure::from),
-        Command::Record {
+        Asked::Record {
             results,
             target,
             revision,
@@ -347,12 +545,12 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
             },
         )
         .map(|()| ExitCode::SUCCESS),
-        Command::Watch(asked) => return watch::main(&asked, output),
+        Asked::Watch(asked) => return Ok(watch::answered(&asked, output)),
     };
-    ran.unwrap_or_else(|failure| {
+    Ok(ran.unwrap_or_else(|failure| {
         output.error(&atomos_error::said(&failure));
         ExitCode::FAILURE
-    })
+    }))
 }
 
 /// `campaign` appended to the record of the results directory `results`,
@@ -534,21 +732,46 @@ pub fn run_import(
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
 
+    use atomos_arguments::{Choice, Environment, Refusal, Why};
     use atomos_output::Output;
     use atomos_testkit::timeout::Timeout;
     use jiff::Timestamp;
 
     use super::{
-        Command, DONE, FOUND, Failure, Misused, checked_out, imported, is_input_name, is_name,
-        is_revision, read_command, recorded, struck,
+        Asked, DONE, FOUND, Failure, Misused, asked, checked_out, imported, is_input_name, is_name,
+        is_revision, recorded, struck,
     };
     use crate::continuous::campaigns::{self, Campaign, Ended};
     use crate::continuous::claims;
     use crate::continuous::tables::Second;
     use crate::process::Program;
+
+    /// `line`'s words, the program's name left out, read by the driver's
+    /// tree: what the reader refuses, or what is asked.
+    fn read(line: &str) -> Result<Result<Asked, Misused>, atomos_arguments::Error> {
+        let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+        match atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &Environment::default(),
+        )? {
+            atomos_arguments::Asked::Run(invocation) => {
+                Ok(asked(&invocation).expect("read as the tree declares it"))
+            }
+            other => panic!("{line}: {other:?}"),
+        }
+    }
+
+    /// What the reader refuses `line` with, at the usage status.
+    fn refused(line: &str) -> Refusal {
+        let error = read(line).map(|_| ()).expect_err(line);
+        assert_eq!(error.status, crate::task::USAGE, "{line}");
+        error.refusal
+    }
 
     /// A list of the host's tools every machine has: `/dev/null`.
     const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\t[owner:]\t[spellings:]\t[through:]\t[unreached:]\twhy\n\
@@ -620,10 +843,6 @@ esac
         atomos_error::said(failure)
     }
 
-    fn words(line: &str) -> Vec<String> {
-        line.split(' ').map(str::to_owned).collect()
-    }
-
     /// Verifies: REQ-CI-328. Technique: inspection of the one place the
     /// status is written outside the code. Oracle: docs/ci.md's unit of the
     /// mutation job, whose `RestartPreventExitStatus=` is the status a step
@@ -675,17 +894,25 @@ esac
         }
     }
 
-    /// Partition of the command lines: each command, and each way out of
-    /// its form.
+    /// Verifies: REQ-CI-6, C-CONTINUOUS-1. Technique: equivalence
+    /// partitioning over each command -- its operands and flag given, each
+    /// missing, one too many, a flag of no command, an outcome of neither
+    /// word -- and over the record's target and revision, each a name and
+    /// none. Oracle: specification -- the grammar of `docs/cli/standard.md`
+    /// (decision 0285) as the statics declare it, the former `continuous
+    /// watch` and `continuous strike` refused, and a refusal at the usage
+    /// status, 3; a target is a file's name and a revision seven to forty
+    /// hexadecimal digits.
     #[test]
     fn the_command_line_is_read_or_refused_with_why() {
+        let asked = |line: &str| read(line).expect(line);
         assert_eq!(
-            read_command(&words("import /srv/results")),
-            Ok(Command::Import(PathBuf::from("/srv/results")))
+            asked("__continuous import /srv/results"),
+            Ok(Asked::Import(PathBuf::from("/srv/results")))
         );
         assert_eq!(
-            read_command(&words("record /r read_tar 73472ece failed")),
-            Ok(Command::Record {
+            asked("__continuous record /r read_tar 73472ece failed"),
+            Ok(Asked::Record {
                 results: PathBuf::from("/r"),
                 target: "read_tar".to_owned(),
                 revision: "73472ece".to_owned(),
@@ -693,54 +920,91 @@ esac
             })
         );
         assert!(matches!(
-            read_command(&words("record /r read_tar 73472ece completed")),
-            Ok(Command::Record {
+            asked("__continuous record /r read_tar 73472ece completed"),
+            Ok(Asked::Record {
                 ended: Ended::Completed,
                 ..
             })
         ));
         assert_eq!(
-            read_command(&words("record /r read_tar 73472ece stopped")),
-            Err(Misused::Words(
-                "record /r read_tar 73472ece stopped".to_owned()
-            ))
-        );
-        assert_eq!(
-            read_command(&words("record /r ../x 73472ece failed")),
+            asked("__continuous record /r ../x 73472ece failed"),
             Err(Misused::Target("../x".to_owned()))
         );
         assert_eq!(
-            read_command(&words("record /r read_tar HEAD failed")),
+            asked("__continuous record /r read_tar HEAD failed"),
             Err(Misused::Revision("HEAD".to_owned()))
         );
-        assert_eq!(
-            read_command(&words("import")),
-            Err(Misused::Words("import".to_owned()))
-        );
-        assert_eq!(read_command(&words("strike")), Ok(Command::Strike));
-        assert_eq!(
-            read_command(&words("strike /r")),
-            Err(Misused::Words("strike /r".to_owned()))
-        );
-        assert_eq!(
-            read_command(&words("watch /r develop")),
-            Ok(Command::Watch(super::watch::Asked {
-                repository: PathBuf::from("/r"),
-                revision: "develop".to_owned(),
-            }))
-        );
-        for refused in [
-            "watch",
-            "watch /r",
-            "watch /r --all",
-            "watch --help develop",
-            "watch /r develop x",
+        let watched = Ok(Asked::Watch(super::watch::Asked {
+            repository: PathBuf::from("/r"),
+            revision: "develop".to_owned(),
+        }));
+        for line in [
+            "campaign verify --repository /r --revision develop",
+            "campaign verify --revision=develop --repository=/r",
+            "campaign verify --repo /r --rev develop",
         ] {
-            assert_eq!(
-                read_command(&words(refused)),
-                Err(Misused::Words(refused.to_owned()))
-            );
+            assert_eq!(asked(line), watched, "{line}");
         }
+        assert!(matches!(
+            refused("__continuous record /r read_tar 73472ece stopped"),
+            Refusal::InvalidArgument { of, why: Why::Choices { .. }, .. } if of == "OUTCOME"
+        ));
+        assert_eq!(
+            refused("__continuous import"),
+            Refusal::MissingOperand("RESULTS")
+        );
+        assert_eq!(
+            refused("__continuous record /r read_tar 73472ece"),
+            Refusal::MissingOperand("OUTCOME")
+        );
+        assert_eq!(
+            refused("campaign verify --revision develop"),
+            Refusal::Missing(vec!["--repository".to_owned()])
+        );
+        assert_eq!(
+            refused("campaign verify --repository /r"),
+            Refusal::Missing(vec!["--revision".to_owned()])
+        );
+        // Its inputs are named, never in their places (CLI-020).
+        assert_eq!(
+            refused("campaign verify --repository /r --revision develop x"),
+            Refusal::ExtraOperand("x".into())
+        );
+        assert_eq!(
+            refused("campaign verify --repository /r develop"),
+            Refusal::ExtraOperand("develop".into())
+        );
+        assert!(matches!(
+            refused("campaign verify --repository /r --all --revision develop"),
+            Refusal::Scan(_)
+        ));
+        assert!(matches!(
+            refused("campaign verify --re /r --revision develop"),
+            Refusal::Scan(_)
+        ));
+        assert_eq!(refused("campaign"), Refusal::MissingCommand);
+        assert!(matches!(
+            refused("continuous watch /r develop"),
+            Refusal::UnknownCommand { word, .. } if word == "continuous"
+        ));
+        assert!(matches!(
+            refused("campaign watch --repository /r --revision develop"),
+            Refusal::UnknownCommand { word, .. } if word == "watch"
+        ));
+        // The strike reads the checkout it runs in, and nothing named.
+        assert_eq!(asked("campaign prune"), Ok(Asked::Strike));
+        assert_eq!(
+            refused("campaign prune /r"),
+            Refusal::ExtraOperand("/r".into())
+        );
+        assert!(matches!(
+            refused("continuous strike"),
+            Refusal::UnknownCommand { word, .. } if word == "continuous"
+        ));
+        // The record's words are the words it writes, in order.
+        let named: Vec<&[&str]> = Ended::NAMES.to_vec();
+        let written: Vec<[&str; 1]> = Ended::VALUES.iter().map(|ended| [ended.word()]).collect();
+        assert_eq!(named, written);
     }
 
     /// Verifies: REQ-CI-6082. Technique: scenario. Oracle: relation (the
@@ -752,9 +1016,25 @@ esac
     fn a_campaign_recorded_ends_at_the_second_the_clock_is_in() {
         let directory = tempfile::tempdir().expect("a directory");
         let results = directory.path().to_string_lossy().into_owned();
-        let arguments = ["record", &results, "edit", "73472ece", "completed"].map(str::to_owned);
+        let words = [
+            "__continuous",
+            "record",
+            &results,
+            "edit",
+            "73472ece",
+            "completed",
+        ]
+        .map(OsString::from);
+        let atomos_arguments::Asked::Run(invocation) = atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &Environment::default(),
+        )
+        .expect("read") else {
+            panic!("a command to run")
+        };
         let before = Second::now();
-        let exit = super::main(&arguments, &Output::kept(false).0);
+        let exit = super::run(&invocation, &Output::kept(false).0).expect("read as declared");
         let after = Second::now();
         assert_eq!(format!("{exit:?}"), format!("{:?}", ExitCode::SUCCESS));
         let text = std::fs::read_to_string(directory.path().join("fuzzing.tsv")).expect("written");

@@ -1,7 +1,7 @@
 # The public test collections atomos is held to (decision 0442; the owner,
 # D-20261229-1109): each pinned at one version, its archive fetched from
 # its origin by its SHA-256 and size into the store the stage lays before
-# its tests (`cargo xtask corpora lay`), read by the tests it names
+# its tests (`cargo xtask setup corpora`), read by the tests it names
 # offline; the upstream watch finds its newest version daily by the way
 # `newest` says, runs the tests against it and proposes the new pin with
 # their verdict. Read by atomos_suites; docs/public-suites.md

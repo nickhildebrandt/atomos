@@ -718,7 +718,7 @@ fn part_of_two(opening: &Opening, ending: Option<&'static str>, exit: u8) -> Evi
 ///
 /// Runs that are parts of a stage prove the tree only where their images
 /// are one build of what they share and each part's record of them is
-/// whole beside its events, as `parts verdict` holds them: a thing two
+/// whole beside its events, as `run verify` holds them: a thing two
 /// parts carry as two builds, and a part whose events name no record, are
 /// each a red of the landing.
 #[test]
@@ -909,8 +909,8 @@ fn written(under: &std::path::Path, evidence: &Evidence) -> String {
     place.display().to_string()
 }
 
-// Requirement: decision 0424 point 1, `land-verdict <tree> <onto>
-// <run>...` is asked in the repository whose history holds the commit the
+// Requirement: decision 0424 point 1, `landing verify --tree TREE --onto
+// COMMIT RUN...` is asked in the repository whose history holds the commit the
 // tree lands onto, and gives one exit code: 0 proven, 2 every failure
 // classified, 1 not proven -- a place that holds no run, a commit landed
 // onto the repository does not hold, a directory that is no repository --
@@ -960,41 +960,33 @@ fn the_verdict_is_asked_in_the_repository_the_tree_lands_in() {
         ),
     );
     let (output, _kept) = atomos_output::Output::kept(false);
-    let asked = |here: &std::path::Path, words: &[&str]| {
+    let asked = |here: &std::path::Path, landed: (&str, &str), runs: &[&str]| {
         super::said_in(
             here,
-            &words
-                .iter()
-                .map(|word| (*word).to_owned())
-                .collect::<Vec<_>>(),
+            landed,
+            &runs.iter().map(|run| (*run).to_owned()).collect::<Vec<_>>(),
             &output,
         )
     };
-    assert_eq!(asked(&repository, &[TREE, &onto, &green]), 0);
-    assert_eq!(asked(&repository, &[TREE, &onto, &held]), CLASSIFIED);
+    assert_eq!(asked(&repository, (TREE, &onto), &[&green]), 0);
+    assert_eq!(asked(&repository, (TREE, &onto), &[&held]), CLASSIFIED);
     // A place that holds no run.
     let nowhere = directory.path().join("nowhere").display().to_string();
-    assert_eq!(asked(&repository, &[TREE, &onto, &green, &nowhere]), 1);
+    assert_eq!(asked(&repository, (TREE, &onto), &[&green, &nowhere]), 1);
     // A commit landed onto the repository does not hold: no base is held
     // to it.
     let other = "2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b";
-    assert_eq!(asked(&repository, &[TREE, other, &green]), 1);
+    assert_eq!(asked(&repository, (TREE, other), &[&green]), 1);
     // Asked outside any repository.
-    assert_eq!(asked(&runs, &[TREE, &onto, &green]), 1);
-    // Asked wrongly.
-    for words in [
-        &[][..],
-        &[TREE],
-        &[TREE, &onto],
-        &["HEAD^{tree}", &onto, &green],
-        &[TREE, "develop", &green],
-    ] {
-        assert_eq!(asked(&repository, words), crate::task::USAGE, "{words:?}");
+    assert_eq!(asked(&runs, (TREE, &onto), &[&green]), 1);
+    // Asked wrongly: a tree or a commit no object's full name.
+    for landed in [("HEAD^{tree}", onto.as_str()), (TREE, "develop")] {
+        assert_eq!(
+            asked(&repository, landed, &[&green]),
+            crate::task::USAGE,
+            "{landed:?}"
+        );
     }
-    assert_eq!(
-        super::main(&[], &output),
-        std::process::ExitCode::from(crate::task::USAGE)
-    );
     assert_eq!(
         format!(
             "{:?}",
@@ -1006,4 +998,49 @@ fn the_verdict_is_asked_in_the_repository_the_tree_lands_in() {
         ),
         format!("Landing {{ tree: \"{TREE}\", onto: \"{ONTO}\", .. }}")
     );
+}
+
+// Requirement: `landing verify` read by the tree (decision 0285): a tree,
+// a commit and a run each required by the reader, and a tree or a commit
+// that is no object's full name refused as the verdict refuses it.
+// Technique: error guessing over the words. Oracle: the reader's refusals
+// and the usage status.
+#[test]
+fn the_command_line_of_a_verdict_names_its_tree_its_commit_and_its_runs() {
+    let (output, _kept) = atomos_output::Output::kept(false);
+    let onto = "2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b";
+    let green = "/nowhere/green";
+    // From the command line, read by the tree: the same words refused, and
+    // a tree, a commit and a run each required by the reader.
+    let reading = |words: &[&str]| {
+        let words: Vec<std::ffi::OsString> = words.iter().map(std::ffi::OsString::from).collect();
+        atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &atomos_arguments::Environment::default(),
+        )
+    };
+    let Ok(atomos_arguments::Asked::Run(invocation)) = reading(&[
+        "landing",
+        "verify",
+        "--tree",
+        "HEAD^{tree}",
+        "--onto",
+        onto,
+        green,
+    ]) else {
+        panic!("read");
+    };
+    assert_eq!(
+        super::run(&invocation, &output),
+        Ok(std::process::ExitCode::from(crate::task::USAGE))
+    );
+    for words in [
+        &["landing", "verify"][..],
+        &["landing", "verify", "--tree", TREE, "--onto", onto],
+        &["landing", "verify", "--onto", onto, green],
+        &["landing", "verify", "--tree", TREE, green],
+    ] {
+        assert!(reading(words).is_err(), "{words:?}");
+    }
 }

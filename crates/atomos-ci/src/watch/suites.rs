@@ -304,7 +304,7 @@ pub fn proposed(
 /// Trials made for real: the archive fetched through the watch's network,
 /// the table written in a checkout of the job's own -- a worktree of the
 /// job's checkout at its commit --, the corpora laid there by `cargo xtask
-/// corpora lay` and each test run by Cargo against them.
+/// setup corpora` and each test run by Cargo against them.
 pub struct Tried<'u> {
     /// The job's checkout.
     pub root: PathBuf,
@@ -428,7 +428,7 @@ impl Tried<'_> {
         // stood before the trial's bound ends it.
         let left = self.left(what)?;
         let laid = cargo()
-            .args(["xtask", "corpora", "lay", "--into"])
+            .args(["xtask", "setup", "corpora", "--into"])
             .arg(&store)
             .arg("--taken")
             .arg(taken)
@@ -1027,7 +1027,7 @@ mod tests {
         assert_eq!(
             asked,
             format!(
-                "xtask corpora lay --into {store} --taken {taken} --within {within} ATOMOS_CORPORA=\n\
+                "xtask setup corpora --into {store} --taken {taken} --within {within} ATOMOS_CORPORA=\n\
                  taken: cases\n\
                  test --locked -p atomos-xml --features network --test w3c_suite -- --skip pinned_counts ATOMOS_CORPORA={store}\n",
                 store = store.display(),

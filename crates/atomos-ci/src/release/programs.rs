@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask release programs`: the one way every program a release
+//! `cargo xtask build programs` ([`BUILD_PROGRAMS`]): the one way every
+//! program a release
 //! carries is built ([decision 0318](../../../../docs/decisions/0318-one-build-for-every-image.md),
 //! roadmap M2.32) -- by the effect stage, the release step, the README and
 //! every hint that tells a working copy how to build a program
@@ -64,7 +65,7 @@
 //! Manual its apps' Help opens is built into `<target>/release/manual`
 //! ([`manual_laid`]): its diagrams drawn by Graphviz ([`DIAGRAMS`], a
 //! program the CI's scripting runs and the manual's builder never does,
-//! decision 0087), then its pages by `atomos-manual-build manual build`,
+//! decision 0087), then its pages by `atomos-manual-build build manual`,
 //! the same release tool, without the two hidden files a build leaves.
 //! `atomos` takes it from beside its programs for every image with a
 //! desktop session, and the release step packs it: what the one command
@@ -97,12 +98,14 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_arguments::{Command, Example, Invocation};
 use atomos_output::Output;
 use atomos_programs::built_by::{self, Request};
 use atomos_programs::{DESKTOP, MANUAL};
 
 use super::set::{self, Kind};
 use crate::process::{self, Program};
+use crate::task::Misread;
 
 /// The platform a release is built for.
 pub const PLATFORM: &str = "x86_64-unknown-linux-gnu";
@@ -663,11 +666,11 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<(), Error> {
             return Err(Error::NoReleaseTool);
         }
         let release = asked.target.join(RELEASE);
-        // The tool, asked in the checkout for one of its tasks into a
+        // The tool, asked in the checkout for one of its builds into a
         // directory of the target's release.
-        let tool = |task: &str, into: &Path| {
+        let tool = |built: &str, into: &Path| {
             Program::new(release.join(RELEASE_TOOL))
-                .args([task, "build", "--into"])
+                .args(["build", built, "--into"])
                 .arg(into)
                 .env("CARGO_TARGET_DIR", asked.target)
                 .current_dir(asked.root)
@@ -731,7 +734,7 @@ fn anew_at(into: &Path, lay: impl FnOnce() -> Result<(), Error>) -> Result<(), E
 
 /// The atomos Manual's HTML laid at `into`: its diagrams drawn by
 /// `drawing` ([`DIAGRAMS`]), then its pages built by `pages`
-/// (`atomos-manual-build manual build --into`), and the hidden files a
+/// (`atomos-manual-build build manual --into`), and the hidden files a
 /// build leaves ([`UNSHIPPED`]) taken away. Whatever an earlier run laid
 /// there goes first, and where a step fails, what it laid goes with it.
 ///
@@ -789,7 +792,7 @@ pub fn uninherited(mut program: Program, measured: bool, inherited: &[OsString])
 }
 
 /// What cargo reads of its environment and keeps of no release's own: the
-/// flags, wrappers and time `release build` takes none of
+/// flags, wrappers and time `build release` takes none of
 /// ([`super::build::UNINHERITED`]), and cargo's environment form of its
 /// configuration's codegen keys -- a profile's (`CARGO_PROFILE_*`), a
 /// platform's (`CARGO_TARGET_<triple>_*`) and the build's (`CARGO_BUILD_*`,
@@ -944,15 +947,44 @@ fn answered(program: &Program) -> Result<String, Error> {
     Ok(String::from_utf8_lossy(&said.output).into_owned())
 }
 
-/// `release programs`' words after `programs` read by the one reader of
-/// them ([`atomos_programs::built_by::read`]), which the README's test
-/// holds every such command to.
+/// `build programs`: every program a release carries, built the one way.
+/// Its flags are [`built_by`]'s, declared once for the driver and for the
+/// README's test, which reads every such command by them.
+pub static BUILD_PROGRAMS: Command = Command {
+    description: "Every program a release carries, the release set, built in the checkout \
+                  the one way the effect stage, the release step, the README and every hint \
+                  build them (decision 0318): one cargo build a profile, the revision stated, \
+                  the paths of the machine written as neutral ones, the atomos Desktop's \
+                  tree gathered and the atomos Manual built beside them. No --list: the \
+                  release's shell steps read the set's file.",
+    flags: &built_by::FLAGS,
+    examples: &[
+        Example {
+            line: "cargo xtask build programs",
+            says: "the release set, built as a release ships it",
+        },
+        Example {
+            line: "cargo xtask build programs --unchanged",
+            says: "the release set again, failing where anything is compiled anew",
+        },
+    ],
+    exits: super::BUILD_EXITS,
+    ..Command::named(
+        "programs",
+        "Build every program a release carries, the one way",
+    )
+};
+
+/// What `build programs`, as `invocation` reads it, asks besides the set.
 ///
 /// # Errors
 ///
-/// [`super::Misused::Words`]: the words are not those.
-pub fn read(words: &[String]) -> Result<Request, super::Misused> {
-    built_by::read(words).ok_or(super::Misused::Words(built_by::USAGE))
+/// [`Misread`], a fault of the tree.
+pub fn requested(invocation: &Invocation) -> Result<Request, Misread> {
+    built_by::requested(invocation).map_err(|error| Misread::Unreadable {
+        of: "build programs' --target or --messages".to_owned(),
+        why: atomos_error::said(&error),
+    })
 }
 
 /// What states the revision of the checkout at a path: its variables and
@@ -994,10 +1026,10 @@ pub fn chosen(root: &Path, request: &Request) -> Result<Chosen, Error> {
     }
 }
 
-/// `release programs` run in the checkout at `root` for what is `chosen`,
+/// `build programs` run in the checkout at `root` for what is `chosen`,
 /// the revision stated by `stated`: its status. Where the caller noted the
 /// signals, one ends the build with its process group, and the status is
-/// `128 + n`, as `release build`'s.
+/// `128 + n`, as `build release`'s.
 pub fn main(
     output: &Output,
     root: &Path,
@@ -1116,7 +1148,7 @@ mod tests {
     use super::{
         Asked, Chosen, Error, Misplaced, PLACES, PLATFORM, Places, RELEASE, RELEASE_TOOL, Remaps,
         Request, SCHEMA_SUFFIX, anew, build, chosen, compiler, configured, gathered, main,
-        profiles, read, read_places, remaps, target_directory, target_of, toolchain,
+        profiles, read_places, remaps, requested, target_directory, target_of, toolchain,
     };
     use crate::process::{self, Program};
     use crate::release::set::{self, Kind};
@@ -1163,8 +1195,25 @@ mod tests {
         }
     }
 
-    fn words(text: &[&str]) -> Vec<String> {
-        text.iter().map(|word| (*word).to_owned()).collect()
+    /// `words`, the program's name left out, read by the driver's tree:
+    /// what the reader refuses, or what `build programs` asks besides the
+    /// set.
+    fn read(words: &[&str]) -> Result<Request, atomos_arguments::Error> {
+        let words: Vec<std::ffi::OsString> = words.iter().map(std::ffi::OsString::from).collect();
+        match atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &atomos_arguments::Environment::default(),
+        )? {
+            atomos_arguments::Asked::Run(invocation) => {
+                assert!(
+                    std::ptr::eq(invocation.command(), &raw const super::BUILD_PROGRAMS),
+                    "{words:?}"
+                );
+                Ok(requested(&invocation).expect("read as the tree declares it"))
+            }
+            other => panic!("{words:?}: {other:?}"),
+        }
     }
 
     /// Verifies: REQ-CI-493.
@@ -1356,37 +1405,81 @@ mod tests {
     /// reader. Oracle: a build with nothing asked besides.
     #[test]
     fn the_command_every_hint_names_is_this_task() {
-        let typed = words(&atomos_programs::BUILT_BY.split(' ').collect::<Vec<_>>());
-        let [cargo, xtask, task, rest @ ..] = typed.as_slice() else {
+        let typed: Vec<&str> = atomos_programs::BUILT_BY.split(' ').collect();
+        let [cargo, xtask, rest @ ..] = typed.as_slice() else {
             panic!("cargo xtask <task> ...: {typed:?}");
         };
-        assert_eq!((cargo.as_str(), xtask.as_str()), ("cargo", "xtask"));
-        assert_eq!(task, "release");
+        assert_eq!((*cargo, *xtask), ("cargo", "xtask"));
+        assert_eq!(rest, ["build", "programs"]);
         assert_eq!(
-            super::super::read_command(rest),
-            Ok(super::super::Command::Programs(Request::default()))
+            read(rest).map_err(|error| error.refusal),
+            Ok(Request::default())
         );
     }
 
-    /// Verifies: REQ-CI-6191. Technique: partition. Oracle: specification.
-    ///
-    /// `release programs` reads its words by the one reader of them
-    /// (`atomos_programs::built_by`, whose own test holds its classes), and
-    /// says its usage where that reader refuses them.
+    /// Requirement: `build programs` takes each option of a build, in any
+    /// order, and no `--list`: the shell's steps read the
+    /// set's file (the coordinator's ruling, 2026-12-25). Technique:
+    /// equivalence classes and boundaries. Oracle: the grammar of
+    /// `docs/cli/standard.md` (decision 0285) as the statics declare it,
+    /// and a refusal at the usage status, 3.
     #[test]
-    fn its_words_are_the_shared_reader_s_and_a_refusal_says_the_usage() {
-        let asked = words(&["--tested", "--target-dir", "/t"]);
+    fn its_words_are_each_option_of_a_build_once() {
         assert_eq!(
-            read(&asked).ok(),
-            atomos_programs::built_by::read(&asked),
-            "{asked:?}"
+            read(&["build", "programs"]).map_err(|error| error.refusal),
+            Ok(Request::default())
         );
         assert_eq!(
-            read(&words(&["--list"])),
-            Err(super::super::Misused::Words(
-                atomos_programs::built_by::USAGE
-            ))
+            read(&[
+                "build",
+                "programs",
+                "--messages",
+                "/m",
+                "--tested",
+                "--unchanged",
+                "--target=/t",
+                "--measured"
+            ])
+            .map_err(|error| error.refusal),
+            Ok(Request {
+                measured: true,
+                unchanged: true,
+                tested: true,
+                target: Some(PathBuf::from("/t")),
+                messages: Some(PathBuf::from("/m")),
+            })
         );
+        // A flag given again is taken once, its last argument the one
+        // (GNU's way, as every flag of the tree).
+        assert_eq!(
+            read(&[
+                "build",
+                "programs",
+                "--measured",
+                "--measured",
+                "--target",
+                "/a",
+                "--target",
+                "/b"
+            ])
+            .map_err(|error| error.refusal),
+            Ok(Request {
+                measured: true,
+                target: Some(PathBuf::from("/b")),
+                ..Request::default()
+            })
+        );
+        for refused in [
+            &["--list"][..],
+            &["--target"],
+            &["--messages"],
+            &["--release", "/r"],
+            &["programs"],
+        ] {
+            let words = [&["build", "programs"][..], refused].concat();
+            let error = read(&words).expect_err("refused");
+            assert_eq!(error.status, crate::task::USAGE, "{refused:?}");
+        }
     }
 
     /// Requirement: one cargo build a profile, `release` first, each
@@ -1856,7 +1949,7 @@ mod tests {
             tool,
             "fn main() {\n    let words: Vec<String> = std::env::args().collect();\n    \
              std::fs::create_dir_all(format!(\"{}/usr/bin\", words[4])).expect(\"laid\");\n    \
-             if words[1] == \"manual\" {\n        \
+             if words[2] == \"manual\" {\n        \
              for page in [\"index.html\", \".nojekyll\", \".atomos-manual-build\"] {\n            \
              std::fs::write(format!(\"{}/{page}\", words[4]), \"\").expect(\"built\");\n        \
              }\n    }\n}\n",
@@ -2006,7 +2099,7 @@ mod tests {
 
     /// Verifies: REQ-CI-6190. Technique: scenario. Oracle: specification.
     ///
-    /// `release programs` builds the set into the target directory asked,
+    /// `build programs` builds the set into the target directory asked,
     /// the Desktop's tree and the Manual with it -- its diagrams drawn into
     /// that target directory, its first page laid and no hidden file of its
     /// build left -- and succeeds; where the revision cannot be stated it
@@ -2156,7 +2249,7 @@ mod tests {
     /// and time a caller's environment holds, which would make other bytes
     /// (and `RUSTFLAGS` would put the neutral paths aside); a build for
     /// measuring takes each, as its instrumentation is in them. Technique:
-    /// both classes, every variable. Oracle: `release build`'s list.
+    /// both classes, every variable. Oracle: `build release`'s list.
     #[test]
     fn a_build_takes_none_of_the_caller_s_compiler_flags_but_for_measuring() {
         let codegen = [

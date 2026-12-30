@@ -234,7 +234,7 @@ fn stage_3_builds_the_lists_of_compromised_passwords_again() {
     assert_eq!(
         job.does(),
         "the lists of compromised passwords built again from their pinned sources, the driver's \
-         own program: cargo xtask job mechanism/password-lists"
+         own program: cargo xtask __job mechanism/password-lists"
     );
     // The driver's own program finds the job's work by its id, as the run
     // starts it (decision 0200: every job a program).

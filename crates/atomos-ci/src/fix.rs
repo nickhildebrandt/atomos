@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask fix [<path>...]`: the mechanical form written into the
+//! `cargo xtask format [FILE]...`: the mechanical form written into the
 //! working tree rather than reported (decision 0279 rule 4) -- the order
 //! of `atomos_conformance::fix`, then rustfmt over what it wrote -- in the
 //! files the change touches against its base ([`crate::base`]) or, where
@@ -36,9 +36,6 @@ use atomos_syscall_process::file::{At, OpenHow};
 use crate::process::Program;
 use crate::task::{Error, unmade, unread};
 
-/// The task: `cargo xtask fix`.
-pub const TASK: &str = "fix";
-
 /// The edition rustfmt formats a file in: the workspace's, which every
 /// member inherits and the fuzz project names alike (`[workspace.package]`
 /// of the root manifest, `fuzz/Cargo.toml`), as `cargo fmt` hands it.
@@ -58,17 +55,10 @@ pub enum Chosen {
     Given(Vec<String>),
 }
 
-/// `cargo xtask fix [<path>...]`, in the repository the working directory
+/// `cargo xtask format [FILE]...`, in the repository the working directory
 /// is in (`run`): the paths named from the working directory, as a
 /// person names them (`given`).
 pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    if let Some(option) = arguments.iter().find(|word| word.starts_with('-')) {
-        crate::task::usage_error(
-            output,
-            &format!("fix takes paths, not {option}: cargo xtask fix [<path>...]"),
-        );
-        return ExitCode::from(crate::task::USAGE);
-    }
     let placed = std::env::current_dir()
         .map_err(Error::Unplaced)
         .and_then(|here| Ok((crate::repository::root(&here)?, here)));
@@ -82,7 +72,11 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
         match given(&here, &root, arguments) {
             Ok(paths) => Chosen::Given(paths),
             Err(error) => {
-                crate::task::usage_error(output, &atomos_error::said(&error));
+                output.error(&format!(
+                    "{} format: {}",
+                    crate::task::grammar::NAME,
+                    atomos_error::said(&error)
+                ));
                 return ExitCode::from(crate::task::USAGE);
             }
         }
@@ -160,7 +154,7 @@ pub(crate) fn run(root: &Path, chosen: &Chosen, output: &Output) -> ExitCode {
         Err(Error::Unbased(baseless)) => crate::task::failed(
             output,
             &format!(
-                "{}; {}, or name the files: cargo xtask fix <path>...",
+                "{}; {}, or name the files: cargo xtask format FILE...",
                 atomos_error::said(&baseless),
                 baseless.remedy()
             ),
@@ -555,4 +549,583 @@ fn owned(root: &Path, directory: &std::fs::File) -> Result<(Vec<String>, Vec<Fin
         written.push(path.to_owned());
     }
     Ok((written, fixed.unmended))
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_output::Output;
+
+    use super::fixed;
+    use crate::task::Error;
+    use crate::task::tests::{every, git};
+
+    /// Verifies: REQ-TEXT-1. Technique: state-transition (the width table's
+    /// files alone, then the properties' too: the table made, nothing left to
+    /// make, a file of the properties' missing). Oracle: specification -- the
+    /// fix writes the properties' table where the tree holds what it is made
+    /// from, and fails naming the file it misses.
+    #[test]
+    fn the_fix_writes_the_properties_table_where_the_tree_holds_its_files() {
+        use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, properties};
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        git(root, &["init", "-q"]);
+        memberless_workspace(root);
+        for place in [DIRECTORY, TABLE, properties::TABLE] {
+            let place = root.join(place);
+            let made = if place.extension().is_some() {
+                place.parent().expect("a directory").to_owned()
+            } else {
+                place
+            };
+            std::fs::create_dir_all(made).expect("made");
+        }
+        // A database every property of which takes its default everywhere.
+        let defaults = [
+            ("BidiMirroring.txt", "# @missing: 0000..10FFFF; <none>\n"),
+            (
+                "DerivedBidiClass.txt",
+                "# @missing: 0000..10FFFF; Left_To_Right\n",
+            ),
+            (
+                "DerivedCombiningClass.txt",
+                "# @missing: 0000..10FFFF; Not_Reordered\n",
+            ),
+            (
+                "DerivedCoreProperties.txt",
+                "# @missing: 0000..10FFFF; InCB; None\n",
+            ),
+            (
+                "DerivedGeneralCategory.txt",
+                "# @missing: 0000..10FFFF; Cn\n",
+            ),
+            (
+                "DerivedJoiningGroup.txt",
+                "# @missing: 0000..10FFFF; No_Joining_Group\n",
+            ),
+            ("DerivedJoiningType.txt", "# @missing: 0000..10FFFF; U\n"),
+            ("EastAsianWidth.txt", "# @missing: 0000..10FFFF; N\n"),
+            (
+                "GraphemeBreakProperty.txt",
+                "# @missing: 0000..10FFFF; Other\n",
+            ),
+            (
+                "IndicSyllabicCategory.txt",
+                "# @missing: 0000..10FFFF; Other\n",
+            ),
+            ("LineBreak.txt", "# @missing: 0000..10FFFF; XX\n"),
+            (
+                "PropertyValueAliases.txt",
+                "# @missing: 0000..10FFFF; Bidi_Paired_Bracket; <none>\n\
+                 # @missing: 0000..10FFFF; Bidi_Paired_Bracket_Type; n\n\
+                 bc ; L ; Left_To_Right\nbpt; n ; None\nccc; 0; NR ; Not_Reordered\nea ; N ; Neutral\ngc ; Cn ; Unassigned\n\
+                 GCB; XX ; Other\nInCB; None ; None\nInSC; Other ; Other\njg ; No_Joining_Group ; No_Joining_Group\n\
+                 jt ; U ; Non_Joining\nlb ; XX ; Unknown\nSB ; XX ; Other\nsc ; Zzzz ; Unknown\n\
+                 vo ; R ; Rotated\nWB ; XX ; Other\n",
+            ),
+            ("Scripts.txt", "# @missing: 0000..10FFFF; Unknown\n"),
+            (
+                "SentenceBreakProperty.txt",
+                "# @missing: 0000..10FFFF; Other\n",
+            ),
+            ("VerticalOrientation.txt", "# @missing: 0000..10FFFF; R\n"),
+            ("WordBreakProperty.txt", "# @missing: 0000..10FFFF; Other\n"),
+        ];
+        let mut files: Vec<&str> = FILES.to_vec();
+        files.extend(properties::FILES);
+        files.sort_unstable();
+        files.dedup();
+        for file in &files {
+            let header = if *file == "emoji-data.txt" {
+                "# emoji-data.txt\n# Version: 18.0\n".to_owned()
+            } else {
+                format!("# {}-18.0.0.txt\n", file.trim_end_matches(".txt"))
+            };
+            let body = defaults
+                .iter()
+                .find(|(named, _)| named == file)
+                .map_or("", |(_, body)| body);
+            std::fs::write(root.join(DIRECTORY).join(file), header + body).expect("written");
+        }
+        let (written, _) = fixed(root, &every()).expect("fixed");
+        assert_eq!(written, [TABLE, properties::TABLE]);
+        let texts = properties::FILES
+            .map(|file| std::fs::read_to_string(root.join(DIRECTORY).join(file)).expect("laid"));
+        let table = std::fs::read_to_string(root.join(properties::TABLE)).expect("written");
+        assert_eq!(
+            Ok(table.clone()),
+            properties::generated(texts.each_ref().map(String::as_str))
+        );
+        assert!(table.contains("\nlb\t0000\tXX\n"), "{table}");
+        assert_eq!(
+            fixed(root, &every()).expect("fixed"),
+            (Vec::new(), Vec::new())
+        );
+        std::fs::remove_file(root.join(DIRECTORY).join("LineBreak.txt")).expect("removed");
+        assert!(matches!(
+            fixed(root, &every()),
+            Err(Error::Unread { path, .. }) if path.ends_with("LineBreak.txt")
+        ));
+    }
+
+    /// Verifies: REQ-CI-28. Technique: partition. Oracle: specification.
+    /// §5d rules 24 and 25: the fix writes again exactly the files out of
+    /// order, tracked or not yet, leaves an ordered one and one deleted
+    /// alone, says what it cannot mend, and fails on a file it cannot read,
+    /// or cannot open beneath the root through no symbolic link -- a link
+    /// out of the crates' sources, to one out of order outside the
+    /// repository, left as it is.
+    #[test]
+    fn the_fix_writes_again_only_what_is_out_of_order() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        atomos_testkit::repository::made(root, &[]);
+        let write = |path: &str, text: &[u8]| {
+            let at = root.join(path);
+            std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+            std::fs::write(at, text).expect("written");
+        };
+        write(
+            "crates/a/src/ordered.rs",
+            b"#[derive(Debug, Clone)]\nstruct A;\n",
+        );
+        write(
+            "crates/a/src/tracked.rs",
+            b"#[derive(Clone, Debug)]\nstruct B;\n",
+        );
+        write("crates/a/src/gone.rs", b"struct C;\n");
+        git(root, &["add", "."]);
+        std::fs::remove_file(root.join("crates/a/src/gone.rs")).expect("removed");
+        write(
+            "crates/a/src/untracked.rs",
+            b"#[derive(PartialEq, Debug)]\nstruct D;\n",
+        );
+        write("crates/a/src/broken.rs", b"fn (\n");
+        write("notes.txt", b"#[derive(Clone, Debug)]\n");
+        let (written, unmended) = fixed(root, &every()).expect("fixed");
+        assert_eq!(
+            written,
+            ["crates/a/src/tracked.rs", "crates/a/src/untracked.rs"]
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("crates/a/src/tracked.rs")).expect("read"),
+            "#[derive(Debug, Clone)]\nstruct B;\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("crates/a/src/untracked.rs")).expect("read"),
+            "#[derive(Debug, PartialEq)]\nstruct D;\n"
+        );
+        assert!(
+            !unmended.is_empty()
+                && unmended
+                    .iter()
+                    .all(|finding| finding.path == "crates/a/src/broken.rs"),
+            "{unmended:?}"
+        );
+        // Fixed once, nothing is left to write.
+        std::fs::remove_file(root.join("crates/a/src/broken.rs")).expect("removed");
+        assert_eq!(
+            fixed(root, &every()).expect("fixed"),
+            (Vec::new(), Vec::new())
+        );
+        // A link the rule does not find, out of the crates' sources: not
+        // opened, as no name of a path is followed.
+        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let outside = elsewhere.path().join("outside.rs");
+        std::fs::write(&outside, b"#[derive(Clone, Debug)]\nstruct E;\n").expect("written");
+        std::fs::create_dir(root.join("tools")).expect("made");
+        std::os::unix::fs::symlink(&outside, root.join("tools/linked.rs")).expect("linked");
+        let refused = fixed(root, &every()).expect_err("a link is opened through");
+        assert!(
+            matches!(&refused, Error::Unread { path, .. } if path.ends_with("tools/linked.rs")),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(
+            std::fs::read_to_string(&outside).expect("read"),
+            "#[derive(Clone, Debug)]\nstruct E;\n",
+            "nothing written through a link"
+        );
+        std::fs::remove_file(root.join("tools/linked.rs")).expect("removed");
+        write("crates/a/src/latin1.rs", b"// caf\xe9\n");
+        assert!(matches!(fixed(root, &every()), Err(Error::Unread { .. })));
+        assert!(fixed(&root.join("nowhere"), &every()).is_err());
+    }
+
+    /// A workspace's manifest under Apache-2.0, its members written for
+    /// `MEMBERS`.
+    const WORKSPACE_MANIFEST: &str =
+        "[workspace]\nmembers = [MEMBERS]\n\n[workspace.package]\nlicense = \"Apache-2.0\"\n";
+
+    /// The workspace's manifest of [`WORKSPACE_MANIFEST`] with no member
+    /// written at `root`: a table no member holds carries its licence.
+    fn memberless_workspace(root: &std::path::Path) {
+        std::fs::write(
+            root.join("Cargo.toml"),
+            WORKSPACE_MANIFEST.replace("MEMBERS", ""),
+        )
+        .expect("written");
+    }
+
+    /// Verifies: REQ-OUT-4 and REQ-CI-41. Technique: partition (the table's
+    /// crate a member under a licence of its own, the workspace's licence
+    /// alone, no manifest but the table's own header, nothing that says one,
+    /// a manifest that does not read). Oracle: specification (C-LICENCE-2: the
+    /// table carries its crate's licence as the manifests publish it) -- the
+    /// table written says it, and what keeps the fix from knowing it is its
+    /// error, naming the file.
+    #[test]
+    fn the_fix_writes_the_width_table_under_the_licence_its_manifests_say() {
+        use atomos_conformance::character_database::{
+            DIRECTORY, Error as Table, FILES, MANIFEST, TABLE, generated_under,
+        };
+        let laid = || {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            std::fs::create_dir_all(root.join(DIRECTORY)).expect("made");
+            std::fs::create_dir_all(root.join(TABLE).parent().expect("a directory")).expect("made");
+            let texts = FILES.map(|file| {
+                let text = if file == "emoji-data.txt" {
+                    "# emoji-data.txt\n# Version: 18.0\n".to_owned()
+                } else {
+                    format!("# {}-18.0.0.txt\n", file.trim_end_matches(".txt"))
+                };
+                std::fs::write(root.join(DIRECTORY).join(file), &text).expect("written");
+                text
+            });
+            (directory, texts)
+        };
+        let table = |texts: &[String; 5], licence: &str| {
+            generated_under(texts.each_ref().map(String::as_str), licence).expect("a table")
+        };
+        let member = WORKSPACE_MANIFEST.replace("MEMBERS", "\"crates/atomos-terminal-text\"");
+        for (case, workspace, own, said) in [
+            (
+                "the crate's own",
+                Some(member.as_str()),
+                Some(
+                    "[package]\nname = \"atomos-terminal-text\"\nlicense = \"MIT OR Apache-2.0\"\n",
+                ),
+                "MIT OR Apache-2.0",
+            ),
+            (
+                "the workspace's, the crate taking it",
+                Some(member.as_str()),
+                Some("[package]\nname = \"atomos-terminal-text\"\nlicense.workspace = true\n"),
+                "Apache-2.0",
+            ),
+            (
+                "the workspace's, in no member",
+                Some(WORKSPACE_MANIFEST),
+                None,
+                "Apache-2.0",
+            ),
+        ] {
+            let (directory, texts) = laid();
+            let root = directory.path();
+            if let Some(workspace) = workspace {
+                std::fs::write(root.join("Cargo.toml"), workspace.replace("MEMBERS", ""))
+                    .expect("written");
+            }
+            if let Some(own) = own {
+                std::fs::write(root.join(MANIFEST), own).expect("written");
+            }
+            assert_eq!(
+                crate::fix::tabled(root).expect("made"),
+                vec![TABLE.to_owned()],
+                "{case}"
+            );
+            assert_eq!(
+                std::fs::read_to_string(root.join(TABLE)).expect("read"),
+                table(&texts, said),
+                "{case}"
+            );
+        }
+        // No manifest: the licence the table there names, kept.
+        let (directory, texts) = laid();
+        let root = directory.path();
+        std::fs::write(root.join(TABLE), "// SPDX-License-Identifier: MPL-2.0\n").expect("written");
+        assert_eq!(
+            crate::fix::tabled(root).expect("made"),
+            vec![TABLE.to_owned()]
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join(TABLE)).expect("read"),
+            table(&texts, "MPL-2.0")
+        );
+        // Nothing that says one.
+        std::fs::remove_file(root.join(TABLE)).expect("removed");
+        assert!(matches!(
+            crate::fix::tabled(root),
+            Err(Error::Table(Table::Unlicensed))
+        ));
+        // A manifest that does not read: a directory where it is to be.
+        std::fs::create_dir_all(root.join(MANIFEST)).expect("made");
+        assert!(matches!(
+            crate::fix::tabled(root),
+            Err(Error::Unread { path, .. }) if path == root.join(MANIFEST)
+        ));
+    }
+
+    /// Verifies: REQ-OUT-4. Technique: state-transition (no table, the
+    /// table made, nothing left to make, a file that does not read, a file
+    /// missing). Oracle: specification -- the fix writes what the files
+    /// make, once, and fails naming what keeps it from making it.
+    #[test]
+    fn the_fix_writes_the_width_table_the_character_database_makes() {
+        use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated_under};
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        atomos_testkit::repository::made(root, &[]);
+        memberless_workspace(root);
+        std::fs::create_dir_all(root.join(DIRECTORY)).expect("made");
+        std::fs::create_dir_all(root.join(TABLE).parent().expect("a directory")).expect("made");
+        let texts = FILES.map(|file| {
+            let text = if file == "emoji-data.txt" {
+                "# emoji-data.txt\n# Version: 18.0\n2764 ; Emoji\n".to_owned()
+            } else {
+                format!("# {}-18.0.0.txt\n", file.trim_end_matches(".txt"))
+            };
+            std::fs::write(root.join(DIRECTORY).join(file), &text).expect("written");
+            text
+        });
+        let (written, unmended) = fixed(root, &every()).expect("fixed");
+        assert_eq!((written, unmended), (vec![TABLE.to_owned()], Vec::new()));
+        assert_eq!(
+            std::fs::read_to_string(root.join(TABLE)).expect("read"),
+            generated_under(texts.each_ref().map(String::as_str), "Apache-2.0").expect("a table")
+        );
+        assert_eq!(
+            fixed(root, &every()).expect("fixed"),
+            (Vec::new(), Vec::new())
+        );
+        std::fs::write(root.join(DIRECTORY).join(FILES[1]), "no version\n").expect("written");
+        assert!(matches!(fixed(root, &every()), Err(Error::Table(_))));
+        std::fs::remove_file(root.join(DIRECTORY).join(FILES[1])).expect("removed");
+        assert!(matches!(fixed(root, &every()), Err(Error::Unread { .. })));
+    }
+
+    /// Verifies: REQ-CI-57. Technique: partition. Oracle: specification.
+    /// \u{a7}7a rule 17: the fix writes the owner table's entries into
+    /// `deny.toml` and `clippy.toml` where they are not the table's, leaves
+    /// the rest of each file as it was, says what it cannot mend, and opens
+    /// each beneath the root through no symbolic link -- a linked
+    /// `deny.toml` is refused, and the file it leads to left as it is.
+    #[test]
+    fn the_fix_writes_the_owner_table_s_entries_beneath_the_root_alone() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        atomos_testkit::repository::made(root, &[]);
+        let write = |path: &str, text: &[u8]| {
+            let at = root.join(path);
+            std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+            std::fs::write(at, text).expect("written");
+        };
+        // The owner table's entries are written where they are not the
+        // table's, and the rest of the file is left as it was (§7a rule 17).
+        let begin = atomos_conformance::owners::BEGIN;
+        let end = atomos_conformance::owners::END;
+        write("ci/owners.tsv", b"crate\tzbus\t-\t-\tits own client\n");
+        write(
+            "deny.toml",
+            format!("[bans]\n{begin}\ndeny = []\n{end}\n").as_bytes(),
+        );
+        let (written, unmended) = fixed(root, &every()).expect("fixed");
+        assert_eq!(
+            (written, unmended),
+            (vec!["deny.toml".to_owned()], Vec::new())
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("deny.toml")).expect("read"),
+            format!(
+                "[bans]\n{begin}\ndeny = [\n    {{ crate = \"zbus\", reason = \"its own client\" }},\n]\n{end}\n"
+            )
+        );
+        // A row of the format table out of its form would drop its library's
+        // refusal (C-FORMATS-1): it is said, and nothing is written while it is.
+        let formats = atomos_conformance::formats::TABLE;
+        write(
+            formats,
+            b"# kind: data\n\
+              # columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\t[spellings:]\t[beside:]\t[through:]\t[unreached:]\twhy\n\
+              a format\tatomos-a\tsees\tpng\t-\twhy\n",
+        );
+        let (written, unmended) = fixed(root, &every()).expect("fixed");
+        assert_eq!(written, Vec::<String>::new());
+        assert!(
+            !unmended.is_empty() && unmended.iter().all(|finding| finding.path == formats),
+            "{unmended:?}"
+        );
+        std::fs::remove_file(root.join(formats)).expect("removed");
+        // A clippy.toml without its region is what the fix cannot mend.
+        write("clippy.toml", b"doc-valid-idents = []\n");
+        let (written, unmended) = fixed(root, &every()).expect("fixed");
+        assert_eq!(written, Vec::<String>::new());
+        assert_eq!(
+            unmended
+                .iter()
+                .map(|finding| finding.path.as_str())
+                .collect::<Vec<_>>(),
+            ["clippy.toml"]
+        );
+        std::fs::remove_file(root.join("clippy.toml")).expect("removed");
+        assert_eq!(
+            fixed(root, &every()).expect("fixed"),
+            (Vec::new(), Vec::new())
+        );
+        std::fs::remove_file(root.join("deny.toml")).expect("removed");
+        std::fs::create_dir(root.join("deny.toml")).expect("made");
+        assert!(matches!(fixed(root, &every()), Err(Error::Unread { .. })));
+        std::fs::remove_dir(root.join("deny.toml")).expect("removed");
+        // A deny.toml that is a link, to a file outside the repository:
+        // refused, and nothing written through it.
+        let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+        let outside = elsewhere.path().join("deny.toml");
+        let unmended = format!("[bans]\n{begin}\ndeny = []\n{end}\n");
+        std::fs::write(&outside, &unmended).expect("written");
+        std::os::unix::fs::symlink(&outside, root.join("deny.toml")).expect("linked");
+        let refused = fixed(root, &every()).expect_err("a link is opened through");
+        assert!(
+            matches!(&refused, Error::Unread { path, .. } if path.ends_with("deny.toml")),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(
+            std::fs::read_to_string(&outside).expect("read"),
+            unmended,
+            "nothing written through a link"
+        );
+    }
+
+    /// A workspace of one crate, `crates/a`, its library `lib`, in a
+    /// repository of its own at `root` that ignores rustfmt's backups, as
+    /// atomos's does, every file staged.
+    fn workspace(root: &std::path::Path, lib: &str) {
+        atomos_testkit::repository::made(root, &[]);
+        std::fs::create_dir_all(root.join("crates/a/src")).expect("made");
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/a\"]\n",
+        )
+        .expect("written");
+        std::fs::write(
+            root.join("crates/a/Cargo.toml"),
+            "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        )
+        .expect("written");
+        std::fs::write(root.join("crates/a/src/lib.rs"), lib).expect("written");
+        std::fs::write(root.join(".gitignore"), "*.rs.bk\n").expect("written");
+        git(root, &["add", "."]);
+    }
+
+    /// Out of rustfmt's form, and of rule 24's order.
+    const UNFORMED: &str = "#[derive(Clone, Debug)]\nstruct   S ;\n";
+
+    /// Verifies: REQ-CI-28. Technique: breakers, each a symbolic link the
+    /// working tree holds among a crate's sources whatever its name, red
+    /// without the fix -- a directory of modules linked out of the
+    /// repository (`mod part;`), and a file no `.rs` names that a `#[path]`
+    /// module is, both not yet tracked; one that Git ignores; the tracked
+    /// link to a Rust file.
+    /// Oracle: specification -- the fix ends in 1 naming the link, and
+    /// neither it nor rustfmt, which is not started, writes what the link
+    /// points at.
+    #[test]
+    fn the_fix_writes_through_no_linked_module_and_starts_no_rustfmt() {
+        for (lib, link, target) in [
+            ("mod part;\n", "part", "mod.rs"),
+            (
+                "#[path = \"data.txt\"]\nmod data;\n",
+                "data.txt",
+                "data.txt",
+            ),
+            ("#[path = \"x.rs.bk\"]\nmod x;\n", "x.rs.bk", "x.rs.bk"),
+            ("mod linked;\n", "linked.rs", "linked.rs"),
+        ] {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            workspace(root, lib);
+            let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+            let outside = elsewhere.path().join(target);
+            std::fs::write(&outside, UNFORMED).expect("written");
+            let pointed = if target == "mod.rs" {
+                elsewhere.path().to_owned()
+            } else {
+                outside.clone()
+            };
+            std::os::unix::fs::symlink(&pointed, root.join("crates/a/src").join(link))
+                .expect("linked");
+            if link == "linked.rs" {
+                git(root, &["add", "."]);
+            }
+            let ended = crate::fix::run(root, &every(), &Output::kept(false).0);
+            assert_eq!(
+                std::fs::read_to_string(&outside).expect("read"),
+                UNFORMED,
+                "nothing written through {link}"
+            );
+            assert_eq!(
+                format!("{ended:?}"),
+                format!("{:?}", std::process::ExitCode::FAILURE),
+                "{link}"
+            );
+            let Err(Error::Linked(found)) = fixed(root, &every()) else {
+                panic!("{link} is no finding");
+            };
+            assert_eq!(
+                found
+                    .iter()
+                    .map(|finding| (finding.path.as_str(), finding.rule))
+                    .collect::<Vec<_>>(),
+                [(format!("crates/a/src/{link}").as_str(), "C-UNSAFE-1")]
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-28. Technique: equivalence partitioning over where
+    /// the link stands, a fault each -- a tracked crate's source directory
+    /// (beneath the crates' place), the crates' place itself, and the
+    /// directory above the fuzz targets' place -- replaced in the working
+    /// tree by a link to a directory outside the repository that holds a
+    /// file out of order. Oracle: specification -- the fix fails naming the
+    /// link, and writes nothing beneath it.
+    #[test]
+    fn the_fix_writes_beneath_no_linked_parent_of_a_tracked_file() {
+        for (link, inside) in [
+            ("crates/a/src", "lib.rs"),
+            ("crates", "a/src/lib.rs"),
+            ("fuzz", "targets/x.rs"),
+        ] {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            workspace(root, UNFORMED);
+            let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
+            let outside = elsewhere.path().join(inside);
+            std::fs::create_dir_all(outside.parent().expect("in a directory")).expect("made");
+            std::fs::write(&outside, UNFORMED).expect("written");
+            let replaced = root.join(link);
+            if replaced.exists() {
+                std::fs::remove_dir_all(&replaced).expect("removed");
+            }
+            std::os::unix::fs::symlink(elsewhere.path(), &replaced).expect("linked");
+            let refused = fixed(root, &every()).expect_err("a linked parent");
+            assert_eq!(
+                atomos_error::said(&refused),
+                format!(
+                    "the working tree holds symbolic links among its Rust, which rustfmt follows to whatever they point at: {link}"
+                )
+            );
+            let ended = crate::fix::run(root, &every(), &Output::kept(false).0);
+            assert_eq!(
+                format!("{ended:?}"),
+                format!("{:?}", std::process::ExitCode::FAILURE),
+                "{link}"
+            );
+            assert_eq!(
+                std::fs::read_to_string(&outside).expect("read"),
+                UNFORMED,
+                "nothing written beneath {link}"
+            );
+        }
+    }
 }

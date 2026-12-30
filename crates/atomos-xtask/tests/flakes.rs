@@ -2,7 +2,7 @@
 
 //! The flakes stage (CONTRIBUTING §10, roadmap M0.100; the block
 //! flakesbase), end to end through the driver's own program: a test
-//! program started under a round's conditions (`cargo xtask flakes
+//! program started under a round's conditions (`cargo xtask __flakes
 //! enter`), the rounds over fixtures that each fail under one condition
 //! alone -- the stage's breakers, which the contract stage ran in every
 //! gate while the stage was the shell's -- and the scope a checkout gives
@@ -102,7 +102,7 @@ const FIXTURES: &[Fixture] = &[
     (
         "own_status",
         "false",
-        "if [ \"$times\" = 1 ]; then exit 125; fi",
+        "if [ \"$times\" = 1 ]; then exit 126; fi",
         &[("exited NNN and named no test", &[1])],
     ),
     // Killed by a signal in the third round, long before its bound.
@@ -827,11 +827,13 @@ fn a_program_starts_with_every_condition_of_its_round() {
     atomos_testkit::executable::write(&probe, PROBE, 0o755);
     let said = Run::new(PROGRAM)
         .args([
-            "flakes",
+            "__flakes",
             "enter",
             "--umask",
             "002",
             "--network",
+            "own",
+            "--ports",
             "40000-40100",
         ])
         .args(["--zone", "Asia/Kathmandu", "--"])
@@ -870,7 +872,7 @@ fn a_program_starts_with_every_condition_of_its_round() {
     assert_eq!(lines[6], "Connection refused", "{text}");
     // On the machine's network, the ports are the machine's.
     let machine = Run::new(PROGRAM)
-        .args(["flakes", "enter", "--umask", "022", "--"])
+        .args(["__flakes", "enter", "--umask", "022", "--"])
         .args([&probe])
         .timeout(Timeout::Start)
         .output()
@@ -887,7 +889,7 @@ fn a_program_starts_with_every_condition_of_its_round() {
     // Named no condition and handed none of cargo's variables: the
     // driver's fixed environment, and nothing of cargo's.
     let bare = Run::new(PROGRAM)
-        .args(["flakes", "enter", "--"])
+        .args(["__flakes", "enter", "--"])
         .args([&probe])
         .env_remove("CARGO_MANIFEST_DIR")
         .env_remove("CARGO_PKG_NAME")
@@ -998,7 +1000,7 @@ fn a_program_starts_with_the_standard_streams_alone_and_no_jobserver() {
     let log = std::fs::File::create(&path).expect("made");
     let jobserver = jobserver::Client::new(2).expect("a jobserver");
     let mut started = atomos_ci::process::Program::new(PROGRAM)
-        .args(["flakes", "enter", "--umask", "022", "--"])
+        .args(["__flakes", "enter", "--umask", "022", "--"])
         .arg(&probe)
         .env("ATOMOS_CI_JOBSERVER", "environment")
         .start(&log, Some(&jobserver))
@@ -1016,13 +1018,13 @@ fn a_program_starts_with_the_standard_streams_alone_and_no_jobserver() {
 /// Verifies: REQ-CI-448. Technique: fault injection -- a condition that
 /// cannot be set, and words out of their form. Oracle: specification --
 /// the program never started, the status the stage reads as such, and
-/// why said.
+/// why said; words out of their form refused by the tree.
 #[test]
 fn a_condition_that_cannot_be_set_starts_nothing_and_says_why() {
     let root = tempfile::tempdir().expect("a directory of the test's own");
     let started = root.path().join("started");
     let said = Run::new(PROGRAM)
-        .args(["flakes", "enter", "--group"])
+        .args(["__flakes", "enter", "--group"])
         .args([root.path().join("no-group")])
         .args(["--", "/usr/bin/touch"])
         .args([&started])
@@ -1030,25 +1032,47 @@ fn a_condition_that_cannot_be_set_starts_nothing_and_says_why() {
         .timeout(Timeout::Start)
         .output()
         .expect("ran");
-    assert_eq!(said.status.code(), Some(125), "{said:?}");
+    assert_eq!(said.status.code(), Some(126), "{said:?}");
     let text = String::from_utf8_lossy(&said.stdout);
     assert!(text.contains("could not be moved into its group"), "{text}");
     assert!(!started.exists());
     let usage = Run::new(PROGRAM)
-        .args(["flakes", "rounds"])
+        .args(["__flakes", "rounds"])
         .stderr_to_stdout()
         .timeout(Timeout::Start)
         .output()
         .expect("ran");
     assert_eq!(usage.status.code(), Some(3), "{usage:?}");
     let refused = Run::new(PROGRAM)
-        .args(["flakes", "enter", "--umask", "9", "--", "/bin/true"])
+        .args(["__flakes", "enter", "--umask", "9", "--", "/bin/true"])
         .stderr_to_stdout()
         .timeout(Timeout::Start)
         .output()
         .expect("ran");
-    assert_eq!(refused.status.code(), Some(125), "{refused:?}");
-    assert!(String::from_utf8_lossy(&refused.stdout).contains("\"9\" is no mask of permissions"));
+    // Words out of their form are the tree's to refuse, at the usage
+    // status, before any condition is set.
+    assert_eq!(refused.status.code(), Some(3), "{refused:?}");
+    assert!(String::from_utf8_lossy(&refused.stdout).contains("--umask"));
+    // Ports for the machine's network, whose ports are the machine's: a
+    // usage error too, nothing started.
+    let unpaired = Run::new(PROGRAM)
+        .args([
+            "__flakes",
+            "enter",
+            "--network",
+            "machine",
+            "--ports",
+            "40000-41023",
+        ])
+        .args(["--", "/usr/bin/touch"])
+        .args([&started])
+        .stderr_to_stdout()
+        .timeout(Timeout::Start)
+        .output()
+        .expect("ran");
+    assert_eq!(unpaired.status.code(), Some(3), "{unpaired:?}");
+    assert!(String::from_utf8_lossy(&unpaired.stdout).contains("--network machine"));
+    assert!(!started.exists());
 }
 
 /// Git asked in `root`, which must agree.
@@ -1270,7 +1294,7 @@ fn job_in(
     let run = root.join("run");
     std::fs::create_dir_all(&run).expect("made");
     let said = Run::new(PROGRAM)
-        .args(["job", "flakes/rounds"])
+        .args(["__job", "flakes/rounds"])
         .current_dir(root)
         .env("CARGO", CARGO)
         .env("CARGO_TARGET_DIR", target)
@@ -1540,7 +1564,7 @@ fn ended_while_it_runs(
             "ATOMOS_FLAKES_ROWS=1".into(),
             "ATOMOS_FLAKES_ROUNDS=1".into(),
             std::ffi::OsString::from(PROGRAM),
-            "job".into(),
+            "__job".into(),
             "flakes/rounds".into(),
         ],
     )

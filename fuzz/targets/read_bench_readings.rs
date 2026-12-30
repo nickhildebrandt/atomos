@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the machine under test said coming up took, as `cargo xtask bench`
-//! reads it from the daemon's transcript `atomos test` keeps (roadmap
-//! M0.44, M0.648, docs/boot/testd.md "What coming up took"): any lines --
-//! readings, the daemon's other lines, lines that hold the mark after other
-//! words, values with words after them. Whatever the lines, the reader
-//! answers readings or refuses; what it answers holds a processor time at
-//! its start, and, of the readings said alone, a readiness no earlier than
-//! the start by the clock and as many units as there are `memory` lines, a
-//! count of them among the lines that begin with the mark.
+//! What the machine under test said coming up took, as `cargo xtask
+//! scenario verify` reads it from the daemon's transcript `atomos test`
+//! keeps (roadmap M0.44, M0.648, docs/boot/testd.md "What coming up
+//! took"): any lines -- readings, the daemon's other lines, lines that hold
+//! the mark after other words, values with words after them. Whatever the
+//! lines, the reader answers readings or refuses; what it answers holds a
+//! processor time at its start, and, of the readings said alone, a
+//! readiness no earlier than the start by the clock and as many units as
+//! there are `memory` lines, a count of them among the lines that begin
+//! with the mark.
 //!
 //! Verifies: REQ-CI-802. Technique: fuzz. Oracle: invariant.
 //!

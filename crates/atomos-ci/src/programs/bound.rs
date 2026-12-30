@@ -35,18 +35,22 @@ const VALUED_OPTIONS: [&str; 7] = [
 ];
 
 /// The network a program runs in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Network {
     /// A user and a network namespace of its own, the loopback alone.
     Own,
-    /// The machine's.
+    /// The machine's: where a program runs that names none.
+    #[default]
     Machine,
 }
 
 impl Network {
-    /// The word a step's line and the namespace's stage say it by.
+    /// Every network, in the order the command line lists them.
+    pub const ALL: [Self; 2] = [Self::Own, Self::Machine];
+
+    /// The word a step's line and the command line say it by.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Own => "own",
             Self::Machine => "machine",
@@ -56,12 +60,27 @@ impl Network {
     /// The network `word` says.
     #[must_use]
     pub fn of(word: &str) -> Option<Self> {
-        match word {
-            "own" => Some(Self::Own),
-            "machine" => Some(Self::Machine),
-            _ => None,
-        }
+        Self::ALL.into_iter().find(|network| network.word() == word)
     }
+}
+
+/// The words of the networks, in the order of [`Network::ALL`]: the one
+/// list of them, which the command line's choice is written from.
+const NETWORK_WORDS: [&str; Network::ALL.len()] = {
+    let mut words = [""; Network::ALL.len()];
+    let mut index = 0;
+    while index < words.len() {
+        words[index] = Network::ALL[index].word();
+        index += 1;
+    }
+    words
+};
+
+// `--network` names a network by its word (`own`, `machine`).
+impl atomos_arguments::Choice for Network {
+    const NAMES: &'static [&'static [&'static str]] =
+        &crate::task::grammar::choices(&NETWORK_WORDS);
+    const VALUES: &'static [Self] = &Self::ALL;
 }
 
 /// What the list says of one binary.

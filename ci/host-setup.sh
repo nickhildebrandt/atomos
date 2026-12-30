@@ -143,7 +143,7 @@ runuser -l "$who" -c \
     "export XDG_RUNTIME_DIR=/run/user/$(id -u "$who") \
      && cd $(printf '%q' "$checkout") \
      && if command -v cargo-deny >/dev/null && command -v cargo-audit >/dev/null; then \
-            cargo xtask schedule run advisory-snapshot .; \
+            cargo xtask schedule run --checkout . advisory-snapshot; \
         else \
             echo 'host-setup: the advisory snapshot is not refreshed now: cargo-deny or cargo-audit is not installed yet (cargo xtask setup installs them); its timer refreshes it'; \
         fi \

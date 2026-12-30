@@ -14,7 +14,7 @@
 //! preparation lays those files into the one store of the pinned corpora
 //! (`atomos_corpora`, decision 0442) before any test starts -- the
 //! driver, for every crate whose tests take that crate
-//! (`atomos_ci::corpora`), runs `cargo xtask corpora lay` within a
+//! (`atomos_ci::corpora`), runs `cargo xtask setup corpora` within a
 //! deadline of its own -- and names it in `ATOMOS_CORPORA`; the gate
 //! reads them offline, its step in a network of its own, by the lab's one
 //! reading of the laid store, which the interpretation gate
@@ -27,7 +27,7 @@
 //! (its `tests/gate.rs`). By hand, the whole of it in one line:
 //!
 //! ```text
-//! ATOMOS_CORPORA=$(cargo xtask corpora lay) cargo test -p atomos-pdf-syntax --features network --test corpus
+//! ATOMOS_CORPORA=$(cargo xtask setup corpora) cargo test -p atomos-pdf-syntax --features network --test corpus
 //! ```
 //!
 //! A panic and an overrun are caught file by file and named; an abort (a

@@ -1,8 +1,8 @@
 /*
  * The generator's fixture library (atomos-ci's tests of `cargo xtask
- * binding`): a structure, a macro bindgen leaves to clang, a handle
- * integer, a function safe to call, a function taking a pointer and one
- * taking a `va_list`.
+ * build binding`): a structure, a macro bindgen leaves to clang, a
+ * handle integer, a function safe to call, a function taking a pointer
+ * and one taking a `va_list`.
  */
 #include <stdarg.h>
 

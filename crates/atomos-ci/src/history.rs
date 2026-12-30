@@ -23,7 +23,7 @@
 //!   processor time rises with it on a loaded machine -- the start's what
 //!   the machine carried before the run, the end's the run's own jobs among
 //!   it -- said beside the figure stage 1's bound is stepped by (`cargo
-//!   xtask stage-one`, [`crate::times::stage_one`]).
+//!   xtask history show`, [`crate::times::stage_one`]).
 //!
 //! A field that says nothing of a run -- a test's processor time, which
 //! the shell script does not measure, a stage's load, a whole run's work --
@@ -63,7 +63,7 @@
 //! a machine adds to the same files, so that a test is judged by every run
 //! it had there. A line is appended whole in one write, as `O_APPEND`
 //! keeps it whole beside another run's; the shell script's are kept by the
-//! driver too (`cargo xtask keep`), so that every row is written here.
+//! driver too (`cargo xtask history add`), so that every row is written here.
 //!
 //! The directory is the CI's own, beside atomos's and never in it:
 //! `$XDG_STATE_HOME/atomos/` is the state of `atomos` itself, which holds
@@ -1136,7 +1136,7 @@ mod tests {
 
     // Requirement: the shell script's readers of a history pass over a file
     // of an older form by the one header the driver writes (its awk reads
-    // what the driver keeps for it, `cargo xtask keep`). Technique:
+    // what the driver keeps for it, `cargo xtask history add`). Technique:
     // comparison of the two places the header is written. Oracle: this
     // module's constant.
     #[test]

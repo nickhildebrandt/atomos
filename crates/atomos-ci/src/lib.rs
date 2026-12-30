@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The CI's driver: the pipeline of CONTRIBUTING.md §10 as a program of the
-//! workspace, run as `cargo xtask ci` (decision 0200, the owner's of
-//! 2026-12-20, superseding Q-005's "one staged script").
+//! workspace, run as `cargo xtask validate`, `test` and `publish`, one verb
+//! a tier (decision 0200, the owner's of 2026-12-20, superseding Q-005's
+//! "one staged script"; the command-line standard's grammar, roadmap
+//! M3.221).
 //!
 //! A run is planned before it starts ([`plan`]): the tier and the stages
 //! named become jobs, each with what it needs of the machine. The machine
@@ -17,7 +19,7 @@
 //! held to a deadline drawn from its stage's own runs ([`deadline`], the
 //! CI's one rule), what each said relayed in the order of the plan and
 //! written to the run's directory with its events ([`run`]), the failing cases its property tests kept named
-//! among them ([`kept_cases`]); the process `cargo xtask ci` is reaps what
+//! among them ([`kept_cases`]); the process `cargo xtask validate` is reaps what
 //! the driver leaves, so that no job outlives the run however the driver
 //! ends ([`reaper`]). Every job's processor time is the kernel's account of
 //! it as it is reaped, and every stage's time -- the clock's and the
@@ -55,7 +57,7 @@
 //! passwords built again from their pinned sources ([`password_lists`]),
 //! and in stages 2 and 3 the loom models of the lock-free protocols
 //! ([`loom`]),
-//! each the driver's own program started again for it, `cargo xtask job
+//! each the driver's own program started again for it, `cargo xtask __job
 //! <stage>/<name>` ([`task`]), so that every job is a program. Before the
 //! tests that need them the stages ask the driver for the acceptance
 //! tests' recipes ([`recipes`]). Every job
@@ -88,11 +90,11 @@
 //! slices), and a legacy stage asks it as a task of the program the driver
 //! hands it: adopted code's record and its advisories ([`adopted`]), which
 //! the `deps` stage asks, the coverage stage's settlement of each
-//! profile alone ([`conservation`], `cargo xtask conservation`), its
+//! profile alone ([`conservation`], `cargo xtask __conservation`), its
 //! reading of the measured machines' records ([`shares`], `cargo xtask
-//! shares`), and the effect stage's count of the claims its machine tests
+//! __shares`), and the effect stage's count of the claims its machine tests
 //! judged, each held to what its machines said ([`claims`], `cargo xtask
-//! claims`).
+//! __claims counted`).
 //!
 //! Beside the pipeline, the driver writes down what cargo resolves for the
 //! cache epochs, which no build script may ask cargo for ([`features`]),

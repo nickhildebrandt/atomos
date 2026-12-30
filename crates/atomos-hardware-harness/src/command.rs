@@ -15,7 +15,7 @@
 //! record's status ([`crate::record::status`]), or 2 where the command
 //! line does not read. `--root` asks the machine whose files are under the
 //! directory -- a machine's tree mounted elsewhere, or one a test lays out
-//! -- in place of the one the program runs on. `cargo xtask hardware`
+//! -- in place of the one the program runs on. `cargo xtask machine`
 //! copies the program to the machine under test and starts it there, one
 //! claim a run; a person may start it the same way. `script [--seconds
 //! <n>]` writes the script `capture gestures` records the person following
@@ -1012,7 +1012,7 @@ mod tests {
     }
 
     /// The program's bounds are the ones `data/bounds` says, which the
-    /// controller, `cargo xtask hardware`, is held to as well: it refuses
+    /// controller, `cargo xtask machine`, is held to as well: it refuses
     /// before it asks a machine what the program would refuse on it.
     #[test]
     fn the_bounds_are_the_ones_the_controller_is_held_to() {

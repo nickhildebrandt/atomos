@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The pinned corpora the tests read (decision 0442): one store a host keeps that keeps each file by its SHA-256 -- the public test collections, and the PDF engine's corpus files, each fetched whole or read out of a ZIP or tar archive -- laid before the tests by `cargo xtask corpora lay` through the workspace's one fetch scheduler within a bound its bytes give, saying where it stands while it is slow; and the store as laid, read by a test offline and held to its pin -- a file not laid naming the lay, a damaged one its place; never shipped"
+description = "The pinned corpora the tests read (decision 0442): one store a host keeps that keeps each file by its SHA-256 -- the public test collections, and the PDF engine's corpus files, each fetched whole or read out of a ZIP or tar archive -- laid before the tests by `cargo xtask setup corpora` through the workspace's one fetch scheduler within a bound its bytes give, saying where it stands while it is slow; and the store as laid, read by a test offline and held to its pin -- a file not laid naming the lay, a damaged one its place; never shipped"
 
 [package.metadata.atomos]
 domain = "test"

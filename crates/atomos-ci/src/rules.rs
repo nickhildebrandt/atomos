@@ -124,7 +124,7 @@ fn judged_against(
     // change, read from Git's objects and judged by the rules over a
     // change, which share no reading with the rules over the tree: the job
     // takes the clock of the longer of the two, not of both.
-    // The rules' job is a process of its own (`cargo xtask job
+    // The rules' job is a process of its own (`cargo xtask __job
     // <stage>/rules`, `crate::plan::Work::is_own`), which ends as they do:
     // what they read -- every file's tokens and syntax tree -- is left to it
     // to give back whole, never freed a piece at a time, which cost the
@@ -997,7 +997,7 @@ mod tests {
             shown.first().copied(),
             Some(
                 format!(
-                    "  FIX   cargo xtask fix {path} writes what these rules ask; the patch it \
+                    "  FIX   cargo xtask format {path} writes what these rules ask; the patch it \
                      writes, for git apply in the repository's root:"
                 )
                 .as_str()

@@ -1057,7 +1057,7 @@ fn survivors(snapshot: &Snapshot, repository: &Repository, plan: &mut Plan) {
 
 /// The survivors' table with its rows of code that is gone struck, by the
 /// import's own rule run without the router's results
-/// (`cargo xtask continuous strike`): what the import's `survivors` does of a row no
+/// (`cargo xtask campaign prune`): what the import's `survivors` does of a row no
 /// part tested, where no part ran -- a row whose file the checkout no longer
 /// has, or whose file no longer names the function it was made in, goes,
 /// said once a file; every other row stays as it was. What the commit that

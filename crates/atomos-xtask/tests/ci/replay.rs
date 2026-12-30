@@ -59,7 +59,7 @@ fn the_replay_is_a_program_of_the_driver_s_own_that_another_job_s_failure_ends()
         ("CARGO_ENCODED_RUSTFLAGS", ""),
         ("FIXTURE_WAITING", waiting_said.as_str()),
     ];
-    let said = fixture.xtask(&["ci", "replay"], &environment);
+    let said = fixture.xtask(&["test", "replay"], &environment);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.all()
@@ -71,7 +71,7 @@ fn the_replay_is_a_program_of_the_driver_s_own_that_another_job_s_failure_ends()
     fixture.write("fuzz/corpus/waits/forever", "wait");
     fixture.git(&["add", "."]);
     fixture.told(&[("FAIL_AFTER", waiting_said.as_str())]);
-    let said = fixture.xtask(&["ci", "clippy", "replay"], &environment);
+    let said = fixture.xtask(&["test", "clippy", "replay"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(
@@ -109,7 +109,7 @@ fn a_replay_asked_to_end_ends_its_deaf_target_at_once_and_ends_with_the_signal()
     atomos_testkit::told::pipe(&waiting);
     let replay = signalled(
         &fixture,
-        &["job", "replay/corpus"],
+        &["__job", "replay/corpus"],
         &[
             ("ATOMOS_CI_TIER", "feature".as_ref()),
             ("ATOMOS_CI_STRICT", "0".as_ref()),

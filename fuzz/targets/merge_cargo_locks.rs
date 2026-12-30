@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A Cargo lock as `cargo xtask fold locks` takes each side of one
-//! (decision 0252): read with the workspace's reader of a lock, every
+//! A Cargo lock as `cargo xtask fold merge --kind locks` takes each side of
+//! one (decision 0252): read with the workspace's reader of a lock, every
 //! dependency resolved to its package. Whoever made the branch wrote it.
 //! Whatever it is, it is taken or refused; a lock taken is written as
 //! Cargo writes it and taken again as the same packages; merged with itself

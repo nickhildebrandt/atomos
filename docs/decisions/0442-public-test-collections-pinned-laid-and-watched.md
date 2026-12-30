@@ -56,7 +56,7 @@ the commit it judged (corpuslaid, M0.608: no test fetches).
    by the same reader as the tests ([0200](0200-the-ci-in-rust.md)).
 2. **The gate runs the pinned version, always, offline.** The stage's
    preparation lays every pinned archive before its tests
-   (`cargo xtask corpora lay`), through the workspace's one fetch
+   (`cargo xtask setup corpora`), through the workspace's one fetch
    scheduler into the one store that keeps each file by its SHA-256
    (`atomos-corpora`), within a bound the bytes it lacks give, saying
    where it stands while it is slow. The store is one a host keeps across
@@ -71,7 +71,7 @@ the commit it judged (corpuslaid, M0.608: no test fetches).
    landed second and carries it: `atomos-corpora` holds the one store --
    a file fetched whole or read out of a ZIP or tar archive, as the PDF
    corpus's are -- which `atomos-pdf-lab` keeps its files in and its gates
-   read; `cargo xtask corpora lay` lays the collections and the PDF parse
+   read; `cargo xtask setup corpora` lays the collections and the PDF parse
    gate's files of the run's tier (`--tier`) together; the CI's driver
    lays it once as it lists the network's suite, for every crate whose
    tests take `atomos-corpora` as Cargo says -- the one source of its

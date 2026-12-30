@@ -2,7 +2,7 @@
 # stage into parts (docs/ci.md, "The effect stage in parts"; roadmap
 # M0.306): its target, the test, and the median of the seconds of its last
 # five passed runs in the tier the history was asked for. Written by `cargo
-# xtask parts times` alone, from a machine's history; a test it does not
+# xtask build part-times` alone, from a machine's history; a test it does not
 # hold weighs as the longest of its target. The times only divide: a stale
 # one makes the parts unequal, never a test left out.
 # kind: data

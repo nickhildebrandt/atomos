@@ -1305,17 +1305,27 @@ fn the_driver_refuses_what_it_cannot_judge() {
     // The command line: misused, and an answer said either way.
     let (output, kept) = atomos_output::Output::kept(false);
     assert_eq!(
-        super::main(&[], &output),
+        crate::task::dispatch(
+            ["cargo xtask", "__coverage"]
+                .map(std::ffi::OsString::from)
+                .to_vec(),
+            &output
+        ),
         std::process::ExitCode::from(crate::task::USAGE)
     );
     assert!(
         kept.status()
-            .starts_with("error: coverage takes the exports"),
+            .contains("cargo xtask: missing exports operand"),
         "{}",
         kept.status()
     );
     assert_eq!(
-        super::main(&["a".to_owned(), "elsewhere".to_owned()], &output),
+        crate::task::dispatch(
+            ["cargo xtask", "__coverage", "a", "elsewhere"]
+                .map(std::ffi::OsString::from)
+                .to_vec(),
+            &output
+        ),
         std::process::ExitCode::FAILURE
     );
     assert!(
