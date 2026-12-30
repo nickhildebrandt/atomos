@@ -189,7 +189,7 @@
         <ol class="ticks">
           {%- for claim, name, line, standard in [
             ("verified_boot", "UEFI Secure Boot", "Nothing unsigned starts: the firmware holds the project's own key.", "UEFI Secure Boot, the project's own keys in db"),
-            ("vault", "TPM 2.0", "The vault opens only on what was signed, and with a PIN too where anyone can reach the machine.", "TCG TPM 2.0, a signed PCR policy"),
+            ("vault", "TPM 2.0", "The vault opens only on what was signed.", "TCG TPM 2.0, a signed PCR policy"),
             ("verified_boot", "Signed kernel image", "Kernel, command line and the system's root hash: one signed file.", "Unified Kernel Image, UAPI Group"),
             ("verified_boot", "dm-verity", "A read-only system, every block checked as it is read.", "dm-verity, a SHA-256 hash tree"),
             ("hardened", "Sandboxed services", "The disk monitor's exposure from " ~ figures.smartd_before.value ~ " to " ~ figures.smartd_after.value ~ ".", "systemd's sandboxing"),
