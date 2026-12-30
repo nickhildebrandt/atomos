@@ -28,6 +28,7 @@
 mod common;
 
 use atomos_printer_raster::{Encoding, Format, Halftone, Page, SheetBack, Side, Sides, Tone};
+use atomos_syscall_process::random::Seeded;
 use atomos_testkit::printer_raster::Header;
 use atomos_testkit::timeout::Timeout;
 
@@ -142,16 +143,14 @@ fn digits(group: &[u32]) -> u32 {
 }
 
 /// A band of `columns` by `lines` pixels in `encoding`'s space, of samples
-/// a fixed sequence from `seed` chooses, runs among them.
+/// the workspace's one seeded stream begun at `seed` chooses, runs among
+/// them.
 fn band(columns: u32, lines: u32, encoding: Encoding, seed: u64) -> Vec<u8> {
     let size = usize::try_from(columns * lines).expect("a size") * encoding.space().samples();
-    let mut state = seed | 1;
+    let mut stream = Seeded::new(seed);
     let mut samples = Vec::with_capacity(size);
     while samples.len() < size {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        let [value, length, ..] = state.to_be_bytes();
+        let [value, length, ..] = stream.draw().to_be_bytes();
         let run = if length % 4 == 0 {
             usize::from(length)
         } else {
