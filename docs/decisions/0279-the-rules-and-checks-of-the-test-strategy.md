@@ -566,6 +566,69 @@ rule is exempt by its name. Section 7's pipeline rules are held to the
 same rule at the pipeline's intake. The registry's check of what a rule
 says of its class is the block ruleclasses.
 
+**Amended 2026-12-26** (block standardsbudgetgates, roadmap M0.471):
+questions 12.1, 12.3 and 12.4, decided by the coordinator as recommended
+on 2026-12-22 (D-20261222-2056-11), are built.
+
+- **12.1, the build's wall time.** Every scenario of the bench has a
+  second row, its wall time's (`bench-<scenario>-wall`, the owner's 2 %),
+  beside its processor time's, and each time is judged by its own row and
+  criterion: the wall time is slower where the Hodges-Lehmann estimate is
+  above the shift and its exact 95 % interval above no change, measured
+  again before it fails, and failing only where the same time is slower in
+  both passes. "Enough rounds that a 2 % shift is detectable on the host's
+  noise" is a sample size re-estimated from the first rounds' own spread,
+  after Stein (1945): where the interval is wider than the shift either
+  side, the bench takes the rounds that spread asks for, the classical
+  sample size of a two-sided test at 5 % with a power of 80 % to tell a 2 %
+  shift from none, sized from the spread alone and never from where the
+  estimate fell, up to fifty a version; where the first rounds ask for more
+  than 200 no second stage is taken, as fifty could not resolve it, and an
+  interval still wider than the shift is said not resolved, never a pass
+  ([measurement
+  0428](../measurements/0428-the-bench-s-wall-time-against-itself.md)). A
+  slowdown a change means to make is accepted for one release beside the
+  row's shift by a measurement record the change brings (C-BUDGETS-2's
+  wall-time justification, unchanged), and resolved against the accepted
+  shift. **The gate is off** (the coordinator, 2026-12-26): measurement
+  0428 found one of five scenarios resolving the 2 % on a build VM, and a
+  release held by default by the unresolved ones, or a standing consent to
+  pass them, is not acceptable. The gate comes into force with 0428's
+  table, taken on atomos-build4 as a release runs by the release lane, in a
+  window its loop is idle, as a lane's slot cannot reach build4 (the
+  coordinator, 2026-12-30), where it shows the release machine resolves
+  the scenarios; until then every wall row is a `measurement`: the bench counts each wall time against the
+  owner's 2 % and says the shift, the runs' spread and the rounds a version
+  that would resolve it, and fails nothing by it; C-BUDGETS-1 takes the
+  measurement as the scenario's wall-time row. Where build4 cannot resolve
+  a scenario, what makes it resolvable -- the bench on processors of its
+  own, processor time or instructions compared in its place, a paired
+  order -- is proposed with a figure for each before the gate comes into
+  force. The synthetic project's wall time
+  is not an A/B scenario yet: the version before may not read the
+  candidate's project before 1.0, and each version would write its own --
+  roadmap M0.471 carries it.
+- **12.3, the ranks.** CONTRIBUTING §11a ranks the running machine's speed
+  and energy second, beneath correctness, stability, integrity and
+  security and above build time; a longer build is justified by the
+  runtime gain it buys, measured in the same change -- the record that
+  also lets the wall-time row accept the slowdown.
+- **12.4, the image's size.** Every example image's components -- Debian's
+  packages and what atomos laid itself, as the build's record names them,
+  the interim count until the composition record (M15.60) is written into
+  the image and M24.29 ends Debian's part (debianexit item 6, 2026-12-23)
+  -- are a count gate, `components-<example>-<machine>`, marked `follows:
+  configuration`, held at every example's first build by the effect
+  stage's test of it ([measurement
+  0429](../measurements/0429-the-components-of-every-example-image.md)); a
+  component more stands only with the reason its change cites in the row,
+  C-BUDGETS-2's rule for such a count, and needs no grant. Bytes are said
+  beside the count and never gated. Each added component's reason drawn
+  from the dependency model's why-chain, rather than a row's sentence,
+  waits for that record (roadmap M0.471); until then the count holds the
+  number and not the set, so that a component swapped for another stands
+  without a reason.
+
 **Amended 2026-12-28** (block doubledebts, the coordinator's rulings of
 2026-12-27 on the reviews of coveredonmachines and dependencyrecords):
 the owner's grants of a whole kind of rows stay citable by that list's
