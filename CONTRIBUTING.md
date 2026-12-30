@@ -6305,7 +6305,16 @@ other reader, review: until M0.2 (01-standardsregistry).
     depend on. Where §5 leaves no crate both may reach, a widely used crate
     that does exactly that (§4, `hex`) is taken; where none does, a leaf
     crate of the workspace's own, named for what it holds — never `util` or
-    `common`.
+    `common`. A seeded stream -- numbers that repeat from their seed, for a
+    test's world, a simulation, a shuffle, a noise of fixed content -- is
+    drawn from the workspace's one generator, `Seeded` in
+    `atomos_syscall_process::random`, with its shuffle beside it (roadmap
+    M3.186, M0.517): a generator written again, SplitMix64, a xorshift or a
+    congruential one, in a test too, is a helper written twice. A shuffle
+    whose seed is a proptest draw anyway is proptest's own (`prop_shuffle`).
+    A sequence a foreign file fixes is no stream of ours: the C standard's
+    example generator that remakes a fixture of libtiff's bytes is that
+    file's oracle, its comment naming the fixture.
 
 **Enforcement:** `clippy::allow_attributes` and
 `clippy::allow_attributes_without_reason` at `deny`; stage 1's conformance
@@ -6318,13 +6327,17 @@ or `Result<…, &str>` in non-test library code against
 `ci/string-errors.tsv`, which only shrinks, §6 causes an error whose
 message prints what it returns as `source()`, and §5d rule 28 bytes
 written as hexadecimal by hand -- a format of one byte as two digits and nothing else, a table of the
-sixteen --, the kernel's mount table named outside `atomos-mounts`, and the
+sixteen --, the kernel's mount table named outside `atomos-mounts`, the
 kernel's randomness drawn by hashing with a `RandomState` made for it (`RandomState::new()` or
 `::default()` with a method called on it at once) -- decision 0074's two
 sources, `atomos_syscall_process::random` for what is not secret and
 `atomos_cryptography::random` for what is, are the one way -- a reader of
 the kernel's randomness is the typed `random::Source` -- and a state kept as
-a table's keys passes (rule
+a table's keys passes, and a known generator's step written by hand -- its
+constant handed to `wrapping_mul` or `wrapping_add`, as a number or as a
+constant of its file, SplitMix64's, xorshift64*'s or a congruential
+generator's, or a xorshift's three shifts of a value xored with itself --
+outside `Seeded`'s module, with no list of exceptions (rule
 28); C-HELPERS-2 (§5d rule 27) is a construction: an entry of no message,
 `Entry::unidentified`, is refused by Clippy everywhere but in the files of
 `ci/journal-unidentified.tsv` (`ci/owners.tsv`, §7a rule 17), debts that
