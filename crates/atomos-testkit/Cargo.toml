@@ -277,6 +277,10 @@ atomos-network-manager = { workspace = true }
 atomos-network-plan = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
+# The test world's certificate for the loopback and its authority, signed
+# as `atomos test` signs them: what a test that has no project of its own
+# is received over TLS by (src/received.rs).
+atomos-test-image = { workspace = true }
 
 [features]
 # The parts the acceptance tests boot come from Debian's archive the first

@@ -85,7 +85,8 @@ fn serving(argv: impl Fn(u16) -> Vec<String>) -> (u16, Running) {
 /// The terms `atomos test` hands the prober for `keeper`, with `secret`,
 /// written where the daemon reads them.
 fn terms(at: &Path, keeper: &Keeper, secret: &str) {
-    let provided = atomos_engine::world::provided(keeper, secret.as_bytes()).expect("stood for");
+    let provided =
+        atomos_test_image::world::provided(keeper, secret.as_bytes()).expect("stood for");
     std::fs::write(at.join("terms"), provided.terms).expect("written");
 }
 
@@ -98,14 +99,13 @@ fn record(at: &Path) -> String {
 /// `at` under the names the prober writes them under for the provider's
 /// servers, which read them there.
 fn certified(at: &Path, host: &str) {
-    let world = atomos_engine::world::signed(std::time::SystemTime::now(), &[host.to_owned()])
-        .expect("the world");
-    let key_at = world
-        .clock
-        .find("-----BEGIN PRIVATE KEY-----")
-        .expect("a key");
-    std::fs::write(at.join("certificate.pem"), &world.clock[..key_at]).expect("written");
-    std::fs::write(at.join("key.pem"), &world.clock[key_at..]).expect("written");
+    let certified =
+        atomos_test_image::world::signed(std::time::SystemTime::now(), &[host.to_owned()])
+            .expect("the world, signed")
+            .certified
+            .expect("its certificate");
+    std::fs::write(at.join("certificate.pem"), &certified.certificate).expect("written");
+    std::fs::write(at.join("key.pem"), certified.key.expose_secret()).expect("written");
 }
 
 /// The world's authority, written into `at` for a tool to trust alone.
@@ -113,7 +113,7 @@ fn authority(at: &Path) -> std::path::PathBuf {
     let path = at.join("authority.pem");
     std::fs::write(
         &path,
-        atomos_engine::world::authority().expect("the world's authority"),
+        atomos_test_image::world::authority().expect("the world's authority"),
     )
     .expect("written");
     path
@@ -233,7 +233,7 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
         port,
     };
     let client = atomos_cryptography::tls::Client::trusting_only(
-        atomos_engine::world::authority()
+        atomos_test_image::world::authority()
             .expect("the world's authority")
             .as_bytes(),
     )
@@ -318,7 +318,7 @@ fn the_provider_takes_the_update_the_program_sends_over_its_https() {
             "address".to_owned(),
         ]
     });
-    let authority = atomos_engine::world::authority().expect("the world's authority");
+    let authority = atomos_test_image::world::authority().expect("the world's authority");
     let server = format!("https://127.0.0.1:{port}/nic/update");
     // The provider is a server of the world's, which speaks TLS as a server
     // of the outside does: the program asks it as the world's servers are

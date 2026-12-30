@@ -665,18 +665,17 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
     issued(at, "wiki.office.example.com");
     std::fs::copy(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
     let page = "status.example.net";
-    let world = atomos_engine::world::signed(std::time::SystemTime::now(), &[page.to_owned()])
-        .expect("the world signed");
-    let key_at = world
-        .clock
-        .find("-----BEGIN PRIVATE KEY-----")
-        .expect("a key after the certificate");
-    std::fs::write(at.join("page.crt"), &world.clock[..key_at]).expect("written");
-    std::fs::write(at.join("page.key"), &world.clock[key_at..]).expect("written");
+    let certified =
+        atomos_test_image::world::signed(std::time::SystemTime::now(), &[page.to_owned()])
+            .expect("the world, signed")
+            .certified
+            .expect("its certificate");
+    std::fs::write(at.join("page.crt"), &certified.certificate).expect("written");
+    std::fs::write(at.join("page.key"), certified.key.expose_secret()).expect("written");
     std::fs::write(
         at.join("world")
-            .join(atomos_engine::world::authority_looked_up_as().expect("its hash")),
-        atomos_engine::world::authority().expect("the world's authority"),
+            .join(atomos_test_image::world::authority_looked_up_as().expect("its hash")),
+        atomos_test_image::world::authority().expect("the world's authority"),
     )
     .expect("written");
     std::fs::write(at.join("served/health"), "all well\n").expect("the page");
