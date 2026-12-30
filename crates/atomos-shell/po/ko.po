@@ -289,6 +289,22 @@ msgstr "작업 공간 %d"
 msgid "Failed to launch “%s”"
 msgstr "“%s” 실행에 실패했습니다"
 
+msgctxt "Why an app could not be started"
+msgid "The app is no longer installed"
+msgstr ""
+
+msgctxt "Why an app could not be started"
+msgid "The app cannot be started by the desktop"
+msgstr ""
+
+msgctxt "Why an app could not be started"
+msgid "The session's services cannot be reached"
+msgstr ""
+
+msgctxt "Why an app could not be started"
+msgid "The app did not start"
+msgstr ""
+
 # Taken from GNOME's eog catalogue (main, a33e42497703).
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"

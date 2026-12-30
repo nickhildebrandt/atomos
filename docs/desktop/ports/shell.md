@@ -109,7 +109,14 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
   searching -- the apps, then each provider's section, its icon and name
   over five results, in the providers' order --, or "No results"), the
   dock. Escape clears the search, then
-  leaves the overview; Enter launches the first result.
+  leaves the overview, wherever the keyboard is in it -- the search, the
+  dock after a click, an app found, the strip, or nothing of the window's
+  own --: one rule, the window's (`Overview::escape`), bound on the window
+  and run by the search's own Escape too, as gnome-shell's
+  `_onStageKeyPress` hears the stage; GTK hands a key to the widget with
+  the keyboard and those above it first, so a menu or popover open in the
+  overview takes its own Escape before. A text cleared puts the keyboard
+  back in the search. Enter launches the first result.
 - The switcher: a row of icons and the chosen entry's name, as upstream's
   `AppSwitcherPopup` draws it. What it does is the compositor's model's
   (the desktop rulebook's R21.7, the owner's of 2026-12-23): the pointer
@@ -157,16 +164,34 @@ the bus. gnome-shell's `g_app_info_launch` activates an entry that says
   and confined user unit, in `app.slice`. Nothing of the desktop shell's -- its
   environment, its private socket variables least of all -- reaches the
   app; the app is no process of the desktop shell's.
-- **The outcome**: an app that came up leaves the overview; an entry that
-  is gone or not activatable, a bus not reached yet, or an app that could
-  not be started or refused is said to the journal (R13.2), the
-  activation token is withdrawn, and the overview stays -- and says it to
-  the person, over the dash, in gnome-shell's own words, "Failed to launch
-  “%s”" with the app's name (translated from gnome-shell's catalogues), and
-  why on the line below; hidden again when the overview next opens. Said
-  in the overview, not as a notification, since the session bus a
-  notification travels by may be what is missing (the shellglue brief,
-  item 4).
+- **The outcome**: an app that came up leaves the overview where it was
+  not left since the launch was asked (`State::closings`, counted at the
+  ask): one left meanwhile and opened again is no launch's to close; an
+  entry that is gone or not activatable, a bus not reached yet, or an app
+  that could not be started or refused is said to the journal (R13.2),
+  with its details, the activation token is withdrawn, and the overview
+  stays -- and says it to the person, over the dash, in gnome-shell's own
+  words, "Failed to launch “%s”" with the app's name (translated from
+  gnome-shell's catalogues), and why on the line below, in one sentence
+  of the port's for each kind of failure (`messages::launch_failure`:
+  the app no longer installed, not started by the desktop, the session's
+  services not reached, the app not started). A launch holds nothing
+  open: Escape leaves while it waits and after it failed, and takes
+  nothing unread away -- the failure of a launch asked in an overview is
+  kept until the overview is next opened, and said there once more; one
+  that comes after that overview was left is said at the next opening,
+  or in the one that shows, once. A launch that came up takes away a
+  failure said in the overview it leaves, which was seen there, and one
+  of its own app, no longer true. Said in the overview, not as a
+  notification, since the session bus a notification travels by may be
+  what is missing (the shellglue brief, item 4), and no banner draws one
+  yet (the coordinator, 2026-12-30, on the review of overviewescape).
+  gnome-shell leaves the overview at the click and says every failure in
+  its own message tray (`shell_app_activate_full`,
+  `shell_global_notify_error`); the port to the own UI library does so
+  too -- the overview left at the press, the failure in the shell's own
+  banner, which needs no notification server -- and replaces this line
+  (uiportshell3, clarity round 25).
 - **One way**: the Console's host-spawn service is the one caller of the
   service manager's `StartTransientUnit` (R22.35); the contract stage
   refuses the method named anywhere else, the desktop shell's launch module among
@@ -570,7 +595,7 @@ The desktop shell against the rulebook's §23 and gnome-shell main (`9f080c59`),
 |---|---|---|---|
 | Header (R23.1) | none: the top bar is the desktop shell's own surface | the same | kept |
 | Primary menu (R23.2) | none; the clock's date menu and the quick settings, the system menu among them | the same | kept |
-| Keys (R23.9) | Escape and Enter in the search; Super and Alt+Tab are the compositor's to bind, and tell the desktop shell over the protocol | Super, Alt+Tab, and Super+V and Super+M (`toggle-message-tray`) in Mutter's and gnome-shell's bindings | departure, for one key: Super+M opens the date menu in a later slice; Super+V, upstream's other binding for it, opens the clipboard history (Q-648, roadmap M22.161) |
+| Keys (R23.9) | Escape anywhere in the overview, Enter in the search; Super and Alt+Tab are the compositor's to bind, and tell the desktop shell over the protocol | Super, Alt+Tab, and Super+V and Super+M (`toggle-message-tray`) in Mutter's and gnome-shell's bindings | departure, for one key: Super+M opens the date menu in a later slice; Super+V, upstream's other binding for it, opens the clipboard history (Q-648, roadmap M22.161) |
 | Widths (R23.7) | the windows are the compositor's to size: the top bar spans the output, the overview fills it | the same | kept |
 | Search (R23.4) | the overview's entry, focused when it opens | the same | kept |
 | Long work (R23.5) | none | none | kept |

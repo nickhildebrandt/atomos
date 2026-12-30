@@ -107,6 +107,9 @@ impl State {
         let imp = self.imp();
         imp.desktop.replace(desktop.clone());
         if changes.overview && imp.overview.replace(desktop.overview()) != desktop.overview() {
+            if !desktop.overview() {
+                imp.closings.set(imp.closings.get().wrapping_add(1));
+            }
             self.notify_overview();
         }
         if changes.workspaces {
@@ -313,6 +316,18 @@ impl State {
         self.request(&Request::SetOverview(false));
     }
 
+    /// How many times the overview was left, as the compositor told it.
+    /// What was asked in an overview -- a launch -- ends in it alone while
+    /// this stays as it was at the ask: an overview left since, and opened
+    /// again maybe, is told nothing of it. Counted by the leaving, not the
+    /// opening: an ask the shell made before it heard the overview opened
+    /// -- keys typed at once after Super, handed on as the component takes
+    /// the keyboard -- belongs to that overview all the same.
+    #[must_use]
+    pub fn closings(&self) -> u64 {
+        self.imp().closings.get()
+    }
+
     /// Shows the workspace `index`.
     pub fn switch_workspace(&self, index: u32) {
         self.request(&Request::SwitchWorkspace(index));
@@ -327,17 +342,32 @@ impl State {
     /// compositor; one that does not is asked to come up by D-Bus
     /// activation ([`launch`]), handed the activation token `context`
     /// gives, and the overview is left once it came up (the dash's
-    /// `AppIcon.activate`).
+    /// `AppIcon.activate`) -- where it was not left since this call, the
+    /// ask, which the launch is counted from ([`State::closings`]), not
+    /// from its first poll.
     ///
     /// # Errors
     ///
     /// [`launch::Error`]: no desktop entry, one that is not D-Bus
     /// activatable, no session bus, or the app's refusal. The overview
-    /// stays then.
-    pub async fn activate(
+    /// stays then; a launch holds nothing open meanwhile: Escape leaves.
+    pub fn activate(
         &self,
         item: &AppItem,
         context: &gio::AppLaunchContext,
+    ) -> impl Future<Output = Result<(), launch::Error>> + use<> {
+        let asked = self.closings();
+        let (state, item, context) = (self.clone(), item.clone(), context.clone());
+        async move { state.activated(&item, &context, asked).await }
+    }
+
+    /// [`State::activate`] of the launch asked when the overview had been
+    /// left `asked` times.
+    async fn activated(
+        &self,
+        item: &AppItem,
+        context: &gio::AppLaunchContext,
+        asked: u64,
     ) -> Result<(), launch::Error> {
         if item.running() {
             self.request(&Request::ActivateApplication(
@@ -349,25 +379,48 @@ impl State {
         let info = gio_unix::DesktopAppInfo::new(&id).ok_or(launch::Error::Entry { id })?;
         let bus = self.imp().bus.borrow().clone().ok_or(launch::Error::Bus)?;
         let token = context.startup_notify_id(Some(&info), &[]);
-        self.start(&bus, info.upcast_ref(), context, token.as_deref())
+        self.launched(&bus, info.upcast_ref(), context, token.as_deref(), asked)
             .await
     }
 
     /// Asks the app of the desktop entry `info` on `bus` to come up, handed
     /// the activation `token` of `context` where there is one, and leaves
-    /// the overview; where it does not come up, the token is withdrawn, so
-    /// that no window waits on it.
+    /// the overview where it was not left since this call, the ask -- one
+    /// left meanwhile, and opened again maybe, is no launch's to close --;
+    /// where it does not come up, the token is withdrawn, so that no window
+    /// waits on it.
     ///
     /// # Errors
     ///
     /// [`launch::Error`]: an entry that is not D-Bus activatable, which is
     /// not asked, or the app's refusal. The overview stays then.
-    pub async fn start(
+    pub fn start(
         &self,
         bus: &gio::DBusConnection,
         info: &gio::AppInfo,
         context: &gio::AppLaunchContext,
         token: Option<&str>,
+    ) -> impl Future<Output = Result<(), launch::Error>> + use<> {
+        let asked = self.closings();
+        let (state, bus, info, context) =
+            (self.clone(), bus.clone(), info.clone(), context.clone());
+        let token = token.map(String::from);
+        async move {
+            state
+                .launched(&bus, &info, &context, token.as_deref(), asked)
+                .await
+        }
+    }
+
+    /// [`State::start`] of the launch asked when the overview had been left
+    /// `asked` times.
+    async fn launched(
+        &self,
+        bus: &gio::DBusConnection,
+        info: &gio::AppInfo,
+        context: &gio::AppLaunchContext,
+        token: Option<&str>,
+        asked: u64,
     ) -> Result<(), launch::Error> {
         let started = match atomos_activation::activatable(info) {
             Some(name) => launch::activate(bus, &name, token).await,
@@ -381,7 +434,9 @@ impl State {
             }
             return Err(error);
         }
-        self.leave_overview();
+        if self.closings() == asked {
+            self.leave_overview();
+        }
         Ok(())
     }
 

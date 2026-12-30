@@ -53,9 +53,8 @@ pub struct Overview {
     pub(super) region: RefCell<Vec<Area>>,
     /// The areas last told the compositor.
     pub(super) areas: Cell<Option<(Area, Area)>>,
-    /// How many times it was opened: a launch says its failure only to the
-    /// opening it was asked in.
-    pub(super) opened: Cell<u64>,
+    /// The launch's failure the overview says, while it says one.
+    pub(super) failed: RefCell<Option<super::Failure>>,
     /// The text a Return was pressed in while a provider still owed its
     /// answer to it: what is marked first opens once every answer came.
     pub(super) entered: RefCell<Option<String>>,
@@ -76,6 +75,18 @@ impl ObjectSubclass for Overview {
         class.install_action("overview.leave", None, |overview, _, _| {
             overview.state().leave_overview();
         });
+        class.install_action(super::ESCAPE, None, |overview, _, _| {
+            overview.escape();
+        });
+        // Escape bound on the window, which GTK runs after the focus and
+        // each widget above it have declined the key: wherever the keyboard
+        // is in the overview -- the dock, a result, the strip, nothing --,
+        // and never before a menu or a popover open in it takes its own.
+        class.add_binding_action(
+            gtk::gdk::Key::Escape,
+            gtk::gdk::ModifierType::empty(),
+            super::ESCAPE,
+        );
         class.install_action(
             "overview.switch-workspace",
             Some(glib::VariantTy::UINT32),
@@ -151,15 +162,11 @@ impl ObjectSubclass for Overview {
 
 #[gtk::template_callbacks]
 impl super::Overview {
-    /// Escape in the search: the text is cleared, or with none the
-    /// overview is left (`js/ui/searchController.js`, `_onStageKeyPress`).
+    /// Escape in the search, which the entry binds itself and declines to
+    /// pass on: the overview's one rule of Escape ([`super::Overview::escape`]).
     #[template_callback]
-    fn stopped(&self, entry: &gtk::SearchEntry) {
-        if entry.text().is_empty() {
-            let _ = self.activate_action("overview.leave", None);
-        } else {
-            entry.set_text("");
-        }
+    fn stopped(&self, _entry: &gtk::SearchEntry) {
+        self.escape();
     }
 
     /// A workspace of the strip was clicked.

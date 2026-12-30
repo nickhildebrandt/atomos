@@ -289,6 +289,22 @@ msgstr "Espaci de trabalh %d"
 msgid "Failed to launch “%s”"
 msgstr "Impossible d'aviar « %s »"
 
+msgctxt "Why an app could not be started"
+msgid "The app is no longer installed"
+msgstr ""
+
+msgctxt "Why an app could not be started"
+msgid "The app cannot be started by the desktop"
+msgstr ""
+
+msgctxt "Why an app could not be started"
+msgid "The session's services cannot be reached"
+msgstr ""
+
+msgctxt "Why an app could not be started"
+msgid "The app did not start"
+msgstr ""
+
 # Taken from GNOME's eog catalogue (main, a33e42497703).
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"

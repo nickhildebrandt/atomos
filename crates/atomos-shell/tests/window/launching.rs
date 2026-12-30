@@ -50,8 +50,8 @@ pub(crate) fn launching_tests() -> Vec<Test> {
             without_a_bus_the_overview_says_the_launch_failed,
         ),
         test(
-            "launching::a_failure_is_not_said_to_a_later_opening",
-            a_failure_is_not_said_to_a_later_opening,
+            "launching::a_failure_that_comes_in_a_later_opening_is_said_there_once",
+            a_failure_that_comes_in_a_later_opening_is_said_there_once,
         ),
         test(
             "launching::an_entry_that_is_not_activatable_is_neither_offered_nor_started",
@@ -119,8 +119,14 @@ fn an_app_comes_up_by_activation_handed_its_token() {
     // The name is the app's alone: a second app is refused it.
     let second = App::served(MUSIC).map(drop).map_err(|error| said(&error));
     assert_eq!(second, Err(format!("the name {MUSIC} is another's")));
-    // From the dock: the headless display gives no token, and none is
-    // handed on.
+    // From the dock, the overview shown: the headless display gives no
+    // token, and none is handed on.
+    told(
+        &state,
+        &mut Client::new(),
+        vec![Event::Overview { shown: 1 }],
+    );
+    asked.borrow_mut().clear();
     let context = gio::AppLaunchContext::new();
     glib::MainContext::default()
         .block_on(state.activate(&item(&state, MUSIC_ENTRY), &context))
@@ -219,20 +225,20 @@ fn a_refusal_is_said_and_the_overview_stays() {
         "{:?}",
         asked.borrow()
     );
-    // And to the person, in gnome-shell's words; the reason is the
-    // journal's. Said once the app's refusal has come back, which is after
+    // And to the person, in gnome-shell's words, and why in a sentence of
+    // the port's; the details are the journal's. Said once the app's refusal has come back, which is after
     // its request: waited for itself, never assumed by the time the request
     // has (2026-12-23: "failure.is_visible()" on a busy machine).
     let failure = overview.launch_failure();
     until_undrained("the refusal said", || failure.is_visible());
-    assert_eq!(failure.text(), "Failed to launch “Music”");
+    assert_eq!(failure.text(), MUSIC_FAILED);
     overview.destroy();
 }
 
 /// The overview `state` told by the compositor that it is `shown`, the
 /// main context not run: what a launch already asked for has not yet
 /// answered.
-fn told_at_once(state: &State, client: &mut Client, shown: u32) {
+pub(crate) fn told_at_once(state: &State, client: &mut Client, shown: u32) {
     client
         .receive(Event::Overview { shown })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -240,12 +246,14 @@ fn told_at_once(state: &State, client: &mut Client, shown: u32) {
     state.apply(client.desktop(), changes);
 }
 
-fn a_failure_is_not_said_to_a_later_opening() {
-    // Requirement: a launch's failure is said to the opening it was asked
-    // in, and to no later one. Technique: state transition -- the overview
-    // left and opened again while the launch is still on its way; oracle:
-    // the failure said to the journal as a warning, which is the launch's
-    // end, and the label, hidden then.
+fn a_failure_that_comes_in_a_later_opening_is_said_there_once() {
+    // Requirement: a launch's failure is said to the person whatever was
+    // left meanwhile (roadmap M22.763): one that comes in an opening after
+    // the one it was asked in is said there, once. Technique: state
+    // transition -- the overview left and opened again while the launch is
+    // still on its way; oracle: the failure said to the journal as a
+    // warning, which is the launch's end, and the label, shown then and
+    // gone at the next leaving.
     let state = State::new();
     atomos_shell::application::read_apps(&state);
     let mut client = Client::new();
@@ -263,9 +271,23 @@ fn a_failure_is_not_said_to_a_later_opening() {
     let failure = journal::awaited(Sought::Message(&SHELL_APP_NOT_STARTED));
     assert_eq!(failure.priority, Priority::Warning);
     assert!(overview.is_visible());
+    until_undrained("the failure said", || {
+        overview.launch_failure().is_visible()
+    });
+    assert_eq!(overview.launch_failure().text(), MUSIC_FAILED_WITHOUT_A_BUS);
+    told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
     assert!(!overview.launch_failure().is_visible());
     overview.destroy();
 }
+
+/// What the person is told of the Music's failed launch where it refused:
+/// gnome-shell's words, and why.
+pub(crate) const MUSIC_FAILED: &str = "Failed to launch “Music”\nThe app did not start";
+
+/// What the person is told of the Music's failed launch with no session
+/// bus reached.
+const MUSIC_FAILED_WITHOUT_A_BUS: &str =
+    "Failed to launch “Music”\nThe session's services cannot be reached";
 
 /// The overview of `state`, shown by the compositor's word.
 fn overview_shown(state: &State, client: &mut Client) -> Overview {
@@ -280,8 +302,9 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
     // Requirement: the panel's launches report a missing bus plainly (the
     // shellglue brief, item 4). Technique: error guessing on the one
     // dependency a launch has; oracle: the label the person reads, in
-    // gnome-shell's words, cleared as the overview is left, before it
-    // opens again, and the failure said to the journal as a warning.
+    // gnome-shell's words and why, kept for the next opening and gone at
+    // the leaving after it, and the failure said to the journal as a
+    // warning.
     let state = State::new();
     let asked = Rc::new(RefCell::new(Vec::new()));
     state.set_sink(Box::new({
@@ -305,7 +328,7 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
     });
     let failure = journal::awaited(Sought::Message(&SHELL_APP_NOT_STARTED));
     assert_eq!(failure.priority, Priority::Warning);
-    assert_eq!(overview.launch_failure().text(), "Failed to launch “Music”");
+    assert_eq!(overview.launch_failure().text(), MUSIC_FAILED_WITHOUT_A_BUS);
     assert!(app.activated().is_empty());
     assert!(overview.is_visible());
     assert!(
@@ -314,15 +337,16 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
         asked.borrow()
     );
     // Left, the window held ready for the next opening -- shown still,
-    // hidden by the compositor --: what was said is gone before it opens
-    // again, and stays gone once it has.
+    // hidden by the compositor --: what was said is kept for the next
+    // opening, which says it once more (roadmap M22.763), and is gone at
+    // the leaving after it.
     told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
-    until_undrained("the failure gone with the overview left", || {
-        !overview.launch_failure().is_visible()
-    });
     assert!(overview.is_visible());
+    assert!(overview.launch_failure().is_visible());
     told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
     assert!(state.overview());
+    assert_eq!(overview.launch_failure().text(), MUSIC_FAILED_WITHOUT_A_BUS);
+    told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
     assert!(!overview.launch_failure().is_visible());
     overview.destroy();
 }

@@ -17,13 +17,17 @@ use std::time::{Duration, Instant};
 
 use atomos_palette::{BACKDROP, BACKGROUND};
 use atomos_testkit::qemu::{Machine, plain};
-use atomos_testkit::screen::{Picture, Region};
+use atomos_testkit::screen::{Button, Picture, Region};
+use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::desktop::{
-    BAR_HEIGHT, PARKED, SCREEN, SLACK, differ_where, kept_picture, look_at, settled, timeless,
+    BAR_HEIGHT, PARKED, SCREEN, SLACK, app_units, as_ada, below_the_bar, differ_where,
+    every_app_stopped, first_screen_that, kept_picture, look_at, quoted, settled, timeless,
     two_apps_arranged,
 };
+use super::desktop_shell::first_overview::DASH;
+use super::desktop_shell::{machine_now, said_in_the_journal_of};
 use super::frames::each_frame_s_record_while;
 
 /// How many of the screen's leftmost columns [`left_edge`] holds.
@@ -438,6 +442,143 @@ fn switched_by(machine: &Machine, steps: &[Step], what: &str) -> Picture {
 /// as well as the order.
 const SWITCHED: &str = "tests/golden/desktop/switched.ppm.gz";
 
+/// The rows of the dock's band at least this many pixels of the dock's
+/// colour wide: rows of the dock's background, which no other part of the
+/// open overview's band draws so wide.
+const DOCK_ROW_PIXELS: usize = 100;
+
+/// From the dock's left edge to the middle of its first item, in pixels:
+/// the dock's padding at its sides (10), an item's margin (2) and half an
+/// item's tile -- its 48-pixel icon and 6 pixels round it, 30 --
+/// (`atomos-shell`'s `data/style.css`, `.dash-background`, `.dash-item`,
+/// `.dash .overview-icon`).
+const DOCK_FIRST_ITEM: usize = 42;
+
+/// Where the dock's first item is on `screen`, the open overview: the
+/// dock's background found in the screen's bottom quarter -- its rows
+/// [`DOCK_ROW_PIXELS`] wide in its colour --, its first item
+/// [`DOCK_FIRST_ITEM`] right of the background's left edge in the
+/// background's middle row. None where no dock is drawn.
+pub(crate) fn first_dock_item(screen: &Picture) -> Option<(u32, u32)> {
+    let dash = |pixel: &[u8; 3]| {
+        pixel
+            .iter()
+            .zip(DASH)
+            .all(|(channel, wanted)| channel.abs_diff(wanted) <= 2)
+    };
+    let rows: Vec<(usize, &[[u8; 3]])> = screen
+        .pixels
+        .chunks(screen.width)
+        .enumerate()
+        .skip(screen.height * 3 / 4)
+        .filter(|(_, row)| row.iter().filter(|pixel| dash(pixel)).count() >= DOCK_ROW_PIXELS)
+        .collect();
+    let (top, bottom) = (rows.first()?.0, rows.last()?.0);
+    let middle = usize::midpoint(top, bottom);
+    let (_, row) = rows.iter().find(|(at, _)| *at >= middle)?;
+    let left = row.iter().position(dash)?;
+    Some((
+        u32::try_from(left + DOCK_FIRST_ITEM).ok()?,
+        u32::try_from(middle).ok()?,
+    ))
+}
+
+/// Escape leaves the overview that a failed launch from the dock left
+/// open, and the next start begins from a closed overview (the brief
+/// 00-overviewescape; laptopappstarts' guest runs 7 and 9, 2026-12-29:
+/// a dock's item clicked, its app's unit stopped before its window came,
+/// "Failed to launch" said, and two Escapes left the overview open). Every
+/// app of the kit is stopped and its unit masked for this boot, so that the
+/// bus is refused the start of whichever app the dock's first item is: a
+/// failed launch every time, where a stop after the click races the app's
+/// own answer. Super, a click on the dock's first item -- the keyboard
+/// goes to the dock --, the shell's word that the launch failed, the
+/// overview still open; one Escape, through the machine's own keyboard,
+/// and the desktop is shown. The units unmasked, Super and the same click
+/// start the app: the overview opened from the desktop and left as the app
+/// came up, its window on the desktop. Every app is stopped again.
+pub(crate) fn escape_leaves_the_overview_a_failed_dock_launch_left_open(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    let units = quoted(&app_units());
+    let _ = every_app_stopped(machine, port, key);
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user mask --runtime {units}"),
+        "the apps' units could not be masked",
+    );
+    let since = machine_now(port, root);
+    let overview = overview_opened_by_super(machine);
+    let item = first_dock_item(&overview)
+        .unwrap_or_else(|| panic!("no dock on the open overview's screen"));
+    println!("the dock's first item at {item:?}");
+    clicked(machine, item);
+    said_in_the_journal_of(
+        port,
+        root,
+        ("", since),
+        "could not be launched: ",
+        Timeout::Answer.duration(),
+    );
+    let failed = settled(machine, "the launch failed");
+    assert!(
+        overview_open(&failed),
+        "the overview was left by the launch that failed, not by Escape: {}",
+        overview_open_criterion()
+    );
+    machine
+        .press(&["esc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let left = settled(machine, "Escape pressed after the dock's click");
+    assert!(
+        desktop_shown(&left),
+        "Escape left the overview open after a click on the dock whose launch failed: {}",
+        desktop_shown_criterion()
+    );
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user unmask --runtime {units}"),
+        "the apps' units could not be unmasked",
+    );
+    // The next start, from the closed overview.
+    let _ = overview_opened_by_super(machine);
+    clicked(machine, item);
+    let started = first_screen_that(machine, "the app started from the dock", |screen| {
+        desktop_shown(screen) && below_the_bar(screen, BAR_HEIGHT).share_of(BACKGROUND, 2) < 0.99
+    });
+    assert!(desktop_shown(&started), "{}", desktop_shown_criterion());
+    let _ = every_app_stopped(machine, port, key);
+}
+
+/// Super pressed on the desktop, and the screen once the overview is open
+/// and still.
+fn overview_opened_by_super(machine: &Machine) -> Picture {
+    machine
+        .press(&["meta_l"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _ = first_screen_that(machine, "the overview opening", overview_open);
+    let open = settled(machine, "the overview open");
+    assert!(
+        overview_open(&open),
+        "the overview did not stay open: {}",
+        overview_open_criterion()
+    );
+    open
+}
+
+/// A click of the left button at `at`, the pointer parked again after it.
+fn clicked(machine: &Machine, at: (u32, u32)) {
+    let mut qmp = machine.monitor().expect("QMP");
+    atomos_testkit::screen::click(&mut qmp, at, SCREEN, Button::Left, 1)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    atomos_testkit::screen::point(&mut qmp, PARKED, SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -446,7 +587,7 @@ mod tests {
 
     use super::{
         BAR_HEIGHT, SWITCHER_LIST, SWITCHER_SHOWN_OVER, desktop_shown, desktop_shown_criterion,
-        overview_open, overview_open_criterion, switcher_list_shown,
+        first_dock_item, overview_open, overview_open_criterion, switcher_list_shown,
     };
 
     /// A picture of the screen in `tests/`, a binary PPM compressed by
@@ -569,6 +710,30 @@ mod tests {
                 "{what}"
             );
         }
+    }
+
+    /// Verifies: M22.763. Technique: partition. Oracle: observation.
+    ///
+    /// The dock's first item is found on the open overview's reference
+    /// screen, where its background spans rows 704 to 787 and starts at
+    /// column 322 in its middle row, and on no screen without a dock: the
+    /// desktop's.
+    #[test]
+    fn the_dock_s_first_item_is_found_on_the_open_overview_alone() {
+        let open = picture("fixtures/desktop/overview-open.ppm.gz");
+        assert_eq!(first_dock_item(&open), Some((364, 745)));
+        let (x, y) = (364_usize, 745_usize);
+        assert_ne!(
+            open.pixels[y * open.width + x],
+            super::DASH,
+            "found the dock's background, not its item"
+        );
+        let desktop = Picture {
+            width: 1280,
+            height: 800,
+            pixels: vec![atomos_palette::BACKGROUND; 1280 * 800],
+        };
+        assert_eq!(first_dock_item(&desktop), None);
     }
 
     #[test]

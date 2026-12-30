@@ -43,7 +43,7 @@ const OPENED_AWAITED: &str = "the overview opened after its component's first pi
 /// `style.css`: `$system_overlay_bg_color`, #38383b), which the overview's
 /// component draws opaque, at full opacity in every frame the overview
 /// shows (`Desktop::placed_windows`).
-const DASH: [u8; 3] = [0x38, 0x38, 0x3b];
+pub(crate) const DASH: [u8; 3] = [0x38, 0x38, 0x3b];
 
 /// The band of the desktop machine's 1280 x 800 screen the dock stands in:
 /// its bottom hundred rows.

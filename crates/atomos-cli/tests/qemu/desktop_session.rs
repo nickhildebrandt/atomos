@@ -41,7 +41,9 @@
 //! the same machine (measurement 0389).
 //! And the Archive Manager extracting beneath a folder of the person's
 //! under its own unit, which leaves `RestrictSUIDSGID=` out for the
-//! `openat2(2)` it extracts with (decision 0114, roadmap M0.512).
+//! `openat2(2)` it extracts with (decision 0114, roadmap M0.512). And
+//! Escape leaving the overview a failed launch from the dock left open,
+//! the next start beginning from a closed overview (00-overviewescape).
 
 use std::path::Path;
 use std::time::Duration;
@@ -1520,6 +1522,35 @@ fn the_desktop_with_every_app_open_draws_nothing_it_need_not_at_rest() {
         ..
     } = a_desktop_machine_showing_asking(&at, Display::VirtioVga, &[FRAME_RECORDS]).session();
     acceptance::desktop_rest::the_desktop_draws_nothing_it_need_not_at_rest(
+        &machine,
+        port,
+        (&key, &at.join("keys/ssh-root")),
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
+/// Verifies: M22.763. Technique: scenario. Oracle: specification.
+///
+/// Escape leaves the overview wherever its keyboard is -- here on the dock
+/// after a click whose launch failed -- and the next start begins from a
+/// closed overview (the brief 00-overviewescape, items 1 and 5;
+/// laptopappstarts' guest runs 7 and 9), with a fault injected: every
+/// app's unit masked for the boot, so that the bus's start of the clicked
+/// app fails. Judged by the screen's left edge, the overview's colour or
+/// the background (`acceptance::desktop_overview`).
+#[test]
+fn escape_leaves_the_overview_a_failed_dock_launch_left_open() {
+    let at = workspace();
+    let DesktopMachine {
+        mut machine,
+        port,
+        key,
+        ..
+    } = a_desktop_machine(&at).session();
+    let _ = served_as_watched(machine.watched());
+    acceptance::desktop_overview::escape_leaves_the_overview_a_failed_dock_launch_left_open(
         &machine,
         port,
         (&key, &at.join("keys/ssh-root")),
