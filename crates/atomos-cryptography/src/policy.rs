@@ -340,9 +340,13 @@ impl Profile {
                 derivation.scalar.word()
             )),
             Self::Mac(mac) => Some(format!(
-                "a key of one byte or more, as the protocol gives it; compared in constant time; \
-                 {}-bit tags, or HMAC-{}'s or HMAC-{}'s where a protocol names that digest; \
-                 truncated where the protocol truncates them",
+                "a key of at least {} bits, atomos's own of {} bytes by its type; one whose \
+                 length a protocol fixes taken at that length, one byte or more (EX-5): \
+                 {MAC_KEYS_A_PROTOCOL_FIXES}; compared in constant time; {}-bit tags, or \
+                 HMAC-{}'s or HMAC-{}'s where a protocol names that digest; truncated where the \
+                 protocol truncates them",
+                mac.floor,
+                atomos_secret::KEY,
                 mac.digest.length() * 8,
                 Digest::Sha384.word(),
                 Digest::Sha512.word()
@@ -563,6 +567,12 @@ pub struct DerivationProfile {
 pub struct MacProfile {
     /// The digest HMAC runs over.
     pub digest: Digest,
+    /// The fewest bits of a key: a key of atomos's own is
+    /// [`atomos_secret::KEY`] bytes by its type, held to this at build time
+    /// ([`crate::mac::Key::new`]); a key whose length a protocol fixes is
+    /// taken at that length ([`crate::mac::Key::over`], EX-5), each such
+    /// protocol named in the row ([`MAC_KEYS_A_PROTOCOL_FIXES`]).
+    pub floor: usize,
 }
 
 /// What a signature someone else made is verified with: the floor below
@@ -893,7 +903,16 @@ pub const KEY_DERIVATION: DerivationProfile = DerivationProfile {
 /// the protocol names that digest.
 pub const MAC: MacProfile = MacProfile {
     digest: Digest::Sha256,
+    floor: 256,
 };
+
+/// The keys whose length a protocol fixes, taken at that length rather than
+/// as atomos's own of 256 bits (EX-5, [`crate::mac::Key::over`]): each
+/// caller of `Key::over`, by its protocol and its place.
+pub const MAC_KEYS_A_PROTOCOL_FIXES: &str = "a TSIG secret a DNS provider gives \
+     (atomos-dyndns, and atomos-testd's provider), SigV4's chain from AWS4 and a secret access \
+     key (atomos-s3), TLS 1.3's finished key for a PSK binder (the link's fuzz harness), TPM \
+     2.0's KDFa and credential integrity (tpm_credential)";
 
 /// The floor of a signature someone else made: RSA of 2048 bits, which BSI
 /// TR-02102-1 and ETSI TS 119 312 agree is the least still acceptable, and
@@ -910,12 +929,14 @@ pub const FOREIGN_SIGNATURES: ForeignSignatureProfile = ForeignSignatureProfile 
 /// hashes with SHA-384 (RFC 8446 section 4.2.11.2).
 pub const MAC_SHA384: MacProfile = MacProfile {
     digest: Digest::Sha384,
+    floor: MAC.floor,
 };
 
 /// HMAC-SHA-512, where a protocol fixes the digest: as [`MAC_SHA384`], for
 /// a name algorithm of SHA-512.
 pub const MAC_SHA512: MacProfile = MacProfile {
     digest: Digest::Sha512,
+    floor: MAC.floor,
 };
 
 /// How atomos speaks Network Time Security (RFC 8915), whose peer dictates
@@ -1601,16 +1622,17 @@ const PURPOSES: [Row; 36] = [
     Row {
         purpose: Purpose::Mac,
         primary: "HMAC-SHA-256, where a protocol asks",
-        parameters: "a key of at least 256 bits; compared in constant time",
+        parameters: "a key of at least 256 bits, atomos's own of 32 bytes by its type; one whose \
+                     length a protocol fixes taken at that length, one byte or more (EX-5): a \
+                     TSIG secret a DNS provider gives (atomos-dyndns, and atomos-testd's \
+                     provider), SigV4's chain from AWS4 and a secret access key (atomos-s3), TLS \
+                     1.3's finished key for a PSK binder (the link's fuzz harness), TPM 2.0's \
+                     KDFa and credential integrity (tpm_credential); compared in constant time; \
+                     256-bit tags, or HMAC-SHA-384's or HMAC-SHA-512's where a protocol names \
+                     that digest; truncated where the protocol truncates them",
         sources: &["RFC 2104", "RFC 8945"],
         exception: Some(Exception::Ex5),
-        status: Status::Planned {
-            item: Some("phase 2, item 25"),
-            today: Some(Profile::Mac(&MAC)),
-            until: "2027-03-22",
-            row: "M4.39",
-            granted: None,
-        },
+        status: Status::Held(Profile::Mac(&MAC)),
     },
     Row {
         purpose: Purpose::Randomness,

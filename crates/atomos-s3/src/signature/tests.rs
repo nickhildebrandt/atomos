@@ -611,7 +611,7 @@ fn every_refusal_is_answered_with_s3_s_code_for_it() {
         (Error::UnknownAccessKey, Code::InvalidAccessKeyId, 403),
         (
             Error::Unkeyed(Unkeyed::Refused(
-                atomos_cryptography::mac::Key::new(&atomos_secret::bytes(&[]))
+                atomos_cryptography::mac::Key::over(atomos_cryptography::digest::Sha2::Sha256, &[])
                     .expect_err("no key of no bytes"),
             )),
             Code::InternalError,

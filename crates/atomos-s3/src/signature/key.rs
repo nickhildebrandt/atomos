@@ -19,6 +19,7 @@
 
 use std::fmt;
 
+use atomos_cryptography::digest::Sha2;
 use atomos_cryptography::{mac, secret};
 use atomos_secret::SecretString;
 
@@ -61,7 +62,10 @@ impl fmt::Debug for SigningKey {
 }
 
 impl SigningKey {
-    /// The key `secret` signs `scope`'s requests with.
+    /// The key `secret` signs `scope`'s requests with. The chain's first
+    /// key is `AWS4` and the secret access key, of the length `SigV4` and
+    /// the key's issuer fix, not atomos's: a key the policy's row of the
+    /// MAC names, taken by [`mac::Key::over`] (EX-5).
     ///
     /// # Errors
     ///
@@ -69,7 +73,7 @@ impl SigningKey {
     pub fn derive(secret: &SecretString, scope: &Scope) -> Result<Self, Unkeyed> {
         let prefixed = prefixed(secret);
         let chain = (|| {
-            mac::Key::new(&prefixed)?
+            mac::Key::over(Sha2::Sha256, prefixed.expose_secret())?
                 .chained(scope.day().as_bytes())?
                 .chained(scope.region().as_bytes())?
                 .chained(scope.service().as_bytes())?

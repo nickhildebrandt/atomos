@@ -183,7 +183,7 @@ fn signed_as_a_server(asked: &Signature, mut answer: Vec<u8>, error: u16, time: 
         digested.extend_from_slice(&error.to_be_bytes());
         digested.extend_from_slice(&0u16.to_be_bytes());
         let tag: [u8; atomos_cryptography::mac::LENGTH] =
-            atomos_cryptography::mac::Key::new(&atomos_secret::bytes(SECRET))
+            atomos_cryptography::mac::Key::over(atomos_cryptography::digest::Sha2::Sha256, SECRET)
                 .expect("a key")
                 .sign(&digested)
                 .expect("signed");

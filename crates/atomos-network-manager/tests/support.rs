@@ -40,7 +40,7 @@ fn snapshot_key(byte: u8) -> [u8; KEY] {
 
 /// The pseudonyms made under the key of `byte`.
 fn pseudonyms(byte: u8) -> Pseudonyms {
-    Pseudonyms::under(&atomos_secret::bytes(&snapshot_key(byte))).expect("a key")
+    Pseudonyms::under(&atomos_secret::SecretBox::new(Box::new(snapshot_key(byte)))).expect("a key")
 }
 
 /// The pseudonym of `value`, a `what`, under the key of `byte`s, made as
@@ -48,8 +48,10 @@ fn pseudonyms(byte: u8) -> Pseudonyms {
 /// and the value, its first eight bytes -- by the cryptography crate's MAC
 /// itself.
 fn expected(byte: u8, what: &str, value: &str) -> String {
-    let key = atomos_cryptography::mac::Key::new(&atomos_secret::bytes(&snapshot_key(byte)))
-        .expect("a key");
+    let key = atomos_cryptography::mac::Key::new(&atomos_secret::SecretBox::new(Box::new(
+        snapshot_key(byte),
+    )))
+    .expect("a key");
     let mac: [u8; 32] = key
         .sign(&[what.as_bytes(), &[0], value.as_bytes()].concat())
         .expect("a MAC");

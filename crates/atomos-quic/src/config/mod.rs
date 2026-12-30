@@ -24,9 +24,9 @@ use crate::{Duration, Instant, VarInt, crypto::Cryptography};
 
 pub use transport::{AckFrequencyConfig, IdleTimeout, MtuDiscoveryConfig, TransportConfig};
 
-/// A MAC key of 32 bytes of private randomness.
+/// A MAC key of atomos's own: 32 bytes of private randomness, by its type.
 fn drawn_mac_key() -> Result<mac::Key, Misconfigured> {
-    let mut secret = atomos_secret::bytes(&[0; KEY]);
+    let mut secret = Key::new(Box::new([0; KEY]));
     random::private(secret.expose_secret_mut())?;
     Ok(mac::Key::new(&secret)?)
 }

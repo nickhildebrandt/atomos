@@ -752,8 +752,11 @@ fn every_refusal_of_a_chunk_says_what_it_refused() {
         (
             Error::Signing {
                 why: Unkeyed::Refused(
-                    atomos_cryptography::mac::Key::new(&atomos_secret::bytes(&[]))
-                        .expect_err("no key of no bytes"),
+                    atomos_cryptography::mac::Key::over(
+                        atomos_cryptography::digest::Sha2::Sha256,
+                        &[],
+                    )
+                    .expect_err("no key of no bytes"),
                 ),
             },
             "the key would not sign a chunk",
@@ -766,7 +769,7 @@ fn every_refusal_of_a_chunk_says_what_it_refused() {
     }
     let signing = Error::Signing {
         why: Unkeyed::Refused(
-            atomos_cryptography::mac::Key::new(&atomos_secret::bytes(&[1]))
+            atomos_cryptography::mac::Key::over(atomos_cryptography::digest::Sha2::Sha256, &[1])
                 .and_then(|key| key.sign::<64>(b"a chunk"))
                 .expect_err("no tag longer than the MAC"),
         ),

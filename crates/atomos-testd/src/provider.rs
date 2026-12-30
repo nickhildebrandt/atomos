@@ -788,10 +788,17 @@ fn signing(
     tsig::signed(&unsigned, key, &signature)
 }
 
-/// The key of the secret `secret`, hex, of the policy's MAC, HMAC-SHA256.
+/// The key of the secret `secret`, hex, of the policy's MAC, HMAC-SHA256,
+/// at the length the terms give it: a provider's TSIG secret, whose length
+/// is the provider's, not atomos's (EX-5, the policy's row of the MAC).
 /// None where the secret is not hex, or the key is refused.
 fn keyed(secret: &str) -> Option<atomos_cryptography::mac::Key> {
-    atomos_cryptography::mac::Key::new(&atomos_secret::bytes(&unhex(secret)?)).ok()
+    let secret = atomos_secret::bytes(&unhex(secret)?);
+    atomos_cryptography::mac::Key::over(
+        atomos_cryptography::digest::Sha2::Sha256,
+        secret.expose_secret(),
+    )
+    .ok()
 }
 
 /// HMAC-SHA256 of `data` with the key `secret`, hex: a reply's MAC. None
