@@ -131,7 +131,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     {
         return Some(problem);
     }
-    if let Some(problem) = unsayable_effects(service).or_else(|| unsayable_beneath(service)) {
+    if let Some(problem) = unsayable_effects(service).or_else(|| unsayable_walls(service)) {
         return Some(problem);
     }
     if service.program.private_devices
@@ -166,15 +166,56 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     )
 }
 
-/// Why `service`'s program, which opens beneath a directory, cannot have
-/// `RestrictSUIDSGID=` left out of its walls, if it cannot: the lift costs
-/// a system unit nothing only where it writes nowhere (REQ-PERM-280).
-fn unsayable_beneath(service: &Service) -> Option<String> {
-    service
-        .program
-        .walls()
+/// Why `service`'s walls cannot hold its program, if they cannot: one that
+/// opens beneath a directory cannot have `RestrictSUIDSGID=` left out, as
+/// the lift costs a system unit nothing only where it writes nowhere
+/// (REQ-PERM-280); and one that reads of `/proc` what they hide, handed it
+/// by nothing, would read nothing (the brief procsubset, item 4).
+fn unsayable_walls(service: &Service) -> Option<String> {
+    let walls = service.program.walls();
+    walls
         .beneath_unlifted()
         .map(str::to_owned)
+        .or_else(|| walls.proc_unreached())
+        .or_else(|| unsayable_open_files(&service.program.open_files))
+}
+
+/// What of the files its manager opens for it (`OpenFile=`) a unit cannot
+/// say, if anything: a path that is none -- not absolute, or with a `:`,
+/// which ends it, or a control character, which the line cannot hold --,
+/// and a name systemd hands no descriptor under -- empty, longer than 255
+/// bytes, or with a byte that is no printable ASCII but a space, or a `:`,
+/// which `LISTEN_FDNAMES` separates names by (`sd_listen_fds(3)`); and a name
+/// given twice, whose second file the program could not tell from the
+/// first.
+fn unsayable_open_files(open_files: &[(String, String)]) -> Option<String> {
+    open_files
+        .iter()
+        .enumerate()
+        .find_map(|(at, (name, path))| {
+            if !path.starts_with('/') || path.contains(':') || path.contains(char::is_control) {
+                return Some(format!(
+                    "{path:?} is no path systemd opens a file at: absolute, without a `:` or a \
+                 control character"
+                ));
+            }
+            if name.is_empty()
+                || name.len() > 255
+                || !name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_graphic() && byte != b':')
+            {
+                return Some(format!(
+                    "{name:?} is no name systemd hands a file under: up to 255 printable ASCII \
+                 characters, no space and no `:`"
+                ));
+            }
+            open_files
+                .iter()
+                .take(at)
+                .any(|(earlier, _)| earlier == name)
+                .then(|| format!("{name:?} names two files opened for it"))
+        })
 }
 
 /// What a unit cannot say of how often `service` may be started, if

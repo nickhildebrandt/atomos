@@ -4453,6 +4453,7 @@ dependencies = [
  "atomos-installer",
  "atomos-mounts",
  "atomos-output",
+ "atomos-secret",
  "atomos-settings",
  "atomos-testkit",
  "atomos-update",
