@@ -29,10 +29,11 @@
 //! 0099). One floor is derived instead, and holds from the day its rule is
 //! written as well: a workload that declares what it needs -- k3s on a
 //! member of a site's cluster, as measured -- holds the machine to the least
-//! memory whose workload's bound holds it, by the rule `atomos-init` bounds the workload by, the
-//! image's other slices keeping what they keep (decision 0152 as amended
-//! 2026-12-26): the sum of the base's floor, the room, the workload's need
-//! and every share an image's slices keep, checked when the image is built.
+//! memory whose workload's bound holds it, by the rule the layers' generator
+//! bounds the workload by, the image's other slices keeping what they keep
+//! (decision 0152 as amended 2026-12-26): the sum of the base's floor, the
+//! room, the workload's need and every share an image's slices keep,
+//! checked when the image is built.
 //!
 //! A machine below the recommended level raises a held finding of the
 //! catalogue's `below-recommended-*` (decision 0154): the installer writes
@@ -200,8 +201,8 @@ pub static FLOORS: &[Floor] = &[
         name: "the workload's declared need",
         basis: "Memory: on a machine whose workload declares what it needs -- k3s on a \
                 member of a site's cluster, as measured (measurement 0136) -- the least \
-                memory whose workload's bound holds it, by the rule `atomos-init` bounds the \
-                workload by at every start: the memory less the base's floor, the room kept \
+                memory whose workload's bound holds it, by the rule the layers' generator \
+                bounds the workload by at every start: the memory less the base's floor, the room kept \
                 with the workload's swap, and the floors and protections the image's other \
                 slices keep -- a seat session's logins' and services' among them (decision \
                 0152 as amended 2026-12-26, measurement 0412); nothing where the workload \
@@ -243,7 +244,7 @@ fn declared_need(config: &Config) -> Level {
 }
 
 /// The least memory, in quarters of a gibibyte, whose workload's bound
-/// (`most` of [`atomos_layer_memory::of`]) holds `needs` bytes where the image's
+/// ([`atomos_layer_memory::of`]) holds `needs` bytes where the image's
 /// other slices keep `kept` percent of it: nothing for nothing, and the most
 /// there is where no machine up to [`SEARCH_MOST`] does.
 fn least_memory_holding(needs: u64, kept: u8) -> u64 {
@@ -286,7 +287,7 @@ pub const BEFORE_MEM_TOTAL_PARTS: u64 = 35;
 pub const BOUNCE_BUFFERS: u64 = 64 << 20;
 
 /// The `MemTotal` of a machine of `installed` bytes, at the least: what the
-/// kernel counts as its memory, and what `atomos-init` works the layers'
+/// kernel counts as its memory, and what the layers' generator works their
 /// bounds out of at every start -- the memory less what the kernel keeps
 /// before it ([`BEFORE_MEM_TOTAL`], [`BEFORE_MEM_TOTAL_PARTS`],
 /// [`BOUNCE_BUFFERS`]). Never above what measurement 0240 read: within 1.1
@@ -306,9 +307,9 @@ pub fn mem_total(installed: u64) -> u64 {
 
 /// The finding of a workload whose units' declared ceilings of tasks,
 /// summed, are more than the workload's bound of tasks
-/// (`tasks` of [`atomos_layer_memory::of`]) on a machine of the image's least
-/// memory `memory`, worked out of its `MemTotal` ([`mem_total`]) as
-/// `atomos-init` works it out, the image's other slices keeping `kept`
+/// ([`atomos_layer_memory::of`]) on a machine of the image's least
+/// memory `memory`, worked out of its `MemTotal` ([`mem_total`]) as the
+/// layers' generator works it out, the image's other slices keeping `kept`
 /// percent of it, as
 /// `declared_need` holds the workload's memory: each unit named with its
 /// ceiling, the bound, and the least memory at which the sum fits; and each
@@ -403,7 +404,7 @@ pub fn ceilings_below_their_starts(units: &[Starting]) -> Option<Warning> {
 }
 
 /// The least memory, in quarters of a gibibyte, whose workload's bound of
-/// tasks (`tasks` of [`atomos_layer_memory::of`]) at its `MemTotal`
+/// tasks ([`atomos_layer_memory::of`]) at its `MemTotal`
 /// ([`mem_total`]) holds `tasks` where the image's other slices keep `kept`
 /// percent of it: the most there is where no machine up to [`SEARCH_MOST`]
 /// does.
@@ -2530,7 +2531,7 @@ mod tests {
         // The seated desktop's own units, 264 tasks: within the 988 its
         // bound holds at a shipped desktop's 5 GiB, beyond the 247 at
         // 2 GiB, and fitting from 2,304 MiB on -- the rule worked out apart
-        // at each machine's `MemTotal`, as `atomos-init` works it out
+        // at each machine's `MemTotal`, as the layers' generator works it out
         // (measurement 0432's table, measurement 0240's `MemTotal`). A unit
         // that declares no ceiling is named as sharing what is left, never
         // counted; a sum no machine holds is said so.

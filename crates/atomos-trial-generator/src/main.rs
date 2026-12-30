@@ -39,12 +39,11 @@
 
 #![forbid(unsafe_code)]
 
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_init::esp::trial::{Running as Boot, Trial};
 use atomos_init::slot;
-use atomos_journal::Priority;
+use atomos_journal::{Priority, kernel_log};
 
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -68,34 +67,20 @@ fn main() {
     std::process::exit(code);
 }
 
-/// The kernel's log, where systemd's own generators say what they did.
-const KERNEL_LOG: &str = "/dev/kmsg";
-
 /// `message` written into the kernel's log at `priority`, where the
-/// journal reads it as the generator's: on its standard error where the
-/// kernel's log cannot be written to.
+/// journal reads it as the generator's, as systemd's own generators say
+/// what they did: on its standard error where the kernel's log cannot be
+/// written to ([`kernel_log::said`]).
 fn say(priority: Priority, message: &str) {
-    said(Path::new(KERNEL_LOG), priority, message);
-}
-
-/// [`say`] into the log at `log`: whether it went there, and not onto the
-/// standard error.
-#[expect(
-    clippy::print_stderr,
-    reason = "a generator answers systemd, which reads its standard error where the kernel's log cannot be written, never a person (CONTRIBUTING.md §6b)"
-)]
-fn said(log: &Path, priority: Priority, message: &str) -> bool {
-    let line = priority.kernel_log_record(&format!("{}: {message}\n", env!("CARGO_BIN_NAME")));
-    let logged = std::fs::OpenOptions::new()
-        .write(true)
-        .open(log)
-        // One write is one record.
-        .and_then(|mut log| log.write_all(line.as_bytes()))
-        .is_ok();
-    if !logged {
-        eprint!("{line}");
-    }
-    logged
+    // Said into the kernel's log or onto the standard error, which systemd
+    // reads into the journal too: either way it is said, and nothing more
+    // is asked of where.
+    let _ = kernel_log::said(
+        Path::new(kernel_log::DEVICE),
+        env!("CARGO_BIN_NAME"),
+        priority,
+        message,
+    );
 }
 
 /// Where the generator reads what it decides by, under one root: `/` on a
@@ -337,7 +322,7 @@ mod tests {
     use atomos_init::{esp, slot};
     use atomos_journal::Priority;
 
-    use super::{Boot, Machine, Trial, boot_of, laid, said, told};
+    use super::{Boot, Machine, Trial, boot_of, laid, told};
 
     /// `text` as efivarfs gives a variable holding it.
     fn variable(text: &str) -> Vec<u8> {
@@ -498,23 +483,6 @@ mod tests {
                 0
             )
         );
-    }
-
-    #[test]
-    fn what_it_says_goes_into_the_kernel_s_log_or_else_onto_its_standard_error() {
-        // Requirement: a generator says what it did where systemd's own say
-        // it, the kernel's log, as one record. Technique: equivalence
-        // partitioning -- a log that takes the line, and none. Oracle: the
-        // log's bytes.
-        let at = tempfile::tempdir().expect("a directory");
-        let log = at.path().join("kmsg");
-        std::fs::write(&log, "").expect("written");
-        assert!(said(&log, Priority::Info, "laid"));
-        assert_eq!(
-            std::fs::read_to_string(&log).expect("read"),
-            "<6>atomos-trial-generator: laid\n"
-        );
-        assert!(!said(&at.path().join("none/kmsg"), Priority::Info, "laid"));
     }
 
     #[test]

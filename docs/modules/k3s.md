@@ -152,8 +152,8 @@ roadmap M5.157.
   (`cgroup-root=/workload.slice/k3s.service`, their group
   `workload.slice/k3s.service/kubepods`), bounded by the kubelet to
   what is left once it keeps what is not the workload's -- the machine's
-  memory less the `MemoryMax=` `atomos-init` lays over the workload's
-  slice, by the same code, less what it keeps free -- and the kernel's
+  memory less the `MemoryMax=` `atomos-layers-generator` lays over the
+  workload's slice, by the same code, less what it keeps free -- and the kernel's
   tasks less the workload's slice's (`system-reserved`), k3s's own memory (`kube-reserved`) and a twentieth
   of the memory free (`eviction-hard`) -- worked out per machine at every
   start by `atomos-node cluster-join`, which also enables every

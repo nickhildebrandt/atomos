@@ -23,6 +23,14 @@
 //! the other way round. The units atomos writes in the base each declare
 //! their layer, and a test holds every unit any example writes to the layer
 //! decision 0152 assigns it.
+//!
+//! How much memory the base keeps and the workload is bounded at is decision
+//! 0152's one arithmetic, `atomos_layer_memory`'s: the build reckons a
+//! workload's need and its declared tasks by it before any machine is known
+//! (`crate::requirements`), and the machine's generator lays it over the two
+//! slices at every start.
+
+use atomos_layer_memory::{BASE, WORKLOAD};
 
 /// A layer of a machine's services, the lowest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -92,13 +100,6 @@ impl Layer {
     }
 }
 
-/// The slice the base runs in, and protects: its floor of memory is said
-/// here, and every base layer's slice is a child of it.
-pub const BASE: &str = "base.slice";
-
-/// The slice everything above the base runs in, and is limited in.
-pub const WORKLOAD: &str = "workload.slice";
-
 /// The service manager's group, PID 1's: a scope of the root systemd keeps
 /// it in, beside the slices.
 pub const MANAGER: &str = "init.scope";
@@ -125,23 +126,6 @@ pub const WORKLOAD_CPU: u16 = 100;
 /// console's lock. The base itself ran as much (measurement 0491).
 pub const MANAGER_CPU: u16 = BASE_CPU;
 
-/// Where `atomos-init` lays the base's floor over its slice, for one boot
-/// (`atomos_init::layers::BASE_MEMORY`, held equal by a test).
-pub const BASE_MEMORY: &str = "/run/systemd/system/base.slice.d/50-atomos-memory.conf";
-
-/// Where `atomos-init` lays the workload's bounds over its slice, for one
-/// boot (`atomos_init::layers::WORKLOAD_MEMORY`).
-pub const WORKLOAD_MEMORY: &str = "/run/systemd/system/workload.slice.d/50-atomos-memory.conf";
-
-/// Where the image carries the text of [`BASE_MEMORY`], as the unit module
-/// writes it, its numbers left for `atomos-init` to fill in
-/// (`atomos_init::layers::BASE_MEMORY_TEXT`).
-pub const BASE_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/base-memory.conf";
-
-/// Where the image carries the text of [`WORKLOAD_MEMORY`], its numbers
-/// left for `atomos-init` (`atomos_init::layers::WORKLOAD_MEMORY_TEXT`).
-pub const WORKLOAD_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/workload-memory.conf";
-
 /// The most process IDs the kernel gives out, which every image's kernel
 /// command line sets before the first program starts
 /// (`atomos_engine::deliver`'s `sysctl.kernel.pid_max=`): the limit of a
@@ -155,25 +139,6 @@ pub const PID_MAX: u64 = 1 << 22;
 
 /// systemd's own file of `sysctl.d` that sets [`PID_MAX`] again.
 pub const PID_MAX_CONF: &str = "/usr/lib/sysctl.d/50-pid-max.conf";
-
-/// Where the image declares its units and the drop-ins over them, whose
-/// top-level slices' floors and protections the workload's bound leaves
-/// room for (`atomos_init::layers::UNITS` and `atomos_init::layers::kept`).
-pub const UNITS: &str = "/etc/systemd/system";
-
-/// Whether what `unit` keeps of the memory is one of what the workload's
-/// bound leaves room for: a top-level slice beside the base and the
-/// workload -- a slice whose name holds no dash, which would put it a step
-/// down the tree (systemd.slice(5)), nor names the base's or the
-/// workload's -- as `atomos_init::layers::kept` reads the image's drop-ins.
-/// What such a slice keeps is a share of the memory, which grows with the
-/// machine as the bound does; a size there `atomos-init` refuses at every
-/// start, so a build refuses to write one (the review of 2026-12-26).
-#[must_use]
-pub fn kept_beside(unit: &str) -> bool {
-    unit.strip_suffix(".slice")
-        .is_some_and(|name| !name.contains('-') && unit != BASE && unit != WORKLOAD)
-}
 
 /// The settings of a unit for which systemd 257's executor, while it sets
 /// the unit up, forks a helper into the unit's group beside itself and
@@ -247,32 +212,6 @@ mod tests {
             words,
             ["clock", "storage", "network", "trust", "agent", "workload"]
         );
-    }
-
-    /// Requirement: decision 0152 as amended 2026-12-26 -- what the
-    /// workload's bound leaves room for is what the top-level slices beside
-    /// the base and the workload keep. Technique: equivalence partitioning
-    /// of unit names -- top-level slices, the base's and the workload's,
-    /// slices a step down, the root slice, other kinds of unit. Oracle:
-    /// systemd.slice(5), a dash a step down the tree.
-    #[test]
-    fn what_is_kept_beside_is_a_top_level_slice_other_than_the_base_and_the_workload() {
-        for unit in ["user.slice", "system.slice", "machine.slice", "kiosk.slice"] {
-            assert!(super::kept_beside(unit), "{unit}");
-        }
-        for unit in [
-            BASE,
-            WORKLOAD,
-            "base-agent.slice",
-            "user-.slice",
-            "user-1000.slice",
-            "-.slice",
-            "ssh.service",
-            "session-.scope",
-            "user.slice.d",
-        ] {
-            assert!(!super::kept_beside(unit), "{unit}");
-        }
     }
 
     /// Verifies: REQ-BOOT-215. Technique: decision-table. Oracle: specification.

@@ -22,7 +22,6 @@ pub mod emergency;
 pub mod esp;
 pub mod host;
 pub mod host_identity;
-pub mod layers;
 pub mod measurement;
 pub mod peripherals;
 pub mod policy;

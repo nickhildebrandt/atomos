@@ -71,11 +71,7 @@ finds this, and runs it. What it does is short and in one order:
    ([below](#the-machines-id)) — and, on a class's device, the host name
    made of it ([below](#a-classs-devices-name)); and its host ID,
    `/etc/hostid`, of the machine ID, before any pool is imported
-   ([below](#the-machines-host-id)); where the image carries the text of
-   the slices' memory, the base's floor and the workload's bounds of
-   memory and of tasks, of `MemTotal`, laid over `base.slice` and
-   `workload.slice` under `/run/systemd/system` for this boot and said once
-   in the journal ([layers](../modules/layers.md)); and
+   ([below](#the-machines-host-id)); and
    its ESP mounted at
    `/efi`, and the slot it booted from told the
    running machine ([below](#the-slot-it-booted-from)), and the image's
@@ -124,6 +120,20 @@ belongs:
   `atomos-trial-generator`, a systemd generator, lays them on a counted
   boot, as `systemd-bless-boot-generator` adds its unit for the same count
   (the section on a failed start, below).
+
+And a fourth on 2026-12-30 (decision 0152 as amended that day):
+
+- **The layers' memory** -- the base's floor and the workload's bounds of
+  memory and of tasks, worked out of the machine's memory:
+  `atomos-layers-generator`, a systemd generator, lays them over
+  `base.slice` and `workload.slice` at every start and every reload,
+  before any unit loads, in `/run/systemd/generator`, and says them
+  in the kernel's log, or why not at its error level
+  ([layers](../modules/layers.md)). PID 1 had laid them under
+  `/run/systemd/system` before systemd started; nothing of it has to come
+  before the real init, and the build and the kubelet's reservation read
+  the one arithmetic in the leaf the generator lays it by,
+  `atomos-layer-memory`, without linking PID 1.
 
 What is still here that the paragraph above does not cover, each with the
 work that moves it:

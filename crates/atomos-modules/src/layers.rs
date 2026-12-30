@@ -28,24 +28,29 @@
 //!   are bounded (`TasksMax=`), so that a fork bomb above leaves the base
 //!   the processes it starts.
 //!
-//! How much memory that is, only the machine knows: `atomos-init` works the
-//! floor and the workload's bounds out of the memory at every start and lays
-//! them over the two slices (`atomos_init::layers`). There is no field:
-//! the rule is the same on every machine, and a machine with nothing above
-//! the base has an empty workload slice.
+//! How much memory that is, only the machine knows: `atomos-layers-generator`,
+//! a systemd generator this module places on every image, works the floor
+//! and the workload's bounds out of the memory at every start and lays them
+//! over the two slices (`atomos_layer_memory`). There is no field: the
+//! rule is the same on every machine, and a machine with nothing above the
+//! base has an empty workload slice.
 
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 
-use crate::systemd::slices;
+use crate::systemd::{self, slices};
 use crate::systemfile;
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("layers");
+
+/// Where every image carries `atomos-layers-generator`, which systemd runs
+/// from the link this module places.
+const LAYERS_GENERATOR: &str = atomos_programs::LAYERS_GENERATOR.path;
 
 /// The module.
 #[derive(Debug)]
@@ -60,6 +65,20 @@ impl Module for Layers {
         &[systemfile::ID]
     }
 
+    /// `atomos-layers-generator`, everyone's to run, as systemd runs every
+    /// generator its directory of generators names (decision 0152).
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::LAYERS_GENERATOR,
+            mode: 0o755,
+        }]
+    }
+
+    /// For every machine: the rule is the same on each (decision 0152).
+    fn runs(&self, _: &Config, _: &atomos_programs::Program) -> bool {
+        true
+    }
+
     fn legacy(&self) -> Option<&dyn Legacy> {
         Some(self)
     }
@@ -68,18 +87,26 @@ impl Module for Layers {
 impl Legacy for Layers {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // Not a field: the rule is the same on every machine (§11b, the
-        // owner's of 2026-12-20).
-        Ok(vec![slices::paths().into_iter().fold(
-            Step::new(
-                ID,
-                "Place the base and the workload in slices, PID 1 beside the base",
-                crate::limits::WRITES,
-            ),
-            |step, path| step.writes(Place::path(path)),
-        )])
+        // owner's of 2026-12-20). The generator's link, which an absolute
+        // path of a program always has.
+        Ok(vec![
+            slices::paths()
+                .into_iter()
+                .chain(systemd::generator_link(LAYERS_GENERATOR))
+                .fold(
+                    Step::new(
+                        ID,
+                        "Place the base and the workload in slices, PID 1 beside the base",
+                        crate::limits::WRITES,
+                    ),
+                    |step, path| step.writes(Place::path(path)),
+                ),
+        ])
     }
 
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        slices::install(build.image)
+        slices::install(build.image)?;
+        // What lays the machine's memory over them at every start.
+        systemd::generator(build.image, LAYERS_GENERATOR)
     }
 }

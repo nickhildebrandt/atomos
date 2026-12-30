@@ -26,6 +26,7 @@ members = [
     "crates/atomos-connection-table",
     "crates/atomos-trial-generator",
     "crates/atomos-pools-model",
+    "crates/atomos-layers-generator",
     "crates/atomos-testd",
     "crates/atomos-vault",
     "crates/atomos-keyring",
@@ -725,6 +726,7 @@ atomos-migrate = { path = "crates/atomos-migrate", version = "0.1.0" }
 atomos-checksum = { path = "crates/atomos-checksum", version = "0.1.0" }
 atomos-connection-table = { path = "crates/atomos-connection-table", version = "0.1.0" }
 atomos-monotonic = { path = "crates/atomos-monotonic", version = "0.1.0" }
+atomos-layer-memory = { path = "crates/atomos-layer-memory", version = "0.1.0" }
 atomos-png = { path = "crates/atomos-png", version = "0.1.0" }
 atomos-append = { path = "crates/atomos-append", version = "0.1.0" }
 atomos-program-manifest = { path = "crates/atomos-program-manifest", version = "0.1.0" }
@@ -758,7 +760,6 @@ atomos-jsonpath = { path = "crates/atomos-jsonpath", version = "0.1.0" }
 atomos-grafana = { path = "crates/atomos-grafana", version = "0.1.0" }
 atomos-ledger = { path = "crates/atomos-ledger", version = "0.1.0" }
 atomos-lexical-path = { path = "crates/atomos-lexical-path", version = "0.1.0" }
-atomos-layer-memory = { path = "crates/atomos-layer-memory", version = "0.1.0" }
 atomos-machine-ledger = { path = "crates/atomos-machine-ledger", version = "0.1.0" }
 atomos-statement = { path = "crates/atomos-statement", version = "0.1.0" }
 atomos-project-ledger = { path = "crates/atomos-project-ledger", version = "0.1.0" }

@@ -58,7 +58,7 @@ use std::path::{Path, PathBuf};
 use atomos_image_names::{COMMAND_LINE, TEST_LAYER, WRITABLE_LAYER};
 use atomos_init::boot;
 use atomos_init::slot::Error as Untold;
-use atomos_journal::{Priority, Said};
+use atomos_journal::{Priority, Said, kernel_log};
 
 /// Where the read-only image is mounted.
 const LOWER: &str = "/mnt/lower";
@@ -671,12 +671,7 @@ pub(crate) fn last_words(message: &str) {
 pub(crate) fn say(priority: Priority, message: &str) {
     let line = message.trim();
     let logged = !line.is_empty()
-        && std::fs::OpenOptions::new()
-            .write(true)
-            .open("/dev/kmsg")
-            // One write is one record; the number before it its priority.
-            .and_then(|mut log| log.write_all(priority.kernel_log_record(line).as_bytes()))
-            .is_ok();
+        && kernel_log::record(Path::new(kernel_log::DEVICE), priority, line).is_ok();
     if logged
         && boot::echoed(
             priority.level(),
@@ -747,8 +742,7 @@ fn run() -> Result<(), Failure> {
             Priority::Warning,
             &format!(
                 "atomos-init: /run is not mounted in the new root, so systemd is told neither \
-                 the disk the root was laid over, the image's signed PCR policy nor the layers' \
-                 bounds of memory: {why}\n"
+                 the disk the root was laid over nor the image's signed PCR policy: {why}\n"
             ),
         );
     }
@@ -792,11 +786,6 @@ fn run() -> Result<(), Failure> {
     // policy just handed (decision 0065).
     if run.is_ok() {
         handed_the_sealed_host_key();
-    }
-    // And the base's floor and the workload's bounds, on `/run` before
-    // systemd reads the slices (decision 0152).
-    if run.is_ok() {
-        layers_memory(Path::new(MERGED));
     }
     carry_over_pseudo_filesystems()?;
     free_the_initramfs();
@@ -1406,26 +1395,6 @@ fn free_the_initramfs() {
                 ),
             );
         }
-    }
-}
-
-/// The base's floor of memory and the workload's bounds on this machine,
-/// laid over the two slices under `root`'s `/run` where the image carries
-/// them ([`atomos_init::layers`]). Bounds that cannot be worked out are
-/// said, and the slices start without them -- the claims `layers:floor` and
-/// `layers:workload_bounded` fail there.
-fn layers_memory(root: &Path) {
-    use atomos_init::layers;
-    if let Some(laid) = layers::lay(root, std::fs::read_to_string("/proc/meminfo")) {
-        let (warned, said) = layers::told(&laid);
-        say(
-            if warned {
-                Priority::Warning
-            } else {
-                Priority::Info
-            },
-            &said,
-        );
     }
 }
 

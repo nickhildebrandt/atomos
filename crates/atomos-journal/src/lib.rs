@@ -28,8 +28,9 @@
 //! from another thread as it is said through a [`Sending`]. A reader of the
 //! journal finds an entry's message by one function, [`identity`](mod@identity):
 //! by its `MESSAGE_ID`, or by the name a program of atomos's wrote at the
-//! head of its text on a stream. `atomos-init` alone writes the kernel's
-//! log, before journald runs.
+//! head of its text on a stream. What runs before journald -- `atomos-init`,
+//! and atomos's systemd generators -- writes the kernel's log, through its
+//! one writer ([`kernel_log`]).
 //!
 //! The build side says the same entries, messages of the same catalogue at
 //! the same priorities, to whoever listens -- a person's display, a test's
@@ -68,6 +69,7 @@ pub mod entry;
 pub mod event;
 pub mod file;
 pub mod identity;
+pub mod kernel_log;
 pub mod limit;
 pub mod message;
 pub mod notify;

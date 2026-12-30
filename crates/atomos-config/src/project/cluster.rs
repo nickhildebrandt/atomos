@@ -246,7 +246,7 @@ pub const K3S_SUBGROUP: &str = "supervisor";
 
 /// The kubelet's root of control groups: k3s's own, which its unit
 /// delegates to it (`Delegate=`) in the workload's slice,
-/// [`crate::layers::WORKLOAD`] -- where k3s and every pod it starts run,
+/// [`atomos_layer_memory::WORKLOAD`] -- where k3s and every pod it starts run,
 /// below the base (decision 0152; Q-623). k3s runs the kubelet and runc
 /// with the control-group file system's driver there, so that what the
 /// kubelet, runc and `KubeVirt`'s `virt-handler` write below it -- a
