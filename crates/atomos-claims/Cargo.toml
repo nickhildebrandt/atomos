@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The claims a run's machine tests judged, read back from their records -- each test daemon's answers in its gzip-compressed transcript, counted by kind and verdict and held to what each record kept: `cargo xtask claims`, started by the build program as a program of its own, so that the build program links no C library but OpenSSL; never shipped"
+description = "The claims a run's machine tests judged, read back from their records -- each test daemon's answers in its gzip-compressed transcript, counted by kind and verdict and held to what each record kept: `cargo xtask __claims counted`, started by the build program as a program of its own, so that the build program links no C library but OpenSSL; never shipped"
 
 [package.metadata.atomos]
 domain = "tools"

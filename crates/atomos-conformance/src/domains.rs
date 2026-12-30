@@ -285,7 +285,8 @@ pub const NAMED_EDGES: &[NamedEdge] = &[
     NamedEdge {
         from: "atomos-ci",
         to: "atomos-frametrace",
-        why: "cargo xtask frametrace runs the fluidity harness (decision 0225; §5d rule 3)",
+        why: "cargo xtask trace, animation, latency and frame run the fluidity harness \
+              (decision 0225; §5d rule 3)",
     },
     NamedEdge {
         from: "atomos-modules",

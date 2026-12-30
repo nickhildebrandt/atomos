@@ -3,7 +3,7 @@
 //! The columns of every character that takes none or two, and the
 //! width class of every character whose columns are in doubt, made
 //! from the Unicode Character Database 18.0.0's files in
-//! `data/character-database/` by `cargo xtask fix`
+//! `data/character-database/` by `cargo xtask format`
 //! (`atomos_conformance::character_database`), which the lint stage
 //! holds it to byte for byte: never edited by hand.
 

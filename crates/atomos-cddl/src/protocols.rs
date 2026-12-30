@@ -2,7 +2,7 @@
 
 //! The protocols the workspace generates from a schema: where each schema
 //! is, where its Rust and its C++ are written, and what it is generated
-//! with -- stated once, for the generator (`cargo xtask generate`) and the
+//! with -- stated once, for the generator (`cargo xtask build generated`) and the
 //! lint stage's comparison alike.
 
 use crate::{Error, Options, generate};
@@ -10,7 +10,7 @@ use crate::{Error, Options, generate};
 /// A protocol generated from a schema.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Protocol {
-    /// The name `cargo xtask generate` runs its generator by.
+    /// The name `cargo xtask build generated` runs its generator by.
     pub name: &'static str,
     /// The directory its Rust is written into, from the workspace's root.
     pub rust: &'static str,

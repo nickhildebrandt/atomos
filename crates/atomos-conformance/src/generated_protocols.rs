@@ -9,7 +9,7 @@
 //! with and the C++ the engine host speaks from Chromium's tree. A schema
 //! changed without its code, or code changed without its schema, would let
 //! the two ends disagree about a message while each still builds; stage
-//! 2's `cargo xtask generate --check` would find it, after the build. This
+//! 2's `cargo xtask validate generated` would find it, after the build. This
 //! rule finds it in the lint stage, which builds nothing of the product:
 //! the generator, `atomos-cddl`, is pure, and the rule runs it on the
 //! schema the tree holds for each protocol of `atomos_cddl::protocols::ALL`
@@ -202,7 +202,7 @@ fn finding(path: &str, line: usize, message: String) -> Finding {
 /// generates.
 fn checked(tree: &Tree, protocol: &Protocol) -> Vec<Finding> {
     let schema = protocol.options.schema;
-    let remedy = format!("run cargo xtask generate {}", protocol.name);
+    let remedy = format!("run cargo xtask build generated {}", protocol.name);
     let Some(bytes) = tree.file(schema) else {
         return vec![finding(
             schema,
@@ -273,7 +273,7 @@ mod tests {
     /// it breaks it, and the passer, the tree's own protocol, passes.
     #[test]
     fn each_breaker_is_found_for_what_it_breaks_where_it_breaks_it() {
-        let remedy = "run cargo xtask generate web-protocol";
+        let remedy = "run cargo xtask build generated web-protocol";
         let stale = |path: &str, line: usize| {
             (
                 path.to_owned(),

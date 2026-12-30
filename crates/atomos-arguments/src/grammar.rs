@@ -51,6 +51,27 @@ pub struct Command {
     /// Whether people see it in the list of commands, the help and the
     /// completion: a command not for people begins with `__` and is not.
     pub shown: bool,
+    /// Whether a command with commands beneath runs where none of them is
+    /// named, as `git stash` does: its own flags are then read as a leaf's,
+    /// and a command named beneath it refuses them, as that command does not
+    /// take them. A command with no command beneath runs always.
+    pub alone: bool,
+    /// Where it acts: within its project alone, or beyond it -- what a
+    /// rehearsal stands in for where a program's standard asks one only of
+    /// a command that reaches beyond (CLI-060 as `cargo xtask` holds it).
+    pub reach: Reach,
+}
+
+/// Where a command acts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    /// Within its project alone, or nowhere: the files of its checkout,
+    /// which version control shows and undoes, and what is built from
+    /// them.
+    Project,
+    /// Beyond its project: a machine, a schedule, the host's control
+    /// groups, a release's place, a record a download replaces.
+    Beyond,
 }
 
 /// A named option: its letter, its long name, or both.
@@ -232,6 +253,8 @@ impl Command {
             exits: &[],
             order: Order::Permute,
             shown: true,
+            alone: false,
+            reach: Reach::Project,
         }
     }
 }
@@ -429,8 +452,8 @@ fn checked<T: FromArgument>(word: &OsStr) -> Result<(), Unreadable> {
 /// the flag takes nothing, a variable twice, a default its check refuses;
 /// a choice with a value of no word or an empty word; two repeated
 /// operands; operands beside commands; a command that permutes always
-/// whatever `POSIXLY_CORRECT` says and takes no operand; two commands of
-/// one name; a
+/// whatever `POSIXLY_CORRECT` says and takes no operand; a command that
+/// runs alone with no command beneath it; two commands of one name; a
 /// relation naming a flag its command does not take; an exit status a
 /// command gives that its program's table lacks, a status twice in the
 /// table, and a usage status not in it. Every program holds its tree to
@@ -552,6 +575,10 @@ fn level(
     // options and operands can mix.
     if command.order == Order::PermuteAlways && command.operands.is_empty() {
         found.push(format!("{at}: permutes always, and takes no operand"));
+    }
+    // Running alone says something only where a command could be named.
+    if command.alone && command.commands.is_empty() {
+        found.push(format!("{at}: runs alone, and has no command beneath"));
     }
     for (index, beneath) in command.commands.iter().enumerate() {
         if !is_word(beneath.name) {
@@ -746,6 +773,7 @@ mod tests {
     };
     static TWIN: Command = Command {
         order: Order::PermuteAlways,
+        alone: true,
         ..Command::named("run", "Run it again")
     };
     static DASH_COMMAND: Command = Command::named("-run", "A command named as an option");
@@ -792,6 +820,7 @@ mod tests {
     static SOUND: Command = Command {
         flags: &[&VERBOSE],
         commands: &[&FIRST, &SECOND],
+        alone: true,
         exits: &[&OK, &USAGE],
         ..Command::named(
             "sound",
@@ -833,6 +862,7 @@ mod tests {
                 "faulty run: a relation names --elsewhere, which it does not take",
                 "faulty run: exit status 9 is not in the program's table",
                 "faulty run: permutes always, and takes no operand",
+                "faulty run: runs alone, and has no command beneath",
                 "exit status 2 twice",
                 "the usage status 1 is not in the table",
             ]
@@ -923,8 +953,8 @@ mod tests {
         );
         let command = Command::named("show", "Show it");
         assert_eq!(
-            (command.name, command.summary, command.shown),
-            ("show", "Show it", true)
+            (command.name, command.summary, command.shown, command.alone),
+            ("show", "Show it", true, false)
         );
         assert!(
             command.flags.is_empty() && command.commands.is_empty() && command.exits.is_empty()

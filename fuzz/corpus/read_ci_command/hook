@@ -1,6 +1,4 @@
-ci
---strict
---tier
-feature
-commit
+test
+--message
 .git/COMMIT_EDITMSG
+commit

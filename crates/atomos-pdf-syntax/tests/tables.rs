@@ -17,7 +17,7 @@
 //! encoding leaves undefined, and its row is none.
 //!
 //! The table is written into `src/object/string/pdf_doc_encoding.rs` under
-//! `ATOMOS_BLESS=1` (`cargo xtask bless atomos-pdf-syntax tables`);
+//! `ATOMOS_BLESS=1` (`cargo xtask build golden --package atomos-pdf-syntax --test tables`);
 //! otherwise the test fails where the file is not what the source makes,
 //! so that no row stands that its source does not give.
 

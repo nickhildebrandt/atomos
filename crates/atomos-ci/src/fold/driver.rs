@@ -9,13 +9,16 @@
 //! - **The table.** `.gitattributes` says how each shared file is merged,
 //!   `merge=atomos-rows`, `merge=atomos-locks`, `merge=atomos-numbers` or
 //!   `merge=atomos-derived`, and it is the one table: Git reads it to choose
-//!   the driver, and `cargo xtask fold` reads it, by `git check-attr`, to
-//!   refuse merging a path as another kind than the table says.
+//!   the driver, and `cargo xtask fold merge` reads it, by `git check-attr`,
+//!   to refuse merging a path as another kind than the table says.
 //! - **The configuration.** A driver is a command Git's configuration
 //!   defines (`merge.<name>.driver`), which no clone carries over: `cargo
 //!   xtask setup` writes the four into the repository's own configuration,
-//!   shared by all its worktrees. Git falls back to its text merge without a
-//!   word where a named driver is undefined: `fold` says so in one line
+//!   shared by all its worktrees -- `fold merge --kind <KIND>` for the
+//!   three merges and `build derived` for a derived file, each with Git's
+//!   versions as `--ancestor`, `--ours` and `--theirs` and the path named.
+//!   Git falls back to its text merge without a word where a named driver
+//!   is undefined: `fold merge` says so in one line
 //!   where the configuration lacks one or holds another command
 //!   ([`unconfigured`]). A clone is set up only where Cargo builds -- a
 //!   build machine's checkout, a fold on one, which vm-gate and the folds
@@ -37,25 +40,69 @@
 //! - **A driver that never ran** -- no Cargo, a task that does not build,
 //!   its deadline passed -- leaves the path in conflict with its stages,
 //!   as Git leaves any failed driver's, but its work-tree file is ours's
-//!   text without markers. The index form (`cargo xtask fold <merge>
-//!   <path>`) merges it from the stages; a `git add` of ours's text instead
-//!   loses theirs's rows, which `fold check` finds after the pick
+//!   text without markers. The index form (`cargo xtask fold merge --kind
+//!   <KIND> <FILE>`) merges it from the stages; a `git add` of ours's text
+//!   instead loses theirs's rows, which `validate fold` finds after the pick
 //!   ([`super::check::lost`]): never silently.
 //! - **A derived file** -- one `ci/generated.tsv` marks `derived:` -- is
 //!   kept as ours had it, so it never stops a pick: a fold runs `cargo
-//!   xtask derive` as its last step, and the landing will on each candidate
-//!   (01-landqueue, roadmap M0.538).
+//!   xtask build derived` as its last step, and the landing will on each
+//!   candidate (01-landqueue, roadmap M0.538). Its driver is the same
+//!   command, `build derived`, in the driver's form: one command writes a
+//!   derived file, whether a person asks it once the tree is whole or Git
+//!   meets it in a merge, where it keeps ours's version.
 
 use std::path::Path;
 
+use atomos_arguments::{Argument, Flag, Invocation, Kind};
 use atomos_output::Output;
 
 use super::{Error, Merge, Merged, merged};
 use crate::repository;
+use crate::task::{Misread, optional, required};
 
-/// The word that marks a driver's command line, before Git's four
-/// arguments.
-pub const DRIVER: &str = "--driver";
+/// `--ancestor`: the common ancestor's version of the path, as Git hands
+/// its merge driver (`%O`); `fold merge`'s and `build derived`'s.
+pub static ANCESTOR: Flag = Flag::long(
+    "ancestor",
+    "the common ancestor's version of the path, a file Git hands its merge driver (%O)",
+)
+.takes(Argument::new("FILE", Kind::Path).read_as::<String>());
+
+/// `--ours`: ours's version of the path, where a merge driver writes its
+/// result (`%A`).
+pub static OURS: Flag = Flag::long(
+    "ours",
+    "ours's version of the path, a file Git hands its merge driver and takes the result from (%A)",
+)
+.takes(Argument::new("FILE", Kind::Path).read_as::<String>());
+
+/// `--theirs`: theirs' version of the path, as Git hands its merge driver
+/// (`%B`).
+pub static THEIRS: Flag = Flag::long(
+    "theirs",
+    "theirs' version of the path, a file Git hands its merge driver (%B)",
+)
+.takes(Argument::new("FILE", Kind::Path).read_as::<String>());
+
+/// A driver's form the tree cannot refuse: what its versions and its path
+/// say of each other. A usage error, said before anything is done.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Misused {
+    /// Git's versions beside other than one path.
+    #[error(
+        "--ancestor, --ours and --theirs are Git's versions of one path: name that path alone, \
+         not {0}"
+    )]
+    Paths(usize),
+    /// A path without Git's versions, where a command takes it only with
+    /// them.
+    #[error(
+        "{0}: a path is named only as Git's merge driver names it, with --ancestor, --ours and \
+         --theirs"
+    )]
+    Unversioned(String),
+}
 
 /// The attribute `.gitattributes` names a driver with.
 pub const ATTRIBUTE: &str = "merge";
@@ -84,13 +131,19 @@ impl Merge {
     /// The command Git runs for it, `%O %A %B %P` the base's file, ours's,
     /// theirs' and the path: the repository's own task, run by Cargo with
     /// its lock held, as every check of the repository runs it, within
-    /// [`DEADLINE`].
+    /// [`DEADLINE`] -- `fold merge` of its kind, or `build derived` for a
+    /// derived file.
     #[must_use]
     pub fn command(self) -> String {
+        let task = match self {
+            Self::Derived => "build derived".to_owned(),
+            Self::Rows | Self::Locks | Self::Numbers => {
+                format!("fold merge --kind {}", self.word())
+            }
+        };
         format!(
-            "timeout --kill-after=30 {DEADLINE} cargo --locked xtask fold {} {DRIVER} %O %A %B \
-             %P",
-            self.word()
+            "timeout --kill-after=30 {DEADLINE} cargo --locked xtask {task} --ancestor %O --ours \
+             %A --theirs %B %P"
         )
     }
 
@@ -98,15 +151,20 @@ impl Merge {
     #[must_use]
     pub fn description(self) -> &'static str {
         match self {
-            Self::Rows => "atomos's merge of an index, row by row (cargo xtask fold rows)",
+            Self::Rows => {
+                "atomos's merge of an index, row by row (cargo xtask fold merge --kind rows)"
+            }
             Self::Locks => {
-                "atomos's merge of a Cargo lock, package by package (cargo xtask fold locks)"
+                "atomos's merge of a Cargo lock, package by package (cargo xtask fold merge --kind \
+                 locks)"
             }
             Self::Numbers => {
-                "atomos's merge of a file of counts, number by number (cargo xtask fold numbers)"
+                "atomos's merge of a file of counts, number by number (cargo xtask fold merge \
+                 --kind numbers)"
             }
             Self::Derived => {
-                "atomos's derived file, kept as ours and derived after the merge (cargo xtask derive)"
+                "atomos's derived file, kept as ours and derived after the merge (cargo xtask \
+                 build derived)"
             }
         }
     }
@@ -258,8 +316,8 @@ pub fn drive(merge: Merge, arguments: &Arguments) -> Result<Driven, Error> {
         return Ok(Driven {
             merged: true,
             said: vec![format!(
-                "{path}: kept as ours, a derived file: `cargo xtask derive` derives it once the \
-                 tree is put together"
+                "{path}: kept as ours, a derived file: `cargo xtask build derived` derives it \
+                 once the tree is put together"
             )],
         });
     }
@@ -355,8 +413,38 @@ fn text_merge(arguments: &Arguments) -> Result<bool, Error> {
     }
 }
 
-/// `fold <merge> --driver <base> <ours> <theirs> <path>`, as Git runs it:
-/// its exit, 0 merged, 1 in conflict -- and, where the run failed, 1 with
+/// Git's four arguments where the command `invocation` names gives them:
+/// its versions, `--ancestor`, `--ours` and `--theirs`, which the tree
+/// gives together or not at all, and the one path of `paths`; none where
+/// it gives no version.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading of it disagree. Inside,
+/// [`Misused::Paths`] for versions beside other than one path.
+pub fn driven(
+    invocation: &Invocation,
+    paths: &[String],
+) -> Result<Result<Option<Arguments>, Misused>, Misread> {
+    let Some(base) = optional::<String>(invocation, &ANCESTOR)? else {
+        return Ok(Ok(None));
+    };
+    let ours: String = required(invocation, &OURS)?;
+    let theirs: String = required(invocation, &THEIRS)?;
+    Ok(match paths {
+        [path] => Ok(Some(Arguments {
+            base,
+            ours,
+            theirs,
+            path: path.clone(),
+        })),
+        _ => Err(Misused::Paths(paths.len())),
+    })
+}
+
+/// `fold merge --kind <KIND>` or `build derived`, with `--ancestor <FILE>
+/// --ours <FILE> --theirs <FILE> <FILE>`, as Git runs it: its exit, 0
+/// merged, 1 in conflict -- and, where the run failed, 1 with
 /// ours's file as it was, which Git leaves in conflict with its stages.
 #[must_use]
 pub fn run(merge: Merge, arguments: &Arguments, output: &Output) -> bool {
@@ -424,7 +512,7 @@ mod tests {
             unconfigured(root).expect("asked"),
             [
                 "merge.atomos-derived.driver is `true`, not the fold's `timeout --kill-after=30 \
-              600 cargo --locked xtask fold derived --driver %O %A %B %P`"
+              600 cargo --locked xtask build derived --ancestor %O --ours %A --theirs %B %P`"
             ]
         );
         std::fs::write(root.join(".git/config"), "[core\n").expect("written");
@@ -523,23 +611,32 @@ mod tests {
     }
 
     /// Verifies: the drivers' names and commands are one per merge, and
-    /// each command runs the fold's own merge of that kind. Technique:
-    /// exhaustive over the four merges. Oracle: gitattributes(5): a
-    /// driver's command takes `%O %A %B %P`.
+    /// each command runs the fold's own merge of that kind, a derived
+    /// file's `build derived`. Technique: exhaustive over the four merges.
+    /// Oracle: gitattributes(5): a driver's command takes `%O %A %B %P`.
     #[test]
     fn each_merge_is_a_driver_of_its_own_name_and_command() {
         for merge in Merge::ALL {
             assert_eq!(Merge::of_driver(merge.driver()), Some(merge));
+            let task = if merge == Merge::Derived {
+                "build derived".to_owned()
+            } else {
+                format!("fold merge --kind {}", merge.word())
+            };
             assert_eq!(
                 merge.command(),
                 format!(
-                    "timeout --kill-after=30 600 cargo --locked xtask fold {} --driver %O %A %B \
-                     %P",
-                    merge.word()
+                    "timeout --kill-after=30 600 cargo --locked xtask {task} --ancestor %O --ours \
+                     %A --theirs %B %P"
                 )
             );
             assert!(merge.description().starts_with("atomos's "));
         }
+        assert_eq!(
+            Merge::Rows.command(),
+            "timeout --kill-after=30 600 cargo --locked xtask fold merge --kind rows --ancestor %O \
+             --ours %A --theirs %B %P"
+        );
         assert_eq!(Merge::of_driver("text"), None);
     }
 
