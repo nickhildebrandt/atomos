@@ -182,14 +182,24 @@ held to a clean one by what both make (the coordinator's ruling of
    each that differs with its sections. Exit 0 takes the lock list; 1
    stops it until the difference is explained by its file, its symbol and
    the smallest source that shows it.
+4. The comparison's 0 is recorded in the measurement that made it, by the
+   line `` The pin's comparison: gcc-14 <version>, `cargo xtask compilers`
+   ended 0. ``, in the landing that moves the pin. A test of
+   `atomos-manual-build` holds every version of `gcc-14` and `cpp-14` that
+   `ci/sysroot.lock` pins -- the one lock today whose gcc-14 builds what
+   ships, OpenZFS -- to such a line (REQ-BUILD-786); `ci/oracles/packages.lock`
+   builds only what tests compare with and is not held, and the
+   environment's own lock joins the test when the facility writes it
+   (roadmap M24.4).
 
 A compiler whose code-making differs from that of its own source is
 caught where it matters, in what it makes of the line's sources, though
 no profile-built compiler is ever the same twice in its own bytes
 (diverse double-compiling, Wheeler). The check is a condition on the
-change of the lock list, run on a build VM and recorded in its review as
-0508's was, by the scripts 0508's raw data holds for 14.2.0-19; the build
-itself does not run it.
+change of the lock list, run on a build VM and recorded as 0508's was, by
+the scripts 0508's raw data holds for 14.2.0-19; the build itself does not
+run it, and the test above refuses a pin whose record is missing
+(archreview-r143 R143-7).
 
 ## What the toolchain sets, and what it does not
 
