@@ -2,14 +2,15 @@
 
 //! The claims of a system service whose `AppArmor` profile is enforced
 //! (roadmap M4.9; decision 0323 as amended 2026-12-29; the coordinator's
-//! ruling of 2026-12-29 on block apparmorenforced): its profile loaded and
-//! enforcing, its unit ordered after the profile's loader, and the parser
-//! run by the loaders and k3s's containerd alone -- each with the breaker
-//! that names what it takes away.
+//! ruling of 2026-12-29 on block apparmorenforced, and of 2026-12-30 on
+//! simpler-r31 E2): its profile loaded and enforcing, its unit ordered
+//! after the one loader of every enforced profile, and the parser run by
+//! that loader and k3s's containerd alone -- each with the breaker that
+//! names what it takes away.
 
-use atomos_program_manifest::facts::{PARSER, PARSER_NAME, POLICY_REMOVE, profile_loader};
+use atomos_program_manifest::facts::{PARSER, PARSER_NAME, POLICY_REMOVE};
 
-use super::{enforced_on, parser_on, profile_loader_unit};
+use super::{enforced_on, parser_on, profiles_loader_unit};
 use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
 use crate::schema::Config;
 
@@ -21,31 +22,34 @@ const CONTROL: &str = "/run/systemd/system.control";
 /// The claims of each unit whose profile is enforced on a machine of
 /// `config` ([`super::ENFORCED`], roadmap M4.9; the coordinator's ruling of
 /// 2026-12-29 09:55): its profile loaded and enforcing, and the unit
-/// ordered after what loads it.
+/// ordered after the one loader of the machine's enforced profiles
+/// ([`profiles_loader_unit`]).
 ///
 /// - `hardening:apparmor/enforced/<profile>`: the kernel's policy holds the
 ///   profile in enforce mode ([`Check::ProfileEnforced`]); broken by taking
 ///   the profile away and stopping the unit -- the claim's answer naming
-///   the profile -- and mended by its loader and the unit started again.
+///   the profile -- and mended by the loader, which loads every enforced
+///   profile again and starts none of their units, and the unit started
+///   again.
 ///   Not started while broken: systemd refuses that start
 ///   (`status=231/APPARMOR`), and the kernel's record of it, which it does
 ///   not make every time, would be a refusal no breaker can declare.
 ///   Its failed state is reset before that start, so that a unit started
 ///   once a boot (`StartLimitBurst=1`, the device vault's two) starts again.
-/// - `hardening:apparmor/loaded_before/<unit>`: the unit starts after its
-///   profile's loader (STD-SEC-77's confinement half: a service starts
-///   only once what confines it is loaded), as systemd holds it; broken by
-///   a copy of the unit without that order laid above the image's.
+/// - `hardening:apparmor/loaded_before/<unit>`: the unit starts after the
+///   loader (STD-SEC-77's confinement half: a service starts only once
+///   what confines it is loaded), as systemd holds it; broken by a copy of
+///   the unit without that order laid above the image's.
 ///
 /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Class P.
 pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     if parser_on(config) {
-        out.push(parser_run_by_loaders_alone());
+        out.push(parser_run_by_the_loader_alone());
     }
+    let loader = profiles_loader_unit();
     for unit in enforced_on(config) {
         let profile = unit.strip_suffix(".service").unwrap_or(&unit).to_owned();
-        let loader = profile_loader_unit(&unit);
         out.push(Expectation {
             breaker: Breaker::Commands {
                 breaks: format!("printf %s {profile} > {POLICY_REMOVE} && systemctl stop {unit}"),
@@ -79,7 +83,7 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
                     "--property=After".to_owned(),
                     unit.clone(),
                 ],
-                needle: loader,
+                needle: loader.clone(),
             },
         });
     }
@@ -110,22 +114,23 @@ const PARSING: AddedUnit<'static> = AddedUnit::new("atomos-broken-parser.service
 
 /// The parser no way into the kernel's policy (the coordinator's ruling of
 /// 2026-12-29, its third condition, and of 2026-12-30, the review's
-/// decision 1): two programs run it -- a profile's loader, whose one
-/// command it is, and, on a cluster's member, k3s's containerd, which runs
+/// decision 1, and simpler-r31 E2): two programs run it -- the profiles'
+/// one loader, whose one command it is, and, on a cluster's member, k3s's
+/// containerd, which runs
 /// it by the `PATH` from inside k3s for the one profile it gives every
 /// container, `cri-containerd.apparmor.d` (measurement 0400) -- and nothing
 /// else. No unit of the running machine names it -- by its path or by its
-/// name -- but a profile's loader under `/etc/systemd/system`: the build
-/// refuses any other unit that names it, and a loader that runs anything
-/// else; containerd names it in no unit, its program being k3s's own. Read
+/// name -- but the loader's own file under `/etc/systemd/system`: the build
+/// refuses any other unit that names it, a second loader, and a loader that
+/// runs anything else; containerd names it in no unit, its program being
+/// k3s's own. Read
 /// from every directory of systemd's unit search path that is there,
 /// drop-ins with them; every file that names it otherwise named, and a
 /// directory that cannot be read failing it. Made wherever the parser is
 /// in the image ([`parser_on`]). Broken by a unit of root's that runs it.
 ///
 /// Verifies: STD-SEC-38, M4.9. Class P.
-fn parser_run_by_loaders_alone() -> Expectation {
-    let loader = profile_loader("");
+fn parser_run_by_the_loader_alone() -> Expectation {
     let script = format!(
         "set --\n\
          for directory in {directories}; do\n\
@@ -135,14 +140,14 @@ fn parser_run_by_loaders_alone() -> Expectation {
          [ $? -le 1 ] || {{ echo 'the unit directories could not be read'; exit 1; }}\n\
          named=''\n\
          for file in $found; do\n\
-         \x20 [ \"${{file%/*}}\" = /etc/systemd/system ] && \
-         case \"${{file##*/}}\" in {loader}*.service) continue ;; esac\n\
+         \x20 [ \"$file\" = /etc/systemd/system/{loader} ] && continue\n\
          \x20 named=\"$named $file\"\n\
          done\n\
-         test -z \"$named\" || {{ echo \"the parser named outside a profile's loader:$named\"; \
+         test -z \"$named\" || {{ echo \"the parser named outside the profiles' loader:$named\"; \
          exit 1; }}\n",
         name = PARSER_NAME,
         directories = UNIT_DIRECTORIES.join(" "),
+        loader = profiles_loader_unit(),
     );
     Expectation {
         breaker: Breaker::Commands {
@@ -152,7 +157,7 @@ fn parser_run_by_loaders_alone() -> Expectation {
             )]),
             mends: format!("rm -f {}", PARSING.file()),
         },
-        id: PARSER_RUN_BY_LOADERS_ALONE.to_owned(),
+        id: PARSER_RUN_BY_THE_LOADER_ALONE.to_owned(),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
@@ -161,6 +166,7 @@ fn parser_run_by_loaders_alone() -> Expectation {
     }
 }
 
-/// The claim that `AppArmor`'s parser is run by the profiles' loaders and,
-/// on a cluster's member, k3s's containerd alone.
-pub const PARSER_RUN_BY_LOADERS_ALONE: &str = "hardening:apparmor/parser_run_by_loaders_alone";
+/// The claim that `AppArmor`'s parser is run by the profiles' one loader
+/// and, on a cluster's member, k3s's containerd alone.
+pub const PARSER_RUN_BY_THE_LOADER_ALONE: &str =
+    "hardening:apparmor/parser_run_by_the_loader_alone";

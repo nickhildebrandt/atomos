@@ -80,7 +80,7 @@ const ENFORCED: [&str; 2] = [
 /// one where the file was removed and starts the SSH server with a new host
 /// key, and fails this. At each of the six starts, the device vault's two
 /// units run under their profiles: each held by the kernel in enforce mode
-/// and its unit ordered after its loader, as the claims of the way say,
+/// and its unit ordered after the one loader, as the claims of the way say,
 /// and nothing refused by `AppArmor` in the boot
 /// ([`under_their_enforced_profiles`]); at the first, the kernel's list of
 /// profiles and the units' own say so to root as well
@@ -318,7 +318,7 @@ fn summary_of_the_start(
 /// each of [`ENFORCED`] under its profile, enforced, as its daemon asked
 /// the claims of the way at the start: the kernel's policy holds the
 /// profile in enforce mode (`hardening:apparmor/enforced/<profile>`), the
-/// unit is ordered after its loader
+/// unit is ordered after the one loader of the enforced profiles
 /// (`hardening:apparmor/loaded_before/<unit>`), and `AppArmor` refused
 /// nothing in the boot (`hardening:apparmor/nothing_denied`) -- at a start
 /// whose device vault is refused as at one that opens it.
@@ -353,16 +353,17 @@ fn under_their_enforced_profiles(start: &str, said: &Said) {
 /// That the machine reached through `port` as root by `root`'s key lists
 /// each profile of [`ENFORCED`] in enforce mode
 /// (`/sys/kernel/security/apparmor/profiles`), that systemd ran each unit
-/// under it (`AppArmorProfile=`) after its loader ended well, and that the
-/// boot's journal holds no refusal of `AppArmor`'s.
+/// under it (`AppArmorProfile=`) after the one loader of the enforced
+/// profiles ended well, and that the boot's journal holds no refusal of
+/// `AppArmor`'s.
 ///
 /// # Panics
 ///
 /// Where any of that is not so, naming what was found.
 fn listed_enforced(port: u16, root: &Path) {
+    let loader = atomos_config::expectations::profiles_loader_unit();
     for unit in ENFORCED {
         let profile = unit.trim_end_matches(".service");
-        let loader = atomos_config::expectations::profile_loader_unit(unit);
         let listed = as_root(
             port,
             root,

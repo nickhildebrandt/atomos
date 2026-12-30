@@ -367,8 +367,8 @@ Requires=atomos-vault-opened.service
 Wants=atomos-keyring.service atomos-device-vault-record.service
 After=atomos-keyring.service atomos-vault-opened.service atomos-device-vault-record.service
 ConditionPathExists=/run/atomos-keyring/give
-Requires=atomos-profile@atomos-device-vault-kept.service
-After=atomos-profile@atomos-device-vault-kept.service
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
 
 [Service]
 Type=oneshot
@@ -438,8 +438,8 @@ Requires=atomos-vault-opened.service
 Wants=atomos-keyring.service
 After=atomos-keyring.service atomos-vault-opened.service
 ConditionPathExists=/run/atomos-keyring/give
-Requires=atomos-profile@atomos-device-vault-record.service
-After=atomos-profile@atomos-device-vault-record.service
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
 
 [Service]
 Type=oneshot
@@ -643,120 +643,6 @@ X-AtomosExposure=0.7
 WantedBy=multi-user.target
 X-AtomosStartedBecause=the vault is opened as the machine starts, and its secrets are asked of it at any time
 == /etc/systemd/system/atomos-keyring.service.wants/atomos-ask-password-serial.path  link to ../atomos-ask-password-serial.path, 0777, 0:0
-== /etc/systemd/system/atomos-profile@atomos-device-vault-kept.service  file, 0644, 0:0
-# Written by atomos: the atomos-profile@atomos-device-vault-kept service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Description=Load the AppArmor profile of the atomos-device-vault-kept service
-DefaultDependencies=no
-Conflicts=shutdown.target
-Before=shutdown.target
-
-[Service]
-Type=oneshot
-Slice=base-trust.slice
-# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
-UnsetEnvironment=JOURNAL_STREAM
-RemainAfterExit=yes
-ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/atomos-device-vault-kept
-Restart=no
-KillSignal=SIGKILL
-# As root (§12b): this unit loads a service's AppArmor profile into the kernel's policy, root's alone to write with CAP_MAC_ADMIN, before the service starts under it.
-User=root
-Group=root
-PrivatePIDs=yes
-ReadWritePaths=/sys/kernel/security/apparmor
-ReadOnlyPaths=/etc/apparmor.d/atomos-device-vault-kept /etc/apparmor.d/abi/4.0
-TimeoutStartSec=30s
-
-# Decided by atomos, not by the service (§12).
-PrivateNetwork=yes
-IPAddressDeny=any
-RestrictAddressFamilies=none
-CapabilityBoundingSet=CAP_MAC_ADMIN
-AmbientCapabilities=CAP_MAC_ADMIN
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
-ProtectProc=invisible
-ProcSubset=pid
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectClock=yes
-ProtectHostname=yes
-RestrictSUIDSGID=yes
-RemoveIPC=yes
-RestrictRealtime=yes
-RestrictNamespaces=yes
-LockPersonality=yes
-SystemCallArchitectures=native
-SystemCallFilter=@system-service memfd_secret
-SystemCallErrorNumber=EPERM
-MemoryDenyWriteExecute=yes
-UMask=0077
-DevicePolicy=closed
-X-AtomosExposure=1.3
-== /etc/systemd/system/atomos-profile@atomos-device-vault-record.service  file, 0644, 0:0
-# Written by atomos: the atomos-profile@atomos-device-vault-record service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Description=Load the AppArmor profile of the atomos-device-vault-record service
-DefaultDependencies=no
-Conflicts=shutdown.target
-Before=shutdown.target
-
-[Service]
-Type=oneshot
-Slice=base-trust.slice
-# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
-UnsetEnvironment=JOURNAL_STREAM
-RemainAfterExit=yes
-ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/atomos-device-vault-record
-Restart=no
-KillSignal=SIGKILL
-# As root (§12b): this unit loads a service's AppArmor profile into the kernel's policy, root's alone to write with CAP_MAC_ADMIN, before the service starts under it.
-User=root
-Group=root
-PrivatePIDs=yes
-ReadWritePaths=/sys/kernel/security/apparmor
-ReadOnlyPaths=/etc/apparmor.d/atomos-device-vault-record /etc/apparmor.d/abi/4.0
-TimeoutStartSec=30s
-
-# Decided by atomos, not by the service (§12).
-PrivateNetwork=yes
-IPAddressDeny=any
-RestrictAddressFamilies=none
-CapabilityBoundingSet=CAP_MAC_ADMIN
-AmbientCapabilities=CAP_MAC_ADMIN
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
-ProtectProc=invisible
-ProcSubset=pid
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectClock=yes
-ProtectHostname=yes
-RestrictSUIDSGID=yes
-RemoveIPC=yes
-RestrictRealtime=yes
-RestrictNamespaces=yes
-LockPersonality=yes
-SystemCallArchitectures=native
-SystemCallFilter=@system-service memfd_secret
-SystemCallErrorNumber=EPERM
-MemoryDenyWriteExecute=yes
-UMask=0077
-DevicePolicy=closed
-X-AtomosExposure=1.3
 == /etc/systemd/system/atomos-vault-opened.service  file, 0644, 0:0
 # Written by atomos: the atomos-vault-opened service.
 # Changes here are replaced on the next build; change the configuration instead.

@@ -242,8 +242,8 @@ fn listed_in_the_system(at: &Path, directory: &str) -> Vec<String> {
 /// (`atomos_testkit::oracle::path`); the unit that has the daemon load
 /// every profile in complain mode before `sysinit.target`, into the
 /// journal alone; for each of `profiles`, a drop-in that attaches the unit
-/// of its name to it, after the load, and where the image enforces it, one
-/// that orders its own loader before the test's.
+/// of its name to it, after the load; and where the image enforces any of
+/// them, one that orders the image's one loader before the test's.
 fn laid_for_the_trace(profiles: &[String]) -> Vec<Laid> {
     let read = |path: &str| {
         let laid = atomos_testkit::oracle::path(path);
@@ -291,21 +291,22 @@ fn laid_for_the_trace(profiles: &[String]) -> Vec<Laid> {
             )
             .expect("a place"),
         );
-        // A profile the image enforces is loaded by its own loader first,
-        // and then again by the test's in complain mode: what its service
-        // does beyond it is traced, not refused.
-        let unit = format!("{profile}.service");
-        if atomos_config::expectations::ENFORCED.contains(&unit.as_str()) {
-            let loader = atomos_config::expectations::profile_loader_unit(&unit);
-            laid.push(
-                Laid::file(
-                    &format!("{UNITS}/{loader}.d/50-atomos-test-apparmor.conf"),
-                    0o644,
-                    format!("[Unit]\nBefore={LOADER}\n").into_bytes(),
-                )
-                .expect("a place"),
-            );
-        }
+    }
+    // The profiles the image enforces are loaded by its one loader first,
+    // and then again by the test's in complain mode: what their services
+    // do beyond them is traced, not refused.
+    if profiles.iter().any(|profile| {
+        atomos_config::expectations::ENFORCED.contains(&format!("{profile}.service").as_str())
+    }) {
+        let loader = atomos_config::expectations::profiles_loader_unit();
+        laid.push(
+            Laid::file(
+                &format!("{UNITS}/{loader}.d/50-atomos-test-apparmor.conf"),
+                0o644,
+                format!("[Unit]\nBefore={LOADER}\n").into_bytes(),
+            )
+            .expect("a place"),
+        );
     }
     laid
 }

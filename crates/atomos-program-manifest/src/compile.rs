@@ -195,7 +195,7 @@ impl Walls<'_> {
         }
         // Its profile, by name, without `-`: where it is not loaded,
         // systemd refuses the start rather than run it unconfined.
-        if self.program.loader().is_some() {
+        if self.program.enforced() {
             lines.push(Line::directive("AppArmorProfile", &self.program.name));
         }
         lines

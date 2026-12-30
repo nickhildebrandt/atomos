@@ -55,6 +55,63 @@ ReserveVT=0
 == /etc/systemd/system-generators/systemd-fstab-generator  link to /dev/null, 0777, 0:0
 == /etc/systemd/system-generators/systemd-getty-generator  link to /dev/null, 0777, 0:0
 == /etc/systemd/system-generators/systemd-ssh-generator  link to /dev/null, 0777, 0:0
+== /etc/systemd/system/atomos-apparmor-profiles.service  file, 0644, 0:0
+# Written by atomos: the atomos-apparmor-profiles service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Load the enforced AppArmor profiles of the system services
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+Slice=base.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/atomos-device-vault-kept /etc/apparmor.d/atomos-device-vault-record /etc/apparmor.d/atomos-zfs-arc
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit loads the enforced services' AppArmor profiles into the kernel's policy, root's alone to write with CAP_MAC_ADMIN, before the services start under them.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadWritePaths=/sys/kernel/security/apparmor
+ReadOnlyPaths=/etc/apparmor.d/atomos-device-vault-kept /etc/apparmor.d/atomos-device-vault-record /etc/apparmor.d/atomos-zfs-arc /etc/apparmor.d/abi/4.0
+TimeoutStartSec=30s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_MAC_ADMIN
+AmbientCapabilities=CAP_MAC_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.3
 == /etc/systemd/system/debug-shell.service  link to /dev/null, 0777, 0:0
 == /etc/systemd/system/emergency.service.d/30-atomos-message.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of emergency.service.
