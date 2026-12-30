@@ -500,7 +500,8 @@ mod tests {
         #[test]
         fn help_is_asked_and_succeeds() {
             let (ran, _, _) = typed(
-                "function __fish_print_help; echo help for $argv; end; type --help; echo $status",
+                "function __fish_print_help; echo help for $argv; end; type --help; echo $status; \
+                 functions -e __fish_print_help",
             );
             assert_eq!(ran.output, "help for type\n0\n");
         }
