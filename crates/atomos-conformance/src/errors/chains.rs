@@ -105,7 +105,9 @@ const SECRET_PLACES: &[&str] = &[WORKSPACE, CRATES];
 
 /// The macros that report or make text, each with how many arguments come
 /// before its message: an assertion's operands, the stream written to, an
-/// event's priority and the catalogue's message it is an instance of.
+/// event's priority and the catalogue's message it is an instance of -- a
+/// debug line's priority alone, which is an instance of none (decision
+/// 0352).
 const MACROS: &[(&str, usize)] = &[
     ("panic", 0),
     ("unreachable", 0),
@@ -1076,7 +1078,15 @@ impl Source {
             } else {
                 Form::Reported
             };
-            let skip = name.map_or(0, operands);
+            let skip = if name == Some("event")
+                && rest
+                    .first()
+                    .is_some_and(|&(from, to)| to == from + 1 && self.is_word(from, "Debug"))
+            {
+                1
+            } else {
+                name.map_or(0, operands)
+            };
             rest.drain(..skip.min(rest.len()));
             if name.is_none()
                 && let Some(inner) = rest.iter().find_map(|&(from, to)| self.formatted(from, to))
@@ -1960,7 +1970,7 @@ mod tests {
             ],
         ),
         (
-            "atomos_journal::event!(Debug, &KEPT, fields = &[(CAUSE, \"x\")], \"kept: {error}\");",
+            "atomos_journal::event!(Debug, fields = &[(CAUSE, &error.to_string())], \"kept\");",
             &[(1, "error", "BARE")],
         ),
         (

@@ -37,6 +37,7 @@
 
 use std::collections::BTreeMap;
 
+use atomos_journal::entry::FieldName;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 
@@ -272,9 +273,13 @@ pub fn forget(image: &mut Rootfs) -> Result<(), Error> {
         for path in &found {
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::MACHINE_UNIQUE_FILE_TAKEN_OUT,
-                "/{path}: {made_by}, taken out; {}",
-                made.instead.said()
+                fields = &[
+                    (PATH, format!("/{path}").as_str()),
+                    (WHAT, made.what),
+                    (PACKAGE, made.package),
+                    (INSTEAD, made.instead.said().as_str()),
+                ],
+                MACHINE_UNIQUE_FILE_TAKEN_OUT
             );
             image.remove(&format!("/{path}")).map_err(|source| {
                 Error::tree(crate::apt::ID, format!("taking out {made_by}"), source)
@@ -283,6 +288,24 @@ pub fn forget(image: &mut Rootfs) -> Result<(), Error> {
     }
     crate::identity::forget_the_machine(image)
 }
+
+/// What [`forget`] says at debug of each file a script made that it takes
+/// out: the file in its [`PATH`] field, what it is in [`WHAT`], the
+/// package whose script made it in [`PACKAGE`], and what the image carries
+/// in its place in [`INSTEAD`].
+const MACHINE_UNIQUE_FILE_TAKEN_OUT: &str = "a file unique to a machine taken out";
+
+/// A file taken out, by its path in the image.
+const PATH: FieldName = FieldName::new("ATOMOS_PATH");
+
+/// What a file taken out is, as the build's log names it.
+const WHAT: FieldName = FieldName::new("ATOMOS_WHAT");
+
+/// The package whose script made a file taken out.
+const PACKAGE: FieldName = FieldName::new("ATOMOS_PACKAGE");
+
+/// What the image carries in place of a file taken out.
+const INSTEAD: FieldName = FieldName::new("ATOMOS_INSTEAD");
 
 /// Whether `path`, as the image keys it, is one [`forget`] puts right after
 /// every package step: what a package does there is the catalogue's to
