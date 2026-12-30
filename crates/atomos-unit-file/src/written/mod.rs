@@ -238,23 +238,8 @@ impl Part {
         for line in &self.lines {
             match line {
                 Line::Directive { name, value } => {
-                    if name.is_empty()
-                        || name.contains('=')
-                        || !one_line(name)
-                        || !stripped(name)
-                        || name.starts_with(['[', '#', ';', '\u{feff}'])
-                    {
-                        return refused(Unsaid::Name(name.clone()));
-                    }
-                    if !one_line(value)
-                        || !stripped(value)
-                        || continues(value)
-                        || name.len() + 1 + value.len() >= LONGEST_LINE
-                    {
-                        return refused(Unsaid::Value {
-                            name: name.clone(),
-                            value: value.clone(),
-                        });
+                    if let Some(unsaid) = unsayable(name, value) {
+                        return refused(unsaid);
                     }
                     let _ = writeln!(out, "{}", line.text());
                 }
@@ -264,6 +249,37 @@ impl Part {
         }
         Ok(())
     }
+}
+
+/// What of the directive `name`, said `value`, a unit's text cannot carry
+/// so that systemd reads it back as it is, if anything: the one check every
+/// directive written passes ([`Unit::text`]), and what a typed unit's
+/// realiser holds a declared value to before it is rendered. A name that
+/// is empty, holds `=`, a line's end or a blank at an end, or begins as a
+/// header, a comment or with a byte order mark; a value that spans lines,
+/// has a blank at an end, ends in a backslash that continues it, or makes
+/// its line [`LONGEST_LINE`] long or longer.
+#[must_use]
+pub fn unsayable(name: &str, value: &str) -> Option<Unsaid> {
+    if name.is_empty()
+        || name.contains('=')
+        || !one_line(name)
+        || !stripped(name)
+        || name.starts_with(['[', '#', ';', '\u{feff}'])
+    {
+        return Some(Unsaid::Name(name.to_owned()));
+    }
+    if !one_line(value)
+        || !stripped(value)
+        || continues(value)
+        || name.len() + 1 + value.len() >= LONGEST_LINE
+    {
+        return Some(Unsaid::Value {
+            name: name.to_owned(),
+            value: value.to_owned(),
+        });
+    }
+    None
 }
 
 /// The comment `text`, of the section `section`, said into `out`.
