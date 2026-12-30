@@ -183,10 +183,10 @@ impl<T> ToOwned for PKeyRef<T> {
         // reference `EVP_PKEY_up_ref` takes is checked (an overflow of the
         // count aborts) before the second owner is made, which gives that
         // reference back when it is dropped.
-        unsafe {
-            check_up_ref(ffi::EVP_PKEY_up_ref(self.as_ptr()));
-            PKey::from_ptr(self.as_ptr())
-        }
+        check_up_ref(unsafe { ffi::EVP_PKEY_up_ref(self.as_ptr()) });
+        // SAFETY: OS-5: the reference taken above is the new owner's, which
+        // gives it back when it is dropped.
+        unsafe { PKey::from_ptr(self.as_ptr()) }
     }
 }
 
@@ -200,10 +200,10 @@ impl<T> PKeyRef<T> {
         // SAFETY: OS-3: `self` is a live key for the call. OS-4: the
         // pointer is checked for null, and `get1` hands a reference over,
         // which the owner gives back.
-        unsafe {
-            let rsa = cvt_p(ffi::EVP_PKEY_get1_RSA(self.as_ptr()))?;
-            Ok(Rsa::from_ptr(rsa))
-        }
+        let rsa = cvt_p(unsafe { ffi::EVP_PKEY_get1_RSA(self.as_ptr()) })?;
+        // SAFETY: OS-4, OS-5: the call hands its one reference over, owned
+        // once here.
+        Ok(unsafe { Rsa::from_ptr(rsa) })
     }
 
     /// The key's elliptic curve key, a further reference to it
@@ -216,10 +216,10 @@ impl<T> PKeyRef<T> {
         // SAFETY: OS-3: `self` is a live key for the call. OS-4: the
         // pointer is checked for null, and `get1` hands a reference over,
         // which the owner gives back.
-        unsafe {
-            let ec_key = cvt_p(ffi::EVP_PKEY_get1_EC_KEY(self.as_ptr()))?;
-            Ok(EcKey::from_ptr(ec_key))
-        }
+        let ec_key = cvt_p(unsafe { ffi::EVP_PKEY_get1_EC_KEY(self.as_ptr()) })?;
+        // SAFETY: OS-4, OS-5: the call hands its one reference over, owned
+        // once here.
+        Ok(unsafe { EcKey::from_ptr(ec_key) })
     }
 
     /// The key's kind.
@@ -453,8 +453,11 @@ impl<T> PKey<T> {
     pub fn from_rsa(rsa: Rsa<T>) -> Result<PKey<T>, ErrorStack> {
         crate::init();
         // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
-        // null, and `EVP_PKEY_new` hands its one reference over.
-        let key = unsafe { PKey::from_ptr(cvt_p(ffi::EVP_PKEY_new())?) };
+        // null.
+        let made = cvt_p(unsafe { ffi::EVP_PKEY_new() })?;
+        // SAFETY: OS-4, OS-5: `EVP_PKEY_new` hands its one reference over,
+        // owned once here.
+        let key = unsafe { PKey::from_ptr(made) };
         // SAFETY: OS-3: both objects are live for the call; `set1` takes a
         // reference of its own to the RSA key, so `rsa` still frees its own.
         cvt(unsafe { ffi::EVP_PKEY_set1_RSA(key.as_ptr(), rsa.as_ptr()) })?;
@@ -474,8 +477,11 @@ impl<T> PKey<T> {
     pub fn from_ec_key(ec_key: EcKey<T>) -> Result<PKey<T>, ErrorStack> {
         crate::init();
         // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
-        // null, and `EVP_PKEY_new` hands its one reference over.
-        let key = unsafe { PKey::from_ptr(cvt_p(ffi::EVP_PKEY_new())?) };
+        // null.
+        let made = cvt_p(unsafe { ffi::EVP_PKEY_new() })?;
+        // SAFETY: OS-4, OS-5: `EVP_PKEY_new` hands its one reference over,
+        // owned once here.
+        let key = unsafe { PKey::from_ptr(made) };
         // SAFETY: OS-3: both objects are live for the call; `set1` takes a
         // reference of its own to the EC key, so `ec_key` still frees its own.
         cvt(unsafe { ffi::EVP_PKEY_set1_EC_KEY(key.as_ptr(), ec_key.as_ptr()) })?;
@@ -498,15 +504,12 @@ impl PKey<Private> {
         // SAFETY: OS-2: initialised above. OS-6: OpenSSL copies `length`
         // bytes, the slice's own length. OS-4: the pointer is checked for
         // null, and `new` hands its one reference over.
-        unsafe {
-            let made = cvt_p(ffi::EVP_PKEY_new_mac_key(
-                ffi::EVP_PKEY_HMAC,
-                ptr::null_mut(),
-                key.as_ptr(),
-                length,
-            ))?;
-            Ok(PKey::from_ptr(made))
-        }
+        let made = cvt_p(unsafe {
+            ffi::EVP_PKEY_new_mac_key(ffi::EVP_PKEY_HMAC, ptr::null_mut(), key.as_ptr(), length)
+        })?;
+        // SAFETY: OS-4, OS-5: the call hands its one reference over, owned
+        // once here.
+        Ok(unsafe { PKey::from_ptr(made) })
     }
 
     /// A new key of `id`'s kind, made by OpenSSL's key generation.
@@ -611,15 +614,17 @@ impl PKey<Private> {
         // SAFETY: OS-2: initialised above. OS-6: OpenSSL reads `bytes.len()`
         // bytes, the slice's own length. OS-4: the pointer is checked for
         // null, and `new` hands its one reference over.
-        unsafe {
-            let made = cvt_p(ffi::EVP_PKEY_new_raw_private_key(
+        let made = cvt_p(unsafe {
+            ffi::EVP_PKEY_new_raw_private_key(
                 key_type.as_raw(),
                 ptr::null_mut(),
                 bytes.as_ptr(),
                 bytes.len(),
-            ))?;
-            Ok(PKey::from_ptr(made))
-        }
+            )
+        })?;
+        // SAFETY: OS-4, OS-5: the call hands its one reference over, owned
+        // once here.
+        Ok(unsafe { PKey::from_ptr(made) })
     }
 
     /// The key pair an algorithm derives from `seed` (`EVP_PKEY_fromdata`
@@ -655,13 +660,12 @@ pub(crate) fn from_data<T>(
     // query ask for the defaults. OS-7: the name is a C string. OS-4: the
     // pointer is checked for null and owned at once, so that it is freed on
     // every path.
-    let context = unsafe {
-        PkeyCtx::<()>::from_ptr(cvt_p(ffi::EVP_PKEY_CTX_new_from_name(
-            ptr::null_mut(),
-            name.as_ptr(),
-            ptr::null(),
-        ))?)
-    };
+    let made_context = cvt_p(unsafe {
+        ffi::EVP_PKEY_CTX_new_from_name(ptr::null_mut(), name.as_ptr(), ptr::null())
+    })?;
+    // SAFETY: OS-4, OS-5: the context's one reference, owned at once, so
+    // that it is freed on every path.
+    let context = unsafe { PkeyCtx::<()>::from_ptr(made_context) };
     // SAFETY: OS-3: the context is live, owned above.
     cvt(unsafe { ffi::EVP_PKEY_fromdata_init(context.as_ptr()) })?;
     let mut made: *mut ffi::EVP_PKEY = ptr::null_mut();
@@ -714,15 +718,17 @@ impl PKey<Public> {
         // SAFETY: OS-2: initialised above. OS-6: OpenSSL reads `bytes.len()`
         // bytes, the slice's own length. OS-4: the pointer is checked for
         // null, and `new` hands its one reference over.
-        unsafe {
-            let made = cvt_p(ffi::EVP_PKEY_new_raw_public_key(
+        let made = cvt_p(unsafe {
+            ffi::EVP_PKEY_new_raw_public_key(
                 key_type.as_raw(),
                 ptr::null_mut(),
                 bytes.as_ptr(),
                 bytes.len(),
-            ))?;
-            Ok(PKey::from_ptr(made))
-        }
+            )
+        })?;
+        // SAFETY: OS-4, OS-5: the call hands its one reference over, owned
+        // once here.
+        Ok(unsafe { PKey::from_ptr(made) })
     }
 
     /// The public key of the raw bytes `bytes`, of the algorithm OpenSSL
@@ -743,16 +749,18 @@ impl PKey<Public> {
         // OS-6: OpenSSL reads `bytes.len()` bytes, the slice's own length.
         // OS-4: the pointer is checked for null, and `new` hands its one
         // reference over.
-        unsafe {
-            let made = cvt_p(ffi::EVP_PKEY_new_raw_public_key_ex(
+        let made = cvt_p(unsafe {
+            ffi::EVP_PKEY_new_raw_public_key_ex(
                 ptr::null_mut(),
                 key_type.as_cstr().as_ptr(),
                 ptr::null(),
                 bytes.as_ptr(),
                 bytes.len(),
-            ))?;
-            Ok(PKey::from_ptr(made))
-        }
+            )
+        })?;
+        // SAFETY: OS-4, OS-5: the call hands its one reference over, owned
+        // once here.
+        Ok(unsafe { PKey::from_ptr(made) })
     }
 }
 

@@ -32,6 +32,7 @@ fn context(machine: &Machine) -> Context {
         wait_for_the_clock: common::never_waited,
         tpm: common::NO_TPM,
         trigger: Some("atomos-update-fallback.timer".to_owned()),
+        boot: None,
     }
 }
 

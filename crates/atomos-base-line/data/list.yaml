@@ -206,7 +206,7 @@ pam:
 tpm2-tss:
   planned:
     row: M24.19
-    libraries: [libtss2-esys.so.0, libtss2-mu.so.0, libtss2-tctildr.so.0]
+    libraries: [libtss2-esys.so.0, libtss2-mu.so.0, libtss2-rc.so.0, libtss2-tctildr.so.0]
   development: [libtss2-dev]
 
 # The compositor's input libraries, which M24.22 builds since the GNOME

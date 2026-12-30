@@ -296,6 +296,21 @@ fn written_whole(path: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
     )
 }
 
+/// What the brake's clock unit sensed -- the boot and the TPM's clock --
+/// left at `path` ([`atomos_brake::clock::SENSED`]) for the writer's pass,
+/// which reaches no TPM: its directory made where it is not there, and the
+/// file put in place whole, by the one replacement (§5d rule 52).
+///
+/// # Errors
+///
+/// What the file system said.
+pub fn left_clock(path: &Path, sensed: &atomos_brake::clock::Sensed) -> Result<(), std::io::Error> {
+    if let Some(directory) = path.parent() {
+        std::fs::create_dir_all(directory)?;
+    }
+    written_whole(path, atomos_brake::clock::written(sensed).as_bytes())
+}
+
 /// `files` of `directory` taken away, where there.
 fn taken_away(directory: &Path, files: &[&str]) -> Result<(), std::io::Error> {
     for file in files {

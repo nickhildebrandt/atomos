@@ -514,6 +514,11 @@ pub const SETUP_PROGRAM: &str = "/usr/lib/atomos/atomos-test-setup";
 /// start (decision 0094 as amended 2026-12-26).
 pub const SETUP_NV_LOWER: &str = "lower";
 
+/// The word after [`SETUP_NV`] by which a claim reads an index's bytes as
+/// the TPM answers them, not as atomos's reading of its indices judges
+/// them: `<program> nv read <handle>`, the bytes on its standard output.
+pub const SETUP_NV_READ: &str = "read";
+
 /// The word after [`SETUP_NV`] by which the mend writes back what
 /// [`SETUP_NV_LOWER`] kept: `<program> nv restore <kept>`.
 pub const SETUP_NV_RESTORE: &str = "restore";

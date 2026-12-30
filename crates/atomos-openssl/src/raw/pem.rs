@@ -194,10 +194,13 @@ fn read(text: &[u8]) -> Result<Allocated, ErrorStack> {
 /// is copied.
 pub fn decode(text: &[u8], label: &CStr) -> Result<Vec<u8>, Undecoded> {
     let allocated = read(text).map_err(Undecoded::Unread)?;
-    // SAFETY: OS-7: OpenSSL ends the label and the header it allocated in
-    // a NUL (pem_lib.c copies each with its terminator); both live until
-    // `allocated` goes, after they are read.
-    let (read_label, header) = unsafe { (copied(allocated.label), copied(allocated.header)) };
+    // SAFETY: OS-7: OpenSSL ends the label it allocated in a NUL
+    // (pem_lib.c copies it with its terminator); it lives until `allocated`
+    // goes, after it is read.
+    let read_label = unsafe { copied(allocated.label) };
+    // SAFETY: OS-7: OpenSSL ends the header it allocated in a NUL, as the
+    // label; it lives until `allocated` goes, after it is read.
+    let header = unsafe { copied(allocated.header) };
     if read_label.as_bytes() != label.to_bytes() {
         return Err(Undecoded::Label { label: read_label });
     }
@@ -213,8 +216,10 @@ mod tests {
 
     #[test]
     fn a_c_string_is_copied_and_no_string_is_the_empty_one() {
-        // SAFETY: OS-7: a literal ending in its NUL, and null.
-        let (text, none) = unsafe { (copied(c"PUBLIC KEY".as_ptr()), copied(std::ptr::null())) };
+        // SAFETY: OS-7: a literal ending in its NUL.
+        let text = unsafe { copied(c"PUBLIC KEY".as_ptr()) };
+        // SAFETY: OS-7: null, which `copied` reads as no string.
+        let none = unsafe { copied(std::ptr::null()) };
         assert_eq!(text, "PUBLIC KEY");
         assert_eq!(none, "");
     }

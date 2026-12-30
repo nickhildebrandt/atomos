@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The TPM 2.0, reached through Debian's TPM Software Stack (`libtss2-esys`,
-//! by the `tss-esapi` binding): the one place atomos's own code talks to a
+//! by atomos's own generated binding, `atomos-tss2`, decision 0422): the
+//! one place atomos's own code talks to a
 //! TPM (decision 0074; decision 0065 as amended 2026-12-23). Built only with
 //! the feature `tpm`, so that a program that never reaches a TPM neither
 //! links the stack nor needs its headers to be built.
@@ -45,8 +46,10 @@ mod object;
 mod policy;
 mod sealed;
 
+use atomos_tss2::response;
+
 pub use attestation::{Attestation, Endorsement, EndorsementRole};
-pub use context::{Device, RANDOM, Tpm};
+pub use context::{Clock, Device, RANDOM, Tpm};
 pub use nv::{NvFound, NvWriter};
 pub use object::{KeyPair, Kind, ObjectPublic, Template};
 pub use policy::{Authorization, Step, Trial};
@@ -157,10 +160,10 @@ pub enum Error {
 }
 
 /// The binding's error said as the command's, in the stack's words.
-fn refused(command: &'static str, error: tss_esapi::Error) -> Error {
+fn refused(command: &'static str, error: &atomos_tss2::Error) -> Error {
     Error::Refused {
         command,
-        answer: atomos_error::said(&error),
+        answer: atomos_error::said(error),
     }
 }
 
@@ -168,33 +171,28 @@ fn refused(command: &'static str, error: tss_esapi::Error) -> Error {
 /// where the TPM's answer is that the policy does not hold -- a PCR at
 /// another value, a signature not the key's, a digest that is not the
 /// object's policy -- [`Error::PolicyRefused`].
-fn refused_in_policy(command: &'static str, error: tss_esapi::Error) -> Error {
-    use tss_esapi::constants::response_code::Tss2ResponseCodeKind as Answered;
-    match error {
-        tss_esapi::Error::Tss2Error(code)
-            if matches!(
-                code.kind(),
-                Some(Answered::PolicyFail | Answered::Value | Answered::Signature)
-            ) =>
-        {
-            Error::PolicyRefused(format!("{command}: {}", atomos_error::said(&error)))
+fn refused_in_policy(command: &'static str, error: &atomos_tss2::Error) -> Error {
+    match error.response() {
+        Some(response::POLICY_FAIL | response::VALUE | response::SIGNATURE) => {
+            Error::PolicyRefused(format!("{command}: {}", atomos_error::said(error)))
         }
-        tss_esapi::Error::Tss2Error(code) if code.kind() == Some(Answered::PcrChanged) => {
-            Error::PcrsChanged(command, 1)
-        }
+        Some(response::PCR_CHANGED) => Error::PcrsChanged(command, 1),
         _ => refused(command, error),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use tss_esapi::constants::response_code::Tss2ResponseCode;
-
     use super::{Error, refused_in_policy};
 
     /// The binding's error for a TPM's response code (TPM 2.0 Part 2, §6.6).
-    fn answered(code: u32) -> tss_esapi::Error {
-        tss_esapi::Error::Tss2Error(Tss2ResponseCode::from(code))
+    fn answered(code: u32) -> atomos_tss2::Error {
+        atomos_tss2::Error::Failed(atomos_foreign_failure(code))
+    }
+
+    /// The failure `Esys_*` reports for `code`.
+    fn atomos_foreign_failure(code: u32) -> atomos_foreign::Failure {
+        atomos_foreign::Failure::new("Esys_PolicyAuthorize", code, "tpm:said")
     }
 
     /// Verifies: REQ-TPM-6. Technique: partition. Oracle: specification.
@@ -204,7 +202,7 @@ mod tests {
         for code in [0x09d, 0x1c4, 0x09b] {
             assert!(
                 matches!(
-                    refused_in_policy("TPM2_PolicyAuthorize", answered(code)),
+                    refused_in_policy("TPM2_PolicyAuthorize", &answered(code)),
                     Error::PolicyRefused(said) if said.starts_with("TPM2_PolicyAuthorize: ")
                 ),
                 "{code:#x} is the policy's refusal"
@@ -212,17 +210,17 @@ mod tests {
         }
         // TPM_RC_PCR_CHANGED.
         assert_eq!(
-            refused_in_policy("TPM2_NV_Write", answered(0x128)),
+            refused_in_policy("TPM2_NV_Write", &answered(0x128)),
             Error::PcrsChanged("TPM2_NV_Write", 1)
         );
         // TPM_RC_HANDLE of handle 1, and an error of the binding's own.
         for error in [
             answered(0x08b),
-            tss_esapi::Error::WrapperError(tss_esapi::WrapperErrorKind::WrongParamSize),
+            atomos_tss2::Error::Named("a\0b".to_owned()),
         ] {
             assert!(
                 matches!(
-                    refused_in_policy("TPM2_Sign", error),
+                    refused_in_policy("TPM2_Sign", &error),
                     Error::Refused { command: "TPM2_Sign", answer } if !answer.is_empty()
                 ),
                 "another answer is the command's refusal"

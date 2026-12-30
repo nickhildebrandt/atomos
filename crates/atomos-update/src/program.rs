@@ -42,7 +42,7 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_cryptography::tpm::Device;
+use atomos_cryptography::tpm::{Device, Tpm};
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::{Message, update};
 use atomos_journal::{Journal, Priority, Process, say};
@@ -106,6 +106,11 @@ pub struct Context {
     /// an `OnFailure=` makes -- the fallback's, which a check of the boot's
     /// assessment that failed for good starts.
     pub trigger: Option<String>,
+    /// The kernel's identifier of the boot, as systemd hands it to the
+    /// brake's clock unit ([`atomos_brake::clock::BOOT`], `%b`): where the
+    /// kernel says it is hidden from a unit by `ProcSubset=pid`. None where
+    /// the unit was handed none.
+    pub boot: Option<String>,
 }
 
 /// Where systemd names the timer or path unit that started a unit
@@ -150,6 +155,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         wait_for_the_clock,
         tpm: Device::Kernel,
         trigger: std::env::var(TRIGGER_UNIT).ok(),
+        boot: std::env::var(atomos_brake::clock::BOOT).ok(),
     };
     run_with(
         arguments,
@@ -325,6 +331,12 @@ pub const MODES: &[Mode] = &[
         starter: Starter::Unit,
         says_held: true,
         run: |machine, _, _, _, _| marked_good(machine),
+    },
+    Mode {
+        words: &["brake", "clock"],
+        starter: Starter::Unit,
+        says_held: true,
+        run: |machine, context, _, _, _| brake_clock(machine, context),
     },
     Mode {
         words: &["brake", "anchor"],
@@ -1177,6 +1189,61 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
             1
         }
     }
+}
+
+/// `brake clock`: the boot's identifier the unit was handed
+/// ([`Context::boot`]) and the TPM's clock (`TPM2_ReadClock`, through
+/// `atomos_cryptography::tpm`), left in [`atomos_brake::clock::SENSED`] for
+/// the writer's pass, which reaches no TPM -- before each pass, by the
+/// brake's clock unit (decision 0097). A TPM that does not answer leaves the
+/// boot alone, said as a warning: the pass is judged by the boot's clock and
+/// a wall clock NTS set. 0; 1 where the unit was handed no boot's
+/// identifier or what was read could not be left, said at error.
+fn brake_clock(machine: &Machine, context: &Context) -> u8 {
+    let path = machine.path(atomos_brake::clock::SENSED.trim_start_matches('/'));
+    let Some(boot) = context.boot.as_deref().and_then(atomos_brake::clock::boot) else {
+        say(
+            Priority::Error,
+            &update::BRAKE_CLOCK_NOT_LEFT,
+            format_args!(
+                "the unit was handed no boot's identifier in {}: {:?}",
+                atomos_brake::clock::BOOT,
+                context.boot
+            ),
+        );
+        return 1;
+    };
+    let tpm = match Tpm::open(context.tpm).and_then(|mut tpm| tpm.clock()) {
+        Ok(clock) => Some(atomos_brake::clock::TpmClock {
+            clock: clock.clock,
+            safe: clock.safe,
+        }),
+        Err(error) => {
+            say(
+                Priority::Warning,
+                &update::BRAKE_CLOCK_UNREAD,
+                format_args!(
+                    "the TPM's clock: {}; the pass is judged by the boot's clock and a wall \
+                     clock NTS set",
+                    atomos_error::said(&error)
+                ),
+            );
+            None
+        }
+    };
+    let sensed = atomos_brake::clock::Sensed { boot, tpm };
+    if let Err(error) = crate::kept::left_clock(&path, &sensed) {
+        say(
+            Priority::Error,
+            &update::BRAKE_CLOCK_NOT_LEFT,
+            format_args!(
+                "what was read of the boot and the TPM's clock could not be left in {}: {error}",
+                path.display()
+            ),
+        );
+        return 1;
+    }
+    0
 }
 
 /// `brake anchor`: the velocity brake's ledger anchor in the TPM kept as

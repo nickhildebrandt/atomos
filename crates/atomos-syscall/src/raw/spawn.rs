@@ -69,21 +69,21 @@ impl FileActions {
         let mut owned = Self(raw);
         for action in actions {
             let pointer = &raw mut owned.0;
-            // SAFETY: SC-13 -- an initialised object, owned here and borrowed
-            // for the call; each call records the action with integers, and
-            // the C library checks each number before it records it.
-            returned(unsafe {
-                match *action {
-                    FileAction::Duplicate { from, to } => {
-                        libc::posix_spawn_file_actions_adddup2(pointer, from, to)
-                    }
-                    FileAction::Close(number) => {
-                        libc::posix_spawn_file_actions_addclose(pointer, number)
-                    }
-                    FileAction::CloseFrom(number) => {
-                        libc::posix_spawn_file_actions_addclosefrom_np(pointer, number)
-                    }
-                }
+            returned(match *action {
+                // SAFETY: SC-13 -- an initialised object, owned here and
+                // borrowed for the call, which records the action with two
+                // integers the C library checks before it records them.
+                FileAction::Duplicate { from, to } => unsafe {
+                    libc::posix_spawn_file_actions_adddup2(pointer, from, to)
+                },
+                // SAFETY: SC-13 -- as the duplicate's, one integer.
+                FileAction::Close(number) => unsafe {
+                    libc::posix_spawn_file_actions_addclose(pointer, number)
+                },
+                // SAFETY: SC-13 -- as the duplicate's, one integer.
+                FileAction::CloseFrom(number) => unsafe {
+                    libc::posix_spawn_file_actions_addclosefrom_np(pointer, number)
+                },
             })?;
         }
         Ok(owned)
@@ -111,27 +111,24 @@ impl Attributes {
         let mut owned = Self(raw);
         let mut none: libc::sigset_t = zeroed();
         let mut every: libc::sigset_t = zeroed();
-        // SAFETY: SC-4 -- two `sigset_t`s the calls fill, borrowed for them;
-        // they cannot fail for a valid pointer.
-        unsafe {
-            libc::sigemptyset(&raw mut none);
-            libc::sigfillset(&raw mut every);
-        }
+        // SAFETY: SC-4 -- a `sigset_t` the call fills, borrowed for it; it
+        // cannot fail for a valid pointer.
+        unsafe { libc::sigemptyset(&raw mut none) };
+        // SAFETY: SC-4 -- as `none`'s, the other set.
+        unsafe { libc::sigfillset(&raw mut every) };
         let flags = libc::POSIX_SPAWN_SETSIGMASK | libc::POSIX_SPAWN_SETSIGDEF;
         let flags = libc::c_short::try_from(flags).map_err(|_| Errno::INVAL)?;
-        // SAFETY: SC-13 -- the initialised object, owned here; the sets are
-        // read, borrowed for the calls.
-        unsafe {
-            returned(libc::posix_spawnattr_setsigmask(
-                &raw mut owned.0,
-                &raw const none,
-            ))?;
-            returned(libc::posix_spawnattr_setsigdefault(
-                &raw mut owned.0,
-                &raw const every,
-            ))?;
-            returned(libc::posix_spawnattr_setflags(&raw mut owned.0, flags))?;
-        }
+        // SAFETY: SC-13 -- the initialised object, owned here; the set is
+        // read, borrowed for the call.
+        returned(unsafe { libc::posix_spawnattr_setsigmask(&raw mut owned.0, &raw const none) })?;
+        // SAFETY: SC-13 -- as the mask's, the set of signals whose actions
+        // are made the default.
+        returned(unsafe {
+            libc::posix_spawnattr_setsigdefault(&raw mut owned.0, &raw const every)
+        })?;
+        // SAFETY: SC-13 -- the initialised object, owned here; the flags are
+        // an integer the C library checks.
+        returned(unsafe { libc::posix_spawnattr_setflags(&raw mut owned.0, flags) })?;
         Ok(owned)
     }
 }

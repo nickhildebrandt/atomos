@@ -29,10 +29,9 @@ pub fn sha1(data: &[u8]) -> [u8; 20] {
     let mut digest = MaybeUninit::<[u8; 20]>::uninit();
     // SAFETY: OS-6: OpenSSL reads `data` as its length and writes the 20
     // bytes of a SHA-1 digest, which `digest` holds, all of them.
-    unsafe {
-        ffi::SHA1(data.as_ptr(), data.len(), digest.as_mut_ptr().cast());
-        digest.assume_init()
-    }
+    unsafe { ffi::SHA1(data.as_ptr(), data.len(), digest.as_mut_ptr().cast()) };
+    // SAFETY: OS-6: the call above wrote every byte of `digest`.
+    unsafe { digest.assume_init() }
 }
 
 /// The SHA-224 digest of `data` (`SHA224`).
@@ -42,10 +41,9 @@ pub fn sha224(data: &[u8]) -> [u8; 28] {
     let mut digest = MaybeUninit::<[u8; 28]>::uninit();
     // SAFETY: OS-6: OpenSSL reads `data` as its length and writes the 28
     // bytes of a SHA-224 digest, which `digest` holds, all of them.
-    unsafe {
-        ffi::SHA224(data.as_ptr(), data.len(), digest.as_mut_ptr().cast());
-        digest.assume_init()
-    }
+    unsafe { ffi::SHA224(data.as_ptr(), data.len(), digest.as_mut_ptr().cast()) };
+    // SAFETY: OS-6: the call above wrote every byte of `digest`.
+    unsafe { digest.assume_init() }
 }
 
 /// The SHA-256 digest of `data` (`SHA256`).
@@ -55,10 +53,9 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
     let mut digest = MaybeUninit::<[u8; 32]>::uninit();
     // SAFETY: OS-6: OpenSSL reads `data` as its length and writes the 32
     // bytes of a SHA-256 digest, which `digest` holds, all of them.
-    unsafe {
-        ffi::SHA256(data.as_ptr(), data.len(), digest.as_mut_ptr().cast());
-        digest.assume_init()
-    }
+    unsafe { ffi::SHA256(data.as_ptr(), data.len(), digest.as_mut_ptr().cast()) };
+    // SAFETY: OS-6: the call above wrote every byte of `digest`.
+    unsafe { digest.assume_init() }
 }
 
 /// The SHA-384 digest of `data` (`SHA384`).
@@ -68,10 +65,9 @@ pub fn sha384(data: &[u8]) -> [u8; 48] {
     let mut digest = MaybeUninit::<[u8; 48]>::uninit();
     // SAFETY: OS-6: OpenSSL reads `data` as its length and writes the 48
     // bytes of a SHA-384 digest, which `digest` holds, all of them.
-    unsafe {
-        ffi::SHA384(data.as_ptr(), data.len(), digest.as_mut_ptr().cast());
-        digest.assume_init()
-    }
+    unsafe { ffi::SHA384(data.as_ptr(), data.len(), digest.as_mut_ptr().cast()) };
+    // SAFETY: OS-6: the call above wrote every byte of `digest`.
+    unsafe { digest.assume_init() }
 }
 
 /// The SHA-512 digest of `data` (`SHA512`).
@@ -81,10 +77,9 @@ pub fn sha512(data: &[u8]) -> [u8; 64] {
     let mut digest = MaybeUninit::<[u8; 64]>::uninit();
     // SAFETY: OS-6: OpenSSL reads `data` as its length and writes the 64
     // bytes of a SHA-512 digest, which `digest` holds, all of them.
-    unsafe {
-        ffi::SHA512(data.as_ptr(), data.len(), digest.as_mut_ptr().cast());
-        digest.assume_init()
-    }
+    unsafe { ffi::SHA512(data.as_ptr(), data.len(), digest.as_mut_ptr().cast()) };
+    // SAFETY: OS-6: the call above wrote every byte of `digest`.
+    unsafe { digest.assume_init() }
 }
 
 /// A SHA-256 digest taken in parts (`SHA256_Init`, `SHA256_Update`,
@@ -113,11 +108,10 @@ impl Sha256 {
     pub fn new() -> Sha256 {
         let mut state = MaybeUninit::uninit();
         // SAFETY: OS-6: `SHA256_Init` writes the whole state, a
-        // `SHA256_CTX`, which `state` is room for; it is initialised after.
-        unsafe {
-            ffi::SHA256_Init(state.as_mut_ptr());
-            Sha256(state.assume_init())
-        }
+        // `SHA256_CTX`, which `state` is room for.
+        unsafe { ffi::SHA256_Init(state.as_mut_ptr()) };
+        // SAFETY: OS-6: the call above wrote the whole state.
+        Sha256(unsafe { state.assume_init() })
     }
 
     /// Takes `data` in, after what was taken before.
@@ -138,10 +132,9 @@ impl Sha256 {
         // SAFETY: OS-3: the state is this value's, owned. OS-6: OpenSSL
         // writes the 32 bytes of a SHA-256 digest, which `digest` holds, all
         // of them.
-        unsafe {
-            ffi::SHA256_Final(digest.as_mut_ptr().cast(), &raw mut self.0);
-            digest.assume_init()
-        }
+        unsafe { ffi::SHA256_Final(digest.as_mut_ptr().cast(), &raw mut self.0) };
+        // SAFETY: OS-6: the call above wrote every byte of `digest`.
+        unsafe { digest.assume_init() }
     }
 }
 

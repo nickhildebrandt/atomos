@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The generated bindings to C libraries (decision 0261, and the owner's
+//! The generated bindings to C libraries (decisions 0261 and 0422, and the owner's
 //! rule of 2026-12-22 for every C library: generated, one checked wrapper,
 //! only what atomos uses): their one generator, `cargo xtask binding`, and
 //! the job of the `deps` stage that holds each to it.
@@ -41,12 +41,15 @@
 
 pub mod annotation;
 pub mod generator;
+pub mod handles;
+pub mod probe;
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_conformance::bindings;
 use atomos_output::Output;
 
 use crate::base;
@@ -99,9 +102,10 @@ pub enum Source {
         include: &'static [&'static str],
     },
     /// A Debian package of the build host's, whose version dpkg is asked,
-    /// until the library is a component of the sysroot (decision 0039 as
-    /// amended by decision 0300): the binding links the library by its link
-    /// attributes.
+    /// only until the library is a component of the sysroot (decision 0039
+    /// as amended by decisions 0300 and 0422): the binding links the
+    /// library by its link attributes. The block 04-bindingsysroot lays
+    /// the remaining libraries in the sysroot and ends this form.
     Package {
         /// The package: `libssl-dev`.
         package: &'static str,
@@ -193,11 +197,16 @@ pub struct Headers {
     pub root: PathBuf,
 }
 
-/// Every generated binding of the repository.
+/// Every generated binding of the repository, each the generator's row
+/// of a crate of the table of binding crates (`atomos_conformance::bindings`,
+/// decision 0422), whose path it takes from there: a crate the table
+/// declares generated has a row here, and a row here is a crate of the
+/// table, so that every binding generated is a crate the `unsafe` stage and
+/// the sanitizers stage judge.
 pub const BINDINGS: &[Binding] = &[
     // OpenSSL's, which atomos-cryptography alone depends on (decision 0261).
     Binding {
-        path: "crates/atomos-openssl",
+        path: bindings::OPENSSL.path,
         library: "OpenSSL",
         licence: "under the Apache License 2.0",
         source: Source::Package {
@@ -213,7 +222,7 @@ pub const BINDINGS: &[Binding] = &[
             // The RSA public exponent, the only BIGNUM called e.
             ("BIGNUM", "exponent"),
             // An error code of the error queue.
-            ("::std::os::raw::c_ulong", "code"),
+            ("::core::ffi::c_ulong", "code"),
         ],
         enumerators: Enumerators::Prefixed,
         macros: Macros::Signed,
@@ -221,7 +230,7 @@ pub const BINDINGS: &[Binding] = &[
     },
     // Linux-PAM's, which atomos-login alone depends on (decision 0039).
     Binding {
-        path: "crates/atomos-pam",
+        path: bindings::PAM.path,
         library: "Linux-PAM",
         licence: "under the BSD-3-Clause licence or the GPL",
         source: Source::Package {
@@ -240,7 +249,7 @@ pub const BINDINGS: &[Binding] = &[
     // depends on (decision 0054), from the project's sysroot: the crate's
     // build script links them.
     Binding {
-        path: "crates/atomos-zfs",
+        path: bindings::ZFS.path,
         library: "OpenZFS",
         licence: "under the CDDL-1.0",
         source: Source::Sysroot {
@@ -254,13 +263,67 @@ pub const BINDINGS: &[Binding] = &[
         macros: Macros::Unsigned,
         precondition: "ZF-1",
     },
+    // tpm2-tss's ESAPI, its TCTI loader, its marshalling and its response
+    // codes, which atomos-cryptography alone depends on (decisions 0074 and
+    // 0422): one binding, since their headers share TPM 2.0's types.
+    Binding {
+        path: bindings::TSS2.path,
+        library: "tpm2-tss",
+        licence: "under the BSD-2-Clause licence",
+        source: Source::Package {
+            package: "libtss2-dev",
+            release: "tpm2-tss 4.1",
+            headers: "/usr/include/tss2",
+        },
+        defines: &[],
+        opaque: &[],
+        renamed: &[],
+        enumerators: Enumerators::Prefixed,
+        macros: Macros::Unsigned,
+        precondition: "TS-1",
+    },
+    // The C library's functions the `libc` crate does not declare, in the
+    // crate that binds glibc's (decision 0422 §1.3): `vsnprintf`, which the
+    // binding crates' log handlers format a library's line with (§5.5).
+    Binding {
+        path: bindings::SYSCALL.path,
+        library: "glibc",
+        licence: "under the LGPL-2.1-or-later",
+        source: Source::Package {
+            package: "libc6-dev",
+            release: "glibc 2.41",
+            headers: "/usr/include",
+        },
+        defines: &[],
+        opaque: &[],
+        renamed: &[],
+        enumerators: Enumerators::Prefixed,
+        macros: Macros::Signed,
+        precondition: "SC-22",
+    },
 ];
 
-/// What a binding is generated from, and the binding, under its crate.
-pub const INPUTS: [&str; 4] = ["generate", "bindings.list", "bindings.h", "src/raw/ffi.rs"];
+/// What a binding is generated from, and what the generator writes, under
+/// its crate: a change to any is a change to the binding.
+pub const INPUTS: [&str; 8] = [
+    "generate",
+    "bindings.list",
+    "bindings.h",
+    handles::LIST,
+    probe::LIST,
+    BINDING,
+    handles::HANDLES,
+    probe::PROBE,
+];
 
 /// The binding, under its crate.
 pub const BINDING: &str = "src/raw/ffi.rs";
+
+/// What the generator writes under a crate, each held byte for byte: the
+/// declarations, the owning types where the crate has a `handles.list`
+/// (decision 0422 §4), and the header probe where it has a `probe.list`
+/// (§7.2).
+pub const OUTPUTS: [&str; 3] = [BINDING, handles::HANDLES, probe::PROBE];
 
 /// The generator's own code, under the repository: a change to it may
 /// change what every binding is.
@@ -294,10 +357,12 @@ const ANSWERERS: [&str; 2] = [
 const LAYING_DEADLINE: Duration = Duration::from_mins(60);
 
 /// What every finding of the job cites.
-const DECISION: &str = "decision 0261";
+const DECISION: &str = "decision 0422";
 
 /// The generator, as a job or the task hands it a binding: from the crate
-/// at its root, over the headers its source says, into a path.
+/// at its root, over the headers its source says, into a path of the
+/// binding, every other file of [`OUTPUTS`] beside it, as they are beside
+/// it in the crate.
 pub type Generate<'a> =
     dyn Fn(&Path, &Binding, &Headers, &Path) -> Result<(), generator::Error> + 'a;
 
@@ -728,8 +793,9 @@ fn failed(why: String, action: &str) -> (Vec<String>, Outcome) {
 }
 
 /// `binding` of the crate at `crate_root` generated into `scratch`,
-/// removed after, and what was written held to `committed`, byte for byte,
-/// over the headers its source says, `installed`.
+/// removed after, and what was written held to what the crate holds,
+/// byte for byte, every file of [`OUTPUTS`], `committed` its binding, over
+/// the headers its source says, `installed`.
 fn held(
     crate_root: &Path,
     binding: &Binding,
@@ -743,22 +809,32 @@ fn held(
         format!("cargo xtask binding {}", binding.name()),
         binding.over(installed),
     );
-    let generated = scratch.join("ffi.rs");
-    let ran = std::fs::create_dir_all(scratch)
+    let binding_at = scratch.join(BINDING);
+    let ran = std::fs::create_dir_all(binding_at.parent().unwrap_or(scratch))
         .map_err(|error| atomos_error::said(&error))
         .and_then(|()| {
-            generate(crate_root, binding, installed, &generated)
+            generate(crate_root, binding, installed, &binding_at)
                 .map_err(|error| atomos_error::said(&error))
         });
-    let written = std::fs::read(&generated);
+    let written = std::fs::read(&binding_at);
+    let others: Vec<Kept> = OUTPUTS[1..]
+        .iter()
+        .map(|&output| Kept {
+            output,
+            committed: std::fs::read(crate_root.join(output)).ok(),
+            written: std::fs::read(scratch.join(output)).ok(),
+        })
+        .collect();
     let _ = std::fs::remove_dir_all(scratch);
     match (ran, written) {
-        (Ok(()), Ok(written)) if written == committed => (
-            vec![format!(
+        (Ok(()), Ok(written)) if written == committed => {
+            let mut lines = vec![format!(
                 "        {file} is what {task} writes, byte for byte, over {over}"
-            )],
-            Outcome::Passed,
-        ),
+            )];
+            let (mut more, outcome) = beyond(binding, &task, &others);
+            lines.append(&mut more);
+            (lines, outcome)
+        }
         (Ok(()), Ok(written)) => failed(
             format!(
                 "{file} is not what {task} writes over {over} ({DECISION}): {}",
@@ -782,6 +858,59 @@ fn held(
             "cargo xtask setup --for deps installs what it runs; then run it and read what it says",
         ),
     }
+}
+
+/// One file the generator writes beyond the binding ([`OUTPUTS`]): the
+/// bytes the crate holds and the bytes written, either none where there is
+/// no such file.
+struct Kept {
+    /// The file's path in the crate.
+    output: &'static str,
+    /// What the crate holds.
+    committed: Option<Vec<u8>>,
+    /// What the generator wrote.
+    written: Option<Vec<u8>>,
+}
+
+/// What the job finds of the files the generator writes beyond the binding
+/// ([`OUTPUTS`]) of `binding`, `task` the command that writes them. Each
+/// file held byte for byte passes, and a file of neither is none of the
+/// crate's; the first that differs, that the crate holds and the generator
+/// writes no more, or that it writes and the crate does not hold, fails
+/// the job.
+fn beyond(binding: &Binding, task: &str, outputs: &[Kept]) -> (Vec<String>, Outcome) {
+    let mut lines = Vec::new();
+    for kept in outputs {
+        let file = format!("{}/{}", binding.path, kept.output);
+        let why = match (&kept.committed, &kept.written) {
+            (Some(committed), Some(written)) if committed == written => {
+                lines.push(format!(
+                    "        {file} is what {task} writes, byte for byte"
+                ));
+                continue;
+            }
+            (None, None) => continue,
+            (Some(committed), Some(written)) => format!(
+                "{file} is not what {task} writes ({DECISION}): {}",
+                parted(committed, written)
+            ),
+            (Some(_), None) => {
+                format!("{file} is committed, and {task} writes it no more ({DECISION})")
+            }
+            (None, Some(_)) => {
+                format!("{file} is what {task} writes, and the crate does not hold it ({DECISION})")
+            }
+        };
+        let (mut failure, outcome) = failed(
+            why,
+            &format!(
+                "change the crate's lists, never the file: run {task} and commit what it writes"
+            ),
+        );
+        lines.append(&mut failure);
+        return (lines, outcome);
+    }
+    (lines, Outcome::Passed)
 }
 
 /// A crate's name the task was given that names no binding of
@@ -927,8 +1056,8 @@ mod tests {
 
     use super::{
         ANSWERERS, BINDING, BINDINGS, Binding, Enumerators, GENERATOR, Headers, Macros, Source,
-        Uninstalled, Unwritten, chosen, component_of, every, generator, installed_by, laid_by,
-        named_in, on_the_machine, parted, run, said, version, written,
+        Uninstalled, Unwritten, chosen, component_of, every, generator, handles, installed_by,
+        laid_by, named_in, on_the_machine, parted, run, said, version, written,
     };
     use crate::process::Program;
     use crate::run::Outcome;
@@ -1041,8 +1170,9 @@ mod tests {
     }
 
     /// The tests' generator: the header of the headers it is handed,
-    /// written where it is told, and the bytes of `bindings.list` after
-    /// it -- or what `failing` says it fails with.
+    /// written where it is told, and the bytes of `bindings.list` after it,
+    /// and the bytes of `handles.list` as the owning types beside it where
+    /// the crate has one -- or what `failing` says it fails with.
     fn generator(
         failing: Option<&'static str>,
     ) -> impl Fn(&Path, &Binding, &Headers, &Path) -> Result<(), generator::Error> {
@@ -1062,13 +1192,11 @@ mod tests {
                 Source::Package { .. } => header(&headers.version),
                 Source::Sysroot { .. } => header_laid(headers),
             };
-            std::fs::write(out, format!("{header}{list}")).map_err(|source| {
-                generator::Error::File {
-                    path: out.to_owned(),
-                    done: "written",
-                    source,
-                }
-            })
+            if let Ok(handles) = std::fs::read_to_string(crate_root.join(handles::LIST)) {
+                std::fs::write(out.with_file_name("handles.rs"), handles).expect("written");
+            }
+            std::fs::write(out, format!("{header}{list}")).expect("written");
+            Ok(())
         }
     }
 
@@ -1152,6 +1280,56 @@ mod tests {
         let (lines, outcome) = judged(root, &base, &Ok(INSTALLED.to_owned()), None);
         assert_eq!(outcome, Outcome::Passed);
         assert!(generated(&lines), "the list changed: {lines:?}");
+    }
+
+    /// Verifies: REQ-CI-30. Technique: state-transition, the owning types'
+    /// file of each state. Oracle: decision 0422 §4 -- every file the
+    /// generator writes is held byte for byte: the owning types of a crate
+    /// with a `handles.list` pass where they are what it writes, and fail,
+    /// naming the file, where they differ, where the crate holds them and
+    /// the generator writes them no more, and where it writes them and the
+    /// crate does not hold them.
+    #[test]
+    fn the_owning_types_are_held_byte_for_byte_beside_the_binding() {
+        let (directory, base) = repository(INSTALLED);
+        let root = directory.path();
+        let file = "crates/atomos-x/src/raw/handles.rs";
+        write(root, handles::LIST, "x object x_free - - -\n");
+        write(root, handles::HANDLES, "x object x_free - - -\n");
+        let (lines, outcome) = judged(root, &base, &Ok(INSTALLED.to_owned()), None);
+        assert_eq!(outcome, Outcome::Passed, "{lines:?}");
+        assert_eq!(
+            lines[1],
+            format!("        {file} is what cargo xtask binding atomos-x writes, byte for byte")
+        );
+        write(root, handles::HANDLES, "by hand\n");
+        let (lines, outcome) = judged(root, &base, &Ok(INSTALLED.to_owned()), None);
+        assert!(matches!(outcome, Outcome::Failed(_)), "{lines:?}");
+        assert!(
+            lines[1].contains(&format!(
+                "{file} is not what cargo xtask binding atomos-x writes (decision 0422): line 1: \
+                 committed \"by hand\""
+            )),
+            "{lines:?}"
+        );
+        std::fs::remove_file(root.join(X.path).join(handles::LIST)).expect("removed");
+        let (lines, _) = judged(root, &base, &Ok(INSTALLED.to_owned()), None);
+        assert!(
+            lines[1].contains(&format!(
+                "{file} is committed, and cargo xtask binding atomos-x writes it no more"
+            )),
+            "{lines:?}"
+        );
+        write(root, handles::LIST, "x object x_free - - -\n");
+        std::fs::remove_file(root.join(X.path).join(handles::HANDLES)).expect("removed");
+        let (lines, _) = judged(root, &base, &Ok(INSTALLED.to_owned()), None);
+        assert!(
+            lines[1].contains(&format!(
+                "{file} is what cargo xtask binding atomos-x writes, and the crate does not hold it"
+            )),
+            "{lines:?}"
+        );
+        assert!(lines[2].contains("never the file"), "{lines:?}");
     }
 
     /// Verifies: REQ-CI-30. Technique: error guessing (the legacy check's
@@ -1555,6 +1733,43 @@ mod tests {
         assert_eq!(named_in(&Z, header_laid(&laid("0abc")).as_bytes()), None);
     }
 
+    /// Verifies: REQ-CI-791. Technique: a review of both tables, row by
+    /// row. Oracle: decision 0422 -- the table of binding crates is the one
+    /// list: every crate it declares generated is a binding of the
+    /// generator's, and every binding of the generator's is a crate of the
+    /// table, generated or the C library's (whose functions `libc` lacks
+    /// are generator rows, §1.3), which the stages that judge `unsafe` read.
+    #[test]
+    fn every_binding_generated_is_a_crate_of_the_table_of_binding_crates() {
+        use atomos_conformance::bindings::{CRATES, Declarations};
+        for row in CRATES {
+            let generated = BINDINGS.iter().any(|binding| binding.path == row.path);
+            match row.declarations {
+                Declarations::Generated => assert!(generated, "{} has no binding", row.path),
+                Declarations::ByHand { .. } => assert!(!generated, "{} by hand", row.path),
+                Declarations::CLibrary => {}
+            }
+        }
+        for binding in BINDINGS {
+            let row = CRATES.iter().find(|row| row.path == binding.path);
+            assert!(
+                row.is_some_and(|row| matches!(
+                    row.declarations,
+                    Declarations::Generated | Declarations::CLibrary
+                )),
+                "{} is no generated crate of the table",
+                binding.path
+            );
+            assert!(
+                binding
+                    .precondition
+                    .starts_with(&format!("{}-", row.map_or("", |row| row.prefix))),
+                "{}'s precondition is its crate's",
+                binding.path
+            );
+        }
+    }
+
     /// A repository of the test's own holding the sysroot's binding: its
     /// crate, a binding over the pin `pin` and the list `list`, and the
     /// component's pin, committed on develop -- the base -- and a branch
@@ -1649,7 +1864,7 @@ mod tests {
         assert!(
             why.starts_with(&format!(
                 "{file} is not what cargo xtask binding atomos-z writes over the sysroot's z 1, \
-                 its pin 0bbb (decision 0261): line 1: committed \"// the sysroot's z 1, its pin \
+                 its pin 0bbb (decision 0422): line 1: committed \"// the sysroot's z 1, its pin \
                  0aaa\""
             )),
             "{why}"
@@ -1719,7 +1934,7 @@ mod tests {
                 format!(
                     "  FAIL  the generated binding {file}: atomos-sysroot-check answers no z of \
                      its pin, once the sysroot is laid, whose headers it is generated from \
-                     (decision 0261): openzfs's usr/include/z/z.h differs"
+                     (decision 0422): openzfs's usr/include/z/z.h differs"
                 ),
                 "        \u{2192} cargo xtask sysroot lay".to_owned(),
             ]

@@ -105,9 +105,11 @@ impl Rsa<Public> {
         exponent: BigNum,
     ) -> Result<Rsa<Public>, ErrorStack> {
         crate::init();
-        // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
-        // null, and `new` hands its one reference over.
-        let key = unsafe { Rsa::from_ptr(cvt_p(ffi::RSA_new())?) };
+        // SAFETY: OS-2: initialised above.
+        let made = cvt_p(unsafe { ffi::RSA_new() })?;
+        // SAFETY: OS-4: checked for null above, and `new` hands its one
+        // reference over to the owner made here.
+        let key = unsafe { Rsa::from_ptr(made) };
         // SAFETY: OS-3: the key and both numbers are live for the call.
         // OS-5: `set0` takes both numbers over when it succeeds, so their
         // owners are forgotten only then; on a failure they free them.
@@ -137,9 +139,11 @@ impl Rsa<Private> {
             .map_err(|_| ErrorStack::internal_error("an RSA key longer than OpenSSL counts"))?;
         // RSA_F4, 65537, a constant of the headers and positive.
         let exponent = BigNum::from_u32(ffi::RSA_F4.unsigned_abs())?;
-        // SAFETY: OS-2: `BigNum::from_u32` initialised OpenSSL. OS-4: the
-        // pointer is checked for null, and `new` hands its one reference over.
-        let key = unsafe { Rsa::from_ptr(cvt_p(ffi::RSA_new())?) };
+        // SAFETY: OS-2: `BigNum::from_u32` initialised OpenSSL.
+        let made = cvt_p(unsafe { ffi::RSA_new() })?;
+        // SAFETY: OS-4: checked for null above, and `new` hands its one
+        // reference over to the owner made here.
+        let key = unsafe { Rsa::from_ptr(made) };
         // SAFETY: OS-3: the key and the exponent are live for the call; a
         // null callback reports no progress.
         cvt(unsafe {

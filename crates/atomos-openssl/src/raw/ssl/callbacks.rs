@@ -201,12 +201,12 @@ pub(super) extern "C" fn select_alpn(
     let Some((length, entry)) = protocols(offered).find(|(_, protocol)| *protocol == chosen) else {
         return ffi::SSL_TLSEXT_ERR_ALERT_FATAL;
     };
-    // SAFETY: OS-6: OpenSSL's two places for the answer, valid for writes
+    // SAFETY: OS-6: OpenSSL's place for the answer, valid for writes
     // through the call; the entry lies within the client's list, which
     // OpenSSL copies before it frees the list.
-    unsafe {
-        *out = entry.as_ptr();
-        *out_length = length;
-    }
+    unsafe { *out = entry.as_ptr() };
+    // SAFETY: OS-6: OpenSSL's place for the answer's length, valid for
+    // writes through the call.
+    unsafe { *out_length = length };
     ffi::SSL_TLSEXT_ERR_OK
 }

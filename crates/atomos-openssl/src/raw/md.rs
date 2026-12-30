@@ -28,27 +28,33 @@ impl Md {
     #[must_use]
     pub fn sha256() -> &'static MdRef {
         // SAFETY: OS-1: the call takes nothing and answers a static object,
-        // not null. OS-3: it lives as long as the program, and the borrowed
-        // form only reads it.
-        unsafe { MdRef::from_ptr(ffi::EVP_sha256().cast_mut()) }
+        // not null.
+        let md = unsafe { ffi::EVP_sha256() };
+        // SAFETY: OS-3: the object lives as long as the program, and the
+        // borrowed form only reads it.
+        unsafe { MdRef::from_ptr(md.cast_mut()) }
     }
 
     /// SHA-384 (`EVP_sha384`).
     #[must_use]
     pub fn sha384() -> &'static MdRef {
         // SAFETY: OS-1: the call takes nothing and answers a static object,
-        // not null. OS-3: it lives as long as the program, and the borrowed
-        // form only reads it.
-        unsafe { MdRef::from_ptr(ffi::EVP_sha384().cast_mut()) }
+        // not null.
+        let md = unsafe { ffi::EVP_sha384() };
+        // SAFETY: OS-3: the object lives as long as the program, and the
+        // borrowed form only reads it.
+        unsafe { MdRef::from_ptr(md.cast_mut()) }
     }
 
     /// SHA-512 (`EVP_sha512`).
     #[must_use]
     pub fn sha512() -> &'static MdRef {
         // SAFETY: OS-1: the call takes nothing and answers a static object,
-        // not null. OS-3: it lives as long as the program, and the borrowed
-        // form only reads it.
-        unsafe { MdRef::from_ptr(ffi::EVP_sha512().cast_mut()) }
+        // not null.
+        let md = unsafe { ffi::EVP_sha512() };
+        // SAFETY: OS-3: the object lives as long as the program, and the
+        // borrowed form only reads it.
+        unsafe { MdRef::from_ptr(md.cast_mut()) }
     }
 }
 

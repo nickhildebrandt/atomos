@@ -319,7 +319,7 @@ fn an_index_is_defined_only_by_the_owner_s_authorization() {
             command: "TPM2_NV_DefineSpace",
             answer,
         })) => assert!(
-            answer.starts_with("authorization failure without DA implications")
+            answer.contains("authorization failure without DA implications")
                 && answer.ends_with(
                     ": the owner hierarchy's authorization is not the one given -- another \
                      system set one"

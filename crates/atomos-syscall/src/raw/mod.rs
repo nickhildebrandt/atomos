@@ -187,6 +187,14 @@
 //!   walked to it and only read. It makes system calls alone -- no
 //!   allocation, no panic -- and records each number with the device and
 //!   inode `fstat(2)` gave; a shared object's array is never called.
+//! - **SC-22** A function of glibc's that the `libc` crate does not declare
+//!   is declared by the generator from glibc's own header (`raw::ffi`,
+//!   `cargo xtask binding atomos-syscall`, decision 0422 §1.3), never by
+//!   hand -- `vsnprintf(3)` --, and called with what its manual page names:
+//!   a format and, in order, an argument of the type each of its
+//!   conversions takes. Only the library that hands a log handler both can
+//!   promise that, so `format::vsnprintf` is `unsafe` to call, and its
+//!   caller's own precondition names the library's promise.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -205,6 +213,12 @@ pub(crate) mod dmabuf;
 pub(crate) mod drm;
 pub(crate) mod evdev;
 pub(crate) mod event;
+#[expect(
+    unreachable_pub,
+    reason = "bindgen's translation of glibc's header declares each function pub, inside a module private to raw"
+)]
+mod ffi;
+pub(crate) mod format;
 pub(crate) mod fs;
 pub(crate) mod io;
 pub(crate) mod landlock;

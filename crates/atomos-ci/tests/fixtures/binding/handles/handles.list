@@ -1,0 +1,15 @@
+# The fixture library's C objects (atomos-ci's tests of the handles'
+# generator): an object of each answer of a reference function and none,
+# one that stays on its thread, a child of a counted and of an uncounted
+# parent, a shared object with no count, a value, and an object released
+# by the library's untyped free and one by the address of its pointer.
+fx_blob object fx_free - - -
+fx_bus object fx_bus_unref atomic:fx_bus_ref Send+Sync FX-2
+fx_cursor object fx_cursor_free - Send+Sync FX-7
+
+fx_key object fx_key_free atomic:fx_key_up_ref=1 Send+Sync FX-3
+fx_list object fx_list_free fx_list_hold - -
+fx_number_t value:fx_number_init fx_number_clear - Send FX-5
+fx_session object fx_close - - -
+fx_surface child:fx_bus fx_surface_destroy - Send FX-6
+fx_window child:fx_cursor fx_window_destroy - Send FX-7

@@ -20,9 +20,31 @@ end; the owner's rule of 2026-12-22 for C libraries,
 binding); the coordinator's ruling of 2026-12-25 on the reactor's review:
 TLS 1.3 tickets for the servers of the edge; and the coordinator's ruling
 of 2026-12-26 on train M's finding: the tickets taken out again -- see the
-two amendments after it; and the owner's ruling D-20261224-1413-3, carried
+two amendments after it; the owner's ruling D-20261224-1413-3, carried
 by block trustedlistport: a fourth class of the binding's algorithms,
-`Verified` -- see the last amendment
+`Verified` -- see the last amendment; and
+[0422](0422-one-standard-for-binding-a-c-library.md) (2026-12-29: one
+standard for binding a C library)
+
+> **Amended 2026-12-29** by
+> [decision 0422](0422-one-standard-for-binding-a-c-library.md) (the
+> owner's D-20261227-1953-5; block bindingstandard, roadmap M0.620). The
+> amendment of 2026-12-24 below, "one generator for every C library's
+> binding", is now section 3 of decision 0422, and the generator's form is
+> every binding's: `--use-core` and `--generate-cstr` beside the options
+> named below, a Rust `enum` refused, `va_list` as `core::ffi::VaList`,
+> a list line's `safe`, `newtype` and `fallback` words, and
+> `handles.list`, from which the generator writes `raw/handles.rs`. This
+> crate keeps its place as OpenSSL's binding, `atomos-cryptography` its one
+> dependent, and is a row of the table of binding crates
+> (`atomos_conformance::bindings`), which the `unsafe` stage and the
+> sanitizers stage read. Its QUIC callbacks contain their panics through
+> `atomos_foreign::contain`, the one way every binding's callbacks do; its
+> hand-written `raw/header_macros.rs` is held to OpenSSL's headers by the
+> header probe (0422 section 7.2), its first rows. What 0422 asks beyond --
+> `raw/foreign.rs` replaced by generated handles, the headers of atomos's
+> own build from the sysroot (04-bindingsysroot), OS-1 to OS-11 pinned --
+> is 03-opensslstandard's (its study addendum).
 
 ## Context
 

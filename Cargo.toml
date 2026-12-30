@@ -251,6 +251,8 @@ members = [
     "crates/atomos-jsonpath",
     "crates/atomos-grafana",
     "crates/atomos-openssl",
+    "crates/atomos-foreign",
+    "crates/atomos-tss2",
     "crates/atomos-realtime",
     "crates/atomos-toolchain-file",
     "crates/atomos-metrics",
@@ -523,11 +525,6 @@ tinyvec = { version = "1.13.3", default-features = false, features = ["alloc"] }
 toml = { version = "1.2.3", default-features = false, features = ["display", "parse", "preserve_order", "serde", "std"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.23", default-features = false }
-# The TPM 2.0 through Debian's libtss2-esys (decision 0074, amended
-# 2026-12-23): atomos-cryptography's module `tpm` alone. 7.x, whose only
-# feature generates bindings, pulls no RustCrypto (decision 0040, Q-363);
-# 8.x's default features do.
-tss-esapi = { version = "7.7.0", default-features = false }
 # VTE, the terminal widget the Console is built on: Debian 13's 0.80,
 # linked dynamically through pkg-config (decision 0039); the terminal
 # emulation, its escape sequences and its PTY reading are VTE's.
@@ -814,6 +811,8 @@ atomos-wayland-scanner = { path = "crates/atomos-wayland-scanner", version = "0.
 atomos-wayland-server = { path = "crates/atomos-wayland-server", version = "0.1.0" }
 atomos-weather-model = { path = "crates/atomos-weather-model", version = "0.1.0" }
 atomos-openssl = { path = "crates/atomos-openssl", version = "0.1.0" }
+atomos-foreign = { path = "crates/atomos-foreign", version = "0.1.0" }
+atomos-tss2 = { path = "crates/atomos-tss2", version = "0.1.0" }
 atomos-hardware-harness = { path = "crates/atomos-hardware-harness", version = "0.1.0" }
 atomos-security-documents = { path = "crates/atomos-security-documents", version = "0.1.0" }
 atomos-s3-generator = { path = "crates/atomos-s3-generator", version = "0.1.0" }
@@ -846,6 +845,12 @@ unreachable_pub = "warn"
 # `cargo llvm-cov` builds with `--cfg=coverage`: what only a build that
 # measures itself does, like the sandbox keeping its inner process's record.
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }
+# Decision 0422 §9: the border to C held by the compiler. Every unsafe
+# operation inside an `unsafe fn` in a block of its own, and no type crossing
+# to C, or defined for C to call, that C cannot hold.
+unsafe_op_in_unsafe_fn = "deny"
+improper_ctypes = "deny"
+improper_ctypes_definitions = "deny"
 
 [workspace.lints.clippy]
 pedantic = { level = "deny", priority = -1 }
@@ -868,6 +873,29 @@ self_named_module_files = "deny"
 dbg_macro = "deny"
 print_stderr = "deny"
 print_stdout = "deny"
+# Decision 0422 §9: what an `unsafe` block, an `unsafe fn` and a pointer
+# cast may be. Each block one unsafe operation under its SAFETY comment; an
+# `unsafe fn` its `# Safety` section; a macro's arguments never expanded
+# inside its own `unsafe`; a pointer cast by `cast`, `cast_mut`,
+# `cast_const`, `from_ref` and `&raw`, never by `as`. Measured over the
+# workspace on 2026-12-29 (`cargo clippy --workspace --all-targets
+# --all-features`, each at warn): 118 blocks of more than one operation, 93 of
+# them atomos-openssl's, every one split here, its operations each in a
+# block of its own under its SAFETY comment; the other twelve lints found
+# nothing.
+# Clippy's `unnecessary_safety_comment` is not among them: it calls the
+# SAFETY comment C-UNSAFE-1 asks above an `unsafe extern` block and an
+# `unsafe trait` needless, and reads one in a string literal (114 sites).
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+missing_safety_doc = "deny"
+macro_metavars_in_unsafe = "deny"
+borrow_as_ptr = "deny"
+ptr_as_ptr = "deny"
+ptr_cast_constness = "deny"
+ref_as_ptr = "deny"
+as_ptr_cast_mut = "deny"
+cast_ptr_alignment = "deny"
 
 # A debug build keeps the lines and drops the rest of what a debugger reads:
 # a backtrace still names every file and line, and the workspace's tests come

@@ -19,8 +19,10 @@
 //!   name: what systemd-boot starts, and an update keeps. A claim that does
 //!   not hold says which of these it found otherwise.
 //! - `updates:floor`: the minimum version the machine's TPM holds is the day of
-//!   the version that runs, marked good (decision 0078): its NV counter read
-//!   with `tpm2-tools` and held to `IMAGE_VERSION` -- read again until it is,
+//!   the version that runs, marked good (decision 0078): its NV counter's
+//!   bytes read by the test's stand-in for Setup (`atomos-test-setup nv
+//!   read`), not by the updater the claim judges, and held to
+//!   `IMAGE_VERSION` -- read again until it is,
 //!   or until the unit that raises it ended, and once more after: no wait of
 //!   the claim's own, the raise's whole timeout at the most, counted on the
 //!   boot clock, which the time service's steps of the wall clock leave
@@ -475,11 +477,15 @@ struct Unset<'a> {
     none: &'a [&'a str],
 }
 
-/// Where a machine has them: `tpm2_nvread` of the index `index` told the
-/// TPM's resource manager, the index its own authority -- the counter's
-/// ([`NvIndex::Minimum`]) or the record's ([`NvIndex::Proven`]).
+/// Where a machine has them: the bytes of the index `index` -- the
+/// counter's ([`NvIndex::Minimum`]) or the record's ([`NvIndex::Proven`])
+/// --, as the TPM's resource manager answers them to the test's stand-in
+/// for Setup (`atomos-test-setup nv read`), the index its own authority: no
+/// tool of the TPM's is in an image (M3.309), and the updater the claim
+/// judges reads nothing for it.
 fn on_the_machine(index: u32) -> String {
-    format!("TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvread -C {index:#x} -s 8 {index:#x}")
+    use atomos_test_world::{SETUP_NV, SETUP_NV_READ, SETUP_PROGRAM};
+    format!("{SETUP_PROGRAM} {SETUP_NV} {SETUP_NV_READ} {index:#x}")
 }
 
 /// The command that holds where the half of the minimum `half` names -- the
@@ -1374,10 +1380,8 @@ mod tests {
             });
             assert_eq!(argv[..4], ["timeout", "1240", "bash", "-c"]);
             for asked in [
-                "TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvread -C 0x1a70001 -s 8 \
-                 0x1a70001",
-                "TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvread -C 0x1a70002 -s 8 \
-                 0x1a70002",
+                "count=$(/usr/lib/atomos/atomos-test-setup nv read 0x1a70001 2>/dev/null | od",
+                "record=$(/usr/lib/atomos/atomos-test-setup nv read 0x1a70002 2>/dev/null | od",
                 "want=$((day - 20454 + 1))",
                 &format!("[ \"{held}\" = \"$want\" ] && exit 0"),
                 "systemctl show -P InactiveEnterTimestampMonotonic atomos-update-raise.service",

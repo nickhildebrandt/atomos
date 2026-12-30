@@ -5,17 +5,20 @@
 //! to the other in the order they were written, as a QUIC stack hands them
 //! on once it has decrypted them.
 
+use std::any::Any;
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
+use std::sync::Arc;
 
+use atomos_foreign::{Caught, contain};
 use libc::c_uchar;
 use proptest::prelude::*;
 
 use super::{
-    CipherSuite, Direction, Exchange, HandshakeFailed, HeaderProtection, Level, Progress,
+    CipherSuite, Direction, Exchange, HandshakeFailed, HeaderProtection, Kept, Level, Progress,
     QuicContext, QuicTls, Role, SecretLevel, borrowed, crypto_receive, crypto_release, crypto_send,
-    offered_protocol, with_exchange, yield_secret,
+    kept_index, offered_protocol, with_exchange, yield_secret,
 };
 use crate::pkey::PKey;
 use crate::raw::foreign::ForeignTypeRef;
@@ -330,6 +333,11 @@ fn argument(exchange: &mut Exchange) -> *mut c_void {
     ptr::from_mut(exchange).cast()
 }
 
+/// The panic `caught` resumes, caught again: its payload.
+fn resumed(caught: &Caught) -> Box<dyn Any + Send> {
+    catch_unwind(AssertUnwindSafe(|| caught.resume())).expect_err("a panic resumed")
+}
+
 #[test]
 fn bytes_sent_go_to_the_level_of_the_newest_write_secret() {
     let mut exchange = exchange();
@@ -470,23 +478,50 @@ fn one_record_is_lent_at_a_time_and_released_whole() {
     );
 }
 
+/// Verifies: REQ-BINDING-1. Technique: error guessing, a callback's body
+/// that panics. Oracle: decision 0422 section 5.1 -- the callback answers
+/// OpenSSL its failure, 0, and the exchange's slot resumes the panic's own
+/// payload.
 #[test]
 fn a_panic_in_a_callback_answers_zero_and_is_kept_for_the_caller() {
     let mut exchange = exchange();
     // SAFETY: OS-8: a live exchange.
     let answer = unsafe { with_exchange(argument(&mut exchange), |_| panic!("a callback's own")) };
     assert_eq!(answer, 0);
-    let panic = exchange.panic.take().expect("kept");
-    assert_eq!(panic.downcast_ref::<&str>(), Some(&"a callback's own"));
+    assert_eq!(
+        resumed(&exchange.caught).downcast_ref::<&str>(),
+        Some(&"a callback's own")
+    );
 }
 
+/// Verifies: REQ-BINDING-1. Technique: a worked example, a panic kept in
+/// the client's slot before a read. Oracle: decision 0422 section 5.1 --
+/// the read resumes it on the caller's thread once OpenSSL has returned,
+/// with its payload, and the slot then holds nothing.
 #[test]
 fn a_kept_panic_is_resumed_once_openssl_returned() {
     let mut run = run(&link(Role::Client), &link(Role::Server));
     // SAFETY: OS-3: the exchange is live, and nothing else reaches it here.
-    unsafe { run.client.exchange.0.as_mut() }.panic = Some(Box::new("kept"));
+    let caught = Arc::clone(&unsafe { run.client.exchange.0.as_ref() }.caught);
+    contain(&caught, (), || panic!("kept"));
     let resumed = catch_unwind(AssertUnwindSafe(|| run.client.read(&[]))).expect_err("resumed");
     assert_eq!(resumed.downcast_ref::<&str>(), Some(&"kept"));
+    assert!(!caught.holds(), "resumed once");
+}
+
+/// Verifies: REQ-BINDING-1. Technique: a worked example, a server's
+/// session. Oracle: decision 0422 section 5.1 -- the session's extra data
+/// keeps the very slot its exchange resumes, and the context's profile.
+#[test]
+fn the_context_s_callbacks_keep_their_panics_in_the_slot_of_the_session_s_exchange() {
+    let context = link(Role::Server);
+    let tls = QuicTls::new(&context, b"server".to_vec()).expect("a server starts");
+    // SAFETY: OS-3: the session is live and ours.
+    let kept = unsafe { super::kept(tls.ssl.as_ptr()) }.expect("kept");
+    // SAFETY: OS-3: the exchange is live, and nothing else reaches it here.
+    let exchange = unsafe { tls.exchange.0.as_ref() };
+    assert!(Arc::ptr_eq(&kept.caught, &exchange.caught));
+    assert!(Arc::ptr_eq(&kept.profile, &context.profile));
 }
 
 #[test]
@@ -563,10 +598,14 @@ fn the_header_mask_is_aes_of_the_sample() {
     );
 }
 
+/// Verifies: REQ-BINDING-1. Technique: a worked example, the index asked
+/// twice. Oracle: `SSL_get_ex_new_index(3)` -- one index for the program,
+/// so that every session keeps its slot, the one its callbacks' panics are
+/// kept in, at the same place.
 #[test]
-fn the_profile_index_is_made_once() {
-    let one = super::profile_index().expect("made");
-    let other = super::profile_index().expect("found");
+fn the_kept_index_is_made_once() {
+    let one = kept_index().expect("made");
+    let other = kept_index().expect("found");
     assert_eq!(one.as_raw(), other.as_raw());
 }
 
@@ -593,6 +632,22 @@ fn a_hello_retried_for_the_hybrid_group_keeps_the_pre_shared_key() {
 /// A session of `context` that keeps no profile.
 fn bare(context: &QuicContext) -> crate::ssl::Ssl {
     crate::ssl::Ssl::new(&context.context).expect("a session")
+}
+
+/// `ssl` keeping `context`'s profile and a slot of its own, its callbacks
+/// of the context's panicking where `panicking` says so; the slot.
+fn keeping(ssl: &mut crate::ssl::Ssl, context: &QuicContext, panicking: bool) -> Arc<Caught> {
+    let caught = Arc::new(Caught::new());
+    ssl.set_ex_data(
+        kept_index().expect("an index"),
+        Kept {
+            profile: Arc::clone(&context.profile),
+            caught: Arc::clone(&caught),
+            panic_on_key: panicking,
+        },
+    )
+    .expect("kept");
+    caught
 }
 
 #[test]
@@ -630,19 +685,18 @@ fn a_session_without_its_profile_offers_and_finds_no_key() {
 fn a_hash_not_the_suite_s_gets_no_key() {
     let context = link(Role::Client);
     let mut ssl = bare(&context);
-    ssl.set_ex_data(
-        super::profile_index().expect("an index"),
-        std::sync::Arc::clone(&context.profile),
-    )
-    .expect("kept");
+    keeping(&mut ssl, &context, false);
     let (mut identity, mut length) = (ptr::null(), 0);
     let mut session = ptr::NonNull::<ffi::SSL_SESSION>::dangling().as_ptr();
+    // SAFETY: OS-2: OpenSSL is initialised by the context; SHA-256's
+    // digest is a static of libcrypto's.
+    let digest = unsafe { ffi::EVP_sha256() };
     // SAFETY: OS-8: a live session with its profile; SHA-256, a live hash;
     // the out-parameters ours.
     let used = unsafe {
         super::use_session(
             ssl.as_ptr(),
-            ffi::EVP_sha256(),
+            digest,
             &raw mut identity,
             &raw mut length,
             &raw mut session,
@@ -671,13 +725,48 @@ fn a_key_longer_than_a_master_key_makes_no_session() {
     unsafe { ffi::SSL_SESSION_free(made) };
 }
 
+/// Verifies: REQ-BINDING-1. Technique: equivalence partitioning, the
+/// server's and the client's callback of the context's, each panicking.
+/// Oracle: decision 0422 section 5.1 -- each answers OpenSSL its refusal,
+/// 0, and keeps its panic in the session's slot, which resumes it.
 #[test]
-fn a_panic_of_a_context_s_callback_is_its_refusal() {
-    assert_eq!(
-        super::contained(0, || -> i32 { panic!("a callback's own") }),
-        0
-    );
-    assert_eq!(super::contained(0, || 1), 1);
+fn a_panic_of_a_context_s_callback_is_its_refusal_and_kept_for_the_session() {
+    for role in [Role::Server, Role::Client] {
+        let context = link(role);
+        let mut ssl = bare(&context);
+        let caught = keeping(&mut ssl, &context, true);
+        let mut session = ptr::NonNull::<ffi::SSL_SESSION>::dangling().as_ptr();
+        let (mut identity, mut length) = (ptr::null(), 0);
+        let answer = match role {
+            // SAFETY: OS-8: a live session keeping its profile; the
+            // identity's bytes; the out-parameter ours.
+            Role::Server => unsafe {
+                super::find_session(
+                    ssl.as_ptr(),
+                    IDENTITY.as_ptr(),
+                    IDENTITY.len(),
+                    &raw mut session,
+                )
+            },
+            // SAFETY: OS-8: a live session keeping its profile; no hash
+            // asked for; the out-parameters ours.
+            Role::Client => unsafe {
+                super::use_session(
+                    ssl.as_ptr(),
+                    ptr::null(),
+                    &raw mut identity,
+                    &raw mut length,
+                    &raw mut session,
+                )
+            },
+        };
+        assert_eq!(answer, 0, "{role:?}: refused");
+        assert_eq!(
+            resumed(&caught).downcast_ref::<&str>(),
+            Some(&"a context's callback's panic"),
+            "{role:?}"
+        );
+    }
 }
 
 #[test]
@@ -697,13 +786,14 @@ fn presenting() -> QuicContext {
         .expect("the fixture certificate");
     let key = PKey::private_key_from_pem(include_bytes!("../../../tests/fixtures/tls/key.pem"))
         .expect("the fixture key");
-    // SAFETY: OS-3: the context, the certificate and the key are live; the
-    // context takes references of its own.
-    let used = unsafe {
-        let context = server.context_mut().as_ptr();
-        ffi::SSL_CTX_use_certificate(context, certificate.as_ptr())
-            + ffi::SSL_CTX_use_PrivateKey(context, key.as_ptr())
-    };
+    let context = server.context_mut().as_ptr();
+    // SAFETY: OS-3: the context and the certificate are live; the context
+    // takes a reference of its own.
+    let certified = unsafe { ffi::SSL_CTX_use_certificate(context, certificate.as_ptr()) };
+    // SAFETY: OS-3: the context and the key are live; the context takes a
+    // reference of its own.
+    let with_key = unsafe { ffi::SSL_CTX_use_PrivateKey(context, key.as_ptr()) };
+    let used = certified + with_key;
     assert_eq!(used, 2, "the server has its certificate");
     server
 }
@@ -794,9 +884,13 @@ fn bytes_openssl_gives_without_a_pointer_are_none_unless_there_are_none() {
     let got = unsafe { super::got_parameters(ptr::null_mut(), ptr::null(), 3, parameters) };
     assert_eq!(got, 0, "no parameters");
     assert_eq!(exchange.peer_parameters, None);
+    let context = link(Role::Server);
+    let mut ssl = bare(&context);
+    keeping(&mut ssl, &context, false);
     let mut session = ptr::NonNull::<ffi::SSL_SESSION>::dangling().as_ptr();
-    // SAFETY: OS-8: as above; no session is reached before the refusal.
-    let found = unsafe { super::find_session(ptr::null_mut(), ptr::null(), 3, &raw mut session) };
+    // SAFETY: OS-8: a live session keeping its profile; no pointer for the
+    // identity's three bytes; the out-parameter ours.
+    let found = unsafe { super::find_session(ssl.as_ptr(), ptr::null(), 3, &raw mut session) };
     assert_eq!(found, 0, "no identity");
 }
 

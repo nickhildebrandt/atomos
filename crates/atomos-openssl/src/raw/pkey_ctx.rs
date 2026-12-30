@@ -77,11 +77,10 @@ impl<T> PkeyCtx<T> {
     pub fn new(pkey: &PKeyRef<T>) -> Result<Self, ErrorStack> {
         // SAFETY: OS-3: the key is live for the call, and the context takes
         // a reference of its own to it. OS-4: the pointer is checked for
-        // null, and `new` hands its one reference over.
-        unsafe {
-            let made = cvt_p(ffi::EVP_PKEY_CTX_new(pkey.as_ptr(), ptr::null_mut()))?;
-            Ok(PkeyCtx::from_ptr(made))
-        }
+        // null.
+        let made = cvt_p(unsafe { ffi::EVP_PKEY_CTX_new(pkey.as_ptr(), ptr::null_mut()) })?;
+        // SAFETY: OS-4, OS-5: `new` hands its one reference over, owned once.
+        Ok(unsafe { PkeyCtx::from_ptr(made) })
     }
 }
 
@@ -96,11 +95,10 @@ impl PkeyCtx<()> {
     pub fn new_id(id: Id) -> Result<Self, ErrorStack> {
         crate::init();
         // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
-        // null, and `new` hands its one reference over.
-        unsafe {
-            let made = cvt_p(ffi::EVP_PKEY_CTX_new_id(id.as_raw(), ptr::null_mut()))?;
-            Ok(PkeyCtx::from_ptr(made))
-        }
+        // null.
+        let made = cvt_p(unsafe { ffi::EVP_PKEY_CTX_new_id(id.as_raw(), ptr::null_mut()) })?;
+        // SAFETY: OS-4, OS-5: `new` hands its one reference over, owned once.
+        Ok(unsafe { PkeyCtx::from_ptr(made) })
     }
 }
 

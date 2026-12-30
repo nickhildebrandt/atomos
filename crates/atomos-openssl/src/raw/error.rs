@@ -147,16 +147,16 @@ impl Error {
         // anyway), and so is the data where its flags say it is text; each
         // is copied now, before the queue's slot that holds them can be
         // written again.
-        let (file, function, data) = unsafe {
-            (
-                copied(file).unwrap_or_default(),
-                copied(function).filter(|name| !name.is_empty()),
-                if flags & ffi::ERR_TXT_STRING == 0 {
-                    None
-                } else {
-                    copied(data).map(Cow::Owned)
-                },
-            )
+        let file = unsafe { copied(file) }.unwrap_or_default();
+        // SAFETY: OS-7: the function's name, a C string OpenSSL answers, as
+        // the file's above, copied before its slot is written again.
+        let function = unsafe { copied(function) }.filter(|name| !name.is_empty());
+        let data = if flags & ffi::ERR_TXT_STRING == 0 {
+            None
+        } else {
+            // SAFETY: OS-7: the data, a C string where its flags say it is
+            // text, as they do here; copied before its slot is written again.
+            unsafe { copied(data) }.map(Cow::Owned)
         };
         Some(Error {
             code,

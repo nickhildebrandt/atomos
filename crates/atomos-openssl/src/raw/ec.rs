@@ -68,10 +68,10 @@ impl EcGroup {
         crate::init();
         // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
         // null, and `new` hands its one reference over.
-        unsafe {
-            let made = cvt_p(ffi::EC_GROUP_new_by_curve_name(nid.as_raw()))?;
-            Ok(EcGroup::from_ptr(made))
-        }
+        let made = cvt_p(unsafe { ffi::EC_GROUP_new_by_curve_name(nid.as_raw()) })?;
+        // SAFETY: OS-4: checked for null above, and the call hands its one
+        // reference over to the owner made here.
+        Ok(unsafe { EcGroup::from_ptr(made) })
     }
 }
 
@@ -144,7 +144,10 @@ impl EcPoint {
         // SAFETY: OS-2: initialised above. OS-3: the group is live for the
         // call, and the point keeps no reference to it. OS-4: the pointer
         // is checked for null, and `new` hands its one reference over.
-        unsafe { Ok(EcPoint::from_ptr(cvt_p(ffi::EC_POINT_new(group.as_ptr()))?)) }
+        let made = cvt_p(unsafe { ffi::EC_POINT_new(group.as_ptr()) })?;
+        // SAFETY: OS-4: checked for null above, and the call hands its one
+        // reference over to the owner made here.
+        Ok(unsafe { EcPoint::from_ptr(made) })
     }
 
     /// The point of `group` that `bytes` write (`EC_POINT_oct2point`), in
@@ -280,7 +283,10 @@ where
         // SAFETY: OS-3: the key is live for the call. OS-11: a key tagged
         // `HasParams` holds its parameters, so the group is not null. OS-4:
         // `get0` lends the group, borrowed here for the key's lifetime.
-        unsafe { EcGroupRef::from_const_ptr(ffi::EC_KEY_get0_group(self.as_ptr())) }
+        let group = unsafe { ffi::EC_KEY_get0_group(self.as_ptr()) };
+        // SAFETY: OS-4, OS-11: not null, as above; `get0` lends the group,
+        // borrowed here for the key's lifetime.
+        unsafe { EcGroupRef::from_const_ptr(group) }
     }
 }
 
@@ -296,7 +302,10 @@ where
         // `HasPublic` holds its public point, so the point is not null.
         // OS-4: `get0` lends the point, borrowed here for the key's
         // lifetime.
-        unsafe { EcPointRef::from_const_ptr(ffi::EC_KEY_get0_public_key(self.as_ptr())) }
+        let point = unsafe { ffi::EC_KEY_get0_public_key(self.as_ptr()) };
+        // SAFETY: OS-4, OS-11: not null, as above; `get0` lends the point,
+        // borrowed here for the key's lifetime.
+        unsafe { EcPointRef::from_const_ptr(point) }
     }
 }
 
@@ -325,9 +334,11 @@ impl<T> EcKey<T> {
     /// (OS-11).
     fn of_group(group: &EcGroupRef) -> Result<EcKey<T>, ErrorStack> {
         crate::init();
-        // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
-        // null, and `new` hands its one reference over.
-        let key = unsafe { EcKey::from_ptr(cvt_p(ffi::EC_KEY_new())?) };
+        // SAFETY: OS-2: initialised above.
+        let made = cvt_p(unsafe { ffi::EC_KEY_new() })?;
+        // SAFETY: OS-4: checked for null above, and `new` hands its one
+        // reference over to the owner made here.
+        let key = unsafe { EcKey::from_ptr(made) };
         // SAFETY: OS-3: the key and the group are live for the call; the
         // key keeps a copy of the group of its own.
         cvt(unsafe { ffi::EC_KEY_set_group(key.as_ptr(), group.as_ptr()) })?;

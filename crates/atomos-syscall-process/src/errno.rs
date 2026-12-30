@@ -61,6 +61,9 @@ impl Errno {
     /// `EHOSTUNREACH`: no route to the host -- a connection's network
     /// failed before it was accepted.
     pub const HOSTUNREACH: Self = Self(libc::EHOSTUNREACH);
+    /// `EILSEQ`: a character the locale cannot write -- a C library's log
+    /// line formatted with a wide character outside it (`vsnprintf(3)`).
+    pub const ILSEQ: Self = Self(libc::EILSEQ);
     /// `EINPROGRESS`: a connection begun on a socket that does not wait,
     /// whose end its error says once it is writable.
     pub const INPROGRESS: Self = Self(libc::EINPROGRESS);

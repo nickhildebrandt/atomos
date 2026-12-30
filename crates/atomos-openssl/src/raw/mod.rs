@@ -155,6 +155,9 @@ pub(crate) mod util;
 )]
 pub(crate) mod ffi;
 mod header_macros;
+/// The header probe of what `header_macros` writes by hand (decision 0422
+/// section 7.2), generated from `probe.list` by `cargo xtask binding`.
+mod probe;
 
 /// OpenSSL's C interface as the safe layer calls it: the generated
 /// declarations and the header macros written by hand.
@@ -686,6 +689,9 @@ mod tests {
         assert_eq!(lines, sorted);
     }
 
+    /// Verifies: OS-1. Technique: boundary -- the last 3.4, 3.5.0 and
+    /// later. Oracle: OS-1 and OpenSSL's ABI promise within a major
+    /// version -- the start refuses a library older than 3.5.
     #[test]
     fn a_version_before_3_5_is_refused_and_3_5_and_later_are_run_against() {
         assert!(!supported(0x3040_0000), "3.4.0");
@@ -696,6 +702,9 @@ mod tests {
         assert!(supported(0x4000_0000), "4.0.0");
     }
 
+    /// Verifies: OS-1. Technique: a worked example, the library the test
+    /// program runs against. Oracle: OS-1 -- held at the start: the library
+    /// linked answers 3.5 or newer, and `init` passes its check.
     #[test]
     fn the_library_linked_is_3_5_or_newer_and_initialises() {
         init();
@@ -720,6 +729,10 @@ mod tests {
             .collect()
     }
 
+    /// Verifies: OS-1. Technique: a worked example, the test program's own
+    /// image. Oracle: OS-1 -- held at load: the program needs libcrypto's
+    /// `OPENSSL_3.5.0` symbol version, so the loader refuses an older
+    /// library.
     #[test]
     fn the_program_needs_libcrypto_s_symbol_version_of_3_5() {
         init();

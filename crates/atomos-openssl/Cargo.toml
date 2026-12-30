@@ -43,6 +43,9 @@ source = "crates.io"
 version = "0.1.1"
 
 [dependencies]
+# What every binding shares (decision 0422 section 5): the QUIC callbacks'
+# bodies contained, each panic kept and resumed once OpenSSL has returned.
+atomos-foreign = { workspace = true }
 # The flag sets OpenSSL takes and answers -- a context's options and
 # modes, a verification's flags -- as rust-openssl declares them.
 bitflags = { workspace = true }

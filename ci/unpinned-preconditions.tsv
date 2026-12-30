@@ -10,7 +10,6 @@
 # columns:	crate	id	decision or question	why
 atomos-graphics	GR-10	decision 0286	until: 2027-03-22	row: M0.180	a scanout buffer outlives its target and goes back to its surface: held by tests/gbm.rs's a_scanout_buffer_outlives_its_target_and_goes_back_to_its_surface_gr_10_gr_13, which needs a render node at /dev/dri/renderD128 that no build machine has, and so is ignored
 atomos-graphics	GR-13	decision 0286	until: 2027-03-22	row: M0.180	a scanout buffer's GEM handle read while the buffer lives: held by the same ignored render-node test of tests/gbm.rs, for the same reason
-atomos-openssl	OS-1	decision 0286	until: 2027-03-22	row: M0.269	the declarations are OpenSSL 3.5's, held at load and at the start: no test of the adopted crate says it holds it yet
 atomos-openssl	OS-2	decision 0286	until: 2027-03-22	row: M0.269	OpenSSL initialised before an object is made: no test of the adopted crate says it holds it yet
 atomos-openssl	OS-3	decision 0286	until: 2027-03-22	row: M0.269	a pointer handed to OpenSSL is a live object's: no test of the adopted crate says it holds it yet
 atomos-openssl	OS-4	decision 0286	until: 2027-03-22	row: M0.269	a pointer OpenSSL returns checked for null and wrapped as its call hands it: no test of the adopted crate says it holds it yet

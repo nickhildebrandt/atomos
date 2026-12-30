@@ -548,20 +548,27 @@ mod tests {
                     .expect("the parameters");
             let mut early = Vec::new();
             let mut at = params.as_ptr();
-            // SAFETY: OS-6: the array ends with an entry whose name is null,
-            // and each entry before it names a C string and points to
-            // `data_size` bytes of its value, which the array owns, live
-            // while `params` is.
-            unsafe {
-                while !(*at).key.is_null() {
-                    if CStr::from_ptr((*at).key) == OSSL_KDF_PARAM_EARLY_CLEAN {
-                        early.push(
-                            std::slice::from_raw_parts((*at).data.cast::<u8>(), (*at).data_size)
-                                .to_vec(),
-                        );
-                    }
-                    at = at.add(1);
+            loop {
+                // SAFETY: OS-6: `at` is an entry of the array, which ends with
+                // an entry whose name is null, live while `params` is.
+                let entry = unsafe { &*at };
+                if entry.key.is_null() {
+                    break;
                 }
+                // SAFETY: OS-6: each entry before the last names a C string
+                // the array owns.
+                let key = unsafe { CStr::from_ptr(entry.key) };
+                if key == OSSL_KDF_PARAM_EARLY_CLEAN {
+                    // SAFETY: OS-6: the entry points to `data_size` bytes of
+                    // its value, which the array owns.
+                    let value = unsafe {
+                        std::slice::from_raw_parts(entry.data.cast::<u8>(), entry.data_size)
+                    };
+                    early.push(value.to_vec());
+                }
+                // SAFETY: OS-6: the entry is not the last, so the next is one
+                // of the array's.
+                at = unsafe { at.add(1) };
             }
             assert_eq!(early, [1_u32.to_ne_bytes().to_vec()], "{threads:?}");
         }

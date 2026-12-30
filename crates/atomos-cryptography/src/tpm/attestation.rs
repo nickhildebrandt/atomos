@@ -11,24 +11,16 @@
 //! `TPMT_SIGNATURE`. Their one reader is `atomos-attestation`'s; nothing
 //! here reads a field of them beyond what the TPM stack itself takes.
 //!
-//! One step short of the TPM's own bytes: `tss-esapi` hands an attestation
-//! over only as it parsed it, so [`Attestation`] is that parse marshalled
-//! again. Where the two differ, the signature over them fails -- closed,
-//! never a forged attestation that verifies --; where they verify, they
-//! are the TPM's. atomos's own binding of libtss2-esys hands on the
-//! answer's bytes themselves.
+//! An attestation is handed on as the stack received it from the TPM,
+//! marshalled again by `libtss2-mu` from what it unmarshalled: the same
+//! library both ways, so that the bytes are the TPM's -- and where they were
+//! not, the signature over them would fail, closed.
 
-use tss_esapi::constants::SessionType;
-use tss_esapi::handles::{KeyHandle, NvIndexHandle, ObjectHandle, SessionHandle};
-use tss_esapi::interface_types::algorithm::HashingAlgorithm;
-use tss_esapi::interface_types::resource_handles::{Hierarchy, NvAuth};
-use tss_esapi::interface_types::session_handles::{AuthSession, PolicySession};
-use tss_esapi::structures::{
-    Data, Digest, EncryptedSecret, IdObject, Nonce, PcrSelectionListBuilder, Public, PublicBuffer,
-    SignatureScheme,
-};
-use tss_esapi::traits::{Marshall, UnMarshall};
+use atomos_tss2::{Auth, Context, Entity, Hierarchy, Object, SessionKind};
 
+use super::context::{kept, salted};
+use super::nv::{nv_handle, property};
+use super::object::load;
 use super::{Error, KeyPair, Tpm, refused};
 
 /// An attestation as the TPM signed it.
@@ -64,9 +56,18 @@ pub enum EndorsementRole {
 }
 
 /// The most bytes one `TPM2_NV_Read` is asked for where the TPM does not
-/// say its own (`TPM_PT_NV_BUFFER_MAX`): `MAX_NV_BUFFER_SIZE` of the PC
-/// Client profile.
-const NV_BUFFER: usize = 1024;
+/// say its own (`TPM_PT_NV_BUFFER_MAX`): the PC Client profile's least
+/// `MAX_NV_BUFFER_SIZE`, 512 (TCG PC Client Platform TPM Profile 1.07,
+/// table 2), which every PC Client TPM reads at once.
+const NV_BUFFER: usize = 512;
+
+/// The most bytes tpm2-tss's `TPM2B_MAX_NV_BUFFER` holds.
+const NV_BUFFER_MOST: usize = 2048;
+
+/// `TPM_CAP_TPM_PROPERTIES`.
+const PROPERTIES: u32 = 0x0000_0006;
+/// `TPM_PT_NV_BUFFER_MAX`.
+const NV_BUFFER_MAX: u32 = 0x0000_012c;
 
 impl Tpm {
     /// The public area of the object kept at the persistent `handle`, as a
@@ -77,12 +78,12 @@ impl Tpm {
     /// [`Error::Empty`] where nothing is kept there; [`Error::Refused`]
     /// where the TPM did not answer.
     pub fn public_area(&mut self, handle: u32) -> Result<Vec<u8>, Error> {
-        let object = self.kept(handle)?;
-        let (public, _, _) = self
+        let object = kept(&self.context, handle)?;
+        let (public, _) = self
             .context
-            .execute_without_session(|context| context.read_public(object))
-            .map_err(|why| refused("TPM2_ReadPublic", why))?;
-        sized_public(public, "TPM2_ReadPublic")
+            .read_public(&object)
+            .map_err(|why| refused("TPM2_ReadPublic", &why))?;
+        Ok(public)
     }
 
     /// The endorsement key made from `template`, a `TPMT_PUBLIC`
@@ -95,27 +96,7 @@ impl Tpm {
     /// [`Error::Unmarshalled`] for a template that is no `TPMT_PUBLIC`;
     /// [`Error::Refused`] where the TPM did not make it.
     pub fn endorsement_public(&mut self, parent: u32, template: &[u8]) -> Result<Vec<u8>, Error> {
-        let (key, public) = self.endorsement_made(parent, template)?;
-        self.flushed(key.into());
-        sized_public(public, "TPM2_CreatePrimary")
-    }
-
-    /// The endorsement key of `template` made, and its public area.
-    fn endorsement_made(
-        &mut self,
-        parent: u32,
-        template: &[u8],
-    ) -> Result<(KeyHandle, Public), Error> {
-        let public =
-            Public::unmarshall(template).map_err(|_| Error::Unmarshalled("TPMT_PUBLIC"))?;
-        let parent = self.kept(parent)?;
-        let session = self.session(parent, SessionType::Hmac)?;
-        let made = self.context.execute_with_session(Some(session), |context| {
-            context.create_primary(Hierarchy::Endorsement, public, None, None, None, None)
-        });
-        self.flushed(SessionHandle::from(session).into());
-        let made = made.map_err(|why| refused("TPM2_CreatePrimary", why))?;
-        Ok((made.key_handle, made.out_public))
+        endorsement_made(&self.context, parent, template).map(|(_, public)| public)
     }
 
     /// What the NV index `handle` holds, its whole data area, read by its
@@ -125,72 +106,26 @@ impl Tpm {
     /// an endorsement key's certificate, written by its maker -- and whose
     /// content is checked by what it is: a certificate by its key.
     ///
+    /// The pieces are as large as the TPM says it reads at once
+    /// (`TPM_PT_NV_BUFFER_MAX`); where it does not say -- its answer failed
+    /// or names none --, 512 bytes, the least a PC Client TPM reads, and a
+    /// warning says so ([`Tpm::warnings`]).
+    ///
     /// # Errors
     ///
     /// [`Error::Unfit`] for a handle outside the NV indices' range;
     /// [`Error::Refused`] where the TPM refused.
     pub fn nv_contents(&mut self, parent: u32, handle: u32) -> Result<Option<Vec<u8>>, Error> {
-        let Some(mut object) = self.nv_handle(handle)? else {
+        let context = &self.context;
+        let Some(index) = nv_handle(context, handle)? else {
             return Ok(None);
         };
-        let read = self.nv_contents_of(parent, object);
-        self.closed(&mut object);
-        read.map(Some)
-    }
-
-    /// The rest of [`Self::nv_contents`], the index's handle at hand.
-    fn nv_contents_of(&mut self, parent: u32, object: ObjectHandle) -> Result<Vec<u8>, Error> {
-        let index = NvIndexHandle::from(object);
-        let (public, _) = self
-            .context
-            .execute_without_session(|context| context.nv_read_public(index))
-            .map_err(|why| refused("TPM2_NV_ReadPublic", why))?;
-        let size = public.data_size();
-        let piece = self
-            .context
-            .get_tpm_property(tss_esapi::constants::PropertyTag::NvBufferMax)
-            .ok()
-            .flatten()
-            .and_then(|largest| usize::try_from(largest).ok())
-            .unwrap_or(NV_BUFFER)
-            .clamp(1, tss_esapi::structures::MaxNvBuffer::MAX_SIZE);
-        let parent = self.kept(parent)?;
-        let session = self.session(parent, SessionType::Hmac)?;
-        self.context.set_sessions((Some(session), None, None));
-        let mut contents = Vec::with_capacity(size);
-        let mut read = Ok(());
-        while contents.len() < size {
-            let length = piece.min(size - contents.len());
-            let (Ok(length), Ok(offset)) = (u16::try_from(length), u16::try_from(contents.len()))
-            else {
-                read = Err(Error::Unfit(format!("an NV index of {size} bytes")));
-                break;
-            };
-            match self
-                .context
-                .nv_read(NvAuth::NvIndex(index), index, length, offset)
-            {
-                // A piece shorter than asked would read the index without
-                // end, or past it: the TPM answers exactly what it is asked.
-                Ok(bytes) if usize::from(length) == bytes.value().len() => {
-                    contents.extend_from_slice(bytes.value());
-                }
-                Ok(bytes) => {
-                    read = Err(Error::Refused {
-                        command: "TPM2_NV_Read",
-                        answer: format!("{} bytes, where {length} were asked", bytes.value().len()),
-                    });
-                    break;
-                }
-                Err(why) => {
-                    read = Err(refused("TPM2_NV_Read", why));
-                    break;
-                }
-            }
-        }
-        self.context.clear_sessions();
-        self.flushed(SessionHandle::from(session).into());
-        read.map(|()| contents)
+        let warnings = &mut self.warnings;
+        let piece = piece(
+            context.get_capability(&[], PROPERTIES, NV_BUFFER_MAX, 1),
+            &mut |line| warnings.push(line),
+        );
+        nv_contents_of(context, parent, &index, piece).map(Some)
     }
 
     /// `secret` -- a `TPM2B_ID_OBJECT`'s and a `TPM2B_ENCRYPTED_SECRET`'s
@@ -216,118 +151,40 @@ impl Tpm {
         blob: &[u8],
         encrypted: &[u8],
     ) -> Result<atomos_secret::Bytes, Error> {
-        let blob = IdObject::try_from(blob.to_vec())
-            .map_err(|_| Error::Unmarshalled("TPM2B_ID_OBJECT"))?;
-        let encrypted = EncryptedSecret::try_from(encrypted.to_vec())
-            .map_err(|_| Error::Unmarshalled("TPM2B_ENCRYPTED_SECRET"))?;
-        let (key, made) = match endorsement {
-            Endorsement::Kept(handle) => (self.kept(handle)?, false),
-            Endorsement::Made(template) => (self.endorsement_made(parent, template)?.0, true),
-        };
-        let opened = self.activated(parent, pair, key, role, blob, encrypted);
-        if made {
-            self.flushed(key.into());
+        if blob.len() > 1024 + 64 {
+            return Err(Error::Unmarshalled("TPM2B_ID_OBJECT"));
         }
-        opened
-    }
-
-    /// The rest of [`Self::activate_credential`], the endorsement key at
-    /// hand. The salted session starts before the object is loaded: a
-    /// persistent parent takes an object slot of the TPM's while a command
-    /// names it, and a TPM of three slots -- the PC Client profile's least
-    /// -- holding the endorsement key and the object has none left for it
-    /// (`TPM_RC_OBJECT_MEMORY`, measured on swtpm).
-    fn activated(
-        &mut self,
-        parent: u32,
-        pair: &KeyPair,
-        endorsement: KeyHandle,
-        role: EndorsementRole,
-        blob: IdObject,
-        encrypted: EncryptedSecret,
-    ) -> Result<atomos_secret::Bytes, Error> {
-        let parent_handle = self.kept(parent)?;
-        let admin = self.session(parent_handle, SessionType::Hmac)?;
-        let opened = self.load(parent, pair).and_then(|object| {
-            let opened = self.opened(object, endorsement, role, admin, blob, encrypted);
-            self.flushed(object.into());
-            opened
-        });
-        self.flushed(SessionHandle::from(admin).into());
-        opened
-    }
-
-    /// `TPM2_ActivateCredential` of `object` by `endorsement`, the object's
-    /// ADMIN role in `admin`, the endorsement key's USER role as `role` says.
-    fn opened(
-        &mut self,
-        object: KeyHandle,
-        endorsement: KeyHandle,
-        role: EndorsementRole,
-        admin: AuthSession,
-        blob: IdObject,
-        encrypted: EncryptedSecret,
-    ) -> Result<atomos_secret::Bytes, Error> {
+        if encrypted.len() > 512 {
+            return Err(Error::Unmarshalled("TPM2B_ENCRYPTED_SECRET"));
+        }
+        let context = &self.context;
+        let key = match endorsement {
+            Endorsement::Kept(handle) => kept(context, handle)?,
+            Endorsement::Made(template) => endorsement_made(context, parent, template)?.0,
+        };
+        // The salted session starts before the object is loaded: a
+        // persistent parent takes an object slot of the TPM's while a
+        // command names it, and a TPM of three slots -- the PC Client
+        // profile's least -- holding the endorsement key and the object has
+        // none left for it (`TPM_RC_OBJECT_MEMORY`, measured on swtpm).
+        let parent_handle = kept(context, parent)?;
+        let admin = salted(context, &parent_handle, SessionKind::Hmac)?;
+        let object = load(context, &parent_handle, pair)?;
+        drop(parent_handle);
         let user = match role {
-            EndorsementRole::Password => Ok(AuthSession::Password),
-            EndorsementRole::PolicySecret => self.endorsement_policy(),
+            EndorsementRole::Password => None,
+            EndorsementRole::PolicySecret => Some(endorsement_policy(context)?),
         };
-        let opened = user.and_then(|user| {
-            let opened = self
-                .context
-                .execute_with_sessions((Some(admin), Some(user), None), |context| {
-                    context.activate_credential(object, endorsement, blob, encrypted)
-                })
-                .map_err(|why| refused("TPM2_ActivateCredential", why));
-            if user != AuthSession::Password {
-                self.flushed(SessionHandle::from(user).into());
-            }
-            opened
-        });
-        Ok(atomos_secret::bytes(opened?.value()))
-    }
-
-    /// A policy session walked through `PolicyA`: `TPM2_PolicySecret` of the
-    /// endorsement hierarchy, by its empty authorization.
-    fn endorsement_policy(&mut self) -> Result<AuthSession, Error> {
-        let session = self
-            .context
-            .start_auth_session(
-                None,
-                None,
-                None,
-                SessionType::Policy,
-                tss_esapi::structures::SymmetricDefinition::AES_128_CFB,
-                HashingAlgorithm::Sha256,
+        let user_auth = user.as_ref().map_or(Auth::Password, Auth::Session);
+        context
+            .activate_credential(
+                &object,
+                &key,
+                &[Auth::Session(&admin), user_auth],
+                blob,
+                encrypted,
             )
-            .map_err(|why| refused("TPM2_StartAuthSession", why))?
-            .ok_or_else(|| Error::Refused {
-                command: "TPM2_StartAuthSession",
-                answer: "no session was started".to_owned(),
-            })?;
-        let walked = PolicySession::try_from(session)
-            .map_err(|why| refused("TPM2_StartAuthSession", why))
-            .and_then(|policy| {
-                self.context
-                    .execute_with_session(Some(AuthSession::Password), |context| {
-                        context.policy_secret(
-                            policy,
-                            tss_esapi::handles::AuthHandle::Endorsement,
-                            Nonce::default(),
-                            Digest::default(),
-                            Nonce::default(),
-                            None,
-                        )
-                    })
-                    .map_err(|why| refused("TPM2_PolicySecret", why))
-            });
-        match walked {
-            Ok(_) => Ok(session),
-            Err(error) => {
-                self.flushed(SessionHandle::from(session).into());
-                Err(error)
-            }
-        }
+            .map_err(|why| refused("TPM2_ActivateCredential", &why))
     }
 
     /// The object `object`, loaded under the persistent `parent`, certified
@@ -349,35 +206,22 @@ impl Tpm {
         signer: &KeyPair,
         qualifying: &[u8],
     ) -> Result<Attestation, Error> {
-        let qualifying = qualifying_data(qualifying)?;
-        let parent_handle = self.kept(parent)?;
-        // The salted session first, as `activated` says why.
-        let admin = self.session(parent_handle, SessionType::Hmac)?;
-        let certified = self.load(parent, object).and_then(|object| {
-            let certified = self.load(parent, signer).and_then(|signer| {
-                let certified = self
-                    .context
-                    .execute_with_sessions(
-                        (Some(admin), Some(AuthSession::Password), None),
-                        |context| {
-                            context.certify(
-                                object.into(),
-                                signer,
-                                qualifying,
-                                SignatureScheme::Null,
-                            )
-                        },
-                    )
-                    .map_err(|why| refused("TPM2_Certify", why));
-                self.flushed(signer.into());
-                certified
-            });
-            self.flushed(object.into());
-            certified
-        });
-        self.flushed(SessionHandle::from(admin).into());
-        let (attest, signature) = certified?;
-        attestation(&attest, &signature, "TPM2_Certify")
+        qualifying_data(qualifying)?;
+        let context = &self.context;
+        let parent = kept(context, parent)?;
+        // The salted session first, as `activate_credential` says why.
+        let admin = salted(context, &parent, SessionKind::Hmac)?;
+        let object = load(context, &parent, object)?;
+        let signer = load(context, &parent, signer)?;
+        let attested = context
+            .certify(
+                &object,
+                &signer,
+                &[Auth::Session(&admin), Auth::Password],
+                qualifying,
+            )
+            .map_err(|why| refused("TPM2_Certify", &why))?;
+        Ok(attestation(attested))
     }
 
     /// `pcrs` of the SHA-256 bank quoted by the attestation key `signer`,
@@ -398,66 +242,196 @@ impl Tpm {
         pcrs: &[u8],
         qualifying: &[u8],
     ) -> Result<Attestation, Error> {
-        let qualifying = qualifying_data(qualifying)?;
-        let slots = pcrs
-            .iter()
-            .map(|&pcr| super::context::slot(pcr))
-            .collect::<Result<Vec<_>, _>>()?;
-        let selection = PcrSelectionListBuilder::new()
-            .with_selection(HashingAlgorithm::Sha256, &slots)
-            .build()
-            .map_err(|why| refused("TPM2_Quote", why))?;
-        let parent_handle = self.kept(parent)?;
-        let signer = self.load(parent, signer)?;
-        let quoted = self
-            .session(parent_handle, SessionType::Hmac)
-            .and_then(|session| {
-                let quoted = self
-                    .context
-                    .execute_with_session(Some(session), |context| {
-                        context.quote(signer, qualifying, SignatureScheme::Null, selection)
-                    })
-                    .map_err(|why| refused("TPM2_Quote", why));
-                self.flushed(SessionHandle::from(session).into());
-                quoted
-            });
-        self.flushed(signer.into());
-        let (attest, signature) = quoted?;
-        attestation(&attest, &signature, "TPM2_Quote")
+        qualifying_data(qualifying)?;
+        for &pcr in pcrs {
+            super::context::slot(pcr)?;
+        }
+        let context = &self.context;
+        let parent = kept(context, parent)?;
+        let signer = load(context, &parent, signer)?;
+        let session = salted(context, &parent, SessionKind::Hmac)?;
+        let attested = context
+            .quote(
+                &signer,
+                &[Auth::Session(&session)],
+                qualifying,
+                super::SHA256_BANK,
+                pcrs,
+            )
+            .map_err(|why| refused("TPM2_Quote", &why))?;
+        Ok(attestation(attested))
     }
+}
+
+/// The endorsement key of `template`, a `TPMT_PUBLIC`, made, and its public
+/// area as a `TPM2B_PUBLIC`.
+fn endorsement_made<'c>(
+    context: &'c Context,
+    parent: u32,
+    template: &[u8],
+) -> Result<(Object<'c>, Vec<u8>), Error> {
+    let size = u16::try_from(template.len()).map_err(|_| Error::Unmarshalled("TPMT_PUBLIC"))?;
+    let sized = [&size.to_be_bytes()[..], template].concat();
+    atomos_tss2::Public::unmarshal(&sized).map_err(|_| Error::Unmarshalled("TPMT_PUBLIC"))?;
+    let parent = kept(context, parent)?;
+    let session = salted(context, &parent, SessionKind::Hmac)?;
+    context
+        .create_primary(
+            Entity::Hierarchy(Hierarchy::Endorsement),
+            &[Auth::Session(&session)],
+            &sized,
+        )
+        .map_err(|why| refused("TPM2_CreatePrimary", &why))
+}
+
+/// The piece one `TPM2_NV_Read` asks for, from the TPM's answer to
+/// `TPM_PT_NV_BUFFER_MAX`: what it says, within what the stack's buffer
+/// holds; [`NV_BUFFER`] where it does not say, with a warning that says
+/// why.
+fn piece(
+    answered: Result<(atomos_tss2::Capability, bool), atomos_tss2::Error>,
+    warned: &mut dyn FnMut(String),
+) -> usize {
+    match answered {
+        Ok((capability, _)) => {
+            if let Some(largest) = property(&capability, NV_BUFFER_MAX)
+                .and_then(|largest| usize::try_from(largest).ok())
+                .filter(|&largest| largest > 0)
+            {
+                largest.min(NV_BUFFER_MOST)
+            } else {
+                warned(format!(
+                    "the TPM names no TPM_PT_NV_BUFFER_MAX: NV indices are read {NV_BUFFER} \
+                     bytes at a time, the PC Client profile's least"
+                ));
+                NV_BUFFER
+            }
+        }
+        Err(why) => {
+            warned(format!(
+                "the TPM did not say its TPM_PT_NV_BUFFER_MAX ({}): NV indices are read \
+                 {NV_BUFFER} bytes at a time, the PC Client profile's least",
+                atomos_error::said(&why)
+            ));
+            NV_BUFFER
+        }
+    }
+}
+
+/// The rest of [`Tpm::nv_contents`], the index's handle at hand.
+fn nv_contents_of(
+    context: &Context,
+    parent: u32,
+    index: &Object<'_>,
+    piece: usize,
+) -> Result<Vec<u8>, Error> {
+    let (public, _) = context
+        .nv_read_public(index)
+        .map_err(|why| refused("TPM2_NV_ReadPublic", &why))?;
+    let size = usize::from(
+        atomos_tss2::NvPublic::unmarshal(&public)
+            .map_err(|why| refused("TPM2_NV_ReadPublic", &why))?
+            .size,
+    );
+    let parent = kept(context, parent)?;
+    let session = salted(context, &parent, SessionKind::Hmac)?;
+    let mut contents = Vec::with_capacity(size);
+    while contents.len() < size {
+        let length = piece.min(size - contents.len());
+        let (Ok(length), Ok(offset)) = (u16::try_from(length), u16::try_from(contents.len()))
+        else {
+            return Err(Error::Unfit(format!("an NV index of {size} bytes")));
+        };
+        let bytes = context
+            .nv_read(
+                Entity::Object(index),
+                index,
+                &[Auth::Session(&session)],
+                length,
+                offset,
+            )
+            .map_err(|why| refused("TPM2_NV_Read", &why))?;
+        // A piece shorter than asked would read the index without end, or
+        // past it: the TPM answers exactly what it is asked.
+        if bytes.len() != usize::from(length) {
+            return Err(Error::Refused {
+                command: "TPM2_NV_Read",
+                answer: format!("{} bytes, where {length} were asked", bytes.len()),
+            });
+        }
+        contents.extend_from_slice(&bytes);
+    }
+    Ok(contents)
+}
+
+/// A policy session walked through `PolicyA`: `TPM2_PolicySecret` of the
+/// endorsement hierarchy, by its empty authorization.
+fn endorsement_policy(context: &Context) -> Result<Object<'_>, Error> {
+    let session = context
+        .start_auth_session(None, None, SessionKind::Policy, true, super::SHA256_BANK)
+        .map_err(|why| refused("TPM2_StartAuthSession", &why))?;
+    context
+        .policy_secret(
+            Entity::Hierarchy(Hierarchy::Endorsement),
+            &session,
+            &[Auth::Password],
+        )
+        .map_err(|why| refused("TPM2_PolicySecret", &why))?;
+    Ok(session)
 }
 
 /// `qualifying` as the `TPM2B_DATA` a command takes: a digest's length at
 /// most.
-fn qualifying_data(qualifying: &[u8]) -> Result<Data, Error> {
-    Data::try_from(qualifying.to_vec()).map_err(|_| {
-        Error::Unfit(format!(
+fn qualifying_data(qualifying: &[u8]) -> Result<(), Error> {
+    if qualifying.len() > 64 {
+        return Err(Error::Unfit(format!(
             "qualifying data of {} bytes, more than a digest",
             qualifying.len()
-        ))
-    })
+        )));
+    }
+    Ok(())
 }
 
-/// `public` marshalled as a `TPM2B_PUBLIC`, `command`'s answer.
-fn sized_public(public: Public, command: &'static str) -> Result<Vec<u8>, Error> {
-    PublicBuffer::try_from(public)
-        .and_then(|buffer| buffer.marshall())
-        .map_err(|why| refused(command, why))
+/// The binding's attestation as this module's.
+fn attestation(attested: atomos_tss2::Attested) -> Attestation {
+    Attestation {
+        attested: attested.attested,
+        signature: attested.signature,
+    }
 }
 
-/// `attest` and `signature`, `command`'s answer as `tss-esapi` parsed it,
-/// marshalled again: the attestation as a `TPM2B_ATTEST`, the signature as
-/// a `TPMT_SIGNATURE` (the module says why that is the TPM's bytes only
-/// where the signature verifies).
-fn attestation(
-    attest: &tss_esapi::structures::Attest,
-    signature: &tss_esapi::structures::Signature,
-    command: &'static str,
-) -> Result<Attestation, Error> {
-    let attested = attest.marshall().map_err(|why| refused(command, why))?;
-    let length = u16::try_from(attested.len()).map_err(|_| Error::Unmarshalled("TPM2B_ATTEST"))?;
-    Ok(Attestation {
-        attested: [&length.to_be_bytes()[..], &attested].concat(),
-        signature: signature.marshall().map_err(|why| refused(command, why))?,
-    })
+#[cfg(test)]
+mod tests {
+    use atomos_tss2::Capability;
+
+    use super::{NV_BUFFER, NV_BUFFER_MAX, piece};
+
+    /// Verifies: REQ-TPM-28. Technique: partition -- a TPM that says its
+    /// buffer, one that says more than the stack holds, one that names
+    /// none, and one whose answer failed (busy). Oracle: TCG PC Client
+    /// Platform TPM Profile 1.07, table 2 (`MAX_NV_BUFFER_SIZE` at least
+    /// 512), and the norms-r4-7 finding: a failed query falls to 512 and is
+    /// said, never swallowed.
+    #[test]
+    fn an_nv_read_asks_for_what_the_tpm_says_and_512_said_as_a_warning_where_it_does_not() {
+        let mut said = Vec::new();
+        let answered = |value| Ok((Capability::Properties(vec![(NV_BUFFER_MAX, value)]), false));
+        for (value, asked) in [(512, 512), (1024, 1024), (4096, 2048)] {
+            assert_eq!(piece(answered(value), &mut |line| said.push(line)), asked);
+        }
+        assert!(said.is_empty(), "{said:?}");
+        let none = Ok((Capability::Properties(Vec::new()), false));
+        assert_eq!(piece(none, &mut |line| said.push(line)), NV_BUFFER);
+        let busy = atomos_tss2::Error::Failed(atomos_foreign::Failure::new(
+            "Esys_GetCapability",
+            0x922_u32,
+            "tpm:warn(2.0): the TPM was not able to start the command",
+        ));
+        assert_eq!(piece(Err(busy), &mut |line| said.push(line)), 512);
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(
+            said[1].contains("did not say") && said[1].contains("512"),
+            "{said:?}"
+        );
+    }
 }

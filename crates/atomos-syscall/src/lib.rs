@@ -20,10 +20,13 @@
 //! preconditions that module names. Everything else here is safe Rust that
 //! decides what those calls are given -- the flags as typed sets, a path
 //! as a C string, an address as the bytes the kernel reads -- and turns what
-//! they answer into values. No function is `unsafe` to call: a call that
-//! would be unsound with some argument does not take that argument (an
+//! they answer into values. No function is `unsafe` to call but one: a call
+//! that would be unsound with some argument does not take that argument (an
 //! `unshare` cannot be asked to unshare the descriptor table, an `ioctl`
-//! is never handed a request it did not make itself).
+//! is never handed a request it did not make itself). The one is
+//! [`format::vsnprintf`], a C library's log line formatted from the
+//! `va_list` the library hands its handler, whose agreement with the format
+//! only that library can promise (decision 0422 §5.5).
 //!
 //! Each function is named for the system call it makes, as its manual page
 //! names it, so that the page is its documentation; where one call has
@@ -55,6 +58,7 @@ pub mod dmabuf;
 pub mod drm;
 pub mod evdev;
 pub mod event;
+pub mod format;
 pub mod fs;
 pub mod io;
 pub mod landlock;

@@ -128,11 +128,13 @@ impl X509StoreContext {
                 // they were borrowed for the call alone: they are cleared
                 // here, so that nothing after it reaches a certificate that
                 // may be gone.
-                unsafe {
-                    ffi::X509_STORE_CTX_cleanup(context);
-                    ffi::X509_STORE_CTX_set_cert(context, ptr::null_mut());
-                    ffi::X509_STORE_CTX_set_current_cert(context, ptr::null_mut());
-                }
+                unsafe { ffi::X509_STORE_CTX_cleanup(context) };
+                // SAFETY: OS-3: the context is ours through `&mut`; its
+                // certificate is cleared, as said above.
+                unsafe { ffi::X509_STORE_CTX_set_cert(context, ptr::null_mut()) };
+                // SAFETY: OS-3: the context is ours through `&mut`; its
+                // current certificate is cleared, as said above.
+                unsafe { ffi::X509_STORE_CTX_set_current_cert(context, ptr::null_mut()) };
             }
         }
 
@@ -207,7 +209,10 @@ impl X509StoreContextRef {
     pub fn current_cert(&self) -> Option<&X509Ref> {
         // SAFETY: OS-3, OS-4: the context is live for the borrow, and so is
         // the certificate it points to, borrowed with it; null is `None`.
-        unsafe { X509Ref::from_const_ptr_opt(ffi::X509_STORE_CTX_get_current_cert(self.as_ptr())) }
+        let current = unsafe { ffi::X509_STORE_CTX_get_current_cert(self.as_ptr()) };
+        // SAFETY: OS-3, OS-4: the certificate the context points to lives
+        // with it, borrowed with it; null is `None`.
+        unsafe { X509Ref::from_const_ptr_opt(current) }
     }
 
     /// How far up the chain the last error is: 0 for the peer's own
@@ -435,7 +440,9 @@ impl X509Ref {
     pub fn subject_name(&self) -> &X509NameRef {
         // SAFETY: OS-3, OS-10: the certificate is live for the borrow, and
         // its subject, a required field, is not null and lives with it.
-        unsafe { X509NameRef::from_ptr(ffi::X509_get_subject_name(self.as_ptr())) }
+        let name = unsafe { ffi::X509_get_subject_name(self.as_ptr()) };
+        // SAFETY: OS-10: a required field, not null as above, borrowed with what holds it.
+        unsafe { X509NameRef::from_ptr(name) }
     }
 
     /// The hash of the subject's name OpenSSL names a certificate file by
@@ -455,7 +462,9 @@ impl X509Ref {
     pub fn issuer_name(&self) -> &X509NameRef {
         // SAFETY: OS-3, OS-10: the certificate is live for the borrow, and
         // its issuer, a required field, is not null and lives with it.
-        unsafe { X509NameRef::from_ptr(ffi::X509_get_issuer_name(self.as_ptr())) }
+        let name = unsafe { ffi::X509_get_issuer_name(self.as_ptr()) };
+        // SAFETY: OS-10: a required field, not null as above, borrowed with what holds it.
+        unsafe { X509NameRef::from_ptr(name) }
     }
 
     /// The names of the subject alternative name extension, or `None`
@@ -567,7 +576,9 @@ impl X509Ref {
     pub fn not_after(&self) -> &Asn1TimeRef {
         // SAFETY: OS-3, OS-10: the certificate is live for the borrow, and
         // its notAfter, a required field, is not null and lives with it.
-        unsafe { Asn1TimeRef::from_ptr(ffi::X509_getm_notAfter(self.as_ptr())) }
+        let time = unsafe { ffi::X509_getm_notAfter(self.as_ptr()) };
+        // SAFETY: OS-10: a required field, not null as above, borrowed with what holds it.
+        unsafe { Asn1TimeRef::from_ptr(time) }
     }
 
     /// The start of the validity period (`X509_getm_notBefore`).
@@ -575,7 +586,9 @@ impl X509Ref {
     pub fn not_before(&self) -> &Asn1TimeRef {
         // SAFETY: OS-3, OS-10: the certificate is live for the borrow, and
         // its notBefore, a required field, is not null and lives with it.
-        unsafe { Asn1TimeRef::from_ptr(ffi::X509_getm_notBefore(self.as_ptr())) }
+        let time = unsafe { ffi::X509_getm_notBefore(self.as_ptr()) };
+        // SAFETY: OS-10: a required field, not null as above, borrowed with what holds it.
+        unsafe { Asn1TimeRef::from_ptr(time) }
     }
 
     /// The algorithm the certificate is signed with
@@ -611,7 +624,9 @@ impl X509Ref {
     pub fn serial_number(&self) -> &Asn1IntegerRef {
         // SAFETY: OS-3, OS-10: the certificate is live for the borrow; the
         // number is a field it holds in itself, never null.
-        unsafe { Asn1IntegerRef::from_ptr(ffi::X509_get_serialNumber(self.as_ptr())) }
+        let number = unsafe { ffi::X509_get_serialNumber(self.as_ptr()) };
+        // SAFETY: OS-10: a field the certificate holds in itself, never null, borrowed with it.
+        unsafe { Asn1IntegerRef::from_ptr(number) }
     }
 
     to_pem! {
@@ -686,10 +701,10 @@ impl ToOwned for X509Ref {
         // SAFETY: OS-3, OS-5: the certificate is live for the borrow; a
         // second owner is made only after OpenSSL counted its reference up,
         // and a count that overflowed aborts the process.
-        unsafe {
-            util::check_up_ref(ffi::X509_up_ref(self.as_ptr()));
-            X509::from_ptr(self.as_ptr())
-        }
+        util::check_up_ref(unsafe { ffi::X509_up_ref(self.as_ptr()) });
+        // SAFETY: OS-5: OpenSSL counted the reference up above (a count that
+        // overflowed aborted), and the second owner takes that reference.
+        unsafe { X509::from_ptr(self.as_ptr()) }
     }
 }
 
@@ -1060,20 +1075,19 @@ impl<'a> Iterator for X509NameEntries<'a> {
 
     fn next(&mut self) -> Option<&'a X509NameEntryRef> {
         let name = self.name.as_ptr();
-        // SAFETY: OS-3: the name is live for `'a`. The next entry of the
-        // attribute is found after the last one (a negative number past the
-        // last), or the next of all is counted against the number of
-        // entries.
-        let next = unsafe {
-            if let Some(nid) = self.nid {
-                ffi::X509_NAME_get_index_by_NID(name, nid.as_raw(), self.location)
+        // The next entry of the attribute is found after the last one (a
+        // negative number past the last), or the next of all is counted
+        // against the number of entries.
+        let next = if let Some(nid) = self.nid {
+            // SAFETY: OS-3: the name is live for `'a`.
+            unsafe { ffi::X509_NAME_get_index_by_NID(name, nid.as_raw(), self.location) }
+        } else {
+            let next = self.location + 1;
+            // SAFETY: OS-3: the name is live for `'a`.
+            if next < unsafe { ffi::X509_NAME_entry_count(name) } {
+                next
             } else {
-                let next = self.location + 1;
-                if next < ffi::X509_NAME_entry_count(name) {
-                    next
-                } else {
-                    -1
-                }
+                -1
             }
         };
         if next < 0 {
@@ -1082,9 +1096,10 @@ impl<'a> Iterator for X509NameEntries<'a> {
         self.location = next;
         // SAFETY: OS-3, OS-4: the name is live for `'a`, and its entry at a
         // location below its count is not null and lives with it.
-        unsafe {
-            X509NameEntryRef::from_const_ptr_opt(ffi::X509_NAME_get_entry(name, self.location))
-        }
+        let entry = unsafe { ffi::X509_NAME_get_entry(name, self.location) };
+        // SAFETY: OS-4: the entry is not null, as above, and lives with the
+        // name, borrowed for `'a`.
+        unsafe { X509NameEntryRef::from_const_ptr_opt(entry) }
     }
 }
 
@@ -1101,7 +1116,9 @@ impl X509NameEntryRef {
     pub fn data(&self) -> &Asn1StringRef {
         // SAFETY: OS-3, OS-10: the entry is live for the borrow, and its
         // value, a required field, is not null and lives with it.
-        unsafe { Asn1StringRef::from_ptr(ffi::X509_NAME_ENTRY_get_data(self.as_ptr())) }
+        let data = unsafe { ffi::X509_NAME_ENTRY_get_data(self.as_ptr()) };
+        // SAFETY: OS-10: a required field, not null as above, borrowed with what holds it.
+        unsafe { Asn1StringRef::from_ptr(data) }
     }
 
     /// The entry's attribute (`X509_NAME_ENTRY_get_object`).
@@ -1109,7 +1126,9 @@ impl X509NameEntryRef {
     pub fn object(&self) -> &Asn1ObjectRef {
         // SAFETY: OS-3, OS-10: the entry is live for the borrow, and its
         // attribute, a required field, is not null and lives with it.
-        unsafe { Asn1ObjectRef::from_ptr(ffi::X509_NAME_ENTRY_get_object(self.as_ptr())) }
+        let object = unsafe { ffi::X509_NAME_ENTRY_get_object(self.as_ptr()) };
+        // SAFETY: OS-10: a required field, not null as above, borrowed with what holds it.
+        unsafe { Asn1ObjectRef::from_ptr(object) }
     }
 }
 
@@ -1160,7 +1179,10 @@ impl X509VerifyResult {
         // SAFETY: OS-2, OS-7: OpenSSL is initialised; for every code, one it
         // does not know among them, it answers a constant string of the
         // library, ended by its NUL, that lives as long as the program.
-        let sentence = unsafe { CStr::from_ptr(ffi::X509_verify_cert_error_string(code)) };
+        let sentence = unsafe { ffi::X509_verify_cert_error_string(code) };
+        // SAFETY: OS-7: a constant string of the library, ended by its NUL,
+        // that lives as long as the program, as above.
+        let sentence = unsafe { CStr::from_ptr(sentence) };
         sentence
             .to_str()
             .unwrap_or("(a sentence of OpenSSL's that is no UTF-8)")
@@ -1212,10 +1234,10 @@ impl GeneralName {
         // SAFETY: OS-3, OS-5: the name is ours; the string's one reference
         // moves into it, of the type its form holds (the caller's contract),
         // and is freed with it.
-        unsafe {
-            (*name.as_ptr()).type_ = form;
-            (*name.as_ptr()).d.ptr = string.cast();
-        }
+        unsafe { (*name.as_ptr()).type_ = form };
+        // SAFETY: OS-3, OS-5: the name is ours, as above; the string's one
+        // reference moves into the field its form holds.
+        unsafe { (*name.as_ptr()).d.ptr = string.cast() };
         // SAFETY: OS-3, OS-6: the string is the name's, live; `value` is
         // `length` bytes, which OpenSSL copies.
         cvt(unsafe { ffi::ASN1_STRING_set(string, value.as_ptr().cast(), length) })?;
@@ -1261,7 +1283,10 @@ impl GeneralNameRef {
         // SAFETY: OS-3: the name is live for the borrow; every form this is
         // asked for (DNS, URI, e-mail, address) holds an ASN.1 string, which
         // `ia5` and `ip` both name, and which lives with the name.
-        let string = unsafe { (*self.as_ptr()).d.ia5 };
+        let name = unsafe { &*self.as_ptr() };
+        // SAFETY: OS-3: the field `ia5` names the ASN.1 string every form
+        // this is asked for holds, as said above.
+        let string = unsafe { name.d.ia5 };
         // SAFETY: OS-3: the string is a required field of the name's form,
         // not null, borrowed with the name.
         Some(unsafe { Asn1StringRef::from_ptr(string) }.as_slice())
@@ -1654,18 +1679,27 @@ mod tests {
         for certificate in [&empty, &read] {
             let raw = certificate.as_ptr();
             let mut algorithm = std::ptr::null();
-            // SAFETY: OS-3: the certificate is live; each call reads a field.
-            let fields = unsafe {
-                ffi::X509_get0_signature(std::ptr::null_mut(), &raw mut algorithm, raw);
-                [
-                    ffi::X509_get_subject_name(raw).cast::<u8>(),
-                    ffi::X509_get_issuer_name(raw).cast(),
-                    ffi::X509_getm_notBefore(raw).cast(),
-                    ffi::X509_getm_notAfter(raw).cast(),
-                    ffi::X509_get_serialNumber(raw).cast(),
-                    algorithm.cast_mut().cast(),
-                ]
-            };
+            // SAFETY: OS-3: the certificate is live; the call reads its
+            // signature's algorithm.
+            unsafe { ffi::X509_get0_signature(std::ptr::null_mut(), &raw mut algorithm, raw) };
+            // SAFETY: OS-3: the certificate is live; the call reads a field.
+            let subject = unsafe { ffi::X509_get_subject_name(raw) };
+            // SAFETY: OS-3: the certificate is live; the call reads a field.
+            let issuer = unsafe { ffi::X509_get_issuer_name(raw) };
+            // SAFETY: OS-3: the certificate is live; the call reads a field.
+            let not_before = unsafe { ffi::X509_getm_notBefore(raw) };
+            // SAFETY: OS-3: the certificate is live; the call reads a field.
+            let not_after = unsafe { ffi::X509_getm_notAfter(raw) };
+            // SAFETY: OS-3: the certificate is live; the call reads a field.
+            let serial = unsafe { ffi::X509_get_serialNumber(raw) };
+            let fields = [
+                subject.cast::<u8>(),
+                issuer.cast(),
+                not_before.cast(),
+                not_after.cast(),
+                serial.cast(),
+                algorithm.cast_mut().cast(),
+            ];
             assert!(fields.iter().all(|field| !field.is_null()));
             let mut object = std::ptr::null();
             // SAFETY: OS-3: the algorithm is the certificate's, live.

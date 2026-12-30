@@ -23,7 +23,7 @@ use atomos_cryptography::public_key::{Curve, ecdsa_verified};
 use atomos_cryptography::signature::Namespace;
 use atomos_cryptography::tpm::{self as binding, Tpm};
 use atomos_ledger::key::{self as ledger, Distrusted, Signer as _};
-use atomos_testkit::tpm::{Emulator, PARENTS, PolicyKey as PolicyKeyFile};
+use atomos_testkit::tpm::{Emulator, Interposed, PARENTS, PolicyKey as PolicyKeyFile};
 use atomos_tpm::attestation::{self, ATTRIBUTES};
 use atomos_tpm::endorsement::{self, Endorsement, KEPT, NoCertificate, Unreadable};
 use atomos_tpm::key::KeyBlob;
@@ -134,6 +134,46 @@ fn the_endorsement_key_is_the_one_its_maker_certified_made_from_the_profile_s_te
     assert_eq!(
         endorsement::made_from(&mut machine.tpm, &machine.parent, Template::Rsa2048).expect("read"),
         Template::Rsa2048.public()
+    );
+}
+
+/// `TPM2_GetCapability` (TPM 2.0 Part 2, section 6.5.2), which the stand-in
+/// below fails, and `TPM_RC_FAILURE` it fails it with (section 6.6).
+const TPM_CC_GET_CAPABILITY: u32 = 0x0000_017a;
+/// `TPM_RC_FAILURE`: the TPM is in failure mode.
+const TPM_RC_FAILURE: u32 = 0x0000_0101;
+
+/// Verifies: REQ-TPM-24. Technique: fault-injection -- norms-r4-7 (b): the
+/// TPM's answer to `TPM_PT_NV_BUFFER_MAX` failed by a stand-in on its
+/// channel. Oracle: specification -- the TCG PC Client Platform TPM
+/// Profile 1.07, table 2: a TPM reads at least 512 bytes of an index at
+/// once (`MAX_NV_BUFFER_SIZE`): the maker's certificates read whole in
+/// pieces of 512, and the warning that says so handed to the caller, once.
+/// Breaker: the same TPM answering the question, which warns of nothing.
+#[test]
+#[ignore = "an oracle: needs swtpm, swtpm_setup, swtpm_localca and tpm2-tools, and the mechanism stage runs it"]
+fn a_tpm_that_does_not_say_how_much_it_reads_has_its_certificates_read_by_512_and_says_so() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv-buffer").expect("a directory");
+    let emulator = Emulator::manufactured(directory.path());
+    emulator.with_parent(PARENTS[0], directory.path());
+    let interposed = Interposed::before(&emulator);
+    let mut tpm = Tpm::open(binding::Device::Emulator {
+        port: interposed.port(),
+    })
+    .expect("the TPM answers");
+    let parent = parent::take(&mut tpm).expect("a parent");
+    let answered = endorsement::read(&mut tpm, &parent).expect("the endorsement");
+    assert_eq!(answered.warnings, Vec::<String>::new());
+    interposed.answering(|code| (code == TPM_CC_GET_CAPABILITY).then_some(TPM_RC_FAILURE));
+    let found = endorsement::read(&mut tpm, &parent).expect("the endorsement");
+    assert_eq!(found.certificates, answered.certificates);
+    assert!(found.certified);
+    let [warning] = found.warnings.as_slice() else {
+        panic!("one warning: {:?}", found.warnings);
+    };
+    assert!(
+        warning.contains("TPM_PT_NV_BUFFER_MAX") && warning.contains("512 bytes at a time"),
+        "{warning}"
     );
 }
 

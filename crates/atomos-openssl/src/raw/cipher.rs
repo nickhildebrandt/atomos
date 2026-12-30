@@ -118,14 +118,12 @@ impl Cipher {
         // the end of the call; no property query (null). OS-4: a null
         // answer is refused by `cvt_p` before the owner takes the reference
         // the fetch hands over.
-        unsafe {
-            let cipher = cvt_p(ffi::EVP_CIPHER_fetch(
-                ptr::null_mut(),
-                algorithm.as_ptr(),
-                ptr::null(),
-            ))?;
-            Ok(Cipher::from_ptr(cipher))
-        }
+        let cipher = cvt_p(unsafe {
+            ffi::EVP_CIPHER_fetch(ptr::null_mut(), algorithm.as_ptr(), ptr::null())
+        })?;
+        // SAFETY: OS-4: checked for null above, and the call hands its one
+        // reference over to the owner made here.
+        Ok(unsafe { Cipher::from_ptr(cipher) })
     }
 }
 

@@ -414,6 +414,8 @@ pub struct Interposed {
     asked: Arc<Mutex<Vec<u32>>>,
     /// Every answer the TPM behind it gave, by its command's code.
     heard: Arc<Heard>,
+    /// Every command it handed on, by its code, as the wire carried it.
+    said: Arc<Heard>,
     /// What it answers itself.
     answering: Arc<Mutex<Answering>>,
     /// What it measures itself.
@@ -433,25 +435,33 @@ impl Interposed {
         let behind = emulator.port();
         let asked = Arc::new(Mutex::new(Vec::new()));
         let heard = Arc::new(Mutex::new(Vec::new()));
+        let said_on = Arc::new(Mutex::new(Vec::new()));
         let answering: Arc<Mutex<Answering>> = Arc::new(Mutex::new(Box::new(|_| None)));
         let measuring: Arc<Mutex<Measuring>> = Arc::new(Mutex::new(Box::new(|_| None)));
-        let (said, answers, measures, logged) = (
+        let (said, answers, measures, logged, carried) = (
             Arc::clone(&asked),
             Arc::clone(&answering),
             Arc::clone(&measuring),
             Arc::clone(&heard),
+            Arc::clone(&said_on),
         );
         std::thread::spawn(move || {
             for client in commands.incoming().map_while(Result::ok) {
                 let tpm = connected(behind);
-                let (said, answers, measures, logged) = (
+                let (said, answers, measures, logged, carried) = (
                     Arc::clone(&said),
                     Arc::clone(&answers),
                     Arc::clone(&measures),
                     Arc::clone(&logged),
+                    Arc::clone(&carried),
                 );
                 std::thread::spawn(move || {
-                    handed_on(client, tpm, (&answers, &measures), (&said, &logged));
+                    handed_on(
+                        client,
+                        tpm,
+                        (&answers, &measures),
+                        (&said, &logged, &carried),
+                    );
                 });
             }
         });
@@ -464,6 +474,7 @@ impl Interposed {
             port,
             asked,
             heard,
+            said: said_on,
             answering,
             measuring,
         }
@@ -515,6 +526,24 @@ impl Interposed {
             .iter()
             .filter(|(heard, _)| *heard == code)
             .map(|(_, answer)| answer.clone())
+            .collect()
+    }
+
+    /// Every command of `code` it handed on to the TPM behind it, in order,
+    /// as the wire carried it: what a bus between the processor and the TPM
+    /// shows of the command.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::answering`].
+    #[must_use]
+    pub fn said(&self, code: u32) -> Vec<Vec<u8>> {
+        self.said
+            .lock()
+            .expect("held")
+            .iter()
+            .filter(|(said, _)| *said == code)
+            .map(|(_, command)| command.clone())
             .collect()
     }
 
@@ -581,7 +610,7 @@ fn handed_on(
     mut client: TcpStream,
     tpm: TcpStream,
     (answering, measuring): (&Mutex<Answering>, &Mutex<Measuring>),
-    (asked, heard): (&Mutex<Vec<u32>>, &Heard),
+    (asked, heard, said): (&Mutex<Vec<u32>>, &Heard, &Heard),
 ) {
     let mut tpm = Uninterrupted::new(tpm, Timeout::Answer.duration());
     while let Some(command) = message(&mut client) {
@@ -603,6 +632,7 @@ fn handed_on(
                         .push((TPM_CC_PCR_EXTEND, extended));
                 }
             }
+            said.lock().expect("held").push((code, command.clone()));
             let answer = tpm
                 .write_all(&command)
                 .ok()

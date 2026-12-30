@@ -30,19 +30,22 @@ atomos-openssl = { workspace = true }
 # wiped and never printed (decision 0156): its API names these types, and
 # re-exports none of them (§5d rule 11).
 atomos-secret = { workspace = true }
+# The TPM 2.0 through Debian's TPM Software Stack, libtss2-esys, linked
+# dynamically, by atomos's own generated binding (decisions 0074 and
+# 0422): reached from this crate alone, behind the feature `tpm`; a
+# program that never calls it links none of the stack, as each program's
+# tests/linked.rs holds.
+atomos-tss2 = { optional = true, workspace = true }
 # A device's key and certificate written in hex as browsers and devices
 # write their digests (decision 0224); and the tests' known answers, written
 # as their documents write them (decision 0053).
 hex = { workspace = true }
 thiserror = { workspace = true }
-# The TPM 2.0 through Debian's TPM Software Stack, libtss2-esys, linked
-# dynamically (decision 0074, amended 2026-12-23): the binding, reached
-# from this crate alone, behind the feature `tpm`; a program that never
-# calls it links none of the stack, as each program's tests/linked.rs
-# holds.
-tss-esapi = { optional = true, workspace = true }
 
 [dev-dependencies]
+# A failure of tpm2-tss as the TPM binding says one, which the tests of
+# `tpm` hand its reading of response codes (decision 0422 section 5).
+atomos-foreign = { workspace = true }
 # The median a measurement's runs are said by, the one definition of a
 # quantile (decision 0343).
 atomos-statistics = { workspace = true }
@@ -75,7 +78,7 @@ audit = []
 # turns on (C-CRYPTO-3).
 harness = []
 # The TPM (module `tpm`): asked by atomos-tpm and atomos-device-signer.
-tpm = ["dep:tss-esapi"]
+tpm = ["dep:atomos-tss2"]
 
 [lints]
 workspace = true

@@ -159,6 +159,11 @@ pub struct Endorsement {
     pub key: EndorsementKey,
     /// Whether a certificate is the key's.
     pub certified: bool,
+    /// What the TPM's stack warned of while the endorsement was read -- an
+    /// NV index read 512 bytes at a time where the TPM did not say how much
+    /// it reads at once (`atomos_cryptography::tpm::Tpm::nv_contents`) --,
+    /// each once: for the caller to say, each as a warning.
+    pub warnings: Vec<String>,
 }
 
 /// Every certificate the TPM keeps at the profile's indices, and every
@@ -249,6 +254,7 @@ pub fn read(tpm: &mut Tpm, parent: &StorageParent) -> Result<Endorsement, Error>
             unreadable,
             key,
             certified: false,
+            warnings: warned(tpm),
         });
     };
     for found in &certificates {
@@ -267,6 +273,7 @@ pub fn read(tpm: &mut Tpm, parent: &StorageParent) -> Result<Endorsement, Error>
                 unreadable,
                 key,
                 certified: true,
+                warnings: warned(tpm),
             });
         }
         let key = made(tpm, parent, found.template)?;
@@ -276,6 +283,7 @@ pub fn read(tpm: &mut Tpm, parent: &StorageParent) -> Result<Endorsement, Error>
                 unreadable,
                 key,
                 certified: true,
+                warnings: warned(tpm),
             });
         }
     }
@@ -283,6 +291,18 @@ pub fn read(tpm: &mut Tpm, parent: &StorageParent) -> Result<Endorsement, Error>
         index: first.template.certificate_index(),
         template: first.template.label(),
     })
+}
+
+/// What the TPM's stack warned of since it was last asked, each once, in
+/// the order it first said it.
+fn warned(tpm: &mut Tpm) -> Vec<String> {
+    let mut said: Vec<String> = Vec::new();
+    for warning in tpm.warnings() {
+        if !said.contains(&warning) {
+            said.push(warning);
+        }
+    }
+    said
 }
 
 /// The endorsement key of a TPM without a certificate: the key kept at

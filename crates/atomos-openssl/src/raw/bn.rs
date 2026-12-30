@@ -72,7 +72,10 @@ impl BigNumContext {
         crate::init();
         // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
         // null, and `new` hands its one reference over.
-        unsafe { cvt_p(ffi::BN_CTX_new()).map(|made| BigNumContext::from_ptr(made)) }
+        let made = cvt_p(unsafe { ffi::BN_CTX_new() })?;
+        // SAFETY: OS-4: checked for null above, and the call hands its one
+        // reference over to the owner made here.
+        Ok(unsafe { BigNumContext::from_ptr(made) })
     }
 
     /// A new scratch space on OpenSSL's secure heap, for computing with
@@ -85,7 +88,10 @@ impl BigNumContext {
         crate::init();
         // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
         // null, and `new` hands its one reference over.
-        unsafe { cvt_p(ffi::BN_CTX_secure_new()).map(|made| BigNumContext::from_ptr(made)) }
+        let made = cvt_p(unsafe { ffi::BN_CTX_secure_new() })?;
+        // SAFETY: OS-4: checked for null above, and the call hands its one
+        // reference over to the owner made here.
+        Ok(unsafe { BigNumContext::from_ptr(made) })
     }
 }
 
@@ -417,10 +423,10 @@ impl BigNumRef {
         // SAFETY: OS-3: the number is live for the call. OS-4: the pointer
         // is checked for null, and OpenSSL hands the string over. OS-7: the
         // string ends in its NUL, as `BN_bn2dec` documents.
-        unsafe {
-            let text = cvt_p(ffi::BN_bn2dec(self.as_ptr()))?;
-            Ok(OpensslString::from_ptr(text))
-        }
+        let text = cvt_p(unsafe { ffi::BN_bn2dec(self.as_ptr()) })?;
+        // SAFETY: OS-4, OS-7: checked for null above, a string ended by its
+        // NUL that OpenSSL hands over to the owner made here.
+        Ok(unsafe { OpensslString::from_ptr(text) })
     }
 
     /// The number in hexadecimal, upper case (`BN_bn2hex`).
@@ -432,10 +438,10 @@ impl BigNumRef {
         // SAFETY: OS-3: the number is live for the call. OS-4: the pointer
         // is checked for null, and OpenSSL hands the string over. OS-7: the
         // string ends in its NUL, as `BN_bn2hex` documents.
-        unsafe {
-            let text = cvt_p(ffi::BN_bn2hex(self.as_ptr()))?;
-            Ok(OpensslString::from_ptr(text))
-        }
+        let text = cvt_p(unsafe { ffi::BN_bn2hex(self.as_ptr()) })?;
+        // SAFETY: OS-4, OS-7: checked for null above, a string ended by its
+        // NUL that OpenSSL hands over to the owner made here.
+        Ok(unsafe { OpensslString::from_ptr(text) })
     }
 
     /// The number as an ASN.1 INTEGER (`BN_to_ASN1_INTEGER`).
@@ -447,10 +453,10 @@ impl BigNumRef {
         // SAFETY: OS-3: the number is live for the call; a null second
         // argument asks for a new INTEGER. OS-4: the pointer is checked for
         // null, and OpenSSL hands it over.
-        unsafe {
-            let integer = cvt_p(ffi::BN_to_ASN1_INTEGER(self.as_ptr(), ptr::null_mut()))?;
-            Ok(Asn1Integer::from_ptr(integer))
-        }
+        let integer = cvt_p(unsafe { ffi::BN_to_ASN1_INTEGER(self.as_ptr(), ptr::null_mut()) })?;
+        // SAFETY: OS-4: checked for null above, and the call hands its one
+        // reference over to the owner made here.
+        Ok(unsafe { Asn1Integer::from_ptr(integer) })
     }
 
     /// Sets the number to constant-time computation (`BN_FLG_CONSTTIME`),
@@ -479,7 +485,10 @@ impl BigNum {
         crate::init();
         // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
         // null, and `new` hands its one reference over.
-        unsafe { cvt_p(ffi::BN_new()).map(|made| BigNum::from_ptr(made)) }
+        let made = cvt_p(unsafe { ffi::BN_new() })?;
+        // SAFETY: OS-4: checked for null above, and the call hands its one
+        // reference over to the owner made here.
+        Ok(unsafe { BigNum::from_ptr(made) })
     }
 
     /// A new number, zero, on OpenSSL's secure heap, for a secret
@@ -492,7 +501,10 @@ impl BigNum {
         crate::init();
         // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
         // null, and `new` hands its one reference over.
-        unsafe { cvt_p(ffi::BN_secure_new()).map(|made| BigNum::from_ptr(made)) }
+        let made = cvt_p(unsafe { ffi::BN_secure_new() })?;
+        // SAFETY: OS-4: checked for null above, and the call hands its one
+        // reference over to the owner made here.
+        Ok(unsafe { BigNum::from_ptr(made) })
     }
 
     /// A new number of the value `n` (`BN_set_word`).
@@ -575,10 +587,10 @@ impl BigNum {
         // bytes, the slice's own length; a null third argument asks for a
         // new number. OS-4: the pointer is checked for null, and OpenSSL
         // hands the number over.
-        unsafe {
-            let made = cvt_p(ffi::BN_bin2bn(n.as_ptr(), length, ptr::null_mut()))?;
-            Ok(BigNum::from_ptr(made))
-        }
+        let made = cvt_p(unsafe { ffi::BN_bin2bn(n.as_ptr(), length, ptr::null_mut()) })?;
+        // SAFETY: OS-4: checked for null above, and the call hands its one
+        // reference over to the owner made here.
+        Ok(unsafe { BigNum::from_ptr(made) })
     }
 
     /// Sets the number to the unsigned big-endian bytes `n`, in place: a
