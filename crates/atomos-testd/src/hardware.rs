@@ -102,7 +102,12 @@ fn seen(unit: &str, record: &Path, asking: &Asking<'_>) -> Answer {
         ));
     };
     let processor = atomos_hardware::cpuid::Processor::detected();
-    let inventory = match atomos_hardware::inventory::Inventory::of(asking.root, &processor) {
+    let command_line = atomos_hardware::vulnerability::command_line_under(asking.root);
+    let inventory = match atomos_hardware::inventory::Inventory::of(
+        asking.root,
+        Some(&command_line),
+        &processor,
+    ) {
         Ok(read) => read,
         Err(error) => {
             return Answer::Failed(format!(
@@ -209,6 +214,9 @@ mod tests {
     fn this_machine() -> String {
         atomos_hardware::inventory::Inventory::of(
             Path::new("/"),
+            Some(&atomos_hardware::vulnerability::command_line_under(
+                Path::new("/"),
+            )),
             &atomos_hardware::cpuid::Processor::detected(),
         )
         .expect("this machine, read")

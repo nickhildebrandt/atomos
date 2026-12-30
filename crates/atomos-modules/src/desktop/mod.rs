@@ -1931,6 +1931,23 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
     service
 }
 
+/// What the compositor reads beside its own processes: `/proc/stat`, the
+/// processors' steal it leaves out of what a client is charged
+/// (`atomos_wayland::clients::machine`), which the baseline's
+/// `ProcSubset=pid` hides -- opened for it by its manager before its walls
+/// stand and handed in by name (`OpenFile=`), the walls kept
+/// (REQ-COMPOSITOR-24; the coordinator's ruling of 2026-12-29 on F-14).
+/// Every unit the compositor serves clients in takes it: the person's
+/// session, the login screen's, the kiosk's.
+pub(crate) fn compositor_reads(program: &mut ProgramManifest) {
+    let processors = atomos_wayland::clients::machine::PROCESSORS;
+    program.proc_reads = vec![processors.to_owned()];
+    program.open_files = vec![(
+        atomos_wayland::clients::machine::PROCESSORS_HANDED.to_owned(),
+        processors.to_owned(),
+    )];
+}
+
 /// The session's unit: the person logged in on the first console, and the
 /// compositor in the session, under the baseline -- with the session bus of
 /// user `uid`, the person's, where it is given.
@@ -1997,6 +2014,7 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         screen: Screen::NodesFromLogind,
     });
     program.person_bus = bus;
+    compositor_reads(&mut program);
     program
         .directories
         .runtime
@@ -2110,6 +2128,7 @@ fn greeter_session() -> Service {
         screen: Screen::NodesFromLogind,
     });
     program.directories.runtime.push(GREETER_SESSION.to_owned());
+    compositor_reads(&mut program);
     program.environment = [
         // A session of the login screen's on the seat: logind's greeter
         // class, which no person's account is.
@@ -2342,8 +2361,8 @@ mod tests {
 
     use super::{
         BUS, BUS_ADDRESS, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry,
-        clipboard_history_unit, entry_of, environment, persons_steps, scans_step, session_manager,
-        shell_units, unit, units,
+        clipboard_history_unit, entry_of, environment, greeter_session, persons_steps, scans_step,
+        session_manager, shell_units, unit, units,
     };
     use crate::systemd::person::{self, Unit};
 
@@ -2546,6 +2565,28 @@ mod tests {
     /// person's session is found by systemd's watchdog as the kiosk's is --
     /// one program, one loop, one time (`COMPOSITOR_WATCHDOG`) -- and its
     /// unit's own restart policy acts on it.
+    /// Verifies: REQ-COMPOSITOR-24. Technique: partition (the person's
+    /// session, as the plan writes it and with the account's id; the login
+    /// screen's). Oracle: the ruling of 2026-12-29 on F-14 -- the walls kept
+    /// whole, `/proc/stat` opened for the compositor by its manager.
+    #[test]
+    fn every_unit_the_compositor_serves_clients_in_is_handed_the_processors_times() {
+        for service in [
+            unit("ada", Some(1000)),
+            unit("ada", None),
+            greeter_session(),
+        ] {
+            assert_eq!(service.program.proc_reads, ["/proc/stat"]);
+            let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+            crate::systemd::install(&mut rootfs, crate::systemd::ID, &service).expect("installed");
+            let file = format!("/etc/systemd/system/{}.service", service.program.name);
+            let text = String::from_utf8_lossy(rootfs.read(&file).expect("its unit")).into_owned();
+            for line in ["OpenFile=/proc/stat:processors:read-only", "ProcSubset=pid"] {
+                assert!(text.lines().any(|said| said == line), "{line}:\n{text}");
+            }
+        }
+    }
+
     #[test]
     fn the_session_s_compositor_is_watched_as_the_kiosk_s_is() {
         let session = unit("ada", Some(1000));
