@@ -179,7 +179,6 @@ dependencies = [
  "atomos-confinement",
  "atomos-error",
  "atomos-output",
- "atomos-syscall",
  "atomos-version",
 ]
 
@@ -654,6 +653,7 @@ dependencies = [
  "atomos-arguments",
  "atomos-error",
  "atomos-journal",
+ "atomos-monotonic",
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
@@ -2765,7 +2765,6 @@ dependencies = [
  "atomos-metadata",
  "atomos-programs",
  "atomos-syscall",
- "atomos-syscall-process",
  "thiserror",
 ]
 
@@ -2782,7 +2781,6 @@ dependencies = [
  "atomos-output",
  "atomos-picture",
  "atomos-resample",
- "atomos-syscall",
  "atomos-version",
  "png",
 ]

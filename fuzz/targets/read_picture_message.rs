@@ -13,20 +13,40 @@
 //!   1 to `LONGEST_SIDE`, the two at most `MOST_PIXELS`, the frame 1 to the
 //!   stored size, a stride of exactly a row;
 //! - the bytes read as a request are one written back as they were read,
-//!   its box in bounds.
+//!   its box in bounds;
+//! - each comes as the one channel hands it over (decision 0350,
+//!   `atomos_fuzz::channel`): an answer with nothing beside it, read by
+//!   the frame as the raw reader (`protocol::read`) reads it, a request
+//!   with a memory file beside it -- and, without one, never read as a
+//!   request.
 //!
 //! Checksums: none.
 
+use std::os::fd::AsFd as _;
+
+use atomos_confinement::channel::{Fault, Messages as _};
+use atomos_fuzz::channel::framed;
 use atomos_picture::protocol::{
-    self, LONGEST_MESSAGE, LONGEST_SIDE, MOST_PIXELS, Message, Request, Size,
+    self, Answers, LONGEST_MESSAGE, LONGEST_SIDE, MOST_PIXELS, Message, REQUEST_LENGTH, Requests,
+    Size,
 };
+use atomos_syscall::fs::{FileType, MemfdFlags, memfd_create};
 
 /// One run.
 fn exercise(data: &[u8]) {
-    match protocol::read(data) {
-        Ok(message) => {
+    // The raw reader of an answer, which the channel's frame reads by.
+    let raw = protocol::read(data);
+    framed::<Answers>(data, &[], |read| match read {
+        Ok(received) => {
+            let message = &received.message;
+            assert_eq!(
+                raw.as_ref().ok(),
+                Some(message),
+                "the channel reads as the raw reader"
+            );
             assert_eq!(message.bytes(), data, "a message is written as it was read");
             assert!(data.len() <= LONGEST_MESSAGE, "no message past the longest");
+            assert_eq!(Answers::descriptors(message), [], "an answer carries none");
             if let Message::Frame(header) = message {
                 assert!(
                     (1..=LONGEST_SIDE).contains(&header.stored_width)
@@ -47,17 +67,32 @@ fn exercise(data: &[u8]) {
                 );
             }
         }
-        Err(malformed) => assert!(
-            !malformed.to_string().is_empty(),
-            "a malformation says itself"
-        ),
-    }
-    match Request::read(data) {
-        Ok(request) => {
+        Err(Fault::Malformed(malformed)) => {
+            assert!(
+                raw.is_err(),
+                "the channel refuses what the raw reader reads"
+            );
+            assert!(
+                !malformed.to_string().is_empty(),
+                "a malformation says itself"
+            );
+        }
+        Err(_) => {}
+    });
+    let memory = memfd_create("read_picture_message", MemfdFlags::empty()).expect("a memory");
+    framed::<Requests>(data, &[memory.as_fd()], |read| match read {
+        Ok(received) => {
+            let request = &received.message;
             assert_eq!(
                 request.bytes()[..],
                 *data,
                 "a request is written as it was read"
+            );
+            assert!(data.len() <= REQUEST_LENGTH, "no request past the longest");
+            assert_eq!(
+                Requests::descriptors(request),
+                [FileType::RegularFile],
+                "a request carries its memory"
             );
             if let Size::Fitted { width, height } = request.size() {
                 assert!(
@@ -66,11 +101,15 @@ fn exercise(data: &[u8]) {
                 );
             }
         }
-        Err(malformed) => assert!(
+        Err(Fault::Malformed(malformed)) => assert!(
             !malformed.to_string().is_empty(),
             "a malformation says itself"
         ),
-    }
+        Err(_) => {}
+    });
+    framed::<Requests>(data, &[], |read| {
+        assert!(read.is_err(), "a request read without its memory");
+    });
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).

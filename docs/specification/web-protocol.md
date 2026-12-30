@@ -30,3 +30,13 @@ own `FUZZ_TEST` in the GN gtest on a build VM.
 | REQ-WEBPROTOCOL-10 | The C++ codec generated for Chromium's tree shall decode every message the Rust codec writes and encode it again as the same bytes, and shall refuse every message the Rust codec refuses. | M22.701 | in force; not met until M22.701 | functional.correctness | critical | test: differential, partition |
 | REQ-WEBPROTOCOL-11 | If a generated file of a protocol is not what the schema the tree holds generates, byte for byte, or the schema is not there, then the lint stage shall refuse the tree, naming the file and its first line that differs. | M22.701 | in force | maintainability.modifiability | major | test: partition, boundary, exhaustive |
 | REQ-WEBPROTOCOL-12 | Where a member of a message is named as a secret by the words of CONTRIBUTING §5d rule 48 and its value holds what that rule withholds, the generated code shall print the member without its value; and where a record is named as carrying a secret, the generator shall refuse a member of it that holds text or bytes and is named by no such word. | M22.701 | in force | security.confidentiality | major | test: decision-table, exhaustive |
+
+REQ-WEBPROTOCOL-8 binds the channel wherever it is used: it is also the
+framed channel between a confined helper and its parent (decision 0350).
+Its rule on an empty record holds at every end but one (the coordinator,
+2026-12-31 11:14): a helper's end as the parent that started it handed it
+at its start -- `atomos_confinement::channel::Handed`, made from that
+descriptor alone -- reads an empty record as its parent's end without
+asking the socket, as a helper's list of system calls holds no `poll(2)`
+and no send of the channel, its parent's among them, sends an empty
+record.
