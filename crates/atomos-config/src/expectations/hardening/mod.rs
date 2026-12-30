@@ -251,7 +251,7 @@ pub const ENFORCED: &[&str] = &[
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
-/// [`confined_daemons`] lists them: of the parts of that list an enforced
+/// `confined_daemons` lists them: of the parts of that list an enforced
 /// unit comes from -- the device vault's, the observer of overlaps, what
 /// owns the links and the sizing units -- and not the whole list, which
 /// every machine's claims and its hardening module's packages ask this of.
