@@ -55,6 +55,10 @@ fn written(directory: &TempDir, name: &str, bytes: &[u8]) -> PathBuf {
 /// its standard error, in the model's environment; the request written,
 /// the answer read whole -- no byte past the length its header says --
 /// within an answer's time, and the helper ended.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test asks the thumbnailer as Files's model starts it, by the launcher, until 24-picturehelper2 moves it onto the one start of a helper (decision 0350)"
+)]
 fn asked(image: &Path, size: u32) -> Answer {
     let file = launch::opened(image, MAXIMUM_IMAGE_BYTES)
         .unwrap_or_else(|error| panic!("the image: {}", atomos_error::said(&error)));
@@ -322,6 +326,10 @@ fn a_huge_declared_size_is_refused_before_its_pixels_are_allocated_and_one_at_th
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the helper by the launcher itself with descriptors of its choosing, as the case it makes needs and the one start of a helper never does (decision 0350)"
+)]
 fn a_helper_whose_parent_closes_its_channel_without_ending_it_ends() {
     let directory = directory();
     let path = written(&directory, "image", &images::png(64, 48));

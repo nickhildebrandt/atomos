@@ -132,11 +132,7 @@ impl Answers {
         let mut answerer = Answerer::new(program);
         let started = std::thread::Builder::new()
             .name("search answers".to_owned())
-            .spawn(move || {
-                for (question, deadline, reply) in questions {
-                    let _ = reply.send(answerer.ask_by(&question, deadline));
-                }
-            });
+            .spawn(move || served(&mut answerer, &questions));
         let asking = started.is_ok().then_some(asking);
         atomos_journal::failed_if(
             &started,
@@ -321,5 +317,28 @@ pub fn meta(expression: String, value: Option<String>) -> Meta {
             description: None,
             icon: Some(SCHEMA.word().to_owned()),
         },
+    }
+}
+
+/// The asking thread's work: each question asked of `answerer` as it
+/// comes, by its deadline, and the helper ended once it has been kept
+/// unasked for its idle time (`answerer::IDLE`) -- the wait for the next
+/// question bounded by that time, never a poll -- until the last sender of
+/// questions is gone.
+fn served(answerer: &mut Answerer, questions: &mpsc::Receiver<Asked>) {
+    loop {
+        let next = match answerer.idle_until() {
+            Some(until) => questions.recv_timeout(until.saturating_duration_since(Instant::now())),
+            None => questions
+                .recv()
+                .map_err(|_| mpsc::RecvTimeoutError::Disconnected),
+        };
+        match next {
+            Ok((question, deadline, reply)) => {
+                let _ = reply.send(answerer.ask_by(&question, deadline));
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => answerer.rest(),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return,
+        }
     }
 }

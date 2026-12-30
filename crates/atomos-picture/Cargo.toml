@@ -35,11 +35,12 @@ atomos-programs = { workspace = true }
 # A frame's memory made, sent beside the request and sealed, its size
 # checked, the helper's messages received, and the wait on both.
 atomos-syscall = { workspace = true }
-# The kernel's error numbers: a request the helper leaves unread.
-atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The tests' error numbers and signals: a request the helper leaves
+# unread, and how a helper ended.
+atomos-syscall-process = { workspace = true }
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }

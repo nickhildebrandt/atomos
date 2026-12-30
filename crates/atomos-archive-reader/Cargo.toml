@@ -62,8 +62,6 @@ atomos-confinement = { workspace = true }
 # What the reader says of a damaged archive, every cause under it (§5d
 # rule 39).
 atomos-error = { workspace = true }
-# The channel: a SOCK_SEQPACKET socket, each message one record.
-atomos-syscall = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }
@@ -80,6 +78,9 @@ atomos-checksum = { workspace = true }
 # definition of a median and a quantile the shares are said in
 # (CONTRIBUTING.md §5d rule 45, decision 0343).
 atomos-statistics = { workspace = true }
+# The tests' own calls of the kernel: the channel's socket pair, the
+# namespaces and mounts the oracles run in, and the probes' filters.
+atomos-syscall = { workspace = true }
 # How a helper ended, and the error number a call fails with.
 atomos-syscall-process = { workspace = true }
 # The tests the `harness = false` targets list and run, with libtest's
