@@ -7,10 +7,11 @@ installed. The sysroot is a directory beneath the workspace,
 `target/sysroot`, whatever target directory cargo builds into
 (`CARGO_TARGET_DIR`), that holds the headers, the shared libraries with
 their links, and the pkg-config files of each component (roadmap M24.8,
-`atomos-sysroot`). Each component comes from the
+`atomos-sysroot`). A component comes from the
 [build facility](../decisions/0056-the-build-sandbox-a-central-facility.md),
 by the step an image's build runs: the same recipe, release, source pin,
-signature and switches.
+signature and switches -- or, for a library of the base line, from the
+line's own recipes (below, "A component of the base line's recipes").
 
 What that makes the same, and what not yet: a component's result is kept
 under a key of everything it is built from, the packages of its
@@ -32,7 +33,10 @@ image takes it (roadmap M24.4).
 
 The sysroot takes from each result only what a compile and a link read.
 It takes `usr/include/**`, each `lib*.so` and `lib*.so.*` directly under
-`usr/lib/x86_64-linux-gnu`, and `usr/lib/x86_64-linux-gnu/pkgconfig/*.pc`.
+`usr/lib/x86_64-linux-gnu` or `usr/lib`, and the `pkgconfig/*.pc` files
+of either. Debian's layout, OpenZFS's, is multiarch; the base line's is
+`usr/lib`, since its system is one architecture's. A library is looked up
+in the multiarch directory first.
 It takes no program, no static archive and no libtool file: atomos links
 dynamically, one copy of each library ([CONTRIBUTING.md §3](../../CONTRIBUTING.md#3-unsafe-and-the-no-c-policy)).
 
@@ -176,6 +180,56 @@ follows with its own line that the script logged an error:
 error: atomos-zfs@0.1.0: the sysroot cannot be linked against: <what is wrong>; `cargo xtask setup` lays it
 error: build script logged errors
 ```
+
+## A component of the base line's recipes
+
+FFmpeg 9.1 and the libraries it links are to be built by the base line's
+own recipes, not by a module's step (roadmap M24.8, amended 2026-12-30;
+the coordinator's order to the block mediacodec): the recipe `ffmpeg` --
+the royalty-free build, libavcodec, libavformat, libavutil, libswresample
+and libavfilter -- and every recipe it reads: dav1d, opus, libvorbis with
+libogg, LAME, libvpx, SVT-AV1, libva with libdrm, and zlib-rs
+([decision 0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+points 4 and 5). The component is defined, and not yet listed among the
+sysroot's components nor pinned (roadmap M22.768): an input's pkg-config
+file names `/usr`, the place it was built for, not the place the line
+lays the input at, so libva's build finds no header of libdrm's; and
+FFmpeg's configure asks pkg-config for libvorbis, whose file requires
+libogg, which is laid for no build of FFmpeg's. It waits until a build's
+inputs and their inputs are laid in one root at the paths they were
+built for (brief 00-oneinputroot). FFmpeg's release tarball is held by
+atomos's own SHA-256 meanwhile: its signing key is RSA of 2048 bits,
+which the line's verifier does not count.
+
+Such a component names the recipes it is made of (`Making::Line` in
+`atomos-manual-build`): `ffmpeg`, and every recipe that recipe reads,
+found from the recipes' `inputs`. Each is built by its
+own plan, after every recipe it reads, with those laid at
+`/inputs/<recipe>` as the line lays them, its key computed as the line
+computes it, and its result held to what the recipe declares before the
+store keeps it (`atomos_engine::line::part`). The sysroot's tree is every
+recipe's destination together; a file two recipes lay is refused. The
+pin's key is a digest of every recipe's key, in order.
+
+The line's own command cannot run yet: its official LLVM 23.1.8, its
+Rust and its toolchain are the grounds' assembly (roadmap M24.4). So the
+recipes are compiled by the compilers of a Debian environment of their
+own, to be pinned in `ci/sysroot.lock` under `sysroot-ffmpeg`: Debian 13's
+Clang and LLVM tools, laid at `/opt/llvm` where the line lays the
+official release, Rust and cargo, meson and ninja, CMake, NASM, make,
+pkgconf, Python and file. Each recipe's key names the environment's
+content in the place of the line's compilers, so a result of this build
+is never taken for the line's, nor the line's for this one. The C ABI
+of x86-64 is the same under both compilers, so a binding generated from
+these headers and linked against these libraries holds against the
+line's build of the same recipes. When the line runs, the component is
+laid from the line's results instead, and its pin moves once.
+
+The royalty-free build is the one the component builds. The patent-pool build
+(`ffmpeg-pool`: H.264, HEVC and AAC besides, its libraries under names of
+their own, `libavcodec_pool.so.63` and the rest) is not a component yet:
+it lays the same headers, and how a program links it in an image that
+carries it is left open in roadmap M22.768.
 
 ## How it grows
 

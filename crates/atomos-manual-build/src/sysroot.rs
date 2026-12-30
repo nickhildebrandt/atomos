@@ -46,9 +46,12 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use atomos_engine::facility::Carried;
+use atomos_engine::line;
 use atomos_engine::lock::{Lock, Locking, Mode};
 use atomos_engine::standalone::{self, Means};
-use atomos_modulekit::facility::Kept;
+use atomos_modulekit::facility::{Facility, Kept};
+use atomos_modulekit::module::Error as Refused;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_output::Output;
 use atomos_sysroot::laid::{self, Made};
@@ -122,6 +125,48 @@ pub(crate) enum Error {
     /// The build sandbox could not be made.
     #[error("the build sandbox")]
     Sandbox(#[source] atomos_engine::sandbox::Error),
+    /// The base line's recipes do not read.
+    #[error("the base line's recipes")]
+    Recipes(#[source] atomos_recipe::Refused),
+    /// A recipe of the base line a component is made of was not made.
+    #[error("building the sysroot's {component} from the base line's recipes")]
+    Line {
+        /// The component.
+        component: &'static str,
+        /// What the line's run said.
+        #[source]
+        source: line::Failure,
+    },
+    /// A component's environment holds no one release of LLVM.
+    #[error(
+        "the environment of the sysroot's {component} holds {} where it is to hold one \
+         directory usr/lib/llvm-<major>, its Clang's and its tools'",
+        if found.is_empty() { "none".to_owned() } else { found.join(" and ") }
+    )]
+    Llvm {
+        /// The component.
+        component: &'static str,
+        /// The directories of LLVM's it holds.
+        found: Vec<String>,
+    },
+    /// A component's environment's LLVM is no tree of its own.
+    #[error("the LLVM of the environment of the sysroot's {component}, taken alone")]
+    LlvmTree {
+        /// The component.
+        component: &'static str,
+        /// What the tree said: a hard link to a file outside it.
+        #[source]
+        source: atomos_modulekit::rootfs::Error,
+    },
+    /// A component's recipes' destinations are no tree together.
+    #[error("the sysroot's {component}, its recipes' destinations together")]
+    Joined {
+        /// The component.
+        component: &'static str,
+        /// What the tree said.
+        #[source]
+        source: line::Unjoined,
+    },
     /// The facility could not build the component.
     #[error("building the sysroot's {component}")]
     Built {
@@ -163,12 +208,110 @@ pub(crate) struct Component<'a> {
     pub name: &'static str,
     /// The release its recipe builds.
     pub release: &'static str,
-    /// The recipe.
-    pub recipe: Recipe<'a>,
+    /// How it is made.
+    pub making: Making<'a>,
     /// How much its recipe's programs may write (Q-308): the room of the
     /// step that builds it in an image.
     pub room: atomos_modulekit::room::Room,
 }
+
+/// How a component is made.
+#[derive(Clone, Copy)]
+pub(crate) enum Making<'a> {
+    /// By a recipe the facility is asked for, the step whose tree an image
+    /// installs: OpenZFS's userland, `atomos_modules::zfs::userland`.
+    Facility(Recipe<'a>),
+    /// By recipes of the base line (`atomos-base-line`): `names` and every
+    /// recipe they read, each by its own plan, key and hold, in a Debian
+    /// environment of `packages` whose own Clang and Rust compile them
+    /// (`atomos_engine::line::part`) -- FFmpeg and the libraries it links --
+    /// while the line itself cannot yet run (roadmap M24.4, its grounds'
+    /// assembly).
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "FFmpeg's component is listed once a build's inputs are laid in one root (brief 00-oneinputroot; the coordinator, 2026-12-30)"
+        )
+    )]
+    Line {
+        /// The recipes asked for, each built after what it reads.
+        names: &'a [&'a str],
+        /// The environment's packages: the tools the recipes' builds run.
+        packages: &'a [&'a str],
+        /// How the environment is had: Debian's, with the packages
+        /// installed, from the facility (`atomos_modules::apt`).
+        environment: Environment,
+    },
+}
+
+/// How a component's environment is had of the facility: the tree of the
+/// packages named, and whether it was kept or laid.
+pub(crate) type Environment =
+    fn(&dyn Facility, &[String]) -> Result<(Rootfs, atomos_modulekit::facility::Made), Refused>;
+
+/// FFmpeg's component: the base line's recipe `ffmpeg` -- FFmpeg 9.1's
+/// royalty-free build, libavcodec, libavformat, libavutil, libswresample and
+/// libavfilter -- and every recipe it reads, the libraries it links: dav1d,
+/// opus, libvorbis with libogg, LAME, libvpx, SVT-AV1, libva with libdrm and
+/// zlib-rs (decision 0399 point 4). What `atomos-media-codec` links and its
+/// binding is generated from (decision 0399 point 5; the coordinator's
+/// order of 2026-12-30 16:10 to the block mediacodec).
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "FFmpeg's component is listed once a build's inputs are laid in one root (brief 00-oneinputroot; the coordinator, 2026-12-30)"
+    )
+)]
+pub(crate) const FFMPEG: Component<'static> = Component {
+    name: "ffmpeg",
+    release: "9.1",
+    making: Making::Line {
+        names: &["ffmpeg"],
+        packages: FFMPEG_ENVIRONMENT,
+        environment: atomos_modules::apt::kept_environment,
+    },
+    room: atomos_modulekit::room::Room::large(
+        4096,
+        262_144,
+        "an environment of its own to build FFmpeg and the libraries it links in: Clang, Rust \
+         and the build systems installed over Debian's root",
+    ),
+};
+
+/// The tools the builds of [`FFMPEG`]'s recipes run, as their recipes and
+/// FFmpeg's evidence build name them (the recipes' comments; ffmpegrecipe's
+/// lab, 2026-12-29), each Debian 13's: Clang, the C and C++ compiler every
+/// recipe names, and LLVM's tools, `llvm-objcopy` among them, which
+/// separates every build's debug information -- the environment's own LLVM,
+/// laid where the line lays the official release; Rust's compiler and cargo
+/// for zlib-rs; meson and ninja for dav1d, opus, libdrm and libva; `CMake` for
+/// SVT-AV1; NASM, the assembler of dav1d, SVT-AV1, libvpx and FFmpeg; make
+/// for the autotools builds, libvpx's and FFmpeg's; pkgconf, by which
+/// FFmpeg's configure finds what it links; Python, meson's own; and file,
+/// which libtool's configure asks of a library.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "FFmpeg's component is listed once a build's inputs are laid in one root (brief 00-oneinputroot; the coordinator, 2026-12-30)"
+    )
+)]
+const FFMPEG_ENVIRONMENT: &[&str] = &[
+    "cargo",
+    "clang",
+    "cmake",
+    "file",
+    "llvm",
+    "make",
+    "meson",
+    "nasm",
+    "ninja-build",
+    "pkgconf",
+    "python3",
+    "rustc",
+];
 
 /// What a laying or a pinning runs with: the modules, the store's root, how
 /// files are fetched, and the components.
@@ -446,11 +589,165 @@ fn built(
         files: with.files,
         room: component.room,
     };
-    standalone::build(locking, &means, |facility| (component.recipe)(facility)).map_err(|source| {
-        Error::Built {
-            component: component.name,
-            source,
+    let unbuilt = |source| Error::Built {
+        component: component.name,
+        source,
+    };
+    match component.making {
+        Making::Facility(recipe) => {
+            standalone::build(locking, &means, |facility| recipe(facility)).map_err(unbuilt)
         }
+        Making::Line {
+            names,
+            packages,
+            environment,
+        } => {
+            let releases = |recipe: &atomos_recipe::Recipe| {
+                atomos_engine::facility::releases(
+                    &cache,
+                    (with.download, with.files),
+                    recipe,
+                    CARRIED,
+                    std::time::SystemTime::now(),
+                )
+                .map_err(line::Unmade::Releases)
+            };
+            standalone::build(locking, &means, |facility| {
+                let named: Vec<String> = packages.iter().map(|name| (*name).to_owned()).collect();
+                let (root, _) = environment(facility, &named)?;
+                Ok(line_part(
+                    component.name,
+                    (&root, names),
+                    &cache,
+                    (&releases, &sandbox),
+                ))
+            })
+            .map_err(unbuilt)
+            .and_then(flattened)
+        }
+    }
+}
+
+/// A build whose recipe answered a component or why it is none: the
+/// component, or that why.
+fn flattened(made: standalone::Made<Result<Kept, Error>>) -> Result<standalone::Made<Kept>, Error> {
+    let standalone::Made {
+        made,
+        lock,
+        warnings,
+    } = made;
+    made.map(|made| standalone::Made {
+        made,
+        lock,
+        warnings,
+    })
+}
+
+/// The keys and tag objects the base line's recipes are verified by.
+const CARRIED: Carried = Carried {
+    keys: atomos_base_line::key,
+    tags: atomos_base_line::tag,
+};
+
+/// What a recipe's build is handed of its releases, as [`line::part`] asks
+/// for them.
+type Releasing<'a> =
+    &'a (dyn Fn(&atomos_recipe::Recipe) -> Result<line::Releases, line::Unmade> + Sync);
+
+/// What the base line's recipes `names` and every recipe they read make,
+/// built in `environment` ([`Making::Line`]) on `cache`, their releases
+/// had and their plans carried out as `releases` and `realise` do: every
+/// recipe's destination as one tree, under an address of every recipe's own
+/// key.
+fn line_part(
+    component: &'static str,
+    (environment, names): (&Rootfs, &[&str]),
+    cache: &atomos_engine::store::Cache,
+    (releases, realise): (Releasing<'_>, &dyn line::Realiser),
+) -> Result<Kept, Error> {
+    let recipes = atomos_base_line::recipes().map_err(Error::Recipes)?;
+    let toolchain_recipes = atomos_base_line::toolchain_recipes().map_err(Error::Recipes)?;
+    let toolchain = atomos_base_line::toolchain().map_err(Error::Recipes)?;
+    let definition = line::Definition {
+        line: &atomos_base_line::BASE,
+        toolchain: &toolchain,
+        toolchain_recipes: &toolchain_recipes,
+        recipes: &recipes,
+        // No kernel is built for the sysroot.
+        configurations: &[],
+        // Nor is a library proved: a part builds recipes alone.
+        proofs: &[],
+    };
+    // The environment is told by its content: no probe of the line's reads
+    // it yet (its grounds' assembly), so its content stands for its
+    // description too, and for its compilers, which it holds.
+    let output = line::artefact_of(environment).digests().output;
+    let llvm = llvm_of(component, environment)?;
+    let alone = line::Alone {
+        environment,
+        llvm: &llvm,
+        digests: atomos_recipe::key::Environment {
+            output,
+            description: output,
+        },
+        compiler: output,
+        jobs: std::thread::available_parallelism()
+            .map_or(1, |jobs| u32::try_from(jobs.get()).unwrap_or(u32::MAX)),
+    };
+    let built = line::part(definition, names, &alone, cache, releases, realise)
+        .map_err(|source| Error::Line { component, source })?;
+    joined(component, &built)
+}
+
+/// The environment's own LLVM, as [`line::Alone`] takes it: the one
+/// directory `usr/lib/llvm-<major>` of `environment` -- Debian's place for
+/// a release of LLVM, its Clang and its tools in `bin` -- as a tree of its
+/// own, read below that directory alone. A link stays as it is: one out of
+/// the directory names the environment's file, which the build's root has.
+fn llvm_of(component: &'static str, environment: &Rootfs) -> Result<Rootfs, Error> {
+    let found: Vec<&str> = (environment.under("usr/lib").into_iter())
+        .filter(|(_, entry)| matches!(entry.content, Content::Directory))
+        .filter_map(|(path, _)| path.strip_prefix("usr/lib/"))
+        .filter(|name| name.starts_with("llvm-") && !name.contains('/'))
+        .collect();
+    let [release] = found[..] else {
+        return Err(Error::Llvm {
+            component,
+            found: found.iter().map(|name| format!("usr/lib/{name}")).collect(),
+        });
+    };
+    let directory = format!("usr/lib/{release}");
+    let below = format!("{directory}/");
+    let mut tree = Rootfs::new();
+    for (path, entry) in environment.under(&directory) {
+        let mut entry = entry.clone();
+        if let Content::HardLink(target) = &entry.content {
+            entry.content =
+                Content::HardLink(target.strip_prefix(&below).unwrap_or(target).to_owned());
+        }
+        let within = path.strip_prefix(&below).unwrap_or(path);
+        tree.put(&format!("/{within}"), entry)
+            .map_err(|source| Error::LlvmTree { component, source })?;
+    }
+    Ok(tree)
+}
+
+/// The destinations of `built`, `component`'s recipes, as one tree
+/// ([`line::destinations`]), under the digest of every recipe's key in
+/// their order; built if any of them was.
+fn joined(component: &'static str, built: &line::Built) -> Result<Kept, Error> {
+    let tree = line::destinations(built).map_err(|source| Error::Joined { component, source })?;
+    let keys: Vec<&[u8]> = built.values().map(|made| made.under.as_slice()).collect();
+    let made = if (built.values()).any(|made| made.made == atomos_modulekit::facility::Made::Built)
+    {
+        atomos_modulekit::facility::Made::Built
+    } else {
+        atomos_modulekit::facility::Made::Kept
+    };
+    Ok(Kept {
+        tree,
+        address: atomos_cryptography::digest::framed("atomos sysroot line part", &keys),
+        made,
     })
 }
 
@@ -500,7 +797,9 @@ mod tests {
     use atomos_sysroot::laid;
     use atomos_sysroot::pin::Pin;
 
-    use super::{Component, Error, LOCK, PINS, Recipe, With, development, lay, pin, released};
+    use super::{
+        Component, Error, LOCK, Making, PINS, Recipe, With, development, lay, pin, released,
+    };
     use crate::oracles::tests::{archive, registry};
 
     /// Debian's network, which the test archive answers for.
@@ -547,18 +846,7 @@ mod tests {
     /// The stand-in recipe's environment, the test archive's root, said
     /// installed by dpkg's database and held to.
     fn environment(facility: &dyn Facility) -> Result<(), Refused> {
-        let refused = |refusal| Refused::sandboxed(RECIPE, "laying", refusal);
-        let packages = facility.packages(&[]).map_err(refused)?;
-        let status = packages
-            .iter()
-            .map(|package| {
-                format!(
-                    "Package: {}\nStatus: install ok installed\nArchitecture: {}\nVersion: {}\n\n",
-                    package.name, package.architecture, package.version
-                )
-            })
-            .collect::<Vec<_>>()
-            .concat();
+        let status = status(facility)?;
         let laying = |into: &mut Build<'_>, _: Variant, _: &[String]| {
             into.image
                 .write("/var/lib/dpkg/status", status.as_bytes(), 0o644)
@@ -662,7 +950,7 @@ mod tests {
         Component {
             name: "openzfs",
             release: atomos_modules::zfs::VERSION,
-            recipe,
+            making: Making::Facility(recipe),
             room: atomos_modules::zfs::ROOM,
         }
     }
@@ -692,7 +980,7 @@ mod tests {
             Component {
                 name: "extra",
                 release: "1.0",
-                recipe: extra,
+                making: Making::Facility(extra),
                 room: atomos_modulekit::room::Room::mebibytes(64, 4096),
             },
         ]
@@ -838,7 +1126,7 @@ mod tests {
         // pinned bytes under another key are laid (below).
         std::fs::remove_dir_all(&root).expect("taken away");
         let extra_s = Component {
-            recipe: &extra,
+            making: Making::Facility(&extra),
             ..components[1]
         };
         let others = [openzfs(&another), extra_s];
@@ -1165,5 +1453,512 @@ mod tests {
             development("openzfs", &tree),
             Err(Error::Unholdable { path, .. }) if path == "usr/lib/x86_64-linux-gnu/libnvpair.so"
         ));
+    }
+
+    /// The test archive's packages, said installed by dpkg's database.
+    fn status(facility: &dyn Facility) -> Result<String, Refused> {
+        let refused = |refusal| Refused::sandboxed(RECIPE, "laying", refusal);
+        let packages = facility.packages(&[]).map_err(refused)?;
+        Ok(packages
+            .iter()
+            .map(|package| {
+                format!(
+                    "Package: {}\nStatus: install ok installed\nArchitecture: {}\nVersion: {}\n\n",
+                    package.name, package.architecture, package.version
+                )
+            })
+            .collect::<Vec<_>>()
+            .concat())
+    }
+
+    /// A stand-in for Debian's environment of a component of the line: the
+    /// test archive's root, said installed, with an LLVM of its own.
+    fn with_llvm(facility: &dyn Facility, _: &[String]) -> Result<(Rootfs, Made), Refused> {
+        let status = status(facility)?;
+        let laying = |into: &mut Build<'_>, _: Variant, _: &[String]| {
+            into.image
+                .write("/var/lib/dpkg/status", status.as_bytes(), 0o644)
+                .and_then(|()| {
+                    into.image
+                        .write("/usr/lib/llvm-19/bin/clang", b"clang", 0o755)
+                })
+                .map_err(|source| Refused::tree(RECIPE, "the environment", source))
+        };
+        facility.kept_environment((&[], &[(RECIPE, [2; 32])]), &laying)
+    }
+
+    #[test]
+    fn a_component_of_the_line_is_built_in_its_environment_and_its_releases_fetched() {
+        // Requirement: a component of the line's recipes is built in the
+        // environment the facility lays for it, each recipe's releases
+        // fetched as the sysroot fetches (roadmap M24.8). Technique: the
+        // whole pinning, its environment a stand-in with an LLVM, its
+        // fetches the test archive's, which holds no release. Oracle: the
+        // first recipe's releases refused, by the recipe and the cause.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (workspace, root) = (
+            directory.path().join("workspace"),
+            directory.path().join("sysroot"),
+        );
+        let (registry, output) = (registry(true), Output::new(false));
+        let store = directory.path().join("store");
+        let components = [Component {
+            making: Making::Line {
+                names: &["ffmpeg"],
+                packages: &[],
+                environment: with_llvm,
+            },
+            ..super::FFMPEG
+        }];
+        let making = with(&store, &registry, &components);
+        match pin(&workspace, &root, &making, &output) {
+            Err(Error::Line {
+                component: "ffmpeg",
+                source:
+                    atomos_engine::line::Failure::Unmade {
+                        item: atomos_engine::line::Item::Recipe(recipe),
+                        cause,
+                    },
+            }) => {
+                assert_eq!(recipe, "dav1d");
+                assert!(
+                    matches!(*cause, atomos_engine::line::Unmade::Releases(_)),
+                    "{cause:?}"
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+        // An environment without its LLVM: refused before a recipe is
+        // asked for.
+        let without = [Component {
+            making: Making::Line {
+                names: &["ffmpeg"],
+                packages: &[],
+                environment: |facility, _| {
+                    environment(facility)?;
+                    facility.kept_environment(
+                        (&[], &[(RECIPE, [1; 32])]),
+                        &|_: &mut Build<'_>, _: Variant, _: &[String]| Ok(()),
+                    )
+                },
+            },
+            ..super::FFMPEG
+        }];
+        assert!(matches!(
+            pin(
+                &workspace,
+                &root,
+                &with(&store, &registry, &without),
+                &output
+            ),
+            Err(Error::Llvm {
+                component: "ffmpeg",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn a_build_answers_its_component_or_why_it_is_none() {
+        // Requirement: what the facility's build of a component of the line
+        // hands back keeps its lock list and warnings beside the component
+        // (`flattened`). Technique: one of each answer. Oracle: the fields
+        // given.
+        let kept = || Kept {
+            tree: Rootfs::new(),
+            address: KEY,
+            made: Made::Kept,
+        };
+        let made = super::flattened(atomos_engine::standalone::Made {
+            made: Ok(kept()),
+            lock: Some(atomos_engine::lock::Lock::default()),
+            warnings: Vec::new(),
+        })
+        .expect("a component");
+        assert_eq!(made.made.address, KEY);
+        assert!(made.lock.is_some());
+        assert!(matches!(
+            super::flattened(atomos_engine::standalone::Made {
+                made: Err(Error::Llvm {
+                    component: "ffmpeg",
+                    found: Vec::new(),
+                }),
+                lock: None,
+                warnings: Vec::new(),
+            }),
+            Err(Error::Llvm {
+                component: "ffmpeg",
+                ..
+            })
+        ));
+    }
+
+    /// What `recipe`'s build would install: each declared output as
+    /// declared -- a file holding its path, a directory holding one header
+    /// -- and each path left out.
+    fn as_declared(recipe: &atomos_recipe::Recipe) -> Rootfs {
+        use atomos_recipe::outputs::Kind;
+        let mut tree = Rootfs::new();
+        for output in recipe.outputs.all() {
+            let path = output.path.to_string();
+            match &output.kind {
+                Kind::File { .. } => tree.write(&path, path.as_bytes(), 0o644).expect("a file"),
+                Kind::Link { target } => tree.link(&path, target.as_str()).expect("a link"),
+                Kind::Directory => tree
+                    .write(&format!("{path}/one.h"), b"h", 0o644)
+                    .expect("a header"),
+            }
+        }
+        for left in &recipe.outputs.left_out {
+            let path = left.path.to_string();
+            tree.write(&path, path.as_bytes(), 0o644)
+                .expect("a file left out");
+        }
+        tree
+    }
+
+    /// A recipe's result, as the line hands it back: `destination` under
+    /// `under`, `made` so.
+    fn made_of(destination: Rootfs, under: [u8; 32], made: Made) -> atomos_engine::line::Made {
+        atomos_engine::line::Made {
+            under,
+            digests: atomos_engine::line::artefact_of(&destination).digests(),
+            made,
+            realised: std::sync::Arc::new(atomos_engine::sandbox::Realised {
+                destination,
+                debug: Rootfs::new(),
+                effective: None,
+                carried: BTreeMap::new(),
+            }),
+        }
+    }
+
+    #[test]
+    fn a_component_of_the_line_s_recipes_is_every_recipe_s_destination_in_one_tree() {
+        // Requirement: FFmpeg's component is FFmpeg and every library it
+        // links, built by the base line's own recipes, each after what it
+        // reads, and kept: a second laying builds nothing (roadmap M24.8,
+        // the coordinator's order of 2026-12-30). Technique: the line's
+        // real recipes, a stand-in sandbox that makes what each declares,
+        // and the part asked for twice on one store. Oracle: the recipes'
+        // own outputs and inputs, and the address of every key in order.
+        let recipes = atomos_base_line::recipes().expect("the recipes read");
+        let directory = tempfile::tempdir().expect("a directory");
+        let cache = atomos_engine::store::Cache::at(directory.path()).expect("a store");
+        let mut environment = Rootfs::new();
+        environment
+            .write("/usr/lib/llvm-19/bin/clang", b"\x7fELF", 0o755)
+            .expect("written");
+        let asked = std::sync::Mutex::new(Vec::new());
+        let realise = |realisation: &atomos_engine::sandbox::Realisation<'_>| {
+            asked
+                .lock()
+                .expect("the record")
+                .push(realisation.recipe.to_owned());
+            let recipe = (recipes.iter())
+                .find(|recipe| recipe.name.as_str() == realisation.recipe)
+                .expect("a recipe of the line");
+            Ok(atomos_engine::sandbox::Realised {
+                destination: as_declared(recipe),
+                debug: Rootfs::new(),
+                effective: None,
+                carried: BTreeMap::new(),
+            })
+        };
+        let names = ["ffmpeg"];
+        let made = super::line_part(
+            "ffmpeg",
+            (&environment, &names),
+            &cache,
+            (&|_| Ok(Vec::new()), &realise),
+        )
+        .expect("built");
+        let built = asked.lock().expect("the record").clone();
+        assert_eq!(built.last().map(String::as_str), Some("ffmpeg"));
+        for name in [
+            "dav1d",
+            "opus",
+            "libogg",
+            "libvorbis",
+            "lame",
+            "libvpx",
+            "svt-av1",
+            "libva",
+            "libdrm",
+            "zlib-rs",
+        ] {
+            assert!(built.iter().any(|title| title == name), "{name}: {built:?}");
+        }
+        assert_eq!(made.made, Made::Built);
+        for name in &built {
+            let recipe = (recipes.iter())
+                .find(|recipe| recipe.name.as_str() == name)
+                .expect("a recipe");
+            for output in recipe.outputs.all() {
+                let path = output.path.to_string();
+                assert!(made.tree.exists(&path), "{name}'s {path}");
+            }
+        }
+        // Again on the same store: every recipe kept, nothing built, the
+        // same address.
+        asked.lock().expect("the record").clear();
+        let again = super::line_part(
+            "ffmpeg",
+            (&environment, &names),
+            &cache,
+            (&|_| Ok(Vec::new()), &realise),
+        )
+        .expect("kept");
+        assert!(asked.lock().expect("the record").is_empty());
+        assert_eq!(again.made, Made::Kept);
+        assert_eq!(again.address, made.address);
+        assert_eq!(again.tree.entries(), made.tree.entries());
+        // A name of no recipe of the line.
+        assert!(matches!(
+            super::line_part(
+                "ffmpeg",
+                (&environment, &["no-such-recipe"]),
+                &cache,
+                (&|_| Ok(Vec::new()), &realise),
+            ),
+            Err(Error::Line { component: "ffmpeg", source: atomos_engine::line::Failure::Unknown(name) })
+                if name == "no-such-recipe"
+        ));
+        // An environment without its LLVM.
+        assert!(matches!(
+            super::line_part(
+                "ffmpeg",
+                (&Rootfs::new(), &names),
+                &cache,
+                (&|_| Ok(Vec::new()), &realise),
+            ),
+            Err(Error::Llvm {
+                component: "ffmpeg",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn the_environment_s_llvm_is_its_one_release_s_directory_as_a_tree() {
+        // Requirement: the line's runner finds Clang and LLVM's tools at
+        // /opt/llvm/bin, where the environment's own release is laid
+        // (`line::Alone`). Technique: environments of one release, of two,
+        // of none, and one whose LLVM links a file outside it. Oracle: the
+        // paths written below usr/lib/llvm-19.
+        let release = || {
+            let mut environment = Rootfs::new();
+            environment
+                .write("/usr/lib/llvm-19/bin/clang", b"clang", 0o755)
+                .expect("written");
+            environment
+                .write("/usr/lib/llvm-19/lib/libLLVM.so.19.1", b"llvm", 0o644)
+                .expect("written");
+            environment
+                .write("/usr/lib/x86_64-linux-gnu/libc.so.6", b"libc", 0o755)
+                .expect("written");
+            environment
+                .write("/usr/lib/llvm-tools.txt", b"not a release", 0o644)
+                .expect("written");
+            environment
+        };
+        let mut environment = release();
+        environment
+            .put(
+                "/usr/lib/llvm-19/bin/clang-19",
+                atomos_modulekit::rootfs::Entry {
+                    content: atomos_modulekit::rootfs::Content::HardLink(
+                        "usr/lib/llvm-19/bin/clang".to_owned(),
+                    ),
+                    ..atomos_modulekit::rootfs::Entry::file(Vec::new(), 0o755)
+                },
+            )
+            .expect("a hard link");
+        // A link out of the release's directory, as Debian lays some of
+        // its libraries: kept as it is.
+        environment
+            .link(
+                "/usr/lib/llvm-19/lib/libclang-cpp.so.19",
+                "../../x86_64-linux-gnu/libclang-cpp.so.19",
+            )
+            .expect("a link");
+        let llvm = super::llvm_of("ffmpeg", &environment).expect("one release");
+        assert!(matches!(
+            llvm.entry("/lib/libclang-cpp.so.19").map(|entry| &entry.content),
+            Some(atomos_modulekit::rootfs::Content::Symlink(target))
+                if target == "../../x86_64-linux-gnu/libclang-cpp.so.19"
+        ));
+        assert_eq!(llvm.read("/bin/clang"), Some(&b"clang"[..]));
+        assert_eq!(llvm.read("/lib/libLLVM.so.19.1"), Some(&b"llvm"[..]));
+        assert!(matches!(
+            llvm.entry("/bin/clang-19").map(|entry| &entry.content),
+            Some(atomos_modulekit::rootfs::Content::HardLink(target)) if target == "bin/clang"
+        ));
+        assert!(!llvm.exists("/x86_64-linux-gnu"));
+        assert!(!llvm.exists("/libc.so.6"));
+        // Two releases: which the recipes are built by is no choice of
+        // this program's.
+        let mut two = release();
+        two.write("/usr/lib/llvm-18/bin/clang", b"clang", 0o755)
+            .expect("written");
+        match super::llvm_of("ffmpeg", &two) {
+            Err(error @ Error::Llvm { .. }) => assert_eq!(
+                error.to_string(),
+                "the environment of the sysroot's ffmpeg holds usr/lib/llvm-18 and \
+                 usr/lib/llvm-19 where it is to hold one directory usr/lib/llvm-<major>, its \
+                 Clang's and its tools'"
+            ),
+            other => panic!("{other:?}"),
+        }
+        // None, and no usr/lib at all.
+        let mut none = Rootfs::new();
+        none.write("/usr/lib/x86_64-linux-gnu/libc.so.6", b"libc", 0o755)
+            .expect("written");
+        assert!(matches!(
+            super::llvm_of("ffmpeg", &none),
+            Err(Error::Llvm {
+                component: "ffmpeg",
+                ..
+            })
+        ));
+        assert!(matches!(
+            super::llvm_of("ffmpeg", &Rootfs::new()),
+            Err(Error::Llvm {
+                component: "ffmpeg",
+                found,
+            }) if found.is_empty()
+        ));
+        // A file of the release linked from elsewhere: no tree alone.
+        let mut crossing = Rootfs::new();
+        crossing
+            .write("/usr/bin/clang-19", b"clang", 0o755)
+            .expect("written");
+        crossing
+            .put(
+                "/usr/lib/llvm-19/bin/clang",
+                atomos_modulekit::rootfs::Entry {
+                    content: atomos_modulekit::rootfs::Content::HardLink(
+                        "usr/bin/clang-19".to_owned(),
+                    ),
+                    ..atomos_modulekit::rootfs::Entry::file(Vec::new(), 0o755)
+                },
+            )
+            .expect("a hard link");
+        assert!(matches!(
+            super::llvm_of("ffmpeg", &crossing),
+            Err(Error::LlvmTree {
+                component: "ffmpeg",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn a_component_s_recipes_are_joined_under_every_key_and_a_path_laid_twice_is_refused() {
+        // Requirement: the component's tree is every recipe's destination,
+        // its address every recipe's key, so that another recipe's build
+        // is another pin; one recipe never hides another's file. Technique:
+        // two results sharing a directory, then a file. Oracle: the framed
+        // digest of the keys, computed here.
+        let one = || {
+            let mut tree = Rootfs::new();
+            tree.write("/usr/include/opus/opus.h", b"opus", 0o644)
+                .expect("written");
+            tree
+        };
+        let mut two = Rootfs::new();
+        two.write("/usr/include/vorbis/codec.h", b"vorbis", 0o644)
+            .expect("written");
+        let built = atomos_engine::line::Built::from([
+            (
+                atomos_engine::line::Item::Recipe("libvorbis".to_owned()),
+                made_of(two, [2; 32], Made::Kept),
+            ),
+            (
+                atomos_engine::line::Item::Recipe("opus".to_owned()),
+                made_of(one(), [1; 32], Made::Kept),
+            ),
+        ]);
+        let joined = super::joined("ffmpeg", &built).expect("joined");
+        assert_eq!(
+            joined.tree.read("/usr/include/opus/opus.h"),
+            Some(&b"opus"[..])
+        );
+        assert_eq!(
+            joined.tree.read("/usr/include/vorbis/codec.h"),
+            Some(&b"vorbis"[..])
+        );
+        assert_eq!(joined.made, Made::Kept);
+        assert_eq!(
+            joined.address,
+            atomos_cryptography::digest::framed("atomos sysroot line part", &[&[2; 32], &[1; 32]])
+        );
+        // One built: the part is.
+        let mut fresh = built.clone();
+        fresh.insert(
+            atomos_engine::line::Item::Recipe("opus".to_owned()),
+            made_of(one(), [3; 32], Made::Built),
+        );
+        let rebuilt = super::joined("ffmpeg", &fresh).expect("joined");
+        assert_eq!(rebuilt.made, Made::Built);
+        assert_ne!(rebuilt.address, joined.address);
+        // A file two lay.
+        let mut clash = Rootfs::new();
+        clash
+            .write("/usr/include/opus/opus.h", b"another", 0o644)
+            .expect("written");
+        let mut twice = built;
+        twice.insert(
+            atomos_engine::line::Item::Recipe("libogg".to_owned()),
+            made_of(clash, [4; 32], Made::Kept),
+        );
+        assert!(matches!(
+            super::joined("ffmpeg", &twice),
+            Err(Error::Joined {
+                component: "ffmpeg",
+                source: atomos_engine::line::Unjoined::Twice(path),
+            }) if path == "usr/include/opus/opus.h"
+        ));
+    }
+
+    #[test]
+    fn ffmpeg_s_component_is_the_line_s_recipe_built_in_its_own_environment() {
+        // Requirement: the sysroot's FFmpeg is the base line's recipe
+        // `ffmpeg` of the release atomos-media-codec binds, its environment
+        // naming every build system its closure runs and Clang's LLVM
+        // (decision 0399 point 5; the coordinator's order of 2026-12-30).
+        // Technique: the constant read against the recipe. Oracle: the
+        // recipe's own version and the recipes' build systems.
+        let recipes = atomos_base_line::recipes().expect("the recipes read");
+        let ffmpeg = (recipes.iter())
+            .find(|recipe| recipe.name.as_str() == "ffmpeg")
+            .expect("the line's FFmpeg");
+        assert_eq!(super::FFMPEG.name, "ffmpeg");
+        assert_eq!(ffmpeg.version.to_string(), super::FFMPEG.release);
+        let Making::Line {
+            names,
+            packages: environment,
+            ..
+        } = super::FFMPEG.making
+        else {
+            panic!("FFmpeg is the line's");
+        };
+        assert_eq!(names, ["ffmpeg"]);
+        for tool in [
+            "clang",
+            "llvm",
+            "cargo",
+            "rustc",
+            "meson",
+            "ninja-build",
+            "cmake",
+            "nasm",
+        ] {
+            assert!(environment.contains(&tool), "{tool}");
+        }
+        let mut sorted = environment.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted, environment, "sorted, each once");
     }
 }

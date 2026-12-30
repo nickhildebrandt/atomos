@@ -380,8 +380,11 @@ pub(super) fn a_failed_step_ends_the_plan(work: &Path) {
 pub(super) fn two_releases_of_one_name_are_refused(work: &Path) {
     let root = with_a_shell();
     let release = archived("hello-1.0", &[("hello.txt", b"hello\n")]);
-    let refused = sandbox_in(work)
-        .realise(&Realisation {
+    // Through the line's own door to the sandbox, as a part of the line
+    // asks it (`atomos_engine::line::part`).
+    let refused = atomos_engine::line::Realiser::realised(
+        &sandbox_in(work),
+        &Realisation {
             recipe: "hello",
             root: &root,
             plan: &plan(Vec::new()),
@@ -400,8 +403,9 @@ pub(super) fn two_releases_of_one_name_are_refused(work: &Path) {
             crates: &[],
             laid: &[],
             jobs: 1,
-        })
-        .expect_err("two releases of one name");
+        },
+    )
+    .expect_err("two releases of one name");
     let said = atomos_error::said(&refused);
     assert!(
         matches!(refused, sandbox::Error::Io { .. })

@@ -188,3 +188,24 @@ libopenjp2-tools
 jbig2dec
 poppler-utils
 libtiff-tools
+# The independent second readers of what atomos Media reads and writes
+# (decision 0077, roadmap M22.768): each a decoder or reader of its
+# format's reference or of a project other than FFmpeg, which a media test
+# asks about the same bytes atomos-media-codec decodes, demuxes or
+# writes -- aomdec for AV1, vpxdec for VP8 and VP9, opusdec for
+# Opus, flac for FLAC, oggdec for Vorbis, mpg123 for MP3, faad for AAC,
+# libde265-dec265 for HEVC, wvunpack for WavPack, mkvinfo and
+# `mkvmerge -J` for Matroska, WebM and MP4's structure, and mediainfo's
+# trace (`--Details=1`) for ISO BMFF's boxes (Debian 13 has no gpac, so
+# no MP4Box).
+aom-tools
+vpx-tools
+opus-tools
+flac
+vorbis-tools
+mpg123
+faad
+libde265-examples
+wavpack
+mkvtoolnix
+mediainfo
