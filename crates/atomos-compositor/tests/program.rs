@@ -1550,7 +1550,7 @@ fn a_client_past_its_objects_is_told_no_memory_and_the_others_go_on() {
         if processor_time(compositor).saturating_sub(busy) >= quota::DISPATCH_TIME / 4 {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the case's pacing: a dispatch window's wait once a quarter of the budget is used, as a client within its quota writes"
+                reason = "test subject: a dispatch window's wait once a quarter of the budget is used, as a client within its quota writes"
             )]
             std::thread::sleep(quota::DISPATCH_WINDOW);
             busy = processor_time(compositor);
@@ -1948,14 +1948,14 @@ fn a_watched_kiosk_rests_unwoken_and_is_watched_again_first_as_a_client_comes() 
     // and is counted from a second on.
     #[expect(
         clippy::disallowed_methods,
-        reason = "the rest begun: the thread blocks into its wait after its word, which no event says; a second of the rest let pass before its switches are counted"
+        reason = "test subject: the rest begun: the thread blocks into its wait after its word, which no event says; a second of the rest let pass before its switches are counted"
     )]
     std::thread::sleep(Duration::from_secs(1));
     let switched = switches_of(pid);
     // The rest itself, a time chosen: how long the loop sleeps unwoken.
     #[expect(
         clippy::disallowed_methods,
-        reason = "the rest observed: three times the watchdog's time with nothing to wake the loop, which no event ends"
+        reason = "test subject: the rest observed: three times the watchdog's time with nothing to wake the loop, which no event ends"
     )]
     std::thread::sleep(Duration::from_secs(6));
     assert_eq!(switches_of(pid), switched, "the resting loop's thread woke");

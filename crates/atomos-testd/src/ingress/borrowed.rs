@@ -129,7 +129,10 @@ impl Borrowing {
                 Some(step) => {
                     let flooded = called.get(flooded_at).copied().unwrap_or(now);
                     let due = flooded + ASKED_EVERY * (step + 1);
-                    clock.pause(due.saturating_duration_since(now));
+                    clock.pause(
+                        due.saturating_duration_since(now),
+                        atomos_monotonic::Pausing::TestSubject,
+                    );
                     discovery(self.owner(), index)
                 }
             };
@@ -527,8 +530,8 @@ pub(super) mod tests {
     }
 
     impl Clock for Stalling {
-        fn pause(&self, pause: Duration) {
-            self.moved.pause(pause);
+        fn pause(&self, pause: Duration, pausing: atomos_monotonic::Pausing) {
+            self.moved.pause(pause, pausing);
         }
     }
 

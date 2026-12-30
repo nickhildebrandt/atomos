@@ -2523,7 +2523,10 @@ pub(in crate::testing) mod scripted {
             })
             .expect("answered");
         assert_eq!(answer, "TESTD ok a:b");
-        machine.clock().pause(Timeout::Start.duration());
+        machine.clock().pause(
+            Timeout::Start.duration(),
+            atomos_monotonic::Pausing::TestSubject,
+        );
         // Its cables and its hypervisor's buttons ([`Wire`], [`Hypervised`])
         // kept with what it was told, a reset saying the next of its script.
         machine.cable(0, false).expect("pulled");

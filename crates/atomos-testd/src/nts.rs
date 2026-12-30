@@ -131,7 +131,7 @@ pub(crate) const REFILLED: Duration = Duration::from_secs(2);
 pub(crate) fn refilled() {
     #[expect(
         clippy::disallowed_methods,
-        reason = "the subject is a while: a ceiling of connections from one address gives one back \
+        reason = "remote backoff: a ceiling of connections from one address gives one back \
                   only as time passes, and no event says it"
     )]
     std::thread::sleep(REFILLED);
@@ -625,7 +625,7 @@ mod tests {
         };
         #[expect(
             clippy::disallowed_methods,
-            reason = "the subject is a while: the record written again in a later second than the server last read it, so that the server's reading every second takes the stale one"
+            reason = "test subject: the record written again in a later second than the server last read it, so that the server's reading every second takes the stale one"
         )]
         std::thread::sleep(Duration::from_millis(1_100));
         atomos_time_record::write(&record, &stale).expect("written");

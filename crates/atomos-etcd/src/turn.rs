@@ -582,7 +582,7 @@ pub fn waited<T>(
         }
         // What it waits for -- etcd answering, the turn, the quorum -- is
         // asked again after the pause (decision 0148, amended 2026-12-26).
-        clock.pause(LOOKED_AGAIN);
+        clock.pause(LOOKED_AGAIN, atomos_monotonic::Pausing::RemoteBackoff);
     }
 }
 

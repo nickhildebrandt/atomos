@@ -77,7 +77,8 @@ pub(crate) fn unplugged(wire: &mut dyn Wire, cards: usize) -> Result<(), Error> 
     }
     // The while the scenario lets pass: the cables kept out, so that every
     // link is seen down -- no event of the guest's says when it was.
-    wire.clock().pause(PULLED);
+    wire.clock()
+        .pause(PULLED, atomos_monotonic::Pausing::TestSubject);
     for card in 0..cards {
         wire.cable(card, true)?;
     }
@@ -158,7 +159,8 @@ fn carried_again(
             }
             // A second between two questions to a guest that says nothing
             // when its links change.
-            wire.clock().pause(ASKED_AGAIN);
+            wire.clock()
+                .pause(ASKED_AGAIN, atomos_monotonic::Pausing::RemoteBackoff);
         }
     }
     Ok(Some(wire.clock().now() - started))
@@ -185,7 +187,8 @@ fn gone_by(
         last = said;
         // A second between two questions to a guest that says nothing when
         // its way out changes.
-        wire.clock().pause(ASKED_AGAIN);
+        wire.clock()
+            .pause(ASKED_AGAIN, atomos_monotonic::Pausing::RemoteBackoff);
     }
     anyhow::bail!(
         "the world was not reached by {expected} within {}: the machine said {:?} last",

@@ -1043,7 +1043,7 @@ mod tests {
             progress.began(0);
             #[expect(
                 clippy::disallowed_methods,
-                reason = "a window that is the case's subject: the stage runs past its limit \
+                reason = "test subject: a window of the case's: the stage runs past its limit \
                           and within what it is allowed besides, which only the time it takes \
                           makes so; the watchdog's look at the limit is said to no one, as \
                           nothing past it is to be said"

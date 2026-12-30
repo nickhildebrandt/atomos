@@ -184,7 +184,8 @@ where
                     }
                     // A retry's backoff: the resolver said its failure is temporary,
                     // and nothing says when a question to it is answered again.
-                    self.clock.pause(pause);
+                    self.clock
+                        .pause(pause, atomos_monotonic::Pausing::RemoteBackoff);
                     pause *= 2;
                     asked += 1;
                 }
@@ -413,7 +414,7 @@ mod tests {
     }
 
     impl atomos_monotonic::Clock for Moved {
-        fn pause(&self, pause: Duration) {
+        fn pause(&self, pause: Duration, _pausing: atomos_monotonic::Pausing) {
             self.pauses.lock().expect("the pauses").push(pause);
             self.moved.advance(pause);
         }

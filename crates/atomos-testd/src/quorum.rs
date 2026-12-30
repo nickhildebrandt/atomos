@@ -231,7 +231,7 @@ mod tests {
         assert_eq!(*ended.lock().expect("ended"), Some(after));
         // The next looks once, and says when the wait before it ended:
         // three pauses between looks later.
-        clock.pause(LOOKED_AGAIN * 3);
+        clock.pause(LOOKED_AGAIN * 3, atomos_monotonic::Pausing::RemoteBackoff);
         let why = remembered(&gone, &clock, &ended).expect_err("short");
         assert!(
             why.ends_with("(looked at once: a wait of 240 s for it ended short 6 s before)"),
@@ -240,7 +240,7 @@ mod tests {
         assert_eq!(clock.now() - after, LOOKED_AGAIN * 3);
         // And the next again: counted from the wait that ended short, not
         // from the look before.
-        clock.pause(LOOKED_AGAIN);
+        clock.pause(LOOKED_AGAIN, atomos_monotonic::Pausing::RemoteBackoff);
         let why = remembered(&gone, &clock, &ended).expect_err("short");
         assert!(
             why.ends_with("(looked at once: a wait of 240 s for it ended short 8 s before)"),

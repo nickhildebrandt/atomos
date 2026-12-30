@@ -131,7 +131,7 @@ pub(crate) fn settle<C>(
             .iter()
             .any(|(_, answer)| is(answer, Standing::Awaited))
     {
-        clock.pause(pause);
+        clock.pause(pause, atomos_monotonic::Pausing::RemoteBackoff);
         asked_again(Standing::Awaited, answers);
     }
     if awaited {

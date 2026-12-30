@@ -100,6 +100,7 @@ pub mod debt;
 mod dependencies;
 mod harness;
 mod lifted;
+pub(crate) mod lifts;
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-OWNERS-1";
