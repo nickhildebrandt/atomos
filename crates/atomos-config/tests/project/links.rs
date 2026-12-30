@@ -60,6 +60,7 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
                 },
                 address: "192.168.20.1".to_owned(),
                 endpoint: Some("198.51.100.20:64505".to_owned()),
+                reached: atomos_uri::Authority::read("198.51.100.20:64505").ok(),
                 carries: vec!["192.168.20.0/24".to_owned()],
                 key: None,
             },
