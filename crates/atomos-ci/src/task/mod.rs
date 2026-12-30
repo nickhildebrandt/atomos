@@ -60,8 +60,9 @@
 //!   -- a run the shell script timed, a test step's or an acceptance
 //!   test's, kept in its history as the driver keeps every row
 //!   ([`crate::history::append`]);
-//! - `cargo xtask control-groups lay|exec ...` -- the control groups
-//!   of a run of acceptance tests, its guests weighed above its builds
+//! - `cargo xtask control-groups scope|laid|exec ...` -- the control
+//!   groups of a run of acceptance tests, its delegated scope asked for and
+//!   its guests weighed above its builds
 //!   ([`crate::control_groups`]);
 //! - `cargo xtask acceptance ...` -- a run of acceptance tests, admitted
 //!   by the memory their machines are given ([`crate::admission`]);
@@ -402,9 +403,11 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    commit tier since its bound stepped, against the bound\n\
     \x20 keep <history> <tier> <tree> <seconds> <result> <name>\n\
     \x20                    a run the shell script timed, kept in the history as a row\n\
-    \x20 control-groups lay <shell> <processors>, exec <scope> <test> -- <program> [<argument>...]\n\
-    \x20                    the control groups of a run of acceptance tests: its guests\n\
-    \x20                    weighed above its builds, a test born in its own\n\
+    \x20 control-groups scope <unit> <processors> <acceptance's words>, laid <processors>\n\
+    \x20   <acceptance's words>, exec <scope> <test> -- <program> [<argument>...]\n\
+    \x20                    the control groups of a run of acceptance tests: its scope\n\
+    \x20                    asked for, its guests weighed above its builds, a test born\n\
+    \x20                    in its own\n\
     \x20 acceptance <memory> <tier> <jobs> <room> <scope|-> <directory> <binary> <results>\n\
     \x20   [--ignored]      the tests on standard input run, admitted by what their machines\n\
     \x20                    are given, each machine started once its memory is reserved\n\

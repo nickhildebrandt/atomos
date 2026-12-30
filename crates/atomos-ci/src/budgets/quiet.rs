@@ -17,15 +17,17 @@
 //! window is the measurement's own span. Where it is not quiet, each
 //! process's own user and system ticks at the same two ends say which ran:
 //! the stage owns its machine, and the processes of other users are as
-//! much its concern as its own. Both accounts are read by the one reader
-//! of them, [`atomos_syscall_process::processor_time`].
+//! much its concern as its own. The machine's account is read by the one
+//! reader of it, `atomos_syscall_process::processor_ticks`, a process's by
+//! the one reader of it, [`atomos_syscall_process::processor_time`].
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use atomos_syscall_process::processor_time::{self, Machine};
+use atomos_syscall_process::processor_ticks::{self, Ticks};
+use atomos_syscall_process::processor_time;
 
 /// The span the machine's time is measured over: ten seconds, a tenth of
 /// the step's shortest program and long enough for a timer's work of a
@@ -61,8 +63,8 @@ impl Window {
     /// `after` its ticks, `then` and `now` each process's.
     #[must_use]
     pub fn between(
-        before: Machine,
-        after: Machine,
+        before: Ticks,
+        after: Ticks,
         then: &BTreeMap<u32, (String, u64)>,
         now: &BTreeMap<u32, (String, u64)>,
     ) -> Self {
@@ -170,10 +172,10 @@ pub enum Error {
 /// # Errors
 ///
 /// The file could not be read, or is not of its form.
-pub fn ticks(proc: &Path) -> Result<Machine, Error> {
+pub fn ticks(proc: &Path) -> Result<Ticks, Error> {
     let path = proc.join("stat");
     match std::fs::read_to_string(&path) {
-        Ok(stat) => processor_time::machine(&stat).ok_or(Error::Unformed { path }),
+        Ok(stat) => processor_ticks::read(&stat).ok_or(Error::Unformed { path }),
         Err(source) => Err(Error::Unread { path, source }),
     }
 }
@@ -269,10 +271,19 @@ mod tests {
     use std::collections::BTreeMap;
     use std::time::{Duration, Instant};
 
-    use atomos_syscall_process::processor_time::Machine;
+    use atomos_syscall_process::processor_ticks::Ticks;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Error, MOST_BUSY, Window, waited};
+
+    /// The machine's ticks, `busy` of `all`, on one processor.
+    fn machine(busy: u64, all: u64) -> Ticks {
+        Ticks {
+            busy,
+            all,
+            processors: 1,
+        }
+    }
 
     fn named(rows: &[(u32, &str, u64)]) -> BTreeMap<u32, (String, u64)> {
         rows.iter()
@@ -286,7 +297,7 @@ mod tests {
     /// busiest processes are named, the most first.
     #[test]
     fn a_window_is_quiet_at_a_hundredth_busy_and_names_its_busiest() {
-        let before = Machine { busy: 0, all: 0 };
+        let before = machine(0, 0);
         let then = named(&[(7, "kworker", 3), (9, "ended", 1), (12, "idle", 5)]);
         let now = named(&[
             (7, "kworker", 4),
@@ -294,15 +305,7 @@ mod tests {
             (40, "cargo", 6),
             (41, "rustc", 6),
         ]);
-        let quiet = Window::between(
-            before,
-            Machine {
-                busy: 10,
-                all: 1000,
-            },
-            &then,
-            &now,
-        );
+        let quiet = Window::between(before, machine(10, 1000), &then, &now);
         assert_eq!(quiet.busy, MOST_BUSY);
         assert!(quiet.quiet());
         assert_eq!(
@@ -313,22 +316,14 @@ mod tests {
                 (7, "kworker".to_owned(), 1)
             ]
         );
-        let busy = Window::between(
-            before,
-            Machine {
-                busy: 11,
-                all: 1000,
-            },
-            &then,
-            &now,
-        );
+        let busy = Window::between(before, machine(11, 1000), &then, &now);
         assert!(!busy.quiet());
         assert_eq!(
             busy.to_string(),
             "1.1 % of the processors' time busy, 1.0 % at the most; the busiest: cargo (40) 6 \
              ticks, rustc (41) 6 ticks, kworker (7) 1 ticks"
         );
-        let idle = Window::between(before, Machine { busy: 0, all: 0 }, &then, &then);
+        let idle = Window::between(before, machine(0, 0), &then, &then);
         assert_eq!(
             idle.to_string(),
             "0.0 % of the processors' time busy, 1.0 % at the most; no process ran a tick"
@@ -346,7 +341,11 @@ mod tests {
         let own = super::processes(proc).expect("listed");
         assert!(own.contains_key(&std::process::id()));
         let made = tempfile::tempdir().expect("a directory");
-        std::fs::write(made.path().join("stat"), "cpu  1 0 0 99 0 0 0 0 0 0\n").expect("written");
+        std::fs::write(
+            made.path().join("stat"),
+            "cpu  1 0 0 99 0 0 0 0 0 0\ncpu0 1 0 0 99 0 0 0 0 0 0\n",
+        )
+        .expect("written");
         for (pid, stat) in [
             ("7", "7 (a b) S 1 1 1 0 -1 0 0 0 0 0 3 4 0 0"),
             ("8", "8 (cut"),
@@ -358,7 +357,11 @@ mod tests {
         std::fs::create_dir(made.path().join("9")).expect("made");
         assert_eq!(
             super::ticks(made.path()).ok(),
-            Some(Machine { busy: 1, all: 100 })
+            Some(Ticks {
+                busy: 1,
+                all: 100,
+                processors: 1
+            })
         );
         assert_eq!(
             super::processes(made.path()).ok(),
@@ -380,10 +383,10 @@ mod tests {
                 .is_err_and(|why| why.contains("not of its form"))
         );
         // A count past what the kernel writes is no account, as the bench
-        // reads it too ([`atomos_syscall_process::processor_time`]), never a sum that wraps.
+        // reads it too (`processor_ticks`), never a sum that wraps.
         std::fs::write(
             made.path().join("stat"),
-            "cpu  18446744073709551615 1 0 0 0 0 0 0 0 0\n",
+            "cpu  18446744073709551615 1 0 0 0 0 0 0 0 0\ncpu0 1 0 0 0 0 0 0 0 0 0\n",
         )
         .expect("written");
         assert!(

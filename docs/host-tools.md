@@ -123,7 +123,6 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `publicsuffix` | Debian 13's | tests | the Public Suffix List, whose suffixes atomos-dhcp refuses as search domains, read by its tests as an image reads it (decision 0137) |
 | `acl` | Debian 13's | tests, effect, measurements, bench | setfacl, which gives the person udmabuf in ci/host-setup.sh |
 | `qemu-system-x86` | Debian 13's | effect, measurements, readme, bench | the hypervisor every acceptance test starts its machines on (section 15.9) |
-| `dbus-user-session` | Debian 13's | effect, measurements | the person's own bus, over which a run of acceptance tests asks the person's service manager for the scope its control groups are laid in (atomos_ci::control_groups) |
 | `clang-19` | Debian 13's | deps, tests | clang -E, which says which header defines each macro of the C libraries' bindings when they are generated again (decision 0261), and the compiler atomos-ingress's oracle compiles its XDP program with, as Debian's clang-19 compiles it |
 | `clang-tools-19` | Debian 13's | deps | c-index-test, which says which header declares each item of the C libraries' bindings when they are generated again (decision 0261) |
 | `graphviz` | Debian 13's | docbuild, coverage, effect, package, measurements, bench | dot, which draws the manual's diagrams, in docbuild and in the manual `cargo xtask release programs` builds beside the programs, which the package carries (decision 0087) |

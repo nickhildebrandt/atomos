@@ -2,8 +2,9 @@
 
 //! What the unit a process runs in held at most: its control group's
 //! `memory.peak` (cgroup v2, the kernel's `Documentation/admin-guide/
-//! cgroup-v2.rst`), read by the process itself as it ends, and the line it
-//! says it in (measurement 0240, amended 2026-12-26).
+//! cgroup-v2.rst`), read by the process itself as it ends through the one
+//! reader of a group's memory (`atomos_syscall_process::control_group`),
+//! and the line it says it in (measurement 0240, amended 2026-12-26).
 //!
 //! **Why a process reads it itself.** systemd keeps a unit's peak while the
 //! unit stays loaded (`MemoryPeak`), and says it as the unit stops --
@@ -32,10 +33,9 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use crate::unit;
+use atomos_syscall_process::control_group;
 
-/// What a group's `memory.peak` file is called, under the group's path.
-pub const FILE: &str = "memory.peak";
+use crate::unit;
 
 /// What stands between the unit and the bytes in the line a peak is said
 /// in.
@@ -56,7 +56,7 @@ pub struct Peak {
 /// Why the peak of the process's own unit could not be read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// A file could not be read.
+    /// The process's `cgroup` file could not be read.
     #[error("{path} could not be read")]
     Unreadable {
         /// The file.
@@ -68,25 +68,18 @@ pub enum Error {
     /// The process's `cgroup` file names no group.
     #[error("the process's group")]
     Ungrouped(#[source] unit::Error),
-    /// The group's `memory.peak` says no number of bytes as the kernel
-    /// writes one.
-    #[error("{path} says no number of bytes: {said:?}")]
-    Unnumbered {
-        /// The file.
-        path: PathBuf,
-        /// What it says, its first characters.
-        said: String,
-    },
+    /// The group's `memory.peak` could not be read, or says no number of
+    /// bytes as the kernel writes one: its one reader's refusal
+    /// ([`control_group::Group::memory_peak`]).
+    #[error(transparent)]
+    Peak(#[from] control_group::Error),
 }
-
-/// The characters of a file an error repeats at most.
-const QUOTED: usize = 32;
 
 impl Peak {
     /// What the unit of the system's service manager the process runs in
     /// held at most until now, its files read under `processes` (`/proc`
     /// on a machine: `self/cgroup`) and `groups` (`/sys/fs/cgroup`: the
-    /// group's [`FILE`]). `None` where the process's group is no unit's
+    /// group's `memory.peak`). `None` where the process's group is no unit's
     /// own ([`unit::Group::system`]): a group a unit made below its own --
     /// a person's manager's scopes and services among them --, a slice,
     /// the root. A person's login session is a scope of the system's
@@ -94,10 +87,10 @@ impl Peak {
     ///
     /// # Errors
     ///
-    /// [`Error::Unreadable`] where a file does not read -- a unit confined
-    /// from the groups' file system --, [`Error::Ungrouped`] where the
-    /// `cgroup` file names no group, and [`Error::Unnumbered`] where the
-    /// group's peak is no number.
+    /// [`Error::Unreadable`] where the process's `cgroup` file does not
+    /// read, [`Error::Ungrouped`] where it names no group, and
+    /// [`Error::Peak`] where the group's `memory.peak` does not read -- a
+    /// unit confined from the groups' file system -- or is no number.
     pub fn own(processes: &Path, groups: &Path) -> Result<Option<Self>, Error> {
         let file = processes.join("self").join("cgroup");
         let text = read(&file)?;
@@ -106,13 +99,9 @@ impl Peak {
             return Ok(None);
         };
         // The group's path is absolute and every component one: joined
-        // below the groups' root, it names a file there and nowhere else.
-        let file = groups.join(group.path().trim_start_matches('/')).join(FILE);
-        let said = read(&file)?;
-        let bytes = bytes(&said).ok_or_else(|| Error::Unnumbered {
-            said: said.chars().take(QUOTED).collect(),
-            path: file.clone(),
-        })?;
+        // below the groups' root, it names a group there and nowhere else.
+        let bytes = control_group::Group::at(groups.join(group.path().trim_start_matches('/')))
+            .memory_peak()?;
         Ok(Some(Self {
             unit: placement.unit,
             bytes,
@@ -161,12 +150,6 @@ fn begins_a_kernel_record(text: &str) -> bool {
     digits(seconds) && digits(microseconds) && microseconds.len() == 6
 }
 
-/// The bytes a group's file, `written`, says: a [`number`] and its one
-/// line's end.
-fn bytes(written: &str) -> Option<u64> {
-    number(written.strip_suffix('\n').unwrap_or(written))
-}
-
 /// The number `digits` says as the kernel writes one -- decimal digits
 /// alone, no sign, no leading nought but nought itself --: `None` for
 /// anything else.
@@ -189,9 +172,10 @@ fn read(path: &Path) -> Result<String, Error> {
 mod tests {
     use std::path::Path;
 
+    use atomos_syscall_process::control_group;
     use proptest::prelude::*;
 
-    use super::{Error, Peak, bytes};
+    use super::{Error, Peak, number};
 
     /// A machine's `/proc` and `/sys/fs/cgroup` in `at`: the process in
     /// `group`, whose `memory.peak` says `peak` where it is given.
@@ -274,13 +258,17 @@ mod tests {
             .join("groups")
             .join(&group[1..])
             .join("memory.peak");
-        assert!(matches!(own(at.path()), Err(Error::Unreadable { ref path, .. }) if *path == file));
+        assert!(matches!(
+            own(at.path()),
+            Err(Error::Peak(control_group::Error::Io { ref path, .. })) if *path == file
+        ));
         machine(at.path(), group, Some("max\n"));
         let unnumbered = own(at.path()).map_err(|error| atomos_error::said(&error));
         assert_eq!(
             unnumbered,
             Err(format!(
-                "{} says no number of bytes: \"max\\n\"",
+                "{} says no peak its reader can take: `max\\n` is no count of bytes on a line \
+                 of its own",
                 file.display()
             ))
         );
@@ -350,20 +338,19 @@ mod tests {
     /// each way of writing it otherwise refused.
     #[test]
     fn a_number_reads_only_as_the_kernel_writes_it() {
-        assert_eq!(bytes("0\n"), Some(0));
-        assert_eq!(bytes("18446744073709551615\n"), Some(u64::MAX));
+        assert_eq!(number("0"), Some(0));
+        assert_eq!(number("18446744073709551615"), Some(u64::MAX));
         for written in [
             "",
-            "\n",
-            "+1\n",
-            "01\n",
-            " 1\n",
-            "1 \n",
-            "1\n\n",
-            "max\n",
-            "18446744073709551616\n",
+            "+1",
+            "01",
+            " 1",
+            "1 ",
+            "1\n",
+            "max",
+            "18446744073709551616",
         ] {
-            assert_eq!(bytes(written), None, "{written:?}");
+            assert_eq!(number(written), None, "{written:?}");
         }
     }
 

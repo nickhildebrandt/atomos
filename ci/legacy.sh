@@ -6288,73 +6288,6 @@ user_scope_bound() {
     fi
 }
 
-# The innermost slice below the user's service manager of the group a
-# process's cgroup file $1 (`/proc/<pid>/cgroup`) names, by its unit's name,
-# which says its whole place (systemd.slice(5)); nothing where the process
-# runs in no slice of the manager's.
-manager_slice() {
-    awk -F/ '/^0::/ { for (i = 2; i <= NF; i++) {
-            if ($i ~ /^user@[0-9]+\.service$/) managed = 1
-            else if (managed && $i ~ /\.slice$/) slice = $i
-        } } END { print slice }' "$1"
-}
-
-# The shell that calls it, $BASHPID, moved into a scope of the user's
-# service manager named $1 (a unit `$1.scope`), its control group delegated
-# to it (`Delegate=yes`): the scope `systemd-run --user --scope` makes for
-# the program it starts, asked for here for a shell that runs on and keeps
-# everything it knows, by the manager's StartTransientUnit with its process
-# named. Waited for until the scope is active, its start job done, as
-# systemd-run waits for it, ten seconds at most: the manager attaches the
-# process again as the job ends, and a process moved to a group of the
-# scope's own before then was put back into the scope (2026-12-22).
-# Against its siblings it weighs $2 units (`CPUWeight=`, a unit's default
-# 100 each, 10000 at most): its delegation turns the processor controller
-# on among them, which until then shared the processors thread by thread,
-# and a run of twenty tests weighed as one unit got 3 to 11 of 64
-# processors beside two gates, its builds past their deadlines
-# (atomos-build5, 2026-12-22). In the run's own slice (below) its siblings
-# are the run's own units; against another gate on the machine it is the
-# runs' slices that weigh, each its own (the build VMs' tools give each run
-# one).
-# Asked over the user's own bus, at its socket in $XDG_RUNTIME_DIR, not at
-# the address the job's environment names, which is closed for the
-# programs the tests start (atomos_ci::task::NO_BUS): the scope is the
-# CI's own, and busctl speaks only to a bus, never to the manager's
-# private socket, which systemd-run and systemctl reach without one.
-# It is made in the slice of the manager's the shell runs in (`Slice=`,
-# manager_slice), where there is one: a scope asked for without one is
-# made in the manager's app.slice, outside the bound of the run that asked
-# for it, and the machines of a gate's tests were held to no bound of the
-# gate's slice (atomos-build12, 2026-12-26: the scope of a gate's run lay
-# in app.slice; atomos-build23 the same day: its guests took the host's
-# whole memory). In the run's slice, machines that pass its bound are
-# killed by the kernel there, not elsewhere on the host.
-delegated_scope() {
-    local unit="$1.scope" self="$BASHPID" listed="" until=$((SECONDS + 10)) slice
-    local weight=$(( $2 * 100 > 10000 ? 10000 : $2 * 100 ))
-    local placed=(4)
-    slice="$(manager_slice "/proc/$self/cgroup")"
-    [ -n "$slice" ] && placed=(5 Slice s "$slice")
-    if ! busctl --address="unix:path=$XDG_RUNTIME_DIR/bus" --quiet call \
-        org.freedesktop.systemd1 /org/freedesktop/systemd1 \
-        org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' "$unit" fail \
-        "${placed[@]}" PIDs au 1 "$self" Delegate b true CollectMode s inactive-or-failed \
-        CPUWeight t "$weight" 0; then
-        printf 'the user'"'"'s service manager made no scope %s for the acceptance tests\n' "$unit" >&2
-        return 1
-    fi
-    until systemctl --user --quiet is-active "$unit" \
-        && read -r listed <"/proc/$self/cgroup" && [ "${listed##*/}" = "$unit" ]; do
-        if [ "$SECONDS" -ge "$until" ]; then
-            printf 'the shell %s was not in the active %s within ten seconds of asking: %s\n' \
-                "$self" "$unit" "${listed:-}" >&2
-            return 1
-        fi
-        sleep 0.1
-    done
-}
-
 # `tests`, in order, run in `dir` by `binary` with what each said in
 # `results`, each to its deadline by the times kept in `history`, by the
 # driver (`cargo xtask acceptance`, atomos_ci::admission): ACCEPTANCE_JOBS
@@ -6370,8 +6303,10 @@ delegated_scope() {
 # ignored ones, a measurement's, and run as such.
 #
 # Where the user has a service manager, the run is one scope of it,
-# delegated, and its tree laid there by the driver (`cargo xtask
-# control-groups`, atomos_ci::control_groups): every test, with the machines
+# delegated, in the slice the shell runs in, weighed by ACCEPTANCE_JOBS
+# units, and its tree laid there by the driver, which asks the manager for
+# the scope and runs the tests in it (`cargo xtask control-groups scope`,
+# atomos_ci::control_groups): every test, with the machines
 # it boots itself through atomos-testkit, in a group of its own under
 # tests/, born there, and the programs it runs to their end -- its image
 # builds, and `atomos test` with the machines that boots, which belong under
@@ -6415,7 +6350,7 @@ run_acceptance() {
     case "$bound" in
         bounded) ;;
         none)
-            if ! MOST_AT_ONCE="$(admitted - "$dir" "$binary" "$results" "$memory" "$ignored" \
+            if ! MOST_AT_ONCE="$(admitted "$dir" "$binary" "$results" "$memory" "$ignored" \
                 <<<"$deadlines")"; then
                 fail "acceptance: the driver could not run the tests (above)"
                 MOST_AT_ONCE=0
@@ -6439,25 +6374,20 @@ run_acceptance() {
         trap 'exit 143' TERM
         trap 'exit 129' HUP
         # The machine's processors, which the builds are held to three
-        # quarters of, counted before the scope, which is then the shell's
-        # and the driver's alone.
+        # quarters of, counted outside the scope, which is then the
+        # driver's alone.
         processors="$(nproc)" || exit "$UNLAID"
-        delegated_scope "$unit" "$ACCEPTANCE_JOBS" || exit "$UNLAID"
-        # Named outside the command's substitution, whose own shell
-        # $BASHPID would be there.
-        runner="$BASHPID"
-        laid_in="$("$ATOMOS_CI_DRIVER" control-groups lay "$runner" "$processors")" \
-            || exit "$UNLAID"
-        admitted "$laid_in" "$dir" "$binary" "$results" "$memory" "$ignored" \
+        ATOMOS_TIER="$TIER" "$ATOMOS_CI_DRIVER" control-groups scope "$unit" "$processors" \
+            "$memory" "$KEPT" "$ACCEPTANCE_JOBS" "$dir" "$binary" "$results" ${ignored:+"$ignored"} \
             <<<"$deadlines" >"$most" || exit "$UNRUN"
     ) || ended=$?
     systemctl --user stop "$unit.scope" 2>/dev/null
     if [ "$ended" -eq "$UNLAID" ]; then
-        fail "the acceptance tests' scope could not be laid out (above), and none of them ran"
+        fail "the machine's processors could not be counted for the acceptance tests' scope (above), and none of them ran"
         return
     fi
     if [ "$ended" -eq "$UNRUN" ]; then
-        fail "acceptance: the driver could not run the tests (above)"
+        fail "acceptance: the driver could not lay the tests' scope or run them (above)"
         rm -f -- "$most"
         return
     fi
@@ -6468,20 +6398,21 @@ run_acceptance() {
     rm -f -- "$most"
 }
 
-# What run_acceptance's run ends with where its scope or its tree could not
-# be laid, and no test ran; and where the driver could not run them.
+# What run_acceptance's run ends with where the machine's processors could
+# not be counted, and no test ran; and where the driver could not lay the
+# run's scope or its tree, or run the tests.
 UNLAID=70
 UNRUN=71
 
 # The driver's run of the tests whose deadlines and names are on standard
-# input (`cargo xtask acceptance`): in the scope laid at $1, or in none
-# where it is `-`, in the crate's directory $2, by the test program $3,
-# what each said in $4, each admitted by the memory kept in $5, ignored
-# ones where $6 is `--ignored`. It answers the most that ran at once.
+# input (`cargo xtask acceptance`), in no scope of their own: in the
+# crate's directory $1, by the test program $2, what each said in $3, each
+# admitted by the memory kept in $4, ignored ones where $5 is `--ignored`.
+# It answers the most that ran at once.
 admitted() {
-    local laid="$1" dir="$2" binary="$3" results="$4" memory="$5" ignored="$6"
+    local dir="$1" binary="$2" results="$3" memory="$4" ignored="$5"
     ATOMOS_TIER="$TIER" "$ATOMOS_CI_DRIVER" acceptance "$memory" "$KEPT" "$ACCEPTANCE_JOBS" \
-        "$laid" "$dir" "$binary" "$results" ${ignored:+"$ignored"}
+        - "$dir" "$binary" "$results" ${ignored:+"$ignored"}
 }
 
 # The tests of the test program $1 a stage runs, one name a line: every

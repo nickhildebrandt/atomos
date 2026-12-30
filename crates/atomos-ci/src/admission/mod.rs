@@ -46,7 +46,8 @@
 //!   what another run took meanwhile, or a machine granted has not yet
 //!   touched, is never given twice.
 //! - **A machine the kernel killed for want of memory** in a test's groups
-//!   is said after what the test said ([`control_groups::killed_for_memory`]):
+//!   is said after what the test said (`memory.events`' `oom_kill`, read
+//!   by [`Group::memory_events`]):
 //!   at the run's bound the kernel kills in the run's own groups, and the
 //!   machine ends without a word. The runner's own group's count is read
 //!   as each test starts and ends, for every test -- a test in no groups of
@@ -911,8 +912,8 @@ enum Killed {
 fn killed(run: &Run, running: &Running) -> Killed {
     let mut own = 0;
     for group in running.groups.iter().flatten() {
-        match control_groups::killed_for_memory(group) {
-            Ok(count) => own += count,
+        match Group::at(group).memory_events() {
+            Ok(events) => own += events.oom_kill,
             Err(error) => return Killed::Unknown(atomos_error::said(&error)),
         }
     }

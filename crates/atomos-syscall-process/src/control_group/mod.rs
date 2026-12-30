@@ -7,9 +7,11 @@
 //! is in, a group made beneath another and removed, a process moved into
 //! one, the controllers one hands down, and what the kernel accounts to
 //! one -- the one reader of `cpu.stat` ([`cpu_stat`]), `memory.peak`
-//! ([`memory_peak`]) and `memory.stat` ([`memory_stat`]) in atomos, and of
-//! what a group has left of its bound ([`Group::memory_left`], [`bounded`])
-//! (the coordinator's rulings of 2026-12-23 and 2026-12-27 and
+//! ([`memory_peak`]), `memory.stat` ([`memory_stat`]) and `memory.events`
+//! ([`memory_events`]) in atomos, and of what a group holds and has left
+//! of its bound ([`Group::memory_held`], [`Group::memory_left`],
+//! [`bounded`]) and of which group along a process's path leaves it least
+//! ([`tightest`]) (the coordinator's rulings of 2026-12-23 and 2026-12-27 and
 //! cioneworld's of 2026-12-24: every crate that reads them reads them
 //! here, the CI's driver among them, which links no atomos-syscall). The
 //! CI's driver still makes, moves and watches its tests' groups by its
@@ -22,8 +24,10 @@
 //! call of its own, and none is `unsafe`.
 
 pub mod cpu_stat;
+pub mod memory_events;
 pub mod memory_peak;
 pub mod memory_stat;
+pub mod tightest;
 
 use std::path::{Path, PathBuf};
 
@@ -84,6 +88,16 @@ pub enum Error {
         /// What the reader refused.
         #[source]
         source: memory_stat::Error,
+    },
+    /// A group's `memory.events` says nothing [`memory_events::read`] can
+    /// take: the kernel never writes it so.
+    #[error("{} says no counts of memory events its reader can take", path.display())]
+    MemoryEventsUnread {
+        /// The file.
+        path: PathBuf,
+        /// What the reader refused.
+        #[source]
+        source: memory_events::Error,
     },
     /// A file of the hierarchy says nothing its reader can take: the kernel
     /// never writes it so.
@@ -370,6 +384,22 @@ impl Group {
         memory_peak::read(&read(&path)?).map_err(|source| Error::MemoryPeakUnread { path, source })
     }
 
+    /// How often the kernel met this group's memory boundaries, its own and
+    /// those beneath it counted ([`memory_events::read`] of its
+    /// `memory.events`): the processes its out-of-memory killer ended in
+    /// them among the counts.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the file cannot be read -- `ENOENT` in a group
+    /// without the controller --, [`Error::MemoryEventsUnread`] where it
+    /// says nothing [`memory_events::read`] can take.
+    pub fn memory_events(&self) -> Result<memory_events::MemoryEvents, Error> {
+        let path = self.0.join("memory.events");
+        memory_events::read(&read(&path)?)
+            .map_err(|source| Error::MemoryEventsUnread { path, source })
+    }
+
     /// What this group and those beneath it may hold at most, in bytes
     /// (`memory.max`, a single-value file): none where it says `max`, no
     /// bound.
@@ -423,9 +453,21 @@ impl Group {
     /// Those of [`Group::memory_bound`] and [`Group::memory_held`].
     pub fn memory_left(&self) -> Result<Option<u64>, Error> {
         match self.memory_bound()? {
-            Some(bound) => Ok(Some(bound.saturating_sub(self.memory_held()?))),
+            Some(bound) => self.memory_left_under(bound).map(Some),
             None => Ok(None),
         }
+    }
+
+    /// What this group and those beneath it may take more under `bound`,
+    /// its `memory.max` as read already ([`bounded`]), in bytes: `bound`
+    /// less what it holds ([`Group::memory_held`]), nought where it holds
+    /// more -- [`Group::memory_left`]'s one reckoning.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Group::memory_held`].
+    pub fn memory_left_under(&self, bound: u64) -> Result<u64, Error> {
+        Ok(bound.saturating_sub(self.memory_held()?))
     }
 
     /// This group removed (`rmdir(2)`): it holds no process and no group.
@@ -627,6 +669,24 @@ mod tests {
             own.memory_peak(),
             Err(Error::MemoryPeakUnread { path, .. }) if path == at("memory.peak")
         ));
+        assert!(
+            matches!(own.memory_events(), Err(Error::Io { path, what: "read", .. })
+                if path == at("memory.events")),
+            "no controller"
+        );
+        std::fs::write(
+            at("memory.events"),
+            "low 0\nhigh 0\nmax 7\noom 2\noom_kill 1\noom_group_kill 0\n",
+        )
+        .expect("laid");
+        let events = own.memory_events().expect("read");
+        assert_eq!((events.max, events.oom, events.oom_kill), (7, 2, 1));
+        std::fs::write(at("memory.events"), "oom 0\noom_kill 0\n").expect("laid");
+        assert!(matches!(
+            own.memory_events(),
+            Err(Error::MemoryEventsUnread { path, source }) if path == at("memory.events")
+                && source.to_string() == "it says no `low` as one count, once"
+        ));
     }
 
     /// Verifies: REQ-SYSCALL-7. Technique: partition. Oracle: specification
@@ -692,6 +752,19 @@ mod tests {
         assert_eq!(
             std::error::Error::source(&peak).map(ToString::to_string),
             Some("`max\\n` is no count of bytes on a line of its own".to_owned())
+        );
+        std::fs::write(root.path().join("memory.events"), "oom_kill 1\n").expect("laid");
+        let events = group.memory_events().expect_err("refused");
+        assert_eq!(
+            events.to_string(),
+            format!(
+                "{} says no counts of memory events its reader can take",
+                root.path().join("memory.events").display()
+            )
+        );
+        assert_eq!(
+            std::error::Error::source(&events).map(ToString::to_string),
+            Some("it says no `low` as one count, once".to_owned())
         );
         assert_eq!(
             Error::Ungrouped {

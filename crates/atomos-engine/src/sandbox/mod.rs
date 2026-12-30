@@ -1163,10 +1163,9 @@ impl Sandbox {
         // tmpfs larger than the memory and swap free, or than its control
         // group lets this process take, is no bound.
         self::room::Free::now()
-            .holds(bound)
-            .map_err(|crowded| Error::Unavailable {
-                why: said(&crowded),
-            })?;
+            .map_err(|unread| said(&unread))
+            .and_then(|free| free.holds(bound).map_err(|crowded| said(&crowded)))
+            .map_err(|why| Error::Unavailable { why })?;
         // Nor where the guard of the layer below the programs could not see
         // what they changed of it (M15.6): the change times of the file
         // system the layers are on, measured before every run.
@@ -1297,10 +1296,9 @@ impl Sandbox {
         // the places a build writes are a tmpfs held to its step's room, as
         // a run's upper layer is ([`Self::run`]).
         self::room::Free::now()
-            .holds(bound)
-            .map_err(|crowded| Error::Unavailable {
-                why: said(&crowded),
-            })?;
+            .map_err(|unread| said(&unread))
+            .and_then(|free| free.holds(bound).map_err(|crowded| said(&crowded)))
+            .map_err(|why| Error::Unavailable { why })?;
         // Warded before anything is laid, so that a build killed from here
         // on leaves nothing behind -- under `no_new_privs` too, where the
         // warden has the builder's own id, all a recipe's tree holds.

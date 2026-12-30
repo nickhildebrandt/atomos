@@ -487,7 +487,7 @@ impl Job {
                 return format!(
                     "the test programs of its scope run in rounds under the conditions, the \
                      driver's own program in a delegated scope: {} -- cargo xtask {} {}",
-                    FLAKES_SCOPE.join(" "),
+                    DELEGATED_SCOPE.join(" "),
                     crate::task::JOB,
                     self.id()
                 );
@@ -809,21 +809,22 @@ pub const fn rules_need(set: Set) -> Need {
     }
 }
 
-/// How the driver starts the flakes stage's job: in a transient scope of
-/// the user's service manager, its controllers handed to the job
-/// (`Delegate=yes`), which its starved row's groups are laid in
-/// ([`crate::flakes::groups`]) -- as the acceptance tests' runs are
-/// ([`crate::control_groups`]). `systemd-run --scope` becomes the program
-/// it starts, so that the job is the process the run started, in the
-/// group the run ends. The scope lies in the slice the driver runs in
-/// (`--slice-inherit`), as the stage shell's scopes do: the bounds of the
+/// How the driver starts a program in a delegated scope of its own -- the
+/// flakes stage's job, and an acceptance run ([`crate::control_groups::scope_asked`]):
+/// in a transient scope of the user's service manager, its controllers
+/// handed to the program (`Delegate=yes`), which the flakes' starved row's
+/// groups ([`crate::flakes::groups`]) and an acceptance run's tree
+/// ([`crate::control_groups`]) are laid in. `systemd-run --scope` becomes
+/// the program it starts, so that the job is the process the run started,
+/// in the group the run ends. The scope lies in the slice the driver runs
+/// in (`--slice-inherit`): the bounds of the
 /// run's slices hold the job too, and a scope of its own lies where the
 /// manager lays one by default, the slice the person's apps run in
 /// (`app.slice`), whose processes the programs under test that tell an app
 /// by its unit refuse as no app's ([`crate::flakes::groups::apart`]) --
 /// where the run is started there, its reaper starts the driver apart
 /// ([`crate::reaper::APART`]).
-pub const FLAKES_SCOPE: [&str; 7] = [
+pub const DELEGATED_SCOPE: [&str; 7] = [
     "systemd-run",
     "--user",
     "--scope",

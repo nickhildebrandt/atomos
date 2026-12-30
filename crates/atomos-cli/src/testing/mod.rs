@@ -959,12 +959,54 @@ fn built_and_tested(
     Ok(())
 }
 
+/// A machine a boot of the image starts: its name, the memory it is given,
+/// its processors and the display its boot shows it on.
+type Started<'a> = (
+    &'a str,
+    NonZeroU64,
+    std::num::NonZeroU32,
+    atomos_qemu::machine::Display,
+);
+
+/// Every machine a boot of the image starts: the project's other machines
+/// beside it, the image -- named `image`'s name, in its memory with its
+/// processors -- and, where `prober`, the prober; each on the display its
+/// boot shows it on, the prober on none. The one list of them that the
+/// plan counts ([`needed`]) and the boot reserves (`Boot::machines`,
+/// `atomos_qemu::reservation::needed`), so that a test never reserves
+/// more than it was planned at.
+fn started<'a>(
+    image: (&'a str, NonZeroU64, std::num::NonZeroU32),
+    prober: bool,
+    neighbours: &'a [Neighbour],
+) -> Vec<Started<'a>> {
+    let shown = atomos_qemu::machine::Display::OF_A_MACHINE;
+    (neighbours.iter())
+        .map(|neighbour| {
+            (
+                neighbour.name.as_str(),
+                neighbour.carried.memory,
+                neighbour.carried.processors,
+                shown,
+            )
+        })
+        .chain([(image.0, image.1, image.2, shown)])
+        .chain(prober.then_some((
+            "the prober",
+            PROBER_MEMORY,
+            PROBER_PROCESSORS,
+            atomos_qemu::machine::Display::None,
+        )))
+        .collect()
+}
+
 /// What the test of the image that carries `carried` needs of the host
-/// at once, with `neighbours` booted beside it, as `asked`: the image in
-/// its memory, every neighbour in its own and the prober in its, where the
-/// image has wires; and its claims asked once, twice again for each
-/// disturbance -- while degraded and once clear -- and once more where
-/// the breaking run asks them.
+/// at once, with `neighbours` booted beside it, as `asked`: every machine
+/// its boot starts ([`started`]) -- the image in its memory, every
+/// neighbour in its own and the prober in its, where the image has wires
+/// -- each at what its boot reserves it at; and its claims asked once,
+/// twice again for each disturbance -- while degraded and once clear --
+/// and once more where the breaking run asks them.
 ///
 /// # Errors
 ///
@@ -975,24 +1017,23 @@ fn needed(
     neighbours: &[Neighbour],
     asked: &Asked<'_>,
 ) -> Result<concurrency::Need, Error> {
-    let image = (
-        asked.memory.unwrap_or(carried.memory).get(),
-        carried.processors.get(),
-    );
-    let prober = (!carried.wires.is_empty()).then_some((PROBER_MEMORY.get(), 1));
-    let beside = neighbours.iter().map(|neighbour| {
+    let machines = started(
         (
-            neighbour.carried.memory.get(),
-            neighbour.carried.processors.get(),
-        )
-    });
+            "the image",
+            asked.memory.unwrap_or(carried.memory),
+            carried.processors,
+        ),
+        !carried.wires.is_empty(),
+        neighbours,
+    );
     let disturbances =
         disturbing::Disturbance::chosen(asked.left_out, carried.world_beside(neighbours)?);
     let count = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
     let breaking = u64::from(asked.breaking && !carried.fitted);
     let rounds = 1 + 2 * count(disturbances.len()) + breaking;
     Ok(concurrency::Need::of(
-        std::iter::once(image).chain(prober).chain(beside),
+        (machines.into_iter())
+            .map(|(_, memory, processors, display)| (memory, processors.get(), display)),
         count(carried.claims.lines().count()),
         rounds,
     ))

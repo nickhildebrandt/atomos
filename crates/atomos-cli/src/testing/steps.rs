@@ -1826,7 +1826,11 @@ mod tests {
                 return Err(anyhow!("the host's room could not be read"));
             }
             let idle = Spent {
-                host: atomos_syscall_process::processor_time::Machine { busy: 0, all: 1 },
+                host: atomos_syscall_process::processor_ticks::Ticks {
+                    busy: 0,
+                    all: 1,
+                    processors: 1,
+                },
                 own: 0,
             };
             Ok(Room::of(

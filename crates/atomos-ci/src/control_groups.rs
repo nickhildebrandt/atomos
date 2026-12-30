@@ -20,13 +20,13 @@
 //! The weights hold only between siblings, so the work a booting guest
 //! waits for and the builds of *every* other test must have siblings for
 //! ancestors -- never one group a test, whose weight is every other test's.
-//! The stage's shell runs the whole run in one scope of the user's service
+//! The driver runs the whole run in one scope of the user's service
 //! manager, delegated to it (`Delegate=yes`, systemd's control group
 //! delegation), and lays this tree in it:
 //!
 //! ```text
 //! atomos-acceptance-<shell>-<n>.scope  the run, delegated
-//! |-- runner/                    the stage's shell that starts the tests
+//! |-- runner/                    the driver that runs the tests
 //! |-- tests/   cpu.weight 1000   a group each test: the test's process,
 //! |   `-- <test>/                the machines it boots itself, the
 //! |                              stand-ins they reach, and all else it
@@ -80,15 +80,26 @@
 //!   8.7 s, booting at a load of 416 on 64 processors, once every build
 //!   was born in its group (atomos-build5).
 //!
-//! Against the user's other work -- another checkout's gate -- the run
-//! weighs as many of the user's units as it runs tests at once, which the
-//! shell asks its scope for: the share its tests had before its delegation
-//! turned the processor controller on among the user's units.
+//! Against its siblings the run weighs as many units as it runs tests at
+//! once (`CPUWeight=`, [`weight`]): the share its tests had before its
+//! delegation turned the processor controller on among them. In the run's
+//! own slice its siblings are the run's own units; against another gate on
+//! the machine it is the runs' slices that weigh, each its own (the build
+//! VMs' tools give each run one).
 //!
-//! The shell asks for the scope and lays the tree through
-//! `cargo xtask control-groups lay` ([`lay`]). Nothing is written outside
-//! the scope the run was delegated: the tree is laid only in a scope named
-//! for a run ([`SCOPE_PREFIX`]) that holds the shell that asked.
+//! The stage's shell asks the driver for the run (`cargo xtask
+//! control-groups scope`, [`scope_asked`]), which asks the user's service
+//! manager for the scope by `systemd-run --user --scope` (the words of
+//! [`crate::plan::DELEGATED_SCOPE`]) and becomes it: the manager makes the
+//! scope, delegated, in the slice the asking driver runs in
+//! (`--slice-inherit`) -- the run's, whose bound then holds the machines;
+//! asked without it, the manager made it in its `app.slice`, outside every
+//! bound of the run (atomos-build12 and atomos-build23, 2026-12-26) -- and
+//! starts the driver in it once the scope is active, which lays the tree
+//! ([`lay`]) and runs the tests (`control-groups laid`,
+//! [`crate::admission`]). Nothing is written outside the scope the run was
+//! delegated: the tree is laid only in a scope named for a run
+//! ([`SCOPE_PREFIX`]) that holds the driver.
 //!
 //! The disks are not weighed: the user's service manager is delegated the
 //! `cpu`, `memory` and `pids` controllers alone on Debian 13 (its
@@ -108,14 +119,15 @@ use atomos_output::Output;
 
 /// How every scope a run is laid in is named, by the stage's shell: its
 /// unit is `atomos-acceptance-<shell>-<n>.scope`, the shell's process ID
-/// and the count of its runs.
+/// and the count of its runs, which the shell stops once the run ends.
 pub const SCOPE_PREFIX: &str = "atomos-acceptance-";
 
 /// The ending of a scope unit's name.
 const SCOPE_SUFFIX: &str = ".scope";
 
-/// The group of the stage's shell, a leaf: a group whose controllers are
-/// handed down holds no process of its own (cgroup v2's rule).
+/// The group of the driver that runs the tests, a leaf: a group whose
+/// controllers are handed down holds no process of its own (cgroup v2's
+/// rule).
 pub const RUNNER: &str = "runner";
 
 /// The group of the tests, their machines and all else they start but the
@@ -236,20 +248,6 @@ pub enum Error {
         /// The process.
         pid: u32,
     },
-    /// The shell that asked is not in the driver's group.
-    #[error(
-        "the shell {runner} is in {}, not in the scope the driver runs in, {}: the tree is laid only in the scope of the shell that asks",
-        its.display(),
-        scope.display()
-    )]
-    Apart {
-        /// The shell.
-        runner: u32,
-        /// Its group.
-        its: PathBuf,
-        /// The driver's.
-        scope: PathBuf,
-    },
     /// The group is no scope of a run.
     #[error(
         "{} is no scope of a run of acceptance tests ({SCOPE_PREFIX}<n>{SCOPE_SUFFIX}), and nothing is laid in it",
@@ -272,9 +270,9 @@ pub enum Error {
         /// Those it was given.
         available: String,
     },
-    /// The scope still holds processes of its own once the shell left it.
+    /// The scope still holds processes of its own once the driver left it.
     #[error(
-        "the scope {} still holds processes {pids} once its shell moved to {RUNNER}/, and no controller can be handed down past them",
+        "the scope {} still holds processes {pids} once its driver moved to {RUNNER}/, and no controller can be handed down past them",
         scope.display()
     )]
     Occupied {
@@ -294,14 +292,6 @@ pub enum Error {
     Unnamed {
         /// The name.
         name: String,
-    },
-    /// A file of a group does not say what the kernel always says in it.
-    #[error("{} does not say {what}", path.display())]
-    Unsaid {
-        /// The file.
-        path: PathBuf,
-        /// What it does not say.
-        what: &'static str,
     },
     /// A test's group did not empty once its processes were killed.
     #[error(
@@ -373,29 +363,19 @@ impl Hierarchy {
     }
 }
 
-/// The tree laid in the scope the driver, `own`, runs in, which must hold
-/// `runner`, the stage's shell that asked: both moved into [`RUNNER`],
-/// then every [`settings`] of a machine of `processors` written, each group
-/// made before its first. The scope's path is answered, which the shell
-/// hands every test.
+/// The tree laid in the scope the driver, `own`, runs in: the driver
+/// moved into [`RUNNER`], then every [`settings`] of a machine of
+/// `processors` written, each group made before its first. The scope's
+/// path is answered, which the run hands every test.
 ///
 /// # Errors
 ///
-/// [`Error::Apart`] where the shell is elsewhere, [`Error::Foreign`] where
-/// the scope is not a run's, [`Error::Undelegated`] where a controller of
-/// [`CONTROLLERS`] was not delegated to it, [`Error::Occupied`] where it
-/// still holds a process once the two moved, and what reading and writing
-/// its files met.
-pub fn lay(
-    hierarchy: &Hierarchy,
-    (runner, own): (u32, u32),
-    processors: NonZeroUsize,
-) -> Result<PathBuf, Error> {
+/// [`Error::Foreign`] where the scope is not a run's,
+/// [`Error::Undelegated`] where a controller of [`CONTROLLERS`] was not
+/// delegated to it, [`Error::Occupied`] where it still holds a process once
+/// the driver moved, and what reading and writing its files met.
+pub fn lay(hierarchy: &Hierarchy, own: u32, processors: NonZeroUsize) -> Result<PathBuf, Error> {
     let scope = hierarchy.group_of(own)?;
-    let its = hierarchy.group_of(runner)?;
-    if its != scope {
-        return Err(Error::Apart { runner, its, scope });
-    }
     let named = scope
         .file_name()
         .and_then(|name| name.to_str())
@@ -416,7 +396,6 @@ pub fn lay(
         });
     }
     let leaf = made(&scope.join(RUNNER))?;
-    moved(&leaf, runner)?;
     moved(&leaf, own)?;
     let left = read(&scope.join("cgroup.procs"))?;
     if !left.trim().is_empty() {
@@ -433,6 +412,42 @@ pub fn lay(
         written(&group.join(setting.file), &setting.value)?;
     }
     Ok(scope)
+}
+
+/// The weight a run of `jobs` tests at once asks its scope for against its
+/// siblings (`CPUWeight=`): a unit's default, 100, for each test, one at
+/// the least and the most a weight may be, 10000, at the most.
+#[must_use]
+pub fn weight(jobs: usize) -> usize {
+    jobs.clamp(1, 100) * 100
+}
+
+/// The driver at `driver` asking the user's service manager for the scope
+/// `unit` of a run of `jobs` tests at once and becoming it there
+/// (`systemd-run --user --scope`, [`crate::plan::DELEGATED_SCOPE`]): the
+/// unit `<unit>.scope`, delegated, in the slice the driver runs in, weighed
+/// by [`weight`], left to the manager to collect once it ends, and the
+/// driver started in it once it is active -- `control-groups laid
+/// <processors>` with `acceptance`'s words, `<memory> <tier> <jobs>
+/// <directory> <binary> <results> [--ignored]` -- handed the caller's
+/// variables whole, as the shell started it before.
+#[must_use]
+pub fn scope_asked(
+    driver: &Path,
+    (unit, jobs): (&str, usize),
+    processors: &str,
+    acceptance: &[&str],
+) -> crate::process::Program {
+    let [manager, words @ ..] = crate::plan::DELEGATED_SCOPE;
+    crate::process::Program::new(manager)
+        .args(words)
+        .arg(format!("--unit={unit}{SCOPE_SUFFIX}"))
+        .arg(format!("--property=CPUWeight={}", weight(jobs)))
+        .arg("--")
+        .arg(driver)
+        .args(["control-groups", "laid", processors])
+        .args(acceptance)
+        .with_the_caller_s_variables()
 }
 
 /// Test `test` of the run laid in `scope` entered: its two groups made,
@@ -496,26 +511,6 @@ pub fn end(scope: &Path, test: &str, patience: Duration) -> Result<(), Error> {
     Ok(())
 }
 
-/// How many processes of `group` and the groups below it the kernel's
-/// out-of-memory killer killed (`memory.events`' `oom_kill`, counted up
-/// the hierarchy): where the run's bound is reached, the kernel kills in
-/// the run's own groups, and a machine killed so ends without a word.
-///
-/// # Errors
-///
-/// [`Error::Read`] where the group's `memory.events` cannot be read, and
-/// [`Error::Unsaid`] where it holds no count of `oom_kill`.
-pub fn killed_for_memory(group: &Path) -> Result<u64, Error> {
-    let path = group.join("memory.events");
-    read(&path)?
-        .lines()
-        .find_map(|line| line.strip_prefix("oom_kill ")?.parse().ok())
-        .ok_or(Error::Unsaid {
-            path,
-            what: "oom_kill, a count",
-        })
-}
-
 /// Every process of `group` and of the groups below it, as their
 /// `cgroup.procs` list them: a process whose parent ended stays in its
 /// group, where a walk of its parents' children loses it.
@@ -545,41 +540,81 @@ pub fn processes(group: &Path) -> Result<Vec<u32>, Error> {
     Ok(found)
 }
 
-/// `cargo xtask control-groups <lay|exec> ...`: the stage's shell's step
-/// and the run's, each said in what it answers or why it failed.
+/// `cargo xtask control-groups <scope|laid|exec> ...`: the stage's shell's
+/// step and the run's, each said in what it answers or why it failed.
 pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    answered(&Hierarchy::system(), std::process::id(), arguments, output)
+    answered(
+        (&Hierarchy::system(), std::process::id()),
+        arguments,
+        output,
+        &crate::admission::main,
+    )
 }
 
-/// [`main`] in `hierarchy`, the driver's own process `own`.
-fn answered(hierarchy: &Hierarchy, own: u32, arguments: &[String], output: &Output) -> ExitCode {
+/// [`main`] in `hierarchy`, the driver's own process `own`, the run laid
+/// handed to `accepted` -- [`crate::admission::main`] -- with its words.
+fn answered(
+    (hierarchy, own): (&Hierarchy, u32),
+    arguments: &[String],
+    output: &Output,
+    accepted: &dyn Fn(&[String], &Output) -> ExitCode,
+) -> ExitCode {
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
-    let done = match words.as_slice() {
-        ["lay", runner, processors] => pid(runner)
-            .and_then(|runner| lay(hierarchy, (runner, own), counted(processors)?))
-            .map(|scope| scope.display().to_string()),
-        ["exec", scope, test, "--", program, rest @ ..] => {
-            return born(output, (Path::new(scope), test, own), program, rest);
-        }
-        _ => {
-            output.error(USAGE);
-            return ExitCode::from(crate::task::USAGE);
-        }
+    let failed = |error: &dyn std::error::Error| {
+        output.error(&atomos_error::said(error));
+        ExitCode::FAILURE
     };
-    match done {
-        Ok(scope) => {
-            output.answer(&format!("{scope}\n"));
-            ExitCode::SUCCESS
+    let misused = || {
+        output.error(USAGE);
+        ExitCode::from(crate::task::USAGE)
+    };
+    match words.as_slice() {
+        ["scope", unit, processors, acceptance @ ..] if unit.starts_with(SCOPE_PREFIX) => {
+            let Some(jobs) = jobs_of(acceptance) else {
+                return misused();
+            };
+            // The driver's own program; where the kernel cannot say it, none,
+            // which systemd-run refuses, saying so, as it refuses any other.
+            let driver = std::env::current_exe().unwrap_or_default();
+            failed(&scope_asked(&driver, (*unit, jobs), processors, acceptance).replace())
         }
-        Err(error) => {
-            output.error(&atomos_error::said(&error));
-            ExitCode::FAILURE
+        ["laid", processors, acceptance @ ..] if jobs_of(acceptance).is_some() => {
+            match counted(processors).and_then(|processors| lay(hierarchy, own, processors)) {
+                Ok(scope) => accepted(&handed(acceptance, &scope), output),
+                Err(error) => failed(&error),
+            }
         }
+        ["exec", scope, test, "--", program, rest @ ..] => {
+            born(output, (Path::new(scope), test, own), program, rest)
+        }
+        _ => misused(),
     }
 }
 
+/// The count of tests at once of `acceptance`'s words, `<memory> <tier>
+/// <jobs> <directory> <binary> <results> [--ignored]`: `None` for words
+/// out of that form, which ask no scope and lay no tree before acceptance
+/// would refuse them.
+fn jobs_of(acceptance: &[&str]) -> Option<usize> {
+    match acceptance {
+        [_, _, jobs, _, _, _] | [_, _, jobs, _, _, _, "--ignored"] => jobs.parse().ok(),
+        _ => None,
+    }
+}
+
+/// Acceptance's words, `acceptance`, with the scope laid, `scope`, in their
+/// fourth place: `<memory> <tier> <jobs> <scope> <directory> <binary>
+/// <results> [--ignored]` ([`crate::admission::USAGE`]).
+fn handed(acceptance: &[&str], scope: &Path) -> Vec<String> {
+    let (before, after) = acceptance.split_at(3.min(acceptance.len()));
+    (before.iter().map(|word| (*word).to_owned()))
+        .chain([scope.display().to_string()])
+        .chain(after.iter().map(|word| (*word).to_owned()))
+        .collect()
+}
+
 /// What a misused `control-groups` says.
-pub const USAGE: &str = "control-groups takes lay <shell> <processors> or exec <scope> <test> -- <program> [<argument>...]: the control groups of a run of acceptance tests";
+pub const USAGE: &str = "control-groups takes scope <unit> <processors> <memory> <tier> <jobs> <directory> <binary> <results> [--ignored], the run asked for in a delegated scope of its own; laid <processors> and the same words of acceptance's, the run in it; or exec <scope> <test> -- <program> [<argument>...]: the control groups of a run of acceptance tests";
 
 /// `program`, given `arguments`, born in the group of `test` under
 /// [`TESTS`] of the run laid in `scope`: the driver, `own`, enters the
@@ -625,7 +660,8 @@ pub const UNENTERED: u8 = 2;
 /// run: a shell's for a program it cannot run.
 pub const UNRUN: u8 = 127;
 
-/// A process's ID as a command line names it.
+/// A process's ID as a command line or a list of a group's processes
+/// names it.
 fn pid(word: &str) -> Result<u32, Error> {
     word.parse().map_err(|_| Error::Unparsed {
         word: word.to_owned(),
@@ -719,16 +755,13 @@ mod tests {
 
     use super::{
         BUILDS, BUILDS_WEIGHT, Error, Hierarchy, LOOKED_EVERY, RUNNER, Setting, TESTS,
-        TESTS_WEIGHT, answered, end, enter, lay, main, moved, settings,
+        TESTS_WEIGHT, answered, end, enter, lay, main, moved, scope_asked, settings, weight,
     };
 
     /// The scope a run is laid in, under the mount, as the user's service
     /// manager names it.
     const SCOPE: &str =
         "user.slice/user-1000.slice/user@1000.service/app.slice/atomos-acceptance-7-1.scope";
-
-    /// The stage's shell.
-    const SHELL: u32 = 4100;
 
     /// The driver.
     const DRIVER: u32 = 4101;
@@ -744,8 +777,8 @@ mod tests {
     }
 
     impl Stand {
-        /// The shell and the driver both in [`SCOPE`], delegated every
-        /// controller, and no process left in it once they moved.
+        /// The driver in [`SCOPE`], delegated every controller, and no
+        /// process left in it once it moved.
         fn new() -> Self {
             let stand = Self {
                 directory: tempfile::tempdir().expect("a directory of the test's own"),
@@ -755,7 +788,6 @@ mod tests {
             std::fs::write(scope.join("cgroup.controllers"), "cpu io memory pids\n")
                 .expect("written");
             std::fs::write(scope.join("cgroup.procs"), "").expect("written");
-            stand.listed(SHELL, &format!("0::/{SCOPE}\n"));
             stand.listed(DRIVER, &format!("0::/{SCOPE}\n"));
             stand
         }
@@ -815,15 +847,16 @@ mod tests {
         assert_eq!(ceiling(1).as_deref(), Some("100000 100000"));
     }
 
+    /// Verifies: REQ-CI-492. Technique: example. Oracle: specification --
+    /// the driver moved into the leaf, the controllers handed down, the
+    /// tests weighed ten times the builds and the builds held to three
+    /// quarters of the processors.
     #[test]
-    fn a_run_s_tree_is_laid_in_its_scope_with_the_shell_and_the_driver_in_their_leaf() {
+    fn a_run_s_tree_is_laid_in_its_scope_with_the_driver_in_its_leaf() {
         let stand = Stand::new();
-        let scope = lay(&stand.hierarchy(), (SHELL, DRIVER), PROCESSORS).expect("laid");
+        let scope = lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect("laid");
         assert_eq!(scope, stand.scope());
-        assert_eq!(
-            read(&scope.join(RUNNER).join("cgroup.procs")),
-            "4100\n4101\n"
-        );
+        assert_eq!(read(&scope.join(RUNNER).join("cgroup.procs")), "4101\n");
         assert_eq!(
             read(&scope.join("cgroup.subtree_control")),
             "+cpu +memory +pids"
@@ -839,37 +872,26 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-492. Technique: partition (a scope that is no run's,
+    /// one not delegated a controller, one holding a process beside the
+    /// driver). Oracle: specification -- nothing is written outside a run's
+    /// delegated scope.
     #[test]
-    fn a_tree_is_laid_only_in_a_run_s_scope_that_holds_the_shell_and_was_delegated_its_controllers()
-    {
-        // The shell elsewhere: the driver's scope is not its.
-        let stand = Stand::new();
-        stand.listed(
-            SHELL,
-            "0::/user.slice/user-1000.slice/user@1000.service/app.slice/gate.service\n",
-        );
-        let error = lay(&stand.hierarchy(), (SHELL, DRIVER), PROCESSORS).expect_err("apart");
-        assert!(
-            matches!(error, Error::Apart { runner: SHELL, .. }),
-            "{}",
-            said(&error)
-        );
-        assert!(said(&error).contains("gate.service"), "{}", said(&error));
-
+    fn a_tree_is_laid_only_in_a_run_s_scope_that_holds_the_driver_and_was_delegated_its_controllers()
+     {
         // A scope that is no run's: a person's terminal.
         let stand = Stand::new();
         let terminal = "user.slice/user-1000.slice/user@1000.service/app.slice/vte-spawn-1.scope";
         std::fs::create_dir_all(stand.hierarchy().mount.join(terminal)).expect("made");
-        stand.listed(SHELL, &format!("0::/{terminal}\n"));
         stand.listed(DRIVER, &format!("0::/{terminal}\n"));
-        let error = lay(&stand.hierarchy(), (SHELL, DRIVER), PROCESSORS).expect_err("foreign");
+        let error = lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect_err("foreign");
         assert!(matches!(error, Error::Foreign { .. }), "{}", said(&error));
         assert!(!stand.hierarchy().mount.join(terminal).join(RUNNER).exists());
 
         // A run's scope without the processor's controller.
         let stand = Stand::new();
         std::fs::write(stand.scope().join("cgroup.controllers"), "memory pids\n").expect("written");
-        let error = lay(&stand.hierarchy(), (SHELL, DRIVER), PROCESSORS).expect_err("undelegated");
+        let error = lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect_err("undelegated");
         assert!(
             matches!(error, Error::Undelegated { missing: "cpu", .. }),
             "{}",
@@ -881,10 +903,10 @@ mod tests {
             said(&error)
         );
 
-        // A process the shell left in the scope.
+        // A process left in the scope beside the driver.
         let stand = Stand::new();
         std::fs::write(stand.scope().join("cgroup.procs"), "4102\n4103\n").expect("written");
-        let error = lay(&stand.hierarchy(), (SHELL, DRIVER), PROCESSORS).expect_err("occupied");
+        let error = lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect_err("occupied");
         assert!(
             matches!(&error, Error::Occupied { pids, .. } if pids == "4102 4103"),
             "{}",
@@ -895,13 +917,13 @@ mod tests {
         // A process in no group of the unified hierarchy, and one gone.
         let stand = Stand::new();
         stand.listed(DRIVER, "1:name=systemd:/\n");
-        let error = lay(&stand.hierarchy(), (SHELL, DRIVER), PROCESSORS).expect_err("ungrouped");
+        let error = lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect_err("ungrouped");
         assert!(
             matches!(error, Error::Ungrouped { pid: DRIVER }),
             "{}",
             said(&error)
         );
-        let error = lay(&stand.hierarchy(), (4199, 4199), PROCESSORS).expect_err("gone");
+        let error = lay(&stand.hierarchy(), 4199, PROCESSORS).expect_err("gone");
         assert!(matches!(error, Error::Read { .. }), "{}", said(&error));
         assert!(said(&error).contains("4199/cgroup"), "{}", said(&error));
     }
@@ -909,7 +931,7 @@ mod tests {
     #[test]
     fn a_test_enters_its_tests_group_and_is_answered_its_builds_group() {
         let stand = Stand::new();
-        let scope = lay(&stand.hierarchy(), (SHELL, DRIVER), PROCESSORS).expect("laid");
+        let scope = lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect("laid");
         let test = "desktop::a_desktop_machine_boots";
         let builds = enter(&scope, test, 4200).expect("entered");
         assert_eq!(builds, scope.join(BUILDS).join(test));
@@ -929,7 +951,7 @@ mod tests {
     #[test]
     fn a_name_that_is_no_step_of_a_path_names_no_group() {
         let stand = Stand::new();
-        let scope = lay(&stand.hierarchy(), (SHELL, DRIVER), PROCESSORS).expect("laid");
+        let scope = lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect("laid");
         let long = "a".repeat(256);
         for name in ["", ".", "..", "a/b", "a\nb", "a\0b", long.as_str()] {
             let error = enter(&scope, name, 4200).expect_err(name);
@@ -953,7 +975,7 @@ mod tests {
     #[test]
     fn an_ended_test_s_groups_are_killed_and_waited_for_until_they_are_empty() {
         let stand = Stand::new();
-        let scope = lay(&stand.hierarchy(), (SHELL, DRIVER), PROCESSORS).expect("laid");
+        let scope = lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect("laid");
         let test = "a_test";
         enter(&scope, test, 4200).expect("entered");
         let groups = [scope.join(TESTS).join(test), scope.join(BUILDS).join(test)];
@@ -982,36 +1004,6 @@ mod tests {
         // A group whose events cannot be read.
         std::fs::remove_file(groups[0].join("cgroup.events")).expect("removed");
         let error = end(&scope, test, Duration::ZERO).expect_err("unread");
-        assert!(matches!(error, Error::Read { .. }), "{}", said(&error));
-    }
-
-    /// Verifies: REQ-CI-641. Technique: equivalence classes of a group's
-    /// `memory.events` (kills counted, none, no count, unread). Oracle:
-    /// specification (the kernel's cgroup v2 documentation): the
-    /// `oom_kill` count, and a file without one named.
-    #[test]
-    fn a_group_s_kills_for_want_of_memory_are_its_events_oom_kill() {
-        let at = tempfile::tempdir().expect("a directory of the test's own");
-        let group = at.path();
-        let events = group.join("memory.events");
-        std::fs::write(
-            &events,
-            "low 0\nhigh 0\nmax 9\noom 2\noom_kill 2\noom_group_kill 0\n",
-        )
-        .expect("written");
-        assert_eq!(super::killed_for_memory(group).expect("read"), 2);
-        std::fs::write(&events, "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\n").expect("written");
-        assert_eq!(super::killed_for_memory(group).expect("read"), 0);
-        std::fs::write(&events, "low 0\noom_group_kill 3\n").expect("written");
-        assert_eq!(
-            super::killed_for_memory(group).map_err(|error| said(&error)),
-            Err(format!(
-                "{} does not say oom_kill, a count",
-                events.display()
-            ))
-        );
-        std::fs::remove_file(&events).expect("removed");
-        let error = super::killed_for_memory(group).expect_err("unread");
         assert!(matches!(error, Error::Read { .. }), "{}", said(&error));
     }
 
@@ -1049,37 +1041,68 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-CI-492. Technique: example (acceptance's words with
+    /// and without `--ignored`). Oracle: specification -- `laid` lays the
+    /// tree with the driver in its leaf and hands acceptance its words with
+    /// the scope in their fourth place (`crate::admission::USAGE`).
     #[test]
-    fn the_command_line_answers_each_step_or_says_why_it_failed() {
+    fn the_command_line_lays_the_run_and_hands_it_on() {
+        let acceptance = ["memory.tsv", "commit", "3", "dir", "bin", "out"];
+        for ignored in [&[][..], &["--ignored"][..]] {
+            let stand = Stand::new();
+            let (output, _) = atomos_output::Output::kept(false);
+            let handed = std::cell::RefCell::new(Vec::new());
+            let accepted = |words: &[String], _: &atomos_output::Output| {
+                handed.replace(words.to_vec());
+                ExitCode::from(7)
+            };
+            let asked: Vec<String> = (["laid", "64"].iter())
+                .chain(&acceptance)
+                .chain(ignored)
+                .map(|word| (*word).to_owned())
+                .collect();
+            assert_eq!(
+                answered((&stand.hierarchy(), DRIVER), &asked, &output, &accepted),
+                ExitCode::from(7),
+                "acceptance's own status"
+            );
+            let scope = stand.scope();
+            assert_eq!(
+                read(&scope.join(RUNNER).join("cgroup.procs")),
+                format!("{DRIVER}\n")
+            );
+            assert_eq!(read(&scope.join(BUILDS).join("cpu.max")), "4800000 100000");
+            let place = scope.display().to_string();
+            let expected: Vec<&str> = (["memory.tsv", "commit", "3", place.as_str()].iter())
+                .chain(&["dir", "bin", "out"])
+                .chain(ignored)
+                .copied()
+                .collect();
+            assert_eq!(handed.into_inner(), expected);
+        }
+    }
+
+    /// Verifies: REQ-CI-492. Technique: partition (a count of processors
+    /// that is none, nought, a scope that is no run's, a unit named for no
+    /// run, acceptance's words too few, one too many or of no count of
+    /// jobs). Oracle: specification -- what cannot be laid is said and runs
+    /// nothing; a command line out of its form says what it takes, and
+    /// asks the service manager for no scope.
+    #[test]
+    fn the_command_line_says_why_it_laid_nothing() {
         let stand = Stand::new();
-        let (output, kept) = atomos_output::Output::kept(false);
         let words = |words: &[&str]| {
             words
                 .iter()
                 .map(|word| (*word).to_owned())
                 .collect::<Vec<_>>()
         };
-        assert_eq!(
-            answered(
-                &stand.hierarchy(),
-                DRIVER,
-                &words(&["lay", &SHELL.to_string(), "64"]),
-                &output
-            ),
-            ExitCode::SUCCESS
-        );
-        let scope = stand.scope();
-        assert_eq!(
-            read(&scope.join(RUNNER).join("cgroup.procs")),
-            format!("{SHELL}\n{DRIVER}\n")
-        );
-        assert_eq!(read(&scope.join(BUILDS).join("cpu.max")), "4800000 100000");
-        let place = scope.display().to_string();
-        assert_eq!(kept.answered(), format!("{}\n", scope.display()));
         // `exec` becomes another program in this process, which std's
         // exec leaves with SIGPIPE's default even where it fails: a test of
         // the driver as a program of its own holds it
-        // (atomos-xtask's tests/ci.rs).
+        // (atomos-xtask's tests/ci.rs), as it holds `scope`.
+        let (output, kept) = atomos_output::Output::kept(false);
+        let place = stand.scope().display().to_string();
         assert_eq!(
             main(
                 &words(&["exec", &place, "a_test", "no-such-program"]),
@@ -1087,23 +1110,75 @@ mod tests {
             ),
             ExitCode::from(crate::task::USAGE)
         );
+        let acceptance = ["memory.tsv", "commit", "3", "dir", "bin", "out"];
+        // Acceptance's stand-in says 7, so that a failure is the lay's.
+        let accepted = |_: &[String], _: &atomos_output::Output| ExitCode::from(7);
+        assert_eq!(accepted(&[], &output), ExitCode::from(7));
+        for unlaid in [
+            [&["laid", "none"][..], &acceptance[..]].concat(),
+            [&["laid", "0"][..], &acceptance[..]].concat(),
+        ] {
+            assert_eq!(
+                answered(
+                    (&stand.hierarchy(), DRIVER),
+                    &words(&unlaid),
+                    &output,
+                    &accepted
+                ),
+                ExitCode::FAILURE,
+                "{unlaid:?}"
+            );
+        }
+        // This test's own process lies in no run's scope.
         assert_eq!(
-            main(&words(&["lay", "nought", "64"]), &output),
+            main(
+                &words(&[&["laid", "64"][..], &acceptance[..]].concat()),
+                &output
+            ),
             ExitCode::FAILURE
         );
-        assert_eq!(
-            main(&words(&["lay", "1", "none"]), &output),
-            ExitCode::FAILURE
-        );
-        assert_eq!(main(&words(&["lay", "1", "0"]), &output), ExitCode::FAILURE);
-        assert_eq!(
-            main(&words(&["lay"]), &output),
-            ExitCode::from(crate::task::USAGE)
-        );
-        assert_eq!(main(&[], &output), ExitCode::from(crate::task::USAGE));
+        let foreign = [&["scope", "sshd", "64"][..], &acceptance[..]].concat();
+        let jobless = ["memory.tsv", "commit", "many", "dir", "bin", "out"];
+        let unjobbed = [&["scope", "atomos-acceptance-1-1", "64"][..], &jobless[..]].concat();
+        let unignored = [&["laid", "64"][..], &acceptance[..], &["--all"][..]].concat();
+        let short = [&["laid", "64"][..], &acceptance[..5]].concat();
+        for misused in [
+            &["laid", "64", "memory.tsv", "commit"][..],
+            &foreign,
+            &unjobbed,
+            &unignored,
+            &short,
+            &[
+                "scope",
+                "atomos-acceptance-1-1",
+                "64",
+                "memory.tsv",
+                "commit",
+            ],
+            &[
+                "scope",
+                "atomos-acceptance-1-1",
+                "64",
+                "memory.tsv",
+                "commit",
+                "many",
+            ],
+            &["lay"],
+            &[],
+        ] {
+            assert_eq!(
+                main(&words(misused), &output),
+                ExitCode::from(crate::task::USAGE),
+                "{misused:?}"
+            );
+        }
         let shown = kept.status();
         assert!(
-            shown.contains("error: \"nought\" is no process's ID\n"),
+            shown.contains("error: \"none\" is no count of processors\n"),
+            "{shown}"
+        );
+        assert!(
+            shown.contains("is no scope of a run of acceptance tests"),
             "{shown}"
         );
         assert!(
@@ -1112,11 +1187,50 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-492. Technique: example over the driver's words and
+    /// boundary (a weight of one test, of a hundred and past it). Oracle:
+    /// systemd-run(1) and systemd.resource-control(5) -- `--slice-inherit`
+    /// lays the scope in the slice of the unit the asking driver runs in,
+    /// the run's, whose bound then holds the machines, and a `--slice=`
+    /// would take it out of the run's slices; with neither, the manager
+    /// laid it in its `app.slice`, outside every bound of the run
+    /// (atomos-build12 and atomos-build23, 2026-12-26). `CPUWeight=` takes
+    /// 1 to 10000.
+    #[test]
+    fn the_run_s_scope_is_asked_for_in_the_slice_its_driver_runs_in_weighed_by_its_tests() {
+        let asked = scope_asked(
+            Path::new("/bin/atomos-xtask"),
+            ("atomos-acceptance-7-1", 3),
+            "64",
+            &[
+                "memory.tsv",
+                "commit",
+                "3",
+                "dir",
+                "bin",
+                "out",
+                "--ignored",
+            ],
+        )
+        .said();
+        assert_eq!(
+            asked,
+            "systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes \
+             --unit=atomos-acceptance-7-1.scope --property=CPUWeight=300 -- /bin/atomos-xtask \
+             control-groups laid 64 memory.tsv commit 3 dir bin out --ignored"
+        );
+        assert!(!asked.contains("--slice="), "{asked}");
+        assert_eq!(
+            [weight(0), weight(1), weight(3), weight(100), weight(101)],
+            [100, 100, 300, 10_000, 10_000]
+        );
+    }
+
     #[test]
     fn a_group_that_is_not_there_takes_no_process_and_its_file_is_said() {
         let stand = Stand::new();
         let gone = stand.scope().join("gone");
-        let error = moved(&gone, SHELL).expect_err("no group");
+        let error = moved(&gone, DRIVER).expect_err("no group");
         assert!(
             matches!(&error, Error::Write { path, .. } if *path == gone.join("cgroup.procs")),
             "{}",

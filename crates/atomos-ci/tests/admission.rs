@@ -274,7 +274,11 @@ fn run_admitted(
     .expect("written");
     std::fs::write(group.join("cgroup.controllers"), "cpu memory pids\n").expect("written");
     std::fs::write(group.join("memory.max"), "max\n").expect("written");
-    std::fs::write(group.join("memory.events"), "oom 0\noom_kill 0\n").expect("written");
+    std::fs::write(
+        group.join("memory.events"),
+        "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+    )
+    .expect("written");
     let asked = Run {
         jobs: 3,
         host: Host::of(&kernel).expect("the run's group read"),
@@ -609,7 +613,7 @@ fn a_kill_in_a_window_two_tests_share_keeps_neither_s_peak() {
             // The kernel kills a process of the run's group.
             placed(
                 &here.join("groups/run.scope/memory.events"),
-                "oom 1\noom_kill 1\n",
+                "low 0\nhigh 0\nmax 0\noom 1\noom_kill 1\noom_group_kill 0\n",
             );
             for test in [
                 "a_test_that_sees_the_kill",

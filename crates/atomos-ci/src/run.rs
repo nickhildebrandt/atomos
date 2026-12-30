@@ -836,10 +836,10 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
             // checks run side by side runs them on (decision 0144).
             .env(crate::inputs::JOB_CORES, job.need.cores.to_string()),
         Work::Cargo { arguments } => Program::cargo().args(arguments),
-        // In a delegated scope of its own (plan::FLAKES_SCOPE), which
+        // In a delegated scope of its own (plan::DELEGATED_SCOPE), which
         // becomes the job's program.
-        Work::Flakes => Program::new(crate::plan::FLAKES_SCOPE[0])
-            .args(&crate::plan::FLAKES_SCOPE[1..])
+        Work::Flakes => Program::new(crate::plan::DELEGATED_SCOPE[0])
+            .args(&crate::plan::DELEGATED_SCOPE[1..])
             .arg("--")
             .arg(setting.driver)
             .arg(crate::task::JOB)
@@ -2387,7 +2387,7 @@ mod tests {
 
     /// Verifies: REQ-CI-657. Technique: example. Oracle: specification --
     /// the flakes stage's job is the driver's own program in a delegated
-    /// scope of the user's service manager (`plan::FLAKES_SCOPE`).
+    /// scope of the user's service manager (`plan::DELEGATED_SCOPE`).
     #[test]
     fn the_flakes_job_starts_in_a_delegated_scope() {
         let jobserver = jobserver::Client::new(1).expect("a jobserver");
