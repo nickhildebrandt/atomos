@@ -409,22 +409,6 @@ fn the_shell_s_memory_through_a_session_measured() {
 
 #[test]
 #[ignore = "a measurement: run it with --ignored when the shell's memory over time is in question (measurement 0193's division)"]
-fn the_shell_s_memory_through_a_session_without_huge_pages_measured() {
-    // The same as the image draws, the kernel making no transparent huge
-    // pages: what the actions repeated grow themselves, without khugepaged
-    // filling a sparse heap beside them.
-    let at = workspace();
-    let desktop = a_desktop_machine(&at).session();
-    acceptance::shell_memory::the_shell_s_memory_measured(
-        &desktop.machine,
-        desktop.port,
-        (&desktop.key, &at.join("keys/ssh-root")),
-        &acceptance::shell_memory::NO_HUGE_PAGES,
-    );
-}
-
-#[test]
-#[ignore = "a measurement: run it with --ignored when the shell's memory over time is in question (measurement 0193's division)"]
 fn the_shell_s_memory_through_a_session_whose_compositor_draws_on_llvmpipe_measured() {
     // The compositor and the shell on Mesa's llvmpipe, briefly: the
     // compositor's processor time and the parts' frames there.

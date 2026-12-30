@@ -960,6 +960,11 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
         for word in atomos_config::expectations::KERNEL_COMMAND_LINE {
             assert!(words.contains(word), "{word} is missing: {image}");
         }
+        // And every image's words of its memory (decision 0443): a test
+        // machine's memory takes huge pages as a shipped one's does.
+        for word in atomos_config::expectations::MEMORY_COMMAND_LINE {
+            assert!(words.contains(word), "{word} is missing: {image}");
+        }
         // A kernel that panics writes its record to the firmware's store,
         // the one backend pstore takes (decision 0250): the shipped image
         // and the one tested alike.

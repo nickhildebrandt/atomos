@@ -3,8 +3,9 @@
 ## Summary
 
 What an image does with its memory, on every image: half of it is swap to
-compressed memory, zRAM with zstd (round 14, the system's defaults), and what
-a login may hold is bounded (Q-229).
+compressed memory, zRAM with zstd (round 14, the system's defaults), what
+a login may hold is bounded (Q-229), and memory is in transparent huge
+pages only where its program asked for them (decision 0443).
 
 Everything an image writes without a pool lands in memory: `atomos-init` lays
 a RAM overlay over the read-only root ([atomos-init](../boot/atomos-init.md)),
@@ -168,6 +169,38 @@ profile above; the module writes it as a login's: root authenticates as
 Debian's `runuser` lets it, `pam_keyinit` and `pam_limits` as Debian's, and
 the session `@include common-session`.
 
+**Memory is in huge pages only where its program asked for them**
+([decision 0443](../decisions/0443-which-memory-gets-huge-pages-what-a-program-asks-for.md),
+[measurement 0535](../measurements/0535-which-memory-transparent-huge-pages-back.md)).
+Every image boots with `transparent_hugepage=madvise`, one word of the
+kernel's command line, the module's own list after the hardening's, signed
+in the UKI with the rest and in force before the first process. The kernel
+then backs a program's anonymous memory with 2 MiB pages only where the
+program advised it (`MADV_HUGEPAGE`) or collapsed it (`MADV_COLLAPSE`).
+Under the kernel's default, `always`, a heap that grew into a 2 MiB range
+got a huge page whatever it touched of it: 20 to 28 MiB of the idle
+desktop's processes, a different set each boot, and no workload an image
+runs measured faster for it. QEMU advises every guest's memory itself, so
+the guests of a cluster's members and of the tests keep their huge pages,
+which make a guest's build 7 to 10 % faster. Every other setting of the
+kernel's huge pages stays its default, written out here so that nobody has
+to look it up:
+
+| Setting | Value | What it means |
+| --- | --- | --- |
+| `transparent_hugepage/enabled` | `madvise` | the word above: only advised memory |
+| `transparent_hugepage/defrag` | `madvise` | only an advised region waits for the kernel to compact memory for a huge page |
+| `transparent_hugepage/khugepaged/max_ptes_none` | 511 | khugepaged collapses an advised region whole, however little of it was touched |
+| `transparent_hugepage/hugepages-<size>kB/enabled`, below 2 MiB | `never` | no folios between a page and a huge page |
+| `transparent_hugepage/shmem_enabled` | `never` | shared memory and tmpfs in small pages |
+
+The word is on the command line rather than written to
+`/sys/kernel/mm/transparent_hugepage/enabled` at boot, which would leave
+every process started before the write the pages it had by then. While
+khugepaged may run -- for the advised memory -- the kernel keeps more of the
+memory free for huge pages (`min_free_kbytes`, 67,584 kB on a machine of
+3 GiB against 6,824 kB with huge pages off).
+
 ## Parameters
 
 None ([§11b](../../CONTRIBUTING.md#11b-the-surface-is-curated-not-configurable)):
@@ -207,6 +240,7 @@ machines that runs what somebody types.
 | `memory:zram/swap` | L3 | `swapon --show` lists `/dev/zram0`, whole | The kernel swaps to the compressed device. Broken by stopping systemd's own unit for it, `dev-zram0.swap`, and the generator's setup of the device it requires, `systemd-zram-setup@zram0.service`, both held stopped while it is asked (the setup started by a start that pulled the held swap in made the device anew and stayed active over the mend's reset, so that the swap's start found an empty device, 2026-12-28) -- a unit's start that pulled the swap in swapped to the device again 12 to 40 ms after the stop, on 2026-12-24 and 2026-12-25 ([how each claim is broken](../boot/testd.md#how-each-claim-is-broken)) -- and mended by starting it on a device made new: stopping the unit resets the device except where something still has it open, and the generator does not make again a device that is made -- a start right after a stop failed 39 times in 50. The mend resets it until it is, waits for udev and starts the unit, the start limit forgotten as `atomos-testd` forgets it before every mend: 0 in 50 |
 | `memory:zram/zstd` | L3 | `/sys/block/zram0/comp_algorithm` brackets `zstd` | The device was made with zstd, as the kernel says — not as the file asks. Not broken: only making the device again changes it, which neither the generator's service nor the kernel's reset did on a running machine, and all that was swapped to it would have to come back first |
 | `memory:zram/half` | L3 | `/sys/block/zram0/disksize` is half of `MemTotal`, within a percent either way | The device is half the memory the kernel says the machine has. Not broken, for the same reason |
+| `memory:huge_pages_asked` | L2 | `/sys/kernel/mm/transparent_hugepage/enabled` brackets `madvise` | The kernel took the word: it backs memory with huge pages only where a program asked. Broken by writing `always` there, which the kernel takes for every fault and collapse after it, and mended by writing `madvise` back -- the mode, not the window: a huge page made while it was open stays until its memory is freed, and each write has the kernel raise `min_free_kbytes` again to what khugepaged recommends. Level 2 and no more: a reading of every mapping's `smaps` would refuse a region `MADV_COLLAPSE` collapsed, which the decision allows and which sets no `hg`. What it means for the machine's processes -- none of the desktop machine's in a huge page, for nothing there asks -- the desktop test reads of every process's `smaps_rollup` |
 | `memory:upper` | L3 | The root is an overlay whose size, as the kernel answers for it, is 49 or 50 percent of `MemTotal` | The writable layer is bounded at half the memory, below what the machine needs to run. Not broken: `atomos-init` mounted its file system before the root it lies under, and no path on the running machine reaches it |
 | `memory:logins/session` | L3 | Inside a login `runuser -l` opens for `nobody`, through Debian's sessions as every login's ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md): `su` is on no image, and the module writes `runuser -l`'s stack, below): `/proc/self/cgroup` is a session's scope under `user.slice` | Each login is a cgroup of its own, which the kernel counts it in. Broken by moving `pam_systemd.so` aside — PAM's `optional` goes on without it — and mended by moving it back |
 | `memory:logins/tmp`, `…/var_tmp`, `…/dev_shm` | L3 | Inside such a login: the directory is a tmpfs of nine or ten percent of `MemTotal` — the machine's own `/tmp` and `/dev/shm` are tmpfs too, of half of it | Each login has its own, bounded. Broken by taking the directory's line out of `/etc/security/namespace.conf`, mended by putting it back |

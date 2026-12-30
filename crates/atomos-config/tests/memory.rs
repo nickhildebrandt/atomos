@@ -6,6 +6,10 @@
 
 mod common;
 
+use atomos_config::expectations::{
+    Breaker, Check, Expectation, HUGE_PAGES_ASKED, HUGE_PAGES_IN_FORCE, HUGE_PAGES_SETTING, Level,
+    MEMORY_COMMAND_LINE, Origin, derive,
+};
 use atomos_config::memory::{SURVIVORS, Shares};
 use atomos_config::seat::SeatSession;
 use proptest::prelude::*;
@@ -560,6 +564,70 @@ fn without_a_seat_session_nothing_is_kept_and_nothing_swapped() {
     let breaker = format!("{:?}", claim(&asked, "memory:logins/swap").breaker);
     assert!(breaker.contains("MemorySwapMax=0\""), "{breaker}");
     assert_eq!(claim(&asked, "memory:logins/bounded").origin.line, None);
+}
+
+/// Verifies: REQ-MODULE-257, decision 0443 (5). Technique: partition -- a machine of no
+/// declaration, a desktop session, a kiosk, and every machine the
+/// acceptance tests boot: routers, servers, a cluster's members. Oracle:
+/// specification, the kernel's `Documentation/admin-guide/mm/transhuge.rst`:
+/// `enabled` lists the three modes and brackets the one in force.
+#[test]
+fn every_image_claims_its_kernel_backs_only_advised_memory_with_huge_pages() {
+    let setting = "/sys/kernel/mm/transparent_hugepage/enabled";
+    let expected = Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("echo always > {setting}"),
+            mends: format!("echo madvise > {setting}"),
+        },
+        id: "memory:huge_pages_asked".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("memory"),
+        check: Check::FileContains {
+            path: setting.to_owned(),
+            needle: "[madvise]".to_owned(),
+        },
+    };
+    let mut machines = vec![
+        ("no declaration".to_owned(), claims("")),
+        ("a desktop session".to_owned(), claims(DESKTOP)),
+        ("a kiosk's page".to_owned(), claims(KIOSK_PAGE)),
+    ];
+    machines.extend(
+        common::configurations()
+            .into_iter()
+            .map(|(path, config)| (path, derive(&config))),
+    );
+    assert!(
+        common::configurations()
+            .iter()
+            .any(|(_, config)| config.cluster.is_some()),
+        "no member of a cluster among the acceptance tests' machines"
+    );
+    for (machine, claims) in machines {
+        assert_eq!(
+            claim(&claims, "memory:huge_pages_asked"),
+            &expected,
+            "{machine}"
+        );
+    }
+}
+
+/// Verifies: REQ-MODULE-257, decision 0443 (1). Technique: relation --
+/// the word every image boots with, the mode the claim reads and the mode
+/// its mend writes back are one. Oracle: relation, held to the kernel's
+/// `mm/huge_memory.c` (`setup_transparent_hugepage`), which takes
+/// `transparent_hugepage=` with the words `enabled` shows.
+#[test]
+fn the_word_every_image_boots_with_is_the_mode_its_claim_reads_and_its_mend_writes() {
+    assert!(MEMORY_COMMAND_LINE.contains(&HUGE_PAGES_ASKED));
+    let (name, mode) = HUGE_PAGES_ASKED.split_once('=').expect("a parameter");
+    assert_eq!(name, "transparent_hugepage");
+    assert_eq!(HUGE_PAGES_IN_FORCE, format!("[{mode}]"));
+    let asked = claims("");
+    let Breaker::Commands { mends, .. } = &claim(&asked, "memory:huge_pages_asked").breaker else {
+        panic!("broken by commands of the module's");
+    };
+    assert_eq!(*mends, format!("echo {mode} > {HUGE_PAGES_SETTING}"));
 }
 
 proptest! {
