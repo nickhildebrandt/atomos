@@ -273,6 +273,23 @@ const POLL: Duration = Duration::from_secs(2);
 /// (measurement 0337).
 const RESTING: [&str; 2] = ["idle-lit", "idle-blanked"];
 
+/// The claims that measure the machine under a workload the harness
+/// plays, whose looks would be measured with it as a resting claim's
+/// would: looked at as [`RESTING`] are, after the workload and
+/// [`WORKLOAD_OPENING`].
+const WORKING: [&str; 2] = ["typing", "scrolling"];
+
+/// The measured workloads' time where none is given, in seconds: the
+/// harness's `data/bounds`.
+pub const WORKLOAD_SECONDS: u32 = 300;
+
+/// What a measured workload is given besides its time and the touch's
+/// settling, in seconds, for its scene: the scratch laid out, its devices
+/// taken by the compositor (ten seconds each at most), the overview's
+/// search, the program's reading of the scratch (ten seconds at most) and
+/// the readings.
+pub const WORKLOAD_OPENING: u32 = 120;
+
 /// How often a resting claim's unit is looked at once its rest has passed.
 const RESTING_POLL: Duration = Duration::from_mins(1);
 
@@ -913,22 +930,27 @@ struct Looks {
 }
 
 /// The looks at the unit of `label` -- a claim or a topic -- run with
-/// `numbers` and given `within` where said. A resting claim's first comes
-/// once its rest has passed however late it began -- after the touch's
-/// settling, a blanked run's longest wait for blanking, its rest and a
+/// `numbers` and given `within` where said. A resting claim's or a
+/// measured workload's first comes once its rest has passed however late
+/// it began -- after the touch's settling, a blanked run's longest wait for
+/// blanking or a workload's [`WORKLOAD_OPENING`], its rest and a
 /// [`RESTING_POLL`] for its start and its readings -- then one a minute,
 /// and its time is that and [`RESTING_GRACE`]; every other's at once and every
 /// [`POLL`], in what its numbers size.
 fn looks(label: &str, numbers: &Numbers, within: Option<Duration>) -> Looks {
-    if RESTING.contains(&label) {
-        let blanking = if label == "idle-blanked" {
-            IDLE_BLANKING
-        } else {
-            0
+    if RESTING.contains(&label) || WORKING.contains(&label) {
+        let before = match label {
+            "idle-blanked" => IDLE_BLANKING,
+            "typing" | "scrolling" => WORKLOAD_OPENING,
+            _ => 0,
         };
-        let rest = numbers.seconds.unwrap_or(IDLE_SECONDS);
-        let quiet = Duration::from_secs(u64::from(rest) + u64::from(IDLE_SETTLING + blanking))
-            + RESTING_POLL;
+        let rest = numbers.seconds.unwrap_or(if WORKING.contains(&label) {
+            WORKLOAD_SECONDS
+        } else {
+            IDLE_SECONDS
+        });
+        let quiet =
+            Duration::from_secs(u64::from(rest) + u64::from(IDLE_SETTLING + before)) + RESTING_POLL;
         Looks {
             quiet,
             every: RESTING_POLL,
