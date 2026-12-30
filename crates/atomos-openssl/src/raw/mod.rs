@@ -825,7 +825,7 @@ mod tests {
     /// The constructors of the core modules, each by the name
     /// [`FIRST_CALL`] gives it, the initialisation it is to have run, and
     /// the call that makes its object.
-    const CONSTRUCTORS: [(&str, &Once, fn()); 12] = [
+    const CONSTRUCTORS: [(&str, &Once, fn()); 13] = [
         ("MemBio::new", &INIT, || {
             drop(bio::MemBio::new().expect("a memory BIO"));
         }),
@@ -841,13 +841,20 @@ mod tests {
         ("Cipher::aes_256_gcm", &INIT, || {
             drop(cipher::Cipher::aes_256_gcm().expect("AES-256-GCM"));
         }),
-        ("ErrorStack::get", &INIT, || drop(error::ErrorStack::get())),
-        ("hash::hash", &INIT, || {
+        (
+            "ErrorStack::get",
+            &CRYPTO,
+            || drop(error::ErrorStack::get()),
+        ),
+        ("hash::hash", &CRYPTO, || {
             assert!(
                 !hash::hash(hash::MessageDigest::sha256(), b"bytes")
                     .expect("a digest")
                     .is_empty()
             );
+        }),
+        ("hash::Hasher::new", &CRYPTO, || {
+            drop(hash::Hasher::new(hash::MessageDigest::md5()).expect("a hasher"));
         }),
         ("rand_bytes", &INIT, || {
             rand::rand_bytes(&mut [0; 8]).expect("random bytes");
@@ -870,8 +877,9 @@ mod tests {
     ///
     /// In a process of its own for each constructor, where nothing of the
     /// crate ran before it, the constructor initialises OpenSSL before it
-    /// reaches it: a digest fetched once libcrypto alone, every other the
-    /// whole library.
+    /// reaches it: a digest -- fetched once or through the digest interface
+    /// -- and the error queue libcrypto alone, every other the whole
+    /// library.
     #[test]
     fn a_constructor_initialises_openssl_first() {
         if let Ok(first) = std::env::var(FIRST_CALL) {

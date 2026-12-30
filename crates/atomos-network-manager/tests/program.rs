@@ -1624,7 +1624,7 @@ fn an_engine_s_neighbour_reaches_the_model_and_its_subscribers_and_leaves_with_i
     let mut fake = Fake::with_cards(&CARDS);
     let mut around = Around::default();
     let hosting = Hosting::default();
-    around.engines = Engines::new(Box::new(hosting.clone()), [name("uplink")]);
+    around.engines = Engines::new(Box::new(hosting.clone()), [name("uplink")], []);
     // Its first round makes the plan, the uplink up among it, and starts
     // the uplink's engine; the next sends its call.
     around.ran(&mut fake, 2);
@@ -1719,7 +1719,7 @@ fn a_flood_of_changing_names_leaves_the_network_s_history_whole() {
     let mut fake = Fake::with_cards(&CARDS);
     let mut around = Around::default();
     let hosting = Hosting::default();
-    around.engines = Engines::new(Box::new(hosting.clone()), [name("uplink")]);
+    around.engines = Engines::new(Box::new(hosting.clone()), [name("uplink")], []);
     around.ran(&mut fake, 2);
     let mut engine = hosting.engine();
     called(&mut engine);
@@ -1793,7 +1793,7 @@ fn a_link_set_down_takes_its_engine_s_neighbours_from_the_model_at_once() {
     let mut fake = Fake::with_cards(&CARDS);
     let mut around = Around::default();
     let hosting = Hosting::default();
-    around.engines = Engines::new(Box::new(hosting.clone()), [name("uplink")]);
+    around.engines = Engines::new(Box::new(hosting.clone()), [name("uplink")], []);
     around.ran(&mut fake, 2);
     let mut engine = hosting.engine();
     called(&mut engine);

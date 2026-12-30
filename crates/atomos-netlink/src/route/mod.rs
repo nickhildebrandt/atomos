@@ -92,6 +92,9 @@ pub struct KernelLink {
     pub index: u32,
     /// Its name.
     pub name: String,
+    /// Its hardware address (`IFLA_ADDRESS`), where it is one of Ethernet's
+    /// six octets: what a frame it sends comes from.
+    pub hardware: Option<[u8; 6]>,
     /// What it is.
     pub kind: KernelKind,
     /// The index of the bond or bridge it is a member of.
@@ -938,9 +941,13 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
     let mut state = State::Unknown;
     let mut port = None;
     let mut permanent_address = None;
+    let mut hardware = None;
     for attribute in &message.attributes {
         match attribute {
             LinkAttribute::IfName(found) => name = Some(found.clone()),
+            LinkAttribute::Address(octets) => {
+                hardware = <[u8; 6]>::try_from(octets.as_slice()).ok();
+            }
             LinkAttribute::OperState(found) => state = *found,
             LinkAttribute::Controller(index) => master = Some(*index),
             LinkAttribute::Link(index) => parent = Some(*index),
@@ -961,6 +968,7 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
     Some(KernelLink {
         index: message.header.index,
         name: name?,
+        hardware,
         kind,
         master: master.filter(|index| *index != 0),
         parent: parent.filter(|index| *index != 0 && *index != message.header.index),

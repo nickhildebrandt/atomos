@@ -1301,6 +1301,11 @@ pub fn serve(
             return 1;
         }
     };
+    // The lines' kernel sides a restart kept are taken up by the engines;
+    // the rest is the model's.
+    let (lines, inherited): (Vec<_>, Vec<_>) = inherited
+        .into_iter()
+        .partition(|(name, _)| hosting::kept::is_a_line_s(name));
     let Some((mut model, mut layers, retained)) = started(inherited, keeper, journal) else {
         return 1;
     };
@@ -1326,10 +1331,22 @@ pub fn serve(
     let mut engines = Engines::new(
         Box::new(Machine {
             socket: places.engines.to_owned(),
+            notify: std::env::var("NOTIFY_SOCKET").ok(),
         }),
         plan.neighbours_heard().cloned(),
+        plan.sessions.iter().cloned(),
     );
     let mut transactions = Transactions::new(plan, places.container.exists(), layers);
+    // What a restart kept of the lines, taken up and said as the engines'
+    // host says what it does.
+    hosted(
+        hosting::Heard {
+            facts: Vec::new(),
+            said: engines.take_up(lines),
+        },
+        &mut transactions,
+        journal,
+    );
     transactions.number_checkpoints_from(retained.checkpoints);
     run(
         &mut transactions,

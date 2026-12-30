@@ -1079,7 +1079,7 @@ fn in_session(
         let named = handed_by_ipcp(packet.information);
         into.named.extend(named.map(|address| (from_card, address)));
     }
-    Some(Carries::Below(Below::Ppp(packet.protocol)))
+    Some(Carries::Below(Below::Ppp(packet.protocol.number())))
 }
 
 /// The length an IEEE 802.3 frame of the layer 2 update says in place of

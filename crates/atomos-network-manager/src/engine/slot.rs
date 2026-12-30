@@ -40,7 +40,7 @@ pub const FIRST: i32 = 16;
 // handed.
 const _: () = assert!(FIRST > CONNECTION && FIRST > JOURNAL);
 
-/// A slot of a socket the reconciler hands an engine.
+/// A slot of a descriptor the reconciler hands an engine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Slot {
     /// The link's LLDP frames (IEEE 802.1AB): a packet socket bound to the
@@ -48,17 +48,38 @@ pub enum Slot {
     /// alone, which the engine only receives on -- atomos sends no LLDP
     /// (decision 0085).
     Neighbours,
+    /// A PPPoE line's discovery (RFC 2516 section 5): a packet socket bound
+    /// to the link and to `ETH_P_PPP_DISC`, which the engine receives and
+    /// sends whole frames on -- by the card it is bound to alone, naming no
+    /// address ([`super::confinement`]).
+    Discovery,
+    /// A PPPoE line's session (RFC 2516 section 6): a packet socket bound
+    /// to the link and to `ETH_P_PPP_SES`, its filter passing over the IPv4
+    /// packets the kernel's unit carries, so that the engine reads and
+    /// sends the session's PPP control packets as whole frames, by its card
+    /// alone (decision 0145, item 2 as amended 2026-12-30).
+    Session,
+    /// A PPPoE line's unit, the `ppp` network card its sessions carry IP
+    /// by: `/dev/ppp` made a unit by the reconciler, which the engine only
+    /// asks how long nothing was received (`PPPIOCGIDLE`, the watch).
+    Unit,
 }
 
 impl Slot {
     /// Every slot.
-    pub const ALL: [Self; 1] = [Self::Neighbours];
+    pub const ALL: [Self; 4] = [Self::Neighbours, Self::Discovery, Self::Session, Self::Unit];
+
+    /// The slots of a PPPoE line, in the order the reconciler hands them.
+    pub const LINE: [Self; 3] = [Self::Discovery, Self::Session, Self::Unit];
 
     /// Its number.
     #[must_use]
     pub const fn number(self) -> i32 {
         match self {
             Self::Neighbours => FIRST,
+            Self::Discovery => FIRST + 1,
+            Self::Session => FIRST + 2,
+            Self::Unit => FIRST + 3,
         }
     }
 
@@ -67,6 +88,9 @@ impl Slot {
     pub const fn word(self) -> &'static str {
         match self {
             Self::Neighbours => "neighbours",
+            Self::Discovery => "discovery",
+            Self::Session => "session",
+            Self::Unit => "unit",
         }
     }
 }

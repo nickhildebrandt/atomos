@@ -136,6 +136,18 @@ fn attached(card: &str) -> Option<()> {
         atomos_syscall_process::netdevice::name_to_index(&lookup, &interface),
         nothing,
     );
+    // The unit as a process handed it over takes it: a copy of its
+    // descriptor is known by its number, the channel's is no unit.
+    told(
+        "unit-handed",
+        atomos_syscall::io::dup(&unit).and_then(ppp::handed_unit),
+        |handed| handed.number().to_string(),
+    );
+    told(
+        "channel-handed",
+        atomos_syscall::io::dup(&channel).and_then(ppp::handed_unit),
+        nothing,
+    );
     told("connect-unit", ppp::connect(&channel, &unit), nothing)?;
     told("connect-unit-again", ppp::connect(&channel, &unit), nothing);
     told("mru", ppp::set_mru(&unit, 1492), nothing);
@@ -167,6 +179,7 @@ fn attached(card: &str) -> Option<()> {
         usize::to_string,
     );
     received(&channel, &wire);
+    tapped(&wire);
     told("idle", ppp::get_idle(&unit), idle_seconds);
     without_capabilities(index);
     Some(())
@@ -249,6 +262,24 @@ fn received(channel: &ppp::Channel, wire: &OwnedFd) {
     told("received", heard_within(channel, HEARD_WITHIN), |packet| {
         hex::encode(packet)
     });
+}
+
+/// The frames the card received of the session after the Echo-Request
+/// injected, read from the packet socket that hears them -- each beside
+/// the kernel's PPPoE, which handed the same frame's packet to the channel
+/// (decision 0145, item 2 as amended 2026-12-30: the engine reads its
+/// session's control packets so) --, up to the Echo-Request, which the step
+/// says; a few frames at most come before it.
+fn tapped(wire: &OwnedFd) {
+    let injected = session_frame(&ECHO_REQUEST);
+    let heard = (0..8)
+        .map(|_| heard_within(wire, HEARD_WITHIN))
+        .find(|frame| match frame {
+            Ok(frame) => *frame == injected,
+            Err(_) => true,
+        })
+        .unwrap_or(Err(Errno::NOENT));
+    told("tapped", heard, |frame| hex::encode(frame));
 }
 
 /// The calls that need `CAP_NET_ADMIN`, without it: the process's

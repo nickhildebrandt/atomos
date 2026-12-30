@@ -2153,6 +2153,7 @@ mod tests {
             KernelLink {
                 index,
                 name: format!("card{index}"),
+                hardware: None,
                 kind: KernelKind::Veth,
                 master: None,
                 parent: None,

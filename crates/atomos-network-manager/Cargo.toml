@@ -73,14 +73,19 @@ atomos-netlink = { workspace = true }
 # The plan the reconciler drives the kernel towards: one definition, read
 # by one reader, beside its writer in atomos-settings.
 atomos-network-plan = { workspace = true }
-# The PPPoE client's facts -- its endings with their causes and ages, and a
-# concentrator's Time-Remaining -- which the scheduled renewal classifies
-# and learns its line's deadline from (roadmap M21.33).
+# The PPPoE client a line's engine dials by (decision 0145), and its
+# facts -- the session the reconciler connects in the kernel, its endings
+# with their causes and ages, and a concentrator's Time-Remaining, which
+# the scheduled renewal classifies and learns its line's deadline from
+# (roadmap M21.33).
 atomos-network-pppoe = { workspace = true }
 # Who connected, named by the kernel: the user of the process at the
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).
 atomos-peer = { workspace = true }
+# The method a session agreed or refused, as a PPPoE line's facts name it
+# on the engine's interface (decision 0145).
+atomos-pppoe = { workspace = true }
 # The ruleset the image carries, read by its one reader and evaluated as
 # the build proves it, against the enforcement the model holds:
 # `ExplainPacket` (roadmap M21.23, decision 0309).
@@ -120,9 +125,8 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# The method a refused session names, in the renewal's tests of every
-# ending's class.
-atomos-pppoe = { workspace = true }
+# The Ethernet frames a PPPoE line's tests play its concentrator by.
+atomos-packet = { workspace = true }
 # The tests a `harness = false` target lists and runs, with libtest's
 # options and output (decision 0104): tests/engine.rs.
 atomos-test-harness = { workspace = true }

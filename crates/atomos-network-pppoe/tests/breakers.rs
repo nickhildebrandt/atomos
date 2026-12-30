@@ -197,38 +197,46 @@ mod reviewed {
         assert_eq!(harness.sent(PAP, 0).len(), 0, "no PAP request");
     }
 
+    /// Verifies: REQ-NET-129, REQ-NET-132. Technique: boundary. Oracle:
+    /// specification. A PADS confirms a session only by an identifier that
+    /// names one; nought or 0xffff without an error tag is a refusal, said
+    /// with the value: the two values the session type refuses (RFC 2516
+    /// sections 4 and 5.4).
     #[test]
-    fn a_pads_of_the_reserved_session_is_refused_and_dialled_again_after_a_refusal_s_wait() {
-        let mut harness = Harness::new(settings());
-        harness.feed(Event::Start);
-        let uniq = harness.host_uniq();
-        harness.discovered(&offer(AC, &uniq, &[]));
-        assert!(harness.fire(Timer::Offers));
-        harness.discovered(&confirmation(AC, u16::MAX, &uniq, &[]));
-        assert!(harness.facts.iter().any(|fact| matches!(
-            fact,
-            Fact::Noted(atomos_network_pppoe::Notice::Refused { text, .. })
-                if text.contains("0xffff")
-        )));
-        let (failure, redial) = harness.ended().expect("ended");
-        assert!(
-            matches!(failure, Failure::SessionRefused { .. }),
-            "{failure:?}"
-        );
-        assert!(spread(
-            redial.expect("dialled again"),
-            Duration::from_secs(30),
-            20
-        ));
-        assert!(
-            !harness
-                .facts
-                .iter()
-                .any(|fact| matches!(fact, Fact::Discovered(_)))
-        );
-        assert!(harness.fire(Timer::Redial));
-        let (_, last, _, _) = harness.discovery_sent().pop().expect("sent");
-        assert_eq!(last, Code::Initiation);
+    fn a_pads_of_no_session_or_the_reserved_one_is_refused_and_dialled_again_after_a_refusal_s_wait()
+     {
+        for (session, said) in [(u16::MAX, "0xffff"), (0, "a PADS of session 0")] {
+            let mut harness = Harness::new(settings());
+            harness.feed(Event::Start);
+            let uniq = harness.host_uniq();
+            harness.discovered(&offer(AC, &uniq, &[]));
+            assert!(harness.fire(Timer::Offers));
+            harness.discovered(&confirmation(AC, session, &uniq, &[]));
+            assert!(harness.facts.iter().any(|fact| matches!(
+                fact,
+                Fact::Noted(atomos_network_pppoe::Notice::Refused { text, .. })
+                    if text.contains(said)
+            )));
+            let (failure, redial) = harness.ended().expect("ended");
+            assert!(
+                matches!(failure, Failure::SessionRefused { .. }),
+                "{failure:?}"
+            );
+            assert!(spread(
+                redial.expect("dialled again"),
+                Duration::from_secs(30),
+                20
+            ));
+            assert!(
+                !harness
+                    .facts
+                    .iter()
+                    .any(|fact| matches!(fact, Fact::Discovered(_)))
+            );
+            assert!(harness.fire(Timer::Redial));
+            let (_, last, _, _) = harness.discovery_sent().pop().expect("sent");
+            assert_eq!(last, Code::Initiation);
+        }
     }
 
     #[test]
@@ -290,7 +298,7 @@ mod reviewed_again {
         let uniq = harness.host_uniq();
         harness.discovered(&offer(AC, &uniq, tags));
         assert!(harness.fire(Timer::Offers));
-        harness.discovered(&confirmation(AC, SESSION, &uniq, tags));
+        harness.discovered(&confirmation(AC, SESSION.get(), &uniq, tags));
         harness.lcp_open(Some(CHAP_MD5));
         challenge(&mut harness, 0x21);
         harness.control(CHAP, chap::code::SUCCESS, 0x21, b"");
@@ -336,7 +344,7 @@ mod reviewed_again {
         );
         assert!(!renewed_waits(&mut harness, &[]));
         let uniq = harness.host_uniq();
-        harness.discovered(&confirmation(AC, SESSION, &uniq, &[]));
+        harness.discovered(&confirmation(AC, SESSION.get(), &uniq, &[]));
         assert_eq!(
             harness.facts.last(),
             Some(&Fact::Noted(Notice::LargerPayloadRefused))
@@ -365,7 +373,7 @@ mod reviewed_again {
         // A day later, the concentrator's PADT: its own ending, dialled
         // again at once -- not a refusal, waited for half a minute.
         harness.wait(Duration::from_hours(24));
-        harness.discovered(&termination(AC, SESSION));
+        harness.discovered(&termination(AC, SESSION.get()));
         assert_eq!(
             harness.ended(),
             Some((Failure::EndedByConcentrator, Some(Duration::ZERO)))
@@ -383,7 +391,9 @@ mod reviewed_again {
         let request = actions
             .iter()
             .find_map(|action| match action {
-                Action::SendPpp(packet) if packet.bytes().starts_with(&PAP.to_be_bytes()) => {
+                Action::SendPpp(packet)
+                    if packet.bytes().starts_with(&PAP.number().to_be_bytes()) =>
+                {
                     Some(packet)
                 }
                 _ => None,
@@ -628,10 +638,13 @@ mod self_reviewed {
         harness.control(LCP, code::CONFIGURE_REQUEST, 1, &small);
         assert_eq!(harness.last(LCP).0, code::CONFIGURE_ACK);
         let long = vec![0x55; 1400];
-        harness.feed(Event::Ppp(&atomos_pppoe::ppp::write(0x4021, &long)));
+        harness.feed(Event::Ppp(&atomos_pppoe::ppp::write(
+            atomos_pppoe::ppp::Protocol::fixed::<0x4021>(),
+            &long,
+        )));
         let (code, _, data) = harness.last(LCP);
         assert_eq!((code, data.len()), (code::PROTOCOL_REJECT, 600 - 4));
-        harness.control(LCP, 0x0f, 7, &long);
+        harness.control(LCP, atomos_pppoe::ppp::control::Code::new(0x0f), 7, &long);
         let (code, _, data) = harness.last(LCP);
         assert_eq!((code, data.len()), (code::CODE_REJECT, 600 - 4));
     }
@@ -684,7 +697,7 @@ mod breakers {
                 .iter()
                 .any(|fact| matches!(fact, Fact::Discovered(_)))
         );
-        harness.discovered(&confirmation(AC, SESSION, &uniq, &[]));
+        harness.discovered(&confirmation(AC, SESSION.get(), &uniq, &[]));
         assert!(matches!(
             harness.facts.last(),
             Some(Fact::Discovered(established)) if established.concentrator == AC
@@ -692,7 +705,7 @@ mod breakers {
         ));
         // In the session, its frames are not the concentrator's: the
         // driver passes them by, and its PADT ends nothing.
-        harness.discovered(&termination(ROGUE, SESSION));
+        harness.discovered(&termination(ROGUE, SESSION.get()));
         assert_eq!(harness.ended(), None);
     }
 
@@ -708,24 +721,24 @@ mod breakers {
             )
         };
         for frame in [
-            forged(HOST, ROGUE, SESSION),
-            forged(HOST, AC, SESSION + 1),
-            forged(ethernet::BROADCAST, AC, SESSION),
-            forged([0x52, 0x54, 0, 0, 3, 2], AC, SESSION),
+            forged(HOST, ROGUE, SESSION.get()),
+            forged(HOST, AC, SESSION.get() + 1),
+            forged(ethernet::BROADCAST, AC, SESSION.get()),
+            forged([0x52, 0x54, 0, 0, 3, 2], AC, SESSION.get()),
             ethernet::write(
                 HOST,
                 AC,
                 ethernet::PPPOE_SESSION,
-                &atomos_pppoe::discovery::write(Code::Termination, SESSION, &[]),
+                &atomos_pppoe::discovery::write(Code::Termination, SESSION.get(), &[]),
             ),
-            super::common::from_concentrator(AC, Code::Offer, SESSION, &[]),
+            super::common::from_concentrator(AC, Code::Offer, SESSION.get(), &[]),
             ethernet::write(HOST, AC, ethernet::PPPOE_DISCOVERY, b"\x11\xa7"),
             vec![0; 3],
         ] {
             harness.discovered(&frame);
             assert_eq!(harness.ended(), None, "{frame:02x?}");
         }
-        harness.discovered(&termination(AC, SESSION));
+        harness.discovered(&termination(AC, SESSION.get()));
         assert_eq!(
             harness.ended().map(|(failure, _)| failure),
             Some(Failure::EndedByConcentrator)
@@ -929,7 +942,10 @@ mod properties {
 
     /// The last Configure-Request of `protocol` the client sent, where it
     /// sent one: its identifier and options.
-    fn requested(harness: &Harness, protocol: u16) -> Option<(u8, Vec<u8>)> {
+    fn requested(
+        harness: &Harness,
+        protocol: atomos_pppoe::ppp::Protocol,
+    ) -> Option<(u8, Vec<u8>)> {
         harness
             .sent(protocol, 0)
             .into_iter()
@@ -992,7 +1008,7 @@ mod properties {
                             Tag { kind: tag::HOST_UNIQ, value: &uniq },
                         ];
                         // Mostly the session a concentrator would give.
-                        let session = if argument < 200 { super::SESSION } else { u16::from(argument) };
+                        let session = if argument < 200 { super::SESSION.get() } else { u16::from(argument) };
                         let packet = atomos_pppoe::discovery::write(code, session, &tags);
                         let frame = ethernet::write(HOST, AC, ethernet::PPPOE_DISCOVERY, &packet);
                         harness.discovered(&frame);
@@ -1050,7 +1066,7 @@ mod properties {
                         if argument % 2 == 0 {
                             harness.control(atomos_pppoe::ppp::protocol::IPV6CP, code::CONFIGURE_REQUEST, argument, &body);
                         } else {
-                            harness.control(LCP, code::PROTOCOL_REJECT, argument, &IPCP.to_be_bytes());
+                            harness.control(LCP, code::PROTOCOL_REJECT, argument, &IPCP.number().to_be_bytes());
                         }
                     }
                 }

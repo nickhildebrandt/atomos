@@ -47,12 +47,33 @@
 //! whole length of neighbours' churn, which would push the network's own
 //! history out of it (CONTRIBUTING §12, a bound on every rate).
 //!
+//! **A line's engine.** Each `PPPoE` session of the plan
+//! ([`atomos_network_plan::Plan::sessions`]) is dialled by an engine of its
+//! own on the link it is dialled over, while the kernel has that link and it
+//! is up: a line's client and a link's neighbours fail apart, and two
+//! sessions over one card are two engines. Its call names the line, and its
+//! descriptors are the line's three ([`Slot::LINE`]): a packet socket of
+//! PPPoE's discovery and one of its sessions -- whose filter
+//! ([`session_filter`]) passes the PPP control protocols alone, the data
+//! the kernel's unit carries never reaching the engine -- and a copy of the
+//! line's unit, which the engine only asks how long nothing came
+//! (decision 0145 as amended 2026-12-30). The line's kernel side
+//! ([`line::Line`]) is the reconciler's: made with its unit before the first
+//! engine starts, kept across every engine that ends -- the next takes up
+//! the session the kernel still carries in place of a dial -- and every
+//! fact a line's engine tells is carried out on it ([`line::steps`]). The
+//! concentrator that last carried IP is offered first by each next engine
+//! (quirk Q-1). A link gone, down or made again ends its session in the
+//! kernel: its unit drops IPv4, and its next engine dials anew.
+//!
 //! **No polling.** The connections are waited on with the reconciler's
 //! other sources (`crate::program`); the next restart and the next
 //! hand-over of a link's neighbours are deadlines of the same wait
 //! ([`Engines::due`]), a reply read whole and not yet taken makes the wait
 //! none ([`Engines::ready`]), and no time passes for any other reason.
 
+pub mod kept;
+pub mod line;
 pub mod reply;
 
 use std::collections::BTreeMap;
@@ -62,8 +83,10 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
-use atomos_netlink::route::Observed;
-use atomos_network_plan::InterfaceName;
+use atomos_journal::notify::notify_with;
+use atomos_netlink::route::{KernelLink, Observed};
+use atomos_network_plan::{InterfaceName, Session};
+use atomos_network_pppoe::{Established, LeftBehind};
 use atomos_syscall::event::PollFlags;
 use atomos_syscall::net::filter::{Filter, Instruction, Size};
 use atomos_syscall::net::{self, SocketAddrLink, SocketType, Waiting, eth};
@@ -72,7 +95,7 @@ use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::Message;
 
 use crate::control::Fact;
-use crate::engine::interface::serve_call;
+use crate::engine::interface::{self, serve_call};
 use crate::engine::lldp::{NEAREST_BRIDGE, NEAREST_CUSTOMER_BRIDGE, NEAREST_NON_TPMR_BRIDGE};
 use crate::engine::neighbours::MOST;
 use crate::engine::serve::UNSENT;
@@ -109,7 +132,7 @@ pub const PACE: Duration = Duration::from_secs(1);
 /// [`MOST`] the model holds of it gone, and [`MOST`] others present.
 pub const MOST_A_TRANSACTION: usize = 2 * MOST;
 
-/// The sockets a link's engine is served.
+/// The sockets a link's engine of its neighbours is served.
 const SLOTS: [Slot; 1] = [Slot::Neighbours];
 
 /// What the reconciler makes for its engines: their connections, and the
@@ -129,6 +152,40 @@ pub trait Host {
     /// What the kernel answered: [`Errno::PERM`] without `CAP_NET_RAW`,
     /// [`Errno::NODEV`] for a card gone.
     fn socket(&mut self, slot: Slot, index: u32) -> Result<OwnedFd, Errno>;
+
+    /// A line's kernel side dialled over the card `card`: its unit made.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered: [`Errno::NOENT`] where it has no PPP.
+    fn line(&mut self, card: &str) -> Result<Box<dyn line::Line>, Errno>;
+
+    /// A line's kernel side dialled over the card `card` as a restart of
+    /// the reconciler found it kept: its unit `unit`, and the session
+    /// `session` with its socket ([`line::Carried::taken_up`]).
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered: no unit is handed.
+    fn kept_line(
+        &mut self,
+        card: &str,
+        unit: OwnedFd,
+        session: Option<(Established, OwnedFd)>,
+    ) -> Result<Box<dyn line::Line>, Errno>;
+
+    /// `descriptor` kept in systemd's store under `name` ([`kept`]), what
+    /// the store held under the name removed first; nothing kept where
+    /// `descriptor` is none.
+    ///
+    /// # Errors
+    ///
+    /// Where systemd's notification socket cannot be reached.
+    fn keep(
+        &mut self,
+        name: &str,
+        descriptor: Option<BorrowedFd<'_>>,
+    ) -> Result<(), std::io::Error>;
 }
 
 /// The machine: the engines' socket at its place, and packet sockets made
@@ -137,6 +194,10 @@ pub trait Host {
 pub struct Machine {
     /// Where systemd listens for the engines' connections.
     pub socket: PathBuf,
+    /// systemd's notification socket, `NOTIFY_SOCKET`'s value, where its
+    /// file-descriptor store is reached: none where systemd does not
+    /// listen.
+    pub notify: Option<String>,
 }
 
 impl Host for Machine {
@@ -152,8 +213,75 @@ impl Host for Machine {
                 &Filter::new(&lldp_filter()).map_err(|_| Errno::INVAL)?,
                 Waiting::Returns,
             ),
+            // Every frame of discovery: the client reads which are its own.
+            Slot::Discovery => net::packet_socket(
+                SocketType::RAW,
+                &SocketAddrLink::new(eth::PPP_DISC, index, [0; 6]),
+                &Filter::new(&[Instruction::accept()]).map_err(|_| Errno::INVAL)?,
+                Waiting::Returns,
+            ),
+            Slot::Session => net::packet_socket(
+                SocketType::RAW,
+                &SocketAddrLink::new(eth::PPP_SES, index, [0; 6]),
+                &Filter::new(&session_filter()).map_err(|_| Errno::INVAL)?,
+                Waiting::Returns,
+            ),
+            // A line's unit is made with the line, never for a slot.
+            Slot::Unit => Err(Errno::INVAL),
         }
     }
+
+    fn line(&mut self, card: &str) -> Result<Box<dyn line::Line>, Errno> {
+        Ok(Box::new(line::Carried::new(line::Machine, card)?))
+    }
+
+    fn kept_line(
+        &mut self,
+        card: &str,
+        unit: OwnedFd,
+        session: Option<(Established, OwnedFd)>,
+    ) -> Result<Box<dyn line::Line>, Errno> {
+        Ok(Box::new(line::Carried::taken_up(
+            line::Machine,
+            card,
+            unit,
+            session,
+        )?))
+    }
+
+    fn keep(
+        &mut self,
+        name: &str,
+        descriptor: Option<BorrowedFd<'_>>,
+    ) -> Result<(), std::io::Error> {
+        let socket = self.notify.as_deref();
+        notify_with(socket, &format!("FDSTOREREMOVE=1\nFDNAME={name}"), &[])?;
+        match descriptor {
+            Some(descriptor) => {
+                notify_with(socket, &format!("FDSTORE=1\nFDNAME={name}"), &[descriptor])
+            }
+            None => Ok(()),
+        }
+    }
+}
+
+/// The program of a line's session socket's filter: a frame whose PPP
+/// protocol is a control protocol's -- a network control protocol's,
+/// `0x8000` to `0xbfff`, or a link layer control protocol's such as LCP's
+/// and an authentication's, `0xc000` and above (RFC 1661, section 2) --
+/// kept whole, a frame of data (below `0x8000`) refused before it is
+/// queued: what the session carries is the kernel's unit's, and an engine
+/// reads none of it. The protocol follows the 14 bytes of the Ethernet header and
+/// the 6 of PPPoE's (RFC 2516, section 4). The socket is bound to PPPoE's
+/// session stage, so the kernel queues no frame of another.
+#[must_use]
+pub fn session_filter() -> [Instruction; 4] {
+    [
+        Instruction::load(Size::Half, 14 + 6),
+        Instruction::jump_if_at_least(0x8000, 0, 1),
+        Instruction::accept(),
+        Instruction::reject(),
+    ]
 }
 
 /// The program of a link's LLDP socket's filter: a frame to one of LLDP's
@@ -178,11 +306,34 @@ pub fn lldp_filter() -> [Instruction; 8] {
     ]
 }
 
+/// What an engine serves: a link's neighbours, or a line.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Served {
+    /// The neighbours heard on the link of this name.
+    Neighbours(InterfaceName),
+    /// The line of the network of this name.
+    Line(InterfaceName),
+}
+
+impl std::fmt::Display for Served {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Neighbours(link) => write!(formatter, "{link}"),
+            Self::Line(network) => write!(formatter, "the line {network}"),
+        }
+    }
+}
+
+/// A card as an engine is served it: its index, and its hardware address
+/// where it has one. Either changed, the card is another to its engine --
+/// and the kernel ended every PPPoE session over it.
+type Card = (u32, Option<[u8; 6]>);
+
 /// An engine served on a connection.
 #[derive(Debug)]
 struct Serving {
-    /// The index of the card it serves.
-    index: u32,
+    /// The card it serves: its index and its hardware address.
+    card: Card,
     connection: Connection,
     /// When it was started.
     since: Instant,
@@ -190,9 +341,151 @@ struct Serving {
     answered: bool,
 }
 
-/// What the reconciler keeps of a link's engine.
+/// What the reconciler keeps of a line beside its engine.
+#[derive(Debug)]
+struct Lined {
+    /// The session, as the plan says it.
+    session: Session,
+    /// Its kernel side, once made: kept across every engine that ends.
+    carried: Option<Box<dyn line::Line>>,
+    /// The card its engine was last served, where one was: a session
+    /// connected is the kernel's over that card alone.
+    card: Option<Card>,
+    /// The concentrator that last carried IP (quirk Q-1).
+    preferred: Option<[u8; 6]>,
+    /// The session the kernel lost while its concentrator may hold it
+    /// still: the next engine ends it with its PADT before it dials (quirk
+    /// Q-6), so that a concentrator of one session a line answers its PADI.
+    left_behind: Option<LeftBehind>,
+    /// The hardware address of the card its engine was last served, kept
+    /// with its record: a restart that finds the card with another loses
+    /// the session kept.
+    hardware: Option<[u8; 6]>,
+    /// The hardware address of the card a restart found its session kept
+    /// on: a card found with another loses it.
+    kept_hardware: Option<[u8; 6]>,
+    /// Whether its unit is in systemd's store.
+    unit_kept: bool,
+    /// Whether what systemd's store holds of it is to be kept anew.
+    changed: bool,
+}
+
+impl Lined {
+    /// The line of `session`, nothing of it made or learnt yet.
+    const fn new(session: Session) -> Self {
+        Self {
+            session,
+            carried: None,
+            card: None,
+            preferred: None,
+            left_behind: None,
+            hardware: None,
+            kept_hardware: None,
+            unit_kept: false,
+            changed: false,
+        }
+    }
+
+    /// The call its next engine is made, its card's hardware address
+    /// `hardware`.
+    fn asked(&self, hardware: [u8; 6]) -> interface::Line {
+        interface::Line {
+            network: self.session.network.clone(),
+            hardware,
+            account: self.session.username.clone(),
+            password: self.session.password.clone(),
+            authentication: self.session.authentication,
+            // The plan says no card's MTU yet: no larger payload is
+            // offered (RFC 4638) until it does.
+            larger_payload: false,
+            preferred: self.preferred,
+            resumed: self
+                .carried
+                .as_ref()
+                .and_then(|carried| carried.session().cloned()),
+            left_behind: self.left_behind,
+        }
+    }
+
+    /// Its session ended in the kernel, where one was: its card went, went
+    /// down, was made again or changed, or the kernel ended it otherwise.
+    /// The session is left behind for the next engine's PADT.
+    fn lost(&mut self, served: &Served, said: &mut Vec<(Priority, String)>) {
+        let left_behind = &mut self.left_behind;
+        self.changed |= self
+            .carried
+            .as_deref_mut()
+            .map(|carried| left(carried, left_behind, served, said))
+            .is_some();
+        self.card = None;
+    }
+
+    /// What systemd's store holds of it kept anew, where it changed: its
+    /// unit once, its session's socket, and its record, the call its next
+    /// engine is made ([`kept`]). What cannot be kept is said: a restart
+    /// then finds what was kept before.
+    fn keep(
+        &mut self,
+        host: &mut dyn Host,
+        link: &InterfaceName,
+        said: &mut Vec<(Priority, String)>,
+    ) {
+        let (Some(carried), Some(hardware)) = (&self.carried, self.hardware) else {
+            return;
+        };
+        if !std::mem::take(&mut self.changed) {
+            return;
+        }
+        let [unit, session, record] = kept::names(&self.session.network);
+        let recorded = atomos_syscall::fs::memfd_sealed(
+            c"atomos-network-manager-line",
+            &kept::record(link, &self.asked(hardware)),
+        )
+        .map_err(std::io::Error::from);
+        let kept = [
+            (!self.unit_kept).then(|| host.keep(&unit, Some(carried.unit()))),
+            Some(host.keep(&session, carried.session_socket())),
+            Some(recorded.and_then(|memfd| host.keep(&record, Some(memfd.as_fd())))),
+        ];
+        self.unit_kept |= kept[0].as_ref().is_some_and(Result::is_ok);
+        for outcome in kept.into_iter().flatten() {
+            if let Err(unkept) = outcome {
+                said.push((
+                    Priority::Warning,
+                    format!(
+                        "what the line {} keeps across a restart could not be kept: {}",
+                        self.session.network,
+                        atomos_error::said(&unkept)
+                    ),
+                ));
+            }
+        }
+    }
+}
+
+/// The session `carried` holds ended in the kernel: kept in `left_behind`
+/// for the next engine's PADT, IPv4 dropped and the session let go, each
+/// step the kernel refused said.
+fn left(
+    carried: &mut dyn line::Line,
+    left_behind: &mut Option<LeftBehind>,
+    served: &Served,
+    said: &mut Vec<(Priority, String)>,
+) {
+    if let Some(session) = carried.session() {
+        *left_behind = Some(LeftBehind {
+            session: session.session,
+            concentrator: session.concentrator,
+        });
+    }
+    refused(served, carried.lost(), said);
+}
+
+/// What the reconciler keeps of an engine.
 #[derive(Debug)]
 struct Hosted {
+    /// The link it serves.
+    link: InterfaceName,
     /// Its connection, while one serves.
     serving: Option<Serving>,
     /// When the next is started, where the last ended.
@@ -207,11 +500,16 @@ struct Hosted {
     handed: BTreeMap<NeighbourKey, Neighbour>,
     /// When the model was last handed them.
     handed_at: Option<Instant>,
+    /// The line it dials, where it is a line's.
+    line: Option<Lined>,
 }
 
-impl Default for Hosted {
-    fn default() -> Self {
+impl Hosted {
+    /// An engine of `link`, dialling `lined` where it is a line's; none
+    /// started yet.
+    const fn new(link: InterfaceName, lined: Option<Lined>) -> Self {
         Self {
+            link,
             serving: None,
             restart: None,
             wait: FIRST_RESTART,
@@ -219,20 +517,19 @@ impl Default for Hosted {
             told: BTreeMap::new(),
             handed: BTreeMap::new(),
             handed_at: None,
+            line: lined,
         }
     }
-}
 
-impl Hosted {
     /// Its engine's state put back to its start, what was handed to the
-    /// model kept: the neighbours the engine told are gone with it, and
-    /// reach the model at the next hand-over.
+    /// model and the line kept: the neighbours the engine told are gone
+    /// with it, and reach the model at the next hand-over.
     fn reset(&mut self) {
-        *self = Self {
-            handed: std::mem::take(&mut self.handed),
-            handed_at: self.handed_at,
-            ..Self::default()
-        };
+        self.serving = None;
+        self.restart = None;
+        self.wait = FIRST_RESTART;
+        self.said = false;
+        self.told.clear();
     }
 
     /// When its neighbours are next handed to the model, where they differ
@@ -244,14 +541,15 @@ impl Hosted {
             .map(|at| at + PACE)
     }
 
-    /// Its neighbours handed to the model at `now` as facts of `link`,
+    /// Its neighbours handed to the model at `now` as facts of its link,
     /// where they differ from what was handed last and that was at least
     /// [`PACE`] ago: each neighbour gone since, then each present whose
     /// last value the model does not hold.
-    fn hand_over(&mut self, link: &InterfaceName, now: Instant, facts: &mut Vec<Fact>) {
+    fn hand_over(&mut self, now: Instant, facts: &mut Vec<Fact>) {
         if self.told == self.handed || self.handed_at.is_some_and(|at| now < at + PACE) {
             return;
         }
+        let link = &self.link;
         facts.extend(
             self.handed
                 .keys()
@@ -284,6 +582,20 @@ enum End {
     /// The link's socket could not be made.
     #[error("its socket could not be made")]
     Unsocketed(#[source] Errno),
+    /// The line's unit could not be made, or not copied for the engine.
+    #[error("its line's unit could not be made")]
+    Unlined(#[source] Errno),
+    /// The kernel refused a step of what it told of its line: it ends,
+    /// and the next takes up what the kernel still carries.
+    #[error("the kernel refused a step of its line")]
+    Unstepped,
+    /// The kernel ended its line's session: it ends, and the next dials
+    /// anew.
+    #[error("the kernel ended its line's session")]
+    Dropped(#[source] Errno),
+    /// The card has no hardware address to dial from.
+    #[error("its card has no hardware address")]
+    Unaddressed,
     /// The connection could not be read or written.
     #[error("its connection failed")]
     Failed(#[source] atomos_varlink::connection::Error),
@@ -299,6 +611,10 @@ enum End {
     /// It told more neighbours present at once than its table holds.
     #[error("it told more than {MOST} neighbours at once, which no engine holds")]
     Crowded,
+    /// It told a fact of what it does not serve: a line's where it serves
+    /// neighbours, a neighbour where it dials a line.
+    #[error("it told a fact of what it does not serve")]
+    Strayed,
 }
 
 /// What an engine's end, a step, or a reply left the reconciler to say and
@@ -311,12 +627,12 @@ pub struct Heard {
     pub said: Vec<(Priority, String)>,
 }
 
-/// The engines of a machine's links.
+/// The engines of a machine's links and lines.
 pub struct Engines {
     host: Box<dyn Host>,
-    /// Each link that hears neighbours, as the plan says them, and its
-    /// engine.
-    hosted: BTreeMap<InterfaceName, Hosted>,
+    /// Each link that hears neighbours, as the plan says them, and each
+    /// line it dials, and their engines.
+    hosted: BTreeMap<Served, Hosted>,
 }
 
 impl std::fmt::Debug for Engines {
@@ -329,24 +645,146 @@ impl std::fmt::Debug for Engines {
 }
 
 impl Engines {
-    /// The engines of `heard`, the links the plan hears neighbours on,
-    /// made by `host`; none started yet.
+    /// The engines of `heard`, the links the plan hears neighbours on, and
+    /// of `sessions`, the lines it dials, made by `host`; none started yet.
     #[must_use]
-    pub fn new(host: Box<dyn Host>, heard: impl IntoIterator<Item = InterfaceName>) -> Self {
-        let hosted = heard
+    pub fn new(
+        host: Box<dyn Host>,
+        heard: impl IntoIterator<Item = InterfaceName>,
+        sessions: impl IntoIterator<Item = Session>,
+    ) -> Self {
+        let mut hosted: BTreeMap<Served, Hosted> = heard
             .into_iter()
-            .map(|link| (link, Hosted::default()))
+            .map(|link| (Served::Neighbours(link.clone()), Hosted::new(link, None)))
             .collect();
+        hosted.extend(sessions.into_iter().map(|session| {
+            (
+                Served::Line(session.network.clone()),
+                Hosted::new(session.over.clone(), Some(Lined::new(session))),
+            )
+        }));
         Self { host, hosted }
     }
 
-    /// The links whose engine serves now.
+    /// The lines' kernel sides a restart found kept in systemd's store,
+    /// `kept` -- the descriptors it handed in under a line's names
+    /// ([`kept`]) -- taken up: each line's unit, and its session where its
+    /// record names it and the kernel still carries it, resumed by its next
+    /// engine -- one it no longer carries left behind for that engine's
+    /// PADT --, its preferred concentrator kept. What is no line of the plan
+    /// is let go, and what systemd held of it removed. What it did is said.
+    pub fn take_up(&mut self, kept: Vec<(String, OwnedFd)>) -> Vec<(Priority, String)> {
+        let mut said = Vec::new();
+        let mut kept: BTreeMap<String, OwnedFd> = kept.into_iter().collect();
+        for (served, hosted) in &mut self.hosted {
+            let Some(line) = &mut hosted.line else {
+                continue;
+            };
+            let [unit, session, record] = kept::names(&line.session.network);
+            let (unit, socket, record) = (
+                kept.remove(&unit),
+                kept.remove(&session),
+                kept.remove(&record),
+            );
+            let Some(unit) = unit else {
+                continue;
+            };
+            let recorded = match record.map(kept::read).transpose() {
+                Ok(recorded) => recorded,
+                Err(unread) => {
+                    said.push((
+                        Priority::Warning,
+                        format!(
+                            "{served} is taken up without the session a restart kept: {}",
+                            atomos_error::said(&unread)
+                        ),
+                    ));
+                    None
+                }
+            };
+            let resumed = recorded
+                .as_ref()
+                .and_then(|recorded| recorded.resumed.clone());
+            let carried =
+                match self
+                    .host
+                    .kept_line(hosted.link.word(), unit, resumed.clone().zip(socket))
+                {
+                    Ok(carried) => carried,
+                    Err(errno) => {
+                        said.push((
+                        Priority::Warning,
+                        format!(
+                            "{served}'s unit kept could not be taken up, and a new one is made: {}",
+                            atomos_error::said(&errno)
+                        ),
+                    ));
+                        continue;
+                    }
+                };
+            if let Some(recorded) = recorded {
+                line.preferred = recorded.preferred;
+                line.hardware = Some(recorded.hardware);
+                line.kept_hardware = Some(recorded.hardware);
+                line.left_behind = recorded.left_behind;
+            }
+            // A session the record named that the kernel no longer carries:
+            // ended by the next engine's PADT.
+            if let Some(lost) = resumed.filter(|_| carried.session().is_none()) {
+                line.left_behind = Some(LeftBehind {
+                    session: lost.session,
+                    concentrator: lost.concentrator,
+                });
+            }
+            said.push((
+                Priority::Info,
+                match carried.session() {
+                    Some(session) => format!(
+                        "{served} is taken up as a restart kept it: its unit, and its session {:#06x}",
+                        session.session.get()
+                    ),
+                    None => format!("{served} is taken up as a restart kept it: its unit"),
+                },
+            ));
+            line.carried = Some(carried);
+            line.unit_kept = true;
+            line.changed = true;
+        }
+        for name in kept.into_keys() {
+            said.push((
+                Priority::Notice,
+                format!("{name}, which a restart kept, is no line of the plan's, and is let go"),
+            ));
+            if let Err(unkept) = self.host.keep(&name, None) {
+                said.push((Priority::Warning, atomos_error::said(&unkept)));
+            }
+        }
+        said
+    }
+
+    /// The links whose engine of their neighbours serves now.
     #[must_use]
     pub fn serving(&self) -> Vec<&InterfaceName> {
         self.hosted
             .iter()
             .filter(|(_, hosted)| hosted.serving.is_some())
-            .map(|(link, _)| link)
+            .filter_map(|(served, _)| match served {
+                Served::Neighbours(link) => Some(link),
+                Served::Line(_) => None,
+            })
+            .collect()
+    }
+
+    /// The networks whose line's engine serves now.
+    #[must_use]
+    pub fn dialling(&self) -> Vec<&InterfaceName> {
+        self.hosted
+            .iter()
+            .filter(|(_, hosted)| hosted.serving.is_some())
+            .filter_map(|(served, _)| match served {
+                Served::Line(network) => Some(network),
+                Served::Neighbours(_) => None,
+            })
             .collect()
     }
 
@@ -384,36 +822,52 @@ impl Engines {
             .min()
     }
 
-    /// Every link's engine as the kernel's links in `observed` ask at
-    /// `now`: one started for each link that is up and has none, where its
-    /// restart is due; ended for each that is gone, down, or under another
-    /// index.
+    /// Every engine as the kernel's links in `observed` ask at `now`: one
+    /// started for each link that is up and has none, where its restart is
+    /// due; ended for each that is gone, down, or under another index --
+    /// and a line's session over it ended in the kernel.
     pub fn steer(&mut self, observed: &Observed, now: Instant) -> Heard {
         let mut heard = Heard::default();
-        for (link, hosted) in &mut self.hosted {
-            let up = observed
-                .link(link.word())
-                .filter(|found| found.up)
-                .map(|found| found.index);
-            // The link went, went down or was made again: no failure of the
-            // engine's.
+        for (served, hosted) in &mut self.hosted {
+            let found = observed.link(hosted.link.word()).filter(|found| found.up);
+            let card: Option<Card> = found.map(|found| (found.index, found.hardware));
+            // The link went, went down, was made again or changed its
+            // address: no failure of the engine's.
             if hosted
                 .serving
-                .take_if(|serving| Some(serving.index) != up)
+                .take_if(|serving| Some(serving.card) != card)
                 .is_some()
             {
                 hosted.reset();
             }
-            if let Some(index) = up {
+            if let Some(line) = &mut hosted.line
+                && line.card.is_some()
+                && line.card != card
+            {
+                line.lost(served, &mut heard.said);
+            }
+            // A session the kernel ended under an engine that serves: the
+            // engine ends, and the next dials anew.
+            if hosted.serving.is_some()
+                && let Some(line) = &mut hosted.line
+                && let Some(Err(errno)) = line.carried.as_mut().map(|carried| carried.check())
+            {
+                line.lost(served, &mut heard.said);
+                ended(served, hosted, now, &End::Dropped(errno), &mut heard);
+            }
+            if let Some(found) = found {
                 if hosted.serving.is_none() && hosted.restart.is_none_or(|at| at <= now) {
-                    start(self.host.as_mut(), link, hosted, index, now, &mut heard);
+                    start(self.host.as_mut(), served, hosted, found, now, &mut heard);
                 }
             } else {
                 // Nothing to serve, and no restart to wait for: the link is
                 // served at once when it is up again.
                 hosted.reset();
             }
-            hosted.hand_over(link, now, &mut heard.facts);
+            if let Some(line) = &mut hosted.line {
+                line.keep(self.host.as_mut(), &hosted.link, &mut heard.said);
+            }
+            hosted.hand_over(now, &mut heard.facts);
         }
         heard
     }
@@ -424,74 +878,134 @@ impl Engines {
     /// each engine that ended or broke its interface ended.
     pub fn read(&mut self, now: Instant) -> Heard {
         let mut heard = Heard::default();
-        for (link, hosted) in &mut self.hosted {
+        for (served, hosted) in &mut self.hosted {
             if let Some(serving) = &mut hosted.serving {
-                match exchanged(serving, &mut hosted.told) {
+                match exchanged(
+                    served,
+                    serving,
+                    &mut hosted.told,
+                    hosted.line.as_mut(),
+                    &mut heard.said,
+                ) {
                     Ok(()) => {
                         if serving.answered && hosted.said {
                             hosted.said = false;
                             heard.said.push((
                                 Priority::Notice,
-                                format!("the engine of {link} serves again"),
+                                format!("the engine of {served} serves again"),
                             ));
                         }
                     }
-                    Err(end) => ended(link, hosted, now, &end, &mut heard),
+                    Err(end) => ended(served, hosted, now, &end, &mut heard),
                 }
             }
-            hosted.hand_over(link, now, &mut heard.facts);
+            if let Some(line) = &mut hosted.line {
+                line.keep(self.host.as_mut(), &hosted.link, &mut heard.said);
+            }
+            hosted.hand_over(now, &mut heard.facts);
         }
         heard
     }
 }
 
-/// An engine started for `link`, on the card of `index`: its slots'
-/// sockets made, then connected, the sockets handed beside its call; or,
-/// where any of it fails, ended as an engine that ends is. The sockets
-/// come first: a connection makes systemd start an engine, which a socket
-/// that cannot be made would leave to end at once.
+/// An engine started for `served`, on the card `found`: its slots' sockets
+/// made -- and a line's kernel side, where it has none yet --, then
+/// connected, the sockets handed beside its call; or, where any of it
+/// fails, ended as an engine that ends is. The sockets come first: a
+/// connection makes systemd start an engine, which a socket that cannot be
+/// made would leave to end at once.
 fn start(
     host: &mut dyn Host,
-    link: &InterfaceName,
+    served: &Served,
     hosted: &mut Hosted,
-    index: u32,
+    found: &KernelLink,
     now: Instant,
     heard: &mut Heard,
 ) {
-    let started = SLOTS
-        .iter()
-        .map(|slot| host.socket(*slot, index))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(End::Unsocketed)
-        .and_then(|sockets| {
+    let started = called(host, served, hosted, found, &mut heard.said)
+        .and_then(|(call, sockets)| {
             let stream = host.connect().map_err(End::Unreached)?;
-            Ok((sockets, stream))
+            Ok((call, sockets, stream))
         })
-        .map(|(sockets, stream)| {
+        .map(|(call, sockets, stream)| {
             let mut connection = Connection::new(stream, LONGEST_REPLY, Descriptors::Refused);
-            connection.send(&serve_call(link, &SLOTS).json(), sockets);
+            connection.send(&call.json(), sockets);
             connection
         });
     match started {
         Ok(connection) => {
             hosted.restart = None;
             hosted.serving = Some(Serving {
-                index,
+                card: (found.index, found.hardware),
                 connection,
                 since: now,
                 answered: false,
             });
         }
-        Err(end) => ended(link, hosted, now, &end, heard),
+        Err(end) => ended(served, hosted, now, &end, heard),
     }
 }
 
-/// One reply of what `serving` sent, read into `told`, the neighbours its
-/// engine tells present, where one came; its call sent on where it waits.
-/// Why it ends, where it does.
+/// The call an engine of `served` on the card `found` is made, and the
+/// descriptors beside it: a link's socket of its neighbours; or a line's
+/// two sockets and a copy of its unit, the line's kernel side made where it
+/// has none, its session taken up where the kernel carries one still.
+fn called(
+    host: &mut dyn Host,
+    served: &Served,
+    hosted: &mut Hosted,
+    found: &KernelLink,
+    said: &mut Vec<(Priority, String)>,
+) -> Result<(atomos_varlink::message::Call, Vec<OwnedFd>), End> {
+    let Some(line) = &mut hosted.line else {
+        let sockets = SLOTS
+            .iter()
+            .map(|slot| host.socket(*slot, found.index))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(End::Unsocketed)?;
+        return Ok((serve_call(&hosted.link, &SLOTS, None), sockets));
+    };
+    let hardware = found.hardware.ok_or(End::Unaddressed)?;
+    let mut sockets = [Slot::Discovery, Slot::Session]
+        .iter()
+        .map(|slot| host.socket(*slot, found.index))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(End::Unsocketed)?;
+    let carried = match line.carried.take() {
+        Some(carried) => carried,
+        None => host.line(hosted.link.word()).map_err(End::Unlined)?,
+    };
+    let carried = line.carried.insert(carried);
+    sockets.push(atomos_syscall::io::dup(carried.unit()).map_err(End::Unlined)?);
+    // A session the kernel ended since the last engine -- its
+    // concentrator's PADT, while no engine heard it --, or one a restart
+    // found kept on a card that is another now, is not taken up: the next
+    // dials anew, the session left behind for its PADT.
+    let other_card = line
+        .kept_hardware
+        .take()
+        .is_some_and(|kept| Some(kept) != found.hardware);
+    if other_card || carried.check().is_err() {
+        left(carried.as_mut(), &mut line.left_behind, served, said);
+    }
+    line.card = Some((found.index, found.hardware));
+    line.hardware = Some(hardware);
+    let asked = line.asked(hardware);
+    line.left_behind = None;
+    line.changed = true;
+    Ok((serve_call(&hosted.link, &Slot::LINE, Some(&asked)), sockets))
+}
+
+/// One reply of what `serving`, the engine of `served`, sent, read into
+/// `told`, the neighbours its engine tells present, or carried out on
+/// `line`, the line it dials, where one came; its call sent on where it
+/// waits. Why it ends, where it does.
 fn exchanged(
+    served: &Served,
     serving: &mut Serving,
     told: &mut BTreeMap<NeighbourKey, Neighbour>,
+    mut line: Option<&mut Lined>,
+    said: &mut Vec<(Priority, String)>,
 ) -> Result<(), End> {
     serving.connection.flush().map_err(End::Failed)?;
     loop {
@@ -502,15 +1016,19 @@ fn exchanged(
             let facts = reply::read(&answer)?;
             serving.answered = true;
             for fact in facts {
-                match fact {
-                    Told::Present(neighbour) => {
+                match (fact, line.as_deref_mut()) {
+                    (Told::Present(neighbour), None) => {
                         if !told.contains_key(&neighbour.key) && told.len() >= MOST {
                             return Err(End::Crowded);
                         }
                         told.insert(neighbour.key.clone(), neighbour);
                     }
-                    Told::Gone(key) => {
+                    (Told::Gone(key), None) => {
                         told.remove(&key);
+                    }
+                    (Told::Line(fact), Some(line)) => carried_out(served, line, &fact, said)?,
+                    (Told::Present(_) | Told::Gone(_), Some(_)) | (Told::Line(_), None) => {
+                        return Err(End::Strayed);
                     }
                 }
             }
@@ -524,11 +1042,90 @@ fn exchanged(
     }
 }
 
-/// `hosted`, the engine of `link`, ended at `now` for `end`: what it told
+/// `fact`, which the engine of `served` told of its line, carried out on
+/// `line`'s kernel side, and said: the concentrator of a session that
+/// carries IP preferred from then on (quirk Q-1). A step the kernel
+/// refused is said, and ends the engine ([`End::Unstepped`]): its line
+/// would go on as if the kernel carried what it does not.
+fn carried_out(
+    served: &Served,
+    line: &mut Lined,
+    fact: &atomos_network_pppoe::Fact,
+    said: &mut Vec<(Priority, String)>,
+) -> Result<(), End> {
+    use atomos_network_pppoe::Fact as LineFact;
+    // An engine of a line is started on its kernel side alone: what it
+    // tells is carried out there.
+    let refusals = line
+        .carried
+        .as_deref_mut()
+        .map_or_else(Vec::new, |carried| carried.apply(fact));
+    // What a restart is to find: the session connected or gone, the
+    // concentrator preferred.
+    line.changed |= matches!(
+        fact,
+        LineFact::Discovered(_) | LineFact::Ipv4(_) | LineFact::Ended { .. }
+    ) || !refusals.is_empty();
+    if !refusals.is_empty() {
+        refused(served, refusals, said);
+        return Err(End::Unstepped);
+    }
+    let saying = match fact {
+        LineFact::Discovered(established) => Some((
+            Priority::Info,
+            format!(
+                "{served} has the session {:#06x} of the concentrator {:?}",
+                established.session.get(),
+                established.name
+            ),
+        )),
+        LineFact::Ipv4(ipv4) => {
+            line.preferred = line
+                .carried
+                .as_deref()
+                .and_then(line::Line::session)
+                .map(|session| session.concentrator);
+            Some((
+                Priority::Info,
+                format!("{served} carries IPv4 as {}", ipv4.local),
+            ))
+        }
+        LineFact::Ended {
+            failure, redial, ..
+        } => Some((
+            Priority::Notice,
+            match redial {
+                Some(wait) => {
+                    format!("{served}'s session ended ({failure:?}); dialled again after {wait:?}")
+                }
+                None => format!("{served}'s session ended ({failure:?}); not dialled again"),
+            },
+        )),
+        LineFact::Noted(notice) => Some((Priority::Info, format!("{served}: {notice:?}"))),
+        LineFact::Link { .. } | LineFact::Authenticated { .. } | LineFact::Withdrawn => None,
+    };
+    said.extend(saying);
+    Ok(())
+}
+
+/// Each step the kernel `refused` of the line of `served`, said.
+fn refused(served: &Served, refused: Vec<(line::Step, Errno)>, said: &mut Vec<(Priority, String)>) {
+    said.extend(refused.into_iter().map(|(step, errno)| {
+        (
+            Priority::Warning,
+            format!(
+                "the kernel refused {served} the step {step:?}: {}",
+                atomos_error::said(&errno)
+            ),
+        )
+    }));
+}
+
+/// `hosted`, the engine of `served`, ended at `now` for `end`: what it told
 /// gone, its end said where its run of ends was not, and its restart set
 /// after its wait -- the first again where it had answered and served
 /// [`LAST_RESTART`].
-fn ended(link: &InterfaceName, hosted: &mut Hosted, now: Instant, end: &End, heard: &mut Heard) {
+fn ended(served: &Served, hosted: &mut Hosted, now: Instant, end: &End, heard: &mut Heard) {
     let served_long = hosted.serving.take().is_some_and(|serving| {
         serving.answered && now.saturating_duration_since(serving.since) >= LAST_RESTART
     });
@@ -541,7 +1138,7 @@ fn ended(link: &InterfaceName, hosted: &mut Hosted, now: Instant, end: &End, hea
         heard.said.push((
             Priority::Warning,
             format!(
-                "the engine of {link} ended -- {} -- and another is started after waits \
+                "the engine of {served} ended -- {} -- and another is started after waits \
                  from {FIRST_RESTART:?} to {LAST_RESTART:?}",
                 atomos_error::said(end)
             ),

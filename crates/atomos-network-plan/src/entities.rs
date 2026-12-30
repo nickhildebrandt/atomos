@@ -318,6 +318,16 @@ pub struct Rule {
     pub suppress_prefix_length: Option<u8>,
 }
 
+/// How long a `PPPoE` session's line may receive nothing before an
+/// LCP Echo-Request asks whether it is there (decision 0145, the watch):
+/// the one value of every writer -- NetworkManager's profile today, the
+/// engine's client from roadmap M21.9 on.
+pub const WATCH_INTERVAL: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// How many Echo-Requests in a row go unanswered, while nothing else came,
+/// before a `PPPoE` session's line is dead (decision 0145, the watch).
+pub const WATCH_FAILURES: u8 = 3;
+
 /// A `PPPoE` session (Q-112): a network the machine dials.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

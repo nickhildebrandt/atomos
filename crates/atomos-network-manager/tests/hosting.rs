@@ -13,6 +13,7 @@
 mod common;
 
 use std::collections::BTreeSet;
+use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
@@ -20,19 +21,22 @@ use atomos_json::{Map, Value, json};
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{KernelKind, KernelLink, Observed};
 use atomos_network_manager::control::Fact;
-use atomos_network_manager::engine::interface::REFUSED;
-use atomos_network_manager::engine::interface::SERVE;
+use atomos_network_manager::engine::interface::{REFUSED, SERVE, Serve, read_serve};
+use atomos_network_manager::engine::sessions;
 use atomos_network_manager::engine::slot::Slot;
 use atomos_network_manager::hosting::reply::{
     Broken, LONGEST_REASON, LONGEST_SHOWN, MOST_FACTS, Neighbour, NeighbourKey, Told, read,
 };
 use atomos_network_manager::hosting::{
-    Engines, FIRST_RESTART, Heard, LAST_RESTART, LONGEST_REPLY, MOST_A_TRANSACTION, PACE,
-    lldp_filter,
+    Engines, FIRST_RESTART, Heard, LAST_RESTART, LONGEST_REPLY, MOST_A_TRANSACTION, PACE, kept,
+    lldp_filter, session_filter,
 };
-use atomos_network_plan::InterfaceName;
+use atomos_network_plan::{Authentication, InterfaceName, Renewal, SecretReference, Session};
+use atomos_network_pppoe::{Established, Fact as LineFact, Failure, Ipv4, LeftBehind};
+use atomos_pppoe::session::Id;
 use atomos_syscall::event::PollFlags;
 use atomos_syscall::net::filter::Filter;
+use atomos_syscall::net::{self, AddressFamily, RecvFlags, SocketType};
 use atomos_varlink::connection::{Connection, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
 use proptest::prelude::{prop, proptest};
@@ -48,6 +52,7 @@ fn kernel(links: &[(&str, u32, bool)]) -> Observed {
             .map(|(name, index, up)| KernelLink {
                 index: *index,
                 name: (*name).to_owned(),
+                hardware: None,
                 kind: KernelKind::Device,
                 master: None,
                 parent: None,
@@ -75,6 +80,7 @@ fn engines(heard: &[&str]) -> (Engines, Hosting) {
     let engines = Engines::new(
         Box::new(hosting.clone()),
         heard.iter().map(|link| name(link)),
+        [],
     );
     (engines, hosting)
 }
@@ -976,6 +982,7 @@ fn the_machine_s_host_connects_to_the_engines_socket_where_it_listens() {
     let socket = directory.path().join("engine");
     let mut machine = Machine {
         socket: socket.clone(),
+        notify: None,
     };
     let refused = machine.connect().expect_err("nothing listens");
     assert_eq!(
@@ -992,6 +999,55 @@ fn the_machine_s_host_connects_to_the_engines_socket_where_it_listens() {
         Some(socket.as_path())
     );
     drop(accepted);
+}
+
+/// Verifies: REQ-NET-168, REQ-NET-325. Technique: fault-injection -- a
+/// kernel with no PPP for this process, a descriptor that is no unit, and
+/// no systemd listening. Oracle: `ppp_generic`'s ioctls answer a file that
+/// is no unit with an error, `/dev/ppp` is root's; `sd_notify(3)`, nothing
+/// sent where `NOTIFY_SOCKET` is unset.
+///
+/// The machine's host makes a line's sockets at their slots as the kernel
+/// lets it and never a unit's; where the kernel makes no unit, or what it
+/// is handed is none, it holds no line; and where systemd does not listen,
+/// keeping is nothing done and no failure.
+#[test]
+fn the_machine_s_host_holds_no_line_the_kernel_does_not_carry_and_keeps_nothing_unheard() {
+    use std::os::fd::AsFd as _;
+
+    use atomos_network_manager::hosting::{Host as _, Machine};
+    use atomos_syscall_process::Errno;
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut machine = Machine {
+        socket: directory.path().join("engine"),
+        notify: None,
+    };
+    for slot in [Slot::Discovery, Slot::Session] {
+        // Made where this process may open a packet socket, refused for
+        // the want of the right where it may not; the loopback is index 1.
+        if let Err(refused) = machine.socket(slot, 1) {
+            assert!(
+                [Errno::PERM, Errno::ACCESS].contains(&refused),
+                "{slot:?}: {refused:?}"
+            );
+        }
+    }
+    assert_eq!(
+        machine.socket(Slot::Unit, 1).err(),
+        Some(Errno::INVAL),
+        "a unit is no socket"
+    );
+    assert!(machine.line("lo").is_err(), "a unit made without the right");
+    let file = tempfile::tempfile().expect("a file");
+    assert!(
+        machine.keep("line.wan.unit", Some(file.as_fd())).is_ok(),
+        "kept where nothing listens"
+    );
+    assert!(machine.keep("line.wan.unit", None).is_ok());
+    assert!(
+        machine.kept_line("lo", OwnedFd::from(file), None).is_err(),
+        "a file taken up as a unit"
+    );
 }
 
 /// An event a link and its engine can meet.
@@ -1130,8 +1186,8 @@ fn seeded(name: &str) -> Vec<Result<Vec<Told>, Broken>> {
 ///
 /// The fuzz target's seeds are what they stand for: an engine's stream --
 /// its first reply of nothing, a neighbour of every field, the neighbour
-/// gone --, its refusal of a call, and a reply naming an identifier in
-/// upper case beside one that ends the stream.
+/// gone --, its refusal of a call, a reply naming an identifier in upper
+/// case beside one that ends the stream, and a line's facts.
 #[test]
 fn the_reply_fuzzer_s_seeds_are_read_as_what_they_stand_for() {
     let stream = seeded("stream.bin");
@@ -1151,4 +1207,892 @@ fn the_reply_fuzzer_s_seeds_are_read_as_what_they_stand_for() {
         seeded("broken.bin"),
         [Err(Broken::Value("chassisIdentifier")), Err(Broken::Ended)]
     );
+    assert!(
+        matches!(&seeded("line.bin")[..], [Ok(told)]
+        if matches!(&told[..], [
+            Told::Line(LineFact::Discovered(_)),
+            Told::Line(LineFact::Link { mru: 1492, mtu: 1492 }),
+            Told::Line(LineFact::Ipv4(_)),
+            Told::Line(LineFact::Withdrawn),
+        ])),
+        "line"
+    );
+}
+
+/// The session `wan` the plan dials over `lan_a`, by CHAP.
+fn wan() -> Session {
+    Session {
+        network: name("wan"),
+        over: name("lan_a"),
+        username: "ISP-user".to_owned(),
+        authentication: Authentication::Chap,
+        password: SecretReference::try_from("pppoe_password".to_owned()).expect("a credential"),
+        renewal: Renewal::default(),
+    }
+}
+
+/// Engines of `heard` and of the session [`wan`] on a host of the test's
+/// own, and the host.
+fn lines(heard: &[&str]) -> (Engines, Hosting) {
+    let hosting = Hosting::default();
+    let engines = Engines::new(
+        Box::new(hosting.clone()),
+        heard.iter().map(|link| name(link)),
+        [wan()],
+    );
+    (engines, hosting)
+}
+
+/// The card of a line's tests' hardware address.
+const CARD: [u8; 6] = [0x02, 0, 0, 0, 0, 0x01];
+
+/// The kernel holding `links` as [`kernel`] does, each with [`CARD`]'s
+/// hardware address.
+fn hardwired(links: &[(&str, u32, bool)]) -> Observed {
+    let mut observed = kernel(links);
+    for link in &mut observed.links {
+        link.hardware = Some(CARD);
+    }
+    observed
+}
+
+/// A session a concentrator confirmed: `session`, of `BNG-1`.
+fn established(session: u16) -> Established {
+    Established {
+        session: Id::new(session).expect("a session"),
+        concentrator: [0x52, 0x54, 0, 0, 0x0f, 1],
+        name: "BNG-1".to_owned(),
+        larger_payload: false,
+        round_trip: Duration::ZERO,
+    }
+}
+
+/// An engine's reply telling `facts` of its line.
+fn line_reply(facts: &[LineFact]) -> Vec<u8> {
+    engine_reply(
+        &facts
+            .iter()
+            .map(|fact| json!({ "line": sessions::write(fact) }))
+            .collect::<Vec<_>>(),
+    )
+}
+
+/// The line's call the next engine is made, read as an engine reads it.
+fn line_called(hosting: &Hosting) -> (Connection, Serve) {
+    let mut engine = hosting.engine();
+    let (call, handed) = called(&mut engine);
+    let serve = read_serve(&call, handed).expect("a call an engine serves");
+    (engine, serve)
+}
+
+/// Verifies: REQ-NET-167, REQ-NET-168. Technique: scenario. Oracle:
+/// specification (decision 0145, items 1 to 3, as amended 2026-12-30).
+///
+/// A session of the plan is dialled by an engine of its own, beside the
+/// engine of the link's neighbours: its unit made once, its two packet
+/// sockets made on the card and a copy of the unit handed beside its call,
+/// which names the line by the card's address, the account, the credential
+/// its password is in and its methods -- never the password.
+#[test]
+fn a_line_is_dialled_by_an_engine_of_its_own_handed_its_sockets_and_its_unit() {
+    let (mut engines, hosting) = lines(&["lan_a"]);
+    let now = Instant::now();
+    assert_eq!(
+        engines.steer(&hardwired(&[("lan_a", 4, true)]), now),
+        Heard::default()
+    );
+    assert_eq!(engines.serving(), [&name("lan_a")]);
+    assert_eq!(engines.dialling(), [&name("wan")]);
+    assert_eq!(
+        *hosting.sockets.borrow(),
+        [
+            (Slot::Neighbours, 4),
+            (Slot::Discovery, 4),
+            (Slot::Session, 4)
+        ]
+    );
+    assert_eq!(*hosting.ppp.borrow(), ["unit on lan_a"]);
+    engines.read(now);
+    let mut neighbours = hosting.engine();
+    assert_eq!(called(&mut neighbours).1, 1);
+    let (_engine, serve) = line_called(&hosting);
+    assert_eq!(serve.link, name("lan_a"));
+    assert_eq!(serve.slots, Slot::LINE);
+    let line = serve.line.expect("the line");
+    assert_eq!(
+        (
+            line.network,
+            line.hardware,
+            line.account.as_str(),
+            line.password.word(),
+            line.authentication,
+            line.larger_payload,
+            line.preferred,
+            line.resumed,
+        ),
+        (
+            name("wan"),
+            CARD,
+            "ISP-user",
+            "pppoe_password",
+            Authentication::Chap,
+            false,
+            None,
+            None
+        )
+    );
+}
+
+/// Verifies: REQ-NET-169, REQ-NET-170. Technique: state-transition.
+/// Oracle: specification (decision 0145, items 3 and 5, as amended
+/// 2026-12-30).
+///
+/// What a line's engine tells is carried out on the line's kernel side --
+/// the session connected, the MRU set, IPv4 passed -- and an engine that
+/// ends leaves the session to the next, which takes it up with the
+/// concentrator that carried IP preferred: the unit is never made again.
+#[test]
+fn a_line_s_session_and_unit_outlive_its_engine_and_the_next_takes_it_up() {
+    let (mut engines, hosting) = lines(&[]);
+    let mut now = Instant::now();
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let (mut engine, _) = line_called(&hosting);
+    let told = sent(
+        &mut engines,
+        &mut engine,
+        &line_reply(&[
+            LineFact::Discovered(established(7)),
+            LineFact::Link {
+                mru: 1492,
+                mtu: 1492,
+            },
+            LineFact::Ipv4(Ipv4 {
+                local: "203.0.113.9".parse().expect("an address"),
+                peer: None,
+                name_servers: Vec::new(),
+            }),
+        ]),
+        now,
+    );
+    assert_eq!(
+        told.said,
+        [
+            (
+                Priority::Info,
+                "the line wan has the session 0x0007 of the concentrator \"BNG-1\"".to_owned()
+            ),
+            (
+                Priority::Info,
+                "the line wan carries IPv4 as 203.0.113.9".to_owned()
+            ),
+        ]
+    );
+    assert_eq!(told.facts, []);
+    assert_eq!(
+        *hosting.ppp.borrow(),
+        [
+            "unit on lan_a",
+            "connect 0x7 on lan_a",
+            "mru 1492",
+            "mtu 1492",
+            "ipv4 Pass"
+        ]
+    );
+    // The engine ends: the session stays the kernel's.
+    drop(engine);
+    let ended = engines.read(now);
+    assert!(
+        warned(&ended).starts_with("the engine of the line wan ended -- its connection ended"),
+        "{ended:?}"
+    );
+    now += FIRST_RESTART;
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let (_engine, serve) = line_called(&hosting);
+    let line = serve.line.expect("the line");
+    assert_eq!(line.resumed, Some(established(7)));
+    assert_eq!(line.left_behind, None, "nothing left behind");
+    assert_eq!(line.preferred, Some(established(7).concentrator));
+    assert_eq!(hosting.ppp.borrow().len(), 5, "nothing asked anew");
+}
+
+/// The session 7 of [`established`], left behind for its PADT.
+fn session_7_left_behind() -> LeftBehind {
+    let session = established(7);
+    LeftBehind {
+        session: session.session,
+        concentrator: session.concentrator,
+    }
+}
+
+/// Verifies: REQ-NET-171, REQ-NET-170. Technique: fault injection.
+/// Oracle: specification (decision 0145, items 3 and 5; quirk Q-6).
+///
+/// A session the kernel ended while no engine served it -- its
+/// concentrator's PADT during the wait before the next engine -- is not
+/// taken up: IPv4 dropped, and the next engine dials anew, handed the
+/// session to end with its PADT first.
+#[test]
+fn a_session_the_kernel_ended_between_engines_is_dialled_anew_with_its_padt() {
+    let (mut engines, hosting) = lines(&[]);
+    let mut now = Instant::now();
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let (mut engine, _) = line_called(&hosting);
+    sent(
+        &mut engines,
+        &mut engine,
+        &line_reply(&[LineFact::Discovered(established(7)), carried_ipv4()]),
+        now,
+    );
+    drop(engine);
+    engines.read(now);
+    hosting.dropped.set(true);
+    now += FIRST_RESTART;
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let (_engine, serve) = line_called(&hosting);
+    let line = serve.line.expect("the line");
+    assert_eq!(
+        (line.resumed, line.left_behind),
+        (None, Some(session_7_left_behind()))
+    );
+    assert_eq!(
+        *hosting.ppp.borrow(),
+        [
+            "unit on lan_a",
+            "connect 0x7 on lan_a",
+            "ipv4 Pass",
+            "ipv4 Drop"
+        ],
+        "IPv4 dropped before the next engine dials"
+    );
+}
+
+/// Verifies: REQ-NET-171. Technique: state transition. Oracle:
+/// specification (decision 0145, item 5; quirk Q-6).
+///
+/// A card that goes down before its line had a session leaves nothing
+/// behind: the next engine dials with no PADT to send, and the unit made
+/// once is kept.
+#[test]
+fn a_card_gone_down_before_a_session_leaves_none_behind() {
+    let (mut engines, hosting) = lines(&[]);
+    let mut now = Instant::now();
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let (_first, _) = line_called(&hosting);
+    engines.steer(&hardwired(&[("lan_a", 4, false)]), now);
+    now += FIRST_RESTART;
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let (_engine, serve) = line_called(&hosting);
+    let line = serve.line.expect("the line");
+    assert_eq!((line.resumed, line.left_behind), (None, None));
+    assert_eq!(*hosting.ppp.borrow(), ["unit on lan_a"], "one unit");
+}
+
+/// Verifies: REQ-NET-169, REQ-NET-170. Technique: state-transition.
+/// Oracle: specification (decision 0145, item 3).
+///
+/// A card that goes down ends its session in the kernel: IPv4 dropped, the
+/// unit kept, and the engine started once it is up again dials anew.
+#[test]
+fn a_card_down_drops_the_line_s_ipv4_and_its_next_engine_dials_anew() {
+    let (mut engines, hosting) = lines(&[]);
+    let now = Instant::now();
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let (mut engine, _) = line_called(&hosting);
+    sent(
+        &mut engines,
+        &mut engine,
+        &line_reply(&[
+            LineFact::Discovered(established(7)),
+            LineFact::Ipv4(Ipv4 {
+                local: "203.0.113.9".parse().expect("an address"),
+                peer: None,
+                name_servers: Vec::new(),
+            }),
+        ]),
+        now,
+    );
+    assert_eq!(
+        engines.steer(&hardwired(&[("lan_a", 4, false)]), now),
+        Heard::default()
+    );
+    assert_eq!(engines.dialling(), Vec::<&InterfaceName>::new());
+    engines.steer(&hardwired(&[("lan_a", 4, false)]), now);
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let (_engine, serve) = line_called(&hosting);
+    let line = serve.line.expect("the line");
+    assert_eq!(
+        (line.resumed, line.left_behind),
+        (None, Some(session_7_left_behind())),
+        "dialled anew, the lost session ended by its PADT first"
+    );
+    assert_eq!(
+        *hosting.ppp.borrow(),
+        [
+            "unit on lan_a",
+            "connect 0x7 on lan_a",
+            "ipv4 Pass",
+            "ipv4 Drop"
+        ],
+        "IPv4 dropped once, and no unit made again"
+    );
+}
+
+/// Verifies: REQ-NET-169, REQ-NET-170. Technique: state-transition.
+/// Oracle: specification (decision 0145, item 3, as amended 2026-12-30).
+///
+/// A session its engine tells withdrawn -- its concentrator renegotiating
+/// it -- has its IPv4 dropped, on the unit the line keeps.
+#[test]
+fn a_withdrawn_session_drops_ipv4_on_the_unit_the_line_keeps() {
+    let (mut engines, hosting) = lines(&[]);
+    let now = Instant::now();
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let (mut engine, _) = line_called(&hosting);
+    sent(
+        &mut engines,
+        &mut engine,
+        &line_reply(&[LineFact::Discovered(established(7)), carried_ipv4()]),
+        now,
+    );
+    sent(
+        &mut engines,
+        &mut engine,
+        &line_reply(&[LineFact::Withdrawn]),
+        now,
+    );
+    assert_eq!(
+        *hosting.ppp.borrow(),
+        [
+            "unit on lan_a",
+            "connect 0x7 on lan_a",
+            "ipv4 Pass",
+            "ipv4 Drop"
+        ]
+    );
+}
+
+/// The IPv4 address of a line's tests.
+fn carried_ipv4() -> LineFact {
+    LineFact::Ipv4(Ipv4 {
+        local: "203.0.113.9".parse().expect("an address"),
+        peer: None,
+        name_servers: Vec::new(),
+    })
+}
+
+/// Verifies: REQ-NET-170. Technique: fault injection. Oracle:
+/// specification (decision 0145, item 3, as amended 2026-12-30; Linux's
+/// `pppoe_device_event`).
+///
+/// A session the kernel ended while its engine went on -- an MTU changed,
+/// a quick down and up -- is found at the reconciler's next look: IPv4
+/// dropped, the engine ended and said, and the next dials anew on the
+/// unit the line keeps.
+#[test]
+fn a_session_the_kernel_ended_ends_its_engine_and_the_next_dials_anew() {
+    let (mut engines, hosting) = lines(&[]);
+    let mut now = Instant::now();
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let (mut engine, _) = line_called(&hosting);
+    sent(
+        &mut engines,
+        &mut engine,
+        &line_reply(&[LineFact::Discovered(established(7)), carried_ipv4()]),
+        now,
+    );
+    assert_eq!(
+        engines.steer(&hardwired(&[("lan_a", 4, true)]), now),
+        Heard::default(),
+        "the kernel carries it"
+    );
+    hosting.dropped.set(true);
+    let ended = engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    assert!(
+        warned(&ended).contains("the kernel ended its line's session"),
+        "{ended:?}"
+    );
+    assert_eq!(engines.dialling(), Vec::<&InterfaceName>::new());
+    hosting.dropped.set(false);
+    now += FIRST_RESTART;
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let (_engine, serve) = line_called(&hosting);
+    let line = serve.line.expect("the line");
+    assert_eq!(
+        (line.resumed, line.left_behind),
+        (None, Some(session_7_left_behind()))
+    );
+    assert_eq!(
+        *hosting.ppp.borrow(),
+        [
+            "unit on lan_a",
+            "connect 0x7 on lan_a",
+            "ipv4 Pass",
+            "ipv4 Drop"
+        ]
+    );
+}
+
+/// Verifies: REQ-NET-170. Technique: fault injection. Oracle:
+/// specification (decision 0145, item 3, as amended 2026-12-30).
+///
+/// IPv4 is never passed by a session the kernel no longer carries: the
+/// step refused is said, and ends the engine.
+#[test]
+fn a_step_the_kernel_refuses_ends_the_line_s_engine() {
+    let (mut engines, hosting) = lines(&[]);
+    let now = Instant::now();
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let (mut engine, _) = line_called(&hosting);
+    sent(
+        &mut engines,
+        &mut engine,
+        &line_reply(&[LineFact::Discovered(established(7))]),
+        now,
+    );
+    hosting.dropped.set(true);
+    let refused = sent(
+        &mut engines,
+        &mut engine,
+        &line_reply(&[carried_ipv4()]),
+        now,
+    );
+    assert_eq!(refused.said.len(), 2, "{refused:?}");
+    assert!(
+        refused.said[0]
+            .1
+            .contains("the kernel refused the line wan the step"),
+        "{refused:?}"
+    );
+    assert!(
+        refused.said[1]
+            .1
+            .contains("the kernel refused a step of its line"),
+        "{refused:?}"
+    );
+    assert_eq!(engines.dialling(), Vec::<&InterfaceName>::new());
+    assert!(
+        !hosting.ppp.borrow().iter().any(|call| call == "ipv4 Pass"),
+        "{:?}",
+        hosting.ppp.borrow()
+    );
+}
+
+/// Verifies: REQ-NET-169, REQ-NET-170. Technique: state transition.
+/// Oracle: specification (decision 0145, item 3, as amended 2026-12-30).
+///
+/// A card whose hardware address changed is another to its engine: the
+/// session over it is lost, IPv4 dropped, and a new engine is served at
+/// once with the new address, dialling anew -- the unit kept.
+#[test]
+fn a_card_that_changed_its_address_is_dialled_anew_from_it() {
+    let (mut engines, hosting) = lines(&[]);
+    let now = Instant::now();
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let (mut engine, _) = line_called(&hosting);
+    sent(
+        &mut engines,
+        &mut engine,
+        &line_reply(&[LineFact::Discovered(established(7)), carried_ipv4()]),
+        now,
+    );
+    let mut changed = hardwired(&[("lan_a", 4, true)]);
+    changed.links[0].hardware = Some([0x02, 0, 0, 0, 0, 0x02]);
+    assert_eq!(engines.steer(&changed, now), Heard::default());
+    engines.read(now);
+    let (_engine, serve) = line_called(&hosting);
+    let line = serve.line.expect("the line");
+    assert_eq!(
+        (line.hardware, line.resumed, line.left_behind),
+        (
+            [0x02, 0, 0, 0, 0, 0x02],
+            None,
+            Some(session_7_left_behind())
+        )
+    );
+    assert_eq!(
+        *hosting.ppp.borrow(),
+        [
+            "unit on lan_a",
+            "connect 0x7 on lan_a",
+            "ipv4 Pass",
+            "ipv4 Drop"
+        ]
+    );
+}
+
+/// Verifies: REQ-NET-810. Technique: partition. Oracle: specification.
+///
+/// An engine tells facts of what it serves alone: a line's engine that
+/// tells a neighbour, and a link's that tells a line's fact, break the
+/// interface and are ended.
+#[test]
+fn an_engine_that_tells_a_fact_of_what_it_does_not_serve_is_ended() {
+    let (mut engines, hosting) = lines(&["lan_a"]);
+    let now = Instant::now();
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let mut neighbours = hosting.engine();
+    called(&mut neighbours);
+    let (mut line, _) = line_called(&hosting);
+    let strayed = sent(
+        &mut engines,
+        &mut neighbours,
+        &line_reply(&[LineFact::Withdrawn]),
+        now,
+    );
+    assert!(
+        warned(&strayed).contains("it told a fact of what it does not serve"),
+        "{strayed:?}"
+    );
+    let strayed = sent(
+        &mut engines,
+        &mut line,
+        &engine_reply(&[switch_port(10)]),
+        now,
+    );
+    assert!(
+        warned(&strayed).contains("it told a fact of what it does not serve"),
+        "{strayed:?}"
+    );
+    assert_eq!(engines.serving(), Vec::<&InterfaceName>::new());
+    assert_eq!(engines.dialling(), Vec::<&InterfaceName>::new());
+}
+
+/// Verifies: REQ-NET-168. Technique: fault-injection. Oracle:
+/// specification.
+///
+/// A line that cannot be dialled -- its card without a hardware address,
+/// or a kernel without PPP -- starts no engine and says why, as an engine
+/// that ends does.
+#[test]
+fn a_line_that_cannot_be_dialled_starts_no_engine_and_says_why() {
+    let (mut engines, hosting) = lines(&[]);
+    let now = Instant::now();
+    let unaddressed = engines.steer(&kernel(&[("lan_a", 4, true)]), now);
+    assert!(
+        warned(&unaddressed).contains("its card has no hardware address"),
+        "{unaddressed:?}"
+    );
+    assert!(hosting.engines.borrow().is_empty());
+    let (mut engines, hosting) = lines(&[]);
+    hosting.unlined.set(true);
+    let unlined = engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    assert!(
+        warned(&unlined).contains("its line's unit could not be made"),
+        "{unlined:?}"
+    );
+    assert!(hosting.engines.borrow().is_empty());
+    assert_eq!(engines.dialling(), Vec::<&InterfaceName>::new());
+}
+
+/// Verifies: REQ-NET-167. Technique: partition, boundary. Oracle:
+/// specification (RFC 1661, section 2; RFC 2516, section 4).
+///
+/// A line's session socket keeps the PPP control protocols alone: run by
+/// the kernel on a socket of the test's own, its filter passes a frame
+/// whose PPP protocol, behind the 14 bytes of Ethernet and the 6 of PPPoE,
+/// is a network control protocol's (`0x8000`, IPCP's `0x8021`) or LCP's
+/// (`0xc021`), and drops one of data -- IPv4's `0x0021`, one of the low
+/// volume protocols below `0x8000` (`0x7fff`) -- and one too short to hold
+/// a protocol.
+#[test]
+fn a_line_s_session_socket_passes_the_control_protocols_alone() {
+    let (sender, receiver) =
+        net::socketpair(AddressFamily::UNIX, SocketType::DGRAM, None).expect("a pair");
+    net::filter::attach_and_lock(
+        &receiver,
+        &Filter::new(&session_filter()).expect("a filter the kernel takes"),
+    )
+    .expect("attached");
+    let frame = |protocol: u16| {
+        let mut frame = vec![0; 20];
+        frame.extend(protocol.to_be_bytes());
+        frame.extend([1, 2, 0, 4]);
+        frame
+    };
+    let mut kept = Vec::new();
+    for sent in [
+        frame(0x0021),
+        frame(0xc021),
+        frame(0x7fff),
+        frame(0x8000),
+        vec![0; 21],
+        frame(0x8021),
+    ] {
+        net::send(&sender, &sent).expect("sent");
+        let mut buffer = [0; 64];
+        if let Ok((taken, _)) = net::recv(&receiver, &mut buffer, RecvFlags::DONTWAIT) {
+            kept.push(u16::from_be_bytes([buffer[20], buffer[21]]));
+            assert_eq!(taken, sent.len());
+        }
+    }
+    assert_eq!(kept, [0xc021, 0x8000, 0x8021]);
+}
+
+/// A line's engine that told `facts`, its first engine on `lan_a` up: the
+/// engines, the host, the engine's end.
+fn told(facts: &[LineFact]) -> (Engines, Hosting, Connection) {
+    let (mut engines, hosting) = lines(&[]);
+    let now = Instant::now();
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let (mut engine, _) = line_called(&hosting);
+    sent(&mut engines, &mut engine, &line_reply(facts), now);
+    (engines, hosting, engine)
+}
+
+/// The names `hosting`'s store holds.
+fn stored(hosting: &Hosting) -> Vec<String> {
+    hosting.store.borrow().keys().cloned().collect()
+}
+
+/// Verifies: REQ-NET-171. Technique: state transition. Oracle:
+/// specification (decision 0145, item 5).
+///
+/// What systemd's store holds of a line follows it: its unit and its
+/// record once its first engine is made its call, its session's socket
+/// while a session is connected, and the record anew as it changes.
+#[test]
+fn a_line_s_unit_session_and_record_are_kept_as_they_change() {
+    let (mut engines, hosting) = lines(&[]);
+    let now = Instant::now();
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    assert_eq!(stored(&hosting), ["line.wan.record", "line.wan.unit"]);
+    engines.read(now);
+    let (mut engine, _) = line_called(&hosting);
+    sent(
+        &mut engines,
+        &mut engine,
+        &line_reply(&[LineFact::Discovered(established(7)), carried_ipv4()]),
+        now,
+    );
+    assert_eq!(
+        stored(&hosting),
+        ["line.wan.record", "line.wan.session", "line.wan.unit"]
+    );
+    sent(
+        &mut engines,
+        &mut engine,
+        &line_reply(&[LineFact::Ended {
+            failure: Failure::Renewed,
+            redial: Some(Duration::ZERO),
+            age: None,
+        }]),
+        now,
+    );
+    assert_eq!(stored(&hosting), ["line.wan.record", "line.wan.unit"]);
+    let record = hosting
+        .kept()
+        .into_iter()
+        .find(|(name, _)| name == "line.wan.record");
+    let line = kept::read(record.expect("its record").1).expect("read");
+    assert_eq!(
+        (line.resumed, line.preferred),
+        (None, Some(established(7).concentrator)),
+        "no session, the concentrator that carried IP preferred"
+    );
+}
+
+/// Verifies: REQ-NET-171, REQ-NET-173. Technique: state transition.
+/// Oracle: specification (decision 0145, items 5 and 6).
+///
+/// A restart of the reconciler takes up what the store kept: the unit --
+/// none made anew --, its IPv4 dropped until the next engine tells it
+/// carried, and the session the kernel still carries, which the next
+/// engine resumes with the concentrator preferred and nothing left behind.
+#[test]
+fn a_restart_takes_up_the_unit_and_resumes_the_session_it_kept() {
+    let (_engines, hosting, _engine) =
+        told(&[LineFact::Discovered(established(7)), carried_ipv4()]);
+    let (mut restarted, after) = lines(&[]);
+    let said = restarted.take_up(hosting.kept());
+    assert_eq!(
+        said,
+        [(
+            Priority::Info,
+            "the line wan is taken up as a restart kept it: its unit, and its session 0x0007"
+                .to_owned()
+        )]
+    );
+    let now = Instant::now();
+    restarted.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    restarted.read(now);
+    let (_engine, serve) = line_called(&after);
+    let line = serve.line.expect("the line");
+    assert_eq!(
+        (line.resumed, line.preferred, line.left_behind),
+        (
+            Some(established(7)),
+            Some(established(7).concentrator),
+            None
+        )
+    );
+    assert_eq!(*after.ppp.borrow(), ["unit handed on lan_a", "ipv4 Drop"]);
+}
+
+/// Verifies: REQ-NET-171. Technique: fault injection. Oracle:
+/// specification (decision 0145, item 5; quirk Q-6).
+///
+/// A restart that finds the session it kept ended by the kernel, or kept
+/// on a card that has another address now, keeps the unit and has the next
+/// engine dial anew, the session left behind for its PADT.
+#[test]
+fn a_restart_that_finds_its_session_gone_dials_anew_with_its_padt() {
+    for changed in [false, true] {
+        let (_engines, hosting, _engine) =
+            told(&[LineFact::Discovered(established(7)), carried_ipv4()]);
+        let (mut restarted, after) = lines(&[]);
+        after.dropped.set(!changed);
+        let said = restarted.take_up(hosting.kept());
+        assert_eq!(said.len(), 1, "{said:?}");
+        let mut observed = hardwired(&[("lan_a", 4, true)]);
+        if changed {
+            observed.links[0].hardware = Some([0x02, 0, 0, 0, 0, 0x02]);
+        }
+        let now = Instant::now();
+        restarted.steer(&observed, now);
+        restarted.read(now);
+        let (_engine, serve) = line_called(&after);
+        let line = serve.line.expect("the line");
+        assert_eq!(
+            (line.resumed, line.left_behind),
+            (None, Some(session_7_left_behind())),
+            "changed: {changed}"
+        );
+        assert!(
+            !after
+                .ppp
+                .borrow()
+                .iter()
+                .any(|call| call.starts_with("unit on")),
+            "no unit made anew"
+        );
+    }
+}
+
+/// Verifies: REQ-NET-171. Technique: fault injection. Oracle:
+/// specification (decision 0145, item 5).
+///
+/// What a restart was handed that is no line of the plan's is let go and
+/// taken out of the store, said; a record that does not read takes the
+/// unit up without its session, said; a unit that cannot be taken up is
+/// said, and a new one made.
+#[test]
+fn what_a_restart_kept_that_does_not_serve_is_let_go_and_said() {
+    let nothing = || OwnedFd::from(std::io::pipe().expect("a pipe").0);
+    let (mut restarted, after) = lines(&[]);
+    after
+        .store
+        .borrow_mut()
+        .insert("line.gone.unit".to_owned(), nothing());
+    let said = restarted.take_up(vec![
+        ("line.gone.unit".to_owned(), nothing()),
+        ("line.wan.unit".to_owned(), nothing()),
+        ("line.wan.record".to_owned(), nothing()),
+    ]);
+    assert_eq!(said.len(), 3, "{said:?}");
+    assert!(
+        said[0]
+            .1
+            .starts_with("the line wan is taken up without the session a restart kept"),
+        "{said:?}"
+    );
+    assert_eq!(
+        said[2],
+        (
+            Priority::Notice,
+            "line.gone.unit, which a restart kept, is no line of the plan's, and is let go"
+                .to_owned()
+        )
+    );
+    assert!(stored(&after).is_empty(), "taken out of the store");
+    let (mut unmade, hosting) = lines(&[]);
+    hosting.unlined.set(true);
+    let said = unmade.take_up(vec![("line.wan.unit".to_owned(), nothing())]);
+    assert_eq!(said.len(), 1, "{said:?}");
+    // A line of the plan's with nothing kept, and a stray whose removal
+    // systemd's socket does not take: the stray let go and the failure
+    // said.
+    let (mut stray, hosting) = lines(&[]);
+    hosting.unkept.set(true);
+    let said = stray.take_up(vec![("line.gone.unit".to_owned(), nothing())]);
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert_eq!(said[1].0, Priority::Warning, "{said:?}");
+}
+
+/// Verifies: REQ-NET-171. Technique: fault-injection -- systemd's
+/// notification socket out of reach. Oracle: specification (decision 0145,
+/// item 5): what cannot be kept is said, and the line goes on without it.
+///
+/// A line whose unit, session and record systemd's store does not take
+/// warns of each, and keeps nothing.
+#[test]
+fn what_systemd_s_store_does_not_take_of_a_line_is_said() {
+    let (mut engines, hosting) = lines(&[]);
+    hosting.unkept.set(true);
+    let heard = engines.steer(&hardwired(&[("lan_a", 4, true)]), Instant::now());
+    let warned = heard
+        .said
+        .iter()
+        .filter(|(priority, said)| {
+            *priority == Priority::Warning
+                && said.starts_with("what the line wan keeps across a restart could not be kept")
+        })
+        .count();
+    assert_eq!(warned, 3, "its unit, session and record: {:?}", heard.said);
+    assert!(stored(&hosting).is_empty(), "{:?}", stored(&hosting));
+}
+
+/// Verifies: REQ-NET-169. Technique: partition -- a notice, and a session
+/// ended with no redial. Oracle: specification (decision 0145, item 4).
+///
+/// What a line's engine notes is said as it is, and a session that ended
+/// for good is said not to be dialled again.
+#[test]
+fn a_line_s_notice_and_a_session_not_dialled_again_are_said() {
+    let (mut engines, hosting) = lines(&[]);
+    let now = Instant::now();
+    engines.steer(&hardwired(&[("lan_a", 4, true)]), now);
+    engines.read(now);
+    let (mut engine, _) = line_called(&hosting);
+    let heard = sent(
+        &mut engines,
+        &mut engine,
+        &line_reply(&[
+            LineFact::Discovered(established(7)),
+            LineFact::Noted(atomos_network_pppoe::Notice::Ipv6Offered),
+            LineFact::Ended {
+                failure: Failure::Stopped,
+                redial: None,
+                age: None,
+            },
+        ]),
+        now,
+    );
+    for said in [
+        (Priority::Info, "the line wan: Ipv6Offered"),
+        (
+            Priority::Notice,
+            "the line wan's session ended (Stopped); not dialled again",
+        ),
+    ] {
+        assert!(
+            heard.said.contains(&(said.0, said.1.to_owned())),
+            "{said:?} in {:?}",
+            heard.said
+        );
+    }
 }

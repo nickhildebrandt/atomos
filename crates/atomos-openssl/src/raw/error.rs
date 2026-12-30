@@ -199,10 +199,13 @@ unsafe fn copied(text: *const c_char) -> Option<String> {
 
 impl Error {
     /// Takes the oldest error OpenSSL queued on this thread off the queue;
-    /// none where the queue is empty.
+    /// none where the queue is empty. Its queue is libcrypto's: reading it
+    /// initialises libcrypto alone (`init_crypto`),
+    /// so that a digest's error reaches no libssl (OS-2); a caller that
+    /// queued one of libssl's initialised all of OpenSSL before it.
     #[must_use]
     pub(crate) fn get() -> Option<Error> {
-        ffi::init();
+        crate::raw::init_crypto();
         let mut file = ptr::null();
         let mut line = 0;
         let mut function = ptr::null();

@@ -2115,6 +2115,7 @@ dependencies = [
  "atomos-network-plan",
  "atomos-network-pppoe",
  "atomos-peer",
+ "atomos-pppoe",
  "atomos-ruleset",
  "atomos-secret",
  "atomos-serving",

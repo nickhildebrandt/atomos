@@ -250,6 +250,12 @@ that only joins does not ([`hardening`](hardening.md)).
   NetworkManager has no setting for one of its methods. The methods are one
   type, `atomos_network_plan::Authentication`, which the configuration reads,
   the profile writer and the plan write and atomos's own client keeps.
+- **A provider's quirks are adapted to, never written.** atomos's own client
+  asks a concentrator that rejected its name servers again without them
+  (Q-8), and stops sending Echo to one that answers none while traffic flows (Q-9);
+  no setting of the `pppoe` block turns either off, since one could only
+  turn the right behaviour off ([decision 0145](../decisions/0145-the-pppoe-client.md),
+  item 7, 2026-12-30).
 - **IPv4 only.** An address is an IPv4 address with a prefix length. IPv6 is
   off as a stack rather than partly supported.
 - **The observer of a network kept apart reads, and holds no privilege.**
