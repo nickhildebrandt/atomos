@@ -90,6 +90,10 @@ mod stop_kept;
 // the pointer moved on a cursor plane without a frame (0289).
 #[path = "qemu/desktop_session.rs"]
 mod desktop_session;
+// The hardware harness's typing and scrolling on a desktop machine, each
+// leaving nothing behind (M22.750).
+#[path = "qemu/measured_workloads.rs"]
+mod measured_workloads;
 // The starts of her places unit a desktop session's shell test fails on
 // purpose, told from a unit that failed to start.
 #[path = "qemu/desktop_places.rs"]

@@ -1,0 +1,68 @@
+    CPU0       CPU1       CPU2       CPU3       CPU4       CPU5       CPU6       CPU7       CPU8       CPU9       CPU10      CPU11
+   1:          6          0          0          0          0          0          0          0          0          0          0          0  IR-IO-APIC  1-edge i8042
+   8:          0          0          0          0          0          0          0          0          0          0          0          0  IR-IO-APIC  8-edge rtc0
+   9:       3580          0          0          0          0          0          0          0          0          0          0          0  IR-IO-APIC  9-fasteoi acpi
+  14:          1          0          0          0          0          0          0          0          0          0          0          0  IR-IO-APIC  14-fasteoi INTC1055:00
+  16:          7          0          0          0          0          0          0          0          0          0          0          0  IR-IO-APIC  16-fasteoi i801_smbus, idma64.1, processor_thermal_device_pci
+  27:        891          0          0          0          0          0          0          0          0          0          0          0  IR-IO-APIC  27-fasteoi idma64.0, i2c_designware.0
+  36:          0          0          0          0          0          0          0          0          0          0          0          0  IR-IO-APIC  36-fasteoi idma64.2, pxa2xx-spi.2
+ 120:          0          0          0          0          0          0          0          0          0          0          0          0  DMAR-MSI  0-edge dmar0
+ 121:          0          0          0          0          0          0          0          0          0          0          0          0  DMAR-MSI  1-edge dmar1
+ 122:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSI-0000:00:06.0  0-edge PCIe PME
+ 123:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSI-0000:00:06.2  0-edge PCIe PME
+ 124:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSI-0000:00:07.0  0-edge PCIe PME, pciehp
+ 125:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSI-0000:00:0d.0  0-edge xhci_hcd
+ 133:      33555          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSI-0000:00:14.0  0-edge xhci_hcd
+ 141:         46          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:02:00.0  0-edge nvme0q0
+ 142:          7          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:02:00.0  1-edge nvme0q1
+ 143:         34          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:02:00.0  2-edge nvme0q2
+ 144:         18          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:02:00.0  3-edge nvme0q3
+ 145:         21          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:02:00.0  4-edge nvme0q4
+ 146:         31          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:02:00.0  5-edge nvme0q5
+ 147:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:02:00.0  6-edge nvme0q6
+ 148:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:02:00.0  7-edge nvme0q7
+ 149:         44          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:02:00.0  8-edge nvme0q8
+ 150:         20          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:02:00.0  9-edge nvme0q9
+ 151:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:02:00.0  10-edge nvme0q10
+ 152:         15          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:02:00.0  11-edge nvme0q11
+ 153:          2          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:02:00.0  12-edge nvme0q12
+ 154:        320          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:0d.2  0-edge thunderbolt
+ 155:        320          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:0d.2  1-edge thunderbolt
+ 170:       1565          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSI-0000:00:1f.6  0-edge home
+ 171:         49          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSI-0000:00:16.0  0-edge mei_me
+ 172:          1          0          0          0          0          0          0          0          0          0          0          0  intel-gpio  323 ELAN07A4:00
+ 173:         10          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:14.3  0-edge iwlwifi:default_queue
+ 174:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:14.3  1-edge iwlwifi:queue_1
+ 175:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:14.3  2-edge iwlwifi:queue_2
+ 176:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:14.3  3-edge iwlwifi:queue_3
+ 177:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:14.3  4-edge iwlwifi:queue_4
+ 178:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:14.3  5-edge iwlwifi:queue_5
+ 179:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:14.3  6-edge iwlwifi:queue_6
+ 180:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:14.3  7-edge iwlwifi:queue_7
+ 181:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:14.3  8-edge iwlwifi:queue_8
+ 182:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:14.3  9-edge iwlwifi:queue_9
+ 183:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:14.3  10-edge iwlwifi:queue_10
+ 184:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:14.3  11-edge iwlwifi:queue_11
+ 185:          0          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:14.3  12-edge iwlwifi:queue_12
+ 186:          2          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSIX-0000:00:14.3  13-edge iwlwifi:exception
+ 187:       6197          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSI-0000:00:02.0  0-edge i915
+ 188:       1500          0          0          0          0          0          0          0          0          0          0          0  IR-PCI-MSI-0000:00:1f.3  0-edge AudioDSP
+ NMI:          1          0          0          0          0          0          0          0          0          0          0          0   Non-maskable interrupts
+ LOC:     101323          0          0          0          0          0          0          0          0          0          0          0   Local timer interrupts
+ SPU:          0          0          0          0          0          0          0          0          0          0          0          0   Spurious interrupts
+ PMI:          1          0          0          0          0          0          0          0          0          0          0          0   Performance monitoring interrupts
+ IWI:       4093          0          0          0          0          0          0          0          0          0          0          0   IRQ work interrupts
+ RTR:          0          0          0          0          0          0          0          0          0          0          0          0   APIC ICR read retries
+ RES:       2901          0          0          0          0          0          0          0          0          0          0          0   Rescheduling interrupts
+ CAL:     225199          0          0          0          0          0          0          0          0          0          0          0   Function call interrupts
+ TLB:        491          0          0          0          0          0          0          0          0          0          0          0   TLB shootdowns
+ TRM:          0          0          0          0          0          0          0          0          0          0          0          0   Thermal event interrupts
+ THR:          0          0          0          0          0          0          0          0          0          0          0          0   Threshold APIC interrupts
+ DFR:          0          0          0          0          0          0          0          0          0          0          0          0   Deferred Error APIC interrupts
+ MCE:          0          0          0          0          0          0          0          0          0          0          0          0   Machine check exceptions
+ MCP:         35          0          0          0          0          0          0          0          0          0          0          0   Machine check polls
+ ERR:          0
+ MIS:          0
+ PIN:          0          0          0          0          0          0          0          0          0          0          0          0   Posted-interrupt notification event
+ NPI:          0          0          0          0          0          0          0          0          0          0          0          0   Nested posted-interrupt event
+ PIW:          0          0          0          0          0          0          0          0          0          0          0          0   Posted-interrupt wakeup event
