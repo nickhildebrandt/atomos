@@ -16,6 +16,13 @@
 //! - `updates:trial_restarts_by_its_reason`
 //!   ([`trial_restarts_by_its_reason`]): the trial's start again is started
 //!   by the reason the fallback leaves, never by its success.
+//!
+//! Each claim is the same on every machine that carries the updater, but
+//! where it is declared: its commands are worked out once for the program
+//! ([`Same`]), not again for every machine and every derivation of a
+//! machine's claims.
+
+use std::sync::LazyLock;
 
 use super::{WAITED, waited_at_most};
 use crate::expectations::{Breaker, Check, Expectation, Level, Origin};
@@ -85,27 +92,53 @@ fn raise_proves_marked_asked(
     ]
 }
 
+/// A claim of this module as every machine claims it, but for where it is
+/// declared: its identifier, breaker and check, worked out once for the
+/// program and copied into each machine's claim ([`Same::claimed`]).
+struct Same {
+    /// The claim's identifier.
+    id: &'static str,
+    /// What breaks it.
+    breaker: Breaker,
+    /// What it asks of the machine.
+    check: Check,
+}
+
+impl Same {
+    /// The claim, declared at `origin`.
+    fn claimed(&self, origin: Origin) -> Expectation {
+        Expectation {
+            breaker: self.breaker.clone(),
+            id: self.id.to_owned(),
+            level: Level::Two,
+            origin,
+            check: self.check.clone(),
+        }
+    }
+}
+
+/// `updates:raise_proves_marked` ([`raise_proves_marked`]), worked out once.
+static RAISE_PROVES_MARKED: LazyLock<Same> = LazyLock::new(|| Same {
+    id: "updates:raise_proves_marked",
+    breaker: Breaker::Commands {
+        breaks: format!("mount --bind /usr/bin/true {PROGRAM}"),
+        mends: format!("umount {PROGRAM}"),
+    },
+    check: Check::CommandSucceeds {
+        argv: raise_proves_marked_asked(
+            (PROGRAM, "mount"),
+            "/usr/lib/os-release",
+            ("/sys/firmware/efi/efivars", "/efi"),
+            ("/dev/tpmrm0", atomos_image::floor::DIRECTORY),
+        ),
+    },
+});
+
 /// The claim `updates:raise_proves_marked` ([`raise_proves_marked_asked`]):
 /// broken by the updater bound over by a program that ends well whatever
 /// it is asked -- a step that goes on without reading the assessment.
 pub(super) fn raise_proves_marked(origin: Origin) -> Expectation {
-    Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!("mount --bind /usr/bin/true {PROGRAM}"),
-            mends: format!("umount {PROGRAM}"),
-        },
-        id: "updates:raise_proves_marked".to_owned(),
-        level: Level::Two,
-        origin,
-        check: Check::CommandSucceeds {
-            argv: raise_proves_marked_asked(
-                (PROGRAM, "mount"),
-                "/usr/lib/os-release",
-                ("/sys/firmware/efi/efivars", "/efi"),
-                ("/dev/tpmrm0", atomos_image::floor::DIRECTORY),
-            ),
-        },
-    }
+    RAISE_PROVES_MARKED.claimed(origin)
 }
 
 /// Where the breaker of `updates:floor_passed` keeps the pass it took away.
@@ -156,19 +189,15 @@ fn floor_passed_asked(pass: &str, os_release: &str, cgroups: &str, seconds: u32)
     ]
 }
 
-/// The claim `updates:floor_passed` ([`floor_passed_asked`]): broken by
-/// the pass taken away -- a check that never left it, the target then
-/// never reached -- and mended by it put back.
-pub(super) fn floor_passed(origin: Origin) -> Expectation {
+/// `updates:floor_passed` ([`floor_passed`]), worked out once.
+static FLOOR_PASSED: LazyLock<Same> = LazyLock::new(|| {
     let pass = atomos_image::floor::PASS;
-    Expectation {
+    Same {
+        id: "updates:floor_passed",
         breaker: Breaker::Commands {
             breaks: format!("mv {pass} {PASS_KEPT}"),
             mends: format!("mv {PASS_KEPT} {pass}"),
         },
-        id: "updates:floor_passed".to_owned(),
-        level: Level::Two,
-        origin,
         check: Check::CommandSucceeds {
             // The check's own timeout, and half a minute for the claim to
             // read once more after it.
@@ -180,6 +209,13 @@ pub(super) fn floor_passed(origin: Origin) -> Expectation {
             ),
         },
     }
+});
+
+/// The claim `updates:floor_passed` ([`floor_passed_asked`]): broken by
+/// the pass taken away -- a check that never left it, the target then
+/// never reached -- and mended by it put back.
+pub(super) fn floor_passed(origin: Origin) -> Expectation {
+    FLOOR_PASSED.claimed(origin)
 }
 
 /// The command that holds where the trial's start again is started by the
@@ -231,8 +267,15 @@ fn trial_restarts_by_its_reason_asked(path: &str, reason: &str) -> String {
 /// drop-in taken away and the target stopped, which the path unit then
 /// looks at the reason again for.
 pub(super) fn trial_restarts_by_its_reason(origin: Origin) -> Expectation {
+    TRIAL_RESTARTS_BY_ITS_REASON.claimed(origin)
+}
+
+/// `updates:trial_restarts_by_its_reason`
+/// ([`trial_restarts_by_its_reason`]), worked out once.
+static TRIAL_RESTARTS_BY_ITS_REASON: LazyLock<Same> = LazyLock::new(|| {
     let path = format!("{}.path", TRIAL_RESTART.trim_end_matches(".target"));
-    Expectation {
+    Same {
+        id: "updates:trial_restarts_by_its_reason",
         breaker: super::super::dropped_in_sections(
             &path,
             &[(super::super::Section::Path, "PathExists=/run\n")],
@@ -241,9 +284,6 @@ pub(super) fn trial_restarts_by_its_reason(origin: Origin) -> Expectation {
                 &format!("systemctl stop {TRIAL_RESTART}"),
             )),
         ),
-        id: "updates:trial_restarts_by_its_reason".to_owned(),
-        level: Level::Two,
-        origin,
         check: Check::CommandSucceeds {
             argv: vec![
                 "timeout".to_owned(),
@@ -254,7 +294,7 @@ pub(super) fn trial_restarts_by_its_reason(origin: Origin) -> Expectation {
             ],
         },
     }
-}
+});
 
 #[cfg(test)]
 mod tests {
