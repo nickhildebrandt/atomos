@@ -99,7 +99,7 @@
 //! ([`lay`]) and runs the tests (`control-groups laid`,
 //! [`crate::admission`]). Nothing is written outside the scope the run was
 //! delegated: the tree is laid only in a scope named for a run
-//! ([`SCOPE_PREFIX`]) that holds the driver.
+//! ([`SCOPE_PREFIXES`]) that holds the driver.
 //!
 //! The disks are not weighed: the user's service manager is delegated the
 //! `cpu`, `memory` and `pids` controllers alone on Debian 13 (its
@@ -117,6 +117,12 @@ use std::time::{Duration, Instant};
 
 use atomos_output::Output;
 
+/// How every scope a run is laid in is named: the acceptance tests', by
+/// the stage's shell ([`SCOPE_PREFIX`]); the fuzz stage's runs of AFL, by
+/// the driver that starts the job in it, `atomos-fuzz-<driver>.scope`
+/// ([`crate::fuzzing::unit`]).
+pub const SCOPE_PREFIXES: [&str; 2] = [SCOPE_PREFIX, "atomos-fuzz-"];
+
 /// How every scope a run is laid in is named, by the stage's shell: its
 /// unit is `atomos-acceptance-<shell>-<n>.scope`, the shell's process ID
 /// and the count of its runs, which the shell stops once the run ends.
@@ -124,6 +130,13 @@ pub const SCOPE_PREFIX: &str = "atomos-acceptance-";
 
 /// The ending of a scope unit's name.
 const SCOPE_SUFFIX: &str = ".scope";
+
+/// The names of the scopes a run is laid in, as a refusal says them.
+fn scope_names() -> String {
+    SCOPE_PREFIXES
+        .map(|prefix| format!("{prefix}<n>{SCOPE_SUFFIX}"))
+        .join(", ")
+}
 
 /// The group of the driver that runs the tests, a leaf: a group whose
 /// controllers are handed down holds no process of its own (cgroup v2's
@@ -250,8 +263,9 @@ pub enum Error {
     },
     /// The group is no scope of a run.
     #[error(
-        "{} is no scope of a run of acceptance tests ({SCOPE_PREFIX}<n>{SCOPE_SUFFIX}), and nothing is laid in it",
-        path.display()
+        "{} is no scope of an admitted run ({}), and nothing is laid in it",
+        path.display(),
+        scope_names()
     )]
     Foreign {
         /// The group.
@@ -379,7 +393,10 @@ pub fn lay(hierarchy: &Hierarchy, own: u32, processors: NonZeroUsize) -> Result<
     let named = scope
         .file_name()
         .and_then(|name| name.to_str())
-        .is_some_and(|name| name.starts_with(SCOPE_PREFIX) && name.ends_with(SCOPE_SUFFIX));
+        .is_some_and(|name| {
+            SCOPE_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+                && name.ends_with(SCOPE_SUFFIX)
+        });
     if !named {
         return Err(Error::Foreign { path: scope });
     }
@@ -886,7 +903,29 @@ mod tests {
         stand.listed(DRIVER, &format!("0::/{terminal}\n"));
         let error = lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect_err("foreign");
         assert!(matches!(error, Error::Foreign { .. }), "{}", said(&error));
+        assert!(
+            said(&error).contains(
+                "is no scope of an admitted run (atomos-acceptance-<n>.scope, \
+                 atomos-fuzz-<n>.scope)"
+            ),
+            "{}",
+            said(&error)
+        );
         assert!(!stand.hierarchy().mount.join(terminal).join(RUNNER).exists());
+
+        // The fuzz stage's scope: a run's as well, laid.
+        let stand = Stand::new();
+        let fuzzing =
+            "user.slice/user-1000.slice/user@1000.service/app.slice/atomos-fuzz-7-1.scope";
+        let scope = stand.hierarchy().mount.join(fuzzing);
+        std::fs::create_dir_all(&scope).expect("made");
+        std::fs::write(scope.join("cgroup.controllers"), "cpu io memory pids\n").expect("written");
+        std::fs::write(scope.join("cgroup.procs"), "").expect("written");
+        stand.listed(DRIVER, &format!("0::/{fuzzing}\n"));
+        assert_eq!(
+            lay(&stand.hierarchy(), DRIVER, PROCESSORS).expect("laid"),
+            scope
+        );
 
         // A run's scope without the processor's controller.
         let stand = Stand::new();
@@ -1177,10 +1216,7 @@ mod tests {
             shown.contains("error: \"none\" is no count of processors\n"),
             "{shown}"
         );
-        assert!(
-            shown.contains("is no scope of a run of acceptance tests"),
-            "{shown}"
-        );
+        assert!(shown.contains("is no scope of an admitted run"), "{shown}");
         assert!(
             shown.ends_with(&format!("error: {}\n", super::USAGE)),
             "{shown}"
