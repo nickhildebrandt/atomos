@@ -1084,10 +1084,14 @@ fn span_in_ms(from: i64, to: i64) -> String {
 /// Each sound service a unit of the system's manager run as the person in
 /// her session slice (D-20261223-0822), under the baseline: as the manager
 /// applied it, scored live under its ceiling, and as the kernel holds the
-/// process to it -- no new privileges, a system call filter, no capability,
-/// the person's user, a read-only root with the person's runtime directory
-/// bound in writable, and, but for WirePlumber, a network of its own, and
-/// no thread at a realtime policy but what the grant gives (none takes one;
+/// process to it -- no new privileges, a system call filter with the calls
+/// that need a capability refused, no capability bounding or ambient, every
+/// process it may not inspect hidden from its `/proc`, System V's IPC of
+/// its own, the machine's user namespace (none of its own, which would hide
+/// every client from PipeWire: docs/modules/media.md), the person's user, a
+/// read-only root with the person's runtime directory bound in writable,
+/// and, but for WirePlumber, a network of its own, and no thread at a
+/// realtime policy but what the grant gives (none takes one;
 /// `atomos-realtime` grants PipeWire's and its PulseAudio server's data
 /// loops `SCHED_RR`, decision 0253, and WirePlumber nothing). Its group is
 /// root's, in the person's session slice, and a process of the person's
@@ -1096,13 +1100,16 @@ fn span_in_ms(from: i64, to: i64) -> String {
 /// system unit's -- for a session of class `user`, whose person's own
 /// manager runs none of the sound stack -- and its locks are PipeWire's
 /// own. Nothing in their journal, read by root, says the confinement
-/// refused them anything.
+/// refused them anything. Each one's `AppArmor` label is read and said, not
+/// held: no unit of a person's session is laid a profile on this tree.
 pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
     let units = ada_s_sound_units(desktop);
     let listed = units.join(" ");
     let shown = desktop.as_root(&format!(
         "systemctl show {listed} -p Id -p ActiveState -p MainPID -p User -p Slice \
-         -p ProtectSystem -p ProtectHome -p RestrictRealtime -p PrivateNetwork -p ControlGroup"
+         -p ProtectSystem -p ProtectHome -p RestrictRealtime -p PrivateNetwork -p ControlGroup \
+         -p NoNewPrivileges -p CapabilityBoundingSet -p AmbientCapabilities -p ProtectProc \
+         -p PrivateIPC -p PrivateUsers -p SystemCallFilter -p AppArmorProfile"
     ));
     println!("{MEASURED} applied\n{shown}");
     let person = desktop.as_root("id -u ada");
@@ -1116,6 +1123,12 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
         ("ProtectHome=yes", 3),
         ("RestrictRealtime=yes", 3),
         ("PrivateNetwork=yes", 2),
+        ("NoNewPrivileges=yes", 3),
+        ("CapabilityBoundingSet=", 3),
+        ("AmbientCapabilities=", 3),
+        ("ProtectProc=invisible", 3),
+        ("PrivateIPC=yes", 3),
+        ("PrivateUsers=no", 3),
     ] {
         assert_eq!(
             shown.lines().filter(|line| *line == property).count(),
@@ -1130,6 +1143,22 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
                     "ControlGroup=/user.slice/user-{person}.slice/user-{person}-session.slice/{unit}"
                 )),
             "{unit}'s group:\n{shown}"
+        );
+    }
+    // The system call filter as the manager holds it: the baseline's list
+    // allowed, the calls that need a capability taken out of it
+    // (`SystemCallFilter=~@privileged`, systemd.exec(5)'s `@privileged`):
+    // `setuid` and `capset` of `@system-service`'s gone, `read` kept.
+    let filters: Vec<&str> = shown
+        .lines()
+        .filter_map(|line| line.strip_prefix("SystemCallFilter="))
+        .collect();
+    assert_eq!(filters.len(), 3, "{shown}");
+    for filter in filters {
+        let calls: Vec<&str> = filter.split(' ').collect();
+        assert!(
+            calls.contains(&"read") && !calls.contains(&"setuid") && !calls.contains(&"capset"),
+            "a filter that lets a privileged call through: {filter}"
         );
     }
     // Each under the ceiling its unit says (`X-AtomosExposure=`, in tenths
@@ -1151,11 +1180,16 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
          \x20   \"nnp=$(awk '/^NoNewPrivs:/ {{print $2}}' $status)\" \\\n\
          \x20   \"seccomp=$(awk '/^Seccomp:/ {{print $2}}' $status)\" \\\n\
          \x20   \"bounding=$(awk '/^CapBnd:/ {{print $2}}' $status)\" \\\n\
+         \x20   \"ambient=$(awk '/^CapAmb:/ {{print $2}}' $status)\" \\\n\
          \x20   \"effective=$(awk '/^CapEff:/ {{print $2}}' $status)\" \\\n\
          \x20   \"uid=$(awk '/^Uid:/ {{print $2}}' $status)\" \\\n\
          \x20   \"root=$(awk '$5 == \"/\" {{print $6}}' /proc/$pid/mountinfo | tail -n 1)\" \\\n\
          \x20   \"runtime=$(awk -v at=\"/run/$(echo ${{unit%.service}} | tr @ -)/runtime\" '$5 == at {{print $6}}' /proc/$pid/mountinfo | tail -n 1 | cut -d , -f 1)\" \\\n\
          \x20   \"net=$(test \"$(readlink /proc/$pid/ns/net)\" = \"$(readlink /proc/1/ns/net)\" && echo host || echo own)\" \\\n\
+         \x20   \"ipc=$(test \"$(readlink /proc/$pid/ns/ipc)\" = \"$(readlink /proc/1/ns/ipc)\" && echo host || echo own)\" \\\n\
+         \x20   \"users=$(test \"$(readlink /proc/$pid/ns/user)\" = \"$(readlink /proc/1/ns/user)\" && echo host || echo own)\" \\\n\
+         \x20   \"hidepid=$(awk '$5 == \"/proc\" {{print $NF}}' /proc/$pid/mountinfo | tail -n 1 | tr , '\\n' | sed -n 's/^hidepid=//p')\" \\\n\
+         \x20   \"apparmor=$(tr ' ' _ < /proc/$pid/attr/apparmor/current)\" \\\n\
          \x20   \"policies=$(for task in /proc/$pid/task/*; do sed 's/.*) //' $task/stat | cut -d ' ' -f 39; done | sort -u | paste -sd ,)\"\n\
          done"
     ));
@@ -1172,7 +1206,11 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
             "nnp=1",
             "seccomp=2",
             "bounding=0000000000000000",
+            "ambient=0000000000000000",
             "effective=0000000000000000",
+            "ipc=own",
+            "users=host",
+            "hidepid=invisible",
             network,
             "runtime=rw",
             uid.as_str(),
