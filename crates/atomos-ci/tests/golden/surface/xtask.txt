@@ -112,7 +112,7 @@ cargo xtask build unicode  exits 0 1 3
     one of --files
 
 cargo xtask build units  exits 0 1 3
-    JOB (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature|release-signer)
+    JOB (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
     --into=DIRECTORY (path)
     one of --into
 
@@ -219,7 +219,7 @@ cargo xtask validate layout  exits 0 1 3
     one of --after
 
 cargo xtask validate schedule  exits 0 1 3
-    [JOB] (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature|release-signer)
+    [JOB] (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
     --checkout=DIRECTORY (path)
     --release=RELEASE
 
@@ -513,7 +513,7 @@ cargo xtask schedule list  exits 0 1 3
 cargo xtask schedule show  exits 0 1 3
 
 cargo xtask schedule run  beyond  exits 0 1 3
-    JOB (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature|release-signer)
+    JOB (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
     -n, --dry-run
     --checkout=DIRECTORY (path)
 
@@ -872,10 +872,10 @@ cargo xtask __sandbox  hidden  posix-order  exits 0 1 3
 cargo xtask __schedule  hidden
 
 cargo xtask __schedule began  exits 0 1 3
-    JOB (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature|release-signer)
+    JOB (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
 
 cargo xtask __schedule ended  exits 0 1 3
-    JOB (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature|release-signer)
+    JOB (fuzzing|mutation|after-landing|after-landing-bisect|sanitizers|budgets-judged|steps-compared|advisory-snapshot|toolchain-snapshot|upstream-watch|jobs-read|release-build|release-signature)
 
 cargo xtask __selection  hidden
 

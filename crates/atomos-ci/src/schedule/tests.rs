@@ -308,7 +308,6 @@ fn every_job_is_named_once_and_found_by_its_name() {
         Place::GateMachines,
         Place::RouterVm,
         Place::IdleBuildMachines,
-        Place::SigningComputer,
         Place::LandingPool,
     ] {
         assert_eq!(place.machine(), None, "{place:?}");
@@ -341,12 +340,10 @@ fn the_units_and_the_table_say_the_definition() {
     .map(str::to_owned)
     .into();
     // Beside every job's service whose liveness the watch judges -- a
-    // job of a period, not the test laptop's nor the landing pool's --,
+    // job of a period, not the landing pool's --,
     // the drop-in that records each run's end, whoever wrote the service.
-    let judged = |job: &&&Job| {
-        job.schedule.period().is_some()
-            && !matches!(job.place, Place::SigningComputer | Place::LandingPool)
-    };
+    let judged =
+        |job: &&&Job| job.schedule.period().is_some() && !matches!(job.place, Place::LandingPool);
     expected.extend(
         JOBS.iter()
             .filter(judged)
@@ -415,7 +412,7 @@ fn the_release_lane_s_steps_are_defined_once_and_run_by_their_own_units() {
             .map(|job| job.name)
             .collect::<Vec<_>>()
             .join(" "),
-        "after-landing after-landing-bisect release-build release-signature release-signer"
+        "after-landing after-landing-bisect release-build release-signature"
     );
     let table = table();
     for job in &lane {
@@ -453,12 +450,8 @@ fn the_release_lane_s_steps_are_defined_once_and_run_by_their_own_units() {
     assert_eq!(Schedule::Upon("once").cron(), None);
     assert!(table.contains("| the release VM, `atomos-build4` |"));
     assert!(table.contains(
-        "| the owner's signing computer, which holds his one release key, a file he looks after |"
-    ));
-    assert!(table.contains(
         "| once the release build of a candidate is there, and again until its answer is laid out |"
     ));
-    assert!(table.contains("| when the owner moves a request into its exchange directory |"));
 }
 
 /// Verifies: REQ-CI-6, REQ-CI-16, REQ-CI-637, REQ-CI-649, REQ-CI-650,
