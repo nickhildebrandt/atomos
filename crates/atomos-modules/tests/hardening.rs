@@ -676,9 +676,11 @@ fn the_step_says_which_of_the_two_it_is() {
 /// example project. Oracle: the claims' own list
 /// (`expectations::enforced_on`).
 ///
-/// Where a unit is enforced -- on every machine, the status agent's -- the
-/// module plans a step of its own that lays the one loader of the enforced
-/// profiles, naming exactly the profiles the claims ask enforced there.
+/// Where a unit is enforced -- on every machine, the waiter of the clock
+/// synchronised (D-20261230-0038-3) and the status agent's, and on one with
+/// a pool the ARC's too -- the module plans a step of its own that lays the
+/// one loader of the enforced profiles, naming exactly the profiles the
+/// claims ask enforced there.
 #[test]
 fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
     for example in common::every_example_machine() {
@@ -693,7 +695,8 @@ fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
             .iter()
             .map(|unit| unit.trim_end_matches(".service").to_owned())
             .collect();
-        // Never none: the status agent every machine runs is enforced.
+        // Never none: the clock's waiter and the status agent every machine
+        // runs are enforced.
         assert_eq!(named, [profiles.join(" ").as_str()], "{example}");
     }
     // Neither sleeps: the way to sleep is held under a profile (decision 0400).
@@ -702,14 +705,22 @@ fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
          srv\n        path: /srv\n",
     );
     let registry = atomos_modules::registry().expect("it registers");
-    // Every machine loads one: the status agent it runs is enforced
-    // (decision 0302); a pool's sizing joins it.
+    // Every machine loads one: the clock's waiter and the status agent it
+    // runs are enforced (decision 0302); a pool's sizing joins them.
     for (config, enforced) in [
         (
             &pooled,
-            &["atomos-node-status", "atomos-zfs-arc", "atomos-zfs-hostid"][..],
+            &[
+                "atomos-time-synchronised",
+                "atomos-node-status",
+                "atomos-zfs-arc",
+                "atomos-zfs-hostid",
+            ][..],
         ),
-        (&consumer(), &["atomos-node-status"][..]),
+        (
+            &consumer(),
+            &["atomos-time-synchronised", "atomos-node-status"][..],
+        ),
     ] {
         let plan = plan::derive(config, &registry, &Auxiliary::new()).expect("a plan");
         let steps = plan::steps_of(&plan, atomos_modules::hardening::ID);

@@ -57,8 +57,8 @@
 //!   and by name, read in a copy of one of them
 //!   (`updates:quorum_uncredentialed`, [`uncredentialed`]).
 //! - The wait for the clock, which holds no capability, a claim of its own
-//!   (`updates:clock_wait_unprivileged`, [`waiting`]): last, as it stops
-//!   the clock's keeper and starts it again.
+//!   (`updates:clock_wait_unprivileged`, [`waiting`]): last, as it cuts
+//!   the clock's keeper off from its sources and starts it again.
 
 use atomos_brake::class::Class;
 use atomos_brake::limits::Scope;
@@ -264,8 +264,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // Carried by every machine of a project that has one: what Setup
     // escrows a machine's own key to (decision 0258 as amended 2026-12-24).
     claims.extend(config.recovery.as_ref().map(recovered));
-    // The wait for the clock last, as it stops the clock's keeper and
-    // starts it again.
+    // The wait for the clock last, as it cuts the clock's keeper off from
+    // its sources and starts it again.
     if let Some(published) = published {
         claims.extend(waiting::unprivileged(
             config,

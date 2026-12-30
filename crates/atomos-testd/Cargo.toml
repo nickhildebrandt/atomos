@@ -263,11 +263,11 @@ atomos-test-handed = { workspace = true }
 # definition with the build that writes them; and the slice the test's own
 # units run in, which the build places them in (§5d rule 28).
 atomos-test-world = { workspace = true }
-# The record the world's time servers -- `atomos-time serve` itself --
-# answer from, written in the time service's own format (decision 0132):
-# its one definition, a leaf, as a program's library is no other
-# program's dependency (§5d rule 4).
-atomos-time-record = { workspace = true }
+# The time service's interface, served for the world's time servers --
+# `atomos-time serve` itself -- to answer from (decision 0132): its one
+# definition and its one server, a crate of its own, as a program's
+# library is no other program's dependency (§5d rule 4).
+atomos-time-interface = { workspace = true }
 # The firmware's variables read by their one reader (REQ-BOOT-261): the
 # Memory Overwrite Request, which the claim on every machine holds
 # atomos-init's write to (`memory-overwrite-requested`, decision 0250).
