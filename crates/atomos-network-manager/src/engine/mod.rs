@@ -14,7 +14,9 @@
 //! at its [`slot`], confines itself ([`confinement`]) and only then reads a
 //! frame of its link.
 //!
-//! - [`slot`]: the fixed numbers of the engine's descriptors.
+//! - [`slot`]: the fixed numbers of the engine's descriptors: a link's
+//!   LLDP socket, and a PPPoE line's discovery and session sockets and its
+//!   unit.
 //! - [`confinement`]: its limits and its seccomp allow-list keyed by slot,
 //!   by which a packet socket handed to it sends by no other card.
 //! - [`interface`]: `de.ts13.atomos.NetworkManager.Engine`, the one call
@@ -24,10 +26,17 @@
 //!   where the plan wants neighbours; `read_lldp_frame` is fuzzed.
 //! - [`neighbours`]: the neighbours heard of, each until its time to live
 //!   passes, bounded.
+//! - [`line`](mod@line): a PPPoE line the link is dialled over (roadmap M21.9,
+//!   decision 0145): `atomos-network-pppoe`'s client driven on the line's
+//!   discovery and session sockets, its timers and its unit's idle time.
+//! - [`sessions`]: a line's facts as the interface carries them, written
+//!   by the engine and read by the reconciler, held to the client's bounds.
 
 pub mod confinement;
 pub mod interface;
+pub mod line;
 pub mod lldp;
 pub mod neighbours;
 pub mod serve;
+pub mod sessions;
 pub mod slot;

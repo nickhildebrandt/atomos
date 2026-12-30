@@ -121,6 +121,13 @@ fn namespaced() {
         (&b"atomos"[..], sender.local_addr().expect("its port"))
     );
 
+    // Its MTU set and read back, and set again as it was.
+    let mtu = netdevice::interface_mtu(&socket, "lo").expect("its MTU");
+    netdevice::set_interface_mtu(&socket, "lo", 1280).expect("set");
+    assert_eq!(netdevice::interface_mtu(&socket, "lo"), Ok(1280));
+    netdevice::set_interface_mtu(&socket, "lo", mtu).expect("set again");
+    assert_eq!(netdevice::interface_mtu(&socket, "lo"), Ok(mtu));
+
     // And down again, by the set it read: the flag taken away.
     netdevice::set_interface_flags(&socket, "lo", up - InterfaceFlags::UP).expect("set");
     assert!(

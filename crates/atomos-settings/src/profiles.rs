@@ -914,12 +914,6 @@ pub(crate) fn link(name: &str, card: &Card) -> File {
     }
 }
 
-/// How often a session asks whether its line is there, in seconds, and how
-/// many unanswered questions mean it is gone: what the `networks` claims ask
-/// of NetworkManager (`networks:pppoe_keepalive`).
-const KEEPALIVE_INTERVAL: u32 = 10;
-const KEEPALIVE_FAILURES: u32 = 3;
-
 /// A session's PPP: a line that answers nothing is a line gone -- asked
 /// every ten seconds whether it is there, and given up after three
 /// unanswered, so that it is dialled again within half a minute. Without it
@@ -942,7 +936,9 @@ const KEEPALIVE_FAILURES: u32 = 3;
 /// NetworkManager writes the keys.
 fn ppp(authentication: Authentication) -> String {
     let mut section = format!(
-        "\n[ppp]\nlcp-echo-interval={KEEPALIVE_INTERVAL}\nlcp-echo-failure={KEEPALIVE_FAILURES}\n"
+        "\n[ppp]\nlcp-echo-interval={}\nlcp-echo-failure={}\n",
+        atomos_network_plan::WATCH_INTERVAL.as_secs(),
+        atomos_network_plan::WATCH_FAILURES,
     );
     // Only what is refused: the rest is NetworkManager's default, which it
     // would not write back.
