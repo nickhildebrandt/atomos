@@ -45,8 +45,10 @@ pub(crate) fn atomos_test(image: &Path, at: &Path) -> (String, bool) {
 }
 
 /// Whether this run is the release tier's (Q-189, F11), which leaves out
-/// nothing a test leaves out in a merge: every disturbance, every claim, every
-/// variant.
+/// nothing a test leaves out in a merge to save its time: every disturbance,
+/// every claim, every variant. What a test leaves out because another test
+/// asks it stays out in every tier ([`atomos_test_narrowed`]): the release
+/// tier asks each once.
 pub(crate) fn release_tier() -> bool {
     std::env::var_os("ATOMOS_TIER").is_some_and(|tier| tier == "release")
 }
@@ -168,8 +170,9 @@ pub(crate) fn broken_because(said: &str, claim: &str) -> Vec<String> {
     found
 }
 
-/// `arguments` without what they leave out, or leave unbroken.
-fn leaving_nothing_out<'a>(arguments: &[&'a str]) -> Vec<&'a str> {
+/// `arguments` without what they leave out, or leave unbroken: what a merge
+/// says of them, as the release tier hands it on.
+pub(crate) fn leaving_nothing_out<'a>(arguments: &[&'a str]) -> Vec<&'a str> {
     let mut kept = Vec::new();
     let mut arguments = arguments.iter();
     while let Some(argument) = arguments.next() {
@@ -304,12 +307,26 @@ pub(crate) fn atomos_test_told(
     arguments: &[&str],
     typed: &[&str],
 ) -> (String, bool) {
-    let arguments = if release_tier() {
+    atomos_test_narrowed(image, at, (arguments, &[]), typed)
+}
+
+/// The same, `elsewhere` said beside `arguments` in every tier: what the test
+/// leaves out, or leaves unbroken, because another test asks it, which the
+/// release tier asks there and not twice. `arguments` are as a merge says
+/// them ([`atomos_test_told`]).
+pub(crate) fn atomos_test_narrowed(
+    image: &Path,
+    at: &Path,
+    (arguments, elsewhere): (&[&str], &[&str]),
+    typed: &[&str],
+) -> (String, bool) {
+    let mut told = if release_tier() {
         leaving_nothing_out(arguments)
     } else {
         arguments.to_vec()
     };
-    atomos_test_run(image, at, (&arguments, typed), "real")
+    told.extend_from_slice(elsewhere);
+    atomos_test_run(image, at, (&told, typed), "real")
 }
 
 /// Every machine `atomos test` of `image` with `arguments` boots keyed to
