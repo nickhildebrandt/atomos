@@ -9,7 +9,7 @@
 //! profile's header names (ICC.1 7.2.6).
 
 use crate::Error;
-use crate::reader::BitReader;
+use crate::reader::CodestreamReader;
 
 /// What a colour specification box says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,7 +44,7 @@ impl EnumeratedColourSpace {
     /// The colour space of `EnumCS` `value`; a `CIELab` space reads its
     /// parameters after it (T.801 M.11.7.4). None for a value Table M.25
     /// does not define.
-    fn read(value: u32, reader: &mut BitReader<'_>) -> Option<Self> {
+    fn read(value: u32, reader: &mut CodestreamReader<'_>) -> Option<Self> {
         Some(match value {
             0 | 1 | 3 | 4 | 9 | 11 | 15 | 19 | 22..=26 => Self::Other,
             12 => Self::Cmyk,
@@ -86,7 +86,7 @@ pub(crate) struct CieLab {
 /// Reads a colour specification box: METH, PREC, APPROX and the method's
 /// data.
 pub(crate) fn read(data: &[u8]) -> Result<ColourSpecification<'_>, Error> {
-    let mut reader = BitReader::new(data);
+    let mut reader = CodestreamReader::new(data);
     let method = reader.read_byte().ok_or(Error::BrokenBox)?;
     reader.read_bytes(2).ok_or(Error::BrokenBox)?;
     Ok(match method {

@@ -8,7 +8,7 @@ mod common;
 
 use std::sync::{Arc, Weak};
 
-use atomos_budget::{Budget, EntryKind, Exhausted, Held, Key, Limits, Resource, Store};
+use atomos_budget::{Budget, EntryKind, Exhausted, Key, Limits, Resource, Store, Stored};
 use proptest::prelude::*;
 
 use common::limits;
@@ -214,14 +214,14 @@ fn an_adopted_reservation_is_the_entry_bytes() {
     let budget = Budget::new(limits(100, 0));
     let store = Store::new(&budget);
     let grown = budget.reserve(40).expect("room for the decode");
-    let adopted = store.adopt(key(1), Held::new(10_u64, grown));
+    let adopted = store.adopt(key(1), Stored::new(10_u64, grown));
     assert_eq!((**adopted, adopted.bytes()), (10, 40));
     drop(adopted);
     assert_eq!(budget.drawn(Resource::Bytes), 40);
     assert_eq!(store.bytes(), 40);
     assert_eq!(got(&store, 1), Some(10));
     let again = budget.reserve(25).expect("room beside the entry");
-    drop(store.adopt(key(1), Held::new(11_u64, again)));
+    drop(store.adopt(key(1), Stored::new(11_u64, again)));
     assert_eq!(budget.drawn(Resource::Bytes), 25);
     assert_eq!(got(&store, 1), Some(11));
     let _beside = budget.reserve(90).expect("the entry evicted to make room");
@@ -530,7 +530,7 @@ impl Model {
 fn apply(
     store: &Store,
     budget: &Budget,
-    holds: &mut Vec<Arc<Held<u64>>>,
+    holds: &mut Vec<Arc<Stored<u64>>>,
     call: &Call,
     value: u64,
 ) -> Option<bool> {

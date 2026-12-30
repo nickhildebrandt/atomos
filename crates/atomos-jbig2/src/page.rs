@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 
-use atomos_budget::Budget;
+use atomos_budget::{Budget, HeldVec};
 
 use crate::bitmap::{self, Bitmap};
 use crate::decode::halftone;
@@ -20,11 +20,11 @@ use crate::decode::symbol::{self, MAX_SYMBOLS, SymbolDictionary};
 use crate::decode::text;
 use crate::decode::{CombinationOperator, RegionSegmentInfo, generic, generic_refinement};
 use crate::error::Error;
-use crate::held::Held;
+use crate::fuel::{self, Fuel};
 use crate::huffman_table::{HeldTable, HuffmanTable};
 use crate::page_info;
-use crate::reader::Reader;
 use crate::segment::{RegionKind, Segment, SegmentType};
+use crate::segment_reader::SegmentReader;
 
 /// A page's size and the colour of what no region paints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,7 +47,7 @@ impl PageSize {
     /// [`Error::NoPageInformation`] without a page information segment,
     /// [`Error::UnknownPageHeight`] for an open height without stripes,
     /// [`Error::EmptyPage`] for a page of no pixel,
-    /// [`Error::BitmapSize`] for one past 2^22 pixels a side, and what the
+    /// [`Error::BitmapTooLarge`] for one past 2^22 pixels a side, and what the
     /// page information refuses.
     pub(crate) fn new<'s>(
         segments: &(impl Iterator<Item = &'s Segment<'s>> + Clone),
@@ -64,7 +64,7 @@ impl PageSize {
             .clone()
             .find(|segment| segment.header.segment_type == SegmentType::PageInformation)
             .ok_or(Error::NoPageInformation)?;
-        let information = page_info::read(&mut Reader::new(information.data))?;
+        let information = page_info::read(&mut SegmentReader::new(information.data))?;
 
         let height = if information.height == 0xFFFF_FFFF {
             height_from_stripes.ok_or(Error::UnknownPageHeight)?
@@ -79,7 +79,7 @@ impl PageSize {
     ///
     /// # Errors
     ///
-    /// [`Error::EmptyPage`] for no pixel, [`Error::BitmapSize`] past 2^22
+    /// [`Error::EmptyPage`] for no pixel, [`Error::BitmapTooLarge`] past 2^22
     /// pixels a side.
     pub(crate) fn checked(width: u32, height: u32, default_pixel: bool) -> Result<Self, Error> {
         if width == 0 || height == 0 {
@@ -100,18 +100,18 @@ impl PageSize {
 /// number, each held to the budget for as long as they are kept.
 #[derive(Debug)]
 pub(crate) struct Dictionaries {
-    patterns: Held<(u32, PatternDictionary)>,
-    symbols: Held<(u32, SymbolDictionary)>,
-    tables: Held<(u32, HeldTable)>,
+    patterns: HeldVec<(u32, PatternDictionary)>,
+    symbols: HeldVec<(u32, SymbolDictionary)>,
+    tables: HeldVec<(u32, HeldTable)>,
 }
 
 impl Dictionaries {
     /// No dictionary, drawing on `budget`.
     pub(crate) fn new(budget: &Budget) -> Self {
         Self {
-            patterns: Held::new(budget),
-            symbols: Held::new(budget),
-            tables: Held::new(budget),
+            patterns: HeldVec::new(budget),
+            symbols: HeldVec::new(budget),
+            tables: HeldVec::new(budget),
         }
     }
 
@@ -141,8 +141,9 @@ impl Dictionaries {
 
     /// The symbols of the dictionaries and the tables `referred` names,
     /// in its order; a reference to neither is passed over. The lists are
-    /// held to the budget, and each symbol gathered spends a unit of its
-    /// work (REQ-PDF-18): every segment that refers to a dictionary
+    /// held to the budget, and each symbol gathered is charged
+    /// [`fuel::CELL`] of its work (REQ-PDF-18): every segment that refers
+    /// to a dictionary
     /// gathers its symbols anew, and a text region then sets up its
     /// symbol codes' contexts by their count, so that segments of a few
     /// bytes referring to a dictionary of a million symbols would
@@ -151,18 +152,21 @@ impl Dictionaries {
         &'a self,
         referred: &[u32],
         globals: Option<&'a Self>,
-        budget: &Budget,
-    ) -> Result<(Held<&'a Arc<Bitmap>>, Held<&'a HuffmanTable>), Error> {
-        let mut symbols = Held::new(budget);
-        let mut tables = Held::new(budget);
+        budget: &Fuel<'_>,
+    ) -> Result<(HeldVec<&'a Arc<Bitmap>>, HeldVec<&'a HuffmanTable>), Error> {
+        let mut symbols = HeldVec::new(budget);
+        let mut tables = HeldVec::new(budget);
 
         for &number in referred {
             if let Some(dictionary) = self.symbol_dictionary(number, globals) {
                 if symbols.len() + dictionary.exported_symbols.len() > MAX_SYMBOLS as usize {
-                    return Err(Error::SymbolCount);
+                    return Err(Error::TooManySymbols);
                 }
-                budget
-                    .spend(u64::try_from(dictionary.exported_symbols.len()).unwrap_or(u64::MAX))?;
+                budget.charge(
+                    u64::try_from(dictionary.exported_symbols.len())
+                        .unwrap_or(u64::MAX)
+                        .saturating_mul(fuel::CELL),
+                )?;
                 for symbol in dictionary.exported_symbols.iter() {
                     symbols.push(symbol)?;
                 }
@@ -184,9 +188,9 @@ impl Dictionaries {
         &mut self,
         segment: &Segment<'_>,
         globals: Option<&Self>,
-        budget: &Budget,
+        budget: &Fuel<'_>,
     ) -> Result<(), Error> {
-        let mut reader = Reader::new(segment.data);
+        let mut reader = SegmentReader::new(segment.data);
         let number = segment.header.segment_number;
 
         match segment.header.segment_type {
@@ -243,7 +247,7 @@ struct PageState {
     /// Whether no region has been put on the page yet.
     pristine: bool,
     /// The intermediate regions, for the refinements that refer to them.
-    regions: Held<(u32, Bitmap)>,
+    regions: HeldVec<(u32, Bitmap)>,
     dictionaries: Dictionaries,
 }
 
@@ -291,11 +295,17 @@ struct Placement<'a> {
     region_info: &'a RegionSegmentInfo,
     /// Its colour before it is decoded.
     default_pixel: bool,
+    /// Its kind: a text or halftone region's pixels are placed, each
+    /// where the stream says, rather than decoded each from those before,
+    /// so only its part on the page is made when it goes onto the page.
+    kind: RegionKind,
 }
 
 /// Decodes the page of `segments` at `size`: each segment spends a unit
-/// of work, an immediate region that fails is left out, and the page ends
-/// at its end-of-page segment.
+/// of work, an immediate region that fails is left out but for the rows
+/// it decoded before its data ended, and the page ends at its end-of-page
+/// segment. Says whether the page was decoded whole: no segment of it cut
+/// and no region's data ended before its last row.
 ///
 /// # Errors
 ///
@@ -305,18 +315,20 @@ pub(crate) fn decode_segments<'s>(
     segments: impl Iterator<Item = &'s Segment<'s>>,
     globals: Option<&Dictionaries>,
     size: PageSize,
-    budget: &Budget,
-) -> Result<Bitmap, Error> {
+    budget: &Fuel<'_>,
+) -> Result<(Bitmap, bool), Error> {
     let mut page = Bitmap::new_with(size.width, size.height, 0, 0, size.default_pixel, budget)?;
+    let mut complete = true;
     let mut state = PageState {
         default_pixel: size.default_pixel,
         pristine: true,
-        regions: Held::new(budget),
+        regions: HeldVec::new(budget),
         dictionaries: Dictionaries::new(budget),
     };
 
     for segment in segments {
         budget.spend(1)?;
+        complete &= !segment.cut;
         let segment_type = segment.header.segment_type;
 
         match segment_type {
@@ -331,8 +343,11 @@ pub(crate) fn decode_segments<'s>(
                     }
                     Ok(None) => {}
                     // Nothing refers to an immediate region, so the page
-                    // does not depend on one that failed.
-                    Err(error) if immediate && !matches!(error, Error::Stopped(_)) => {}
+                    // does not depend on one that failed; it is left out,
+                    // and the page is no longer what its data state.
+                    Err(error) if immediate && !matches!(error, Error::Stopped(_)) => {
+                        complete = false;
+                    }
                     Err(error) => return Err(error),
                 }
 
@@ -347,7 +362,7 @@ pub(crate) fn decode_segments<'s>(
         }
     }
 
-    Ok(page)
+    Ok((page, complete))
 }
 
 /// Decodes a region segment: onto the page where it is immediate, else
@@ -359,9 +374,9 @@ fn decode_region_segment(
     page: &mut Bitmap,
     state: &PageState,
     globals: Option<&Dictionaries>,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<Option<Bitmap>, Error> {
-    let mut reader = Reader::new(segment.data);
+    let mut reader = SegmentReader::new(segment.data);
     let referred = &segment.header.referred_to_segments;
 
     match kind {
@@ -373,10 +388,11 @@ fn decode_region_segment(
                 allow_direct: true,
                 region_info: &header.region_info,
                 default_pixel: false,
+                kind,
             };
 
             decode_region(page, state, placement, budget, |region| {
-                generic::decode(&header, region, budget)
+                generic::decode(&header, segment.cut, region, budget)
             })
         }
         RegionKind::Text => {
@@ -391,10 +407,11 @@ fn decode_region_segment(
                 allow_direct: true,
                 region_info: &header.region_info,
                 default_pixel: header.default_pixel,
+                kind,
             };
 
             decode_region(page, state, placement, budget, |region| {
-                text::decode(&header, &symbols, &tables, region, budget)
+                text::decode(&header, segment.cut, &symbols, &tables, region, budget)
             })
         }
         RegionKind::Halftone => {
@@ -408,10 +425,11 @@ fn decode_region_segment(
                 allow_direct: true,
                 region_info: &header.region_info,
                 default_pixel: header.flags.default_pixel,
+                kind,
             };
 
             decode_region(page, state, placement, budget, |region| {
-                halftone::decode(&header, dictionary, region, budget)
+                halftone::decode(&header, segment.cut, dictionary, region, budget)
             })
         }
         RegionKind::Refinement => {
@@ -432,10 +450,11 @@ fn decode_region_segment(
                 allow_direct: referred_region.is_some(),
                 region_info: &header.region_info,
                 default_pixel: false,
+                kind,
             };
 
             decode_region(page, state, placement, budget, |region| {
-                generic_refinement::decode(&header, reference, region, budget)
+                generic_refinement::decode(&header, segment.cut, reference, region, budget)
             })
         }
     }
@@ -443,12 +462,18 @@ fn decode_region_segment(
 
 /// Decodes a region with `decode`: into the page itself where it may be,
 /// else into a bitmap of its own, combined onto the page where it is
-/// immediate and returned where it is not.
+/// immediate and returned where it is not. A placed region going onto the
+/// page is made only as large as its part on the page, from its top left
+/// corner, which lies at the page's origin or to the right and below: what
+/// is placed past that part would be cut off on the page, and a region
+/// wholly off the page is not decoded at all. A text region of a few bytes
+/// may state 49,833 by 2,097,152 pixels, 13 GB of words, off a page of 163
+/// by 109.
 fn decode_region(
     page: &mut Bitmap,
     state: &PageState,
     placement: Placement<'_>,
-    budget: &Budget,
+    budget: &Fuel<'_>,
     decode: impl FnOnce(&mut Bitmap) -> Result<(), Error>,
 ) -> Result<Option<Bitmap>, Error> {
     let region_info = placement.region_info;
@@ -460,29 +485,56 @@ fn decode_region(
         return Ok(None);
     }
 
+    let placed =
+        placement.immediate && matches!(placement.kind, RegionKind::Text | RegionKind::Halftone);
+    let (width, height) = if placed {
+        (
+            on_page(region_info.x_location, region_info.width, page.width),
+            on_page(region_info.y_location, region_info.height, page.height),
+        )
+    } else {
+        (region_info.width, region_info.height)
+    };
+    if placed && (width == 0 || height == 0) {
+        return Ok(None);
+    }
+
     let mut region = Bitmap::new_with(
-        region_info.width,
-        region_info.height,
+        width,
+        height,
         region_info.x_location,
         region_info.y_location,
         placement.default_pixel,
         budget,
     )?;
-    decode(&mut region)?;
+    let decoded = decode(&mut region);
 
     if !placement.immediate {
-        return Ok(Some(region));
+        return decoded.map(|()| Some(region));
     }
 
-    page.combine(
-        &region,
-        region.x_location,
-        region.y_location,
-        region_info.combination_operator,
-        budget,
-    )?;
+    // The rows decoded before the region's data ended or broke stand; a
+    // halftone's cells are drawn only once all its grey values are read,
+    // so one that failed holds nothing of its data and is left out.
+    let partial = matches!(decoded, Err(Error::Truncated | Error::MmrCode))
+        && placement.kind != RegionKind::Halftone;
+    if decoded.is_ok() || partial {
+        page.combine(
+            &region,
+            region.x_location,
+            region.y_location,
+            region_info.combination_operator,
+            budget,
+        )?;
+    }
 
-    Ok(None)
+    decoded.map(|()| None)
+}
+
+/// The pixels of a region at `location` of `size` pixels that lie on a page
+/// of `page` pixels, along one axis: none from a location past the page.
+fn on_page(location: i32, size: u32, page: u32) -> u32 {
+    u32::try_from(location).map_or(0, |location| page.saturating_sub(location).min(size))
 }
 
 /// The part of the page a refinement of no region refines, as a bitmap
@@ -490,7 +542,7 @@ fn decode_region(
 fn page_area_of(
     page: &Bitmap,
     region_info: &RegionSegmentInfo,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<Bitmap, Error> {
     let mut area = Bitmap::new_with(
         region_info.width,
@@ -516,24 +568,25 @@ fn page_area_of(
 mod tests {
     use std::sync::Arc;
 
-    use atomos_budget::{Budget, Limits, Resource};
+    use atomos_budget::{Budget, HeldVec, Limits, Resource};
 
     use super::Dictionaries;
     use crate::bitmap::Bitmap;
     use crate::decode::symbol::SymbolDictionary;
-    use crate::held::Held;
+    use crate::fuel::{CELL, Fuel, PIXELS_PER_UNIT};
 
     /// Verifies: REQ-PDF-18. Technique: boundary. Oracle: specification.
     /// (Each symbol a segment gathers from the dictionaries it refers to is
-    /// a unit of work, gathered anew for every segment: a dictionary of
-    /// 1,000 symbols referred to once costs 1,000 units, twice 2,000, and
-    /// a reference to no dictionary none -- a few bytes a segment could
-    /// otherwise refer to a million symbols each, for free.)
+    /// charged, gathered anew for every segment: a dictionary of 1,000
+    /// symbols referred to once costs 1,000 times `CELL` pixels' work,
+    /// twice 2,000 times, and a reference to no dictionary none -- a few
+    /// bytes a segment could otherwise refer to a million symbols each, for
+    /// free.)
     #[test]
     fn every_symbol_a_segment_gathers_is_paid() {
         let budget = Budget::new(Limits::UNLIMITED);
         let symbol = Arc::new(Bitmap::new(1, 1, &budget).expect("a symbol"));
-        let mut exported = Held::new(&budget);
+        let mut exported = HeldVec::new(&budget);
         for _ in 0..1000 {
             exported.push(Arc::clone(&symbol)).expect("unlimited");
         }
@@ -548,13 +601,17 @@ mod tests {
                 },
             ))
             .expect("unlimited");
-        for (referred, units) in [(&[7][..], 0), (&[1][..], 1000), (&[1, 1][..], 2000)] {
+        for (referred, gathered) in [(&[7][..], 0), (&[1][..], 1000), (&[1, 1][..], 2000)] {
             let spending = Budget::new(Limits::UNLIMITED);
+            let fuel = Fuel::new(&spending);
             let (symbols, _) = dictionaries
-                .symbols_and_tables(referred, None, &spending)
+                .symbols_and_tables(referred, None, &fuel)
                 .expect("unlimited");
-            assert_eq!(u64::try_from(symbols.len()).expect("fits"), units);
-            assert_eq!(spending.drawn(Resource::Work), units);
+            assert_eq!(u64::try_from(symbols.len()).expect("fits"), gathered);
+            assert_eq!(
+                spending.drawn(Resource::Work),
+                gathered * CELL / PIXELS_PER_UNIT
+            );
         }
     }
 }
