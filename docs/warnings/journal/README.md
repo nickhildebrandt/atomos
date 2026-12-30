@@ -4007,7 +4007,7 @@ Connect the monitor to another port, or fewer monitors to the GPU. A monitor tha
 
 ## compositor-monitor-colours-mapped
 
-**A monitor's colours are mapped onto its panel's gamut.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=87669f4c0701e445932bb2a158dec41a`
+**A monitor's colours are mapped onto its panel's gamut.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=87669f4c0701e445932bb2a158dec41a`
 
 ### What it says
 
@@ -4019,7 +4019,7 @@ Nothing, where colours look right. Where they look wrong, compare the gamut's fi
 
 ## compositor-monitor-colours-as-drawn
 
-**A monitor's colours are shown as drawn.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=428aac237cfa919d81d8f44f70126a85`
+**A monitor's colours are shown as drawn.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=428aac237cfa919d81d8f44f70126a85`
 
 ### What it says
 
@@ -4031,7 +4031,7 @@ Nothing, where the reason is the panel's own. Where the entry is a warning, colo
 
 ## compositor-monitor-colours-by-composition
 
-**A monitor's colours are mapped by the composition, its CRTC refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4afb875539268b6610aac2af72499e53`
+**A monitor's colours are mapped by the composition, its CRTC refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4afb875539268b6610aac2af72499e53`
 
 ### What it says
 
