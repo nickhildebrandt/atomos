@@ -2091,7 +2091,7 @@ entered by the block that adds it.
 | M15.19 | amended 2026-12-22 | superseded by M15.33 | REQ-BUILD-452 |
 | M15.76 | amended 2026-12-22 | in force | REQ-BUILD-64, REQ-BUILD-259, REQ-BUILD-260, REQ-BUILD-261, REQ-BUILD-262, REQ-BUILD-263, REQ-BUILD-264, REQ-BUILD-265, REQ-BUILD-266, REQ-CI-691, REQ-CI-736 |
 | M15.132 | - | in force | REQ-BUILD-731, REQ-BUILD-732, REQ-CONTAINER-100, REQ-SIGN-43 |
-| M15.133 | - | in force | REQ-IMAGE-325 |
+| M15.133 | - | in force | REQ-IMAGE-325, REQ-IMAGE-381, REQ-IMAGE-382 |
 | M15.144 | - | in force | REQ-BUILD-734, REQ-CI-6135 |
 | M17.1 | amended 2026-12-20 | in force | REQ-FLEET-49 |
 | M17.2 | amended 2026-12-22 | in force in part; superseded in part by Q-439, Q-484 | REQ-FLEET-47, REQ-FLEET-153, REQ-FLEET-154, REQ-IDENTITY-214, REQ-IDENTITY-215, REQ-IDENTITY-231 |

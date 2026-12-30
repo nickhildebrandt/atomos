@@ -325,6 +325,38 @@ fn readelf_and_the_reader_agree_on_the_dlopen_notes() {
     assert!(noted > 0, "no binary read had a dlopen note");
 }
 
+/// Verifies: REQ-IMAGE-381. Technique: differential. Oracle: reference.
+/// The build ID the reader reads of a binary is the one `readelf` prints
+/// of its notes, by which LLVM's profiling runtime names a program in its
+/// profiles. Held to: binutils' readelf.
+#[test]
+#[ignore = "an oracle: needs readelf, and the mechanism stage runs it"]
+fn readelf_and_the_reader_agree_on_the_build_ids() {
+    let mut identified = 0;
+    for path in binaries() {
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let read = atomos_elf::build_id(&bytes).unwrap_or_else(|why| panic!("{path}: {why}"));
+        let out = atomos_testkit::run::command("readelf")
+            .args(["--notes", "--wide", &path])
+            .output()
+            .expect("readelf is installed; the mechanism stage checks for it");
+        // Wide, each note is a line, the ID after its description.
+        let theirs = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .find_map(|line| {
+                line.split_once("Build ID: ")
+                    .map(|(_, id)| id.trim().to_owned())
+            });
+        identified += usize::from(read.is_some());
+        assert_eq!(read.map(hex::encode), theirs, "{path}");
+    }
+    // Debian links every binary with a build ID, and so does rustc this
+    // test.
+    assert!(identified > 0, "no binary read had a build ID");
+}
+
 /// What the loader itself loads to start `path`: each library by the name
 /// it was needed by and the file it is, links followed.
 fn loader_list(path: &str) -> BTreeMap<String, std::path::PathBuf> {
@@ -433,9 +465,10 @@ fn configured(path: &str) -> Vec<String> {
     out
 }
 
-/// Each section's name, type, offset and size, as `readelf` prints its
-/// section headers, in their order; the first, empty one left out.
-fn readelf_sections(path: &str) -> Vec<(String, String, usize, usize)> {
+/// Each section's name, type, offset and size, and whether its flags say
+/// it is compressed (`C`), as `readelf` prints its section headers, in
+/// their order; the first, empty one left out.
+fn readelf_sections(path: &str) -> Vec<(String, String, usize, usize, bool)> {
     let out = atomos_testkit::run::command("readelf")
         .args(["--section-headers", "--wide", path])
         .output()
@@ -448,11 +481,16 @@ fn readelf_sections(path: &str) -> Vec<(String, String, usize, usize)> {
         .filter(|(index, _)| index.trim().parse::<usize>().is_ok_and(|index| index > 0))
         .map(|(_, rest)| {
             let fields: Vec<&str> = rest.split_whitespace().collect();
+            // Name, type, address, offset, size, entry size, flags, link,
+            // information and alignment: the flags, where a section has
+            // none, are not there at all.
+            let flags = if fields.len() == 10 { fields[6] } else { "" };
             (
                 fields[0].to_owned(),
                 fields[1].to_owned(),
                 hexadecimal(fields[3]),
                 hexadecimal(fields[4]),
+                flags.contains('C'),
             )
         })
         .collect()
@@ -461,8 +499,9 @@ fn readelf_sections(path: &str) -> Vec<(String, String, usize, usize)> {
 /// Verifies: REQ-IMAGE-325. Technique: differential. Oracle: reference.
 /// Every section a binary's section headers name is found by its name as
 /// `readelf` says it lies: the first of that name that holds bytes in the
-/// file, none for a name only `NOBITS` sections have. Held to: binutils'
-/// readelf.
+/// file, none for a name only `NOBITS` sections have, and refused where
+/// its flags say it is compressed -- as the build VM's linker compresses
+/// a test program's debugging information. Held to: binutils' readelf.
 #[test]
 #[ignore = "an oracle: needs readelf, and the mechanism stage runs it"]
 fn readelf_and_the_reader_agree_on_every_section() {
@@ -476,11 +515,15 @@ fn readelf_and_the_reader_agree_on_every_section() {
         for (name, ..) in &theirs {
             let found = theirs
                 .iter()
-                .find(|(each, kind, ..)| each == name && kind != "NOBITS")
-                .map(|(.., offset, size)| &bytes[*offset..*offset + *size]);
+                .find(|(each, kind, ..)| each == name && kind != "NOBITS");
+            let said = match found {
+                Some((.., true)) => Err(atomos_elf::Error::SectionCompressed),
+                Some((_, _, offset, size, false)) => Ok(Some(&bytes[*offset..*offset + *size])),
+                None => Ok(None),
+            };
             assert_eq!(
                 atomos_elf::section(&bytes, name.as_bytes()),
-                Ok(found),
+                said,
                 "{path}: {name}"
             );
             sections += 1;

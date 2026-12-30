@@ -1576,6 +1576,7 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
+ "tempfile",
  "thiserror",
 ]
 

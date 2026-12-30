@@ -19,26 +19,24 @@
 //! the files it names, its expressions as pairs of terms, then each file's
 //! regions, each its term (or its kind, where its term is zero) and its
 //! source range (`RawCoverageMappingReader::read`).
+//!
+//! The program itself -- its build ID and where its section lies -- is
+//! read by the one reader of ELF, on its disk where it lies
+//! ([`atomos_elf::OnDisk`]): of a test program of hundreds of megabytes,
+//! the few places those name.
 
 use std::fs::File;
-use std::os::unix::fs::FileExt as _;
 use std::path::Path;
 
 /// The section a program's functions' mappings are in.
 const SECTION: &[u8] = b"__llvm_covfun";
 
-/// The section a program's GNU build ID is in, the binary ID LLVM's runtime
-/// writes into each profile of it.
-const BUILD_ID: &[u8] = b".note.gnu.build-id";
-
-/// The kind of an ELF note that holds a build ID (`NT_GNU_BUILD_ID`).
-const NOTE_BUILD_ID: u64 = 3;
-
 /// What is read of a program: its GNU build ID, and its functions'
-/// mappings, each where it has the section.
+/// mappings, each where it has them.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Program {
-    /// The build ID of its `.note.gnu.build-id`.
+    /// Its GNU build ID, the binary ID LLVM's runtime writes into each
+    /// profile of it ([`atomos_elf::build_id`]).
     pub build_id: Option<Vec<u8>>,
     /// Its `__llvm_covfun` section: none where it was built without
     /// instrumentation.
@@ -117,17 +115,17 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// It is no ELF file of a 64-bit little-endian program.
-    #[error("{} is no 64-bit little-endian ELF program", path.display())]
+    /// The one reader of ELF had no answer of it: it could not be read
+    /// where the reader asked, is no program the reader reads, or its notes
+    /// or its mapping section cannot be read -- compressed, which rustc
+    /// never makes it, among them.
+    #[error("{} could not be read as a program by the one reader of ELF", path.display())]
     Elf {
         /// It.
         path: std::path::PathBuf,
-    },
-    /// Its mapping section is compressed, which rustc never makes it.
-    #[error("{}'s __llvm_covfun section is compressed", path.display())]
-    Compressed {
-        /// It.
-        path: std::path::PathBuf,
+        /// Why.
+        #[source]
+        source: atomos_elf::Unanswered,
     },
     /// Its mapping is malformed.
     #[error("{}'s __llvm_covfun section is malformed", path.display())]
@@ -157,98 +155,31 @@ fn number<const N: usize>(bytes: &[u8], at: usize) -> Option<u64> {
     Some(u64::from_le_bytes(value))
 }
 
-/// The build ID and the `__llvm_covfun` section of the program at `path`.
+/// The build ID and the `__llvm_covfun` section of the program at `path`,
+/// as the one reader of ELF reads them where it lies.
 ///
 /// # Errors
 ///
-/// The program could not be read, is no 64-bit little-endian ELF file --
-/// its headers saying a place beyond its end among it --, or has its
-/// mappings' section compressed.
+/// The program could not be opened, or the one reader of ELF has no answer
+/// of it ([`Error::Elf`]).
 pub fn program(path: &Path) -> Result<Program, Error> {
     let read = |source| Error::Read {
         path: path.to_owned(),
         source,
     };
-    let elf = || Error::Elf {
+    let unanswered = |source| Error::Elf {
         path: path.to_owned(),
+        source,
     };
     let file = File::open(path).map_err(read)?;
-    let size = file.metadata().map_err(read)?.len();
-    let at = |offset: u64, length: usize| -> Result<Vec<u8>, Error> {
-        // What the file does not hold, a header that says it does is no
-        // program's: refused before anything is set aside for it.
-        let end = u64::try_from(length)
-            .ok()
-            .and_then(|length| offset.checked_add(length));
-        if end.is_none_or(|end| end > size) {
-            return Err(elf());
-        }
-        let mut bytes = vec![0; length];
-        file.read_exact_at(&mut bytes, offset).map_err(read)?;
-        Ok(bytes)
-    };
-    let head = at(0, 64)?;
-    // ELF, 64-bit (2), little-endian (1).
-    if head[..6] != [0x7f, b'E', b'L', b'F', 2, 1] {
-        return Err(elf());
-    }
-    // The section headers' place, their size, their number, and which of
-    // them names the others: within the 64 bytes read.
-    let half = |at: usize| usize::from(u16::from_le_bytes([head[at], head[at + 1]]));
-    let table = u64::from_le_bytes([
-        head[0x28], head[0x29], head[0x2a], head[0x2b], head[0x2c], head[0x2d], head[0x2e],
-        head[0x2f],
-    ]);
-    let (entry, entries, names) = (half(0x3a), half(0x3c), half(0x3e));
-    if entry < 64 || names >= entries {
-        return Err(elf());
-    }
-    let headers = at(table, entry * entries)?;
-    let header = |index: usize| {
-        let base = index * entry;
-        // Its name's offset, flags, place in the file and size.
-        Some((
-            number::<4>(&headers, base)?,
-            number::<8>(&headers, base + 8)?,
-            number::<8>(&headers, base + 24)?,
-            usize::try_from(number::<8>(&headers, base + 32)?).ok()?,
-        ))
-    };
-    let (_, _, names_at, names_size) = header(names).ok_or_else(elf)?;
-    let strings = at(names_at, names_size)?;
-    let mut found = Program::default();
-    for index in 0..entries {
-        let (name, flags, offset, size) = header(index).ok_or_else(elf)?;
-        let name = usize::try_from(name)
-            .ok()
-            .and_then(|name| strings.get(name..))
-            .ok_or_else(elf)?;
-        match name.split(|byte| *byte == 0).next() {
-            Some(SECTION) => {
-                // SHF_COMPRESSED.
-                if flags & 0x800 != 0 {
-                    return Err(Error::Compressed {
-                        path: path.to_owned(),
-                    });
-                }
-                found.mapping = Some(at(offset, size)?);
-            }
-            Some(BUILD_ID) => found.build_id = build_id(&at(offset, size)?),
-            _ => {}
-        }
-    }
-    Ok(found)
-}
-
-/// The build ID the ELF note `note` holds: its name's length, its
-/// descriptor's, its kind, its name padded to four bytes, then the
-/// descriptor, the ID; none in a note of another kind or name.
-fn build_id(note: &[u8]) -> Option<Vec<u8>> {
-    let name = usize::try_from(number::<4>(note, 0)?).ok()?;
-    let descriptor = usize::try_from(number::<4>(note, 4)?).ok()?;
-    let gnu = number::<4>(note, 8)? == NOTE_BUILD_ID && note.get(12..12 + name)? == b"GNU\0";
-    let start = 12 + name.next_multiple_of(4);
-    gnu.then(|| note.get(start..start + descriptor).map(<[u8]>::to_vec))?
+    let elf = atomos_elf::OnDisk::new(&file).map_err(read)?;
+    Ok(Program {
+        build_id: elf.build_id().map_err(unanswered)?.map(<[u8]>::to_vec),
+        mapping: elf
+            .section(SECTION)
+            .map_err(unanswered)?
+            .map(<[u8]>::to_vec),
+    })
 }
 
 /// A reader of LEB128 numbers over a mapping's bytes.
@@ -815,142 +746,112 @@ pub(crate) mod tests {
         assert!(matches!(read(&whole[..40]), Err(Malformed { at: 0 })));
     }
 
-    /// An ELF file of a 64-bit little-endian program whose sections are
-    /// `sections`, each its name, its flags and its bytes.
-    pub(crate) fn elf(sections: &[(&str, u64, &[u8])]) -> Vec<u8> {
-        let mut names = vec![0u8];
-        let mut offsets = Vec::new();
-        for (name, _, _) in std::iter::once(&(".shstrtab", 0, &[][..])).chain(sections) {
-            offsets.push(u32::try_from(names.len()).expect("short"));
-            names.extend(name.as_bytes());
-            names.push(0);
+    /// A program as the one writer of a test's ELF files writes one: its
+    /// GNU build ID `id` and its `__llvm_covfun` section `mapping`, each
+    /// where it is given.
+    pub(crate) fn program_written(id: Option<&[u8]>, mapping: Option<&[u8]>) -> Vec<u8> {
+        let mut program = atomos_testkit::elf::Builder::new();
+        program.interpreter("/lib64/ld-linux-x86-64.so.2");
+        if let Some(id) = id {
+            program.note(b"GNU", 3, id);
         }
-        let mut bytes = vec![0u8; 64];
-        bytes[..7].copy_from_slice(&[0x7f, b'E', b'L', b'F', 2, 1, 1]);
-        let mut places = vec![(64u64, names.len() as u64)];
-        bytes.extend(&names);
-        for (_, _, contents) in sections {
-            places.push((bytes.len() as u64, contents.len() as u64));
-            bytes.extend(*contents);
+        program.section(".text", atomos_testkit::elf::SHT_PROGBITS, b"code");
+        if let Some(mapping) = mapping {
+            program.section("__llvm_covfun", atomos_testkit::elf::SHT_PROGBITS, mapping);
         }
-        bytes.resize(bytes.len().next_multiple_of(8), 0);
-        let table = bytes.len() as u64;
-        bytes.extend([0u8; 64]);
-        let flags = std::iter::once(0).chain(sections.iter().map(|(_, flags, _)| *flags));
-        for ((name, (offset, size)), flags) in offsets.iter().zip(&places).zip(flags) {
-            let mut header = [0u8; 64];
-            header[..4].copy_from_slice(&name.to_le_bytes());
-            header[4..8].copy_from_slice(&1u32.to_le_bytes());
-            header[8..16].copy_from_slice(&flags.to_le_bytes());
-            header[24..32].copy_from_slice(&offset.to_le_bytes());
-            header[32..40].copy_from_slice(&size.to_le_bytes());
-            bytes.extend(header);
-        }
-        bytes[0x28..0x30].copy_from_slice(&table.to_le_bytes());
-        bytes[0x3a..0x3c].copy_from_slice(&64u16.to_le_bytes());
-        bytes[0x3c..0x3e].copy_from_slice(
-            &u16::try_from(sections.len() + 2)
-                .expect("few")
-                .to_le_bytes(),
-        );
-        bytes[0x3e..0x40].copy_from_slice(&1u16.to_le_bytes());
-        bytes
+        program.bytes()
     }
 
+    /// Verifies: REQ-CI-716. Technique: partition. Oracle: specification.
+    /// A program's build ID and its mapping section are read as the one
+    /// reader of ELF reads them, each or none: a program built for
+    /// measuring has both, one built without instrumentation no mapping,
+    /// and one linked without a build ID none.
     #[test]
-    fn a_program_s_mapping_section_is_found_by_its_name_or_is_none() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let file = directory.path().join("file");
-        std::fs::write(
-            &file,
-            elf(&[(".text", 6, b"code"), ("__llvm_covfun", 0, b"mapping!")]),
-        )
-        .expect("written");
-        assert_eq!(
-            program(&file).expect("read"),
-            Program {
-                build_id: None,
-                mapping: Some(b"mapping!".to_vec()),
-            }
-        );
-        std::fs::write(&file, elf(&[(".text", 6, b"code")])).expect("written");
-        assert_eq!(program(&file).expect("read"), Program::default());
-        std::fs::write(&file, elf(&[("__llvm_covfun", 0x800, b"zlib")])).expect("written");
-        assert!(matches!(program(&file), Err(Error::Compressed { .. })));
-    }
-
-    #[test]
-    fn a_file_that_is_no_elf_program_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let file = directory.path().join("file");
-        assert!(matches!(program(&file), Err(Error::Read { .. })));
-        std::fs::write(&file, [b"#!/bin/sh\n".as_slice(), &[0; 64]].concat()).expect("written");
-        assert!(matches!(program(&file), Err(Error::Elf { .. })));
-        let good = elf(&[("__llvm_covfun", 0, b"mapping!")]);
-        // Section headers smaller than ELF's, a names' section past their
-        // number, a name past the names, and headers past the file.
-        for (at, value) in [(0x3a, 32u8), (0x3e, 9), (0x28, 0xff)] {
-            let mut broken = good.clone();
-            broken[at] = value;
-            std::fs::write(&file, &broken).expect("written");
-            assert!(program(&file).is_err(), "{at:#x}");
-        }
-        let mut nameless = good.clone();
-        let table = usize::try_from(u64::from_le_bytes(
-            good[0x28..0x30].try_into().expect("eight"),
-        ))
-        .expect("small");
-        nameless[table + 2 * 64] = 0xff;
-        std::fs::write(&file, &nameless).expect("written");
-        assert!(matches!(program(&file), Err(Error::Elf { .. })));
-        // A section that says it is larger than the file, or ends beyond
-        // what a number holds: refused, nothing set aside for it.
-        for size in [1u64 << 40, u64::MAX] {
-            let mut large = good.clone();
-            large[table + 2 * 64 + 32..table + 2 * 64 + 40].copy_from_slice(&size.to_le_bytes());
-            std::fs::write(&file, &large).expect("written");
-            assert!(matches!(program(&file), Err(Error::Elf { .. })), "{size}");
-        }
-    }
-
-    /// An ELF note of `kind` and `name`, holding `descriptor`.
-    pub(crate) fn note(kind: u32, name: &[u8], descriptor: &[u8]) -> Vec<u8> {
-        let mut note = Vec::new();
-        note.extend(u32::try_from(name.len()).expect("short").to_le_bytes());
-        note.extend(
-            u32::try_from(descriptor.len())
-                .expect("short")
-                .to_le_bytes(),
-        );
-        note.extend(kind.to_le_bytes());
-        note.extend(name);
-        note.resize(note.len().next_multiple_of(4), 0);
-        note.extend(descriptor);
-        note
-    }
-
-    #[test]
-    fn a_program_s_build_id_is_its_gnu_note_s_and_no_other_note_s() {
+    fn a_program_s_build_id_and_mapping_section_are_read_or_are_none() {
         let directory = tempfile::tempdir().expect("a directory");
         let file = directory.path().join("program");
         let id = [0x5a; 20];
-        let read = |note: &[u8]| {
-            std::fs::write(
-                &file,
-                elf(&[
-                    (".note.gnu.build-id", 2, note),
-                    ("__llvm_covfun", 0, b"mapping!"),
-                ]),
-            )
-            .expect("written");
-            program(&file).expect("read").build_id
+        let read = |bytes: Vec<u8>| {
+            std::fs::write(&file, bytes).expect("written");
+            program(&file).expect("read")
         };
-        assert_eq!(read(&note(3, b"GNU\0", &id)), Some(id.to_vec()));
-        // Another kind of note, another vendor's, one cut off in its
-        // descriptor, or in its head: no build ID.
-        assert_eq!(read(&note(1, b"GNU\0", &id)), None);
-        assert_eq!(read(&note(3, b"Go\0\0", &id)), None);
-        assert_eq!(read(&note(3, b"GNU\0", &id)[..30]), None);
-        assert_eq!(read(&[3, 0, 0, 0, 20]), None);
+        for (id, mapping) in [
+            (Some(&id[..]), Some(&b"mapping!"[..])),
+            (Some(&id[..]), None),
+            (None, Some(&b"mapping!"[..])),
+            (None, None),
+        ] {
+            assert_eq!(
+                read(program_written(id, mapping)),
+                Program {
+                    build_id: id.map(<[u8]>::to_vec),
+                    mapping: mapping.map(<[u8]>::to_vec),
+                }
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-716. Technique: partition. Oracle: specification.
+    /// What cannot be read is no program's: a path that is not there, a
+    /// script, and a program whose mapping section is compressed -- which
+    /// rustc never makes it -- each refused with why, the one reader of
+    /// ELF's reason under it.
+    #[test]
+    fn what_is_no_program_the_one_reader_reads_is_refused_with_why() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("file");
+        assert!(matches!(program(&file), Err(Error::Read { .. })));
+        // A directory opens, and is refused as no regular file, whatever
+        // length its file system gives it: never a program without a build
+        // ID.
+        let inside = directory.path().join("a-directory");
+        std::fs::create_dir(&inside).expect("made");
+        assert!(matches!(
+            program(&inside),
+            Err(Error::Read { source, .. }) if source.kind() == std::io::ErrorKind::IsADirectory
+        ));
+        std::fs::write(&file, [b"#!/bin/sh\n".as_slice(), &[0; 64]].concat()).expect("written");
+        assert!(matches!(
+            program(&file),
+            Err(Error::Elf {
+                source: atomos_elf::Unanswered::Elf(atomos_elf::Error::NotElf),
+                ..
+            })
+        ));
+        // The mapping section's flags made SHF_COMPRESSED: its header is
+        // the one whose offset is where "mapping!" begins.
+        let mut compressed = program_written(Some(&[1; 8]), Some(b"mapping!"));
+        let at = compressed
+            .windows(8)
+            .position(|window| window == b"mapping!")
+            .expect("the mapping");
+        let at = u64::try_from(at).expect("an offset");
+        let headers = usize::try_from(u64::from_le_bytes(
+            compressed[0x28..0x30].try_into().expect("eight bytes"),
+        ))
+        .expect("an offset");
+        let header = (headers..compressed.len())
+            .step_by(64)
+            .find(|header| compressed[header + 24..header + 32] == at.to_le_bytes())
+            .expect("the mapping's header");
+        compressed[header + 8..header + 16].copy_from_slice(&0x800u64.to_le_bytes());
+        std::fs::write(&file, &compressed).expect("written");
+        let refused = program(&file).expect_err("compressed");
+        assert!(matches!(
+            refused,
+            Error::Elf {
+                source: atomos_elf::Unanswered::Elf(atomos_elf::Error::SectionCompressed),
+                ..
+            }
+        ));
+        assert_eq!(
+            atomos_error::said(&refused),
+            format!(
+                "{} could not be read as a program by the one reader of ELF: the section \
+                 asked for is compressed",
+                file.display()
+            )
+        );
     }
 }

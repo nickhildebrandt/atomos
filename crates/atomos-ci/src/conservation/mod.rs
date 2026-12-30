@@ -712,7 +712,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
 
-    use super::mapping::tests::{branching, elf, leb, note, section_of};
+    use super::mapping::tests::{branching, leb, program_written, section_of};
     use super::mapping::{self, Mapping};
     use super::profile::tests::{BINARY_ID, written};
     use super::profile::{self, HEADER};
@@ -858,10 +858,7 @@ mod tests {
 
     /// A program of the build ID `id`, of the mappings `section`.
     fn program_of(id: [u8; 8], section: &[u8]) -> Vec<u8> {
-        elf(&[
-            (".note.gnu.build-id", 2, &note(3, b"GNU\0", &id)),
-            ("__llvm_covfun", 0, section),
-        ])
+        program_written(Some(&id), Some(section))
     }
 
     /// A run in `directory`, `measured/` as the coverage stage lays one
@@ -913,10 +910,7 @@ mod tests {
                     program_of(BINARY_ID, &section_of(&[(7, 70, branching())])),
                 ),
                 // A program built without instrumentation: no mappings.
-                (
-                    "script",
-                    elf(&[(".note.gnu.build-id", 2, &note(3, b"GNU\0", &[9; 8]))]),
-                ),
+                ("script", program_written(Some(&[9; 8]), None)),
             ],
             &[
                 ("atomos-1-1_0.profraw", written(&[(7, 70, &[2, 1])])),
@@ -1065,7 +1059,7 @@ mod tests {
             directory.path(),
             &[
                 ("a1fa", program_of(BINARY_ID, &section)),
-                ("anonymous", elf(&[("__llvm_covfun", 0, &section)])),
+                ("anonymous", program_written(None, Some(&section))),
             ],
             &[],
         );

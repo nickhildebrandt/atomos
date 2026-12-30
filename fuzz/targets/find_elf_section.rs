@@ -3,25 +3,31 @@
 //! Verifies: REQ-IMAGE-325. Technique: property. Oracle: invariant.
 //!
 //! A section by its name as `atomos_elf::section` finds it, through an ELF
-//! file's section headers: a kernel module's `.modinfo`, which the kernel
-//! step reads of every module of the image's kernel (roadmap M15.71), and
-//! LLVM's counters, which make a program one built for measuring (roadmap
-//! M0.101) -- of a relocatable object as much as of a program or a library
-//! (§7: every parser boundary). Whatever the bytes hold -- section headers
-//! past their end, a count or a table of names the first header says, a
-//! name past its table, a section's bytes past the file -- the finding ends
-//! in the section's bytes, in none, or in a message, never in a panic; the
-//! bytes found are the file's own; and where the section headers read for
-//! [`atomos_elf::measured`], only a section's bytes past the file are left
-//! to refuse. Its seeds are module objects at the format's margins, Linux
-//! 7.3's own `dm-verity`, and two programs: one keeping LLVM's counters, one
-//! whose sections are numbered as extended.
+//! file's section headers: a kernel module's `.modinfo`, which the kernel step
+//! reads of every module of the image's kernel (roadmap M15.71), and LLVM's
+//! counters, which make a program one built for measuring (roadmap M0.101) --
+//! of a relocatable object as much as of a program or a library (§7: every
+//! parser boundary). Whatever the bytes hold -- section headers past their end,
+//! a count or a table of names the first header says, a name past its table, a
+//! section's bytes past the file -- the finding ends in the section's bytes, in
+//! none, or in a message, never in a panic; the bytes found are the file's own;
+//! and where the section headers read for [`atomos_elf::measured`], only a
+//! section's bytes past the file, or compressed, are left to refuse. Its seeds
+//! are module objects at the format's margins, Linux 7.3's own `dm-verity`, and
+//! two programs: one keeping LLVM's counters, one whose sections are numbered
+//! as extended.
 //!
 //! Checksums: none.
 
-/// The names asked for: a module's, LLVM's counters', the table of names'
-/// own, and one of a loaded program's.
-const NAMES: [&[u8]; 4] = [b".modinfo", b"__llvm_prf_cnts", b".shstrtab", b".text"];
+/// The names asked for: a module's, LLVM's counters', LLVM's coverage
+/// mapping's, the table of names' own, and one of a loaded program's.
+const NAMES: [&[u8]; 5] = [
+    b".modinfo",
+    b"__llvm_prf_cnts",
+    b"__llvm_covfun",
+    b".shstrtab",
+    b".text",
+];
 
 /// One run: the input asked for each of the names' sections.
 fn exercise(data: &[u8]) {
@@ -37,7 +43,10 @@ fn exercise(data: &[u8]) {
             Err(error) => {
                 let _ = error.to_string();
                 if measured.is_ok() {
-                    assert_eq!(error, atomos_elf::Error::SectionOutside);
+                    assert!(matches!(
+                        error,
+                        atomos_elf::Error::SectionOutside | atomos_elf::Error::SectionCompressed
+                    ));
                 }
             }
         }

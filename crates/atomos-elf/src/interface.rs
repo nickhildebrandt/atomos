@@ -29,6 +29,7 @@
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 
+use super::image::Image;
 use super::{
     Binding, Definition, Error, Kind, Loadable, Object, Requirement, Symbol, Version, Visibility,
     symbols, views_agree,
@@ -115,6 +116,7 @@ pub struct Imported {
 /// headers, which this reader reads it by -- held whole by a recipe's
 /// interface digest, never read as narrower than a linker reads it.
 pub fn interface(binary: &[u8]) -> Result<Option<Interface>, Error> {
+    let binary = Image::Whole(binary);
     let loadable = Loadable::read(binary)?;
     let Some(dynamic) = loadable.library() else {
         return Ok(None);
@@ -298,6 +300,7 @@ impl fmt::Display for Described<'_> {
 #[cfg(test)]
 mod tests {
     use super::{Copied, Exported, Imported, Interface, copied_alignment, interface};
+    use crate::image::Image;
     use crate::symbols::tests::{glibc_requirements, zlib, zlib_definitions};
     use crate::{Binding, Error, Kind, Loadable, Symbol, Version, Visibility};
 
@@ -379,7 +382,7 @@ mod tests {
             DT_STRSZ, DT_STRTAB, DT_SYMTAB, DT_VERDEF, DT_VERNEED, DT_VERSYM, PT_DYNAMIC,
         };
         let bytes = zlib(|_, _| {});
-        let loadable = Loadable::read(&bytes).expect("read");
+        let loadable = Loadable::read(Image::Whole(&bytes)).expect("read");
         let dynamic = loadable.dynamic().expect("a dynamic section");
         let value = |tag| dynamic.value(tag).expect("the tag");
         let segment = (loadable.headers.iter())

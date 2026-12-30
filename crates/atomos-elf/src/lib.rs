@@ -2,7 +2,8 @@
 
 //! The one reader of ELF files atomos has: what a program or a library
 //! asks of the dynamic loader, as its headers say it (the System V gABI,
-//! its x86-64 supplement, and the extensions glibc's loader reads), and
+//! its draft of 10 June 2013, ELF64 of ELF's version 1; its x86-64
+//! supplement; and the extensions glibc's loader reads), and
 //! what an object's sections hold. A leaf every crate may reach, the
 //! build, the kernel's modules and the CI's driver alike (CONTRIBUTING
 //! §5), so that no second reader of ELF is ever written.
@@ -21,6 +22,10 @@
 //!   tree, searched as the loader searches ([`Loader`]), `$ORIGIN` said;
 //! - [`dlopen()`]: the libraries it loads itself, as its `.note.dlopen` says
 //!   them (UAPI.12), whose description [`dlopen::read`] reads;
+//! - [`build_id`]: the build ID its linker gave it, its GNU note of the
+//!   type `NT_GNU_BUILD_ID`, by which LLVM's profiling runtime names the
+//!   program in each profile it writes, and the coverage stage tells which
+//!   program a profile is of;
 //! - [`symbols()`]: its interface -- every dynamic symbol it defines and
 //!   takes, each with its version, and the versions it defines and
 //!   requires -- and whether it takes `dlopen` at all
@@ -61,8 +66,14 @@
 //! (CONTRIBUTING §3): a question about a binary is a function here.
 //!
 //! A parser of somebody's bytes -- a library out of a recipe or a
-//! package, a module out of a kernel's build -- and so pure functions that
-//! refuse every way of running out of them.
+//! package, a module out of a kernel's build -- and so functions of those
+//! bytes alone that refuse every way of running out of them. Each reads
+//! the bytes a place at a time, so that the same question is asked of a
+//! file on its disk
+//! where it lies ([`OnDisk`]: [`OnDisk::build_id`], [`OnDisk::section`]),
+//! reading only those places of it, through the same code: a program of
+//! hundreds of megabytes is asked for its build ID and its coverage
+//! mapping without its code and its debugging information read.
 //!
 //! ```
 //! # fn main() -> Result<(), atomos_elf::Error> {
@@ -96,6 +107,7 @@
 pub mod baseline;
 pub mod dlopen;
 mod dynamic;
+mod image;
 mod interface;
 mod note;
 mod search;
@@ -106,10 +118,12 @@ use dlopen::{Dlopen, Malformed};
 use dynamic::{
     DT_BIND_NOW, DT_FLAGS, DT_FLAGS_1, DT_NEEDED, DT_RPATH, DT_RUNPATH, DT_SONAME, DT_STRSZ,
     DT_STRTAB, DT_SYMTAB, DT_VERDEF, DT_VERNEED, DT_VERSYM, Dynamic, Entry, Header, PT_DYNAMIC,
-    PT_GNU_PROPERTY, PT_GNU_RELRO, PT_GNU_STACK, PT_INTERP, PT_NOTE, program_headers, slice,
-    u16_at, u32_at,
+    PT_GNU_PROPERTY, PT_GNU_RELRO, PT_GNU_STACK, PT_INTERP, PT_NOTE, program_headers, u16_at,
+    u32_at,
 };
+use image::Image;
 
+pub use image::{OnDisk, Unanswered};
 pub use interface::{Copied, Exported, Imported, Interface, interface};
 pub use search::{Closure, Loaded, Loader, Unmet, closure};
 pub use symbols::{Binding, Definition, Kind, Requirement, Symbol, Symbols, Version, Visibility};
@@ -225,16 +239,23 @@ pub enum Error {
     /// ([`section()`]).
     #[error("the section asked for is outside the file")]
     SectionOutside,
+    /// The section asked for is compressed (`SHF_COMPRESSED`): its bytes
+    /// are a header of their compression and a stream to inflate, not what
+    /// it holds ([`section()`]).
+    #[error("the section asked for is compressed")]
+    SectionCompressed,
     /// The property note points past the file ([`hardening`]).
     #[error("its property note is outside the file")]
     PropertiesOutside,
     /// The property note says a length past its own end ([`hardening`]).
     #[error("its property note stops in the middle")]
     PropertiesCut,
-    /// A segment of notes points past the file ([`dlopen()`]).
+    /// A segment of notes points past the file ([`dlopen()`],
+    /// [`build_id`]).
     #[error("its notes are outside the file")]
     NotesOutside,
-    /// A note says a length past its segment's end ([`dlopen()`]).
+    /// A note says a length past its segment's end ([`dlopen()`],
+    /// [`build_id`]).
     #[error("a note of it stops in the middle")]
     NotesCut,
     /// A dlopen note's description is no list of libraries ([`dlopen()`]).
@@ -342,7 +363,7 @@ const ET_EXEC: u16 = 2;
 const ET_DYN: u16 = 3;
 
 /// The size of ELF64's file header (`sizeof (Elf64_Ehdr)`).
-const HEADER: usize = 64;
+const HEADER: u64 = 64;
 
 /// What [`judged`] finds a file this reads to be: a relocatable object
 /// (`ET_REL`), which has no program headers to read, or a program or a
@@ -361,7 +382,7 @@ enum Judged<'a> {
 /// dynamic section again, so that what one refuses, every one refuses, for
 /// the one reason.
 struct Loadable<'a> {
-    binary: &'a [u8],
+    binary: Image<'a>,
     /// Of the second file type (`ET_DYN`): a shared object, which a
     /// position-independent program is too; else a program linked at a
     /// fixed address (`ET_EXEC`).
@@ -385,8 +406,8 @@ struct Loadable<'a> {
 /// [`Error`]: what it is instead -- [`Error::NotObject`] for a core dump
 /// or a file of another type -- and what is wrong with a program or a
 /// library, as [`read`] says it.
-fn judged(binary: &[u8]) -> Result<Judged<'_>, Error> {
-    let magic = binary.get(..4).ok_or(Error::Short)?;
+fn judged(binary: Image<'_>) -> Result<Judged<'_>, Error> {
+    let magic = binary.slice(0, 4).ok_or(Error::Short)?;
     if magic != b"\x7fELF" {
         return Err(Error::NotElf);
     }
@@ -394,7 +415,7 @@ fn judged(binary: &[u8]) -> Result<Judged<'_>, Error> {
     // class or machine says, never one the loader's search would pass by
     // ([`Error::foreign`]): glibc's `open_verify` refuses a file shorter
     // than its `Ehdr` before it reads a field of it, and the load fails.
-    let header = binary.get(..HEADER).ok_or(Error::HeaderCut)?;
+    let header = binary.slice(0, HEADER).ok_or(Error::HeaderCut)?;
     if header.get(4) != Some(&2) {
         return Err(Error::Not64Bit);
     }
@@ -413,13 +434,13 @@ fn judged(binary: &[u8]) -> Result<Judged<'_>, Error> {
         Some(ET_DYN) => true,
         _ => return Err(Error::NotObject),
     };
-    let headers = program_headers(binary)?;
+    let headers = program_headers(binary, header)?;
     let interpreter = headers
         .iter()
         .find(|header| header.kind == PT_INTERP)
         .map(|header| {
             let bytes =
-                slice(binary, header.offset, header.size).ok_or(Error::InterpreterOutside)?;
+                (binary.slice(header.offset, header.size)).ok_or(Error::InterpreterOutside)?;
             let name = bytes.split(|byte| *byte == 0).next().unwrap_or_default();
             std::str::from_utf8(name)
                 .ok()
@@ -448,11 +469,32 @@ impl<'a> Loadable<'a> {
     /// # Errors
     ///
     /// As [`judged`], and [`Error::NotProgram`] for an object file.
-    fn read(binary: &'a [u8]) -> Result<Self, Error> {
+    fn read(binary: Image<'a>) -> Result<Self, Error> {
         match judged(binary)? {
             Judged::Loadable(loadable) => Ok(loadable),
             Judged::Relocatable => Err(Error::NotProgram),
         }
+    }
+
+    /// Every note of its segments of notes (`PT_NOTE`), in the file's
+    /// order: what [`dlopen()`] and [`build_id`] each read, walked alike,
+    /// so that a note one refuses, the other refuses.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotesOutside`] for a segment past the file, and
+    /// [`Error::NotesCut`] for a note that says a length past its
+    /// segment's end.
+    fn notes(&self) -> Result<Vec<note::Note<'a>>, Error> {
+        let mut out = Vec::new();
+        for segment in (self.headers.iter()).filter(|header| header.kind == PT_NOTE) {
+            out.extend(note::notes(
+                self.binary,
+                segment,
+                (Error::NotesOutside, Error::NotesCut),
+            )?);
+        }
+        Ok(out)
     }
 
     /// Its dynamic section; `None` for a static program.
@@ -507,7 +549,7 @@ fn a_file_name(name: &str) -> bool {
 /// [`Error::NotProgram`] for an object file, which the loader loads not,
 /// and [`Error::NotObject`] for a core dump or a file of another type.
 pub fn read(binary: &[u8]) -> Result<Object, Error> {
-    Loadable::read(binary).map(|loadable| loadable.object)
+    Loadable::read(Image::Whole(binary)).map(|loadable| loadable.object)
 }
 
 /// What a program or a library that names `interpreter` and has the
@@ -566,7 +608,9 @@ fn asked(interpreter: Option<String>, dynamic: Option<Dynamic<'_>>) -> Result<Ob
 
 /// The libraries `binary`, a program or a library [`read`] reads, loads
 /// itself by `dlopen`, as its dlopen notes say them in their order: none
-/// where it has none.
+/// where it has none. Every note of every segment is walked before a
+/// description is read, as [`build_id`] walks them, so that a note cut
+/// short anywhere is refused before a description that is no list.
 ///
 /// # Errors
 ///
@@ -574,16 +618,46 @@ fn asked(interpreter: Option<String>, dynamic: Option<Dynamic<'_>>) -> Result<Ob
 /// [`Error::NotesOutside`], [`Error::NotesCut`] or
 /// [`Error::DlopenMalformed`] for notes that cannot be read.
 pub fn dlopen(binary: &[u8]) -> Result<Vec<Dlopen>, Error> {
-    let loadable = Loadable::read(binary)?;
     let mut out = Vec::new();
-    for segment in (loadable.headers.iter()).filter(|header| header.kind == PT_NOTE) {
-        for each in note::notes(binary, segment, (Error::NotesOutside, Error::NotesCut))? {
-            if dlopen::is_dlopen(each.owner, each.kind) {
-                out.extend(dlopen::read(each.description)?);
-            }
+    for each in Loadable::read(Image::Whole(binary))?.notes()? {
+        if dlopen::is_dlopen(each.owner, each.kind) {
+            out.extend(dlopen::read(each.description)?);
         }
     }
     Ok(out)
+}
+
+/// The type of GNU's note that holds a build ID (`NT_GNU_BUILD_ID`).
+const NT_GNU_BUILD_ID: u32 = 3;
+
+/// The build ID of `binary`, a program or a library [`read`] reads: the
+/// description of its first note of GNU's of the type `NT_GNU_BUILD_ID`,
+/// as a linker writes it (`--build-id`), found in its segments of notes as
+/// LLVM's profiling runtime finds it in the program it runs in, to write
+/// it into each profile as the program's binary ID; none where it has
+/// none. Every note of every segment is read as [`dlopen()`] reads them,
+/// so that notes one refuses, the other refuses.
+///
+/// # Errors
+///
+/// As [`read`] for what is no program for this machine; and
+/// [`Error::NotesOutside`] or [`Error::NotesCut`] for notes that cannot be
+/// read.
+pub fn build_id(binary: &[u8]) -> Result<Option<&[u8]>, Error> {
+    build_id_of(Image::Whole(binary))
+}
+
+/// [`build_id`] of `binary`, in memory or on disk.
+///
+/// # Errors
+///
+/// As [`build_id`].
+fn build_id_of(binary: Image<'_>) -> Result<Option<&[u8]>, Error> {
+    Ok(Loadable::read(binary)?
+        .notes()?
+        .into_iter()
+        .find(|each| each.owner == b"GNU" && each.kind == NT_GNU_BUILD_ID)
+        .map(|each| each.description))
 }
 
 /// The dynamic symbols and versions of `binary`, a program or a library
@@ -594,7 +668,7 @@ pub fn dlopen(binary: &[u8]) -> Result<Vec<Dlopen>, Error> {
 /// As [`read`] for what is no program for this machine; and the errors of
 /// [`symbols()`]' own variants for tables that cannot be read.
 pub fn symbols(binary: &[u8]) -> Result<Symbols, Error> {
-    let loadable = Loadable::read(binary)?;
+    let loadable = Loadable::read(Image::Whole(binary))?;
     match loadable.dynamic() {
         Some(dynamic) => symbols::read(&dynamic),
         None => Ok(Symbols::default()),
@@ -611,6 +685,7 @@ pub fn symbols(binary: &[u8]) -> Result<Symbols, Error> {
 /// [`Error::SectionsOutside`], [`Error::SectionHeaderSize`] or
 /// [`Error::SectionNamesOutside`] for section headers that cannot be read.
 pub fn measured(binary: &[u8]) -> Result<bool, Error> {
+    let binary = Image::Whole(binary);
     Loadable::read(binary)?;
     Ok(section::sections(binary)?
         .iter()
@@ -636,13 +711,14 @@ const COMMENT: &[u8] = b".comment";
 /// headers that cannot be read; and [`Error::CommentOutside`] or
 /// [`Error::CommentNotText`] for a `.comment` section that cannot.
 pub fn comments(binary: &[u8]) -> Result<Vec<String>, Error> {
+    let binary = Image::Whole(binary);
     judged(binary)?;
     let mut out = Vec::new();
     for each in section::sections(binary)?
         .iter()
         .filter(|each| each.name == COMMENT)
     {
-        let bytes = slice(binary, each.offset, each.size).ok_or(Error::CommentOutside)?;
+        let bytes = (binary.slice(each.offset, each.size)).ok_or(Error::CommentOutside)?;
         for string in bytes
             .split(|byte| *byte == 0)
             .filter(|string| !string.is_empty())
@@ -675,7 +751,7 @@ pub fn comments(binary: &[u8]) -> Result<Vec<String>, Error> {
 ///
 /// As [`read`] for what is no program for this machine.
 pub fn library(binary: &[u8]) -> Result<bool, Error> {
-    Ok(Loadable::read(binary)?.library().is_some())
+    Ok(Loadable::read(Image::Whole(binary))?.library().is_some())
 }
 
 /// The bytes of the section named `name` of `binary` -- a relocatable
@@ -693,14 +769,29 @@ pub fn library(binary: &[u8]) -> Result<bool, Error> {
 /// file of no type ([`Error::NotObject`]) and for a program or a library
 /// it cannot read; [`Error::SectionsOutside`],
 /// [`Error::SectionHeaderSize`] or [`Error::SectionNamesOutside`] for
-/// section headers that cannot be read, and [`Error::SectionOutside`] for
-/// the section's bytes past the file.
+/// section headers that cannot be read, [`Error::SectionOutside`] for the
+/// section's bytes past the file, and [`Error::SectionCompressed`] for a
+/// section whose bytes are compressed, which are not what it holds.
 pub fn section<'a>(binary: &'a [u8], name: &[u8]) -> Result<Option<&'a [u8]>, Error> {
+    section_of(Image::Whole(binary), name)
+}
+
+/// [`section()`] of `binary`, in memory or on disk.
+///
+/// # Errors
+///
+/// As [`section()`].
+fn section_of<'a>(binary: Image<'a>, name: &[u8]) -> Result<Option<&'a [u8]>, Error> {
     judged(binary)?;
     section::sections(binary)?
         .iter()
         .find(|each| each.name == name && each.kind != section::SHT_NOBITS)
-        .map(|found| slice(binary, found.offset, found.size).ok_or(Error::SectionOutside))
+        .map(|found| {
+            if found.flags & section::SHF_COMPRESSED != 0 {
+                return Err(Error::SectionCompressed);
+            }
+            (binary.slice(found.offset, found.size)).ok_or(Error::SectionOutside)
+        })
         .transpose()
 }
 
@@ -714,6 +805,7 @@ pub fn section<'a>(binary: &'a [u8], name: &[u8]) -> Result<Option<&'a [u8]>, Er
 /// [`Error::PropertiesOutside`] or [`Error::PropertiesCut`] for a property
 /// note that cannot be read.
 pub fn hardening(binary: &[u8]) -> Result<Hardening, Error> {
+    let binary = Image::Whole(binary);
     let loadable = Loadable::read(binary)?;
     let headers = &loadable.headers;
     let mut flags = 0;
@@ -757,7 +849,7 @@ pub fn hardening(binary: &[u8]) -> Result<Hardening, Error> {
 ///
 /// [`Error::PropertiesOutside`] for a segment past the file, and
 /// [`Error::PropertiesCut`] for a length past the end of the segment.
-fn x86_features(binary: &[u8], segment: &Header) -> Result<u32, Error> {
+fn x86_features(binary: Image<'_>, segment: &Header) -> Result<u32, Error> {
     if segment.align != 8 {
         return Ok(0);
     }
@@ -810,7 +902,11 @@ const SHT_GNU_VERSYM: u32 = 0x6fff_ffff;
 ///
 /// [`Error::SectionsOutside`] or [`Error::SectionHeaderSize`] for section
 /// headers that cannot be read.
-fn views_agree(binary: &[u8], headers: &[Header], dynamic: &Dynamic<'_>) -> Result<bool, Error> {
+fn views_agree(
+    binary: Image<'_>,
+    headers: &[Header],
+    dynamic: &Dynamic<'_>,
+) -> Result<bool, Error> {
     let Some((sections, _)) = section::headers(binary)? else {
         return Ok(true);
     };
@@ -856,8 +952,8 @@ mod tests {
 
     use super::dlopen::{Dlopen, Malformed, Priority};
     use super::{
-        COUNTERS, ET_DYN, ET_REL, Error, Hardening, Loadable, Object, Symbols, comments, dlopen,
-        hardening, measured, read, symbols,
+        COUNTERS, ET_DYN, ET_REL, Error, Hardening, Image, Loadable, Object, Symbols, build_id,
+        comments, dlopen, hardening, measured, read, symbols,
     };
 
     /// Where the `nth` program header of the type `kind` begins in
@@ -1018,11 +1114,12 @@ mod tests {
 
     /// What every reader of the crate answers of `binary`, but [`read`],
     /// reduced to whether it refused it, and why.
-    fn every_reader(binary: &[u8]) -> [Result<(), Error>; 8] {
+    fn every_reader(binary: &[u8]) -> [Result<(), Error>; 9] {
         [
             measured(binary).map(drop),
             hardening(binary).map(drop),
             dlopen(binary).map(drop),
+            build_id(binary).map(drop),
             symbols(binary).map(drop),
             super::library(binary).map(drop),
             super::interface(binary).map(drop),
@@ -1057,7 +1154,7 @@ mod tests {
         for binary in [minimised, whole, arm(ET_REL), arm(4)] {
             assert_eq!(read(&binary), Err(Error::NotX86_64));
             assert!(Error::NotX86_64.foreign());
-            assert_eq!(every_reader(&binary), [Err(Error::NotX86_64); 8]);
+            assert_eq!(every_reader(&binary), [Err(Error::NotX86_64); 9]);
         }
     }
 
@@ -1089,7 +1186,7 @@ mod tests {
             (library, Error::HeaderSize),
         ] {
             assert_eq!(read(&binary), Err(why));
-            assert_eq!(every_reader(&binary), [Err(why); 8]);
+            assert_eq!(every_reader(&binary), [Err(why); 9]);
         }
     }
 
@@ -1460,6 +1557,13 @@ mod tests {
         for length in 0..whole.len() {
             let _ = read(&whole[..length]);
         }
+        // No program headers at all, wherever the file header places them:
+        // nothing to load, as the kernel and the loader read it.
+        for place in [0u64, u64::MAX] {
+            let mut none = patched(whole.clone(), 0x38, &[0, 0]);
+            none[0x20..0x28].copy_from_slice(&place.to_le_bytes());
+            assert_eq!(read(&none), read(&sectioned(&[], false)), "{place:#x}");
+        }
         // Program headers of another size, which neither the kernel nor the
         // loader reads, are not read either.
         for size in [0u16, 32, 64] {
@@ -1660,6 +1764,104 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-IMAGE-381. Technique: partition. Oracle: specification.
+    /// Held to the gABI's note format, `NT_GNU_BUILD_ID` as GNU's linkers and
+    /// lld write it and LLVM's profiling runtime reads it. A program's build ID
+    /// is the description of its first GNU note of the type `NT_GNU_BUILD_ID`,
+    /// of whichever segment of notes, beside notes of other owners and types; a
+    /// program, a library and a program linked statically alike; none where it
+    /// has none.
+    #[test]
+    fn a_build_id_is_the_first_gnu_note_of_its_type_and_none_without_one() {
+        let id = [0x5a; 20];
+        let mut program = Builder::new();
+        program
+            .file_type(2)
+            .interpreter("/lib64/ld-linux-x86-64.so.2")
+            // An ABI tag (GNU's type 1), Go's build ID (type 4) and another
+            // owner's note of the type 3 before it, and a second ID after.
+            .note(b"GNU", 1, &[0; 16])
+            .note(b"Go", 4, b"go-build-id")
+            .note(b"FDO", 3, &[0x11; 20])
+            .note(b"GNU", 3, &id)
+            .note(b"GNU", 3, &[0x22; 8]);
+        let program = program.bytes();
+        assert_eq!(build_id(&program), Ok(Some(&id[..])));
+        // The bytes answered are the file's own, where the note holds them.
+        let found = build_id(&program).expect("read").expect("an ID");
+        let whole = program.as_ptr_range();
+        assert!(whole.start <= found.as_ptr() && found.as_ptr_range().end <= whole.end);
+        // A library, and a program linked statically, alike.
+        let mut library = Builder::new();
+        library.named(14, "liba.so.1").note(b"GNU", 3, &id);
+        assert_eq!(build_id(&library.bytes()), Ok(Some(&id[..])));
+        let mut fixed = Builder::new();
+        fixed.file_type(2).statically_linked().note(b"GNU", 3, &id);
+        assert_eq!(build_id(&fixed.bytes()), Ok(Some(&id[..])));
+        // None without a note, and none beside notes of other kinds alone.
+        assert_eq!(build_id(&Builder::new().bytes()), Ok(None));
+        let mut other = Builder::new();
+        other.note(b"GNU", 1, &[0; 16]).note(b"FDO", 3, &id);
+        assert_eq!(build_id(&other.bytes()), Ok(None));
+    }
+
+    /// Verifies: REQ-IMAGE-381. Technique: boundary. Oracle: specification.
+    /// The error each names, as [`dlopen`] names it of the same notes, and
+    /// every truncation: notes cut short or outside the file are refused, as
+    /// the reader of dlopen notes refuses them, never read as a program without
+    /// a build ID; what is no program is said as `read` says it; and every
+    /// truncation is an answer, never a panic.
+    #[test]
+    fn build_id_notes_that_cannot_be_read_are_refused_as_dlopen_refuses_them() {
+        let with = |size: u64| {
+            let mut fixture = Builder::new();
+            let note = atomos_testkit::elf::note(b"GNU", 3, &[0x5a; 20], 4);
+            let at = fixture.blob(&note);
+            fixture.segment(4, at, size, 4);
+            fixture.bytes()
+        };
+        // The segment past the file, and cut in the note's header, in its
+        // owner's name and in its description.
+        for (size, why) in [
+            (0x10_0000, Error::NotesOutside),
+            (10, Error::NotesCut),
+            (14, Error::NotesCut),
+            (30, Error::NotesCut),
+        ] {
+            let binary = with(size);
+            assert_eq!(build_id(&binary), Err(why), "{size}");
+            assert_eq!(dlopen(&binary).map(drop), Err(why), "{size}");
+        }
+        // A cut note after the build ID: the notes are refused whole, as
+        // the dlopen notes are, never the first read and the rest ignored.
+        let mut cut = Builder::new();
+        let note = atomos_testkit::elf::note(b"GNU", 3, &[0x5a; 20], 4);
+        let at = cut.blob(&note);
+        cut.segment(4, at, note.len() as u64 + 6, 4);
+        assert_eq!(build_id(&cut.bytes()), Err(Error::NotesCut));
+        // A dlopen note that is no list before it: the notes refused whole
+        // before any description is read, by dlopen as by build_id.
+        let mut both = Builder::new();
+        both.note(b"FDO", DLOPEN, b"{}\0");
+        let at = both.blob(&note);
+        both.segment(4, at, note.len() as u64 + 6, 4);
+        let both = both.bytes();
+        assert_eq!(dlopen(&both), Err(Error::NotesCut));
+        assert_eq!(build_id(&both), Err(Error::NotesCut));
+        // What is no program is said as read says it, an object file among
+        // it, which has no segments of notes.
+        assert_eq!(build_id(b"MZ"), read(b"MZ").map(|_| None));
+        assert_eq!(
+            build_id(&Builder::relocatable().bytes()),
+            Err(Error::NotProgram)
+        );
+        let whole = with(36);
+        assert_eq!(build_id(&whole), Ok(Some(&[0x5a; 20][..])));
+        for length in 0..whole.len() {
+            let _ = build_id(&whole[..length]);
+        }
+    }
+
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
     /// Only a binary of another class or another machine is one the loader
     /// passes by as it searches (glibc's `open_verify`); every other fault
@@ -1770,8 +1972,9 @@ mod tests {
     /// `getAlignment` reads it for a copy relocation.
     #[test]
     fn each_section_s_alignment_is_read_by_its_index() {
-        let alignments =
-            |binary: &[u8]| Loadable::read(binary).and_then(|loadable| loadable.alignments());
+        let alignments = |binary: &[u8]| {
+            Loadable::read(Image::Whole(binary)).and_then(|loadable| loadable.alignments())
+        };
         // The first header, empty, then `.data`'s and the table of names'.
         let mut binary = sectioned(&[".data"], false);
         let at = headers(&binary);

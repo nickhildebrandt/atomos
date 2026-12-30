@@ -8,7 +8,8 @@
 //! which, as glibc's loader and binutils' readelf each read it.
 
 use super::Error;
-use super::dynamic::{Header, slice, u32_at};
+use super::dynamic::{Header, u32_at};
+use super::image::Image;
 
 /// One note: its owner's name without its NUL, its type, and its
 /// description.
@@ -18,18 +19,18 @@ pub(super) struct Note<'a> {
     pub(super) description: &'a [u8],
 }
 
-/// Every note of the segment `segment`.
+/// Every note of the segment `segment` of `image`.
 ///
 /// # Errors
 ///
 /// `outside` for a segment past the file, and `cut` for a length past the
 /// end of the segment.
 pub(super) fn notes<'a>(
-    binary: &'a [u8],
+    image: Image<'a>,
     segment: &Header,
     (outside, cut): (Error, Error),
 ) -> Result<Vec<Note<'a>>, Error> {
-    let bytes = slice(binary, segment.offset, segment.size).ok_or(outside)?;
+    let bytes = (image.slice(segment.offset, segment.size)).ok_or(outside)?;
     let align = if segment.align == 8 { 8 } else { 4 };
     let mut out = Vec::new();
     let mut at = 0usize;
