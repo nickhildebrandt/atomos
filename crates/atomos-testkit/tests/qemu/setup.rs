@@ -20,7 +20,7 @@ use std::path::Path;
 use atomos_image::initramfs::Initramfs;
 use atomos_image::squashfs::{Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs};
 use atomos_image::uki::{self, Payload, Section};
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, booted_from, described, plain, probe_data, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::{
@@ -39,7 +39,9 @@ use super::{
 /// loaded -- the entry, every entry systemd-boot listed and the profile the
 /// stub says it started, as their variables say them: UTF-16 of ASCII,
 /// each unit's nought taken out and the noughts that end an entry a space.
-/// Last, the end of the firmware's event log, as hex.
+/// Last, the end of the firmware's event log, handed over on the probe's
+/// port as the piece `events` (`probe_data::SEND`), not on the console,
+/// whose log QEMU now and then writes a byte of twice.
 const TPM_PROBE: &str = r#"#!/bin/busybox sh
 B=/bin/busybox
 echo "PROBE handover $$"
@@ -60,8 +62,8 @@ for name in LoaderEntrySelected LoaderEntries StubProfile; do
   echo "PROBE $name $($B tail -c +5 /sys/firmware/efi/efivars/$name-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f | $B tr '\000' ' ' | $B sed 's/ \( \)*/\1/g')"
 done
 $B mount -t securityfs securityfs /sys/kernel/security
-echo "PROBE events $($B tail -c 3072 /sys/kernel/security/tpm0/binary_bios_measurements | $B hexdump -v -e '1/1 "%02x"')"
-echo PROBE done
+$B tail -c 3072 /sys/kernel/security/tpm0/binary_bios_measurements > /events
+/bin/send events /events && echo PROBE done
 $B sleep 1
 $B poweroff -f
 "#;
@@ -95,6 +97,8 @@ fn root_probing_the_tpm(shell: &[u8]) -> Vec<u8> {
     tree.add("sbin/init", node(0o755, TPM_PROBE.as_bytes()))
         .unwrap();
     tree.add("bin/busybox", node(0o755, shell)).unwrap();
+    tree.add(probe_data::SENDER, node(0o755, probe_data::SEND.as_bytes()))
+        .unwrap();
     for directory in ["etc", "proc", "sys", "dev", "run", "tmp"] {
         tree.add(directory, Node::directory(0o755)).unwrap();
     }
@@ -105,8 +109,9 @@ fn root_probing_the_tpm(shell: &[u8]) -> Vec<u8> {
 
 /// What the machine started from `disk` in `at` reported, systemd-boot
 /// starting the entry `chosen` -- by its `LoaderEntryOneShot` variable, as
-/// `systemctl reboot --boot-loader-entry` chooses one -- or its default.
-fn probed_the_tpm(at: &Path, disk: &Path, chosen: Option<&str>) -> String {
+/// `systemctl reboot --boot-loader-entry` chooses one -- or its default:
+/// what it said, and the end of its event log.
+fn probed_the_tpm(at: &Path, disk: &Path, chosen: Option<&str>) -> (String, Vec<u8>) {
     std::fs::create_dir_all(at).expect("a directory for the start");
     let firmware = match chosen {
         Some(entry) => firmware(at).changed(at, "chosen.vars.fd", |store| {
@@ -127,6 +132,7 @@ fn probed_the_tpm(at: &Path, disk: &Path, chosen: Option<&str>) -> String {
         &machine::Machine {
             memory: machine::mebibytes(2048),
             disks: vec![booted_from(disk)],
+            ports: vec![probe_data::port(at)],
             ..described(at)
         },
     );
@@ -137,7 +143,20 @@ fn probed_the_tpm(at: &Path, disk: &Path, chosen: Option<&str>) -> String {
     );
     // The evidence, whole, in the run's log as well as in a failure's.
     eprintln!("{said}");
-    said
+    let events = probe_data::received(at)
+        .and_then(|pieces| pieces.piece("events").map(<[u8]>::to_vec))
+        .unwrap_or_else(|error| panic!("the probe: {}\n{said}", atomos_error::said(&error)));
+    eprintln!(
+        "the end of the event log: {}",
+        atomos_hexadecimal::encode(&events)
+    );
+    (said, events)
+}
+
+/// Whether `log`, the end of an event log, holds the bytes `record` in a
+/// row.
+fn holds(log: &[u8], record: &[u8]) -> bool {
+    log.windows(record.len()).any(|window| window == record)
 }
 
 /// The SHA-256 of `bytes`, as `sha256sum` prints it.
@@ -248,12 +267,9 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
     let noughts = "0".repeat(64);
     // The two records of the event log: `EV_IPL`'s data the load options,
     // and the tagged event's its tag, the size of its data and the data.
-    let load_options = atomos_hexadecimal::encode(utf_16_ended("@1"));
-    let profile_tag = format!(
-        "dbd6ae13{}{}",
-        atomos_hexadecimal::encode(4_u32.to_le_bytes()),
-        atomos_hexadecimal::encode(utf_16_ended("1"))
-    );
+    let load_options = utf_16_ended("@1");
+    let tag = 0x13ae_d6db_u32.to_le_bytes();
+    let profile_tag = [tag.as_slice(), &4_u32.to_le_bytes(), &utf_16_ended("1")].concat();
     let key = sha256_of(&policy.public_pem().expect("the key's public half"));
     let signature = sha256_of(
         uki::carried_in(
@@ -264,7 +280,7 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
         .expect("the system's signature"),
     );
 
-    let said = probed_the_tpm(&at.join("system"), &disk, None);
+    let (said, events) = probed_the_tpm(&at.join("system"), &disk, None);
     handed_over_with(&said, &line);
     let probe = reported(&said);
     assert_eq!(
@@ -277,7 +293,11 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
     assert_eq!(probe["tpm2-pcr-signature.json"], signature, "{said}");
     assert_eq!(probe["tpm2-pcr-public-key.pem"], key, "{said}");
     assert_eq!(probe["StubProfile"].trim(), "0", "{said}");
-    assert!(!probe["events"].contains("dbd6ae13"), "{said}");
+    assert!(
+        !holds(&events, &tag),
+        "{}",
+        atomos_hexadecimal::encode(&events)
+    );
 
     // systemd-boot names a UKI's entries by its file's name in small
     // letters, each profile after the first with its `ID=` after an `@`.
@@ -295,7 +315,7 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
         "{listed:?}:\n{said}"
     );
 
-    let said = probed_the_tpm(&at.join("setup"), &disk, Some(&setup));
+    let (said, events) = probed_the_tpm(&at.join("setup"), &disk, Some(&setup));
     let probe = reported(&said);
     assert_eq!(probe.get("handover").copied(), Some("1"), "{said}");
     assert!(
@@ -319,8 +339,16 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
     );
     assert_eq!(probe["pcr12"], setup_s_pcr_12(), "{said}");
     assert_ne!(probe["pcr12"], noughts, "{said}");
-    assert!(probe["events"].contains(&load_options), "{said}");
-    assert!(probe["events"].contains(&profile_tag), "{said}");
+    assert!(
+        holds(&events, &load_options),
+        "{}",
+        atomos_hexadecimal::encode(&events)
+    );
+    assert!(
+        holds(&events, &profile_tag),
+        "{}",
+        atomos_hexadecimal::encode(&events)
+    );
     // The key alone: no signature reaches Setup.
     assert_eq!(probe["tpm2-pcr-signature.json"], "none", "{said}");
     assert_eq!(probe["tpm2-pcr-public-key.pem"], key, "{said}");
