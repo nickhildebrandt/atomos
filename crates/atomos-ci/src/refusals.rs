@@ -289,7 +289,7 @@ mod tests {
     use crate::run::Outcome;
 
     /// `clippy.toml` holding the table's region, empty.
-    const CLIPPY: &str = "doc-valid-idents = []\n# BEGIN ci/owners.tsv: written by `cargo xtask fix` \
+    const CLIPPY: &str = "doc-valid-idents = []\n# BEGIN ci/owners.tsv: written by `cargo xtask format` \
                           -- change the table, never these lines\n# END \
                           ci/owners.tsv\n";
 

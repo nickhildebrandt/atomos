@@ -26,7 +26,8 @@
 //! second prose.
 //!
 //! The table is written into `data/arlington.rs` under `ATOMOS_BLESS=1`
-//! (`cargo xtask bless atomos-pdf-write model`); otherwise the test fails
+//! (`cargo xtask build golden --package atomos-pdf-write --test model`);
+//! otherwise the test fails
 //! where the file is not what the source makes, so that no row stands that
 //! the source does not give, and none the source gives is missing.
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The mechanical form, written rather than reported (decision 0279 rule
-//! 4, construction before scanning): what `cargo xtask fix` writes into a
+//! 4, construction before scanning): what `cargo xtask format` writes into a
 //! file, and what each rule of [`RULES`] holds a file to -- the fixer has
 //! nothing left to do there.
 //!
@@ -23,7 +23,7 @@
 //! shares its line with other code, a lint level a crate root sets, a
 //! section §5d rule 2 does not name -- is said, to be mended by hand.
 //!
-//! `rustfmt` sorts the imports within each group after: `cargo xtask fix`
+//! `rustfmt` sorts the imports within each group after: `cargo xtask format`
 //! runs it over what this module wrote, and the rules' jobs show the patch
 //! both together write.
 
@@ -33,7 +33,7 @@ mod root;
 use crate::{Finding, domains, syntax};
 
 /// The rules whose findings the fixer writes away, by their ids: a red of
-/// one of them is shown with the patch `cargo xtask fix` writes.
+/// one of them is shown with the patch `cargo xtask format` writes.
 pub const RULES: [&str; 5] = [
     "C-FORM-1",
     "C-FORM-2",
@@ -43,7 +43,7 @@ pub const RULES: [&str; 5] = [
 ];
 
 /// The command that writes the fix, as a red is told it.
-pub const COMMAND: &str = "cargo xtask fix";
+pub const COMMAND: &str = "cargo xtask format";
 
 /// A file's text with the form written, and what could not be.
 #[derive(Debug, Clone, PartialEq, Eq)]

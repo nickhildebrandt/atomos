@@ -20,7 +20,7 @@
 //! desktop's (`crates/atomos-testkit/src/`,
 //! `crates/atomos-desktop-testkit/src/`), whose compare-or-bless of a
 //! picture or a translation catalogue takes the mode through to
-//! `golden::compared`. Setting the variable -- `cargo xtask bless`, a test
+//! `golden::compared`. Setting the variable -- `cargo xtask build golden`, a test
 //! that runs a blessing child -- is no reading.
 //!
 //! And the comparison itself: outside the harnesses, a golden file read --

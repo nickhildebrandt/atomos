@@ -13,7 +13,7 @@
 //! every commit by the bytes alone: exact, with no decoder and no history,
 //! so that it costs one SHA-256 of each source. A source written again
 //! with the same pixels -- a PNG compressed otherwise -- is red too, and
-//! `cargo xtask manual pin` pins it once its words were read again.
+//! `cargo xtask manual update` pins it once its words were read again.
 //!
 //! The list and the lock are read by their one definition,
 //! `atomos_manual_pictures`, which the manual's build writes the lock by.

@@ -8,7 +8,7 @@
 //!
 //! The person follows [`SCRIPT`], in its order, at their own pace, for
 //! `--seconds` ([`SECONDS`] where none are given): `atomos-hardware-harness
-//! script` says it ([`script`]), and `cargo xtask hardware capture
+//! script` says it ([`script`]), and `cargo xtask machine show
 //! gestures` shows it before the recording, then when the recording starts
 //! and when it ends; the recording's start and end are said to the
 //! machine's journal as they happen. Recorded, from the moment the nodes

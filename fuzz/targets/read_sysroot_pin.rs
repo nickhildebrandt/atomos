@@ -45,7 +45,7 @@ fn exercise(data: &[u8]) {
     }
     // Written back with its header and without the input's comments: read
     // as itself where that is within the reader's bound, refused as too
-    // large where not -- which `cargo xtask sysroot pin` checks before it
+    // large where not -- which `cargo xtask sysroot update` checks before it
     // writes one.
     let written = read.text();
     if written.len() <= pin::LARGEST {

@@ -238,8 +238,8 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     "ci/generated.tsv",
                     "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
-                     docs/whole.md\tcargo xtask generate whole\tci/run.sh\tthe page\n\
-                     docs/tail.md\tcargo xtask generate tail\tci/run.sh\tpart: tail\tthe tail\n",
+                     docs/whole.md\tcargo xtask build generated whole\tci/run.sh\tthe page\n\
+                     docs/tail.md\tcargo xtask build generated tail\tci/run.sh\tpart: tail\tthe tail\n",
                 ),
                 ("docs/whole.md", "<!-- @generated -->\n`ci/gone.sh`\n"),
                 (
@@ -643,7 +643,7 @@ mod tests {
         tree.insert(
             "ci/generated.tsv",
             "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\twhy\n\
-             docs/tail.md\tcargo xtask generate tail\tci/run.sh\tpart: tail\tthe tail\n",
+             docs/tail.md\tcargo xtask build generated tail\tci/run.sh\tpart: tail\tthe tail\n",
         );
         tree.insert("docs/tail.md", "`ci/run.sh`\n\n`ci/gone.sh`\n");
         tree.insert("ci/run.sh", "");

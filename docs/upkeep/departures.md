@@ -36,8 +36,8 @@ an interim form where the lasting one can be built (D-20261226-1701).
 - **The owner, and the coordinator under his rules**: a later day or a
   standing exception is a grant (`granted: Q-<n>`), never a lane's; a
   double needs the grant the owner gave (D-20261226-2249).
-- **QA**: folds rows that two blocks changed with `cargo xtask fold rows
-  <path>`, never by hand.
+- **QA**: folds rows that two blocks changed with `cargo xtask fold merge
+  --kind rows <path>`, never by hand.
 
 ## Before
 
@@ -69,7 +69,7 @@ an interim form where the lasting one can be built (D-20261226-1701).
 4. A test enters `ci/quarantine.tsv` only with its proof, its owner and
    the roadmap row that mends it; its last day is seven days after it
    entered.
-5. `cargo xtask ci` (stage 1) passes with the row.
+5. `cargo xtask validate` (stage 1) passes with the row.
 
 ### Ending a departure
 
@@ -79,7 +79,7 @@ an interim form where the lasting one can be built (D-20261226-1701).
    condition it failed under.
 3. A figure that only falls -- a file's coverage gap in
    `ci/coverage-gaps.tsv`, the surviving mutants -- is lowered to what was
-   measured (`cargo xtask ci coverage --write-gaps`), never raised.
+   measured (`cargo xtask build coverage-gaps`), never raised.
 
 ### A day that comes before its work
 
