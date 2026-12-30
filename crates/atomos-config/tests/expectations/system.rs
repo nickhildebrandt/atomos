@@ -424,7 +424,7 @@ fn logged_in_to(users: &str, also: &str) -> String {
 }
 
 /// Requirement: roadmap M18.55, an SSH login is greeted by atomos: the
-/// machine's name, its description and the system, as a person meets it --
+/// machine's name and its description, as a person meets it --
 /// on a terminal, from the first network SSH answers on, as the first
 /// account with a key the build made it -- and the claim can be shown to
 /// fail. Technique: equivalence partitioning of who logs in, and the claim
@@ -432,7 +432,6 @@ fn logged_in_to(users: &str, also: &str) -> String {
 /// binds Debian's text over the file.
 #[test]
 fn an_ssh_login_is_claimed_to_be_greeted_by_the_machine_and_the_system() {
-    let version = atomos_config::os_release::VERSION;
     let users = "    - user: ada\n      keys: [\"ssh-ed25519 \
                  AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\"]\n    - \
                  user: nick\n      keys: [generate]\n    - user: root\n      keys: [generate]\n";
@@ -448,9 +447,7 @@ fn an_ssh_login_is_claimed_to_be_greeted_by_the_machine_and_the_system() {
         Check::Greets {
             network: "lan".to_owned(),
             account: "nick".to_owned(),
-            greeting: format!(
-                "    Machine: gw\nDescription: The cupboard's\n     System: atomos {version}\n"
-            ),
+            greeting: "    Machine: gw\nDescription: The cupboard's\n".to_owned(),
         }
     );
     assert_eq!(claim.level, Level::Three);
@@ -503,6 +500,70 @@ fn the_greeting_is_claimed_only_where_a_login_meets_atomos_s_text() {
             "files:\n  - from: ./notice\n    to: /etc/motd.d/notice\n"
         )
     )));
+}
+
+/// Requirement: roadmap M18.55 and the coordinator's ruling of 2026-12-29
+/// 19:08 (item 6), the greeting's last line names the image's version as
+/// `os-release` states it, on every machine atomos greets -- not where a
+/// copy replaces the greeting -- and the claim can be shown to fail.
+/// Technique: equivalence partitioning, and the command run on a greeting
+/// that says the version and on one that says the release. Oracle: the
+/// command's exit status against an `os-release` and a greeting by hand.
+#[test]
+fn the_greeting_is_claimed_to_name_the_version_os_release_states() {
+    let versioned = |expectations: Vec<atomos_config::expectations::Expectation>| {
+        expectations
+            .into_iter()
+            .find(|expectation| expectation.id == "identity:greeting_version")
+    };
+    let claim = versioned(claims("description: The cupboard's\n")).expect("claimed");
+    assert_eq!(claim.level, Level::Two);
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("{claim:?}");
+    };
+    let [shell, flag, script] = &argv[..] else {
+        panic!("{argv:?}");
+    };
+    assert_eq!((shell.as_str(), flag.as_str()), ("sh", "-c"));
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("{claim:?}");
+    };
+    assert!(
+        breaks.contains(atomos_config::os_release::VERSION) && breaks.contains("mount --bind"),
+        "{breaks}"
+    );
+    assert!(mends.starts_with("umount /etc/motd"), "{mends}");
+    // The script, run against files of a test's own: the version os-release
+    // says passes, the release put back does not.
+    let at = tempfile::tempdir().expect("a directory");
+    let release = at.path().join("os-release");
+    let greeting = at.path().join("motd");
+    std::fs::write(&release, "NAME=atomos\nIMAGE_VERSION=20261230t1200z\n").expect("written");
+    let script = script
+        .replace("/usr/lib/os-release", &release.to_string_lossy())
+        .replace("/etc/motd", &greeting.to_string_lossy());
+    let holds = |text: &str| {
+        std::fs::write(&greeting, text).expect("written");
+        atomos_testkit::run::command("sh")
+            .args(["-c", &script])
+            .output()
+            .expect("sh ran")
+            .status
+            .success()
+    };
+    assert!(holds(
+        "    Machine: gw\nDescription: The cupboard's\n     System: atomos 20261230t1200z\n"
+    ));
+    assert!(!holds(&format!(
+        "    Machine: gw\nDescription: The cupboard's\n     System: atomos {}\n",
+        atomos_config::os_release::VERSION
+    )));
+    assert!(
+        versioned(claims(
+            "files:\n  - from: ./motd\n    to: /etc/motd\n    replaces_atomos: true\n"
+        ))
+        .is_none()
+    );
 }
 
 #[test]

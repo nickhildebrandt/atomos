@@ -29,7 +29,7 @@ What it decides without a field:
 | Path | What it becomes | Why |
 | --- | --- | --- |
 | `/usr/lib/os-release` | Written whole: `NAME="atomos"`, `ID=atomos`, `VERSION_ID=<release>`, `PRETTY_NAME="atomos <release>"`, `IMAGE_ID=<name>`, `HOME_URL`, the project's home page, and `BUG_REPORT_URL`, `mailto:` the project's one contact address (Q-420). The release is the one every program of atomos says (`atomos --version`); `/etc/os-release` is a link to it | The system names itself atomos with atomos's version (the owner, 2026-12-23 04:09). Nothing the packages' base said of itself is kept: no `ID_LIKE`, no codename, no Debian line |
-| `/etc/motd` | `Machine: <name>`, `Description: <description>` where there is one, and `System: atomos <release>`, a line each, the labels aligned on their colon; no header | What an SSH login is greeted with, in place of Debian's text (roadmap M18.55): what the machine is and what it runs, static, written at build, so that nothing runs at a login to say it (D-20261223-0745). The system is `PRETTY_NAME`, said once for both files by `atomos_config::os_release`. The image's version, which the build stamps into `os-release` after every module, is not repeated here: a second writer of it would be a second place it could differ. A project's own greeting replaces it with `replaces_atomos: true` ([files](files.md)) |
+| `/etc/motd` | `Machine: <name>` and `Description: <description>` where there is one, a line each, the labels aligned on their colon -- as wide as the line the build adds below them, `System: atomos <IMAGE_VERSION>`; no header | What an SSH login is greeted with, in place of Debian's text (roadmap M18.55): what the machine is and what it runs, static, written at build, so that nothing runs at a login to say it (D-20261223-0745). The system's line names the image's version, the one the management names it by, and not the release: the build writes it when it stamps that version into `os-release` after every module (`atomos_engine::deliver::greeted`), so that the version has one writer and the two cannot differ. A project's own greeting replaces it with `replaces_atomos: true` ([files](files.md)), and the build adds nothing to that |
 | `/etc/atomos/target` | `installation` or `vm` | The one thing about an image that changes what an installer or an update may assume of the machine. Its readers are those two, which do not exist yet — the claim about it does |
 | `/etc/machine-id` | Empty, mode `0444` | Empty rather than absent: systemd makes an ID for the boot and does not take it for a first boot, which an absent file would be at every start (`machine-id(5)`) |
 | `/var/lib/dbus/machine-id` | A link to `/etc/machine-id`, where something made the file | D-Bus's copy of the same identity, made by a maintainer script inside the build sandbox |
@@ -124,7 +124,8 @@ and a system file is `0644` with no argument to say otherwise.
 | `identity:image_id` | L1 | `/usr/lib/os-release` contains `IMAGE_ID=<name>` | The operating system's own statement of what it is names this build. Level one, because only this file says it |
 | `identity:named` | L2 | `/etc/os-release` sourced by `sh`, as `os-release(5)` allows a shell to read it, says `NAME=atomos ID=atomos VERSION_ID=<release>` | The running machine names itself atomos with the release that built it -- the image's own file through its link, read as its readers read it. Broken by an `os-release` naming Debian bound over it |
 | `identity:hostnamectl` | L3 | `hostnamectl` shows `Operating System: atomos <release>` | What systemd says the operating system is, asked over the bus as every tool that shows it asks. Broken by the same file bound over it, and `systemd-hostnamed`, which keeps what it read, stopped |
-| `identity:greeting` | L3 | The prober logs in over SSH as a person does -- on a terminal, running no command -- from the first network SSH answers on, as the first account with a key the build made it (Q-159), and what the login shows before the prompt holds `/etc/motd`'s text whole | An SSH login is greeted by atomos: the machine and the system, as a person meets it, whichever program of the login prints it. Broken by Debian's text bound over `/etc/motd`. Claimed only where such a login is made, and not where a copy replaces `/etc/motd` (`replaces_atomos`) |
+| `identity:greeting` | L3 | The prober logs in over SSH as a person does -- on a terminal, running no command -- from the first network SSH answers on, as the first account with a key the build made it (Q-159), and what the login shows before the prompt holds the machine's lines of `/etc/motd` whole | An SSH login is greeted by atomos, as a person meets it, whichever program of the login prints it. Broken by Debian's text bound over `/etc/motd`. Claimed only where such a login is made, and not where a copy replaces `/etc/motd` (`replaces_atomos`) |
+| `identity:greeting_version` | L2 | `/usr/lib/os-release` sourced by `sh` names an `IMAGE_VERSION`, and `/etc/motd` holds the line `System: atomos <IMAGE_VERSION>`, aligned as the build writes it | The greeting names the version the image states, the one the management names it by. Broken by a copy whose line names the release again, bound over `/etc/motd`. Not claimed where a copy replaces `/etc/motd` |
 | `identity:pretty_hostname` | L1 | `/etc/machine-info` contains `PRETTY_HOSTNAME="<description>"`, escaped the way the module writes it | The machine's name for a person is the description. Derived only with a `description` |
 | `identity:os_release` | L1 | `/etc/os-release` is a symbolic link whose target ends in `usr/lib/os-release` | What every tool reads is the signed image's own statement, the version among it -- which the build stamps there and into the UKI's `.osrel`, and nothing writes at start ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)). Broken by the link pointed elsewhere |
 | `target:recorded` | L1 | `/etc/atomos/target` equals the target | That the file says it |
@@ -149,7 +150,7 @@ Two QEMU tests log in over SSH on a terminal, as a person and as root
 (`crates/atomos-cli/tests/qemu.rs`):
 `a_login_is_greeted_by_the_message_of_the_day_the_image_holds_and_by_nothing_before_it`
 holds the greeting, from its first line, to the machine's `IMAGE_ID`,
-`PRETTY_NAME` and `PRETTY_HOSTNAME` as the build wrote them, and
+`IMAGE_VERSION` and `PRETTY_HOSTNAME` as the build wrote them, and
 `a_login_is_greeted_by_the_project_s_own_text_where_its_copy_replaces_atomos_s`
 to a project's own copy where it says `replaces_atomos: true`.
 
@@ -169,8 +170,8 @@ The module's own tests (`crates/atomos-modules/tests/identity.rs`) are L1 and
 assert the parts no claim reaches: the file a shell reads names atomos, its
 release and the image, for any release and name (a property); nothing of the
 distribution's is kept; each field is said once; an SSH login's greeting is
-the machine's name, its description and the system, in place of Debian's
-text; a description is the machine's name for a
+the machine's name and its description, in place of Debian's text, the
+system's line below them the build's (`atomos-engine`'s `deliver` tests); a description is the machine's name for a
 person, read back by a shell as it was written; every `identity:` claim is a
 line the module writes or what a shell reads of one; a machine ID the tree
 held is emptied and keeps mode `0444`, one a package made inside the sandbox
@@ -222,7 +223,7 @@ is refused as two answers in one file; to `/etc/os-release` always.
 
 **A greeting of your own** replaces atomos's: a copy to `/etc/motd` says
 `replaces_atomos: true`, and the machine then makes no `identity:greeting`
-claim; without it the build refuses the copy, naming this module, since one
+or `identity:greeting_version` claim, and the build adds no line to it; without it the build refuses the copy, naming this module, since one
 file has one writer.
 
 **`target` is a closed list.** `installation` or `vm`; anything else is
