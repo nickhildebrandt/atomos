@@ -459,12 +459,15 @@ pub(crate) fn keeps_an_update_on_trial_whose_pool_lost_a_dataset(at: &Path) {
 
 /// What root reads of the tunnel once the machine is up: the capabilities
 /// its process holds, as the kernel says them; what its program said on the
-/// journal; and its node key, where the image's link leads and what is
-/// there.
+/// journal; its node key, where the image's link leads and what is there;
+/// and the ceiling its unit says beside the score systemd gives the
+/// running unit.
 const TUNNELLED: &str = "pid=$(systemctl show -p MainPID --value tunnel.service)
 grep '^Cap' /proc/$pid/status
 journalctl -q -u tunnel.service -o cat | grep '^tunnel: '
-echo \"node $(readlink /etc/tunnel/node.key) $(stat -c '%F' /var/lib/tunnel/etc/tunnel/node.key)\"";
+echo \"node $(readlink /etc/tunnel/node.key) $(stat -c '%F' /var/lib/tunnel/etc/tunnel/node.key)\"
+systemctl cat tunnel.service | grep '^X-AtomosExposure='
+systemd-analyze security --no-pager tunnel.service | grep -o 'Overall exposure level for tunnel.service: [0-9.]*'";
 
 /// The owner's F2 with D-26 and D-30, on a running kernel: the pooled
 /// machine running a tunnel its project brings itself
@@ -514,5 +517,18 @@ pub(crate) fn tunnels_alone_with_its_grants(at: &Path) {
     ] {
         assert!(tunnelled.contains(&line), "{line}:\n{tunnelled}");
     }
+    // Scored at its ceiling, not under it (M3.242, M4.116): the unit builder
+    // derived from its walls, grants among them, exactly what the running
+    // machine's systemd scores, so that `services:confined/tunnel` -- held
+    // above -- is red at one step more.
+    let ceiling = tunnelled
+        .lines()
+        .find_map(|line| line.strip_prefix("X-AtomosExposure="))
+        .unwrap_or_else(|| panic!("no ceiling:\n{tunnelled}"));
+    let scored = format!("Overall exposure level for tunnel.service: {ceiling}");
+    assert!(
+        tunnelled.lines().any(|line| line == scored),
+        "scored otherwise than {ceiling}:\n{tunnelled}"
+    );
     drop(machine);
 }
