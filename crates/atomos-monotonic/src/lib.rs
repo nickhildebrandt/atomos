@@ -202,6 +202,12 @@ impl Moved {
     /// hide.
     pub const ORIGIN: Duration = Duration::from_secs(1000);
 
+    /// The least step a clock tells, one nanosecond: how far short of a
+    /// deadline a test stands its moved clock, and the step that then
+    /// reaches the deadline -- a deadline is exact to the nanosecond, and
+    /// nothing fires a step before it.
+    pub const LEAST_STEP: Duration = Duration::from_nanos(1);
+
     /// A clock at an instant of its own, its kernel readings at
     /// [`Moved::ORIGIN`].
     #[must_use]
