@@ -14,6 +14,7 @@ use atomos_cryptography::certificate::{
     Verification,
 };
 use atomos_cryptography::key::{Kind, PrivateKey};
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_pki::domain::{HostName, ProjectDomain};
 use atomos_pki::profile::{self, BACKDATING, DAY, Profile, Usage};
 use atomos_pki::spiffe::SpiffeId;
@@ -36,7 +37,10 @@ struct Chain {
 impl Chain {
     fn new(domain: &str, usage: Usage) -> Self {
         let domain = ProjectDomain::read(domain).expect("a domain");
-        let root_key = profile::key().expect("a key");
+        let root_key = profile::key(KeyKind::probe(
+            atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+        ))
+        .expect("a key");
         let root = profile::issue(
             &Profile::Root {
                 domain: &domain,
@@ -48,7 +52,10 @@ impl Chain {
             profile::root_until(NOW - BACKDATING),
         )
         .expect("a root");
-        let middle_key = profile::key().expect("a key");
+        let middle_key = profile::key(KeyKind::probe(
+            atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+        ))
+        .expect("a key");
         let middle = profile::issue(
             &Profile::Intermediate {
                 domain: &domain,
@@ -71,7 +78,10 @@ impl Chain {
 
     /// A leaf of the profile's for `names`.
     fn leaf(&self, usage: Usage, names: &[&str]) -> Certificate {
-        let key = profile::key().expect("a key");
+        let key = profile::key(KeyKind::probe(
+            atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+        ))
+        .expect("a key");
         profile::issue(
             &Profile::Leaf {
                 domain: &self.domain,
@@ -99,7 +109,7 @@ impl Chain {
         usage: ExtendedKeyUsage,
         names: &[AlternativeName<'_>],
     ) -> Certificate {
-        let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+        let key = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
         #[expect(
             clippy::disallowed_methods,
             reason = "a breaker: what a stolen intermediate's key signs, past every profile (decision 0346)"
@@ -376,7 +386,10 @@ fn a_uri_of_another_trust_domain_verifies_under_the_project_s_chain_for_no_verif
 fn a_workload_s_leaf_verifies_for_its_one_spiffe_id_alone() {
     let chain = Chain::new("office.example.com", Usage::Peering);
     let id = SpiffeId::in_domain(&chain.domain, "workload/web").expect("an ID");
-    let key = profile::key().expect("a key");
+    let key = profile::key(KeyKind::probe(
+        atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
+    ))
+    .expect("a key");
     let svid = profile::issue(
         &Profile::Workload {
             domain: &chain.domain,
