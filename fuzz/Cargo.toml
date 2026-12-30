@@ -2651,6 +2651,10 @@ name = "read_sysusers"
 path = "targets/read_sysusers.rs"
 
 [[bin]]
+name = "read_tmpfiles"
+path = "targets/read_tmpfiles.rs"
+
+[[bin]]
 name = "read_gitignore"
 path = "targets/read_gitignore.rs"
 

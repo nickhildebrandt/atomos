@@ -470,6 +470,36 @@ fn systemd_s_directories() -> impl Iterator<Item = &'static str> {
         .map(|directory| directory.trim_start_matches('/'))
 }
 
+/// Every directory `systemd-tmpfiles` reads the system's files from, in
+/// the order a file of one name is taken (`tmpfiles.d(5)`, "Configuration
+/// Directories and Precedence"): a file in an earlier one masks the file of
+/// the same name in every later one.
+///
+/// What the build's system-file writer refuses to everything but the one
+/// writer of `tmpfiles.d` lines, and what the image's audit reads.
+pub const TMPFILES_DIRECTORIES: &[&str] = &[
+    "/etc/tmpfiles.d",
+    "/run/tmpfiles.d",
+    "/usr/local/lib/tmpfiles.d",
+    "/usr/lib/tmpfiles.d",
+];
+
+/// Every directory of an image a person's `systemd-tmpfiles --user` reads
+/// their files from (the user manager's `systemd-tmpfiles-setup.service`;
+/// `user_config_paths`, `sd_path_lookup_strv`): `$XDG_CONFIG_DIRS`' where
+/// it is set, then `/etc`'s, then `$XDG_DATA_DIRS`', in the order a file of
+/// one name is taken. Those in the person's home and runtime directory come
+/// first, and are none of the image's.
+///
+/// What the build's system-file writer refuses, as
+/// [`TMPFILES_DIRECTORIES`], and what the image's audit reads.
+pub const USER_TMPFILES_DIRECTORIES: &[&str] = &[
+    "/etc/xdg/user-tmpfiles.d",
+    "/etc/user-tmpfiles.d",
+    "/usr/local/share/user-tmpfiles.d",
+    "/usr/share/user-tmpfiles.d",
+];
+
 /// The directories, as a path is under them.
 const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
     (

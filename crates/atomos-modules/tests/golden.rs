@@ -802,6 +802,28 @@ fn a_public_server_answers_its_handshakes_through_the_syn_proxy() {
     built_on(&public, machine).golden("firewall", "firewall/public-server");
 }
 
+/// A machine with SSH and no pool: its vault keeps no host key, so the key
+/// is sealed to its TPM and kept on the ESP (Q-114, decision 0065).
+const SEALED_ON_THE_ESP: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: \
+                                 private\n    role: provider\nusers:\n  - name: nick\n    \
+                                 service: false\nssh:\n  reachable_from: [private]\n  users:\n    \
+                                 - user: nick\n      keys:\n        - ssh-ed25519 \
+                                 AAAAC3NzaC1lZDI1NTE5AAAAIExample nick@x\n";
+
+#[test]
+fn ssh_writes_its_golden_where_the_tpm_keeps_the_host_key() {
+    // The units of the ESP: the one that makes the key's directory there
+    // where it is missing, and the one that seals a key made at this boot
+    // -- which the seventeenth rule's property over every golden reads
+    // (tests/tmpfiles.rs).
+    built_on(
+        "domain: home.arpa\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
+         vlan: 10\n",
+        SEALED_ON_THE_ESP,
+    )
+    .golden("ssh", "ssh/sealed-to-the-tpm");
+}
+
 #[test]
 fn the_office_gateway() {
     // Everything the example declares: a router with a network of its own, an

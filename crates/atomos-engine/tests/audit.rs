@@ -2820,3 +2820,67 @@ mod consoles;
 
 #[path = "audit/ending.rs"]
 mod ending;
+
+/// The rule of state set again at every start (D-20261226-1659,
+/// D-20261226-1701): every `tmpfiles.d` file and every command that changes
+/// a place's state, against the machine's persistent places.
+#[path = "audit/tmpfiles.rs"]
+mod tmpfiles;
+
+/// A tree with `files`, each at its key with its text, every directory
+/// above them made.
+fn tree_of(files: &[(&str, &str)]) -> Rootfs {
+    linked(files, &[])
+}
+
+/// The tree of `files` with each link of `links`, its path and its target,
+/// every directory above them made: laid as a package's are, systemd's
+/// directories open to it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn linked(files: &[(&str, &str)], links: &[(&str, &str)]) -> Rootfs {
+    let mut entries = std::collections::BTreeMap::new();
+    let mut above_of = |path: &str| {
+        let mut above = String::new();
+        for component in path
+            .split('/')
+            .collect::<Vec<_>>()
+            .split_last()
+            .map_or(&[][..], |(_, above)| above)
+        {
+            if !above.is_empty() {
+                above.push('/');
+            }
+            above.push_str(component);
+            entries.insert(above.clone(), Entry::directory(0o755));
+        }
+    };
+    for (path, _) in files {
+        above_of(path);
+    }
+    for (path, _) in links {
+        above_of(path.trim_start_matches('/'));
+    }
+    for (path, contents) in files {
+        entries.insert((*path).to_owned(), Entry::file(*contents, 0o644));
+    }
+    for (path, target) in links {
+        entries.insert(
+            path.trim_start_matches('/').to_owned(),
+            Entry::symlink(*target),
+        );
+    }
+    Rootfs::seeded(entries).expect("a tree the image can hold")
+}
+
+/// A tree of `entries`, laid as a package's are, systemd's directories
+/// open to it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn seeded(entries: std::collections::BTreeMap<String, Entry>) -> Rootfs {
+    Rootfs::seeded(entries).expect("a tree the image can hold")
+}

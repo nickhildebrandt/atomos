@@ -111,6 +111,7 @@ use std::fmt::Write as _;
 use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_config::layers::Layer;
 use atomos_config::project::CLUSTER_DATA;
+use atomos_config::repairs::RepairDebt;
 use atomos_config::schema::journal::{ROOM_LEAST, ROOM_MOST, ROOM_SHARE, rotated};
 use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
 use atomos_config::schema::storage::{
@@ -136,6 +137,7 @@ use atomos_vault::CREDENTIAL_TABLES;
 
 use crate::systemd::{self, Changed, Daemon, First, Mount, Service, Stage, Timer};
 use crate::systemfile::{self, SystemFile};
+use crate::tmpfiles::{self, Setting};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("storage");
@@ -170,14 +172,18 @@ const OWNED: &str = "owned:";
 /// given at every start, by `systemd-tmpfiles-setup.service`, once the
 /// local filesystems -- the places' datasets among them -- are mounted:
 /// so that a place is its service's though the service has not started, as
-/// systemd's own rule gives the journal's dataset its owner.
-pub const OWNERS: &str = "/etc/tmpfiles.d/atomos-state.conf";
+/// systemd's own rule gives the journal's dataset its owner. A repair of
+/// the closed list, [`RepairDebt::StatePlacesOwned`], until 05-datasetsonce
+/// sets them once, as each dataset is made.
+pub const OWNERS: &str = atomos_config::repairs::STATE_PLACES;
 
 /// Where the places of each desktop person's home the session's programs
 /// see are made at every start, by `systemd-tmpfiles-setup.service`, before
 /// any service of the session: each a directory of the person's, `0700`,
-/// only where it is not there (`tmpfiles.d(5)`'s `:`).
-pub const SESSION_PLACES: &str = "/etc/tmpfiles.d/atomos-session.conf";
+/// only where it is not there (`tmpfiles.d(5)`'s `:`). A repair of the
+/// closed list, [`RepairDebt::SessionPlacesMade`], until encryptedhomes
+/// has the person make them.
+pub const SESSION_PLACES: &str = atomos_config::repairs::SESSION_PLACES;
 
 /// The input a place of a person's home is under: `place:<path>`, saying
 /// the person.
@@ -644,24 +650,20 @@ fn places(config: &Config) -> Option<Step> {
 /// Write the rules of [`SESSION_PLACES`]: each place a directory of its
 /// person's, `0700`, its mode, owner and group given only as it is made.
 fn make_the_places(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-    let mut rules = String::new();
+    let debt = RepairDebt::SessionPlacesMade;
+    let mut file = tmpfiles::File::owed(
+        debt,
+        "the places of each person's home the desktop's session sees, the person's \
+         (desktop.users)",
+    )?;
     let places = step
         .inputs
         .iter()
         .filter_map(|(key, person)| key.strip_prefix(PLACE).map(|path| (path, person)));
     for (path, person) in places {
-        let _ = writeln!(rules, "d {path} :0700 :{person} :{person} -");
+        file.owed_directory(path, Setting::OnCreation, (0o700, person, person))?;
     }
-    systemfile::install(
-        build.image,
-        &SystemFile {
-            path: SESSION_PLACES.to_owned(),
-            contents: rules,
-            because: "the places of each person's home the desktop's session sees, the \
-                      person's (desktop.users)"
-                .to_owned(),
-        },
-    )
+    tmpfiles::install(build.image, &file)
 }
 
 /// The step that mounts what `mounts` names, found by its UUID or label: no
@@ -751,7 +753,7 @@ fn give_the_homes(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         step,
         HELD,
         build.image,
-        HOMES_OWNED,
+        RepairDebt::MountedHomesOwned,
         "each person's home a mount or a dataset holds the person's, whoever made the \
          filesystem (users, mounts, pools.datasets)",
     )
@@ -1013,7 +1015,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         step,
         OWNED,
         build.image,
-        OWNERS,
+        RepairDebt::StatePlacesOwned,
         "each place a service keeps state in its owner's, though the service has not started \
          (decision 0094)",
     )?;
@@ -1030,19 +1032,19 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     zed(build.image)
 }
 
-/// The rules of `file`, [`OWNERS`] or [`HOMES_OWNED`]: each place the
-/// step says is owned under the inputs' `prefix`, [`OWNED`] or [`HELD`], a
-/// directory of its owner, group and mode -- made where it is not there,
-/// and given them where it is, as `tmpfiles.d(5)` reads `d` -- or nothing
-/// where the step says none.
+/// The rules of the repair `debt`'s file, [`OWNERS`] or [`HOMES_OWNED`]:
+/// each place the step says is owned under the inputs' `prefix`, [`OWNED`]
+/// or [`HELD`], a directory of its owner, group and mode -- made where it is
+/// not there, and given them where it is, as `tmpfiles.d(5)` reads `d` -- or
+/// nothing where the step says none.
 fn owned(
     step: &Step,
     prefix: &str,
     image: &mut Rootfs,
-    file: &str,
+    debt: RepairDebt,
     because: &str,
 ) -> Result<(), Error> {
-    let mut rules = String::new();
+    let mut file = tmpfiles::File::owed(debt, because)?;
     for (key, value) in &step.inputs {
         let Some(path) = key.strip_prefix(prefix) else {
             continue;
@@ -1057,19 +1059,12 @@ fn owned(
         else {
             return Err(unplanned(&format!("the place {path} owned as {value:?}")));
         };
-        let _ = writeln!(rules, "d {path} {mode:04o} {user} {group} -");
+        file.owed_directory(path, Setting::Always, (mode, user, group))?;
     }
-    if rules.is_empty() {
+    if file.is_empty() {
         return Ok(());
     }
-    systemfile::install(
-        image,
-        &SystemFile {
-            path: file.to_owned(),
-            contents: rules,
-            because: because.to_owned(),
-        },
-    )
+    tmpfiles::install(image, &file)
 }
 
 /// The credential a pool's key is given to its unit under.

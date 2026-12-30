@@ -1,0 +1,501 @@
+== /etc/ssh/sshd_config  file, 0644, 0:0
+# Written by atomos: ssh.users, and the configuration from master prompt section 20, written whole.
+# Changes here are replaced on the next build; change the configuration instead.
+# What is in OpenSSH's own directory is read first: the build refuses an
+# image with a file there, and sshd -T says whether what it read is the policy.
+Include /etc/ssh/sshd_config.d/*.conf
+
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+GSSAPIAuthentication no
+HostbasedAuthentication no
+IgnoreRhosts yes
+UsePAM yes
+AuthorizedKeysFile /etc/atomos/ssh/%u
+DisableForwarding yes
+AllowTcpForwarding no
+AllowAgentForwarding no
+AllowStreamLocalForwarding no
+GatewayPorts no
+PermitTunnel no
+X11Forwarding no
+PermitUserEnvironment no
+KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com
+Ciphers aes256-gcm@openssh.com,aes128-gcm@openssh.com
+MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com
+HostKeyAlgorithms ssh-ed25519-cert-v01@openssh.com,ssh-ed25519
+RekeyLimit 1G 1h
+Compression no
+PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com
+CASignatureAlgorithms ssh-ed25519
+PubkeyAuthOptions touch-required
+Subsystem sftp internal-sftp -p none
+MaxAuthTries 3
+LoginGraceTime 20
+MaxSessions 4
+MaxStartups 10:30:60
+PerSourcePenalties yes
+LogLevel VERBOSE
+ClientAliveInterval 300
+ClientAliveCountMax 2
+Port 22
+PermitRootLogin no
+PrintMotd no
+
+# Who may log in. Every account that is not named here is refused, whatever
+# keys it has: access is declared, never inherited from a file on an account.
+AllowUsers nick
+
+# The host key: Ed25519 alone (Q-128), held by an agent of its own. sshd
+# is told its public half, beside this name, and asks the agent to sign:
+# it never holds the private half.
+HostKey /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key
+HostKeyAgent /run/atomos-ssh-host-key-agent/socket
+
+# SFTP, sshd's own, whole for the accounts allowed above alone: a transfer
+# runs inside sshd, never a program through the account's shell, and
+# every other request is refused. A Match block ends at the next, or at
+# the end of the file.
+Match User nick
+    Subsystem sftp internal-sftp
+== /etc/systemd/system/atomos-ssh-host-key-agent.service  file, 0644, 0:0
+# Written by atomos: the atomos-ssh-host-key-agent service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Hold this machine's SSH host key, which sshd signs with and never holds
+After=sshd-keygen.service
+Before=ssh.service
+
+[Service]
+Type=forking
+Slice=base-trust.slice
+# By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/bin/ssh-agent -P "" -a /run/atomos-ssh-host-key-agent/socket
+ExecStartPost=/usr/bin/ssh-add -q /run/credentials/atomos-ssh-host-key-agent.service/ssh_host_ed25519_key
+ExecStartPost=/bin/sh -c "exec /usr/bin/ssh-keygen -y -f /run/credentials/atomos-ssh-host-key-agent.service/ssh_host_ed25519_key > /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub"
+Restart=always
+SuccessExitStatus=2
+DynamicUser=yes
+Environment=SSH_AUTH_SOCK=/run/atomos-ssh-host-key-agent/socket
+LoadCredential=ssh_host_ed25519_key:/etc/ssh/ssh_host_ed25519_key
+RuntimeDirectory=atomos-ssh-host-key-agent
+MemoryMax=64M
+TasksMax=8
+LimitNOFILE=65536
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-ssh-host-key-directory.service  file, 0644, 0:0
+# Written by atomos: the atomos-ssh-host-key-directory service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Make the directory of the ESP this machine's sealed SSH host key is kept in
+ConditionPathIsDirectory=!/efi/EFI/atomos/ssh
+
+[Service]
+Type=oneshot
+Slice=base-trust.slice
+StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/bin/mkdir /efi/EFI/atomos/ssh
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit keeps the machine's SSH host key sealed to its TPM, on the ESP: the key and its sealed copy are root's, never a user's of the moment, whose uid the next service is given.
+User=root
+Group=root
+PrivatePIDs=yes
+ReadWritePaths=/efi/EFI/atomos
+TimeoutStartSec=1min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-ssh-host-key-open.service  file, 0644, 0:0
+# Written by atomos: the atomos-ssh-host-key-open service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Open this machine's SSH host key, which its TPM keeps
+DefaultDependencies=no
+Conflicts=shutdown.target
+After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service
+Before=sysinit.target sshd-keygen.service shutdown.target
+ConditionPathExists=/run/atomos-init/ssh-host-key.tpm
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+
+[Service]
+Type=oneshot
+Slice=base-trust.slice
+StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStart=/usr/bin/systemd-creds decrypt --name=ssh_host_ed25519_key --tpm2-signature=/run/systemd/tpm2-pcr-signature.json /run/atomos-init/ssh-host-key.tpm /etc/ssh/ssh_host_ed25519_key.opened
+ExecStartPost=/usr/bin/mv -T /etc/ssh/ssh_host_ed25519_key.opened /etc/ssh/ssh_host_ed25519_key
+ExecStopPost=/usr/bin/rm -f /etc/ssh/ssh_host_ed25519_key.opened
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit keeps the machine's SSH host key sealed to its TPM, on the ESP: the key and its sealed copy are root's, never a user's of the moment, whose uid the next service is given.
+User=root
+Group=root
+PrivatePIDs=yes
+SupplementaryGroups=tss
+ReadWritePaths=/etc/ssh
+TimeoutStartSec=1min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/tpmrm0 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=sysinit.target
+X-AtomosStartedBecause=the host key PID 1 handed on is opened before the SSH server starts
+== /etc/systemd/system/atomos-ssh-host-key-seal.service  file, 0644, 0:0
+# Written by atomos: the atomos-ssh-host-key-seal service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Seal this machine's SSH host key to its TPM, which keeps it
+Requires=atomos-ssh-host-key-directory.service
+After=sshd-keygen.service tpm2.target atomos-ssh-host-key-directory.service
+ConditionPathExists=/etc/ssh/ssh_host_ed25519_key.pub
+
+[Service]
+Type=oneshot
+Slice=base-trust.slice
+StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
+RemainAfterExit=yes
+ExecStartPre=/bin/sh -c "pcr=/sys/class/tpm/tpm0/pcr-sha256/12; test -r \"$$pcr\" || { echo \'this machine has no TPM to seal its SSH host key to: the key lasts until it stops\' >&2; exit 1; }; value=$$(cat \"$$pcr\") || exit 1; case $$value in \'\'|*[!0]*) echo \"PCR 12 holds $$value, not noughts: this boot configured the kernel from outside its image, and the SSH host key is not sealed to it (decision 0065): it lasts until the machine stops\" >&2; exit 1 ;; esac"
+ExecStartPre=/usr/bin/rm -f /efi/EFI/atomos/ssh/host.new /efi/EFI/atomos/ssh/aside.new
+ExecStart=/usr/bin/systemd-creds encrypt --name=ssh_host_ed25519_key --with-key=tpm2-with-public-key --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem --tpm2-public-key-pcrs=11 --tpm2-pcrs=7+12 /etc/ssh/ssh_host_ed25519_key /efi/EFI/atomos/ssh/host.new
+ExecStartPost=/usr/bin/sync -f /efi/EFI/atomos/ssh/host.new
+ExecStartPost=/bin/sh -c "test ! -e /efi/EFI/atomos/ssh/host.tpm || test -e /efi/EFI/atomos/ssh/host.old || { /usr/bin/cp /efi/EFI/atomos/ssh/host.tpm /efi/EFI/atomos/ssh/aside.new && /usr/bin/sync -f /efi/EFI/atomos/ssh/aside.new && /usr/bin/mv -T /efi/EFI/atomos/ssh/aside.new /efi/EFI/atomos/ssh/host.old; }"
+ExecStartPost=/usr/bin/mv -T /efi/EFI/atomos/ssh/host.new /efi/EFI/atomos/ssh/host.tpm
+ExecStartPost=/usr/bin/sync -f /efi/EFI/atomos/ssh/host.tpm
+ExecStartPost=/usr/bin/rm /etc/ssh/ssh_host_ed25519_key.pub
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit keeps the machine's SSH host key sealed to its TPM, on the ESP: the key and its sealed copy are root's, never a user's of the moment, whose uid the next service is given.
+User=root
+Group=root
+PrivatePIDs=yes
+SupplementaryGroups=tss
+ReadWritePaths=/etc/ssh /efi/EFI/atomos/ssh
+TimeoutStartSec=1min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/tpmrm0 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=ssh.service
+X-AtomosStartedBecause=a host key made at this start is sealed as the server starts, so that every later start opens the same key
+== /etc/systemd/system/boot-complete.target.requires/ssh.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/ssh.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
+== /etc/systemd/system/ssh.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
+# Written by atomos: ssh.service, a check boot-complete.target is ordered after.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Before=boot-complete.target
+== /etc/systemd/system/ssh.service.d/20-atomos-host-key.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of ssh.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# sshd signs with the host key through the agent that holds it, and never
+# holds it itself (HostKeyAgent): it needs the agent, and starts after it.
+[Unit]
+Requires=atomos-ssh-host-key-agent.service
+After=atomos-ssh-host-key-agent.service
+== /etc/systemd/system/ssh.service.d/40-atomos-layer.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of ssh.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The layer this service stands in (decision 0152): a package's unit,
+# run as the package wrote it, placed as every unit of atomos's is.
+[Service]
+Slice=base-agent.slice
+== /etc/systemd/system/ssh.service.wants/atomos-ssh-host-key-seal.service  link to ../atomos-ssh-host-key-seal.service, 0777, 0:0
+== /etc/systemd/system/ssh.service.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0
+== /etc/systemd/system/ssh.socket.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0
+== /etc/systemd/system/sshd-keygen.service.d/10-atomos.conf  file, 0644, 0:0
+# Written by atomos: the conditions of sshd-keygen.service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+# The packaged unit runs only on a first boot, which is a question
+# about the machine. The question here is about the keys: this image
+# ships none, because a host key made while building would be the
+# same on every machine built from one configuration.
+#
+# An empty condition resets every condition the unit had, of every kind;
+# each one it is to ask is written again after it.
+ConditionPathExists=
+ConditionPathIsReadWrite=/etc/ssh
+ConditionPathIsSymbolicLink=!/etc/ssh
+ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key
+== /etc/systemd/system/sshd-keygen.service.d/20-atomos-ed25519.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of sshd-keygen.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# Ed25519 alone (Q-128): whatever a machine makes is as strong as it can
+# be, and Debian's `ssh-keygen -A` makes RSA and ECDSA keys beside it. What
+# systemd says when it has made one, on the console and in the journal, is
+# what keeps the key from one boot to the next.
+[Unit]
+Description=Make this machine's SSH host key, which its TPM keeps
+[Service]
+ExecStart=
+ExecStart=/usr/bin/ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key
+== /etc/systemd/system/sshd-keygen.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of sshd-keygen.service (Q-091).
+# Changes here are replaced on the next build; change the configuration instead.
+[Service]
+# sshd-keygen makes this machine's host key on a boot that has none,
+# as root, in /etc/ssh, and -- where the machine keeps it -- hands it
+# to the keyring over its socket. Nothing else, and no capability.
+#
+# The unit is not atomos's -- a package's, or a generator's; this is the baseline
+# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+Slice=base-agent.slice
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=
+SystemCallArchitectures=native
+SystemCallFilter=
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+CapabilityBoundingSet=
+ReadWritePaths=
+ReadWritePaths=/etc/ssh
+DeviceAllow=
+PrivateDevices=yes
+== /etc/systemd/system/sshd.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
+== /etc/systemd/system/sshd.service.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0
+== /etc/systemd/system/sshd@.service.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0
+== /etc/systemd/system/sysinit.target.wants/atomos-ssh-host-key-open.service  link to ../atomos-ssh-host-key-open.service, 0777, 0:0
+== /etc/systemd/system/systemd-pcrphase-sysinit.service.d/10-atomos.conf  file, 0644, 0:0
+# Written by atomos: decision 0065's barrier, before any network.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+# Decision 0065: what is sealed to the image's signed PCR policy opens
+# until this unit measures sysinit into PCR 11. Where that fails the
+# moment stays open, so the machine stops; and nothing that configures
+# a network starts before it.
+FailureAction=halt
+Before=network-pre.target
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+# fstrim.timer starts because the blocks freed on the data partition are told to its disk once a week
+enable fstrim.timer
+
+# The units the firewall module runs:
+enable atomos-connection-table.service
+# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
+enable nftables.service
+
+# The units the health module runs:
+enable atomos-node-health.service
+# smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
+enable smartmontools.service
+
+# The units the ingress module runs:
+enable atomos-ingress-assessment.service
+enable atomos-ingress.service
+enable run-atomos\x2dingress-bpf.mount
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the keyboard module runs:
+# console-setup.service starts because every console shows the machine's font and takes its keyboard's layout once the system is up
+enable console-setup.service
+# keyboard-setup.service starts because a password asked on the console early in the start is typed in the layout of the machine's keyboard
+enable keyboard-setup.service
+
+# The units the keyring module runs:
+enable atomos-ask-password-serial.path
+enable atomos-keyring.service
+enable atomos-vault-opened.service
+
+# The units the networks module runs:
+# NetworkManager-wait-online.service starts because what waits for the network to be online waits for NetworkManager to say it is
+enable NetworkManager-wait-online.service
+# NetworkManager.service starts because every network the machine is on is brought up by it, and an update reaches the machine through one (Q-383)
+enable NetworkManager.service
+enable unbound.service
+
+# The units the setup module runs:
+enable atomos-setup.service
+
+# The units the sleep module runs:
+enable atomos-power.service
+enable atomos-power.socket
+
+# The units the ssh module runs:
+enable atomos-ssh-host-key-open.service
+enable atomos-ssh-host-key-seal.service
+# ssh.service starts because an administrator reaches the machine over the network through it, at every start
+enable ssh.service
+# sshd-keygen.service starts because the machine's own host key is made at its first start, before the server starts
+enable sshd-keygen.service
+
+# The units the systemd-unit module runs:
+# remote-fs.target starts because what waits for the network's file systems waits for it, at every start
+enable remote-fs.target
+# systemd-pstore.service starts because what a crash left in the firmware's store is kept, and the store emptied for the next
+enable systemd-pstore.service
+
+# The units the time module runs:
+enable atomos-time-serve.service
+enable atomos-time-serve.socket
+enable atomos-time-steer.socket
+enable atomos-time-synchronised.path
+enable atomos-time.service
+
+# The units the updates module runs:
+# systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
+enable systemd-boot-check-no-failures.service
+
+disable *

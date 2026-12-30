@@ -70,7 +70,8 @@ use networks::{Network, Role};
 pub use delivery::{SETUP_TARGET, Target};
 pub use files::{
     FileCopy, GENERATOR_DIRECTORIES, PRESET_DIRECTORIES, SET_ID, SHUTDOWN_AND_SLEEP_DIRECTORIES,
-    UNIT_DIRECTORIES, in_systemd_s_directories, leads_into_systemd_s_directories, parse_mode,
+    TMPFILES_DIRECTORIES, UNIT_DIRECTORIES, USER_TMPFILES_DIRECTORIES, in_systemd_s_directories,
+    leads_into_systemd_s_directories, parse_mode,
 };
 pub use ssh::{GENERATE, KEYGEN, SSH_UNIT, Ssh, SshUser};
 pub use system::Sleep;
