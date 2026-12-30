@@ -340,7 +340,7 @@ mod tests {
         ));
     }
 
-    /// Verifies: REQ-VAULT-285. Technique: fault injection (OpenSSL
+    /// Verifies: REQ-VAULT-285. Technique: fault-injection (OpenSSL
     /// refusing an administrator's key, which no key a test can make
     /// causes). Oracle: specification. The refusal is said as the vault's
     /// own: what the key was for, then what OpenSSL said.
@@ -387,6 +387,95 @@ mod tests {
             .collect::<Vec<_>>()
             .concat();
         assert!(refused(&format!("{head}{many}")).contains("more than 64"));
+    }
+
+    /// `field`, base64 as an escrow writes it, with one bit of its decoded
+    /// byte `at` changed -- `at` told its length in bytes --: still base64
+    /// and of its length, no longer what was wrapped.
+    fn flipped(field: &str, at: impl FnOnce(usize) -> usize) -> String {
+        let mut bytes = atomos_cryptography::base64::decode_unpadded(field).expect("base64");
+        let byte = at(bytes.len());
+        bytes[byte] ^= 1;
+        atomos_cryptography::base64::encode_unpadded(&bytes)
+    }
+
+    /// Verifies: REQ-VAULT-171, REQ-VAULT-285. Technique: fault-injection --
+    /// the escrow's file as an ESP keeps it, its recipient's line damaged: a
+    /// byte of it changed where it reads no more, a word of it gone, the
+    /// ephemeral share's point changed, the wrapped key's first byte and its
+    /// tag changed. Oracle: specification (decision 0060: an ephemeral
+    /// X25519 agreement, HKDF-SHA-256 over both points, ChaCha20-Poly1305;
+    /// Q-315): each is refused -- as damaged, naming what, where it reads no
+    /// more; as a stanza that does not open, naming its recipient, where it
+    /// reads --, the key in nothing that is said; the file is left as it
+    /// is, and whole again it opens to the device's key.
+    #[test]
+    fn an_escrow_whose_recipient_line_is_damaged_opens_nothing() {
+        use atomos_testkit::faults::changed;
+
+        let recovery = PrivateKey::generate().expect("a key");
+        let fingerprint = recovery.public().expect("public").fingerprint();
+        let written = Escrow::sealed(&device(3), &[recovery.public().expect("public")])
+            .expect("sealed")
+            .written();
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("escrow");
+        let line = written.lines().nth(2).expect("the recipient's line");
+        let words: Vec<&str> = line.split(' ').collect();
+        let (share, body) = (words[2], words[3]);
+        let opened = |text: &str| {
+            std::fs::write(&file, text).expect("written");
+            let read = std::fs::read_to_string(&file).expect("read");
+            let said = Escrow::read(&read).and_then(|escrow| escrow.opened(&recovery));
+            assert_eq!(
+                std::fs::read_to_string(&file).expect("read"),
+                text,
+                "left as it is"
+            );
+            said
+        };
+        let refused = |said: Result<UnlockKey, Error>| match said {
+            Err(Error::Damaged { what }) => {
+                assert!(!what.contains("030303"), "{what}");
+                what
+            }
+            other => panic!("refused: {other:?}"),
+        };
+        // A byte changed where the line no longer reads: the space after
+        // the share made a `!`, three words where four are.
+        std::fs::write(&file, &written).expect("written");
+        let at = written.find(share).expect("the share");
+        changed(&file, at + share.len());
+        let damaged = std::fs::read_to_string(&file).expect("read");
+        assert_ne!(damaged, written);
+        assert_eq!(
+            refused(opened(&damaged)),
+            "the device key's escrow: a line is not `recipient `, a fingerprint, the share and \
+             the key"
+        );
+        let unopened =
+            format!("the device key's escrow: the stanza for {fingerprint} does not open");
+        for (part, text) in [
+            ("a word gone", written.replace(&format!(" {body}"), "")),
+            ("the share", written.replace(share, &flipped(share, |_| 0))),
+            ("the key", written.replace(body, &flipped(body, |_| 0))),
+            (
+                "the tag",
+                written.replace(body, &flipped(body, |length| length - 1)),
+            ),
+        ] {
+            assert_ne!(text, written, "{part}");
+            let what = refused(opened(&text));
+            if part == "a word gone" {
+                assert!(what.contains("is not `recipient `"), "{part}: {what}");
+            } else {
+                assert_eq!(what, unopened, "{part}");
+            }
+        }
+        assert_eq!(
+            opened(&written).expect("whole").expose_secret(),
+            &[3; UNLOCK_KEY]
+        );
     }
 
     proptest! {

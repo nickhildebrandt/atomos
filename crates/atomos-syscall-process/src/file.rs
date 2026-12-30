@@ -21,7 +21,9 @@
 //! repository's root ([`OpenHow::READ_BENEATH`], [`OpenHow::WRITE_BENEATH`],
 //! decision 0200). A file to be judged by its descriptor before it is read
 //! -- a credential, a key -- is [`openat`]'s with [`READ_UNFOLLOWED`]: no
-//! link at the path's end, no wait.
+//! link at the path's end, no wait; and [`regular`] opens it so and holds
+//! it to being a regular file: how a vault's, a seal's, a wrap's and a
+//! key's file is opened to be read.
 
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
@@ -60,6 +62,127 @@ impl At<'_> {
 pub const READ_UNFOLLOWED: u32 =
     (libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_CLOEXEC)
         .cast_unsigned();
+
+/// What [`regular`] found in the place of a file to be read as a key or a
+/// vault: anything but a regular file, refused before a byte of it is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Irregular {
+    /// A symbolic link at the path's end, never followed.
+    #[error("it is a symbolic link, not a regular file")]
+    Link,
+    /// A directory.
+    #[error("it is a directory, not a regular file")]
+    Directory,
+    /// A named pipe, never waited on.
+    #[error("it is a named pipe, not a regular file")]
+    NamedPipe,
+    /// A socket.
+    #[error("it is a socket, not a regular file")]
+    Socket,
+    /// A device, one a driver serves or one none does.
+    #[error("it is a device, not a regular file")]
+    Device,
+}
+
+impl Irregular {
+    /// What `error`, one of [`regular`]'s, says was found, where it says a
+    /// thing that is no regular file.
+    #[must_use]
+    pub fn of(error: &std::io::Error) -> Option<Self> {
+        error
+            .get_ref()
+            .and_then(|inner| inner.downcast_ref::<Self>())
+            .copied()
+    }
+}
+
+/// The regular file at `path`, opened to be read as [`READ_UNFOLLOWED`]
+/// opens a file judged by its descriptor -- a vault's, a key's, a seal's --
+/// and held to what its descriptor says it is. Through no symbolic link at
+/// its name, and without waiting: a named pipe in its place is refused at
+/// once, never waited on until somebody writes it, which would hang the
+/// program that reads it.
+///
+/// # Errors
+///
+/// What the kernel answered -- [`std::io::ErrorKind::NotFound`] where
+/// nothing is there --; [`Irregular`], an error of kind
+/// [`std::io::ErrorKind::InvalidInput`], where a symbolic link, a
+/// directory, a named pipe, a socket or a device is there.
+pub fn regular(path: &std::path::Path) -> Result<std::fs::File, std::io::Error> {
+    use std::os::unix::ffi::OsStrExt as _;
+    use std::os::unix::fs::FileTypeExt as _;
+    let name = std::ffi::CString::new(path.as_os_str().as_bytes())?;
+    let file = match openat(At::WorkingDirectory, &name, READ_UNFOLLOWED, 0) {
+        Ok(opened) => std::fs::File::from(opened),
+        // Answers a kind of entry at the path's end gives, and others too:
+        // the entry itself, its link not followed, says which.
+        Err(errno @ (Errno::LOOP | Errno::NXIO)) => return Err(refused(errno, entry(path))),
+        Err(errno) => return Err(errno.into()),
+    };
+    let kind = file.metadata()?.file_type();
+    if kind.is_file() {
+        Ok(file)
+    } else if kind.is_dir() {
+        Err(irregular(Irregular::Directory))
+    } else if kind.is_fifo() {
+        Err(irregular(Irregular::NamedPipe))
+    } else {
+        // A socket and a link are refused by the open: a device is what
+        // remains.
+        Err(irregular(Irregular::Device))
+    }
+}
+
+/// [`Irregular`]'s error: of kind [`std::io::ErrorKind::InvalidInput`].
+fn irregular(what: Irregular) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidInput, what)
+}
+
+/// What the entry at a path's end is, its link not followed, as far as a
+/// refused open of it asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Entry {
+    /// A symbolic link.
+    Link,
+    /// A socket.
+    Socket,
+    /// A character or block device.
+    Device,
+    /// Anything else.
+    Other,
+}
+
+/// The entry at `path`'s end, its link not followed (`lstat(2)`); none
+/// where it cannot be asked -- gone since, or a loop of links above it.
+fn entry(path: &std::path::Path) -> Option<Entry> {
+    use std::os::unix::fs::FileTypeExt as _;
+    let kind = std::fs::symlink_metadata(path).ok()?.file_type();
+    Some(if kind.is_symlink() {
+        Entry::Link
+    } else if kind.is_socket() {
+        Entry::Socket
+    } else if kind.is_char_device() || kind.is_block_device() {
+        Entry::Device
+    } else {
+        Entry::Other
+    })
+}
+
+/// What an open refused with `errno` says, the entry at the path's end
+/// being `entry`: the entry's kind where the refusal is the one that kind
+/// gives -- `ELOOP` at a symbolic link never followed, `ENXIO` at a socket
+/// or at a device no driver serves --, and the kernel's answer as it is
+/// where it is not: a loop of links in a directory above, say, is no link
+/// at the path's end.
+fn refused(errno: Errno, entry: Option<Entry>) -> std::io::Error {
+    match (errno, entry) {
+        (Errno::LOOP, Some(Entry::Link)) => irregular(Irregular::Link),
+        (Errno::NXIO, Some(Entry::Socket)) => irregular(Irregular::Socket),
+        (Errno::NXIO, Some(Entry::Device)) => irregular(Irregular::Device),
+        _ => errno.into(),
+    }
+}
 
 /// `openat(2)`: the file at `path` opened, or made, as `flags` say, with
 /// `mode` less the umask where it is made.
@@ -329,6 +452,140 @@ mod tests {
         assert_eq!(unlinkat(at, c"third", 0), Err(Errno::NOENT));
         syncfs(directory.as_fd()).expect("synced");
         assert!(fstatfs(directory.as_fd()).expect("told").f_bsize > 0);
+    }
+
+    /// Verifies: REQ-VAULT-249, REQ-VAULT-343. Technique: fault-injection --
+    /// in the place of a file, each kind of thing the world can put there:
+    /// a symbolic link, a directory, a named pipe nobody writes, a socket
+    /// and a device; and nothing, and a name with a NUL. Oracle:
+    /// specification (`open(2)`, `fifo(7)`): a regular file opens and reads,
+    /// each other kind is refused by its name at once -- the pipe without
+    /// waiting for a writer --, nothing is the kernel's `NotFound`.
+    #[test]
+    fn a_regular_file_opens_and_anything_else_in_its_place_is_refused_by_its_kind() {
+        use std::os::unix::net::UnixListener;
+
+        use super::Irregular;
+
+        let scratch = tempfile::tempdir().expect("a directory");
+        let at = |name: &str| scratch.path().join(name);
+        std::fs::write(at("file"), b"kept").expect("written");
+        let mut read = String::new();
+        super::regular(&at("file"))
+            .expect("a regular file")
+            .read_to_string(&mut read)
+            .expect("read");
+        assert_eq!(read, "kept");
+        std::os::unix::fs::symlink(at("file"), at("link")).expect("linked");
+        std::fs::create_dir(at("directory")).expect("made");
+        atomos_testkit::told::pipe(&at("pipe"));
+        let _socket = UnixListener::bind(at("socket")).expect("bound");
+        for (path, kind, said) in [
+            (at("link"), Irregular::Link, "a symbolic link"),
+            (at("directory"), Irregular::Directory, "a directory"),
+            (at("pipe"), Irregular::NamedPipe, "a named pipe"),
+            (at("socket"), Irregular::Socket, "a socket"),
+            (
+                std::path::PathBuf::from("/dev/null"),
+                Irregular::Device,
+                "a device",
+            ),
+        ] {
+            let refused = super::regular(&path).expect_err("refused");
+            assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput, "{said}");
+            assert_eq!(
+                refused.to_string(),
+                format!("it is {said}, not a regular file"),
+                "{}",
+                path.display()
+            );
+            assert_eq!(Irregular::of(&refused), Some(kind), "{said}");
+        }
+        assert_eq!(Irregular::of(&std::io::Error::other("anything else")), None);
+        assert_eq!(
+            super::regular(&at("absent")).expect_err("nothing").kind(),
+            std::io::ErrorKind::NotFound
+        );
+        assert_eq!(
+            super::regular(std::path::Path::new("a\0name"))
+                .expect_err("no name")
+                .kind(),
+            std::io::ErrorKind::InvalidInput
+        );
+    }
+
+    /// Verifies: REQ-VAULT-249, REQ-VAULT-343. Technique: fault-injection --
+    /// a loop of symbolic links in a directory above the file, and each
+    /// answer of a refused open beside each kind of entry at the path's
+    /// end, a device no driver serves among them (which no test's process
+    /// may make). Oracle: specification (`open(2)`: `ELOOP` at a link
+    /// `O_NOFOLLOW` does not follow and at too many links on the way;
+    /// `ENXIO` at a socket and at a device no driver serves): a refusal is
+    /// named by the entry's kind only where that kind gives it, and is the
+    /// kernel's own answer otherwise -- never a link or a socket that is
+    /// none.
+    #[test]
+    fn a_refused_open_is_named_by_the_entry_at_the_path_s_end_alone() {
+        use super::{Entry, Irregular, entry, refused};
+        use crate::Errno;
+
+        let scratch = tempfile::tempdir().expect("a directory");
+        let at = |name: &str| scratch.path().join(name);
+        std::os::unix::fs::symlink(at("b"), at("a")).expect("linked");
+        std::os::unix::fs::symlink(at("a"), at("b")).expect("linked");
+        let looped = super::regular(&at("a").join("vault")).expect_err("a loop above");
+        assert_eq!(Irregular::of(&looped), None);
+        assert_eq!(
+            looped.to_string(),
+            "Too many levels of symbolic links (os error 40)"
+        );
+        std::fs::write(at("file"), b"kept").expect("written");
+        let _socket = std::os::unix::net::UnixListener::bind(at("socket")).expect("bound");
+        assert_eq!(
+            [
+                entry(&at("a")),
+                entry(&at("socket")),
+                entry(std::path::Path::new("/dev/null")),
+                entry(&at("file")),
+                entry(&at("a").join("vault")),
+            ],
+            [
+                Some(Entry::Link),
+                Some(Entry::Socket),
+                Some(Entry::Device),
+                Some(Entry::Other),
+                None
+            ]
+        );
+        let named = |errno: Errno, entry: Option<Entry>| {
+            let said = refused(errno, entry);
+            (Irregular::of(&said), said.to_string())
+        };
+        let kernel = |errno: Errno| (None, std::io::Error::from(errno).to_string());
+        let irregular = |what: Irregular| (Some(what), what.to_string());
+        assert_eq!(
+            named(Errno::LOOP, Some(Entry::Link)),
+            irregular(Irregular::Link)
+        );
+        assert_eq!(
+            named(Errno::NXIO, Some(Entry::Socket)),
+            irregular(Irregular::Socket)
+        );
+        assert_eq!(
+            named(Errno::NXIO, Some(Entry::Device)),
+            irregular(Irregular::Device)
+        );
+        for entry in [
+            None,
+            Some(Entry::Other),
+            Some(Entry::Socket),
+            Some(Entry::Device),
+        ] {
+            assert_eq!(named(Errno::LOOP, entry), kernel(Errno::LOOP), "{entry:?}");
+        }
+        for entry in [None, Some(Entry::Other), Some(Entry::Link)] {
+            assert_eq!(named(Errno::NXIO, entry), kernel(Errno::NXIO), "{entry:?}");
+        }
     }
 
     #[test]

@@ -200,8 +200,39 @@ fn agreed(computed: [u8; 32], reckoned: [u8; 32]) -> Result<(), Error> {
 /// # Errors
 ///
 /// What the file system said where the file or a directory above it could
-/// not be made, written, synced or renamed.
+/// not be made, written, synced or renamed, of its kind and naming the file
+/// ([`Unput`]).
 pub fn put(place: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
+    written(place, bytes).map_err(|why| unput(place, why))
+}
+
+/// A file of the vault's that was not put whole at its place on an ESP:
+/// the file named, and what the file system said under it.
+#[derive(Debug, thiserror::Error)]
+#[error("{} was not put whole on its ESP", place.display())]
+pub struct Unput {
+    /// The file's place.
+    pub place: PathBuf,
+    /// What the file system said.
+    #[source]
+    pub why: std::io::Error,
+}
+
+/// `why`, the file system's answer at `place`, as an error of its kind that
+/// names the file ([`Unput`]).
+pub(crate) fn unput(place: &Path, why: std::io::Error) -> std::io::Error {
+    std::io::Error::new(
+        why.kind(),
+        Unput {
+            place: place.to_owned(),
+            why,
+        },
+    )
+}
+
+/// `bytes` put at `place` as [`put`] says, its error the file system's
+/// alone.
+fn written(place: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
     let directory = place.parent().unwrap_or(Path::new("."));
     // Each directory made here kept by its parent too: a name on FAT is
     // an entry of the directory above it.
@@ -265,9 +296,11 @@ pub fn found(places: &[PathBuf]) -> Found {
     found
 }
 
-/// The seal at `place`, or why there is none that reads.
+/// The seal at `place`, or why there is none that reads: opened as a
+/// vault's file is, through no link at its name and without waiting, and
+/// held to being a regular file, as its one writer ([`put`]) makes it.
 fn read(place: &Path) -> Result<Sealed, Lack> {
-    let file = match std::fs::File::open(place) {
+    let file = match atomos_syscall_process::file::regular(place) {
         Ok(file) => file,
         Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Err(Lack::Absent),
         Err(why) => return Err(Lack::Unread(atomos_error::said(&why))),
@@ -659,13 +692,13 @@ mod tests {
         put(&place, &framed(&[1], &[2])).expect("put");
         put(&place, &framed(&[3], &[4])).expect("put again");
         assert_eq!(std::fs::read(&place).expect("read"), framed(&[3], &[4]));
-        // A directory in the seal's place cannot be read as one, and a place
+        // A directory in the seal's place is no file to read, and a place
         // below a file cannot be opened: each unread, not absent.
         let unread = at.path().join("unread");
         std::fs::create_dir_all(unread.join("vault.tpm")).expect("made");
         let found = found(&[unread.join("vault.tpm"), blocked.join("vault.tpm")]);
         assert!(
-            matches!(&found.lacking[0].1, Lack::Unread(said) if said.contains("os error 21")),
+            matches!(&found.lacking[0].1, Lack::Unread(said) if said == "it is a directory, not a regular file"),
             "{found:?}"
         );
         assert!(

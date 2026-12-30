@@ -55,6 +55,10 @@ thiserror = { workspace = true }
 # The policy of PCR 11 the build signs, which the moment's first step is
 # held to.
 atomos-image = { workspace = true }
+# The crashes of a power cut, injected before each step of the seal's one
+# writer, and the staging of the ESP's FAT, which keeps no unnamed file
+# (CONTRIBUTING.md §5d rule 52): tests/faults.rs.
+atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # Every wait of a test bounded by its category, and the programs the
 # oracles run (§7, §5d rule 35).
 atomos-testkit = { workspace = true }

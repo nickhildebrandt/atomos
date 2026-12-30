@@ -92,6 +92,9 @@ thiserror = { workspace = true }
 # How long before the root ends the claim `trust:root_lasts` fails, which the
 # watch says too: one number, held to by tests/watch.rs.
 atomos-config = { workspace = true }
+# The crashes of a power cut, injected before each step of the device
+# vault's one writer (CONTRIBUTING.md §5d rule 52): tests/faults.rs.
+atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # The tests a `harness = false` target lists and runs, with libtest's
 # arguments and output (decision 0104): tests/full.rs.
 atomos-test-harness = { workspace = true }

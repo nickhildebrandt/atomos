@@ -521,7 +521,7 @@ fn only_a_written_index_has_a_count() {
     }
 }
 
-/// Verifies: REQ-TPM-22. Technique: fault injection -- each NV command
+/// Verifies: REQ-TPM-22. Technique: fault-injection -- each NV command
 /// refused: by the TPM itself, a read of an index never written
 /// (`TPM_RC_NV_UNINITIALIZED`) and a counter's increment of an ordinary
 /// index (`TPM_RC_ATTRIBUTES`); by a stand-in in failure mode
@@ -569,7 +569,7 @@ fn each_nv_command_the_tpm_refuses_is_said_refused_by_its_name() {
     assert_eq!(found.name, minimum.name(&[], false));
 }
 
-/// Verifies: REQ-TPM-22. Technique: fault injection -- a counter's
+/// Verifies: REQ-TPM-22. Technique: fault-injection -- a counter's
 /// increment answered `TPM_RC_NV_RATE`, which the TPM stack hands on at
 /// once, and `TPM_RC_RETRY` and `TPM_RC_TESTING` each time, more often
 /// than the stack sends a command again; then `TPM_RC_RETRY` twice, fewer.
@@ -694,7 +694,7 @@ fn a_raise_counts_every_day_in_one_session_and_stops_at_the_day_asked() {
     );
 }
 
-/// Verifies: REQ-TPM-23. Technique: fault injection -- Setup's act with
+/// Verifies: REQ-TPM-23. Technique: fault-injection -- Setup's act with
 /// every other count of the minimum answered `TPM_RC_NV_RATE`. Oracle:
 /// specification (TPM 2.0 Part 2, `TPM_RC_NV_RATE` and
 /// `TPM_PT_NV_WRITE_RECOVERY`): each busy answer is waited out by the time
@@ -747,7 +747,7 @@ fn setup_waits_out_a_tpm_that_limits_its_nv_writes_by_the_time_it_names() {
     );
 }
 
-/// Verifies: REQ-TPM-23. Technique: fault injection -- Setup's act with
+/// Verifies: REQ-TPM-23. Technique: fault-injection -- Setup's act with
 /// every count of the minimum answered `TPM_RC_NV_RATE`, and with the
 /// record's write answered so. Oracle: specification: a TPM busy again,
 /// after the time it named, with nothing written since its last wait is
@@ -786,7 +786,7 @@ fn a_tpm_busy_again_with_nothing_written_since_its_wait_is_said_busy() {
     );
 }
 
-/// Verifies: REQ-TPM-23. Technique: fault injection -- the first count of
+/// Verifies: REQ-TPM-23. Technique: fault-injection -- the first count of
 /// the minimum answered `TPM_RC_NV_RATE`, and then the read of how far the
 /// act came (`TPM2_NV_ReadPublic`), or of the time the TPM names before
 /// another write (`TPM2_GetCapability`), refused (`TPM_RC_FAILURE`); and
@@ -862,7 +862,7 @@ fn with_the_record(directory: &Path) -> (Emulator, Interposed, Tpm, StorageParen
     (emulator, interposed, tpm, parent, pcr_7)
 }
 
-/// Verifies: REQ-TPM-22, REQ-TPM-6. Technique: fault injection -- PCR 10
+/// Verifies: REQ-TPM-22, REQ-TPM-6. Technique: fault-injection -- PCR 10
 /// extended between the policy's step and the record's write, as the
 /// kernel measures a module it loads at the first start (IMA): before the
 /// first write, then before every write. Oracle: specification (TPM 2.0
@@ -923,7 +923,7 @@ fn a_record_s_write_a_pcr_measured_beside_fails_is_asked_again_in_a_new_session(
     );
 }
 
-/// Verifies: REQ-TPM-22. Technique: fault injection -- PCR 7 extended
+/// Verifies: REQ-TPM-22. Technique: fault-injection -- PCR 7 extended
 /// between the policy's step and the record's write, as a Secure Boot
 /// state changed under it; and the write refused by the TPM's policy check
 /// with PCR 7 as it was. Oracle: specification (TPM 2.0 Part 3,

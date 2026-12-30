@@ -71,7 +71,8 @@ pub const KMS: &str = "kms";
 pub const REAL_WORLD: &str = "real-world";
 
 /// The module of a test target that holds the measurements: the stage asks
-/// a target's program for its tests alone (`--module real_world`).
+/// a target's program for its tests, and those
+/// [`crate::listing::NAMED`] names beside them (`gating --measured`).
 pub const MEASURED: &str = "real_world";
 
 /// The features §5d rule 33 names a test's needs by: every other feature
