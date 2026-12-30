@@ -17,12 +17,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
 use atomos_budget::Reservation;
-use atomos_paint::kurbo::{Affine, BezPath, Point, Rect, Shape as _};
+use atomos_geometry::{Affine, BezPath, Point, Rect, Shape as _};
 use atomos_paint::list::colour::Colour;
 use atomos_paint::list::glyph::{GlyphRun, Rendering};
 use atomos_paint::list::paint::Paint;
-use atomos_paint::list::{Blend, DisplayList, FillRule, Group, Item, Kind, Provenance};
-use atomos_paint::raster::PATTERN_DEPTH;
+use atomos_paint::list::{
+    Blend, DisplayList, FillRule, Group, Item, Kind, PATTERN_DEPTH, Provenance,
+};
 use atomos_pdf_font::{FontGlyph, Fonts, GlyphId};
 use atomos_pdf_syntax::content::{Operation, Operations, Operator, Stop};
 use atomos_pdf_syntax::context::Context;

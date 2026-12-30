@@ -9,11 +9,11 @@
 
 mod common;
 
-use atomos_paint::kurbo::{Affine, PathEl, Point, Rect, Shape as _};
+use atomos_geometry::{Affine, Cap, Join, PathEl, Point, Rect, Shape as _};
 use atomos_paint::list::colour::ColourSpace;
 use atomos_paint::list::glyph::GlyphRun;
 use atomos_paint::list::paint::Paint;
-use atomos_paint::list::stroke::{Cap, Join, Stroke};
+use atomos_paint::list::stroke::Stroke;
 use atomos_paint::list::{Blend, FillRule, Item, Kind, NESTING};
 use atomos_pdf_interpret::Interpretation;
 use atomos_pdf_syntax::diagnostic::Code;

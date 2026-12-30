@@ -1,31 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The pen a path is stroked with (ISO 32000-2 §8.4.3): its width, the
-//! joins and caps of its segments, its dash and its miter limit.
+//! joins and caps of its segments, its dash and its miter limit. Its
+//! joins and caps are the plane geometry's ([`atomos_geometry::Join`],
+//! [`atomos_geometry::Cap`]), the stroker's own, never a second pair.
 
-/// How a stroke's segments meet (§8.4.3.4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum Join {
-    /// Extended to a point, within the miter limit.
-    #[default]
-    Miter,
-    /// Rounded.
-    Round,
-    /// Cut off.
-    Bevel,
-}
-
-/// How a stroke's open ends are drawn (§8.4.3.3).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum Cap {
-    /// Squared off at the end.
-    #[default]
-    Butt,
-    /// Rounded.
-    Round,
-    /// Squared off half the width past the end.
-    Square,
-}
+use atomos_geometry::{Cap, Join};
 
 /// A stroke's pen. A record.
 #[derive(Debug, Clone, PartialEq)]

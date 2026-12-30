@@ -14,7 +14,7 @@
 use std::sync::Arc;
 
 use atomos_budget::{EntryKind, Key, Stored};
-use atomos_paint::kurbo::{Affine, Rect, Shape as _};
+use atomos_geometry::{Affine, Rect, Shape as _};
 use atomos_paint::list::{DisplayList, Provenance};
 use atomos_pdf_font::Fonts;
 use atomos_pdf_syntax::diagnostic::Code;
