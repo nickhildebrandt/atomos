@@ -16,10 +16,9 @@
 //! reading of that script, put where `ci/legacy.sh` is, written with
 //! `ATOMOS_BLESS=1 cargo test -p atomos-ci --test checks`. So a check the
 //! shell ran and the driver's jobs do not is a failure here, and so is one
-//! added without its line. The driver's own additions, which the shell
-//! never ran, are named below with why. A stage whose jobs are the
-//! driver's alone -- the replay of the fuzz targets' corpora -- has no
-//! function of the shell's, and its own tests (`tests/replay.rs`).
+//! added without its line. A stage whose jobs are the driver's alone --
+//! the replay of the fuzz targets' corpora -- has no function of the
+//! shell's, and its own tests (`tests/replay.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -28,14 +27,6 @@ use std::path::PathBuf;
 use atomos_ci::machine::Machine;
 use atomos_ci::model::{Stage, Tier};
 use atomos_ci::plan::{self, Asked, GIB, Job, Work};
-
-/// The checks the driver's jobs run that the shell at f5c315f82 did not,
-/// each with its stage: the rules added with the driver (decision 0200).
-const ADDED: &[(&str, &str)] = &[
-    // §5d rule 34's names of property tests, which coverage skips by name
-    // and a twin of the same name would be skipped with.
-    ("coverage", "check_property_names"),
-];
 
 /// The checks a slice of decision 0200 ported out of the shell into the
 /// driver's own jobs, each with its stage, its name in the shell, the job
@@ -516,11 +507,6 @@ fn the_driver_s_jobs_run_every_check_the_shell_ran() {
         sets.get_mut(*stage)
             .expect("a stage")
             .insert((*check).to_owned());
-    }
-    // Blessed from the shell at f5c315f82, which had none of them.
-    for (stage, check) in ADDED {
-        let set = sets.get_mut(*stage).expect("a stage of the driver's");
-        assert!(set.remove(*check), "{stage} no longer reaches {check}");
     }
     atomos_testkit::golden::held(
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/checks/stages.txt"),

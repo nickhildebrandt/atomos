@@ -509,8 +509,6 @@ BREAKERS=(
     "check_skips_allowed|breaker_skips_printed_by_a_test|-|crates/atomos-alpha/tests/a.rs:2 prints a skip of its own"
     "check_host_tools|breaker_host_tools_uninstalled|-|cargo-frobnicate, which ci/tools.tsv does not list"
     "check_host_tools|breaker_host_tools_unpinned|-|cargo-frobnicate, which ci/tools.tsv does not list"
-    "check_property_names|breaker_property_names_twin|-|round_trips names another test or module too"
-    "check_property_names|breaker_property_names_held|-|round_trips_once holds round_trips"
     "check_test_steps|breaker_test_steps_uncounted|-|was not refused, saying: cargo ran 2 program(s), and its runner recorded 1"
     "check_test_steps|breaker_test_steps_doc_tests|-|was not refused, saying: doc tests are run by rustdoc"
     "check_test_steps|breaker_test_steps_without_cargo|-|was not refused, saying: could not be recorded: its command runs no cargo test"
@@ -3278,8 +3276,7 @@ check_left_out_handed() {
     said="$(
         ATOMOS_CI_LEFT_OUT=$'--skip\nplanted::old\n--skip\nplanted::older'
         ATOMOS_CI_LEFT_OUT_ROWS=$'test a/lib/a/old\tplanted::old\nprogram a/test/b\tplanted::older\nprogram a/test/b\tplanted::oldest'
-        property_tests() { printf 'planted_property\n'; }
-        coverage_skips
+        coverage_skips planted_property
         [ "${COVERAGE_SKIPS[*]}" = "--skip planted_property --skip planted::old --skip planted::older" ] \
             || printf 'FAIL\tcoverage\x27s measurement runs a test ci/obsolete.tsv leaves out: %s\n' "${COVERAGE_SKIPS[*]}"
         rows="$(coverage_left_out_rows)"
@@ -4686,6 +4683,17 @@ COVERAGE_ORACLES=(atomos-tpm atomos-device-signer atomos-journal atomos-keyring 
 # coverage breaker's measurement of its own fixture runs none.
 COVERAGE_ORACLE_RUNS=()
 
+# The seed every runner of proptest's draws from in coverage's measurement
+# (proptest's own PROPTEST_RNG_SEED, which every configuration made from
+# proptest's default reads: the testkit's, `with_cases`, `Config::default`).
+# The property tests of a `proptest!` block are left out by name; a test
+# that runs proptest's `TestRunner` itself -- inside a plain `#[test]`, a
+# trial, or a child process it starts -- is measured, and drew at random
+# before: a line only some of its draws reach was covered in one run and
+# not the next (CONTRIBUTING §7). Under one seed it draws the same cases in
+# every run of one tree.
+COVERAGE_PROPTEST_SEED=1
+
 # The core, which §7 holds to 100 % coverage and to every mutant caught: the
 # paths of ci/core-paths.tsv, a row each, its comments and blank lines aside,
 # read into CORE_PATHS. What each file is there for, the list says; that each
@@ -4706,76 +4714,6 @@ core_paths() {
         action "restore the core's rows"
         return 1
     fi
-}
-
-# The property tests, by name, one a line: what the core is measured
-# without. libtest skips by substring of a test's whole path, so a name that
-# another test's path holds -- its name, the same name included, or a
-# module's -- would skip that one too; such a pair is said instead, on a
-# line of its own that starts with CLASH. Two property tests of one name
-# clash with nothing: both are skipped, as both should be.
-property_tests() {
-    python3 - "$REPO_ROOT" <<'PYEOF'
-import pathlib
-import re
-import sys
-
-names, others = set(), set()
-for path in sorted(pathlib.Path(sys.argv[1]).glob("crates/**/*.rs")):
-    text = path.read_text(encoding="utf-8")
-    blocks = []
-    for start in re.finditer(r"proptest!\s*\{", text):
-        depth, end = 0, start.end() - 1
-        for end in range(start.end() - 1, len(text)):
-            depth += {"{": 1, "}": -1}.get(text[end], 0)
-            if depth == 0:
-                break
-        blocks.append((start.end() - 1, end))
-        names.update(re.findall(r"\bfn\s+([a-z_0-9]+)\s*\(", text[start.end() - 1 : end]))
-    for found in re.finditer(r"\b(?:fn|mod)\s+([a-z_0-9]+)", text):
-        if not any(begin <= found.start() < end for begin, end in blocks):
-            others.add(found.group(1))
-clashes = sorted(
-    f"{name} names another test or module too" if other == name else f"{other} holds {name}"
-    for name in names
-    for other in others
-    if name in other
-)
-if clashes:
-    print("CLASH " + "; ".join(clashes))
-else:
-    print("\n".join(sorted(names)))
-PYEOF
-}
-
-# The property tests' names against every other test's and module's: each
-# skipped by name while coverage is measured, none may skip another.
-check_property_names() {
-    ask_breakers check_property_names || return
-    local said
-    said="$(property_tests)"
-    if [[ "$said" == CLASH* ]]; then
-        fail "a property test's name is part of another test's or module's: ${said#CLASH } (§7)"
-        action "rename the property test: the core is measured skipping it, by its name"
-        return 1
-    fi
-    note "$(grep -c . <<<"$said") property test(s), each skipped by a name no other test holds"
-}
-
-# The property names' breakers: a fixed test of a property test's own name,
-# and one whose name holds it.
-breaker_property_names_twin() {
-    mkdir -p "$1/crates/atomos-alpha/src" "$1/crates/atomos-alpha/tests"
-    printf 'proptest! {\n    #[test]\n    fn round_trips(value in 0u8..) {}\n}\n' >"$1/crates/atomos-alpha/src/lib.rs"
-    printf '#[test]\nfn round_trips() {}\n' >"$1/crates/atomos-alpha/tests/fixed.rs"
-    check_property_names
-}
-
-breaker_property_names_held() {
-    mkdir -p "$1/crates/atomos-alpha/src"
-    printf 'proptest! {\n    #[test]\n    fn round_trips(value in 0u8..) {}\n}\n#[test]\nfn round_trips_once() {}\n' \
-        >"$1/crates/atomos-alpha/src/lib.rs"
-    check_property_names
 }
 
 # A coverage run that did not pass, said as what it was: a test that failed
@@ -4902,6 +4840,7 @@ coverage_measure() {
         # `%m`, the program's module signature, tells a torn profile's
         # program (coverage_settle).
         export LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw"
+        export PROPTEST_RNG_SEED="$COVERAGE_PROPTEST_SEED"
         test_steps_begin || exit 1
         test_step_record 0 "$step" "" cargo test --workspace --tests -- "$@"
         for oracle in "${COVERAGE_ORACLE_RUNS[@]}"; do
@@ -4982,6 +4921,7 @@ coverage_measure_features() {
                 --message-format=json-render-diagnostics >"$run/messages-feature.json" || exit
             coverage_linked "$run" "$run/messages-feature.json" || exit
             export LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw"
+            export PROPTEST_RNG_SEED="$COVERAGE_PROPTEST_SEED"
             bounded_test_run "$step" "$run/tests-feature.log" \
                 cargo test -p "${words[0]}" --features "${words[1]}" "${words[@]:2}" -- "$@"
             status=$?
@@ -5481,15 +5421,15 @@ coverage_shares_read() {
 }
 
 # The words coverage's measurement hands every test program, into
-# COVERAGE_SKIPS: `--skip` and each property test's name, and the words the
-# run leaves out by ci/obsolete.tsv (CONTRIBUTING §9), whose tests run in a
-# pass of their own (coverage_left_out_passes).
+# COVERAGE_SKIPS: `--skip` and each property test's name of $1, a line each,
+# and the words the run leaves out by ci/obsolete.tsv (CONTRIBUTING §9),
+# whose tests run in a pass of their own (coverage_left_out_passes).
 coverage_skips() {
     COVERAGE_SKIPS=()
     local name
     while IFS= read -r name; do
         [ -n "$name" ] && COVERAGE_SKIPS+=(--skip "$name")
-    done < <(property_tests)
+    done <<<"$1"
     left_out_words
     COVERAGE_SKIPS+=("${LEFT_OUT[@]}")
 }
@@ -5565,9 +5505,17 @@ stage_coverage() {
     # The property tests, by name. Coverage is measured without them: a line
     # only one of them reaches is covered in one run and not in the next, and
     # a gate that passes by chance is no gate. Every line is run by fixed
-    # tests; the property tests run in the mechanism stage, and above.
-    check_property_names || return
-    coverage_skips
+    # tests; the property tests run in the mechanism stage, and above. The
+    # driver reads them from the index, and gives no names where one would
+    # leave out another test too (C-TESTCODE-23).
+    local properties
+    if ! properties="$("$ATOMOS_CI_DRIVER" properties "$REPO_ROOT")"; then
+        fail "coverage: the property tests' names could not be given; the driver said why above"
+        action "rename the property test, or what holds its name: the core is measured skipping it, by its name"
+        return 1
+    fi
+    note "coverage: $(grep -c . <<<"$properties") property test(s), each skipped by a name no other test holds"
+    coverage_skips "$properties"
     local -a without_properties=("${COVERAGE_SKIPS[@]}")
     # A model check's exhaustive exploration and its drawn schedules run a
     # share of their cases here, on one thread: what coverage needs of them
