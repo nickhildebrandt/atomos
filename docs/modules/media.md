@@ -139,7 +139,12 @@ PipeWire's socket). Beside the baseline, each keeps the walls the same
 program had as a unit of the person's own manager (archreview-r129
 R129-2): System V's IPC and POSIX message queues of its own
 (`PrivateIPC=yes`), and the calls that need a capability refused
-(`SystemCallFilter=~@privileged`).
+(`SystemCallFilter=~@privileged`). Each opens as many files as every
+program of the person's session that must go on, `LimitNOFILE=65536`
+(`person::SESSION_FILES`): run as the person, it passes descriptors on
+the person's count, above what the apps can leave in flight (rulebook
+R22.64, [measurement
+0497](../measurements/0497-descriptors-in-flight-per-kernel-user.md)).
 
 One wall of the person's manager's cannot stay: a user namespace of its
 own (`PrivateUsers=yes`). A unit of the system's manager sees `/proc` as

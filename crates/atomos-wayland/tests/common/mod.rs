@@ -163,6 +163,14 @@ impl Neighbour {
         self.queue.handle()
     }
 
+    /// What the neighbour asked written to the server's socket, and not
+    /// read there yet.
+    pub(crate) fn sent(&self) {
+        self.connection
+            .flush()
+            .expect("the neighbour's requests sent");
+    }
+
     /// The protocol error the neighbour was ended with, if it was.
     pub(crate) fn protocol_error(&self) -> Option<ProtocolError> {
         self.connection.protocol_error()
@@ -534,6 +542,35 @@ impl<S: Served> World<S> {
         self.clients.as_mut().map_or_default(Clients::take_dropped)
     }
 
+    /// The room the compositor finds on the client's connection now
+    /// (`Clients::room`), and whether the loop is woken for it once its room
+    /// is awaited -- awaited no longer after. Of a world served through
+    /// `atomos_wayland::clients` alone.
+    pub(crate) fn room(&mut self) -> (usize, bool) {
+        let clients = self
+            .clients
+            .as_mut()
+            .expect("the world's clients served through atomos_wayland::clients");
+        let handle = self.display.handle();
+        let id = self.client.id();
+        let room = clients.room(&handle, &id);
+        clients.await_room(std::slice::from_ref(&id));
+        let woken = {
+            let waker = clients.room_waker();
+            let mut asked = [atomos_syscall::event::PollFd::new(
+                &waker,
+                atomos_syscall::event::PollFlags::IN,
+            )];
+            let look = atomos_syscall::time::Timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            };
+            atomos_syscall::event::poll(&mut asked, Some(&look)).expect("polled") == 1
+        };
+        clients.await_room(&[]);
+        (room, woken)
+    }
+
     /// Both sides pumped until each has handled what the other said.
     pub(crate) fn pump(&mut self) {
         pumped(
@@ -544,6 +581,37 @@ impl<S: Served> World<S> {
             &mut self.queue,
             &mut self.heard,
         );
+    }
+
+    /// [`World::pump`]'s turns of the compositor -- every client's requests
+    /// read and answered, and what it holds for them written -- the client
+    /// reading nothing: what it is passed stays unread with it.
+    pub(crate) fn pump_unread(&mut self) {
+        for _ in 0..ROUNDS {
+            let _ = self.connection.flush();
+            match self.clients.as_mut() {
+                Some(clients) => clients
+                    .dispatch(&mut self.display, &mut self.server)
+                    .expect("the clients dispatched"),
+                None => {
+                    self.display
+                        .dispatch_clients(&mut self.server)
+                        .expect("the display dispatched its clients");
+                }
+            }
+            let _ = self.display.flush_clients();
+        }
+    }
+
+    /// The events the client was told since it was last asked, read
+    /// without a turn of the compositor's, taken.
+    pub(crate) fn read(&mut self) -> Vec<Event> {
+        if let Some(guard) = self.queue.prepare_read() {
+            // Nothing to read is no failure.
+            let _ = guard.read();
+        }
+        let _ = self.queue.dispatch_pending(&mut self.heard);
+        std::mem::take(&mut self.heard.events)
     }
 
     /// The display's handle.

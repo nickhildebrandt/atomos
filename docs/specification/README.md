@@ -3045,6 +3045,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/ipp.rs | minor | CONTRIBUTING §7 | a printer in a test's process |
 | crates/atomos-testkit/src/printer_raster.rs | minor | CONTRIBUTING §7 | a printer's reading of raster in a test's process |
 | crates/atomos-testkit/src/journal_files.rs | minor | CONTRIBUTING §7 | journald's own files for the tests |
+| crates/atomos-testkit/src/kernel_user.rs | major | CONTRIBUTING §7; R22.64 | a test run again as a kernel user of its own, one at a time, for what the kernel counts per user, and descriptors it holds in flight |
 | crates/atomos-testkit/src/kernel_module.rs | minor | CONTRIBUTING §7 | a kernel module's ELF object for a reader's tests |
 | crates/atomos-testkit/src/lib.rs | minor | CONTRIBUTING §7 | declares the modules |
 | crates/atomos-testkit/src/line.rs | minor | CONTRIBUTING §7 | a metered line to a server, cut where a test asks |

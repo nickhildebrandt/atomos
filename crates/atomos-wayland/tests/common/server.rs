@@ -305,6 +305,8 @@ pub(crate) struct Server {
     /// Each security context committed, in order.
     pub(crate) contexts: Vec<SecurityContext>,
     pub(crate) dmabuf: DmabufState,
+    /// The input method's globals and whether it holds the keyboard.
+    pub(crate) input_method: InputMethodState,
     /// Each DMA-BUF buffer imported, in order.
     pub(crate) imported: Vec<Imported>,
     /// Each DMA-BUF buffer's id whose buffer was destroyed, in order.
@@ -352,10 +354,10 @@ impl Served for Server {
         let _ = CommitTimingState::new::<Self>(handle);
         let _ = TearingControlState::new::<Self>(handle);
         let seat = seat::<Self>(handle, serials.clone());
-        // The input method's globals, shown by the access table as the
-        // compositor shows them: their protocol is tested with its own
-        // compositor (`typist`).
-        let _ = InputMethodState::new::<Self>(
+        // The input method's globals, shown by the access table as the compositor
+        // shows them: their protocol is tested with its own compositor (`typist`),
+        // what waits on the descriptors it is passed here.
+        let input_method = InputMethodState::new::<Self>(
             handle,
             seat.keymap(),
             seat.repeat(),
@@ -422,6 +424,7 @@ impl Served for Server {
                 FormatTable::new(FORMATS).expect("the tests' format table"),
                 Some(DEVICE),
             ),
+            input_method,
             imported: Vec::new(),
             dmabufs_destroyed: Vec::new(),
             refusing: None,
@@ -785,8 +788,8 @@ impl SessionManagementHandler for Server {
     }
 }
 
-// The input method's globals are only shown and bound here: nothing is
-// told of them.
+// The input method's globals are shown and bound here, and its grab
+// waits on its keymap: nothing is told of them.
 impl InputMethodHandler for Server {
     fn input_method_committed(&mut self, _sent: Sent) {}
 
