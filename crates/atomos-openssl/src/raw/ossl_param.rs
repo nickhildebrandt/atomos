@@ -55,14 +55,19 @@ foreign_type_and_impl_send_sync! {
 // and the tests keep it.
 unsafe fn wipe(params: *mut ffi::OSSL_PARAM) {
     let mut param = params;
-    // SAFETY: OS-6: the array ends with an entry whose name is null, and
-    // each entry before it points to `data_size` bytes of its value, which
-    // the array owns.
-    unsafe {
-        while !(*param).key.is_null() {
-            ffi::OPENSSL_cleanse((*param).data, (*param).data_size);
-            param = param.add(1);
+    loop {
+        // SAFETY: OS-6: `param` is an entry of the array, which ends with an
+        // entry whose name is null; the walk stops at that one.
+        let entry = unsafe { param.read() };
+        if entry.key.is_null() {
+            break;
         }
+        // SAFETY: OS-6: an entry before the last points to `data_size` bytes
+        // of its value, which the array owns.
+        unsafe { ffi::OPENSSL_cleanse(entry.data, entry.data_size) };
+        // SAFETY: OS-6: the entry is not the last, so the next one is in the
+        // array.
+        param = unsafe { param.add(1) };
     }
 }
 
@@ -78,12 +83,11 @@ unsafe fn wipe(params: *mut ffi::OSSL_PARAM) {
 // SAFETY: OS-5: the `# Safety` above is the owner's drop to keep, the one
 // caller.
 unsafe fn clear_free(params: *mut ffi::OSSL_PARAM) {
-    // SAFETY: OS-5: the array is live until it is freed, once, after it
-    // was wiped.
-    unsafe {
-        wipe(params);
-        ffi::OSSL_PARAM_free(params);
-    }
+    // SAFETY: OS-5: the array is live until it is freed below; OS-6: it is
+    // one `OSSL_PARAM_BLD_to_param` made, which `wipe` asks.
+    unsafe { wipe(params) };
+    // SAFETY: OS-5: the array, wiped, is freed once, here.
+    unsafe { ffi::OSSL_PARAM_free(params) };
 }
 
 /// A builder of an array of parameters that borrows each name and value it
@@ -116,11 +120,10 @@ impl<'a> OsslParamBuilder<'a> {
     pub(crate) fn finish(&mut self) -> Result<OsslParamArray, ErrorStack> {
         // SAFETY: OS-3: the builder is live and reached through `&mut`, and
         // the names and values it points to are borrowed for `'a`. OS-4: the
-        // pointer is checked for null, and OpenSSL hands the array over.
-        unsafe {
-            let array = cvt_p(ffi::OSSL_PARAM_BLD_to_param(self.as_ptr()))?;
-            Ok(OsslParamArray::from_ptr(array))
-        }
+        // pointer is checked for null.
+        let array = cvt_p(unsafe { ffi::OSSL_PARAM_BLD_to_param(self.as_ptr()) })?;
+        // SAFETY: OS-4, OS-5: OpenSSL hands the array over, owned once.
+        Ok(unsafe { OsslParamArray::from_ptr(array) })
     }
 
     /// Pushes the UTF-8 string `value` under the name `key`.
@@ -312,13 +315,12 @@ pub(crate) mod tests {
     /// The entry named `key` of `params`, which holds it.
     pub(crate) fn entry(params: &impl AsParams, key: &std::ffi::CStr) -> ffi::OSSL_PARAM {
         // SAFETY: OS-3: the array is live for the call and ended by its
-        // entry of no name. OS-7: the name is a C string. OS-4: the answer
-        // is checked for null before it is read.
-        unsafe {
-            let found = ffi::OSSL_PARAM_locate_const(params.as_params(), key.as_ptr());
-            assert!(!found.is_null(), "no entry {key:?}");
-            *found
-        }
+        // entry of no name. OS-7: the name is a C string.
+        let found = unsafe { ffi::OSSL_PARAM_locate_const(params.as_params(), key.as_ptr()) };
+        assert!(!found.is_null(), "no entry {key:?}");
+        // SAFETY: OS-4: checked for null above; an entry of the array, live
+        // as long as it is.
+        unsafe { *found }
     }
 
     /// Verifies: REQ-CRYPTO-274, OS-6. Technique: partition. Oracle: specification.
@@ -349,8 +351,11 @@ pub(crate) mod tests {
             entry(&params, c"lanes").data.cast_const().cast(),
             &raw const lanes
         );
-        // SAFETY: OS-6: the array holds the four entries and its end.
-        let end = unsafe { *params.as_params().add(4) };
+        // SAFETY: OS-6: the array holds the four entries and its end, the
+        // fifth.
+        let end = unsafe { params.as_params().add(4) };
+        // SAFETY: OS-6: the array's end, live as long as the array is.
+        let end = unsafe { *end };
         assert!(end.key.is_null());
     }
 
@@ -389,13 +394,14 @@ pub(crate) mod tests {
             (0..3)
                 .map(|index| {
                     // SAFETY: OS-6: the array holds 3 entries before its
-                    // end, each pointing to `data_size` bytes it owns, live
-                    // while `array` is.
-                    unsafe {
-                        let param = &*array.as_ptr().add(index);
-                        std::slice::from_raw_parts(param.data.cast::<u8>(), param.data_size)
-                            .to_vec()
-                    }
+                    // end, so the place of entry `index` is inside it.
+                    let place = unsafe { array.as_ptr().add(index) };
+                    // SAFETY: OS-6: that entry, live while `array` is.
+                    let param = unsafe { &*place };
+                    // SAFETY: OS-6: the entry points to `data_size` bytes it
+                    // owns, live while `array` is.
+                    unsafe { std::slice::from_raw_parts(param.data.cast::<u8>(), param.data_size) }
+                        .to_vec()
                 })
                 .collect()
         };
