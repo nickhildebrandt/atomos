@@ -163,6 +163,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-methods",
+ "atomos-syscall-process",
  "atomos-testkit",
  "brotli",
  "bzip2",
@@ -2272,6 +2273,7 @@ dependencies = [
  "atomos-escl-simulator",
  "atomos-http",
  "atomos-secret",
+ "atomos-syscall-process",
  "atomos-testkit",
  "atomos-uri",
  "atomos-usb",
