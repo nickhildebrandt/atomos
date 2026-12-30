@@ -354,7 +354,7 @@ pub(super) fn wire_bytes(event: &Event) -> usize {
     HEADER
         + match event {
             Event::Window { app_id, title, .. } => {
-                3 * WORD + string(app_id.as_str()) + string(title.as_str())
+                4 * WORD + string(app_id.as_str()) + string(title.as_str())
             }
             Event::WindowClosed { .. }
             | Event::Focus { .. }
@@ -387,9 +387,15 @@ mod tests {
                 title,
                 workspace,
                 attention,
+                program,
             } => {
                 let wanting = if *attention == 1 { " attention" } else { "" };
-                format!("window {window} {app_id:?} {title:?} {workspace}{wanting}")
+                let of = if *program == 0 {
+                    String::new()
+                } else {
+                    format!(" program {program}")
+                };
+                format!("window {window} {app_id:?} {title:?} {workspace}{wanting}{of}")
             }
             Event::WindowClosed { window } => format!("closed {window}"),
             Event::Focus { window } => format!("focus {window}"),
@@ -412,6 +418,7 @@ mod tests {
             title: WireString::new(title).expect("no NUL"),
             workspace: 0,
             attention: false,
+            program: 0,
         }
     }
 
@@ -427,16 +434,18 @@ mod tests {
             title: WireString::literal("abcd"),
             workspace: 0,
             attention: 1,
+            program: 7,
         };
-        assert_eq!(wire_bytes(&window), 8 + 4 + (4 + 4) + (4 + 8) + 4 + 4);
+        assert_eq!(wire_bytes(&window), 8 + 4 + (4 + 4) + (4 + 8) + 4 + 4 + 4);
         let empty = Event::Window {
             window: 1,
             app_id: WireString::literal(""),
             title: WireString::literal(""),
             workspace: 0,
             attention: 0,
+            program: 0,
         };
-        assert_eq!(wire_bytes(&empty), 8 + 4 + (4 + 4) + (4 + 4) + 4 + 4);
+        assert_eq!(wire_bytes(&empty), 8 + 4 + (4 + 4) + (4 + 4) + 4 + 4 + 4);
         assert_eq!(wire_bytes(&Event::WindowClosed { window: 3 }), 12);
         assert_eq!(wire_bytes(&Event::Focus { window: 3 }), 12);
         assert_eq!(wire_bytes(&Event::Overview { shown: 1 }), 12);

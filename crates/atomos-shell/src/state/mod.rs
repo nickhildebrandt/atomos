@@ -323,7 +323,8 @@ impl State {
         self.imp().bus.replace(Some(bus.clone()));
     }
 
-    /// Activates `item`: an app that runs -- by the windows the compositor
+    /// Activates `item`: a program's row raises its window by its number;
+    /// an app that runs -- by the windows the compositor
     /// told, so that a result of the search, whose item knows nothing of
     /// them, is no other -- is brought to the front by the compositor, the
     /// person's act on the shell (R22.88), and asked for no second window;
@@ -343,6 +344,12 @@ impl State {
         item: &AppItem,
         context: &gio::AppLaunchContext,
     ) -> Result<(), launch::Error> {
+        // A program's row raises its window by its number: a program is no
+        // app, and is never raised by a name.
+        if item.window() != 0 {
+            self.request(&Request::ActivateWindow(item.window()));
+            return Ok(());
+        }
         let app_id = dock::app_id(&item.id()).to_owned();
         if item.running() || self.imp().desktop.borrow().is_running(&app_id) {
             self.request(&Request::ActivateApplication(app_id));
@@ -516,7 +523,10 @@ impl State {
         }
     }
 
-    /// The switcher's entries and choice made again.
+    /// The switcher's entries and choice made again: an app's by its
+    /// installed name, else its identifier; a program's -- a window of no
+    /// app -- by its window's own title, which proves nothing, under the
+    /// neutral program's icon, as the dock shows it.
     fn switcher_changed(&self) {
         let imp = self.imp();
         let desktop = imp.desktop.borrow();
@@ -525,6 +535,10 @@ impl State {
             .switcher()
             .into_iter()
             .map(|entry| {
+                if entry.app_id.is_empty() {
+                    let id = format!("window:{}", entry.window);
+                    return AppItem::new(&id, &entry.title, &icon(&installed, &id));
+                }
                 let id = format!("{}.desktop", entry.app_id);
                 let name = installed
                     .iter()

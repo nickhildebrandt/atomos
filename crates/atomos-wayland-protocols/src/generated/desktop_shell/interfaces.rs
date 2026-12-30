@@ -149,6 +149,7 @@ pub static ATOMOS_DESKTOP_SHELL_V1_INTERFACE: Interface = Interface {
                 ArgumentType::Str(AllowNull::No),
                 ArgumentType::Uint,
                 ArgumentType::Uint,
+                ArgumentType::Uint,
             ],
             since: 1u32,
             is_destructor: false,
