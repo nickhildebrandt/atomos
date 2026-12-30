@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	d120ed504f7d6a66
+inputs	0e044aca3dc383b0
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -309,6 +309,7 @@ workspace	atomos-time-record 0.1.0	-
 workspace	atomos-toolchain-file 0.1.0	-
 workspace	atomos-tpm 0.1.0	-
 workspace	atomos-tpm-model 0.1.0	-
+workspace	atomos-traffic-synthesis 0.1.0	-
 workspace	atomos-tree-digest 0.1.0	-
 workspace	atomos-trial-generator 0.1.0	-
 workspace	atomos-trusted-list 0.1.0	-
@@ -947,6 +948,7 @@ workspace-tests	atomos-time-record 0.1.0	-
 workspace-tests	atomos-toolchain-file 0.1.0	-
 workspace-tests	atomos-tpm 0.1.0	-
 workspace-tests	atomos-tpm-model 0.1.0	-
+workspace-tests	atomos-traffic-synthesis 0.1.0	-
 workspace-tests	atomos-tree-digest 0.1.0	-
 workspace-tests	atomos-trial-generator 0.1.0	-
 workspace-tests	atomos-trusted-list 0.1.0	-
@@ -1391,6 +1393,7 @@ release	atomos-ingress-definition 0.1.0	-
 release	atomos-init 0.1.0	-
 release	atomos-installer 0.1.0	-
 release	atomos-intake 0.1.0	-
+release	atomos-intrusion-rules 0.1.0	-
 release	atomos-ip-address 0.1.0	-
 release	atomos-jinja 0.1.0	-
 release	atomos-journal 0.1.0	-
@@ -1508,6 +1511,7 @@ release	atomos-time-record 0.1.0	-
 release	atomos-toolchain-file 0.1.0	-
 release	atomos-tpm 0.1.0	-
 release	atomos-tpm-model 0.1.0	-
+release	atomos-traffic-synthesis 0.1.0	-
 release	atomos-tree-digest 0.1.0	-
 release	atomos-trial-generator 0.1.0	-
 release	atomos-tsv 0.1.0	-
@@ -2113,6 +2117,7 @@ atomos-manual-build	atomos-ingress-definition 0.1.0	-
 atomos-manual-build	atomos-init 0.1.0	-
 atomos-manual-build	atomos-installer 0.1.0	-
 atomos-manual-build	atomos-intake 0.1.0	-
+atomos-manual-build	atomos-intrusion-rules 0.1.0	-
 atomos-manual-build	atomos-ip-address 0.1.0	-
 atomos-manual-build	atomos-jinja 0.1.0	-
 atomos-manual-build	atomos-journal 0.1.0	-
@@ -2194,6 +2199,7 @@ atomos-manual-build	atomos-time-record 0.1.0	-
 atomos-manual-build	atomos-toolchain-file 0.1.0	-
 atomos-manual-build	atomos-tpm 0.1.0	-
 atomos-manual-build	atomos-tpm-model 0.1.0	-
+atomos-manual-build	atomos-traffic-synthesis 0.1.0	-
 atomos-manual-build	atomos-tree-digest 0.1.0	-
 atomos-manual-build	atomos-tsv 0.1.0	-
 atomos-manual-build	atomos-tui 0.1.0	-
