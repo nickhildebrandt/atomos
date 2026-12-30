@@ -237,6 +237,7 @@ fn done(outcome: Outcome) -> Done {
         processor: Some(Duration::from_secs(10)),
         work: None,
         foreign: Vec::new(),
+        not_started: Vec::new(),
     }
 }
 
@@ -281,6 +282,7 @@ fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
         processor: None,
         work: None,
         foreign: Vec::new(),
+        not_started: Vec::new(),
     };
     ended[3] = done(Outcome::Failed("it ended with status 1".to_owned()));
     assert_eq!(status(&whole, &ended, &quiet, 0), code(1));
@@ -453,6 +455,37 @@ fn a_red_of_the_base_is_counted_in_its_section_and_the_run_fails() {
             )
         ),
         "1"
+    );
+}
+
+/// Verifies: REQ-CI-6193. Technique: equivalence partitioning -- a run
+/// whose every job started each of its programs, and one whose test job
+/// its run ended before two of them started (foldtrainsys2's coverage run
+/// of 2026-12-29: 4 of its 4 programs not started). Oracle: the
+/// requirement -- each program not started is named by its stage, never
+/// counted as passed, and the run fails as its job did.
+#[test]
+fn each_program_a_job_never_started_is_said_in_its_section_of_the_summary() {
+    let whole = planned(&Asked::default());
+    let mut ended: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+    let heading = "test program(s) not started: none of their tests passed or failed";
+    let (summary, _, _) = summary_of(&whole, &ended, &[]);
+    assert!(!format!("{summary:?}").contains(heading), "{summary:?}");
+    ended[1] = Done {
+        not_started: vec![
+            "atomos-etcd model".to_owned(),
+            "atomos-replication model".to_owned(),
+        ],
+        ..done(Outcome::Failed("it ended with status 1".to_owned()))
+    };
+    let (summary, _, _) = summary_of(&whole, &ended, &[]);
+    let text = format!("{summary:?}");
+    let stage = &whole.jobs[1].stage;
+    assert!(
+        text.contains(&format!("2 {heading}"))
+            && text.contains(&format!("{stage}: atomos-etcd model"))
+            && text.contains(&format!("{stage}: atomos-replication model")),
+        "{text}"
     );
 }
 

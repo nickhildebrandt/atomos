@@ -85,6 +85,10 @@ pub struct Read {
     /// Whether a program ran past its deadline or was not started: no test
     /// of it is named, and its finding is no test's.
     pub cut_short: bool,
+    /// Every program the log says was not started -- the run ended first,
+    /// at a red or past a bound, while it waited behind others: an index
+    /// into [`Read::programs`]. None of its tests ran, so none passed.
+    pub not_started: Vec<usize>,
 }
 
 impl Read {
@@ -224,6 +228,15 @@ pub fn cut_off(text: &str) -> Option<String> {
         .find(|name| results.get(name) == Some(&false))
 }
 
+/// The program a runner's heading `     Running <program>` names -- indented,
+/// unlike a test's own words that begin alike -- or nothing on any other line.
+fn heading(line: &str) -> Option<&str> {
+    line.starts_with(' ')
+        .then(|| line.trim_start().strip_prefix("Running "))
+        .flatten()
+        .map(str::trim)
+}
+
 /// The log `text` read.
 #[must_use]
 pub fn read(text: &str) -> Read {
@@ -265,13 +278,24 @@ pub fn read(text: &str) -> Read {
             failed_since = false;
         } else if let Some(count) = counted_line(&shown) {
             reading.read.counted = Some(count);
-        } else if line.starts_with("DEADLINE") || line.starts_with("(not started") {
+        } else if line.starts_with("DEADLINE") {
             reading.read.cut_short = true;
-        } else if let Some(program) = line.trim_start().strip_prefix("Running ") {
-            if line.starts_with(' ') {
+        } else if line.starts_with("(not started") {
+            reading.read.cut_short = true;
+            // The runner says it on the line right after the program's own
+            // heading; the same words further on are a test's output.
+            if let Some(at) = reading.current
+                && index > 0
+                && heading(lines[index - 1]).is_some()
+                && !reading.read.not_started.contains(&at)
+            {
+                reading.read.not_started.push(at);
+            }
+        } else if line.trim_start().starts_with("Running ") {
+            if let Some(program) = heading(line) {
                 // What the program before said of its tests is all it said.
                 reading.flush();
-                reading.current = Some(reading.program(program.trim()));
+                reading.current = Some(reading.program(program));
             }
         } else if let Some((program, how)) = failure_line(line) {
             let at = reading.program(program);
@@ -705,6 +729,41 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
             super::read("(not started: the run was ended first)\n  x finding(s) in stage a\n");
         assert!(unstarted.cut_short);
         assert_eq!(unstarted.counted, None);
+        assert!(
+            unstarted.not_started.is_empty(),
+            "no program's heading before it"
+        );
+    }
+
+    /// Verifies: REQ-CI-6193. Technique: equivalence partitioning of the
+    /// programs of a step cut short -- one that ran and printed the
+    /// runner's words among its own, one past its deadline, two the run
+    /// never started. Oracle: the runner's lines, `     Running <program>`
+    /// and `(not started: ...)` right under it, for each program it never
+    /// started.
+    #[test]
+    fn each_program_the_run_never_started_is_read_as_not_started() {
+        let read = read(
+            "\x20    Running /w/deps/model-01\n\
+             test every_rule ... ok\n\
+             (not started: the run was ended first)\n\
+             test says_the_runner ... ok\n\
+             \x20    Running /w/deps/model-02\n\
+             test has_run ... ok\n\
+             DEADLINE: tests ran past its deadline of 1800 s (never measured here), still running long\n\
+             \x20    Running /w/deps/oracle-03\n\
+             (not started: the run was ended first)\n\
+             \x20    Running /w/deps/oracle-04\n\
+             (not started: the run was ended first)\n",
+        );
+        let named: Vec<&str> = read
+            .not_started
+            .iter()
+            .map(|&at| read.programs[at].path.as_str())
+            .collect();
+        assert_eq!(named, ["/w/deps/oracle-03", "/w/deps/oracle-04"]);
+        assert!(read.cut_short);
+        assert_eq!(read.tests.len(), 3, "no test of a program not started");
     }
 
     /// Verifies: REQ-CI-447, REQ-CI-602. Technique: equivalence

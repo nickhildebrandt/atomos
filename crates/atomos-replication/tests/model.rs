@@ -67,7 +67,11 @@
 //! beginning and ending at any tick, with a drain or without, every clock
 //! at a rate of its own within the drift's bound -- half of them over by
 //! [`SETTLED`], for property 7. A failure names its seed and the commit;
-//! `ATOMOS_SIMULATION_SEED` set to the seed runs it alone again.
+//! `ATOMOS_SIMULATION_SEED` set to the seed runs it alone again. The build
+//! measured for coverage runs a drawn share of both on one thread, each
+//! rule taken away's first breach kept among it ([`simulation::explore`],
+//! [`simulation::simulate`]): coverage needs the lines they reach, and the
+//! plain build explores every case.
 //!
 //! **What must hold** -- all but the seventh at every tick:
 //!
@@ -139,7 +143,8 @@ use atomos_replication::generation::Generation;
 use atomos_replication::lease::{Action, Agent, Answer, Record, State, Survey, View};
 use atomos_replication::timing::{Drift, Spans, Timing};
 use atomos_testkit::simulation::{
-    self, Clock, Draws, Failure, Fault, Members, Rate, Schedule, Seed, Space, Step, orders,
+    self, Clock, Draws, Explored, Failure, Fault, Members, Rate, Schedule, Seed, Space, Step,
+    orders,
 };
 
 /// The model's real time: a tick is half a second, and the machines have
@@ -1384,13 +1389,20 @@ fn scenarios(mutant: Mutant) -> Vec<(Scenario, Vec<[Rate; 3]>)> {
     scenarios
 }
 
-/// Explores every scenario under `mutant`, on every core: how many runs and
-/// ticks, or the first property broken -- the first in the scenarios'
-/// order, as one thread would find it -- and the scenario that broke it.
-fn explore(mutant: Mutant) -> Result<(usize, usize), (Broken, Scenario)> {
+/// Explores the scenarios this build runs under `mutant`
+/// ([`simulation::explore`]: every one on every core, or in the build
+/// measured for coverage a drawn share with each of `kept`, on one thread):
+/// what ran -- its count the worlds stepped to -- and how many runs, a
+/// scenario's at each of its rates; or the first property broken -- the
+/// first in the scenarios' order, as one thread would find it -- the
+/// scenario's index and the scenario.
+fn explore(mutant: Mutant, kept: &[usize]) -> Result<(Explored, usize), (Broken, usize, Scenario)> {
     let scenarios = scenarios(mutant);
-    let runs = scenarios.iter().map(|(_, rates)| rates.len()).sum();
-    simulation::first_failure(&scenarios, |(scenario, rates)| {
+    let runs = simulation::explored(scenarios.len(), kept)
+        .into_iter()
+        .map(|index| scenarios[index].1.len())
+        .sum();
+    simulation::explore(&scenarios, kept, |(scenario, rates)| {
         let run = Run { mutant, scenario };
         let mut ticks = 0;
         for &rates in rates {
@@ -1398,8 +1410,8 @@ fn explore(mutant: Mutant) -> Result<(usize, usize), (Broken, Scenario)> {
         }
         Ok(ticks)
     })
-    .map(|ticks| (runs, ticks))
-    .map_err(|(index, broken)| (broken, scenarios[index].0.clone()))
+    .map(|explored| (explored, runs))
+    .map_err(|(index, broken)| (broken, index, scenarios[index].0.clone()))
 }
 
 /// The scenario and the rates `seed` draws for a run under `mutant`: half
@@ -1429,11 +1441,12 @@ fn drawn(mutant: Mutant, seed: Seed) -> (Scenario, [Rate; 3]) {
     (Scenario { faults, drain }, rates)
 }
 
-/// Runs the scenario of each seed of [`SEEDS`] under `mutant` -- or the one
-/// `ATOMOS_SIMULATION_SEED` names -- on every core: how many ticks, or the
-/// first seed whose run broke a property.
-fn simulated(mutant: Mutant) -> Result<usize, Failure<Found>> {
-    simulation::simulate(SEEDS, |seed| {
+/// Runs the scenario of each seed of [`SEEDS`] this build runs
+/// ([`simulation::seeds_run`]), with each of `kept`, under `mutant` -- or
+/// the one `ATOMOS_SIMULATION_SEED` names -- on the build's threads: how
+/// many ticks, or the first seed whose run broke a property.
+fn simulated(mutant: Mutant, kept: &[Seed]) -> Result<usize, Failure<Found>> {
+    simulation::simulate(SEEDS, kept, |seed| {
         let (scenario, rates) = drawn(mutant, seed);
         let run = Run {
             mutant,
@@ -1462,8 +1475,11 @@ fn history(seed: Seed) -> (Vec<World>, Result<(), Broken>) {
     (history, ended)
 }
 
-/// Each rule taken away, and the property the exhaustive exploration finds
-/// it breaks first -- and the drawn schedules too, where they find it.
+/// Each rule taken away, the property the exhaustive exploration finds it
+/// breaks first -- and the drawn schedules too, where they find it -- and
+/// the scenario it breaks it in first, by its index in the scenarios'
+/// order: the case the build measured for coverage keeps among its share,
+/// so that it finds the same first breach ([`simulation::explore`]).
 ///
 /// The fresh answers a successor weighs ([`Mutant::WatchedCopies`]) and the
 /// promise each answer gives ([`Mutant::NoPromise`]) are not among them:
@@ -1472,56 +1488,72 @@ fn history(seed: Seed) -> (Vec<World>, Result<(), Broken>) {
 /// schedules written out hold those rules
 /// (`a_successor_weighing_the_copies_its_watches_held_...`,
 /// `a_copy_that_receives_between_its_answer_and_the_takeover_...`).
-const MUTANTS: [(Mutant, u8); 17] = [
+const MUTANTS: [(Mutant, u8, usize); 17] = [
     // Without its own fence the holder still stops a watchdog's time
     // after its last ping, by the belief's end: the kill of a healthy
     // agent is what breaks.
-    (Mutant::NoSelfFence, 8),
-    (Mutant::PingToTheEnd, 1),
-    (Mutant::LateFence, 8),
-    (Mutant::NoQuiesceAtStart, 9),
-    (Mutant::NoQuiesceAtFence, 9),
-    (Mutant::NoVerdict, 2),
-    (Mutant::ShorterWait, 1),
-    (Mutant::WallClock, 1),
-    (Mutant::Naive, 1),
-    (Mutant::NoCompareAndSwap, 2),
-    (Mutant::Unguarded, 5),
-    (Mutant::PromoteUnconfirmed, 1),
-    (Mutant::PullFromAnyone, 6),
-    (Mutant::OwnCopyOnly, 3),
-    (Mutant::HandOverUnpulled, 4),
-    (Mutant::NoRenewTime, 7),
-    (Mutant::NoOpBelieved, 1),
+    (Mutant::NoSelfFence, 8, 4),
+    (Mutant::PingToTheEnd, 1, 8331),
+    (Mutant::LateFence, 8, 4),
+    (Mutant::NoQuiesceAtStart, 9, 1285),
+    (Mutant::NoQuiesceAtFence, 9, 13),
+    (Mutant::NoVerdict, 2, 1919),
+    (Mutant::ShorterWait, 1, 5),
+    (Mutant::WallClock, 1, 9729),
+    (Mutant::Naive, 1, 8326),
+    (Mutant::NoCompareAndSwap, 2, 7147),
+    (Mutant::Unguarded, 5, 13),
+    (Mutant::PromoteUnconfirmed, 1, 8669),
+    (Mutant::PullFromAnyone, 6, 1289),
+    (Mutant::OwnCopyOnly, 3, 11_965),
+    (Mutant::HandOverUnpulled, 4, 322_106),
+    (Mutant::NoRenewTime, 7, 0),
+    (Mutant::NoOpBelieved, 1, 5101),
 ];
 
 /// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-2, REQ-REPLICATION-3, REQ-REPLICATION-4, REQ-REPLICATION-5, REQ-REPLICATION-6, REQ-REPLICATION-7, REQ-REPLICATION-8, REQ-REPLICATION-9. Technique: exhaustive, fault-injection. Oracle: invariant.
 #[test]
 fn the_shipped_rules_keep_every_property_through_every_fault() {
-    let (runs, ticks) = explore(Mutant::Shipped).unwrap_or_else(|(broken, scenario)| {
-        panic!(
-            "property {}: {} under {scenario:?}",
-            broken.property, broken.what
-        )
-    });
-    assert!(runs > 100_000, "{runs} runs");
+    let (explored, runs) =
+        explore(Mutant::Shipped, &[]).unwrap_or_else(|(broken, index, scenario)| {
+            panic!(
+                "property {}: {} under scenario {index}, {scenario:?}",
+                broken.property, broken.what
+            )
+        });
+    assert_eq!(explored.of, scenarios(Mutant::Shipped).len(), "{explored}");
+    assert_eq!(
+        explored.ran,
+        simulation::explored(explored.of, &[]).len(),
+        "{explored}"
+    );
+    // Every scenario at each of its rates: more than a hundred thousand
+    // runs, a share of them in the build measured for coverage.
+    let least = if explored.whole() {
+        100_000
+    } else {
+        100_000 / simulation::COVERAGE_SHARE
+    };
+    assert!(runs > least, "{runs} runs");
     assert!(
-        ticks >= runs * usize::try_from(HORIZON).expect("small"),
-        "{ticks} ticks"
+        explored.counted >= runs * usize::try_from(HORIZON).expect("small"),
+        "{} ticks",
+        explored.counted
     );
 }
 
 /// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-2, REQ-REPLICATION-3, REQ-REPLICATION-4, REQ-REPLICATION-5, REQ-REPLICATION-6, REQ-REPLICATION-7, REQ-REPLICATION-8, REQ-REPLICATION-9. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_shipped_rules_keep_every_property_through_every_drawn_schedule() {
-    let ticks =
-        simulated(Mutant::Shipped).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let ticks = simulated(Mutant::Shipped, &[])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // Every seed ran to the horizon: all of them, or the one the variable
     // names.
     let seeds = if std::env::var_os(simulation::SEED_VARIABLE).is_some() {
         1
     } else {
-        SEEDS.end - SEEDS.start
+        let run = simulation::seeds_run(SEEDS);
+        run.end - run.start
     };
     let seeds = usize::try_from(seeds).expect("small");
     assert!(
@@ -1533,38 +1565,40 @@ fn the_shipped_rules_keep_every_property_through_every_drawn_schedule() {
 /// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-2, REQ-REPLICATION-3, REQ-REPLICATION-4, REQ-REPLICATION-5, REQ-REPLICATION-6, REQ-REPLICATION-7, REQ-REPLICATION-8, REQ-REPLICATION-9. Technique: exhaustive, fault-injection. Oracle: invariant.
 #[test]
 fn every_rule_taken_away_breaks_what_it_protects() {
-    for (mutant, property) in MUTANTS {
-        match explore(mutant) {
-            Ok((runs, _)) => panic!("{mutant:?} broke nothing in {runs} runs"),
-            Err((broken, scenario)) => {
-                assert_eq!(
-                    broken.property, property,
-                    "{mutant:?}: {} under {scenario:?}",
-                    broken.what
-                );
-            }
-        }
-    }
+    // Each mutant's first breach, all of them found before any is compared,
+    // so that a model changed says every breach that moved at once; a
+    // mutant that breaks nothing fails at once.
+    let found: Vec<(Mutant, u8, usize)> = MUTANTS
+        .iter()
+        .map(|&(mutant, _, first)| match explore(mutant, &[first]) {
+            Ok((explored, runs)) => panic!("{mutant:?} broke nothing in {runs} runs, {explored}"),
+            Err((broken, index, _)) => (mutant, broken.property, index),
+        })
+        .collect();
+    assert_eq!(found, MUTANTS);
 }
 
 /// Checks that the drawn schedules find `mutant` breaking the property
-/// [`MUTANTS`] names for it, saying the whole failure -- its seed, its test
-/// and the commit -- where they find another or none.
-fn the_drawn_schedules_find(mutant: Mutant) {
-    let (_, property) = MUTANTS
+/// [`MUTANTS`] names for it first at seed `first`, saying the whole
+/// failure -- its seed, its test and the commit -- where they find another
+/// or none. The build measured for coverage runs `first` beside its share
+/// of the seeds ([`simulation::simulate`]), so that both builds find it
+/// alike.
+fn the_drawn_schedules_find(mutant: Mutant, first: u64) {
+    let (_, property, _) = MUTANTS
         .into_iter()
-        .find(|&(listed, _)| listed == mutant)
+        .find(|&(listed, _, _)| listed == mutant)
         .expect("every mutant tested is listed");
-    match simulated(mutant) {
+    match simulated(mutant, &[Seed(first)]) {
         Ok(ticks) => panic!("{mutant:?} broke nothing in {ticks} ticks"),
         Err(error) => {
             let broken = match &error {
-                Failure::Seed { cause, .. } => Some(cause.broken.property),
+                Failure::Seed { seed, cause, .. } => Some((seed.0, cause.broken.property)),
                 _ => None,
             };
             assert_eq!(
                 broken,
-                Some(property),
+                Some((first, property)),
                 "{mutant:?}: {}",
                 atomos_error::said(&error)
             );
@@ -1587,91 +1621,91 @@ fn the_drawn_schedules_find(mutant: Mutant) {
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_drawn_schedules_find_a_holder_without_its_own_fence() {
-    the_drawn_schedules_find(Mutant::NoSelfFence);
+    the_drawn_schedules_find(Mutant::NoSelfFence, 6);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_drawn_schedules_find_a_late_fence() {
-    the_drawn_schedules_find(Mutant::LateFence);
+    the_drawn_schedules_find(Mutant::LateFence, 6);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_drawn_schedules_find_a_restart_without_quiescing() {
-    the_drawn_schedules_find(Mutant::NoQuiesceAtStart);
+    the_drawn_schedules_find(Mutant::NoQuiesceAtStart, 274);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_drawn_schedules_find_a_fence_without_quiescing() {
-    the_drawn_schedules_find(Mutant::NoQuiesceAtFence);
+    the_drawn_schedules_find(Mutant::NoQuiesceAtFence, 100);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_drawn_schedules_find_a_takeover_without_the_verdict() {
-    the_drawn_schedules_find(Mutant::NoVerdict);
+    the_drawn_schedules_find(Mutant::NoVerdict, 6);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_drawn_schedules_find_a_shorter_wait_than_the_lease() {
-    the_drawn_schedules_find(Mutant::ShorterWait);
+    the_drawn_schedules_find(Mutant::ShorterWait, 97);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_drawn_schedules_find_a_stepped_wall_clock() {
-    the_drawn_schedules_find(Mutant::WallClock);
+    the_drawn_schedules_find(Mutant::WallClock, 3324);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_drawn_schedules_find_writes_without_compare_and_swap() {
-    the_drawn_schedules_find(Mutant::NoCompareAndSwap);
+    the_drawn_schedules_find(Mutant::NoCompareAndSwap, 1615);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_drawn_schedules_find_unguarded_writes() {
-    the_drawn_schedules_find(Mutant::Unguarded);
+    the_drawn_schedules_find(Mutant::Unguarded, 58);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_drawn_schedules_find_a_promotion_before_confirming() {
-    the_drawn_schedules_find(Mutant::PromoteUnconfirmed);
+    the_drawn_schedules_find(Mutant::PromoteUnconfirmed, 6);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_drawn_schedules_find_a_pull_from_anyone() {
-    the_drawn_schedules_find(Mutant::PullFromAnyone);
+    the_drawn_schedules_find(Mutant::PullFromAnyone, 90);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_drawn_schedules_find_a_successor_weighing_its_own_copy_only() {
-    the_drawn_schedules_find(Mutant::OwnCopyOnly);
+    the_drawn_schedules_find(Mutant::OwnCopyOnly, 686);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_drawn_schedules_find_a_handover_to_an_unpulled_target() {
-    the_drawn_schedules_find(Mutant::HandOverUnpulled);
+    the_drawn_schedules_find(Mutant::HandOverUnpulled, 67);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_drawn_schedules_find_writes_without_renew_time() {
-    the_drawn_schedules_find(Mutant::NoRenewTime);
+    the_drawn_schedules_find(Mutant::NoRenewTime, 1);
 }
 
 /// Verifies: REQ-SIMULATION-2, REQ-SIMULATION-3. Technique: property, fault-injection. Oracle: invariant.
 #[test]
 fn the_drawn_schedules_find_a_no_op_answer_believed() {
-    the_drawn_schedules_find(Mutant::NoOpBelieved);
+    the_drawn_schedules_find(Mutant::NoOpBelieved, 20);
 }
 
 /// Verifies: REQ-REPLICATION-1, REQ-REPLICATION-2. Technique: scenario, fault-injection. Oracle: specification.

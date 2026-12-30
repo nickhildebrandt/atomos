@@ -566,7 +566,7 @@ case "$ATOMOS_FIXTURE_VERDICT" in
     killed) kill -KILL $$ ;;
     fail) exit 1 ;;
     none) exit 0 ;;
-    '') printf '%s' '{"found":false,"quarantined":null,"failed":[],"foreign":[]}' > "$written" ;;
+    '') printf '%s' '{"found":false,"quarantined":null,"failed":[],"foreign":[],"not_started":[]}' > "$written" ;;
     *) printf '%s' "$ATOMOS_FIXTURE_VERDICT" > "$written" ;;
 esac
 "#;
@@ -637,6 +637,7 @@ fn a_test_job_comes_out_as_its_judging_says() {
         ]),
         failed: Vec::new(),
         foreign: Vec::new(),
+        not_started: Vec::new(),
     };
     let within = Timeout::Start.duration();
     let (_directory, run, done) = affected_judged(
@@ -690,6 +691,7 @@ fn a_red_of_the_base_is_carried_beside_its_failed_job() {
         quarantined: None,
         failed: Vec::new(),
         foreign: vec![said.clone()],
+        not_started: Vec::new(),
     };
     let (_directory, _run, done) = affected_judged(
         &atomos_json::to_string(&judgement).expect("said"),
@@ -702,6 +704,50 @@ fn a_red_of_the_base_is_carried_beside_its_failed_job() {
         Outcome::Failed("it ended with status 1".to_owned())
     );
     assert_eq!(done[0].foreign, [said]);
+    assert_eq!(done[0].not_started, Vec::<String>::new());
+}
+
+/// Verifies: REQ-CI-6193. Technique: scenario -- a failed test job whose
+/// judging found two of its programs never started, one of them of no
+/// package the log said. Oracle: the requirement -- each is carried
+/// beside the failed job, by its package and its program, for the run's
+/// summary, and the job comes out as its program failed.
+#[test]
+fn a_program_the_run_never_started_is_carried_beside_its_failed_job() {
+    use atomos_ci::verdict::program::{Failed, Judgement};
+    let judgement = Judgement {
+        found: true,
+        quarantined: None,
+        failed: Vec::new(),
+        foreign: Vec::new(),
+        not_started: vec![
+            Failed {
+                krate: Some("atomos-etcd".to_owned()),
+                program: "model".to_owned(),
+                test: None,
+            },
+            Failed {
+                krate: None,
+                program: "/w/deps/oracle-04".to_owned(),
+                test: None,
+            },
+        ],
+    };
+    let (_directory, _run, done) = affected_judged(
+        &atomos_json::to_string(&judgement).expect("said"),
+        true,
+        Timeout::Start.duration(),
+        false,
+    );
+    assert_eq!(
+        done[0].outcome,
+        Outcome::Failed("it ended with status 1".to_owned())
+    );
+    assert_eq!(
+        done[0].not_started,
+        ["atomos-etcd model", "- /w/deps/oracle-04"]
+    );
+    assert_eq!(done[0].foreign, Vec::<String>::new());
 }
 
 /// Verifies: REQ-CI-622. Technique: decision table of the judging's end

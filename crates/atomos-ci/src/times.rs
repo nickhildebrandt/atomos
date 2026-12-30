@@ -851,6 +851,7 @@ mod tests {
             processor: Some(Duration::from_secs_f64(processor)),
             work: None,
             foreign: Vec::new(),
+            not_started: Vec::new(),
         }
     }
 
@@ -1707,6 +1708,7 @@ mod tests {
                 processor: None,
                 work: None,
                 foreign: Vec::new(),
+                not_started: Vec::new(),
             })
             .collect();
         let other = directory.path().join("other");

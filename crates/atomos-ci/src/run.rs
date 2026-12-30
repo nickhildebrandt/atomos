@@ -408,6 +408,10 @@ pub struct Done {
     /// with its evidence ([`crate::verdict::base`]): said and counted, the
     /// job failed all the same.
     pub foreign: Vec<String>,
+    /// Each program of it its run never started, by its package and its
+    /// program ([`crate::verdict::program::Failed::program_named`]), as
+    /// its judging said them: none of their tests passed or failed.
+    pub not_started: Vec<String>,
 }
 
 /// What a run did.
@@ -638,6 +642,7 @@ fn ran(slots: Vec<Slot>, unread: Vec<String>) -> Ran {
                     processor: None,
                     work: None,
                     foreign: Vec::new(),
+                    not_started: Vec::new(),
                 })
             })
             .collect(),
@@ -966,7 +971,7 @@ fn ended(
         .into_iter()
         .chain(started.processor())
         .reduce(|one, other| one + other);
-    let mut foreign = Vec::new();
+    let (mut foreign, mut not_started) = (Vec::new(), Vec::new());
     // By the time of its end, however late this look learnt it.
     let outcome = if started.overran(within) {
         Outcome::Overran(Overrun {
@@ -975,8 +980,8 @@ fn ended(
             log: slot.log.clone(),
         })
     } else if let Some(unjudged) = unjudged {
-        let (outcome, said) = judged(unjudged.outcome, exit, asked, slot);
-        foreign = said;
+        let (outcome, said, unstarted) = judged(unjudged.outcome, exit, asked, slot);
+        (foreign, not_started) = (said, unstarted);
         outcome
     } else {
         // A stage of the shell script and the driver's own work say what
@@ -1025,6 +1030,7 @@ fn ended(
         processor,
         work: work.is_own().then(|| worked(&slot.work)).flatten(),
         foreign,
+        not_started,
     }))
 }
 
@@ -1042,10 +1048,16 @@ fn worked(file: &Path) -> Option<u64> {
 /// `slot`'s place makes it ([`crate::verdict::outcome`]); as its program
 /// came out where the driver `asked` the judging to end; failed where the
 /// judging failed, or wrote no judgement that reads. Beside it, the failed
-/// tests the judgement said are the base's red.
-fn judged(unjudged: Outcome, exit: Exit, asked: bool, slot: &Slot) -> (Outcome, Vec<String>) {
+/// tests the judgement said are the base's red, and the programs it said
+/// the run never started.
+fn judged(
+    unjudged: Outcome,
+    exit: Exit,
+    asked: bool,
+    slot: &Slot,
+) -> (Outcome, Vec<String>, Vec<String>) {
     if asked {
-        return (unjudged, Vec::new());
+        return (unjudged, Vec::new(), Vec::new());
     }
     let read = match exit {
         Exit::Code(0) => std::fs::read_to_string(&slot.verdict)
@@ -1069,12 +1081,18 @@ fn judged(unjudged: Outcome, exit: Exit, asked: bool, slot: &Slot) -> (Outcome, 
         Ok(judgement) => (
             crate::verdict::outcome(unjudged, judgement.found, judgement.quarantined),
             judgement.foreign,
+            judgement
+                .not_started
+                .iter()
+                .map(crate::verdict::program::Failed::program_named)
+                .collect(),
         ),
         Err(why) => (
             Outcome::Failed(match unjudged.failure() {
                 Some(how) => format!("{how}; its tests' judging failed: {why}"),
                 None => format!("its tests' judging failed: {why}"),
             }),
+            Vec::new(),
             Vec::new(),
         ),
     }
@@ -2183,6 +2201,7 @@ mod tests {
             processor: None,
             work: None,
             foreign: Vec::new(),
+            not_started: Vec::new(),
         };
         let passed = Done {
             outcome: Outcome::Passed,
@@ -2190,6 +2209,7 @@ mod tests {
             processor: None,
             work: None,
             foreign: Vec::new(),
+            not_started: Vec::new(),
         };
         event(&mut events, &job, "ended", Some(&skipped), None).expect("written");
         event(&mut events, &job, "ended", Some(&passed), None).expect("written");
@@ -2349,6 +2369,7 @@ mod tests {
                 processor: None,
                 work: None,
                 foreign: Vec::new(),
+                not_started: Vec::new(),
             }),
             relayed: 0,
             judging: None,

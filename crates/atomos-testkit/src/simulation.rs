@@ -27,9 +27,29 @@
 //!   each followed;
 //! - [`first_failure`], which checks a list of cases on every core and
 //!   reports the first that fails in the list's order, as one thread would
-//!   find it; and [`simulate`], which runs a range of seeds through it, or
-//!   the one seed [`SEED_VARIABLE`] names, and says a failure with its seed
-//!   and the commit the test was built from.
+//!   find it; [`explore`], which runs an exhaustive exploration's cases
+//!   through it; and [`simulate`], which runs a range of seeds through it,
+//!   or the one seed [`SEED_VARIABLE`] names, and says a failure with its
+//!   seed and the commit the test was built from.
+//!
+//! **In the build measured for coverage** a model check runs a share of
+//! its work, and on one thread. The build counts each line it runs in a
+//! counter every thread adds to atomically, so that threads running the
+//! same lines wait on each other's counters: the cluster's turn's drawn
+//! schedules took 18 s of the processor in the plain build, 447 s on
+//! eight threads measured for coverage and 2,886 s on sixty-four, its
+//! clock 58 and 92 s ([measurement 0537]). What coverage needs of a model
+//! is the lines it reaches, not every state: an exploration there runs
+//! one case in [`COVERAGE_SHARE`], drawn by a fixed seed so that every
+//! run measures the same lines, with every case the test keeps -- the
+//! first a planted fault fails, which the plain build holds to be its
+//! first, so that both builds find it alike ([`explore`]); a simulation
+//! there runs the first of its seeds ([`seeds_run`]). The plain build,
+//! which the tier's test stages run, explores every case and every seed:
+//! [`explored`] and [`seeds_run`] cut nothing there, which their own tests
+//! hold. What an exploration ran is said by [`Explored`].
+//!
+//! [measurement 0537]: ../../../docs/measurements/0537-model-checks-measured-for-coverage.md
 //!
 //! The draws are proptest's generator, seeded: no algorithm of the
 //! workspace's own, and the stream proptest promises the same on every
@@ -58,6 +78,31 @@ pub const SEED_VARIABLE: &str = "ATOMOS_SIMULATION_SEED";
 
 /// The most members a simulation has: a set of them is a 64-bit word.
 pub const MOST_MEMBERS: usize = 64;
+
+/// The share of an exploration's cases, and of a simulation's seeds, the
+/// build measured for coverage runs: one in this many ([`explored`],
+/// [`seeds_run`]). Sized so that the slowest model check's program, the
+/// cluster's turn's, ends within two minutes there ([measurement 0537]).
+///
+/// [measurement 0537]: ../../../docs/measurements/0537-model-checks-measured-for-coverage.md
+pub const COVERAGE_SHARE: usize = 50;
+
+/// The seed the build measured for coverage draws its share of an
+/// exploration's cases by: one seed, so that every run measures the same
+/// lines.
+const COVERAGE_SEED: Seed = Seed(0);
+
+/// How many threads [`first_failure`] checks on in the build measured for
+/// coverage: one, since threads running the same lines there contend for
+/// their counters, spending more of the processor the more of them there
+/// are ([measurement 0537]).
+///
+/// [measurement 0537]: ../../../docs/measurements/0537-model-checks-measured-for-coverage.md
+const COVERAGE_THREADS: usize = 1;
+
+/// Whether this build is the one measured for coverage: cargo-llvm-cov's
+/// `cfg(coverage)`.
+const MEASURED: bool = cfg!(coverage);
 
 /// A seed: the name of one run of a simulation, at a commit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -513,7 +558,155 @@ enum Failed<E> {
 /// the first case it saw fail and how.
 type Outcome<E> = Result<usize, (usize, Failed<E>)>;
 
-/// Checks each of `cases` on every core: the sum of what the checks
+/// How many threads [`first_failure`] checks on: one a core, or
+/// [`COVERAGE_THREADS`] in the build `measured` for coverage.
+fn threads(measured: bool) -> usize {
+    if measured {
+        COVERAGE_THREADS
+    } else {
+        std::thread::available_parallelism().map_or(1, NonZero::get)
+    }
+}
+
+/// Which of `count` cases, by their indices in order, a build runs: every
+/// one, or in the build `measured` for coverage one in [`COVERAGE_SHARE`]
+/// drawn by [`COVERAGE_SEED`], and every index of `kept` with them.
+///
+/// # Panics
+///
+/// Where an index of `kept` is no case's: a case kept that is not there
+/// would never be run.
+fn share(count: usize, kept: &[usize], measured: bool) -> Vec<usize> {
+    if let Some(beyond) = kept.iter().find(|&&index| index >= count) {
+        panic!("case {beyond} kept, of {count} cases");
+    }
+    if !measured {
+        return (0..count).collect();
+    }
+    let mut draws = Draws::of(COVERAGE_SEED);
+    (0..count)
+        .filter(|index| draws.below(COVERAGE_SHARE) == 0 || kept.contains(index))
+        .collect()
+}
+
+/// Which of `count` cases this build runs, by their indices in order:
+/// every one; in the build measured for coverage, one in
+/// [`COVERAGE_SHARE`], drawn by one fixed seed, and every index of
+/// `kept` -- the cases a test needs run in both builds, such as the first
+/// a planted fault fails. The same cases every run of a build.
+///
+/// # Panics
+///
+/// Where an index of `kept` is no case's.
+#[must_use]
+pub fn explored(count: usize, kept: &[usize]) -> Vec<usize> {
+    share(count, kept, MEASURED)
+}
+
+/// The seeds of `seeds` a simulation runs in a build `measured` for
+/// coverage or not: every one, or the first of them, one in
+/// [`COVERAGE_SHARE`] of their count rounded up -- seeds draw their schedules alike, so that the first are
+/// a sample as good as any.
+fn seeds_of(seeds: Range<u64>, measured: bool) -> Range<u64> {
+    if !measured {
+        return seeds;
+    }
+    let length = seeds.end.saturating_sub(seeds.start);
+    let shared = u64::try_from(COVERAGE_SHARE).map_or(length, |share| length.div_ceil(share));
+    seeds.start..seeds.start + shared
+}
+
+/// The seeds of `seeds` this build's simulation runs ([`simulate`]):
+/// every one; in the build measured for coverage, the first of them, one
+/// in [`COVERAGE_SHARE`] of their count rounded up.
+#[must_use]
+pub fn seeds_run(seeds: Range<u64>) -> Range<u64> {
+    seeds_of(seeds, MEASURED)
+}
+
+/// What an exhaustive exploration ran ([`explore`]): what its checks
+/// counted, how many of its cases it ran, and of how many.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Explored {
+    /// What the checks of the cases run counted, together.
+    pub counted: usize,
+    /// How many cases ran.
+    pub ran: usize,
+    /// How many cases the exploration has.
+    pub of: usize,
+}
+
+impl Explored {
+    /// Whether every case ran.
+    #[must_use]
+    pub fn whole(&self) -> bool {
+        self.ran == self.of
+    }
+}
+
+impl std::fmt::Display for Explored {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.whole() {
+            write!(formatter, "every one of {} cases", self.of)
+        } else {
+            write!(
+                formatter,
+                "{} of {} cases, the share the build measured for coverage draws; the plain \
+                 build runs every one",
+                self.ran, self.of
+            )
+        }
+    }
+}
+
+/// Checks the cases of `cases` this build runs ([`explored`], with every
+/// index of `kept`) by [`first_failure`]: what they counted and how many
+/// ran, or the first that failed in `cases`' order, by its index in
+/// `cases`, and why.
+///
+/// # Errors
+///
+/// The first failing case's index in `cases` and its error.
+///
+/// # Panics
+///
+/// Where an index of `kept` is no case's, and where the first failing
+/// case's check panicked: its panic, carried on.
+pub fn explore<T, E>(
+    cases: &[T],
+    kept: &[usize],
+    check: impl Fn(&T) -> Result<usize, E> + Sync,
+) -> Result<Explored, (usize, E)>
+where
+    T: Sync,
+    E: Send,
+{
+    explore_in(cases, kept, MEASURED, check)
+}
+
+/// [`explore`] in a build `measured` for coverage or not.
+fn explore_in<T, E>(
+    cases: &[T],
+    kept: &[usize],
+    measured: bool,
+    check: impl Fn(&T) -> Result<usize, E> + Sync,
+) -> Result<Explored, (usize, E)>
+where
+    T: Sync,
+    E: Send,
+{
+    let indices = share(cases.len(), kept, measured);
+    first_failure_on(threads(measured), &indices, |&index| check(&cases[index]))
+        .map(|counted| Explored {
+            counted,
+            ran: indices.len(),
+            of: cases.len(),
+        })
+        .map_err(|(at, error)| (indices[at], error))
+}
+
+/// Checks each of `cases` on every core -- on one thread in the
+/// build measured for coverage: the sum of what the checks
 /// counted, or the index of the first case in `cases`' order that failed,
 /// and why -- the one a single thread would have found, whatever the
 /// threads, a check that panicked failing as one that returned an error
@@ -534,7 +727,19 @@ where
     T: Sync,
     E: Send,
 {
-    let threads = std::thread::available_parallelism().map_or(1, NonZero::get);
+    first_failure_on(threads(MEASURED), cases, check)
+}
+
+/// [`first_failure`] on `threads` threads.
+fn first_failure_on<T, E>(
+    threads: usize,
+    cases: &[T],
+    check: impl Fn(&T) -> Result<usize, E> + Sync,
+) -> Result<usize, (usize, E)>
+where
+    T: Sync,
+    E: Send,
+{
     // The lowest index found failing so far: only a hint that spares the
     // threads the cases past it. The verdict is the least index among the
     // outcomes joined below, which the joins order, so no ordering stronger
@@ -658,10 +863,15 @@ pub fn commit() -> &'static str {
 }
 
 /// The seeds a simulation runs: the one `stated` names, where the variable
-/// says one, or every seed of `seeds`.
-fn chosen(stated: Option<&str>, seeds: Range<u64>) -> Result<Vec<Seed>, Unread> {
+/// says one, or every seed of `seeds` and each of `kept` beyond them, in
+/// order.
+fn chosen(stated: Option<&str>, seeds: Range<u64>, kept: &[Seed]) -> Result<Vec<Seed>, Unread> {
     let Some(stated) = stated else {
-        return Ok(seeds.map(Seed).collect());
+        let mut chosen: Vec<Seed> = seeds.clone().map(Seed).collect();
+        chosen.extend(kept.iter().filter(|seed| !seeds.contains(&seed.0)));
+        chosen.sort_unstable();
+        chosen.dedup();
+        return Ok(chosen);
     };
     match stated.parse() {
         Ok(seed) if stated.bytes().all(|byte| byte.is_ascii_digit()) => Ok(vec![Seed(seed)]),
@@ -671,8 +881,11 @@ fn chosen(stated: Option<&str>, seeds: Range<u64>) -> Result<Vec<Seed>, Unread> 
     }
 }
 
-/// Runs `run` on each seed of `seeds` -- or the one [`SEED_VARIABLE`]
-/// names, where it is set -- on every core: the sum of what the runs
+/// Runs `run` on each seed of `seeds` this build runs ([`seeds_run`]),
+/// with each of `kept` that the build measured for coverage would leave
+/// out -- the first a planted fault fails, so that both builds find it
+/// alike -- or the one [`SEED_VARIABLE`] names, where it is set, on every
+/// core ([`first_failure`]): the sum of what the runs
 /// counted, or the first seed in order whose run failed or panicked, named
 /// with the test, as the harness names the thread it runs it on.
 ///
@@ -681,13 +894,25 @@ fn chosen(stated: Option<&str>, seeds: Range<u64>) -> Result<Vec<Seed>, Unread> 
 /// [`Failure::Seed`] and [`Failure::Panicked`], with the seed, the test and
 /// the commit, where a run failed or panicked; [`Failure::Unread`], where
 /// the variable names no seed.
+///
+/// # Panics
+///
+/// Where a seed of `kept` is none of `seeds`: the plain build would run it
+/// beside them.
 pub fn simulate<E: Error + Send>(
     seeds: Range<u64>,
+    kept: &[Seed],
     run: impl Fn(Seed) -> Result<usize, E> + Sync,
 ) -> Result<usize, Failure<E>> {
+    if let Some(beyond) = kept.iter().find(|seed| !seeds.contains(&seed.0)) {
+        panic!(
+            "seed {beyond} kept, beyond the seeds {}..{}",
+            seeds.start, seeds.end
+        );
+    }
     let stated =
         std::env::var_os(SEED_VARIABLE).map(|stated| stated.to_string_lossy().into_owned());
-    let chosen = chosen(stated.as_deref(), seeds)?;
+    let chosen = chosen(stated.as_deref(), seeds_run(seeds), kept)?;
     let test = std::thread::current()
         .name()
         .unwrap_or("the test")
@@ -731,8 +956,9 @@ mod tests {
     use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        Clock, Draws, Fault, MOST_MEMBERS, Members, Rate, Schedule, Seed, Space, Step, Unread,
-        Unsound, chosen, first_failure, orders, panicked,
+        COVERAGE_SHARE, Clock, Draws, Explored, Fault, MOST_MEMBERS, Members, Rate, Schedule, Seed,
+        Space, Step, Unread, Unsound, chosen, explore, explore_in, explored, first_failure,
+        first_failure_on, orders, panicked, seeds_of, seeds_run, share, threads,
     };
 
     /// A model's kinds of fault, for the tests: a partition and two
@@ -834,8 +1060,12 @@ mod tests {
         #[test]
         fn the_first_failure_is_the_first_in_order_whatever_the_threads(
             failing in proptest::collection::vec(any::<bool>(), 0..300),
+            threads in 1_usize..=8,
         ) {
-            let found = first_failure(&failing, |&fails| if fails { Err(()) } else { Ok(2) });
+            // The threads named, so that the build measured for coverage,
+            // whose `first_failure` runs one, holds it on many alike.
+            let found =
+                first_failure_on(threads, &failing, |&fails| if fails { Err(()) } else { Ok(2) });
             let first = failing.iter().position(|&fails| fails);
             prop_assert_eq!(found, first.map_or(Ok(2 * failing.len()), |first| Err((first, ()))));
         }
@@ -1189,6 +1419,20 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SIMULATION-4. Technique: scenario -- two threads, each
+    /// failing at its first case before either sees the other's failure.
+    /// Oracle: specification -- the earlier case in order is the first,
+    /// whichever thread found it.
+    #[test]
+    fn of_two_threads_failing_at_once_the_earlier_case_is_the_first() {
+        let both = std::sync::Barrier::new(2);
+        let found = first_failure_on(2, &[0, 1], |&case| {
+            both.wait();
+            Err::<usize, usize>(case)
+        });
+        assert_eq!(found, Err((0, 0)));
+    }
+
     /// Verifies: REQ-SIMULATION-4. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_panic_after_the_first_failure_is_no_failure_of_its_own() {
@@ -1229,13 +1473,147 @@ mod tests {
         });
     }
 
+    /// Verifies: REQ-SIMULATION-9. Technique: partition (this build,
+    /// measured for coverage or not). Oracle: specification -- the plain
+    /// build runs every case and every seed; only the build measured for
+    /// coverage runs a share.
+    #[test]
+    fn the_plain_build_runs_every_case_and_every_seed_and_only_coverage_s_a_share() {
+        let cases = 10_000;
+        #[cfg(not(coverage))]
+        {
+            assert_eq!(explored(cases, &[]), (0..cases).collect::<Vec<_>>());
+            assert_eq!(seeds_run(0..20_000), 0..20_000);
+        }
+        #[cfg(coverage)]
+        {
+            assert!(explored(cases, &[]).len() < cases / 10);
+            assert_eq!(seeds_run(0..20_000), 0..400);
+        }
+    }
+
+    /// Verifies: REQ-SIMULATION-9. Technique: partition, boundary. Oracle:
+    /// specification -- a build not measured for coverage cuts nothing,
+    /// whatever the cases kept and the seeds.
+    #[test]
+    fn a_build_not_measured_for_coverage_cuts_no_case_and_no_seed() {
+        for count in [0, 1, 49, 50, 51, 124_565] {
+            assert_eq!(share(count, &[], false), (0..count).collect::<Vec<_>>());
+        }
+        assert_eq!(share(3, &[0, 2], false), vec![0, 1, 2]);
+        for seeds in [0..0, 0..1, 7..20_007, u64::MAX - 1..u64::MAX] {
+            assert_eq!(seeds_of(seeds.clone(), false), seeds);
+        }
+        let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        assert_eq!(threads(false), cores);
+        let cases: Vec<usize> = (0..300).collect();
+        assert_eq!(
+            explore_in(&cases, &[], false, |_| Ok::<_, ()>(2)),
+            Ok(Explored {
+                counted: 600,
+                ran: 300,
+                of: 300
+            })
+        );
+    }
+
+    /// Verifies: REQ-SIMULATION-9. Technique: boundary, combinatorial.
+    /// Oracle: specification -- one case in the share's number, drawn the
+    /// same every time, each kept case among them, in order; the first of
+    /// the seeds, rounded up; one thread.
+    #[test]
+    fn the_build_measured_for_coverage_runs_a_drawn_share_with_every_kept_case() {
+        let cases = 100_000;
+        let drawn = share(cases, &[], true);
+        assert_eq!(drawn, share(cases, &[], true), "the same share every time");
+        let expected = cases / COVERAGE_SHARE;
+        assert!(
+            (expected * 9 / 10..=expected * 11 / 10).contains(&drawn.len()),
+            "{} of {cases}",
+            drawn.len()
+        );
+        assert!(drawn.windows(2).all(|pair| pair[0] < pair[1]));
+        let kept = [0, 3, 99_999];
+        let with = share(cases, &kept, true);
+        assert!(kept.iter().all(|index| with.contains(index)));
+        assert!(with.windows(2).all(|pair| pair[0] < pair[1]));
+        let mut united: Vec<usize> = drawn.iter().chain(&kept).copied().collect();
+        united.sort_unstable();
+        united.dedup();
+        assert_eq!(with, united, "the drawn share and the kept, nothing else");
+        assert_eq!(seeds_of(0..20_000, true), 0..400);
+        assert_eq!(seeds_of(10..61, true), 10..12);
+        assert_eq!(seeds_of(5..6, true), 5..6);
+        assert_eq!(seeds_of(5..5, true), 5..5);
+        assert_eq!(threads(true), 1, "one thread measured for coverage");
+    }
+
+    /// Verifies: REQ-SIMULATION-9, REQ-SIMULATION-4. Technique:
+    /// fault-injection, partition. Oracle: specification -- a planted
+    /// failure kept is found first in both builds, by its index among all
+    /// the cases.
+    #[test]
+    fn an_exploration_finds_the_first_failure_it_keeps_in_both_builds() {
+        let cases: Vec<usize> = (0..5_000).collect();
+        let check = |&case: &usize| {
+            if case == 2_917 || case == 4_000 {
+                Err(case)
+            } else {
+                Ok(1)
+            }
+        };
+        for measured in [false, true] {
+            assert_eq!(
+                explore_in(&cases, &[2_917], measured, check),
+                Err((2_917, 2_917))
+            );
+        }
+        // This build's, whichever it is, alike.
+        assert_eq!(explore(&cases, &[2_917], check), Err((2_917, 2_917)));
+        let passing = |_: &usize| Ok::<_, ()>(1);
+        let whole = explore_in(&cases, &[], false, passing).expect("nothing fails");
+        let shared = explore_in(&cases, &[], true, passing).expect("nothing fails");
+        assert!(whole.whole() && !shared.whole());
+        assert_eq!(shared.counted, shared.ran);
+        assert_eq!(whole.to_string(), "every one of 5000 cases");
+        assert_eq!(
+            shared.to_string(),
+            format!(
+                "{} of 5000 cases, the share the build measured for coverage draws; the plain \
+                 build runs every one",
+                shared.ran
+            )
+        );
+    }
+
+    /// Verifies: REQ-SIMULATION-9. Technique: boundary. Oracle:
+    /// specification -- a seed kept beyond the seeds would run beside them.
+    #[test]
+    #[should_panic(expected = "seed 10 kept, beyond the seeds 0..10")]
+    fn a_kept_seed_beyond_the_seeds_is_refused() {
+        let _ = super::simulate(0..10, &[Seed(3), Seed(10)], |_| Ok::<_, Unread>(1));
+    }
+
+    /// Verifies: REQ-SIMULATION-9. Technique: boundary. Oracle:
+    /// specification -- a case kept that is not there would never run.
+    #[test]
+    #[should_panic(expected = "case 10 kept, of 10 cases")]
+    fn a_kept_case_beyond_the_cases_is_refused() {
+        let _ = share(10, &[2, 10], false);
+    }
+
     /// Verifies: REQ-SIMULATION-2. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_variable_names_one_seed_in_decimal_or_none() {
-        assert_eq!(chosen(None, 3..6), Ok(vec![Seed(3), Seed(4), Seed(5)]));
-        assert_eq!(chosen(Some("17"), 3..6), Ok(vec![Seed(17)]));
+        assert_eq!(chosen(None, 3..6, &[]), Ok(vec![Seed(3), Seed(4), Seed(5)]));
         assert_eq!(
-            chosen(Some("18446744073709551615"), 0..1),
+            chosen(None, 3..6, &[Seed(9), Seed(4), Seed(1), Seed(9)]),
+            Ok(vec![Seed(1), Seed(3), Seed(4), Seed(5), Seed(9)]),
+            "each kept seed beyond the range, once, in order"
+        );
+        assert_eq!(chosen(Some("17"), 3..6, &[Seed(1)]), Ok(vec![Seed(17)]));
+        assert_eq!(
+            chosen(Some("18446744073709551615"), 0..1, &[]),
             Ok(vec![Seed(u64::MAX)])
         );
         for stated in [
@@ -1249,7 +1627,7 @@ mod tests {
             "seed",
         ] {
             assert_eq!(
-                chosen(Some(stated), 0..1),
+                chosen(Some(stated), 0..1, &[]),
                 Err(Unread {
                     stated: stated.to_owned()
                 })
