@@ -35,6 +35,7 @@ mod compared;
 use std::path::Path;
 
 use anyhow::{Context as _, Error};
+use atomos_modulekit::proofs::Kept;
 use atomos_output::envelope::{self, Finding};
 use atomos_output::{Output, Summary};
 use serde::Serialize;
@@ -70,13 +71,16 @@ pub(crate) fn command(arguments: &DiffArguments, output: &Output) -> Result<(), 
     let mut answered = Machines {
         machines: Vec::new(),
     };
+    // The command's own: a ruleset both sides write alike, with all it is
+    // proved with, is proved once (D-20261230-0330).
+    let proofs = Kept::new();
     for (machine, before, after) in paired(&was.places, &now.places, machines)? {
         // The project's keys, the machine's own among them where it is gone
         // from the project.
         let keys = after.map_or_else(|| Keys::of_machine(&now.home, &machine), Place::bound_by);
         let sides = (
-            image(&machine, before, &keys, output),
-            image(&machine, after, &keys, output),
+            image(&machine, before, &keys, (output, &proofs)),
+            image(&machine, after, &keys, (output, &proofs)),
         );
         let member = match sides {
             (Ok(before), Ok(after)) => {
@@ -227,18 +231,20 @@ impl Refused {
 }
 
 /// The machine of `place`, read, bound by `keys` and planned on a route of
-/// its own; none where there is no place -- the side a machine is not on.
+/// its own, its firewall's proof the one `proofs`, the command's, kept
+/// where it kept one; none where there is no place -- the side a machine
+/// is not on.
 fn image(
     machine: &str,
     place: Option<&Place>,
     keys: &Keys,
-    output: &Output,
+    (output, proofs): (&Output, &Kept),
 ) -> Result<Image, Error> {
     let Some(place) = place else {
         return Ok(Image::default());
     };
     let route = output.route(format!("Plan {machine} from {}", place.file().display()));
-    let planned = crate::validate::read_and_planned(place, keys, None, &route)?;
+    let planned = crate::validate::read_and_planned(place, (keys, None), &route, proofs)?;
     Ok(Image::of(
         &planned.display,
         &planned.read.config,

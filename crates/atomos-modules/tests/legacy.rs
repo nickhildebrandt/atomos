@@ -112,7 +112,7 @@ fn every_module_that_declares_is_realised_by_the_executor() {
     let mut declaring: BTreeSet<String> = BTreeSet::new();
     for (from, config) in common::projects::every_configuration() {
         let facts = Facts::new(Generated::unknown()).with_screen(Screen::of(&config));
-        let instances = atomos_engine::plan::Answers::of(&config, &registry, &Generated::unknown())
+        let instances = common::answers(&config, &registry, &Generated::unknown())
             .and_then(|asked| asked.modules(&registry))
             .unwrap_or_else(|error| panic!("{from}: {}", atomos_error::said(&error)));
         let finished = compose(&registry, &instances, &config, &facts)

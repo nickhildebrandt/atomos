@@ -124,6 +124,11 @@ pub const LIBRARY: &str = "libc.so.6";
 /// (crates/atomos-cli/build.rs, decision 0020).
 pub const ALLOCATOR: &str = "libjemalloc.so.2";
 
+/// The bench's margin, in thousandths of a count: 0.5 %, its noise six
+/// times over (measurement 0492) -- what a row's bound lies above the
+/// count it was written of.
+pub const MARGIN: u64 = 5;
+
 /// A count, and the bound its row holds it to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Counted {
@@ -134,24 +139,48 @@ pub struct Counted {
 }
 
 impl Counted {
-    /// Whether the count is within its bound.
+    /// Whether the count is within its bound, and the bound follows the
+    /// count: no more than twice the bench's margin above it
+    /// (archreview-r139 R139-12) -- a bound further above lets a
+    /// regression of the difference pass unseen.
     #[must_use]
     pub fn held(self) -> bool {
-        self.count <= self.bound
+        self.count <= self.bound && !self.loose()
     }
 
-    /// The count and its verdict, as the bench says them.
+    /// Whether the bound lies more than twice the bench's margin above the
+    /// count.
+    #[must_use]
+    pub fn loose(self) -> bool {
+        self.bound - self.count.min(self.bound) > self.count * 2 * MARGIN / 1000
+    }
+
+    /// The bound its row is to hold where it is [`Counted::loose`]: the
+    /// count and the bench's margin above it, a whole number.
+    #[must_use]
+    pub fn followed(self) -> u64 {
+        self.count + (self.count * MARGIN).div_ceil(1000)
+    }
+
+    /// The count and its verdict, as the bench says them: where the bound
+    /// lies too far above it, the figure its row is to hold.
     #[must_use]
     pub fn said(self) -> String {
+        let verdict = if self.count > self.bound {
+            format!("more than its bound of {}", self.bound)
+        } else if self.loose() {
+            format!(
+                "its bound of {} more than twice the bench's margin of {MARGIN} in a thousand \
+                 above it: the row is to hold `<= {}`",
+                self.bound,
+                self.followed()
+            )
+        } else {
+            format!("within its bound of {}", self.bound)
+        };
         format!(
-            "atomos validate {PROJECT}: {} instructions, {} {} (ci/budgets.tsv, {ROW})\n",
-            self.count,
-            if self.held() {
-                "within its bound of"
-            } else {
-                "more than its bound of"
-            },
-            self.bound
+            "atomos validate {PROJECT}: {} instructions, {verdict} (ci/budgets.tsv, {ROW})\n",
+            self.count
         )
     }
 }
@@ -1546,7 +1575,7 @@ fn=(11)
     #[test]
     fn the_count_says_its_own_part_beside_its_verdict() {
         let root = tempfile::tempdir().expect("a directory");
-        let checkout = checkout(root.path(), &row("<= 2000"));
+        let checkout = checkout(root.path(), &row("<= 1680"));
         let resolved =
             std::fs::canonicalize(checkout.join("target/release/atomos")).expect("resolved");
         let text = profiled(1675, PROFILE)
@@ -1559,7 +1588,7 @@ fn=(11)
         assert_eq!(
             answered,
             format!(
-                "atomos validate {PROJECT}: 1675 instructions, within its bound of 2000 \
+                "atomos validate {PROJECT}: 1675 instructions, within its bound of 1680 \
                  (ci/budgets.tsv, {ROW})\nown: atomos 130 instructions; memcpy 5 calls; \
                  malloc 2, calloc 0, realloc 0, free 2 calls\nmany: not said: {} is not grown \
                  by the desks the count of many machines adds: its `machines:` lists no \
@@ -1571,18 +1600,18 @@ fn=(11)
         // stands.
         let summed = root.path().join("summed");
         std::fs::create_dir_all(&summed).expect("made");
-        let summed = valgrind(&summed, "events: Ir\\nsummary: 1610\\n", 0);
+        let summed = valgrind(&summed, "events: Ir\\nsummary: 1670\\n", 0);
         let alone = root.path().join("alone");
         assert_eq!(asked(&summed, &checkout, &alone).0, ExitCode::SUCCESS);
         let counted = Counted {
-            count: 1610,
-            bound: 2000,
+            count: 1670,
+            bound: 1680,
         };
         assert_eq!(
             report(&counted, &checkout, &alone),
             format!(
                 "{}own: not said: {} does not say the count's own part: its objects' own \
-                 instructions add up to 0, where its summary says 1610\n",
+                 instructions add up to 0, where its summary says 1670\n",
                 counted.said(),
                 alone.join(FILE).display()
             )
@@ -1672,5 +1701,53 @@ fn=(11)
             listing,
             "the checkout's own file as it was"
         );
+    }
+
+    /// Verifies: REQ-CI-6135. Technique: partition, boundary -- a row at
+    /// the count and twice the bench's margin above it, one instruction
+    /// more; and a breaker, the reference's row left at 1,971 M over a
+    /// count it lies 20 % above. Oracle: specification -- archreview-r139
+    /// R139-12's rule and measurement 0492's margin of 0.5 %: the bound
+    /// follows the count, and the bench says the figure the row is to
+    /// hold.
+    #[test]
+    fn a_bound_further_above_its_count_than_twice_the_margin_fails_the_gate() {
+        let root = tempfile::tempdir().expect("a directory");
+        let counting = valgrind(root.path(), "events: Ir\\nsummary: 1000\\ntotals: 1000", 0);
+        for (bound, status) in [(1010, ExitCode::SUCCESS), (1011, ExitCode::FAILURE)] {
+            let at = root.path().join(bound.to_string());
+            let checkout = checkout(&at, &row(&format!("<= {bound}")));
+            assert_eq!(
+                asked(&counting, &checkout, &at.join("into")).0,
+                status,
+                "{bound}"
+            );
+        }
+        let loose = Counted {
+            count: 1000,
+            bound: 1011,
+        };
+        assert!(!loose.held() && loose.loose());
+        assert_eq!(loose.followed(), 1005);
+        assert_eq!(
+            loose.said(),
+            format!(
+                "atomos validate {PROJECT}: 1000 instructions, its bound of 1011 more than twice \
+                 the bench's margin of 5 in a thousand above it: the row is to hold `<= 1005` \
+                 (ci/budgets.tsv, {ROW})\n"
+            )
+        );
+        let tight = Counted {
+            count: 1000,
+            bound: 1010,
+        };
+        assert!(tight.held() && !tight.loose());
+        // The breaker: develop's count under the row as it stood.
+        let left = Counted {
+            count: 1_640_945_470,
+            bound: 1_971_000_000,
+        };
+        assert!(!left.held());
+        assert_eq!(left.followed(), 1_649_150_198);
     }
 }

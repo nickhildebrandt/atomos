@@ -77,7 +77,7 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
     let registry = atomos_modules::registry().map_err(|error| atomos_error::said(&error))?;
     let sources = common::nothing_to_read();
     let nothing = atomos_modulekit::material::Generated::default();
-    let (asked, auxiliary) = atomos_engine::plan::Answers::of(&config, &registry, &nothing)
+    let (asked, auxiliary) = common::answers(&config, &registry, &nothing)
         .and_then(|asked| {
             asked
                 .gather(&registry, &sources, None)
@@ -149,7 +149,7 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
     // process does not. A held finding nothing acknowledges is said to hold
     // the build, which `atomos build` stops at (decision 0154); in process
     // it is built all the same, for what the modules make of it.
-    let raised = atomos_config::warnings::of_the_configuration(&config)
+    let raised = atomos_config::warnings::of_the_configuration(&config.clone().into())
         .into_iter()
         .filter(|warning| warning.entry != &atomos_config::warnings::UNBUILT_NETWORK_SOCKETS)
         .collect();
