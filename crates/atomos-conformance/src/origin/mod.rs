@@ -127,6 +127,29 @@ pub struct Mapped {
 pub type Named = (String, String, Option<(String, String)>);
 
 impl Mapped {
+    /// The crates' files, each from the repository's root, that follow the
+    /// upstream file at `path`: those a line maps it to, or, where a line
+    /// maps a directory above it as upstream's bytes, the file at its place
+    /// below the directory that line maps it to.
+    #[must_use]
+    pub fn follows(&self, path: &str) -> Vec<String> {
+        if let Some(files) = self.files.get(path) {
+            return files.clone();
+        }
+        self.files
+            .iter()
+            .filter(|(directory, _)| {
+                directory.ends_with('/') && path.starts_with(directory.as_str())
+            })
+            .max_by_key(|(directory, _)| directory.len())
+            .map_or_default(|(directory, files)| {
+                files
+                    .iter()
+                    .map(|file| format!("{file}{}", &path[directory.len()..]))
+                    .collect()
+            })
+    }
+
     /// What the `ATTRIBUTION.md` `text` of the adopted crate at
     /// `directory` (`crates/atomos-syscall`) maps of `upstream`, added to
     /// what is mapped already; a line out of its form maps nothing, being
@@ -423,20 +446,13 @@ fn held_files(
 ) -> (Parts, Cut) {
     let mut listed = Parts::new();
     let mut cut = Cut::new();
-    for (line, why) in &read.malformed {
-        found.push(finding(path, *line, why.clone()));
-    }
+    found.extend(
+        read.malformed
+            .iter()
+            .map(|(line, why)| finding(path, *line, why.clone())),
+    );
     let Some(files) = &read.files else {
-        found.push(finding(
-            path,
-            0,
-            format!(
-                "has no `## {}`: adopted code lists every file of its src/, against the upstream \
-                 file it follows or as {}",
-                attribution::Heading::Files.word(),
-                lines::OWN
-            ),
-        ));
+        found.push(no_files(path));
         return (listed, cut);
     };
     let source = format!("{directory}/src/");
@@ -446,15 +462,25 @@ fn held_files(
         .collect();
     let mut followed = BTreeSet::new();
     let mut own = BTreeMap::new();
+    let named: BTreeSet<&str> = files.iter().map(|line| line.file.as_str()).collect();
+    // The list is total over src/, and a line may name any file of the
+    // crate's directory (rule 47): an adopted program's data and its tests
+    // beside its sources follow their upstream files too.
     for line in files {
-        if !sources.contains(&line.file) {
+        let below = line.identical().map_or_else(Vec::new, |digest| {
+            held_identical(tree, directory, path, line, digest, &named, found)
+        });
+        if line.file.ends_with('/') {
+            held_directory(path, origin, line, below, &mut listed, &mut followed, found);
+            continue;
+        }
+        if !sources.contains(&line.file)
+            && tree.file(&format!("{directory}/{}", line.file)).is_none()
+        {
             found.push(finding(
                 path,
                 line.line,
-                format!(
-                    "names {}, which is no file of {directory}'s src/",
-                    line.file
-                ),
+                format!("names {}, which is no file of {directory}", line.file),
             ));
         }
         match &line.followed {
@@ -466,11 +492,7 @@ fn held_files(
                 path: upstream_path,
                 listed_by,
             }) => {
-                if origin
-                    .upstreams()
-                    .iter()
-                    .all(|upstream| upstream.name() != name)
-                {
+                if !declares(origin, name) {
                     found.push(finding(
                         path,
                         line.line,
@@ -518,6 +540,172 @@ fn held_files(
         ));
     }
     (listed, cut)
+}
+
+/// The finding of the record at `path` that has no `## Files`.
+fn no_files(path: &str) -> Finding {
+    finding(
+        path,
+        0,
+        format!(
+            "has no `## {}`: adopted code lists every file of its src/, against the upstream file \
+             it follows or as {}",
+            attribution::Heading::Files.word(),
+            lines::OWN
+        ),
+    )
+}
+
+/// Whether `origin` declares the upstream `name`.
+fn declares(origin: &Origin, name: &str) -> bool {
+    origin
+        .upstreams()
+        .iter()
+        .any(|upstream| upstream.name() == name)
+}
+
+/// A line of the record at `path` that lists a directory, `line`: held to
+/// list it as upstream's bytes against an upstream directory of an upstream
+/// `origin` declares, the files `below` it -- each from the crate's
+/// directory -- listed in `listed` at their places below that upstream
+/// directory and counted as `followed`.
+fn held_directory(
+    path: &str,
+    origin: &Origin,
+    line: &lines::Listed,
+    below: Vec<String>,
+    listed: &mut Parts,
+    followed: &mut BTreeSet<String>,
+    found: &mut Vec<Finding>,
+) {
+    match (&line.followed, line.identical()) {
+        (
+            Some(lines::Followed {
+                upstream: name,
+                path: upstream_path,
+                listed_by: None,
+            }),
+            Some(_),
+        ) => {
+            if !declares(origin, name) {
+                found.push(finding(
+                    path,
+                    line.line,
+                    format!("names {name}, which is no upstream the manifest declares"),
+                ));
+            }
+            for file in below {
+                let kept = format!("{upstream_path}{}", &file[line.file.len()..]);
+                listed
+                    .entry(name.clone())
+                    .or_default()
+                    .entry(kept)
+                    .or_insert(line.line);
+                followed.insert(file);
+            }
+        }
+        _ => found.push(finding(
+            path,
+            line.line,
+            format!(
+                "names the directory {}, which a line lists only as upstream's bytes, \
+                 `unchanged, digest <SHA-256>`, against an upstream directory it lists \
+                 itself",
+                line.file
+            ),
+        )),
+    }
+}
+
+/// The files of the crate at `directory` that `line`, a line of its record
+/// at `path` that lists upstream's bytes, names -- its file, or every file
+/// below its directory that no other line names, `named` the files the
+/// record's lines name -- each from the crate's directory, held to the
+/// line: a file line and its upstream path, or a directory line and its
+/// upstream directory, and the digest the line says, `digest`, the one
+/// content digest of a tree ([`atomos_tree_digest`]) of the files, each by
+/// its path below the directory and its bytes, read as `0644`, a
+/// directory's own as `0755`: a file of them that changed, came or went is
+/// a finding.
+fn held_identical(
+    tree: &Tree,
+    directory: &str,
+    path: &str,
+    line: &lines::Listed,
+    digest: &str,
+    named: &BTreeSet<&str>,
+    found: &mut Vec<Finding>,
+) -> Vec<String> {
+    use atomos_tree_digest::{Body, Entry, Tree as Digested};
+    let whole = line.file.ends_with('/');
+    let shaped = line
+        .followed
+        .as_ref()
+        .is_some_and(|followed| followed.path.ends_with('/') == whole);
+    if !shaped {
+        found.push(finding(
+            path,
+            line.line,
+            format!(
+                "lists {} as upstream's bytes against no upstream {} of its kind: a file \
+                 follows a file, a directory a directory, by one line",
+                line.file,
+                if whole { "directory" } else { "file" }
+            ),
+        ));
+        return Vec::new();
+    }
+    let place = format!("{directory}/{}", line.file);
+    let mut below = Vec::new();
+    let digested = if whole {
+        let mut digested = Digested::new(Entry::new(Body::Directory, 0o755));
+        for (file, bytes) in tree.under(&[place.as_str()]) {
+            let from_crate = &file[directory.len() + 1..];
+            let deeper = named.iter().any(|other| {
+                *other != line.file
+                    && (*other == from_crate
+                        || (other.ends_with('/')
+                            && other.len() > line.file.len()
+                            && from_crate.starts_with(*other)))
+            });
+            if !deeper {
+                digested.insert(&file[place.len()..], Entry::new(Body::bytes(bytes), 0o644));
+                below.push(from_crate.to_owned());
+            }
+        }
+        digested
+    } else {
+        match tree.file(&place) {
+            Some(bytes) => {
+                below.push(line.file.clone());
+                Digested::new(Entry::new(Body::bytes(bytes), 0o644))
+            }
+            // A file that is not there is the file list's own finding.
+            None => return below,
+        }
+    };
+    if below.is_empty() {
+        found.push(finding(
+            path,
+            line.line,
+            format!("names {}, which holds no file of {directory}", line.file),
+        ));
+        return below;
+    }
+    let held = hex::encode(digested.digest());
+    if held != digest {
+        found.push(finding(
+            path,
+            line.line,
+            format!(
+                "says {} is upstream's bytes by the digest {digest}, but its files digest to \
+                 {held}: a file changed, came or went -- a changed one takes a line of its own, \
+                 and the digest is written anew only once the files are upstream's again",
+                line.file
+            ),
+        ));
+    }
+    below
 }
 
 /// What the adopted crate's `ATTRIBUTION.md` at `path`, `read`, says it did
@@ -919,6 +1107,34 @@ mod tests {
                 ],
             }
         );
+    }
+
+    /// Verifies: REQ-CI-635 (a directory of upstream's bytes, mapped for
+    /// the upstream watch). Technique: partition, a file a line maps, one
+    /// below a directory line, one below a deeper directory line, and one
+    /// no line reaches. Oracle: specification (the file at its place below
+    /// the nearest directory that maps it).
+    #[test]
+    fn a_file_below_a_directory_of_upstream_s_bytes_follows_at_its_place() {
+        let digest = "5a".repeat(32);
+        let mut mapped = Mapped::default();
+        mapped.add(
+            "crates/atomos-a",
+            &format!(
+                "## Files\n\n- `up:share/` -> `share/` -- unchanged, digest `{digest}`\n- `up:share/deep/` -> `data/deep/` -- unchanged, digest `{digest}`\n- `up:share/a.p` -> `share/a.p` -- one word: the system's\n"
+            ),
+            "up",
+        );
+        assert_eq!(mapped.follows("share/a.p"), ["crates/atomos-a/share/a.p"]);
+        assert_eq!(
+            mapped.follows("share/b/c.p"),
+            ["crates/atomos-a/share/b/c.p"]
+        );
+        assert_eq!(
+            mapped.follows("share/deep/d.p"),
+            ["crates/atomos-a/data/deep/d.p"]
+        );
+        assert_eq!(mapped.follows("src/e.rs"), Vec::<String>::new());
     }
 
     /// Verifies: REQ-CI-636. Technique: partition. Oracle: specification
