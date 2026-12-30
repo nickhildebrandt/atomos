@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/conv.rs`; the preconditions SC-1 to
 //! SC-19 and the zeroed buffers are atomos's own.

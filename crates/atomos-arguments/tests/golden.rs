@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The artefacts written from the tree, each its approved golden under
 //! `tests/golden/`: the help of every command, the surface, the answers of

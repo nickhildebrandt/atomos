@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `atomos_syscall::signal` in a process of its own: a signal sent to the
 //! process, blocked in its one thread, read from a signalfd -- and acted on

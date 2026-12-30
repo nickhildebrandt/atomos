@@ -27,7 +27,7 @@ const SEPARATOR: char = '\u{1e}';
 
 /// One run: the input read as a file, and as every file of a database.
 fn exercise(data: &[u8]) {
-    use atomos_conformance::character_database::{generated, missing, properties, read};
+    use atomos_conformance::character_database::{generated_under, missing, properties, read};
     let text = String::from_utf8_lossy(data);
     if let Ok(database) = read(&text) {
         assert!(!database.version.is_empty());
@@ -45,7 +45,8 @@ fn exercise(data: &[u8]) {
     if text.lines().count() > LINES {
         return;
     }
-    if let Ok(table) = generated([&text, &text, &text, &text, &text]) {
+    // Under any licence the tree says: the header is the one line it sets.
+    if let Ok(table) = generated_under([&text, &text, &text, &text, &text], "Apache-2.0") {
         assert!(table.ends_with("];\n"));
     }
     let parts: Vec<&str> = text.split(SEPARATOR).collect();

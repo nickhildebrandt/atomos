@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/system/syscalls.rs`; uname, sysinfo,
 //! adjtimex, the page size and the `io_uring` setup asked are atomos's own,

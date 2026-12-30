@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `atomos_syscall::thread` in a process of its own: namespaces left,
 //! capabilities taken out, the bounding set lowered, `no_new_privs` set, the

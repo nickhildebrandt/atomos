@@ -254,7 +254,7 @@ mod tests {
     use std::fmt::Write as _;
     use std::path::Path;
 
-    use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated};
+    use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated_under};
 
     use super::{Error, SOURCES, recorded, rows, taken};
 
@@ -328,6 +328,12 @@ mod tests {
         }
         std::fs::write(directory.join(SOURCES), record).expect("written");
         std::fs::create_dir_all(root.join(TABLE).parent().expect("a directory")).expect("made");
+        // The workspace's manifest, which says the table's licence.
+        std::fs::write(
+            root.join("Cargo.toml"),
+            "[workspace]\nmembers = []\n\n[workspace.package]\nlicense = \"Apache-2.0\"\n",
+        )
+        .expect("written");
     }
 
     /// Verifies: REQ-OUT-4. Technique: scenario (the five files fetched as
@@ -374,7 +380,7 @@ mod tests {
         let texts = FILES.map(held);
         assert_eq!(
             std::fs::read_to_string(root.join(TABLE)).expect("the table"),
-            generated(texts.each_ref().map(String::as_str)).expect("a table")
+            generated_under(texts.each_ref().map(String::as_str), "Apache-2.0").expect("a table")
         );
         assert_eq!(
             taken(&root, &fetched).expect("again"),

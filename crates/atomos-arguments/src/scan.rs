@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The scanner: `getopt_long(3)` exactly as the GNU C Library reads an
 //! argument vector (glibc 2.41, `posix/getopt.c`), over a table of

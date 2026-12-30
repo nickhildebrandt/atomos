@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! atomos's one reader of command lines (the owner, 2026-12-23,
 //! D-20261223-0659-4: one way to read options in all of atomos, and it is

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `atomos_syscall::process` in a process of its own: what is the whole
 //! process's -- its mask, its session, its limits, its working directory,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The escaped form over any bytes: it hands a terminal nothing that acts
 //! but the line feed, it is read back into exactly the bytes it was made

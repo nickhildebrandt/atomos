@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A text broken into the lines a terminal of a given width shows: the one
 //! word wrap of every atomos command line (coretech-r20).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/fs/copy_file_range.rs`, `src/fs/fadvise.rs`,
 //! `src/fs/fcntl.rs`, `src/fs/fd.rs`, `src/fs/ioctl.rs`,

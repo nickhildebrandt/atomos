@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/io/dup.rs`, `src/io/errno.rs`, `src/io/fcntl.rs`,
 //! `src/io/read_write.rs`, `src/stdio.rs`; the descriptors systemd hands over,

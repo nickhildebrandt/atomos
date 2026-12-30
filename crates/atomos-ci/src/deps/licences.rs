@@ -9,11 +9,15 @@
 //! Apache-2.0, its ports of GNOME GPL-3.0-or-later (decision 0103), and a
 //! program carries the licence that follows from what it links:
 //!
-//! 1. **A member's own licence** is one of four: `Apache-2.0`, atomos's;
+//! 1. **A member's own licence** is one of five: `Apache-2.0`, atomos's;
 //!    `GPL-3.0-or-later`, a port's, with an `ATTRIBUTION.md` beside its
 //!    manifest; `MPL-2.0`, a crate adopted from code under it, which is
 //!    copyleft of the file, so that every file the crate follows keeps it
-//!    (decision 0415), with an `ATTRIBUTION.md` beside its manifest; or
+//!    (decision 0415), with an `ATTRIBUTION.md` beside its manifest;
+//!    `MIT OR Apache-2.0`, a shared part that a program under another
+//!    licence links, offered under MIT beside Apache-2.0 (D-20261230-0011-4),
+//!    with an `ATTRIBUTION.md` beside its manifest that says its every
+//!    file's origin, read before the offer (D-20261230-0011-3); or
 //!    `Apache-2.0 AND GPL-3.0-or-later`, a package that holds files under
 //!    each -- the fuzz targets, of which one feeds a port.
 //! 2. **Every licence is classed** in [`LICENCES`] by how far its terms
@@ -42,8 +46,19 @@
 //!    shows, manifest by manifest, every program whose licence it changes.
 //!    The graph is every feature's on every platform: what any build could
 //!    link.
+//! 4. **A shared part is permissive in its whole graph** ([`SHARED`]):
+//!    the program under another licence that links it -- the atomos
+//!    Shell, conveyed under GPL-2.0-only, which takes in no Apache-2.0 --
+//!    links all it links, so every package it reaches along its normal
+//!    dependencies has an alternative of permissive licences alone that
+//!    the GPL, version 2, takes in, a member of atomos's among them only
+//!    where it is a shared part itself; and every upstream its origin
+//!    declares code of offers MIT, as rustix's terms do
+//!    (D-20261230-0011-3: any other origin is the coordinator's to judge).
 
 use std::collections::{BTreeMap, BTreeSet};
+
+use atomos_conformance::spdx::{self, Alternatives, Unread};
 
 use super::metadata::{Metadata, Package};
 
@@ -62,8 +77,22 @@ pub const BOTH: &str = "Apache-2.0 AND GPL-3.0-or-later";
 /// licence, the adopted files are a crate of their own (decision 0415).
 pub const ADOPTED: &str = "MPL-2.0";
 
+/// A shared part's: atomos's own code, and code adopted under terms that
+/// offer MIT, offered under MIT beside Apache-2.0 because a program under
+/// another licence links it -- the atomos Shell, GPL-2.0-only, which takes
+/// in no Apache-2.0 (D-20261230-0011-4) --, each file's origin read before
+/// the offer (D-20261230-0011-3). Apache-2.0 stays the rule: a part is
+/// offered so one by one, never all of atomos.
+pub const SHARED: &str = "MIT OR Apache-2.0";
+
 /// The licences a member may be under.
-const OWN: [&str; 4] = [ATOMOS, DESKTOP, BOTH, ADOPTED];
+const OWN: [&str; 5] = [ATOMOS, DESKTOP, BOTH, ADOPTED, SHARED];
+
+/// The decision every finding of a shared part is under.
+const OFFERED: &str = "D-20261230-0011-4";
+
+/// The decision every finding of a shared part's origin is under.
+const ORIGIN_READ: &str = "D-20261230-0011-3";
 
 /// The decision every finding of the list is under.
 const OPEN: &str = "D-20261223-0809-6";
@@ -114,16 +143,29 @@ pub struct Licence {
     /// Whether a program conveyed under the GPL, version 3, may link code
     /// under it.
     pub joins_gpl: bool,
+    /// Whether a program conveyed under the GPL, version 2 -- the atomos
+    /// Shell, GPL-2.0-only -- may link code under it.
+    pub joins_gpl2: bool,
 }
 
 /// Every licence atomos classes: the open-source licences found on
 /// crates.io and in Debian -- approved by the Open Source Initiative, or
 /// free by the Free Software Foundation's list (CC0-1.0, the Creative
 /// Commons licences, bzip2's) -- in identifier order within each class.
-/// Whether one joins the GPL, version 3, is the Free Software Foundation's
-/// list of GPL-compatible licences, and for the permissive licences it
-/// does not name (0BSD, MIT-0, bzip2-1.0.6) their terms, which ask for a
-/// notice at most. The Creative Commons licences with share-alike reach every
+/// Whether one joins the GPL, version 3, or version 2, is the Free Software
+/// Foundation's list of GPL-compatible licences, and for the permissive
+/// licences it does not name (0BSD, MIT-0, bzip2-1.0.6) their terms, which
+/// ask for a notice at most. Version 2 takes in fewer: not Apache-2.0,
+/// whose patent terms it does not have, nor Apache-2.0 with the LLVM
+/// exception, whose words set a section aside only "if a court of
+/// competent jurisdiction determines" that it conflicts with the GPL,
+/// version 2, and which the list does not name -- a case the owner's
+/// reading calls unclear and leaves out (D-20261230-0011-3; the
+/// coordinator, 2026-12-30): a package that offers MIT beside it is taken
+/// by MIT; not
+/// CC-BY-4.0, CDDL-1.0, EPL-2.0 without its secondary licence, nor a
+/// licence of version 3; MPL-2.0 joins it as one of its secondary
+/// licences. The Creative Commons licences with share-alike reach every
 /// adaptation, and code compiled into a program is one: CC-BY-SA-4.0 joins
 /// the GPL, version 3, alone (Creative Commons' one-way compatibility of
 /// 2015), CC-BY-SA-3.0 joins neither it nor Apache-2.0.
@@ -132,161 +174,193 @@ pub const LICENCES: &[Licence] = &[
         id: "0BSD",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "Apache-2.0",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: false,
     },
     Licence {
         id: "Apache-2.0 WITH LLVM-exception",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: false,
     },
     Licence {
         id: "BSD-2-Clause",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "BSD-3-Clause",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "BSL-1.0",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "bzip2-1.0.6",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "CC-BY-4.0",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: false,
     },
     Licence {
         id: "CC0-1.0",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "ISC",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "MIT",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "MIT-0",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "NCSA",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "Unicode-3.0",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "Unicode-DFS-2016",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "Unlicense",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "Zlib",
         class: Class::Permissive,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "CDDL-1.0",
         class: Class::Weak,
         joins_gpl: false,
+        joins_gpl2: false,
     },
     Licence {
         id: "EPL-2.0",
         class: Class::Weak,
         joins_gpl: false,
+        joins_gpl2: false,
     },
     Licence {
         id: "LGPL-2.1-only",
         class: Class::Weak,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "LGPL-2.1-or-later",
         class: Class::Weak,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "LGPL-3.0-only",
         class: Class::Weak,
         joins_gpl: true,
+        joins_gpl2: false,
     },
     Licence {
         id: "LGPL-3.0-or-later",
         class: Class::Weak,
         joins_gpl: true,
+        joins_gpl2: false,
     },
     Licence {
         id: "MPL-2.0",
         class: Class::Weak,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "AGPL-3.0-only",
         class: Class::Strong,
         joins_gpl: true,
+        joins_gpl2: false,
     },
     Licence {
         id: "AGPL-3.0-or-later",
         class: Class::Strong,
         joins_gpl: true,
+        joins_gpl2: false,
     },
     Licence {
         id: "CC-BY-SA-4.0",
         class: Class::Strong,
         joins_gpl: true,
+        joins_gpl2: false,
     },
     Licence {
         id: "GPL-2.0-or-later",
         class: Class::Strong,
         joins_gpl: true,
+        joins_gpl2: true,
     },
     Licence {
         id: "GPL-3.0-only",
         class: Class::Strong,
         joins_gpl: true,
+        joins_gpl2: false,
     },
     Licence {
         id: "GPL-3.0-or-later",
         class: Class::Strong,
         joins_gpl: true,
+        joins_gpl2: false,
     },
     Licence {
         id: "CC-BY-SA-3.0",
         class: Class::Incompatible,
         joins_gpl: false,
+        joins_gpl2: false,
     },
     Licence {
         id: "GPL-2.0-only",
         class: Class::Incompatible,
         joins_gpl: false,
+        joins_gpl2: true,
     },
 ];
 
@@ -308,105 +382,6 @@ pub fn listed() -> impl Iterator<Item = &'static str> {
         .map(|licence| licence.id)
 }
 
-/// How many alternatives an expression may have once its `AND`s are
-/// multiplied out: a crate's licence has a handful, and a text that has
-/// more is no licence of a crate's.
-pub const ALTERNATIVES: usize = 256;
-
-/// How deep an expression's parentheses may nest: the reader's one depth
-/// bound (CONTRIBUTING.md §7, C-DEPTH-1), each parenthesis a step of its
-/// recursion. No licence of either lock nests deeper than two; the bound
-/// leaves room, and holds the reader on the fuzz workspace's fixed stack
-/// (measurement 0249).
-pub const DEPTH: usize = 16;
-
-/// The words of an expression that are its operators, never a licence.
-const OPERATORS: [&str; 3] = ["AND", "OR", "WITH"];
-
-/// An expression that is no SPDX expression a crate writes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// It ends where a licence or a parenthesis is still to come.
-    #[error("{0:?} ends before its end")]
-    Ended(String),
-    /// A parenthesis is never closed.
-    #[error("an unclosed parenthesis in {0:?}")]
-    Unclosed(String),
-    /// Tokens are left after a whole expression.
-    #[error("{0:?} is no SPDX expression")]
-    Left(String),
-    /// An operator or a parenthesis stands where a licence is to come.
-    #[error("{0:?} names an operator where a licence is to come")]
-    Operator(String),
-    /// A character no SPDX expression is written in.
-    #[error("{0:?} holds a character no SPDX expression is written in")]
-    Character(String),
-    /// Its parentheses nest deeper than [`DEPTH`].
-    #[error("{0:?} nests its parentheses deeper than {depth}", depth = DEPTH)]
-    Deep(String),
-    /// Multiplied out, it has more alternatives than [`ALTERNATIVES`].
-    #[error("{0:?} has more alternatives than {most}", most = ALTERNATIVES)]
-    Many(String),
-}
-
-/// An SPDX expression's tokens: parentheses, and each run of the
-/// characters an identifier or an operator is written in (letters, digits,
-/// `.`, `-`, `+`, and `:` of a document's reference); cargo's old `/` is
-/// `OR`.
-fn tokens(expression: &str) -> Result<Vec<String>, Unread> {
-    let mut tokens = Vec::new();
-    let mut word = String::new();
-    for character in expression.chars() {
-        if character.is_ascii_alphanumeric() || matches!(character, '.' | '+' | '-' | ':') {
-            word.push(character);
-            continue;
-        }
-        if !word.is_empty() {
-            tokens.push(std::mem::take(&mut word));
-        }
-        match character {
-            '(' | ')' => tokens.push(character.to_string()),
-            '/' => tokens.push("OR".to_owned()),
-            ' ' | '\t' | '\n' | '\r' => {}
-            _ => return Err(Unread::Character(expression.to_owned())),
-        }
-    }
-    if !word.is_empty() {
-        tokens.push(word);
-    }
-    Ok(tokens)
-}
-
-/// An identifier as the SPDX list now writes it: cargo's old `+` after one
-/// is `-or-later`, and a GNU licence named by its version alone -- the
-/// list's deprecated `GPL-2.0`, `LGPL-2.1`, `AGPL-3.0` -- is that version
-/// `-only`, whatever the case it is written in.
-fn spelled(token: &str) -> String {
-    if let Some(name) = token.strip_suffix('+') {
-        return format!("{name}-or-later");
-    }
-    let bare = ["GPL-", "LGPL-", "AGPL-"].iter().any(|family| {
-        token
-            .get(..family.len())
-            .filter(|prefix| prefix.eq_ignore_ascii_case(family))
-            .and_then(|_| token.get(family.len()..))
-            .is_some_and(|version| {
-                let mut parts = version.split('.');
-                matches!(
-                    (parts.next(), parts.next(), parts.next()),
-                    (Some(major), Some(minor), None)
-                        if !major.is_empty() && !minor.is_empty()
-                            && major.bytes().chain(minor.bytes()).all(|byte| byte.is_ascii_digit())
-                )
-            })
-    });
-    if bare {
-        format!("{token}-only")
-    } else {
-        token.to_owned()
-    }
-}
-
 /// An identifier the table classes, as the table writes it: SPDX matches
 /// identifiers whatever their case, and what is made of one -- the
 /// licence a program is conveyed under, the report -- reads its spelling.
@@ -414,132 +389,20 @@ fn canonical(id: String) -> String {
     classed(&id).map_or(id, |licence| licence.id.to_owned())
 }
 
-/// An expression's alternatives: each the licences all of which apply.
-pub type Alternatives = Vec<BTreeSet<String>>;
-
-/// A reader of an expression's tokens.
-struct Reader<'a> {
-    /// The expression, as written.
-    expression: &'a str,
-    /// Its tokens.
-    tokens: Vec<String>,
-    /// Where the reader is.
-    position: usize,
-    /// How many parentheses are open.
-    depth: usize,
-}
-
-impl Reader<'_> {
-    /// The next token, unread.
-    fn peek(&self) -> Option<&str> {
-        self.tokens.get(self.position).map(String::as_str)
-    }
-
-    /// The next token, read.
-    fn take(&mut self) -> Result<String, Unread> {
-        let token = self
-            .tokens
-            .get(self.position)
-            .cloned()
-            .ok_or_else(|| Unread::Ended(self.expression.to_owned()))?;
-        self.position += 1;
-        Ok(token)
-    }
-
-    /// The next token, read, where it is a licence's or an exception's
-    /// name.
-    fn name(&mut self) -> Result<String, Unread> {
-        let token = self.take()?;
-        if OPERATORS.contains(&token.as_str()) || token == ")" || token == "(" {
-            return Err(Unread::Operator(self.expression.to_owned()));
-        }
-        Ok(token)
-    }
-
-    /// A licence, `WITH` its exception, or an expression in parentheses.
-    fn primary(&mut self) -> Result<Alternatives, Unread> {
-        if self.peek() == Some("(") {
-            self.take()?;
-            self.depth += 1;
-            if self.depth > DEPTH {
-                return Err(Unread::Deep(self.expression.to_owned()));
-            }
-            let value = self.alternatives()?;
-            if self.take()? != ")" {
-                return Err(Unread::Unclosed(self.expression.to_owned()));
-            }
-            self.depth -= 1;
-            return Ok(value);
-        }
-        let mut id = spelled(&self.name()?);
-        if self.peek() == Some("WITH") {
-            self.take()?;
-            let exception = self.name()?;
-            id = format!("{id} WITH {exception}");
-        }
-        Ok(vec![BTreeSet::from([canonical(id)])])
-    }
-
-    /// Licences joined by `AND`: every alternative of one side with every
-    /// one of the other.
-    fn conjunction(&mut self) -> Result<Alternatives, Unread> {
-        let mut value = self.primary()?;
-        while self.peek() == Some("AND") {
-            self.take()?;
-            let other = self.primary()?;
-            if value.len().saturating_mul(other.len()) > ALTERNATIVES {
-                return Err(Unread::Many(self.expression.to_owned()));
-            }
-            value = value
-                .iter()
-                .flat_map(|left| {
-                    other
-                        .iter()
-                        .map(move |right| left.union(right).cloned().collect())
-                })
-                .collect();
-        }
-        Ok(value)
-    }
-
-    /// Licences joined by `OR`: the alternatives of either side.
-    fn alternatives(&mut self) -> Result<Alternatives, Unread> {
-        let mut value = self.conjunction()?;
-        while self.peek() == Some("OR") {
-            self.take()?;
-            value.extend(self.conjunction()?);
-            if value.len() > ALTERNATIVES {
-                return Err(Unread::Many(self.expression.to_owned()));
-            }
-        }
-        Ok(value)
-    }
-}
-
-/// The alternatives of the SPDX `expression`, in its order: an `OR`'s
-/// sides, an `AND` multiplied out, a licence `WITH` its exception one
-/// identifier, cargo's old `+` read as `-or-later` and its `/` as `OR`, a
-/// GNU licence named by its version alone as `-only`.
+/// The alternatives of the SPDX `expression`, read by the one reader of an
+/// expression ([`spdx::alternatives`]), each identifier the table classes
+/// spelled as the table writes it, its row's `id`.
 ///
 /// # Errors
 ///
 /// The expression is no SPDX expression, nests deeper or has more
-/// alternatives than a crate's licence does.
+/// alternatives than a crate's licence does ([`Unread`]).
 pub fn alternatives(expression: &str) -> Result<Alternatives, Unread> {
-    let mut reader = Reader {
-        expression,
-        tokens: tokens(expression)?,
-        position: 0,
-        depth: 0,
-    };
-    let value = reader.alternatives()?;
-    if reader.position == reader.tokens.len() {
-        Ok(value)
-    } else {
-        Err(Unread::Left(expression.to_owned()))
-    }
+    Ok(spdx::alternatives(expression)?
+        .into_iter()
+        .map(|alternative| alternative.into_iter().map(canonical).collect())
+        .collect())
 }
-
 /// The alternative a program takes of `alternatives`: of those whose every
 /// licence is listed -- and, in a program conveyed under the GPL
 /// (`under_gpl`), joins it -- the one of the least reach; of strong
@@ -576,6 +439,27 @@ pub fn chosen(alternatives: &Alternatives, under_gpl: bool) -> Option<&BTreeSet<
         })
         .min_by_key(|(rank, _)| *rank)
         .map(|(_, alternative)| alternative)
+}
+
+/// Whether a shared part ([`SHARED`]) may link code licensed `alternatives`:
+/// whether one alternative is permissive licences alone that the GPL,
+/// version 2, takes in, so that the part stays permissive in its whole
+/// graph.
+#[must_use]
+pub fn sharable(alternatives: &Alternatives) -> bool {
+    alternatives.iter().any(|alternative| {
+        alternative.iter().all(|id| {
+            classed(id)
+                .is_some_and(|licence| licence.class == Class::Permissive && licence.joins_gpl2)
+        })
+    })
+}
+
+/// Whether `alternatives` offers MIT: an alternative that is MIT alone.
+fn offers_mit(alternatives: &Alternatives) -> bool {
+    alternatives
+        .iter()
+        .any(|alternative| alternative.len() == 1 && alternative.contains("MIT"))
 }
 
 /// The licences [`conveyed`] makes, from the one that asks the least of
@@ -752,15 +636,23 @@ pub struct Held {
 /// take in: the workspace, the package and its licence.
 type Conflict = (String, String, String);
 
+/// What the tree holds beside the members' manifests that the graph does
+/// not say, each manifest by its absolute path, as the graph names it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Beside {
+    /// The manifests with an `ATTRIBUTION.md` beside them.
+    pub attributed: BTreeSet<String>,
+    /// The upstreams each manifest's origin declares code of -- adopted,
+    /// ported or generated, not studied (C-ORIGIN-1) --, each by its name
+    /// and its licence, as the declaration writes them.
+    pub upstreams: BTreeMap<String, Vec<(String, String)>>,
+}
+
 /// The rule over `workspaces` -- each a name and its graph, the
-/// workspace's and the fuzz targets' -- against `policy`, the members'
-/// manifests with an `ATTRIBUTION.md` beside them in `attributed`.
+/// workspace's and the fuzz targets' -- against `policy`, with what the
+/// tree holds `beside` the members' manifests.
 #[must_use]
-pub fn held(
-    workspaces: &[(&str, &Metadata)],
-    policy: &Policy,
-    attributed: &BTreeSet<String>,
-) -> Held {
+pub fn held(workspaces: &[(&str, &Metadata)], policy: &Policy, beside: &Beside) -> Held {
     let mut held = Held {
         found: policy.departures(),
         linking: Vec::new(),
@@ -774,11 +666,16 @@ pub fn held(
                 metadata,
                 package,
                 policy,
-                attributed,
+                &beside.attributed,
                 &mut held.found,
             ) {
                 read.insert(package.id.as_str(), licence);
             }
+        }
+        for package in metadata.packages.iter().filter(|package| {
+            metadata.is_member(&package.id) && package.license.as_deref() == Some(SHARED)
+        }) {
+            shared(workspace, metadata, package, &read, beside, &mut held.found);
         }
         for package in metadata
             .packages
@@ -831,7 +728,7 @@ fn judged(
         let licence = stated.unwrap_or_default();
         if !OWN.contains(&licence) {
             found.push(format!(
-                "{workspace}: {name} is licensed {licence:?}, none of {}: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later, an adoption of code under MPL-2.0 (CONTRIBUTING section 11, decisions 0103 and 0415)",
+                "{workspace}: {name} is licensed {licence:?}, none of {}: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later, an adoption of code under MPL-2.0, a shared part a program under another licence links MIT OR Apache-2.0 (CONTRIBUTING section 11, decisions 0103 and 0415, {OFFERED})",
                 OWN.join(", ")
             ));
             return None;
@@ -844,6 +741,11 @@ fn judged(
         if licence == ADOPTED && !attributed.contains(&package.manifest_path) {
             found.push(format!(
                 "{workspace}: {name} is licensed {licence} and has no ATTRIBUTION.md beside its manifest naming what it adopts (decision 0415)"
+            ));
+        }
+        if licence == SHARED && !attributed.contains(&package.manifest_path) {
+            found.push(format!(
+                "{workspace}: {name} is licensed {licence} and has no ATTRIBUTION.md beside its manifest saying its every file's origin, read before the offer under MIT, and the notices that travel with it ({ORIGIN_READ})"
             ));
         }
     }
@@ -904,6 +806,92 @@ fn refusal(workspace: &str, name: &str, licence: &str, alternatives: &Alternativ
             "{workspace}: {name} is licensed {licence:?}, of which no alternative is an open licence the table classes: take a crate whose source is open, or, where its licence is open, class it in atomos-ci's deps::licences and list it in deny.toml ({OPEN})"
         )
     }
+}
+
+/// The shared part `package` ([`SHARED`]) held permissive in its whole
+/// graph: every package it links along its normal dependencies, and every
+/// procedural macro whose code it or they compile ([`writing`]), has an
+/// alternative a shared part may carry ([`sharable`]), and every upstream
+/// its origin declares code of (`beside`) offers MIT; each that does not
+/// into `found`. A package whose licence could not be read, `read` lacks:
+/// it is said already.
+fn shared(
+    workspace: &str,
+    metadata: &Metadata,
+    package: &Package,
+    read: &BTreeMap<&str, Read>,
+    beside: &Beside,
+    found: &mut Vec<String>,
+) {
+    let name = &package.name;
+    let reached = linked(metadata, &package.id);
+    let macros = writing(metadata, &reached);
+    let judged = reached
+        .iter()
+        .filter(|id| **id != package.id)
+        .map(|id| (*id, "links"))
+        .chain(
+            macros
+                .iter()
+                .map(|id| (*id, "compiles code written by the procedural macro")),
+        );
+    for (id, how) in judged {
+        let Some((licence, alternatives)) = read.get(id) else {
+            continue;
+        };
+        if sharable(alternatives) {
+            continue;
+        }
+        let dependency = metadata
+            .package(id)
+            .map_or_else(|| id.to_owned(), |dependency| dependency.name.clone());
+        let way = if metadata.is_member(id) {
+            format!(
+                "offer {dependency} under {SHARED} too, its every file's origin read first ({ORIGIN_READ}), or take it out of {name}'s graph"
+            )
+        } else {
+            format!("take another crate for {dependency}, or take it out of {name}'s graph")
+        };
+        found.push(format!(
+            "{workspace}: {name}, a shared part offered under {SHARED}, {how} {dependency}, licensed {licence:?}, of which no alternative is permissive licences the GPL, version 2, takes in, so that {name} would not be permissive in its whole graph: {way} ({OFFERED})"
+        ));
+    }
+    for (upstream, licence) in beside
+        .upstreams
+        .get(&package.manifest_path)
+        .into_iter()
+        .flatten()
+    {
+        if !alternatives(licence).is_ok_and(|alternatives| offers_mit(&alternatives)) {
+            found.push(format!(
+                "{workspace}: {name}, a shared part offered under {SHARED}, holds code of {upstream}, licensed {licence:?}, which does not offer MIT: an origin whose terms do not offer it is the coordinator's to judge before the part is offered, and until then the part stays {ATOMOS} ({ORIGIN_READ})"
+            ));
+        }
+    }
+}
+
+/// The procedural macros the packages `reached` call along their normal
+/// dependencies: each is compiled for the compiler and is in no program,
+/// but the code it writes is compiled into the package that calls it.
+fn writing<'a>(metadata: &'a Metadata, reached: &BTreeSet<&'a str>) -> BTreeSet<&'a str> {
+    metadata
+        .resolve
+        .nodes
+        .iter()
+        .filter(|node| reached.contains(node.id.as_str()))
+        .flat_map(|node| &node.deps)
+        .filter(|edge| {
+            edge.dep_kinds
+                .iter()
+                .any(|declared| declared.kind.is_none())
+        })
+        .filter(|edge| {
+            metadata
+                .package(&edge.pkg)
+                .is_some_and(Package::is_procedural_macro)
+        })
+        .map(|edge| edge.pkg.as_str())
+        .collect()
 }
 
 /// Every package the program `root` links, `root` with them: along normal
@@ -1085,10 +1073,10 @@ impl Program<'_> {
     }
 }
 
-/// The members of `workspaces` licensed GPL-3.0-or-later, by name, in
-/// order.
+/// The members of `workspaces` licensed `licence` -- [`DESKTOP`], the
+/// ports', or [`SHARED`], the shared parts' --, by name, in order.
 #[must_use]
-pub fn desktop_members(workspaces: &[(&str, &Metadata)]) -> Vec<String> {
+pub fn members_under(workspaces: &[(&str, &Metadata)], licence: &str) -> Vec<String> {
     let mut found: Vec<String> = workspaces
         .iter()
         .flat_map(|(_, metadata)| {
@@ -1096,7 +1084,7 @@ pub fn desktop_members(workspaces: &[(&str, &Metadata)]) -> Vec<String> {
                 .packages
                 .iter()
                 .filter(|package| {
-                    metadata.is_member(&package.id) && package.license.as_deref() == Some(DESKTOP)
+                    metadata.is_member(&package.id) && package.license.as_deref() == Some(licence)
                 })
                 .map(|package| package.name.clone())
         })
@@ -1112,8 +1100,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ADOPTED, ATOMOS, BOTH, Class, Computed, DEPTH, DESKTOP, Held, LICENCES, Policy, Unread,
-        alternatives, chosen, classed, conveyed, held, listed,
+        ADOPTED, ATOMOS, BOTH, Beside, Class, Computed, DESKTOP, Held, LICENCES, Policy, SHARED,
+        Unread, alternatives, chosen, classed, conveyed, held, listed, members_under, sharable,
     };
     use crate::deps::metadata::{
         Declared, Edge, Facts, Metadata, Node, Package, Resolve, Target, Tools,
@@ -1203,14 +1191,22 @@ mod tests {
         names.iter().map(|name| (*name).to_owned()).collect()
     }
 
+    /// What lies beside `members`' manifests: each one's `ATTRIBUTION.md`,
+    /// and no upstream.
+    fn attributed(members: &[&str]) -> Beside {
+        Beside {
+            attributed: members
+                .iter()
+                .map(|name| format!("/{name}/Cargo.toml"))
+                .collect(),
+            ..Beside::default()
+        }
+    }
+
     /// The rule over one graph against `policy`, every member attributed.
     fn under(policy: &Policy, packages: &[Of<'_>], edges: &[To<'_>], members: &[&str]) -> Held {
         let metadata = graph(packages, edges, members);
-        let attributed = members
-            .iter()
-            .map(|name| format!("/{name}/Cargo.toml"))
-            .collect();
-        held(&[("case", &metadata)], policy, &attributed)
+        held(&[("case", &metadata)], policy, &attributed(members))
     }
 
     /// The rule over one graph, as `deny.toml` says it.
@@ -1433,7 +1429,7 @@ mod tests {
             &[],
             &["tool"],
             &[
-                "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later, MPL-2.0: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later, an adoption of code under MPL-2.0 (CONTRIBUTING section 11, decisions 0103 and 0415)",
+                "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later, MPL-2.0, MIT OR Apache-2.0: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later, an adoption of code under MPL-2.0, a shared part a program under another licence links MIT OR Apache-2.0 (CONTRIBUTING section 11, decisions 0103 and 0415, D-20261230-0011-4)",
             ],
             &[],
         ),
@@ -1566,6 +1562,88 @@ mod tests {
             ],
             &[],
         ),
+        (
+            "a shared part permissive in its whole graph: another shared part, MIT among alternatives, the LLVM exception, Unicode's data, a derive offered too; its build script's generator and a test's kit beside it",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                ("part", SHARED, "lib", None),
+                ("beneath", SHARED, "lib", None),
+                ("declarations", "MIT OR Apache-2.0", "lib", None),
+                (
+                    "adopted",
+                    "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+                    "lib",
+                    None,
+                ),
+                ("data", "Unicode-3.0", "lib", None),
+                ("derive", SHARED, "proc-macro", None),
+                ("generator", ATOMOS, "lib", None),
+                ("kit", ATOMOS, "lib", None),
+            ],
+            &[
+                ("tool", "part", None),
+                ("part", "beneath", None),
+                ("beneath", "declarations", None),
+                ("part", "adopted", None),
+                ("part", "data", None),
+                ("part", "derive", None),
+                ("part", "generator", Some("build")),
+                ("part", "kit", Some("dev")),
+            ],
+            &["tool", "part", "beneath", "kit", "derive", "generator"],
+            &[],
+            &[],
+        ),
+        (
+            "a shared part whose code a procedural macro of atomos's under Apache-2.0 alone writes, called by a crate it links",
+            &[
+                ("part", SHARED, "lib", None),
+                ("dual", "MIT OR Apache-2.0", "lib", None),
+                ("derive", ATOMOS, "proc-macro", None),
+            ],
+            &[("part", "dual", None), ("dual", "derive", None)],
+            &["part", "derive"],
+            &[
+                "case: part, a shared part offered under MIT OR Apache-2.0, compiles code written by the procedural macro derive, licensed \"Apache-2.0\", of which no alternative is permissive licences the GPL, version 2, takes in, so that part would not be permissive in its whole graph: offer derive under MIT OR Apache-2.0 too, its every file's origin read first (D-20261230-0011-3), or take it out of part's graph (D-20261230-0011-4)",
+            ],
+            &[],
+        ),
+        (
+            "a shared part linking a member of atomos's under Apache-2.0 alone",
+            &[("part", SHARED, "lib", None), ("kit", ATOMOS, "lib", None)],
+            &[("part", "kit", None)],
+            &["part", "kit"],
+            &[
+                "case: part, a shared part offered under MIT OR Apache-2.0, links kit, licensed \"Apache-2.0\", of which no alternative is permissive licences the GPL, version 2, takes in, so that part would not be permissive in its whole graph: offer kit under MIT OR Apache-2.0 too, its every file's origin read first (D-20261230-0011-3), or take it out of part's graph (D-20261230-0011-4)",
+            ],
+            &[],
+        ),
+        (
+            "a shared part reaching, through a crate MIT in itself, code under Apache-2.0 alone, CC-BY-4.0, the LGPL and Apache-2.0 with the LLVM exception alone",
+            &[
+                ("part", SHARED, "lib", None),
+                ("dual", "MIT OR Apache-2.0", "lib", None),
+                ("apache", "Apache-2.0", "lib", None),
+                ("icons", "CC-BY-4.0", "lib", None),
+                ("lgpl", "LGPL-2.1-or-later", "lib", None),
+                ("llvm", "Apache-2.0 WITH LLVM-exception", "lib", None),
+            ],
+            &[
+                ("part", "dual", None),
+                ("dual", "apache", None),
+                ("dual", "icons", None),
+                ("dual", "lgpl", None),
+                ("dual", "llvm", None),
+            ],
+            &["part"],
+            &[
+                "case: part, a shared part offered under MIT OR Apache-2.0, links apache, licensed \"Apache-2.0\", of which no alternative is permissive licences the GPL, version 2, takes in, so that part would not be permissive in its whole graph: take another crate for apache, or take it out of part's graph (D-20261230-0011-4)",
+                "case: part, a shared part offered under MIT OR Apache-2.0, links icons, licensed \"CC-BY-4.0\", of which no alternative is permissive licences the GPL, version 2, takes in, so that part would not be permissive in its whole graph: take another crate for icons, or take it out of part's graph (D-20261230-0011-4)",
+                "case: part, a shared part offered under MIT OR Apache-2.0, links lgpl, licensed \"LGPL-2.1-or-later\", of which no alternative is permissive licences the GPL, version 2, takes in, so that part would not be permissive in its whole graph: take another crate for lgpl, or take it out of part's graph (D-20261230-0011-4)",
+                "case: part, a shared part offered under MIT OR Apache-2.0, links llvm, licensed \"Apache-2.0 WITH LLVM-exception\", of which no alternative is permissive licences the GPL, version 2, takes in, so that part would not be permissive in its whole graph: take another crate for llvm, or take it out of part's graph (D-20261230-0011-4)",
+            ],
+            &[],
+        ),
     ];
 
     #[test]
@@ -1660,7 +1738,7 @@ mod tests {
         // Requirement: a port says where it comes from (decision 0103).
         // Technique: one breaker. Oracle: the finding written by hand.
         let metadata = graph(&[("app", DESKTOP, "lib", None)], &[], &["app"]);
-        let held = held(&[("case", &metadata)], &policy(), &BTreeSet::new());
+        let held = held(&[("case", &metadata)], &policy(), &Beside::default());
         assert_eq!(
             held.found,
             [
@@ -1677,40 +1755,138 @@ mod tests {
     #[test]
     fn an_mpl_member_is_admitted_with_its_attribution_and_said_without_it() {
         let metadata = graph(&[("query", ADOPTED, "lib", None)], &[], &["query"]);
-        let attributed: BTreeSet<String> = metadata
-            .packages
-            .iter()
-            .map(|package| package.manifest_path.clone())
-            .collect();
         assert_eq!(
-            held(&[("case", &metadata)], &policy(), &attributed).found,
+            held(&[("case", &metadata)], &policy(), &attributed(&["query"])).found,
             Vec::<String>::new()
         );
         assert_eq!(
-            held(&[("case", &metadata)], &policy(), &BTreeSet::new()).found,
+            held(&[("case", &metadata)], &policy(), &Beside::default()).found,
             [
                 "case: query is licensed MPL-2.0 and has no ATTRIBUTION.md beside its manifest naming what it adopts (decision 0415)"
             ]
         );
     }
 
-    /// Verifies: C-DEPTH-1. Technique: boundary value analysis of the
-    /// nesting. Oracle: the rule -- parentheses as deep as the bound are
-    /// read, one more is refused with the reader's own error, before the
-    /// recursion goes deeper.
+    /// Verifies: REQ-DEP-286. Technique: partition -- an upstream offering
+    /// MIT among others, MIT alone, a permissive licence that is not MIT,
+    /// MIT only beside another licence, an expression that cannot be read;
+    /// and the part with and without its attribution. Oracle: specification
+    /// (D-20261230-0011-3: rustix's terms allow MIT, any other origin is
+    /// the coordinator's to judge).
+    /// A shared part's origin offers MIT, and its attribution lies beside
+    /// it.
     #[test]
-    fn parentheses_nest_as_deep_as_the_bound_and_no_deeper() {
-        let nested = |depth: usize| format!("{}MIT{}", "(".repeat(depth), ")".repeat(depth));
-        assert!(alternatives(&nested(DEPTH)).is_ok());
-        let deeper = nested(DEPTH + 1);
-        assert!(matches!(
-            alternatives(&deeper),
-            Err(Unread::Deep(refused)) if refused == deeper
-        ));
+    fn a_shared_part_s_origin_offers_mit_and_its_attribution_says_so() {
+        let metadata = graph(&[("part", SHARED, "lib", None)], &[], &["part"]);
+        let with = |upstreams: &[(&str, &str)]| {
+            let mut beside = attributed(&["part"]);
+            beside.upstreams.insert(
+                "/part/Cargo.toml".to_owned(),
+                upstreams
+                    .iter()
+                    .map(|(name, licence)| ((*name).to_owned(), (*licence).to_owned()))
+                    .collect(),
+            );
+            held(&[("case", &metadata)], &policy(), &beside).found
+        };
         assert_eq!(
-            Unread::Deep("((MIT))".to_owned()).to_string(),
-            "\"((MIT))\" nests its parentheses deeper than 16"
+            with(&[
+                (
+                    "rustix",
+                    "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+                ),
+                ("calloop", "MIT"),
+            ]),
+            Vec::<String>::new()
         );
+        let refused = |upstream: &str, licence: &str| {
+            format!(
+                "case: part, a shared part offered under MIT OR Apache-2.0, holds code of {upstream}, licensed {licence:?}, which does not offer MIT: an origin whose terms do not offer it is the coordinator's to judge before the part is offered, and until then the part stays Apache-2.0 (D-20261230-0011-3)"
+            )
+        };
+        assert_eq!(
+            with(&[
+                ("bsd", "BSD-3-Clause"),
+                ("both", "MIT AND Apache-2.0"),
+                ("unread", "MIT OR"),
+            ]),
+            [
+                refused("bsd", "BSD-3-Clause"),
+                refused("both", "MIT AND Apache-2.0"),
+                refused("unread", "MIT OR"),
+            ]
+        );
+        assert_eq!(
+            held(&[("case", &metadata)], &policy(), &Beside::default()).found,
+            [
+                "case: part is licensed MIT OR Apache-2.0 and has no ATTRIBUTION.md beside its manifest saying its every file's origin, read before the offer under MIT, and the notices that travel with it (D-20261230-0011-3)"
+            ]
+        );
+        assert_eq!(
+            members_under(&[("case", &metadata)], SHARED),
+            ["part".to_owned()]
+        );
+        assert_eq!(
+            members_under(&[("case", &metadata)], DESKTOP),
+            Vec::<String>::new()
+        );
+    }
+
+    /// Verifies: REQ-DEP-286. Technique: the table's column against its
+    /// oracle, and partition of expressions. Oracle: reference (the Free
+    /// Software Foundation's list of licences compatible with the GPL,
+    /// version 2; MPL-2.0's secondary licences; Apache-2.0's patent terms,
+    /// which version 2 does not take, and the LLVM exception, which sets
+    /// them aside only where a court finds a conflict, left out as unclear).
+    /// The licences a shared part may carry are the permissive ones the
+    /// GPL, version 2, takes in.
+    #[test]
+    fn a_shared_part_carries_only_permissive_licences_the_gpl_version_2_takes_in() {
+        let gpl2: Vec<&str> = LICENCES
+            .iter()
+            .filter(|licence| licence.joins_gpl2)
+            .map(|licence| licence.id)
+            .collect();
+        assert_eq!(
+            gpl2,
+            [
+                "0BSD",
+                "BSD-2-Clause",
+                "BSD-3-Clause",
+                "BSL-1.0",
+                "bzip2-1.0.6",
+                "CC0-1.0",
+                "ISC",
+                "MIT",
+                "MIT-0",
+                "NCSA",
+                "Unicode-3.0",
+                "Unicode-DFS-2016",
+                "Unlicense",
+                "Zlib",
+                "LGPL-2.1-only",
+                "LGPL-2.1-or-later",
+                "MPL-2.0",
+                "GPL-2.0-or-later",
+                "GPL-2.0-only",
+            ]
+        );
+        let read = |expression: &str| alternatives(expression).expect("an expression");
+        for (expression, carried) in [
+            ("MIT OR Apache-2.0", true),
+            ("Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT", true),
+            ("Apache-2.0 WITH LLVM-exception", false),
+            ("(MIT OR Apache-2.0) AND Unicode-3.0", true),
+            ("Apache-2.0", false),
+            ("Apache-2.0 AND MIT", false),
+            ("CC-BY-4.0", false),
+            ("MPL-2.0", false),
+            ("GPL-2.0-only", false),
+            ("SSPL-1.0 OR Zlib", true),
+            ("SSPL-1.0", false),
+        ] {
+            assert_eq!(sharable(&read(expression)), carried, "{expression}");
+        }
     }
 
     #[test]
@@ -1735,10 +1911,10 @@ mod tests {
         );
         // The departures come first among the rule's findings.
         let metadata = graph(&[("tool", "MIT", "bin", None)], &[], &["tool"]);
-        let found = held(&[("case", &metadata)], &broken, &BTreeSet::new()).found;
+        let found = held(&[("case", &metadata)], &broken, &Beside::default()).found;
         let mut wanted = broken.departures();
         wanted.push(
-            "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later, MPL-2.0: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later, an adoption of code under MPL-2.0 (CONTRIBUTING section 11, decisions 0103 and 0415)"
+            "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later, MPL-2.0, MIT OR Apache-2.0: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later, an adoption of code under MPL-2.0, a shared part a program under another licence links MIT OR Apache-2.0 (CONTRIBUTING section 11, decisions 0103 and 0415, D-20261230-0011-4)"
                 .to_owned(),
         );
         assert_eq!(found, wanted);
@@ -1827,45 +2003,13 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-DEP-24. Technique: partition (an identifier the table
+    /// classes, in another case, a deprecated GNU form, and one it does not
+    /// class). Oracle: specification -- the table's spelling, what it does
+    /// not class as written; the expression read by the one reader,
+    /// `atomos_conformance::spdx`, whose own tests hold its syntax.
     #[test]
-    fn expressions_are_read_as_spdx_writes_them() {
-        // Partition: OR's sides, AND multiplied out, WITH one identifier,
-        // cargo's old slash and plus, the list's deprecated identifiers,
-        // a document's reference, parentheses; malformed: unclosed,
-        // trailing, empty, an operator for a licence, a foreign character,
-        // too deep, too many alternatives.
-        assert_eq!(
-            alternatives("MIT OR Apache-2.0"),
-            Ok(vec![set(&["MIT"]), set(&["Apache-2.0"])])
-        );
-        assert_eq!(
-            alternatives("(MIT OR GPL-3.0+) AND Apache-2.0 WITH LLVM-exception"),
-            Ok(vec![
-                set(&["MIT", "Apache-2.0 WITH LLVM-exception"]),
-                set(&["GPL-3.0-or-later", "Apache-2.0 WITH LLVM-exception"]),
-            ])
-        );
-        assert_eq!(
-            alternatives("MIT/Apache-2.0"),
-            Ok(vec![set(&["MIT"]), set(&["Apache-2.0"])])
-        );
-        // The list's deprecated GNU identifiers, a version alone, are
-        // `-only`; any other form is passed on as written.
-        let written = "GPL-2.0 OR LGPL-2.1+ OR\tAGPL-3.0\nOR GPL-3 OR GPL-3.0.1 OR GPL-a.0 OR GPL-.0 OR GPL-3.";
-        let read: Vec<BTreeSet<String>> = [
-            "GPL-2.0-only",
-            "LGPL-2.1-or-later",
-            "AGPL-3.0-only",
-            "GPL-3",
-            "GPL-3.0.1",
-            "GPL-a.0",
-            "GPL-.0",
-            "GPL-3.",
-        ]
-        .iter()
-        .map(|id| set(&[id]))
-        .collect();
-        assert_eq!(alternatives(written), Ok(read));
+    fn an_identifier_the_table_classes_is_spelled_as_the_table_writes_it() {
         // An identifier the table classes is read as the table writes it,
         // whatever its case; one it does not is passed on as written.
         assert_eq!(
@@ -1884,59 +2028,6 @@ mod tests {
             .map(|id| set(&[id]))
             .collect())
         );
-        assert_eq!(
-            alternatives("DocumentRef-a:LicenseRef-b"),
-            Ok(vec![set(&["DocumentRef-a:LicenseRef-b"])])
-        );
-        assert_eq!(alternatives("(MIT"), Err(Unread::Ended("(MIT".to_owned())));
-        assert_eq!(
-            alternatives("(MIT MIT"),
-            Err(Unread::Unclosed("(MIT MIT".to_owned()))
-        );
-        assert_eq!(
-            alternatives("MIT MIT"),
-            Err(Unread::Left("MIT MIT".to_owned()))
-        );
-        assert_eq!(alternatives(""), Err(Unread::Ended(String::new())));
-        assert_eq!(
-            alternatives("MIT OR ("),
-            Err(Unread::Ended("MIT OR (".to_owned()))
-        );
-        for operator in ["MIT OR )", "AND MIT", "MIT WITH OR", "()"] {
-            assert_eq!(
-                alternatives(operator),
-                Err(Unread::Operator(operator.to_owned())),
-                "{operator}"
-            );
-        }
-        assert_eq!(
-            alternatives("MIT;"),
-            Err(Unread::Character("MIT;".to_owned()))
-        );
-        let deep = format!("{}MIT{}", "(".repeat(17), ")".repeat(17));
-        assert_eq!(alternatives(&deep), Err(Unread::Deep(deep.clone())));
-        let deepest = format!("{}MIT{}", "(".repeat(16), ")".repeat(16));
-        assert_eq!(alternatives(&deepest), Ok(vec![set(&["MIT"])]));
-        let wide = ["(A OR B)"; 9].join(" AND ");
-        assert_eq!(alternatives(&wide), Err(Unread::Many(wide.clone())));
-        let long = ["A"; 257].join(" OR ");
-        assert_eq!(alternatives(&long), Err(Unread::Many(long.clone())));
-        assert_eq!(
-            alternatives(&["(A OR B)"; 8].join(" AND ")).map(|read| read.len()),
-            Ok(256)
-        );
-        for (unread, said) in [
-            (
-                Unread::Deep("x".to_owned()),
-                "\"x\" nests its parentheses deeper than 16",
-            ),
-            (
-                Unread::Many("x".to_owned()),
-                "\"x\" has more alternatives than 256",
-            ),
-        ] {
-            assert_eq!(unread.to_string(), said);
-        }
     }
 
     #[test]
@@ -2009,13 +2100,6 @@ mod tests {
                     let read = read.expect("an expression");
                     prop_assert_eq!(chosen(&read, false).is_some(), truth);
                 }
-            }
-        }
-
-        #[test]
-        fn any_text_is_read_without_a_panic(text in ".{0,60}") {
-            if let Ok(read) = alternatives(&text) {
-                prop_assert!(!read.is_empty() && read.iter().all(|alternative| !alternative.is_empty()));
             }
         }
     }

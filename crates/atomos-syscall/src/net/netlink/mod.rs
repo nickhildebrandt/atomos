@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/net/types.rs`; the netlink options, `ROUTE` and the
 //! netlink socket are atomos's own.

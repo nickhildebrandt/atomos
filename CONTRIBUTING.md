@@ -13078,14 +13078,19 @@ stage, the file, what was expected, and what to do about it.
 
 ## §11 Licence
 
-**What atomos writes is Apache-2.0**, uniform, with no dual-licence
-construction (the owner, 2026-12-23, D-20261223-0532); the one part that is
-not -- the atomos Desktop's ports of GNOME, GPL-3.0-or-later because what
-they derive from is -- is described below ("The atomos Desktop's licence
-boundary"). MIT was ruled out because it lacks the patent grant that
-matters in an enterprise setting. And Apache-2.0 joins every licence a
-program of atomos's can carry, the GPL, version 3, among them, so that
-atomos's own code never stands between a program and the best library.
+**What atomos writes is Apache-2.0** (the owner, 2026-12-23,
+D-20261223-0532), the rule for everything, with two departures described
+below: the atomos Desktop's ports of GNOME, GPL-3.0-or-later because what
+they derive from is ("The atomos Desktop's licence boundary"), and a shared
+part that a program under another licence needs, offered under MIT beside
+Apache-2.0, part by part and never globally (the owner, 2026-12-30,
+D-20261230-0011-4, which amends D-20261223-0532: "A shared part offered
+under MIT as well"). MIT was ruled out as atomos's licence because it lacks
+the patent grant that matters in an enterprise setting; beside Apache-2.0
+it takes nothing away from whoever takes Apache-2.0. And Apache-2.0 joins
+every licence a program of atomos's can carry, the GPL, version 3, among
+them, so that atomos's own code never stands between a program and the
+best library.
 
 **Code adopted from a licence that is copyleft of the file keeps it**
 (decision 0415): any open licence is fine and the best solution is
@@ -13129,6 +13134,21 @@ part of, in one table -- `atomos-ci`'s `deps::licences`, which
 | weak copyleft | the source of its own files or library, and, linked statically, what relinking it takes; the program keeps its licence | CDDL-1.0, EPL-2.0, LGPL-2.1 and LGPL-3.0 (`-only`, `-or-later`), MPL-2.0 |
 | strong copyleft | the program as a whole is conveyed under it, with its corresponding source | AGPL-3.0 and GPL-3.0 (`-only`, `-or-later`), GPL-2.0-or-later, CC-BY-SA-4.0 (whose ShareAlike reaches every adaptation, and which joins the GPL, version 3, alone) |
 | incompatible | none can carry it | GPL-2.0-only and CC-BY-SA-3.0: neither Apache-2.0 nor the GPL, version 3, can be joined with them |
+
+The table says too whether the GPL, version 2, takes each licence in, as
+the Free Software Foundation's list says: of the permissive ones all but
+Apache-2.0, whose patent terms it does not have, and CC-BY-4.0; of the
+others the LGPL of version 2.1, MPL-2.0, whose secondary licences name it,
+and the GPL of version 2 itself. Apache-2.0 with the LLVM exception is
+not counted among them: the list does not name it, and the exception's
+own words set a section of the licence aside for software combined with
+the GPL, version 2, only "if a court of competent jurisdiction determines
+that the patent provision (Section 3), the indemnity provision (Section 9)
+or other Section of the License conflicts with the conditions of the
+GPLv2" -- whether it does is unclear, and an unclear case is left out
+(D-20261230-0011-3; the coordinator, 2026-12-30). A package that offers
+MIT beside it, as rustix does, is taken by MIT. A shared part's graph is
+held to it (below).
 
 A licence missing from the table is added with its class, whether the GPL,
 version 3, takes it in (the Free Software Foundation's list of
@@ -13205,6 +13225,48 @@ and credits Font Awesome on a page of third-party notices (Q-407).
 Every source file — Rust, the scripts, the hooks — carries the licence header.
 Documents and data do not; the licence covers them as part of the repository.
 
+### A shared part offered under MIT as well
+
+**A shared part of atomos's that a program under another licence needs is
+offered under MIT beside Apache-2.0**, part by part, never globally (the
+owner, 2026-12-30 00:11, D-20261230-0011-4; the coordinator's choice which
+part, under the owner's words). A licence is never again a reason to build
+a thing twice (D-20261230-0011-2): the atomos Shell, conveyed under
+GPL-2.0-only, fish's licence, builds on atomos's own parts like every other
+program (D-20261230-0011), and the GPL, version 2, takes in MIT but not
+Apache-2.0, whose patent terms it does not have. Such a crate's manifest
+says `license = "MIT OR Apache-2.0"`, and every file of it says the same in
+its header (C-LICENCE-2); which crates are offered so is their manifests'
+word, and the `deps` stage's report names them.
+
+- **Its origin is read first, file by file** (D-20261230-0011-3). Code
+  adopted from others keeps its makers' terms and notices, so a part is
+  offered only where every file is atomos's own or follows code whose terms
+  offer MIT -- rustix's, `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR
+  MIT`, and the Rust standard library's, `Apache-2.0 OR MIT`, do. Any other
+  origin is the coordinator's to judge first; a file whose origin does not
+  allow MIT, or cannot be shown, is left out of the part or written anew
+  before the part is offered. What an interface is -- a structure, a
+  constant, a system call's number as the kernel's UAPI headers or a C
+  library's headers declare it, or a format as its writer documents it --
+  is restated, never copied as code, and binds no file to its writer's
+  licence.
+- **Its `ATTRIBUTION.md` says so**: the reading's result, the makers'
+  notices word for word -- for MIT, the copyright statement and the
+  permission notice that travel with every copy -- and atomos's own,
+  `Copyright (c) The atomos authors`, the holder the Debian package's
+  copyright file names; the licences' texts are `LICENSES/MIT.txt` and
+  `LICENSES/Apache-2.0.txt`.
+- **It is permissive in its whole graph.** Every package it links along its
+  normal dependencies -- what any program that links it links, every
+  feature on -- has an alternative of permissive licences alone that the
+  GPL, version 2, takes in, and a crate of atomos's among them is a shared
+  part itself. What only its build script or its tests use is in no
+  program, and stays as it is.
+- A program of atomos's own that links a shared part takes it under
+  whichever licence asks the least of it, as it takes every package; the
+  part's own licence changes no program's.
+
 ### The atomos Desktop's licence boundary
 
 **One part of the repository is GPL-3.0-or-later** (the owner's decision of
@@ -13252,12 +13314,17 @@ than the port.
 `deny.toml`'s list held word for word to the licence table, and no crate
 excepted from it; a member licensed anything but `Apache-2.0`,
 `GPL-3.0-or-later` or both (the fuzz targets, one of which feeds a GPL
-reader); a package whose licence has no alternative on the list, or that
+reader), `MPL-2.0` (an adoption of code under it) or `MIT OR Apache-2.0` (a
+shared part); a package whose licence has no alternative on the list, or that
 states none and is not clarified, said with its way out; two licences one
 program cannot join; a program conveyed under another licence than its
 crate's without its declaration, or with one the graph does not call for;
 a licence a crate or a program is under without its text in `LICENSES/`;
-a GPL crate without its `ATTRIBUTION.md`.
+a GPL, MPL or shared crate without its `ATTRIBUTION.md`; a shared part that
+links a package of which no alternative is permissive licences the GPL,
+version 2, takes in, or whose origin, as its manifest declares it
+(C-ORIGIN-1), holds code of an upstream whose licence does not offer MIT
+(REQ-DEP-286).
 `cargo deny` refuses a licence off the list over both graphs. The
 `contract` stage's header check holds every source file to its crate's
 licence.

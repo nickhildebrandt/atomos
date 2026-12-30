@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The surface (decision 0285, CLI-095): every command, operand and flag of
 //! a program's tree with its form, one line each, written from the tree

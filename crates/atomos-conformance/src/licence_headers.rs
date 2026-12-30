@@ -5,15 +5,18 @@
 //! comment syntax, within its first five lines.
 //!
 //! The licence is the one the crate's manifest publishes it under: its own
-//! `license` where it ports GNOME (GPL-3.0-or-later, decision 0103) or
-//! adopts code whose licence is copyleft of the file (MPL-2.0, decision
-//! 0415: `atomos-clubcard`), the workspace's (Apache-2.0) otherwise, as the index holds the manifests
+//! `license` where it ports GNOME (GPL-3.0-or-later, decision 0103), adopts
+//! code whose licence is copyleft of the file (MPL-2.0, decision 0415:
+//! `atomos-clubcard`) or is a shared part offered under MIT beside the
+//! workspace's licence (`MIT OR Apache-2.0`, D-20261230-0011-4), the
+//! workspace's (Apache-2.0) otherwise, as the index holds the manifests
 //! ([`crate::workspace`]) -- one statement of a crate's licence rather than
 //! a list beside the manifests. A fuzz target takes the licence of a
-//! crate of another licence it names by its path, as it feeds that crate;
-//! every other file the workspace's. A file of a crate whose manifest
-//! cannot be read is not judged: its licence is not known, and the `deps`
-//! stage says the manifest.
+//! crate of another licence it names by its path, as it feeds that crate --
+//! but of one that offers the workspace's licence among its alternatives,
+//! which asks nothing of what feeds it; every other file the workspace's. A
+//! file of a crate whose manifest cannot be read is not judged: its licence
+//! is not known, and the `deps` stage says the manifest.
 
 use crate::manifests::ROOT;
 use crate::workspace::{self, Workspace};
@@ -50,6 +53,21 @@ fn names(text: &str, name: &str) -> bool {
     })
 }
 
+/// Whether `licence` offers `general` as one of its alternatives, alone,
+/// read by the one reader of an SPDX expression ([`crate::spdx`]), whose
+/// identifiers match whatever their case. An expression that does not
+/// read offers nothing.
+fn offers(licence: &str, general: &str) -> bool {
+    crate::spdx::alternatives(licence).is_ok_and(|alternatives| {
+        alternatives.iter().any(|alternative| {
+            alternative.len() == 1
+                && alternative
+                    .iter()
+                    .all(|id| id.eq_ignore_ascii_case(general))
+        })
+    })
+}
+
 /// The licence the file at `path`, holding `text`, carries, by its crate,
 /// or what a fuzz target feeds.
 fn licence_of<'a>(workspace: &'a Workspace, path: &str, text: &str) -> Option<&'a str> {
@@ -60,7 +78,11 @@ fn licence_of<'a>(workspace: &'a Workspace, path: &str, text: &str) -> Option<&'
     if path.starts_with("fuzz/targets/") {
         for member in &workspace.members {
             let licence = workspace.licence(member);
-            if licence == general {
+            if licence == general
+                || licence
+                    .zip(general)
+                    .is_some_and(|(own, general)| offers(own, general))
+            {
                 continue;
             }
             if names(text, &member.name.replace('-', "_")) {
@@ -115,8 +137,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
         };
         let message = if opening.iter().any(|line| line.contains(NOTICE)) {
             format!(
-                "carries another licence than its crate's, {licence} (decision 0103): write \
-                 {comment}{NOTICE} {licence}"
+                "carries another licence than its crate's, {licence}, as its manifest \
+                 publishes it: write {comment}{NOTICE} {licence}"
             )
         } else if comment == "// " {
             format!("is missing the SPDX licence header: add {comment}{NOTICE} {licence}")
@@ -157,6 +179,20 @@ const APACHE: (&str, &str) = (
 const GPL: (&str, &str) = (
     "crates/atomos-clocks/Cargo.toml",
     "[package]\nname = \"atomos-clocks\"\nlicense = \"GPL-3.0-or-later\"\n",
+);
+
+/// A shared part's manifest: offered under MIT beside the workspace's
+/// licence.
+const SHARED: (&str, &str) = (
+    "crates/atomos-shared/Cargo.toml",
+    "[package]\nname = \"atomos-shared\"\nlicense = \"MIT OR Apache-2.0\"\n",
+);
+
+/// A workspace of an Apache-2.0 crate and a shared part.
+const WORKSPACE_SHARED: (&str, &str) = (
+    ROOT,
+    "[workspace]\nmembers = [\"crates/atomos-a\", \"crates/atomos-shared\"]\n\n\
+     [workspace.package]\nlicense = \"Apache-2.0\"\n",
 );
 
 /// The rule.
@@ -244,47 +280,80 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "a shared part carrying the workspace's licence alone",
+            files: &[
+                WORKSPACE_SHARED,
+                APACHE,
+                SHARED,
+                (
+                    "crates/atomos-shared/src/lib.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\n",
+                ),
+            ],
+            links: &[],
+        },
     ],
-    passers: &[Case {
-        name: "each source with its crate's notice, a fuzz target of each licence, a script and \
+    passers: &[
+        Case {
+            name: "each source with its crate's notice, a fuzz target of each licence, a script and \
                a hook",
-        files: &[
-            WORKSPACE,
-            APACHE,
-            GPL,
-            (
-                "crates/atomos-a/src/lib.rs",
-                "// SPDX-License-Identifier: Apache-2.0\n\n//! A crate.\n",
-            ),
-            (
-                "crates/atomos-clocks/src/main.rs",
-                "// SPDX-License-Identifier: GPL-3.0-or-later\n",
-            ),
-            (
-                "fuzz/targets/read_alarm.rs",
-                "// SPDX-License-Identifier: GPL-3.0-or-later\nuse atomos_clocks::alarm;\n",
-            ),
-            (
-                "fuzz/targets/read_a.rs",
-                "// SPDX-License-Identifier: Apache-2.0\nuse atomos_a::b;\nuse other_atomos_clocks::c;\n",
-            ),
-            (
-                "ci/run.sh",
-                "#!/bin/bash\n# SPDX-License-Identifier: Apache-2.0\n",
-            ),
-            (
-                ".githooks/commit-msg",
-                "#!/bin/bash\n# SPDX-License-Identifier: Apache-2.0\n",
-            ),
-            ("docs/a.md", "No notice: no source.\n"),
-        ],
-        links: &[],
-    }],
+            files: &[
+                WORKSPACE,
+                APACHE,
+                GPL,
+                (
+                    "crates/atomos-a/src/lib.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\n\n//! A crate.\n",
+                ),
+                (
+                    "crates/atomos-clocks/src/main.rs",
+                    "// SPDX-License-Identifier: GPL-3.0-or-later\n",
+                ),
+                (
+                    "fuzz/targets/read_alarm.rs",
+                    "// SPDX-License-Identifier: GPL-3.0-or-later\nuse atomos_clocks::alarm;\n",
+                ),
+                (
+                    "fuzz/targets/read_a.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\nuse atomos_a::b;\nuse other_atomos_clocks::c;\n",
+                ),
+                (
+                    "ci/run.sh",
+                    "#!/bin/bash\n# SPDX-License-Identifier: Apache-2.0\n",
+                ),
+                (
+                    ".githooks/commit-msg",
+                    "#!/bin/bash\n# SPDX-License-Identifier: Apache-2.0\n",
+                ),
+                ("docs/a.md", "No notice: no source.\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a shared part's source with its two licences, and a fuzz target that feeds it with \
+               the workspace's",
+            files: &[
+                WORKSPACE_SHARED,
+                APACHE,
+                SHARED,
+                (
+                    "crates/atomos-shared/src/lib.rs",
+                    "// SPDX-License-Identifier: MIT OR Apache-2.0\n",
+                ),
+                (
+                    "fuzz/targets/read_shared.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\nuse atomos_shared::read;\n",
+                ),
+            ],
+            links: &[],
+        },
+    ],
 };
 
 #[cfg(test)]
 mod tests {
-    use super::{RULE, names};
+    use super::{RULE, names, offers};
 
     /// Verifies: REQ-CI-41. Technique: boundary. Oracle: specification (a
     /// Rust path from a crate's root: the name a word of its own).
@@ -324,7 +393,7 @@ mod tests {
             said(1),
             [
                 "crates/atomos-clocks/src/lib.rs:1:0: carries another licence than its crate's, \
-              GPL-3.0-or-later (decision 0103): write // SPDX-License-Identifier: \
+              GPL-3.0-or-later, as its manifest publishes it: write // SPDX-License-Identifier: \
               GPL-3.0-or-later (C-LICENCE-2, §11 headers)"
             ]
         );
@@ -346,6 +415,37 @@ mod tests {
               workspace's licence takes (C-LICENCE-2, §11 headers)"
             ]
         );
+        assert_eq!(
+            said(6),
+            [
+                "crates/atomos-shared/src/lib.rs:1:0: carries another licence than its crate's, MIT \
+                 OR Apache-2.0, as its manifest publishes it: write // SPDX-License-Identifier: MIT \
+                 OR Apache-2.0 (C-LICENCE-2, §11 headers)"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-41. Technique: partition (the workspace's licence
+    /// alone among alternatives, in parentheses, in another case, beside a
+    /// licence that applies with it, alone, and a text that is no
+    /// expression). Oracle: specification (SPDX's annex D, read by the one
+    /// reader) -- a fuzz target feeding a crate keeps the workspace's
+    /// licence exactly where that crate offers it alone.
+    #[test]
+    fn a_licence_offers_the_workspace_s_where_one_alternative_is_it_alone() {
+        for (licence, offered) in [
+            ("MIT OR Apache-2.0", true),
+            ("(Apache-2.0 OR MIT)", true),
+            ("mit OR apache-2.0", true),
+            ("Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT", true),
+            ("(Apache-2.0 OR MIT) AND Unicode-3.0", false),
+            ("Apache-2.0 AND MIT", false),
+            ("Apache-2.0 WITH LLVM-exception", false),
+            ("MIT", false),
+            ("MIT OR", false),
+        ] {
+            assert_eq!(offers(licence, "Apache-2.0"), offered, "{licence}");
+        }
     }
 
     /// Verifies: REQ-CI-41. Technique: fault-injection. Oracle: specification

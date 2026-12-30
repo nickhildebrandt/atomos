@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The scanner against glibc's own `getopt_long`: a million generated
 //! tables and command lines, each read by both, every difference a finding

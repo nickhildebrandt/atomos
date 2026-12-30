@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The reader: an argument vector read by a program's tree, level by level,
 //! each level by the scanner (`getopt_long`).

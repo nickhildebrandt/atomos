@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/fs/openat2.rs`; the calls take the kernel's flags as
 //! integers, for the replacement and the CI's driver.

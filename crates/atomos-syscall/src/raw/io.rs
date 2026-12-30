@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/io/syscalls.rs`; the descriptors taken
 //! by their numbers and the typed ioctl are atomos's own.

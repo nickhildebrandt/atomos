@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/net/sockopt.rs`, `src/net/sockopt.rs`,
 //! `src/net/types.rs`; `SO_BINDTODEVICE`, `SO_TIMESTAMPNS`, `SO_PEERGROUPS`,

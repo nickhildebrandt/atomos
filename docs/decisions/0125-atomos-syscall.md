@@ -627,3 +627,16 @@ does whatever reads the adoption records next -- the register of every
 part kept up (decision 0412) among them -- without linking the rules. The
 record's other half, `ATTRIBUTION.md` in its one template, stays read by
 C-ORIGIN-1's reader of it.
+
+## Amendment of 2026-12-30 (block sharedlicence; roadmap M24.98; the owner, D-20261230-0011)
+
+§6's "taken under Apache-2.0" is amended: rustix is taken under its MIT
+licence and its Apache License 2.0, both of which its terms (`Apache-2.0
+WITH LLVM-exception OR Apache-2.0 OR MIT`) offer, and `atomos-syscall` and
+`atomos-syscall-process` are offered under `MIT OR Apache-2.0`, shared parts
+the atomos Shell, conveyed under GPL-2.0-only, links (CONTRIBUTING §11, "A
+shared part offered under MIT as well"). Every file of both was read for its
+origin before the offer; rustix's `COPYRIGHT` and `LICENSE-MIT` and the Rust
+standard library's statement for the three passages that follow it travel
+word for word in each crate's `ATTRIBUTION.md`, and every adopted file's
+header says both licences. Nothing else of this decision changes.
