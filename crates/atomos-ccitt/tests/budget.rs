@@ -15,7 +15,7 @@
 mod common;
 
 use atomos_budget::{Budget, Cancellation, Cancelled, Exhausted, Limits, Resource, Stop};
-use atomos_ccitt::{Coding, Decoded, Error, PackedRows, RowSink, decode};
+use atomos_ccitt::{Coding, Error, Extent, PackedRows, RowSink, decode};
 
 use common::{Bitmap, Collector, bits, parameters, reference, stream, unlimited};
 
@@ -41,7 +41,7 @@ fn budget(bytes: u64, work: u64) -> Budget {
 
 /// The base picture's Group 4 stream decoded into packed rows with black
 /// as `black`.
-fn packed(budget: &Budget, black: bool) -> (Result<Decoded, Error>, PackedRows) {
+fn packed(budget: &Budget, black: bool) -> (Result<Extent, Error>, PackedRows) {
     let mut rows = PackedRows::new(COLUMNS, black, budget);
     let result = decode(&stream("g4"), &parameters(COLUMNS, ROWS), &mut rows, budget);
     (result, rows)
@@ -70,9 +70,10 @@ fn packed_rows_are_the_reference_one_bit_a_pixel() {
         let (result, rows) = packed(&budget, black);
         assert_eq!(
             result,
-            Ok(Decoded {
+            Ok(Extent {
                 consumed: 1083,
-                rows: ROWS
+                rows: ROWS,
+                truncated: false,
             })
         );
         assert_eq!(rows.rows(), ROWS);

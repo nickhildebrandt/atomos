@@ -56,7 +56,8 @@ pub(crate) fn decode(
                 decoder.fill_row_white();
                 decoder.next_row(sink)?;
             }
-            if error == Error::UnexpectedEnd {
+            if error == Error::Truncated {
+                decoder.truncated = true;
                 return Ok(());
             }
             return Err(error);

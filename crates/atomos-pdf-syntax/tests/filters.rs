@@ -1087,8 +1087,8 @@ enum Behaviour {
     Reverse,
     /// Reverses the data and says that it broke after its first half.
     Partial,
-    /// Finds the data broken before any sample.
-    Broken,
+    /// Refuses the data, for the condition it holds, before any row.
+    Refused(ImageRefusal),
     /// Asks the budget for everything, which it refuses.
     Refuse,
     /// Makes its request stale, then stops as a stale request does.
@@ -1115,7 +1115,7 @@ impl ImageCodec for Reversing {
         let mut asked = u64::try_from(data.len()).expect("small");
         match &self.behaviour {
             Behaviour::Reverse | Behaviour::Partial => {}
-            Behaviour::Broken => return Err(ImageRefusal::Broken),
+            Behaviour::Refused(refusal) => return Err(*refusal),
             Behaviour::Refuse => asked = u64::MAX,
             Behaviour::StaleThenStop(cancellation) => {
                 cancellation.advance();
@@ -1202,13 +1202,18 @@ fn image_filters_go_to_the_codec_given_or_are_left_for_one() {
     assert_eq!(codes, [Code::FilterBroken]);
 }
 
+/// A refusal's condition, made with the codec's sentence.
+type RefusalCondition = fn(&'static str) -> ImageRefusal;
+
 /// Verifies: REQ-PDF-7. Technique: partition. Oracle: specification.
-/// The classes: a codec's image whole, broken part of the way, broken
-/// before any sample. The codec interface (an image broken part of
-/// the way keeps its rows and is said as a broken filter; one broken
-/// before any sample leaves no image and no data -- the data before the
-/// image filter given back, never left where samples would be -- the
-/// filter it stopped at named, and is said).
+/// The classes: a codec's image whole, ended or broken part of the way,
+/// refused before any row for each condition a codec names. The codec
+/// interface (an image ended part of the way keeps its rows and is said
+/// as incomplete, its rows standing; one refused before any row leaves
+/// no image and no data -- the data before the image filter given back,
+/// never left where samples would be -- the filter it stopped at named,
+/// and is said by its condition, no row decoded, the codec's sentence its
+/// cause).
 #[test]
 fn a_codec_s_broken_image_is_kept_in_part_or_left_out_and_said() {
     let reverser = Reversing {
@@ -1218,32 +1223,58 @@ fn a_codec_s_broken_image_is_kept_in_part_or_left_out_and_said() {
     let (decoded, codes) = decode_with(&context(), "/Filter /DCT", b"jpeg", Some(&reverser));
     assert!(!decoded.is_complete());
     assert!(!decoded.is_exhausted());
-    assert_eq!(codes, [Code::FilterBroken]);
+    assert_eq!(codes, [Code::ImageIncomplete]);
     let image = decoded.into_image().expect("the codec's image");
     assert_eq!(image.samples, b"gepj");
     assert!(!image.complete);
     assert_eq!(image.reservation.bytes(), 4);
     assert_eq!(image.description.colour, Some(EmbeddedColour::Grey));
 
-    let reverser = Reversing {
-        behaviour: Behaviour::Broken,
-        ..Reversing::default()
-    };
-    let refusing = context();
-    let (decoded, codes) = decode_with(
-        &refusing,
-        "/Filter [/AHx /DCT]",
-        b"6a706567>",
-        Some(&reverser),
+    let conditions: [(RefusalCondition, Code); 4] = [
+        (ImageRefusal::Truncated, Code::ImageTruncated),
+        (ImageRefusal::Malformed, Code::ImageMalformed),
+        (ImageRefusal::Unsupported, Code::ImageUnsupported),
+        (ImageRefusal::TooLarge, Code::ImageTooLarge),
+    ];
+    for (condition, code) in conditions {
+        let refusal = condition("the codec's own sentence");
+        let reverser = Reversing {
+            behaviour: Behaviour::Refused(refusal),
+            ..Reversing::default()
+        };
+        let refusing = context();
+        let (decoded, codes) = decode_with(
+            &refusing,
+            "/Filter [/AHx /DCT]",
+            b"6a706567>",
+            Some(&reverser),
+        );
+        assert_eq!(decoded.bytes(), b"");
+        assert_eq!(decoded.pending_image(), Some(ImageFilter::Dct));
+        assert_eq!(refusing.budget().drawn(Resource::Bytes), 0);
+        assert!(!decoded.is_complete());
+        assert!(!decoded.is_exhausted());
+        assert_eq!(codes, [code]);
+        assert!(
+            code.words()
+                .ends_with("the image was refused, no row decoded")
+        );
+        // The codec's own sentence is the diagnostic's cause.
+        let causes: Vec<_> = refusing
+            .diagnostics()
+            .kept()
+            .iter()
+            .map(|diagnostic| diagnostic.cause)
+            .collect();
+        assert_eq!(causes, [Some("the codec's own sentence")]);
+        let left = decoded.into_image().expect_err("no image");
+        assert_eq!(left.bytes(), b"");
+    }
+    assert!(
+        Code::ImageIncomplete
+            .words()
+            .ends_with("it was decoded as far as they go, the rest filled")
     );
-    assert_eq!(decoded.bytes(), b"");
-    assert_eq!(decoded.pending_image(), Some(ImageFilter::Dct));
-    assert_eq!(refusing.budget().drawn(Resource::Bytes), 0);
-    assert!(!decoded.is_complete());
-    assert!(!decoded.is_exhausted());
-    assert_eq!(codes, [Code::FilterBroken]);
-    let left = decoded.into_image().expect_err("no image");
-    assert_eq!(left.bytes(), b"");
 }
 
 /// Verifies: REQ-PDF-5. Technique: fault-injection. Oracle: invariant.

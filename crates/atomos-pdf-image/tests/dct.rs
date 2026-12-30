@@ -425,9 +425,9 @@ fn a_jpeg_s_decode_stops_when_its_fuel_or_its_request_ends() {
 }
 
 /// Verifies: REQ-PDF-25. Technique: partition. Oracle: specification.
-/// Data that is no JPEG, a JPEG cut before its frame, one cut inside its
-/// frame's header and one cut before its scan give no image and say a
-/// broken filter.
+/// Data that is no JPEG gives no image, said as malformed; a JPEG cut
+/// before its frame, one cut inside its frame's header and one cut before
+/// its scan give none, said as truncated, no row decoded.
 #[test]
 fn data_that_is_no_jpeg_gives_no_image() {
     let data = jpeg("rgb.jpg");
@@ -439,15 +439,15 @@ fn data_that_is_no_jpeg_gives_no_image() {
         .windows(2)
         .position(|window| window == [0xFF, 0xDA])
         .expect("a scan");
-    for broken in [
-        &b"no jpeg at all"[..],
-        &data[..20],
-        &data[..frame + 6],
-        &data[..scan],
+    for (broken, code) in [
+        (&b"no jpeg at all"[..], Code::ImageMalformed),
+        (&data[..20], Code::ImageTruncated),
+        (&data[..frame + 6], Code::ImageTruncated),
+        (&data[..scan], Code::ImageTruncated),
     ] {
         let (decoded, codes) =
             decode_inline(&context(), "/F /DCT", broken, jpeg_image(32, 24), None);
-        assert_eq!(codes, [Code::FilterBroken]);
+        assert_eq!(codes, [code], "{} bytes", broken.len());
         assert!(!decoded.is_complete());
         assert!(decoded.into_image().is_err());
     }
@@ -535,7 +535,7 @@ fn two_bands_fill_an_image_of_two_components_and_one_by_the_first() {
         (jpeg("rgb.jpg"), of(Some(5), 32)),
     ] {
         let (decoded, codes) = decode_inline(&context(), "/F /DCT", &data, attributes, None);
-        assert_eq!(codes, [Code::FilterBroken], "{attributes:?}");
+        assert_eq!(codes, [Code::ImageMalformed], "{attributes:?}");
         assert!(decoded.into_image().is_err());
     }
 }
@@ -640,4 +640,46 @@ fn a_frame_without_a_height_is_read_at_the_image_s_height() {
         (32, 24)
     );
     assert_eq!(image.samples, samples_of(&data, "/F /DCT"));
+}
+
+/// Verifies: REQ-PDF-22, REQ-PDF-25. Technique: fault-injection. Oracle:
+/// reference (the whole stream's decode). A JPEG cut inside its scan's
+/// coded data gives an image said incomplete -- the decoder's own word
+/// that its data ended, never a constant -- whose rows before the cut are
+/// the whole stream's, row by row.
+#[test]
+fn a_jpeg_cut_inside_its_scan_keeps_the_rows_before_the_cut() {
+    let data = jpeg("rgb-64.jpg");
+    let (whole, codes) = decode_inline(&context(), "/F /DCT", &data, jpeg_image(64, 64), None);
+    assert_eq!(codes, []);
+    assert!(whole.is_complete());
+    let whole = image(whole);
+    let cut = &data[..data.len() - 300];
+    let (decoded, codes) = decode_inline(&context(), "/F /DCT", cut, jpeg_image(64, 64), None);
+    assert_eq!(codes, [Code::ImageIncomplete]);
+    assert!(!decoded.is_complete());
+    let part = image(decoded);
+    let budget = Budget::new(BudgetLimits::UNLIMITED);
+    let ended_at = atomos_jpeg::Jpeg::read(cut, atomos_jpeg::Damage::Concealed, &budget)
+        .and_then(|jpeg| {
+            jpeg.decode(
+                atomos_jpeg::Output::Components { transformed: true },
+                atomos_jpeg::Size::Whole,
+                &budget,
+            )
+        })
+        .expect("concealed")
+        .ended_at
+        .expect("the data end inside the scan");
+    assert!(ended_at > 0 && ended_at < 64, "{ended_at} rows");
+    let row_bytes = 64 * 3;
+    let standing = usize::try_from(ended_at).expect("rows fit") * row_bytes;
+    assert_eq!(part.samples[..standing], whole.samples[..standing]);
+    assert_ne!(part.samples, whole.samples);
+    // The line end a stream's stated length takes in after the marker
+    // leaves whole data whole.
+    let padded = [&data[..], b"\r\n"].concat();
+    let (decoded, codes) = decode_inline(&context(), "/F /DCT", &padded, jpeg_image(64, 64), None);
+    assert_eq!(codes, []);
+    assert!(decoded.is_complete());
 }
