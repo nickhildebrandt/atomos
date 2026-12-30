@@ -622,7 +622,7 @@ fn a_take_over_the_run_saw_holds_the_build_until_acknowledged_and_is_recorded() 
     let upstream = crate::upstream::Asked::Nothing;
     let said_of = |config: &atomos_config::schema::Config| {
         let warned = super::warned(
-            (config, &registry),
+            (&config.clone().into(), &registry),
             (&upstream, &[], &reach),
             (None, None, Vec::new()),
             None,

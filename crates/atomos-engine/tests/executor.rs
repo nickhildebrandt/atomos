@@ -371,7 +371,7 @@ fn a_declaring_module_is_one_action_of_the_plan_after_every_program_step() {
     );
     // The machine's modules, as `atomos validate --plan` lists them: the
     // one that declares beside the one that plans legacy steps.
-    let modules = plan::Answers::of(
+    let modules = common::answers(
         &common::config(""),
         &registry,
         &atomos_modulekit::material::Generated::unknown(),
@@ -1043,7 +1043,7 @@ fn a_module_declares_from_the_lock_list_and_the_project_files_it_reads() {
     let config = common::config("");
     let generated = atomos_modulekit::material::Generated::unknown();
     let facts = |registry: &Registry| {
-        let asked = plan::Answers::of(&config, registry, &generated)?;
+        let asked = common::answers(&config, registry, &generated)?;
         let aux = asked.gather(registry, &sources, Some(&locking))?;
         let plan = asked.derive(registry, &aux)?;
         Ok::<_, plan::Error>(plan.steps[0].step.realises().to_vec())
