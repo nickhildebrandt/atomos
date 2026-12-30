@@ -90,7 +90,10 @@ on `atomos-syscall`'s sockets and nothing else of atomos's.** Its modules:
   sending, a call's answer and a receive each take how long they may wait
   (`Duration::MAX` meaning a century, not an overflow), and the socket
   is waited on with `poll(2)` for what is left, made again with what is
-  left where a signal interrupts it; no socket timeout is set.
+  left where a signal interrupts it; no socket timeout is set but on
+  connect(2) alone, bounded by `SO_SNDTIMEO` while a listener's queue is
+  full and taken off before any read or write (decision 0136 point 2 as
+  amended 2026-12-30: atomos-syscall's one bounded connect).
   What arrives while a call waits is kept in order for `receive`, up to
   16 MiB and 256 descriptors beyond the first message. Past that a message
   is let go, its descriptors closed, and counted (`let_go`); the call and

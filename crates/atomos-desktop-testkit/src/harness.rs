@@ -1286,7 +1286,7 @@ mod tests {
             "70",
             &[
                 ("comm", "pool (2) x\n"),
-                ("stat", "70 (pool (2) x) D 1 70 70 0\n"),
+                ("stat", "70 (pool (2) x) D 1 70 70 0 -1 4194560\n"),
                 ("wchan", "jbd2_log_wait_commit"),
             ],
         );
@@ -1294,7 +1294,7 @@ mod tests {
             "8",
             &[
                 ("comm", "gmain\n"),
-                ("stat", "8 (gmain) R 1 70 70\n"),
+                ("stat", "8 (gmain) R 1 70 70 0 -1 4194560\n"),
                 ("wchan", "0"),
             ],
         );
