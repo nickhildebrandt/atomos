@@ -46,6 +46,7 @@ use serde::Deserialize;
 
 use super::Config;
 use super::at;
+use super::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 use crate::error::Error;
 use crate::warnings::{self, Warning};
 
@@ -88,6 +89,78 @@ impl Allows {
             Self::Tls12 => Allowance::Tls12,
         }
     }
+}
+
+impl Described for CryptographicException {
+    const BLOCK: &'static Block = {
+        let (server, served, allows) = match None::<&Self> {
+            Some(Self {
+                server,
+                served,
+                allows,
+            }) => (Some(server), Some(served), Some(allows)),
+            None => (None, None, None),
+        };
+        &Block {
+            name: "CryptographicException",
+            help: "One server or one site that speaks nothing atomos agrees, named with what it \
+                allows there.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    server,
+                    "server",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none: one of `server` and `served` is written -- without it, the \
+                            exception is a site's",
+                    ),
+                    "The server the machines' clients ask, by its host name in lower case or \
+                        its IPv4 address: `s3.storage.example.net`.",
+                ),
+                Field::of(
+                    served,
+                    "served",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none: one of `server` and `served` is written -- without it, the \
+                            exception is a server's",
+                    ),
+                    "The site the machines serve, by the host name its visitors ask for and its \
+                        certificate is for.",
+                ),
+                Field::of(
+                    allows,
+                    "allows",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "what the server or site is let in with -- `classical_key_agreement` or \
+                            `tls_1_2`, a site's never `tls_1_2`",
+                    ),
+                    "What it allows there, below atomos's cryptography: a classical key exchange, \
+                        or TLS 1.2 -- a server's alone.",
+                ),
+            ],
+        }
+    };
+}
+
+impl Shaped for Allows {
+    const SHAPE: Shape = {
+        let (Some(Self::ClassicalKeyAgreement | Self::Tls12) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::ClassicalKeyAgreement.allowance().word(),
+                help: "A key agreed in a classical group alone -- X25519, P-384 or P-256 -- under \
+                    TLS 1.3, for a peer with no post-quantum exchange.",
+            },
+            Word {
+                word: Self::Tls12.allowance().word(),
+                help: "TLS 1.2 as well, its key agreed by ECDHE in one of those groups, for a \
+                    server that speaks nothing newer.",
+            },
+        ]))
+    };
 }
 
 impl CryptographicException {

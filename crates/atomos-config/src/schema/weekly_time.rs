@@ -376,6 +376,13 @@ fn time(text: &str, ends: bool) -> Result<u32, Error> {
         })
 }
 
+/// A weekly time is a value of its own kind: its reader refuses any text
+/// that is no weekly time as it reads the file.
+impl crate::schema::registry::Shaped for WeeklyTime {
+    const SHAPE: crate::schema::registry::Shape =
+        crate::schema::registry::Shape::Value(crate::schema::registry::Value::WeeklyTime);
+}
+
 impl<'de> Deserialize<'de> for WeeklyTime {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         /// What a weekly time is read from: its text.

@@ -30,6 +30,12 @@ pub(crate) struct Read {
     pub(crate) values: Values,
 }
 
+/// The values of the variables `source` declares, a file in `directory`.
+pub(crate) fn values_of(directory: &Path, source: &str) -> Values {
+    let declared = variables::declared("the file", source).expect("its variables");
+    values(directory, &declared)
+}
+
 /// The values of `declared`, written beside `directory`.
 fn values(directory: &Path, declared: &[Spanned<Variable>]) -> Values {
     declared

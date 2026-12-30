@@ -50,6 +50,8 @@
 use atomos_program_manifest::Device as Admitted;
 use serde::Deserialize;
 
+use super::registry::{Shape, Shaped, Value, Word};
+
 /// The group atomos gives the GPIO controllers' character devices: the
 /// kernel's own rule leaves them root's alone (`0600`), and no distribution
 /// names a group for them.
@@ -94,6 +96,62 @@ pub enum Device {
     Tun,
     /// The GPIO controllers: the pins of a board.
     Gpio,
+}
+
+impl Shaped for Device {
+    const SHAPE: Shape = {
+        let (Some(
+            Self::Gpu
+            | Self::Audio
+            | Self::Microphone
+            | Self::Camera
+            | Self::Serial
+            | Self::Tpm
+            | Self::Kvm
+            | Self::Tun
+            | Self::Gpio,
+        )
+        | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "gpu",
+                help: "A graphics card's render node: computing and drawing off the screen, never \
+                    the screen itself.",
+            },
+            Word {
+                word: "audio",
+                help: "The sound cards, to play sound and set their controls.",
+            },
+            Word {
+                word: "microphone",
+                help: "The sound cards' capture devices: a microphone, a line in.",
+            },
+            Word {
+                word: "camera",
+                help: "The cameras and video capture devices.",
+            },
+            Word {
+                word: "serial",
+                help: "The serial lines: the machine's own, and those of USB adapters.",
+            },
+            Word {
+                word: "tpm",
+                help: "The TPM, through the kernel's resource manager.",
+            },
+            Word {
+                word: "kvm",
+                help: "Hardware virtualisation: what a virtual machine runs on.",
+            },
+            Word {
+                word: "tun",
+                help: "The tunnel device a VPN sends its packets through.",
+            },
+            Word {
+                word: "gpio",
+                help: "The GPIO controllers: the pins of a board.",
+            },
+        ]))
+    };
 }
 
 /// What a word grants: the files a person reads, the kernel's classes and
