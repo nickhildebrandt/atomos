@@ -725,3 +725,45 @@ fn gnu_tar_and_bsdtar_list_the_owners_the_writer_writes() {
     );
     assert!(bsd.contains("3000000  4294967294"), "{bsd}");
 }
+
+/// Verifies: REQ-DEP-289, REQ-SIGN-220. Technique: partition. Oracle:
+/// specification.
+///
+/// Every kind of member is named in words, the text a reader's refusal
+/// says a member's kind in; a flag no format defines is a member of that
+/// type flag, escaped where it is no printable ASCII.
+#[test]
+fn every_kind_of_member_is_named_in_words() {
+    let named: Vec<String> = [
+        Kind::Regular,
+        Kind::HardLink,
+        Kind::Symlink,
+        Kind::CharacterDevice,
+        Kind::BlockDevice,
+        Kind::Directory,
+        Kind::Fifo,
+        Kind::Contiguous,
+        Kind::GlobalHeader,
+        Kind::Other(b'V'),
+        Kind::Other(0x80),
+    ]
+    .iter()
+    .map(ToString::to_string)
+    .collect();
+    assert_eq!(
+        named,
+        [
+            "regular file",
+            "hard link",
+            "symbolic link",
+            "character device",
+            "block device",
+            "directory",
+            "FIFO",
+            "contiguous file",
+            "global header",
+            "member of the type flag `V`",
+            "member of the type flag `\\x80`",
+        ]
+    );
+}
