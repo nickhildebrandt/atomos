@@ -31,7 +31,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::desktop::{DesktopMachine, a_desktop_machine};
-use super::login::logged_in_as;
+use super::login::{logged_in_as, written_as};
 
 /// What starts every line that names a part of the readout.
 pub(crate) const READ: &str = "READ realtime";
@@ -94,6 +94,11 @@ impl Seated {
     /// What `script` says, run by root over SSH.
     pub(crate) fn as_root(&self, script: &str) -> String {
         self.run("root", script)
+    }
+
+    /// `bytes` written as root's file at `path`, over SSH.
+    pub(crate) fn written_by_root(&self, path: &str, bytes: &[u8]) {
+        written_as("root", self.port, &self.root, path, bytes);
     }
 
     /// The grant's journal of this boot.

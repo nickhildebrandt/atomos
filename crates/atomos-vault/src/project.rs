@@ -332,7 +332,8 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
             ));
         }
         if let Some(sealed) = line.strip_prefix(format::SEAL) {
-            let sealed = format::base64::decode(sealed)
+            let sealed = atomos_cryptography::base64::decode_unpadded(sealed)
+                .ok()
                 .ok_or_else(|| damaged("the seal is not base64".to_owned()))?;
             seal = Some((sealed, format::covered(&written[..at])));
             continue;
@@ -344,7 +345,8 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
                 ));
             }
             anchor = Some(
-                format::base64::decode(sealed)
+                atomos_cryptography::base64::decode_unpadded(sealed)
+                    .ok()
                     .ok_or_else(|| damaged("the anchor is not base64".to_owned()))?,
             );
             continue;
@@ -437,8 +439,10 @@ fn recipient_line(recipient: &str) -> Result<(String, Stanza), Error> {
             "{fingerprint:?} is not a key's fingerprint, `SHA256:…`"
         )));
     }
-    let (Some(share), Some(body)) = (format::base64::decode(share), format::base64::decode(body))
-    else {
+    let (Some(share), Some(body)) = (
+        atomos_cryptography::base64::decode_unpadded(share).ok(),
+        atomos_cryptography::base64::decode_unpadded(body).ok(),
+    ) else {
         return Err(damaged(format!(
             "the recipient {fingerprint}'s line is not base64"
         )));
@@ -505,7 +509,8 @@ fn entry_line(line: &str, number: usize) -> Result<(String, Line), Error> {
     if let Some(more) = words.next() {
         return Err(unsaid(&format!("{more:?} more")));
     }
-    let sealed = format::base64::decode(sealed)
+    let sealed = atomos_cryptography::base64::decode_unpadded(sealed)
+        .ok()
         .ok_or_else(|| damaged(format!("the line {named:?} is not base64")))?;
     Ok((
         name.to_owned(),
@@ -964,9 +969,9 @@ impl Vault {
                 RECIPIENT,
                 fingerprint,
                 " ",
-                &format::base64::encode(&stanza.share),
+                &atomos_cryptography::base64::encode_unpadded(&stanza.share),
                 " ",
-                &format::base64::encode(&stanza.body),
+                &atomos_cryptography::base64::encode_unpadded(&stanza.body),
                 "\n",
             ] {
                 out.push_str(part);
@@ -974,7 +979,7 @@ impl Vault {
         }
         if let Some(anchor) = &self.anchor {
             out.push_str(ANCHOR);
-            out.push_str(&format::base64::encode(anchor));
+            out.push_str(&atomos_cryptography::base64::encode_unpadded(anchor));
             out.push('\n');
         }
         for (name, entry) in &self.entries {
@@ -987,7 +992,7 @@ impl Vault {
                     })?;
                 out.push_str(&line_name(name, kept.generation));
                 out.push(format::SEPARATOR);
-                out.push_str(&format::base64::encode(sealed));
+                out.push_str(&atomos_cryptography::base64::encode_unpadded(sealed));
                 if let Some(marks) = marks(kept, entry.generated) {
                     out.push(format::SEPARATOR);
                     out.push_str(&marks);

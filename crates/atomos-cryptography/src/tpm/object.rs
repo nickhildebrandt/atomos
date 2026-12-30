@@ -257,7 +257,7 @@ impl Tpm {
             context.load(parent, private, public)
         });
         self.flushed(SessionHandle::from(session).into());
-        loaded.map_err(|why| refused("TPM2_Load", why))
+        loaded.map_err(super::refused_to_load)
     }
 }
 

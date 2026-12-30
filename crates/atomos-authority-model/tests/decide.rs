@@ -195,8 +195,9 @@ fn run0_s_action_is_an_administrator_s_alone_in_every_standing() {
 /// The rules decided elsewhere: logind's chvt for the active session's
 /// subject and the login daemon's account (the graphics device's design,
 /// lane graphicsdevice); the login
-/// daemon's start of a person's session unit, and nothing else of
-/// `manage-units` (the greeter's hand-over). Technique: each rule against
+/// daemon's start of a person's session unit and of their store unit, and
+/// nothing else of `manage-units` (the greeter's hand-over, the store
+/// key's hand-over). Technique: each rule against
 /// its controls -- another unit, another verb, another account, an
 /// inactive subject. Oracle: the decisions that made them.
 #[test]
@@ -238,6 +239,31 @@ fn the_decided_rules_grant_what_they_name_and_nothing_beside_it() {
         decided(&login, &Details::new()),
         Outcome::Refused(Refusal::Root)
     );
+    // A person's store, started before the login daemon hands it the
+    // person's store key: each person's by their user id, started alone.
+    for store in [
+        "atomos-credentials-store@1000.service",
+        "atomos-credentials-store@1002.service",
+    ] {
+        assert_eq!(
+            decided(&login, &details(store, "start")),
+            Outcome::Authorised(Source::Project),
+            "{store}"
+        );
+    }
+    for (unit, verb) in [
+        ("atomos-credentials-store@1000.service", "stop"),
+        ("atomos-credentials-store@0.service", "start"),
+        ("atomos-credentials-store@7.service", "start"),
+        ("atomos-credentials-store@ada.service", "start"),
+        ("atomos-credentials-store.service", "start"),
+    ] {
+        assert_eq!(
+            decided(&login, &details(unit, verb)),
+            Outcome::Refused(Refusal::Root),
+            "{unit} {verb}"
+        );
+    }
     assert_eq!(
         decided(
             &subject(7, PERSON, Standing::Active),

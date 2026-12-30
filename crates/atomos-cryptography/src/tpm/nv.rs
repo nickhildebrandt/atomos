@@ -258,6 +258,29 @@ impl Tpm {
         Ok(owner_set(&answered))
     }
 
+    /// The TPM's dictionary-attack protection as it stands now
+    /// ([`Lockout`]), read in one `TPM2_GetCapability` of its properties
+    /// from `TPM_PT_LOCKOUT_COUNTER` on: what an offline guess at a
+    /// password is weighed by before the TPM is asked with it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused, and
+    /// [`Error::Unmarshalled`] where it answered without the three.
+    pub fn lockout(&mut self) -> Result<Lockout, Error> {
+        use tss_esapi::constants::CapabilityType;
+        let property = tss_esapi::constants::PropertyTag::LockoutCounter.into();
+        let (answered, _) = esys(
+            "TPM2_GetCapability",
+            self.context.execute_without_session(|context| {
+                context.get_capability(CapabilityType::TpmProperties, property, 3)
+            }),
+        )?;
+        lockout(&answered).ok_or(Error::Unmarshalled(
+            "the TPM's dictionary-attack properties",
+        ))
+    }
+
     /// `act` on the index at `handle`, held to `name`, in a session of
     /// `kind` salted by `parent` and set as the command's: the session
     /// flushed and the index's handle let go of after, whatever `act` did.
@@ -386,6 +409,42 @@ fn write_recovery(answered: &CapabilityData) -> Option<std::time::Duration> {
     }
 }
 
+/// The TPM's dictionary-attack protection as it stands (TPM 2.0 Part 1,
+/// §19.8.6; Part 2, §6.13): the failures it has counted, the count it locks
+/// out at, and the time it forgives one in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lockout {
+    /// `TPM_PT_LOCKOUT_COUNTER`: the failures it counts now.
+    pub counter: u32,
+    /// `TPM_PT_MAX_AUTH_FAIL`: the count at which it refuses every
+    /// authorization under its protection.
+    pub max_tries: u32,
+    /// `TPM_PT_LOCKOUT_INTERVAL`: how long it runs without a failure before
+    /// it forgives one -- that time started again at each failure and at
+    /// its start, and the part of it that has run told to nobody.
+    pub interval: std::time::Duration,
+}
+
+/// The [`Lockout`] in what `TPM2_GetCapability` answered when the TPM's
+/// properties were asked from `TPM_PT_LOCKOUT_COUNTER` on: none where the
+/// answer lacks one of the three.
+fn lockout(answered: &CapabilityData) -> Option<Lockout> {
+    use tss_esapi::constants::PropertyTag;
+    let CapabilityData::TpmProperties(properties) = answered else {
+        return None;
+    };
+    let value = |tag| {
+        properties
+            .find(tag)
+            .map(tss_esapi::structures::TaggedProperty::value)
+    };
+    Some(Lockout {
+        counter: value(PropertyTag::LockoutCounter)?,
+        max_tries: value(PropertyTag::MaxAuthFail)?,
+        interval: std::time::Duration::from_secs(u64::from(value(PropertyTag::LockoutInterval)?)),
+    })
+}
+
 /// Whether `TPMA_PERMANENT`, in what `TPM2_GetCapability` answered when
 /// the TPM's properties were asked from `TPM_PT_PERMANENT` on, has
 /// `ownerAuthSet`, its bit 0: none answered is none set.
@@ -506,7 +565,7 @@ mod tests {
         CapabilityData, HandleList, TaggedProperty, TaggedTpmPropertyList,
     };
 
-    use super::{owner_set, write_recovery};
+    use super::{Lockout, lockout, owner_set, write_recovery};
 
     /// The TPM's properties as `TPM2_GetCapability` answers them: `listed`,
     /// each property with its value, in the order given.
@@ -568,5 +627,37 @@ mod tests {
         }
         assert!(!owner_set(&properties(&[(PropertyTag::StartupClear, 1)])));
         assert!(!owner_set(&CapabilityData::Handles(HandleList::new())));
+    }
+
+    /// Verifies: REQ-VAULT-356. Technique: partition. Oracle: specification
+    /// (TPM 2.0 Part 2, §6.13: `TPM_PT_LOCKOUT_COUNTER`,
+    /// `TPM_PT_MAX_AUTH_FAIL` and `TPM_PT_LOCKOUT_INTERVAL`, the last in
+    /// seconds; `TPM2_GetCapability` answers the properties from the one
+    /// asked on).
+    ///
+    /// The three read as the TPM gives them, and none where one is missing
+    /// or the answer is of another capability.
+    #[test]
+    fn the_tpm_s_dictionary_attack_figures_are_read_whole_or_not_at_all() {
+        assert_eq!(
+            lockout(&properties(&[
+                (PropertyTag::LockoutCounter, 3),
+                (PropertyTag::MaxAuthFail, 32),
+                (PropertyTag::LockoutInterval, 900),
+            ])),
+            Some(Lockout {
+                counter: 3,
+                max_tries: 32,
+                interval: Duration::from_mins(15),
+            })
+        );
+        assert_eq!(
+            lockout(&properties(&[
+                (PropertyTag::LockoutCounter, 3),
+                (PropertyTag::MaxAuthFail, 32),
+            ])),
+            None
+        );
+        assert_eq!(lockout(&CapabilityData::Handles(HandleList::new())), None);
     }
 }

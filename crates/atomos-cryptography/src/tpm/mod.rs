@@ -47,10 +47,10 @@ mod sealed;
 
 pub use attestation::{Attestation, Endorsement, EndorsementRole};
 pub use context::{Device, RANDOM, Tpm};
-pub use nv::{NvFound, NvWriter};
+pub use nv::{Lockout, NvFound, NvWriter};
 pub use object::{KeyPair, Kind, ObjectPublic, Template};
 pub use policy::{Authorization, Step, Trial};
-pub use sealed::{LARGEST_SECRET, Sealing};
+pub use sealed::{LARGEST_AUTHORIZATION, LARGEST_SECRET, Sealing};
 
 /// The PCR bank atomos reads and binds: the TPM's SHA-256 (decision 0065).
 pub const SHA256_BANK: u16 = 0x000b;
@@ -96,6 +96,31 @@ pub enum Error {
     /// (`TPM_RC_POLICY_FAIL`, `TPM_RC_VALUE`, `TPM_RC_SIGNATURE`).
     #[error("the TPM refused the policy, {0}: the moment it is bound to is not this one")]
     PolicyRefused(String),
+    /// The authorization value given is not the object's
+    /// (`TPM_RC_AUTH_FAIL`, `TPM_RC_BAD_AUTH`): a failure the TPM counts
+    /// against its dictionary-attack protection, unless the object is
+    /// `noDA`.
+    #[error("the TPM refused {0}: the authorization value is not the object's")]
+    Unauthorised(&'static str),
+    /// The TPM's dictionary-attack protection refuses every authorization
+    /// of an object that is not `noDA` until enough time has passed, or its
+    /// lockout authorization resets it (`TPM_RC_LOCKOUT`).
+    #[error(
+        "the TPM refused {0}: it is in dictionary-attack lockout, and tries no authorization \
+         value of an object until its recovery time has passed"
+    )]
+    LockedOut(&'static str),
+    /// The object is not this TPM's: its private part fails the integrity
+    /// check under the parent it is loaded under (`TPM_RC_INTEGRITY`,
+    /// TPM 2.0 Part 1, §22.6: checked before anything is decrypted) -- the
+    /// parent's seed is another TPM's, or this TPM's from before it was
+    /// cleared. The TPM's own answer about the object, never about the
+    /// TPM's state.
+    #[error(
+        "the TPM refused {0}: the object is not this TPM's -- another TPM made it, or this one \
+         before it was cleared"
+    )]
+    Foreign(&'static str),
     /// A PCR was measured while the policy session was open, which fails
     /// the session whatever the PCR (`TPM_RC_PCR_CHANGED`), each of the
     /// times the command authorised by it was asked, each time in a new
@@ -164,6 +189,19 @@ fn refused(command: &'static str, error: tss_esapi::Error) -> Error {
     }
 }
 
+/// [`refused`] for `TPM2_Load`: where the TPM's answer is that the private
+/// part fails its integrity check under the parent (`TPM_RC_INTEGRITY` of
+/// any parameter), [`Error::Foreign`].
+fn refused_to_load(error: tss_esapi::Error) -> Error {
+    use tss_esapi::constants::response_code::Tss2ResponseCodeKind as Answered;
+    match error {
+        tss_esapi::Error::Tss2Error(code) if code.kind() == Some(Answered::Integrity) => {
+            Error::Foreign("TPM2_Load")
+        }
+        _ => refused("TPM2_Load", error),
+    }
+}
+
 /// [`refused`] for a command of a policy's walk, or one authorised by it:
 /// where the TPM's answer is that the policy does not hold -- a PCR at
 /// another value, a signature not the key's, a digest that is not the
@@ -182,6 +220,14 @@ fn refused_in_policy(command: &'static str, error: tss_esapi::Error) -> Error {
         tss_esapi::Error::Tss2Error(code) if code.kind() == Some(Answered::PcrChanged) => {
             Error::PcrsChanged(command, 1)
         }
+        tss_esapi::Error::Tss2Error(code)
+            if matches!(code.kind(), Some(Answered::AuthFail | Answered::BadAuth)) =>
+        {
+            Error::Unauthorised(command)
+        }
+        tss_esapi::Error::Tss2Error(code) if code.kind() == Some(Answered::Lockout) => {
+            Error::LockedOut(command)
+        }
         _ => refused(command, error),
     }
 }
@@ -190,7 +236,7 @@ fn refused_in_policy(command: &'static str, error: tss_esapi::Error) -> Error {
 mod tests {
     use tss_esapi::constants::response_code::Tss2ResponseCode;
 
-    use super::{Error, refused_in_policy};
+    use super::{Error, refused_in_policy, refused_to_load};
 
     /// The binding's error for a TPM's response code (TPM 2.0 Part 2, §6.6).
     fn answered(code: u32) -> tss_esapi::Error {
@@ -215,7 +261,21 @@ mod tests {
             refused_in_policy("TPM2_NV_Write", answered(0x128)),
             Error::PcrsChanged("TPM2_NV_Write", 1)
         );
+        // TPM_RC_AUTH_FAIL of session 1 and TPM_RC_BAD_AUTH of session 1:
+        // a wrong authorization value; TPM_RC_LOCKOUT.
+        for code in [0x98e, 0x9a2] {
+            assert_eq!(
+                refused_in_policy("TPM2_Unseal", answered(code)),
+                Error::Unauthorised("TPM2_Unseal"),
+                "{code:#x}"
+            );
+        }
+        assert_eq!(
+            refused_in_policy("TPM2_Unseal", answered(0x921)),
+            Error::LockedOut("TPM2_Unseal")
+        );
         // TPM_RC_HANDLE of handle 1, and an error of the binding's own.
+        // (TPM_RC_INTEGRITY is no policy's answer: the command's refusal.)
         for error in [
             answered(0x08b),
             tss_esapi::Error::WrapperError(tss_esapi::WrapperErrorKind::WrongParamSize),
@@ -224,6 +284,41 @@ mod tests {
                 matches!(
                     refused_in_policy("TPM2_Sign", error),
                     Error::Refused { command: "TPM2_Sign", answer } if !answer.is_empty()
+                ),
+                "another answer is the command's refusal"
+            );
+        }
+    }
+    /// Verifies: REQ-SECRETS-82. Technique: partition. Oracle: specification.
+    ///
+    /// `TPM_RC_INTEGRITY` -- bare, or of the private part, parameter 1 --
+    /// is the TPM's answer that the object is not its own; every other
+    /// answer to `TPM2_Load` -- a busy TPM, one in lockout, a handle with
+    /// nothing at it, a size the TPM refuses, the binding's own error -- is
+    /// the command's refusal, never that.
+    #[test]
+    fn only_an_integrity_failure_says_an_object_is_another_tpm_s() {
+        for code in [0x09f, 0x1df, 0x2df] {
+            assert_eq!(
+                refused_to_load(answered(code)),
+                Error::Foreign("TPM2_Load"),
+                "{code:#x}"
+            );
+        }
+        // TPM_RC_RETRY, TPM_RC_LOCKOUT, TPM_RC_HANDLE of handle 1,
+        // TPM_RC_SIZE of parameter 1, TPM_RC_BINDING of parameter 2.
+        for error in [
+            answered(0x922),
+            answered(0x921),
+            answered(0x08b),
+            answered(0x1d5),
+            answered(0x2e5),
+            tss_esapi::Error::WrapperError(tss_esapi::WrapperErrorKind::WrongParamSize),
+        ] {
+            assert!(
+                matches!(
+                    refused_to_load(error),
+                    Error::Refused { command: "TPM2_Load", answer } if !answer.is_empty()
                 ),
                 "another answer is the command's refusal"
             );

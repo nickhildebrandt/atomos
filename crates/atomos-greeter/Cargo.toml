@@ -77,6 +77,9 @@ thiserror = { workspace = true }
 # of the test's: the window told it is suspended and back, as greeter mode
 # serves it.
 atomos-compositor = { workspace = true }
+# The TPM's dictionary-attack figures, which the daemon's stand-in TPM
+# answers with.
+atomos-cryptography = { features = ["tpm"], workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the window tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
@@ -93,6 +96,9 @@ atomos-json = { workspace = true }
 atomos-login = { workspace = true }
 # The daemon's throttle and list, as the daemon is made with them.
 atomos-password-policy = { workspace = true }
+# The store key and the password the daemon's stand-in TPM is handed,
+# held as atomos-secret holds them.
+atomos-secret = { workspace = true }
 # The built program started with the test's channels, its end waited for
 # by its pidfd, and the kernel's word of who connected to a test's socket.
 atomos-syscall = { workspace = true }
@@ -101,6 +107,8 @@ atomos-syscall = { workspace = true }
 atomos-systemd-client = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The TPM's error, which the daemon's stand-in TPM answers by.
+atomos-tpm = { workspace = true }
 # The scripted daemon's side of the connection: Varlink's messages read
 # and written as the daemon reads and writes them.
 atomos-varlink = { workspace = true }

@@ -169,7 +169,9 @@ atomos-confinement = { path = "../crates/atomos-confinement" }
 # what is on its way out as its one reader types it (`read_obsolete_list`,
 # CONTRIBUTING §9).
 atomos-conformance = { path = "../crates/atomos-conformance" }
-# An object sealed in segments, opened (`read_sealed_object`); a machine's
+# A key sealed under a passphrase's header, the one record of it
+# (`read_passphrase_sealed_key`, decision 0074); an object sealed in
+# segments, opened (`read_sealed_object`); a machine's
 # declared cryptographic exceptions (`read_cryptographic_exceptions`); the
 # binder of the link's pre-shared key, written by its fuzz targets' way past
 # it (`read_quic_handshake`), a harness no build of the main workspace
@@ -857,7 +859,9 @@ atomos-realtime = { path = "../crates/atomos-realtime" }
 atomos-signer = { path = "../crates/atomos-signer" }
 # A kept TPM key and systemd-measure's signed policies (`read_tpm_key`,
 # decision 0065 as amended 2026-12-23), and the vault's seal on the ESP
-# (`read_vault_seal`, decision 0258 as amended 2026-12-23).
+# (`read_vault_seal`, decision 0258 as amended 2026-12-23), and a person's
+# record and the machine's naming key as the login daemon keeps them
+# (`read_person_record`, decision 0316 point 4, D-20261230-0108-4).
 atomos-tpm = { path = "../crates/atomos-tpm" }
 # A scanner's documents as the scan service reads them -- its capabilities,
 # its status and a job's place -- (`read_escl_capabilities`,
@@ -1812,6 +1816,14 @@ path = "targets/read_tpm_key.rs"
 [[bin]]
 name = "read_vault_seal"
 path = "targets/read_vault_seal.rs"
+
+[[bin]]
+name = "read_passphrase_sealed_key"
+path = "targets/read_passphrase_sealed_key.rs"
+
+[[bin]]
+name = "read_person_record"
+path = "targets/read_person_record.rs"
 
 [[bin]]
 name = "read_device_master_wrap"

@@ -30,7 +30,7 @@ use crate::decide;
 use crate::policy;
 use crate::rights::{
     self, ADMINISTRATIVE, Condition, DECIDED, DESKTOP, Decided, Detail, ORDINARY, Ordinary,
-    ROOT_GRANTING, Rule, Whom,
+    ROOT_GRANTING, Rule, STORE, Whom,
 };
 use crate::script;
 
@@ -270,7 +270,11 @@ fn packaged(
 
 /// The rule `decided` is on the image, where the image has its account and
 /// a person to start the session of.
-fn decided_rule(decided: &Decided, named: &Named<'_>, sessions: &BTreeSet<String>) -> Option<Rule> {
+fn decided_rule(
+    decided: &Decided,
+    named: &Named<'_>,
+    (sessions, stores): (&BTreeSet<String>, &BTreeSet<String>),
+) -> Option<Rule> {
     let (uid, standing) = match decided.whom {
         // A rule for an account the image does not have grants nobody, and
         // is left out.
@@ -284,6 +288,8 @@ fn decided_rule(decided: &Decided, named: &Named<'_>, sessions: &BTreeSet<String
             // No person: no session to start, and the rule grants nobody.
             Detail::PersonsSession(_) if sessions.is_empty() => return None,
             Detail::PersonsSession(key) => (*key, sessions.clone()),
+            Detail::PersonsStore(_) if stores.is_empty() => return None,
+            Detail::PersonsStore(key) => (*key, stores.clone()),
         };
         details.push(Condition {
             key: key.to_owned(),
@@ -438,17 +444,25 @@ pub fn compile(sources: &Sources<'_>) -> Result<Table, Error> {
                 .ok_or_else(|| Error::Administrator((*administrator).to_owned()))
         })
         .collect::<Result<BTreeSet<u32>, Error>>()?;
-    let sessions = sources
+    let persons = sources
         .persons
         .iter()
         .map(|person| match named.accounts.get(person) {
-            Some(uid) if *uid != 0 => Ok(format!("{DESKTOP}{person}.service")),
+            Some(uid) if *uid != 0 => Ok((*person, *uid)),
             _ => Err(Error::Person((*person).to_owned())),
         })
-        .collect::<Result<BTreeSet<String>, Error>>()?;
+        .collect::<Result<Vec<(&str, u32)>, Error>>()?;
+    let sessions: BTreeSet<String> = persons
+        .iter()
+        .map(|(person, _)| format!("{DESKTOP}{person}.service"))
+        .collect();
+    let stores: BTreeSet<String> = persons
+        .iter()
+        .map(|(_, uid)| format!("{STORE}{uid}.service"))
+        .collect();
     let mut rules: Vec<Rule> = DECIDED
         .iter()
-        .filter_map(|decided| decided_rule(decided, &named, &sessions))
+        .filter_map(|decided| decided_rule(decided, &named, (&sessions, &stores)))
         .collect();
     let mut scripts: Vec<&(&str, &[u8])> = sources.scripts.iter().collect();
     // polkit runs the rules files in the order of their names.
