@@ -122,6 +122,8 @@ fn the_kernel_s_ppp_carries_a_pppoe_session_s_channel_through_a_unit_and_refuses
         ("attach-no-channel", refused(Errno::NXIO)),
         ("attach", "ok".to_owned()),
         ("interface", "ok".to_owned()),
+        ("unit-handed", "ok 0".to_owned()),
+        ("channel-handed", refused(Errno::NOTTY)),
         ("connect-unit", "ok".to_owned()),
         ("connect-unit-again", refused(Errno::INVAL)),
         ("mru", "ok".to_owned()),
@@ -177,4 +179,10 @@ fn the_kernel_s_ppp_carries_a_pppoe_session_s_channel_through_a_unit_and_refuses
     // from the channel as the packet it carries.
     assert_eq!(step("inject"), "ok 30", "{said}");
     assert_eq!(step("received"), format!("ok {echo}"), "{said}");
+    // The same frame heard by a packet socket of the session's protocol on
+    // the card, beside the kernel's PPPoE that handed its packet to the
+    // channel: what an engine reads its session's control packets by
+    // (decision 0145, item 2 as amended 2026-12-30).
+    let injected = format!("00000000000002000000000a886411001234000a{echo}");
+    assert_eq!(step("tapped"), format!("ok {injected}"), "{said}");
 }

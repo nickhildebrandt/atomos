@@ -118,6 +118,11 @@ mod soft_dependencies;
 // kernel has it (roadmap M21.7): a seam of its own.
 #[path = "qemu/ppp.rs"]
 mod ppp;
+// A PPPoE line hosted as the Network Manager hosts it, its engines the
+// shipped program's, against the provider's simulated concentrator, in a
+// guest whose kernel has PPP (roadmap M21.9): a seam of its own.
+#[path = "qemu/pppoe_line.rs"]
+mod pppoe_line;
 // The machine's ID kept on the ESP it started from, or refused there and
 // the ESP let go (Q-130): a seam of its own.
 #[path = "qemu/machine_id.rs"]
@@ -248,12 +253,13 @@ const BUSYBOX: (&str, &str) = ("busybox-static", "usr/bin/busybox");
 /// writes and reads the firmware's variables; minix, a module every image
 /// blocks and none ships, which the guest that asks the kernel to load it
 /// is refused ([`blocked`]); PPP's, for the guest that drives it
-/// ([`ppp::FOR_PPP`]); a USB stick's drivers, from its xHCI controller's
+/// ([`ppp::FOR_PPP`]), and a virtio network card's, for the guest that
+/// dials a line over one ([`pppoe_line::FOR_CARD`]); a USB stick's drivers, from its xHCI controller's
 /// to SCSI disks', as an image's are; the simulated radios' with what
 /// they need, for the guest that reads them ([`radios::FOR_RADIOS`]); and
 /// `NVMe`'s, the chipset's AHCI's and virtio's SCSI controller's, for the
 /// guest whose udev names its disks ([`serial_paths`]).
-const MODULES: [&str; 50] = [
+const MODULES: [&str; 53] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -284,6 +290,9 @@ const MODULES: [&str; 50] = [
     "drivers/net/ppp/ppp_generic.ko.xz",
     "drivers/net/ppp/pppox.ko.xz",
     "drivers/net/ppp/pppoe.ko.xz",
+    "net/core/failover.ko.xz",
+    "drivers/net/net_failover.ko.xz",
+    "drivers/net/virtio_net.ko.xz",
     "drivers/usb/common/usb-common.ko.xz",
     "drivers/usb/core/usbcore.ko.xz",
     "drivers/usb/host/xhci-hcd.ko.xz",

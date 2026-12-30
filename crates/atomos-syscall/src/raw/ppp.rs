@@ -19,6 +19,9 @@ pub(crate) const GET_CHANNEL: libc::Ioctl = 0x8004_7437;
 pub(crate) const ATTACH_CHANNEL: libc::Ioctl = 0x4004_7438;
 /// `PPPIOCCONNECT`, `_IOW('t', 58, int)`: a channel connected to a unit.
 pub(crate) const CONNECT: libc::Ioctl = 0x4004_743a;
+/// `PPPIOCGUNIT`, `_IOR('t', 86, int)`: the number of the unit a
+/// `/dev/ppp` is.
+pub(crate) const GET_UNIT: libc::Ioctl = 0x8004_7456;
 /// `PPPIOCNEWUNIT`, `_IOWR('t', 62, int)`: `/dev/ppp` made a new unit.
 pub(crate) const NEW_UNIT: libc::Ioctl = 0xc004_743e;
 /// `PPPIOCGIDLE64`, `_IOR('t', 63, struct ppp_idle64)`: how long a unit
@@ -79,6 +82,14 @@ pub(crate) fn new_unit(file: BorrowedFd<'_>, unit: &mut libc::c_int) -> Result<(
     // `int` the kernel reads and writes (`_IOWR`), borrowed mutably for the
     // call (SC-4).
     checked(unsafe { libc::ioctl(file.as_raw_fd(), NEW_UNIT, std::ptr::from_mut(unit)) }).map(drop)
+}
+
+/// `PPPIOCGUNIT` on a unit's `/dev/ppp`: its number, into `unit`.
+pub(crate) fn get_unit(file: BorrowedFd<'_>, unit: &mut libc::c_int) -> Result<(), Errno> {
+    // SAFETY: SC-2; SC-7 -- `PPPIOCGUNIT` is defined with a pointer to an
+    // `int` the kernel writes (`_IOR`), borrowed mutably for the call
+    // (SC-4).
+    checked(unsafe { libc::ioctl(file.as_raw_fd(), GET_UNIT, std::ptr::from_mut(unit)) }).map(drop)
 }
 
 /// `PPPIOCCONNECT` on a channel's `/dev/ppp`: connected to the unit of the

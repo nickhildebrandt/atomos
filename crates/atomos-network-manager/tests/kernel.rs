@@ -1626,7 +1626,7 @@ fn a_card_plugged_in_after_the_service_is_ready_is_made_on_udev_s_event() {
                     server: &mut server,
                     keeper: &mut Keeping::default(),
                     profiles: None,
-                    engines: &mut Engines::new(Box::new(Hosting::default()), []),
+                    engines: &mut Engines::new(Box::new(Hosting::default()), [], []),
                     // The card's controller on its bus, its driver's link
                     // not made yet: a card coming.
                     hardware: &mut Enumerated {
@@ -1850,6 +1850,7 @@ fn a_radio_is_told_by_its_device_type_and_nothing_else() {
     let link = |index: u32, name: &str, kind: KernelKind| KernelLink {
         index,
         name: name.to_owned(),
+        hardware: None,
         kind,
         master: None,
         parent: None,
