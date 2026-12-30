@@ -127,6 +127,9 @@ pub enum Place {
     /// where a night's guard waits for a queued landing row
     /// (D-20261229-1656's release).
     GuardVm,
+    /// A VM of the landing pool, at the lowest priority: the queue's runs
+    /// go first (landingdesign §3.2).
+    LandingPool,
 }
 
 impl Place {
@@ -146,6 +149,9 @@ impl Place {
                 "the test laptop, which keeps the release key, a file the owner looks after"
             }
             Self::GuardVm => "QA's guard VM, `atomos-build22`",
+            Self::LandingPool => {
+                "a VM of the landing pool, at the lowest priority (the queue's runs first)"
+            }
         }
     }
 }
@@ -261,17 +267,39 @@ pub const MUTATION: Job = Job {
     place: Place::IdleBuildMachines,
 };
 
-/// The whole tree's coverage on `develop`, at least once a day (decision
-/// 0358): a landing judges its own lines alone, and the lines no landing
-/// wrote are judged here.
-pub const COVERAGE: Job = Job {
-    name: "coverage",
-    title: "Whole coverage",
-    does: "every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358)",
-    work: Work::Stage(Stage::Coverage),
-    schedule: Schedule::Every { hours: 24 },
-    needs: "`cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install",
-    place: Place::ReleaseVm,
+/// The tier after landing on each move of `develop` (the study
+/// landingdesign's tier P, [`crate::after_landing`]): the whole tree's
+/// coverage of decision 0358 point 2 among it, which a landing's own lines
+/// alone are judged by before it.
+pub const AFTER_LANDING: Job = Job {
+    name: "after-landing",
+    title: "After-landing tier",
+    does: "the `after-landing` tier on the newest `develop`, in a fresh tree of it, the crates fetched once and every stage offline: the docs whole, every corpus replayed, the tests and the flakes' rounds of the crates the landed range changed -- where it puts every crate in scope, the tests judged once, by coverage's instrumented run -- the whole tree's coverage, its gaps lowered from its measure into the run's directory, a loss failed with its file named and given its owner and a day (decision 0358 point 2), within 90 minutes, a run past them `cut`, said, and never the start of the next range; develop's record kept of every test's and job's outcome, signature, time and level, each level that moved an event; each red new since the run before -- a test, a build that broke, the docs, a corpus's replay -- queued for the bisect's unit, three a run, or said for the duty with its log; a move no judging run started after within three hours said (`cargo xtask after-landing overdue`)",
+    work: Work::Lane(
+        "cargo xtask after-landing run <repository> <record> <spool> <target> <attention>",
+    ),
+    schedule: Schedule::Upon(
+        "on each move of `develop`: the landing writes the move into the spool, whose `DirectoryNotEmpty=` path unit starts the run, one at a time, again after a run while a move waits; and every hour by a timer of its own, so that an unjudged run is run again",
+    ),
+    needs: "`cargo-llvm-cov`; a clone of the repository whose `develop` the landing moves, a spool directory the landing writes each move into (its top, and each block's lane and commits), develop's record, a target directory of the runner's own -- each the coordinator's to install, with the unit's `Nice=19` and `CPUWeight=1`, the lowest weight a unit takes, so that the queue's runs go first",
+    place: Place::LandingPool,
+};
+
+/// The bisect of each red the tier after landing queued (the study
+/// landingdesign §3.7; the coordinator's ruling of 2026-12-29, point 3):
+/// a unit of its own, below the judging run, never while a move waits.
+pub const AFTER_LANDING_BISECT: Job = Job {
+    name: "after-landing-bisect",
+    title: "After-landing bisect",
+    does: "each red the `after-landing` tier queued in develop's record, one at a time, the oldest first, by the one bisect engine over the landed batches -- a test's culprit proven by five runs red with it and five green without, a build's, the docs' or a replay's by one each way -- each bisect within four hours; the culprit's revert prepared as a commit under `refs/after-landing/reverts/`, written into the record's reverts for the queue's head (four a day) or proposed to the duty, and said; no branch moved, QA lands it; while a move waits in the spool, nothing is bisected and it exits 75, so that the move is judged first",
+    work: Work::Lane(
+        "cargo xtask after-landing bisect <repository> <record> <spool> <target> <attention>",
+    ),
+    schedule: Schedule::Upon(
+        "by a timer of its own, ten minutes after its last start ended (`OnUnitInactiveSec=10min`), one start at a time",
+    ),
+    needs: "the clone, the spool, the record and a target directory of the bisect's own -- each the coordinator's to install, with the unit's `Nice=19`, `CPUWeight=idle` and `IOSchedulingClass=idle`: below the judging run, which keeps a weight",
+    place: Place::LandingPool,
 };
 
 /// The tests and the fuzz targets under the sanitizers, once a day
@@ -299,7 +327,7 @@ pub const BUDGETS_JUDGED: Job = Job {
     does: "finds every absolute budget of `ci/budgets.tsv` in the checkout it runs in judged within its bound in the last run of stage 3's `budgets` step, by the record that step keeps in the machine's history (`budgets-judged.tsv`, a row a budget and the step's own) and reads back as it ends; red, naming each, for a budget that run did not judge within its bound -- one added to the table alone among them --, a last run more than a day old, no record, or a record that cannot be read; a budget the run's own tree did not list yet waits for its first run, said with its due time, a day after the commit that added it, and is red after it",
     work: Work::Judged,
     schedule: Schedule::Every { hours: 24 },
-    needs: "the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run, as the coverage job's is; its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install",
+    needs: "the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install",
     place: Place::ReleaseVm,
 };
 
@@ -317,7 +345,7 @@ pub const STEPS_COMPARED: Job = Job {
         hour: 23,
         minute: 30,
     },
-    needs: "a build VM's room for one effect stage, about 25-40 processor-hours, and its disk for the first result of every step; a checkout of its own, brought to the newest `develop` before each run, as the coverage job's is; QA owns it and judges its result; it waits where a landing row is queued on its VM, and a night without it is said, never counted as green -- its units the coordinator's to install",
+    needs: "a build VM's room for one effect stage, about 25-40 processor-hours, and its disk for the first result of every step; a checkout of its own, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); QA owns it and judges its result; it waits where a landing row is queued on its VM, and a night without it is said, never counted as green -- its units the coordinator's to install",
     place: Place::GuardVm,
 };
 
@@ -395,10 +423,11 @@ pub const RELEASE_SIGNATURE: Job = Job {
 };
 
 /// Every scheduled job, in the order the table says them.
-pub const JOBS: [Job; 12] = [
+pub const JOBS: [Job; 13] = [
     FUZZING,
     MUTATION,
-    COVERAGE,
+    AFTER_LANDING,
+    AFTER_LANDING_BISECT,
     SANITIZERS,
     BUDGETS_JUDGED,
     STEPS_COMPARED,
@@ -1803,8 +1832,11 @@ mod tests {
             .filter(|job| matches!(job.work, Work::Lane(_)))
             .collect();
         assert_eq!(
-            lane.iter().map(|job| job.name).collect::<Vec<_>>(),
-            ["release-build", "release-signature"]
+            lane.iter()
+                .map(|job| job.name)
+                .collect::<Vec<_>>()
+                .join(" "),
+            "after-landing after-landing-bisect release-build release-signature"
         );
         let table = table();
         for job in &lane {
@@ -2948,7 +2980,7 @@ mod tests {
                     _ => None,
                 })
                 .collect::<Vec<_>>(),
-            ["fuzz", "coverage", "sanitizers"]
+            ["fuzz", "sanitizers"]
         );
     }
 

@@ -54,6 +54,12 @@ fn a_failing_case_is_kept_beside_its_test_and_drawn_first_by_the_next_run() {
     let source: &'static str = test.to_str().expect("a path in UTF-8").to_owned().leak();
     let mut configuration = atomos_testkit::properties::configuration();
     configuration.source_file = Some(source);
+    // A person's run, whatever place a run around this test names for its
+    // cases (`ATOMOS_PROPTEST_KEPT`): the case kept beside the test. The
+    // run's own place is held by the module's own tests.
+    configuration.failure_persistence = Some(Box::new(atomos_testkit::properties::Persistence {
+        kept: None,
+    }));
     // The first run: the property fails for every number from a thousand,
     // and the first such number drawn is the case kept.
     let drawn = Cell::new(None);

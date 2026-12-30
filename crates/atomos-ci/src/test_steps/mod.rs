@@ -296,7 +296,7 @@ fn ran(
     if stage == Stage::Mechanism {
         installed(&NEEDED, &|path| Path::new(path).exists())?;
     }
-    let Some(scope) = scope(root, stage, within.base.as_deref(), say)? else {
+    let Some(scope) = scope(root, stage, within.tier, within.base.as_deref(), say)? else {
         return Ok(Outcome::Passed);
     };
     let cargo = Program::cargo();
@@ -472,11 +472,13 @@ pub fn installed(needed: &[&str], exists: &dyn Fn(&str) -> bool) -> Result<(), E
     }
 }
 
-/// The crates the job of `stage` tests, said to `say`: none where the
-/// change reaches no crate's test.
+/// The crates the job of `stage` tests in `tier`, said to `say`: none
+/// where the change reaches no crate's test, or where the after-landing
+/// tier leaves them to coverage ([`left_to_coverage`]).
 fn scope(
     root: &Path,
     stage: Stage,
+    tier: Tier,
     named: Option<&str>,
     say: &mut dyn FnMut(&str),
 ) -> Result<Option<Scope>, Error> {
@@ -486,7 +488,43 @@ fn scope(
     let base = base::resolved(root, named).map_err(Error::Baseless)?;
     let since = base.commit().unwrap_or("the start").to_owned();
     let (selection, _) = affected::selected(root, base.compared())?;
+    if tier == Tier::AfterLanding {
+        let every: BTreeSet<String> = affected::members(root, &Program::cargo())?
+            .into_keys()
+            .collect();
+        if left_to_coverage(&selection, &every, &since, say) {
+            return Ok(None);
+        }
+    }
     Ok(scoped(&selection, &since, say))
+}
+
+/// Whether the after-landing tier leaves `selection`, a range since
+/// `since`, to the coverage stage's instrumented run, said to `say`: where
+/// it puts every crate of `every` in scope, the tests are judged once, by
+/// coverage's run, whose verdict names each failed test as this stage's
+/// would; their plain run is the release tier's. The tier then stays
+/// within its wall: this stage took 58 minutes beside coverage's 50 in a
+/// run of 8,564 s (posttier's tier run 3, 2026-12-29; the coordinator's
+/// ruling of that day, point 1).
+#[must_use]
+pub fn left_to_coverage(
+    selection: &Selection,
+    every: &BTreeSet<String>,
+    since: &str,
+    say: &mut dyn FnMut(&str),
+) -> bool {
+    let all = match selection {
+        Selection::Every => true,
+        Selection::Crates(crates) => !crates.is_empty() && crates == every,
+    };
+    if all {
+        say(&format!(
+            "        affected tests: every crate is in scope since {since}: judged once, by the \
+             coverage stage's instrumented run (the after-landing tier)"
+        ));
+    }
+    all
 }
 
 /// The scope of `selection`, a change since `since`, said to `say` as the
@@ -1069,8 +1107,8 @@ mod tests {
 
     use super::said::{self, Done, Said};
     use super::{
-        Ran, Scope, Step, chosen, deadlines, features, installed, reach, scoped, selection,
-        unrecorded,
+        Ran, Scope, Step, chosen, deadlines, features, installed, left_to_coverage, reach, scoped,
+        selection, unrecorded,
     };
     use crate::affected::Selection;
     use crate::programs::bound::Network;
@@ -1101,6 +1139,43 @@ mod tests {
             gates: BTreeSet::new(),
             suite,
         }
+    }
+
+    /// Verifies: REQ-CI-484. Technique: equivalence partitioning over an
+    /// after-landing range's selection -- every crate by a change outside
+    /// crates/, every crate by name, none, some. Oracle: the coordinator's
+    /// ruling of 2026-12-29 on posttier, point 1 -- every crate in scope is
+    /// left to coverage's instrumented run, said; any other selection is
+    /// the stage's own.
+    #[test]
+    fn an_after_landing_range_of_every_crate_is_left_to_coverage() {
+        let every = BTreeSet::from(["a".to_owned(), "b".to_owned()]);
+        let mut lines = Vec::new();
+        let mut say = |line: &str| lines.push(line.to_owned());
+        assert!(left_to_coverage(&Selection::Every, &every, "abc", &mut say));
+        assert!(left_to_coverage(
+            &Selection::Crates(every.clone()),
+            &every,
+            "abc",
+            &mut say
+        ));
+        assert!(!left_to_coverage(
+            &Selection::Crates(BTreeSet::new()),
+            &BTreeSet::new(),
+            "abc",
+            &mut say
+        ));
+        assert!(!left_to_coverage(
+            &Selection::Crates(BTreeSet::from(["a".to_owned()])),
+            &every,
+            "abc",
+            &mut say
+        ));
+        assert_eq!(
+            lines,
+            ["        affected tests: every crate is in scope since abc: judged once, by the \
+                 coverage stage's instrumented run (the after-landing tier)"; 2]
+        );
     }
 
     /// Verifies: REQ-CI-484. Technique: equivalence partitioning over a
@@ -1846,7 +1921,8 @@ mod tests {
     /// specification -- a change with no base fails the job, said; the
     /// mechanism stage tests every crate, and fails where it cannot run; a
     /// change that reaches no crate's test passes; the files the job
-    /// cannot make fail it, named.
+    /// cannot make fail it, named; after a landing, a range of every crate
+    /// passes, left to coverage.
     #[test]
     fn the_job_fails_said_until_it_has_a_scope_and_a_place_for_its_files() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1870,7 +1946,14 @@ mod tests {
         assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
         assert!(said.starts_with("  FAIL  "), "{said}");
         assert_eq!(
-            super::scope(root, crate::model::Stage::Mechanism, None, &mut |_| {}).expect("a scope"),
+            super::scope(
+                root,
+                crate::model::Stage::Mechanism,
+                crate::model::Tier::Commit,
+                None,
+                &mut |_| {}
+            )
+            .expect("a scope"),
             Some(Scope::Every)
         );
         git(&repository, &["add", "."]);
@@ -1893,6 +1976,17 @@ mod tests {
         assert!(
             matches!(&outcome, Outcome::Failed(why) if why.contains("nonexistent/run could not be written")),
             "{outcome:?}: {said}"
+        );
+        // After a landing, the same range is left to coverage's run.
+        let after = crate::task::Within {
+            tier: crate::model::Tier::AfterLanding,
+            ..based
+        };
+        let (outcome, said) = job(&repository, crate::model::Stage::Affected, &after);
+        assert_eq!(outcome, Outcome::Passed, "{said}");
+        assert!(
+            said.contains("judged once, by the coverage stage's instrumented run"),
+            "{said}"
         );
     }
 

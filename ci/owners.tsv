@@ -137,7 +137,7 @@ method	atomos_syscall::thread::set_effective_capabilities	crates/atomos-search-f
 # system's temporary directory is refused alike, in the crates that have
 # tempfile, but in the shallow directory's module, which takes it.
 method	std::env::temp_dir	crates/atomos-testkit/src/qemu/mod.rs	everywhere	a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR (§5d rule 31)
-method	tempfile::env::temp_dir	crates/atomos-testkit/src/shallow.rs	where-depended	a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR, or atomos_testkit::shallow::directory (§5d rule 31)
+method	tempfile::env::temp_dir	-	where-depended	a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR, or atomos_testkit::shallow::directory (§5d rule 31)
 # A lock on a file is taken and let go through atomos_syscall_process::locked::Locked,
 # which lets it go by name the moment it is dropped: a close lets it go only
 # with the last copy of its descriptor, which a program another thread

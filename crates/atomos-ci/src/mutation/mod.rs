@@ -60,9 +60,10 @@
 //! atomos-modules' tests, 2026-12-23). Each copy runs cargo-mutants over a
 //! shard of the mutants (`--in-place --shard`), mutating the copy it runs
 //! in, never the checkout itself. The copies' home and temporary directory
-//! are in a directory of the run's own in `/var/tmp`, where the tests'
-//! sockets keep their paths short ([`Work`]), so that a path a mutant got
-//! wrong is a path in there. Each copy runs in a scope of the person's
+//! are in a directory of the run's own in `/var/tmp` ([`Work`]), so that a
+//! path a mutant got wrong is a path in there; the tests' sockets have
+//! directories of their own in `/dev/shm` (`atomos_testkit::shallow`, §5d
+//! rule 31). Each copy runs in a scope of the person's
 //! service manager, its memory bounded ([`MEMORY_PER_COPY`]): a mutant that
 //! makes a list grow without end is the one program the kernel stops -- a
 //! test that fails -- and nothing else of the machine; and what a test a
@@ -236,7 +237,9 @@ impl Part {
 
 impl Scope {
     /// The scope of the mutation stage in `tier`: the whole core in the
-    /// release tier, else the block's change, measured from the base
+    /// release tier, and in the after-landing tier, which runs no mutation
+    /// but judges the whole tree as the release tier does; else the
+    /// block's change, measured from the base
     /// `based` names -- the feature tier's, and the stage's where it is
     /// named alone, which runs in the commit tier (stage 1 itself runs no
     /// mutation).
@@ -247,7 +250,7 @@ impl Scope {
     pub fn of<E>(tier: Tier, based: impl FnOnce() -> Result<String, E>) -> Result<Self, E> {
         match tier {
             Tier::Commit | Tier::Feature => Ok(Self::Changed { base: based()? }),
-            Tier::Release => Ok(Self::Core),
+            Tier::AfterLanding | Tier::Release => Ok(Self::Core),
         }
     }
 

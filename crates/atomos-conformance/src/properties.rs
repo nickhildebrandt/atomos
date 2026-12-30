@@ -7,7 +7,10 @@
 //! configuration's to say, and proptest's own default cannot place it for
 //! a test under a crate's `tests/` (`atomos_testkit::properties` says
 //! why). So every block of `proptest!` opens with the testkit's one
-//! configuration, which keeps them beside the test's own file:
+//! configuration, which reads them beside the test's own file -- and
+//! writes a case newly found there too, or, in a run of the driver, into
+//! the run's own directory that `ATOMOS_PROPTEST_KEPT` names, the checkout
+//! left unwritten and the case said for its author to commit beside it:
 //! `#![proptest_config(atomos_testkit::properties::configuration())]`, or
 //! `with_cases(n)` of the same module where the test runs another count
 //! than its tier's (§5d rule 34) -- in the testkit's own code, through

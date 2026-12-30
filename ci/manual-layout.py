@@ -70,6 +70,15 @@ NO_SCRIPT = "the dark without scripts"
 # The room the text leaves the arrows on each side, from atomos.css.
 ROOM = 120
 
+# Where the browser's profile and its own temporary files lie: the
+# directory a run of the driver hands each job for sockets bound by their
+# path, or the machine's file system in memory (§5d rule 31). Chromium
+# binds its singleton's socket in its temporary directory, and a job's
+# TMPDIR lies in the run's, as deep as the host lays it, which a socket's
+# address need not hold (archreview-r104 R104-4).
+SHALLOW = "ATOMOS_TEST_SHALLOW"
+SHARED_MEMORY = "/dev/shm"
+
 # How long the browser has to answer one message, and the search to show
 # its results: a build machine under nice 19 is slow, never this slow.
 ANSWER_WITHIN = 120
@@ -90,7 +99,8 @@ class Browser:
         program = shutil.which("chromium")
         if program is None:
             fail("Chromium is not installed (§8a): apt install chromium, as ci/host-setup.sh does")
-        self.profile = tempfile.mkdtemp(prefix="atomos-manual-layout-")
+        shallow = os.environ.get(SHALLOW) or SHARED_MEMORY
+        self.profile = tempfile.mkdtemp(prefix="atomos-manual-layout-", dir=shallow)
         to_browser, self.out = os.pipe()
         self.inp, from_browser = os.pipe()
         arguments = [
@@ -115,7 +125,7 @@ class Browser:
         self.pid = os.posix_spawn(
             program,
             arguments,
-            os.environ,
+            {**os.environ, "TMPDIR": self.profile},
             file_actions=[
                 (os.POSIX_SPAWN_DUP2, to_browser, 3),
                 (os.POSIX_SPAWN_DUP2, from_browser, 4),

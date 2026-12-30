@@ -669,6 +669,7 @@ crates/atomos-ci/src/admission/tests.rs	Duration::from_secs(60)	the deadline a l
 crates/atomos-ci/src/sysroot.rs	Duration::from_millis(121_900)	a holding of the sysroot's time on the clock, as the run's events and times keep it
 crates/atomos-ci/src/sysroot.rs	Duration::from_millis(686_300)	the processor time a holding of the sysroot spent, as the run's events and times keep it
 crates/atomos-ci/src/sysroot.rs	Duration::from_secs(2)	a deadline the hanging check or laying is to run past, which ends it after it said its line: the subject of the test
+crates/atomos-ci/src/after_landing/tests.rs	Duration::from_secs(60)	the after-landing run's wall, which the planted driver, asleep for ten minutes, runs past whatever the clock does: the subject of the test
 crates/atomos-ci/src/stacks.rs	Duration::from_secs(300)	the deadline a hung program's record names, which nothing waits for: the subject of the test
 crates/atomos-ci/tests/admission.rs	Duration::from_secs(1)	the deadline the wait for room outlasts and a test's own time stays within, and the one a test that never ends is ended at: the subject of the test
 crates/atomos-syscall-process/tests/own.rs	Duration::from_secs(30)	Timeout::Answer's half minute, which this crate cannot name: atomos-testkit is built on atomos-syscall, which is built on it, so its tests bound what a child of their own does by hand

@@ -6759,9 +6759,14 @@ again to write it (`atomos_syscall_process::file::openat2`,
     descriptor, `/proc/self/fd/N`. Where another program binds a socket by
     its path, the code under test binds or connects to one at a path it is
     given, or a path the test reads back whole would be cut, the directory
-    is `atomos_testkit::shallow::directory` instead -- in the system's
-    temporary directory, with room for a socket's name, which every party
-    reaches by its path -- and a comment says why ([decision
+    is `atomos_testkit::shallow::directory` instead -- under `/dev/shm`,
+    in the directory of the test job's own a run of the driver names in
+    `ATOMOS_TEST_SHALLOW` and removes at the job's end however the job
+    ends, or in `/dev/shm` itself in a person's run; never in the
+    temporary directory, which a run makes each test job's own in the
+    run's, as deep as the host lays it (archreview-r104 R104-4); with room
+    for a socket's name, which every party reaches by
+    its path -- and a comment says why ([decision
     0052](docs/decisions/0052-tempfile.md)). A target of window tests whose
     app puts files in the person's trash through GIO makes its tests'
     directories under the harness's home, `glib::home_dir()`, instead: GIO
@@ -8651,12 +8656,19 @@ until the checklists of wlcs and of libwayland's tests stand (M22.5).
     the case beside the test after all (archreview-r27 R27-2). A case a red
     run kept is committed with the change that mends what it found -- the
     code, or the generator where the code is right and the generator said
-    something else (§7's rule on a found defect). The CI's driver names
-    every case a run's tests added, with its file, in the run's
-    `events.jsonl` -- which a gate's virtual machine sends home with every
-    run, red or green -- and says it in the run's output, so that a case
-    found there is in the record rather than returning, unexplained, in
-    another block's run.
+    something else (§7's rule on a found defect). A run of the CI's driver
+    writes nothing into its checkout: it hands every job a directory of
+    the run's own, `ATOMOS_PROPTEST_KEPT`, where the testkit keeps a case
+    a test finds at the test's file's path, while the committed cases
+    beside the test are still read and tried first (archreview-r104
+    R104-4: a case kept in the release VM's checkout made the next check
+    refuse the tree as dirty). The driver names every case a run's tests
+    added, with its file, in the run's `events.jsonl` -- which a gate's
+    virtual machine sends home with every run, red or green -- and says it
+    in the run's output, so that a case found there is in the record, to be
+    committed beside the test, rather than returning, unexplained, in
+    another block's run. A person's run names no directory, and its case
+    lies beside the test.
 
 **Enforcement of rule 51:** the lint stage's repository rule C-TESTCODE-5
 (`atomos-conformance`, decision 0200), §5d rule 51. It reads every Rust
@@ -10266,10 +10278,10 @@ Two rules govern them, and the second is the one that gets forgotten:
   machines' list -- a row of the gaps is no grant to a change's line, and
   no row of the gaps stops it: one of a file it touches, short by fewer
   lines, is said; the whole tree is judged after the landing, by stage 3
-  and by the daily job on `develop`
+  and by the after-landing tier's run on each move of `develop`
   ([`docs/ci.md`](docs/ci.md#scheduled-jobs)), where a loss is named, gets
   an owner and is mended within a day, and a row short by fewer is said
-  and lowered from that run's measure (`ATOMOS_COVERAGE_GAPS=write`). The lists themselves are held
+  and lowered from that run's measure (`ATOMOS_COVERAGE_GAPS=lower`). The lists themselves are held
   in either, each read whole and the core naming a file at least (§10,
   "What stops a landing").
   What the stage measures is its own run's alone: the programs its build
@@ -12474,6 +12486,7 @@ them side by side as the machine has room, and says one outcome:
 | --- | --- |
 | `cargo xtask ci` | stage 1, the commit tier; compiles nothing of the product, only the CI's own driver |
 | `cargo xtask ci --tier feature` | stage 2, a finished block: stage 1 over it, then the build, the tests of what it changed and of what depends on that, coverage |
+| `cargo xtask ci --tier after-landing` | after each move of `develop`, on the tree it moved to: what no single change decides -- the docs whole, every corpus replayed, the tests and flakes' rounds of the crates the landed range changed (`ATOMOS_AFFECTED_BASE`, the tree the last run judged), the whole tree's coverage, its gaps lowered into the run's directory and a loss failed with its file named -- run by `cargo xtask after-landing run`, which keeps develop's record and bisects a test new to fail with `cargo xtask ci bisect`, the one bisect engine ([docs/ci.md](docs/ci.md#scheduled-jobs); the study landingdesign's tier P) |
 | `cargo xtask ci --tier release` | stage 3: everything over the whole code, the images booted on the build VM, the Debian package, and the release built on the release VM (`atomos-build4`) and signed on the test laptop |
 | `cargo xtask ci --strict` | as above, but a skipped stage is a failure |
 | `cargo xtask ci lint docs` | those stages alone |
@@ -12650,16 +12663,16 @@ than after a QEMU boot, and the tiers that run each:
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of a binding crate held by a running test (C-UNSAFE-2), the binding crates read from the table of binding crates (§3), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; every key of a manifest's tables of dependencies named by the code it is for, C-DEPS-4, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; the test programs' line tables and their compression, C-PROFILE-1, §2; and §4's three fences around the cryptography crate, C-CRYPTO-1, C-CRYPTO-2 and C-CRYPTO-3; the text stack's libraries and their tables of Unicode, C-UNICODE-2, §6b; and what atomos's Rust names of an upstream adopted in part, C-ADOPTED-1, §5d rule 47), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); what a release ships linking neither the cache epochs' crate nor a reading of TOML (C-CRATES-4, §5); the CI's driver linking what decision 0200's table lists for it, and nothing beside (C-CRATES-5, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete` over every crate and the fuzz targets in the feature and release tiers, C-DEPS-4 judging every manifest in the commit tier in its place; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file, at the path the tree has it -- and in a version of the history at the path Git's renames since that commit take to it, each rename's new version still holding the finding, so that a file moves with its row in one change | commit, feature, release |
-| `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), every module's page and every runbook's sections (C-DOCS-3) and a module's cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1) and each of its runtime entries whole (C-WARNINGS-3), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
+| `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), every module's page and every runbook's sections (C-DOCS-3) and a module's cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1) and each of its runtime entries whole (C-WARNINGS-3), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, landed, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
 | `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6); and, where the change touches what a build for the sanitizers' targets is made by, what their jobs build checked for both (`sanitizer-targets`, §2) | feature, release |
-| `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output, the revision every shipped program says, the manual drawn, built, seen in a browser and its website built -- each a job of the driver's own (`atomos_ci::docbuild`, slice CI-6); and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
-| `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
+| `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output, the revision every shipped program says, the manual drawn, built, seen in a browser and its website built -- each a job of the driver's own (`atomos_ci::docbuild`, slice CI-6); and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, landed, release |
+| `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, landed, release |
 | `models` | every formal model of `models/` proven by ProVerif as written and without each of its guards, each verdict its announcement's (§7 formal models) | release |
-| `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them -- a pinned corpus such a target reads laid first, as in `mechanism` | feature |
+| `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them -- a pinned corpus such a target reads laid first, as in `mechanism` | feature, landed |
 | `mechanism` | every L1--L2 test, every target over the network among them -- the PDF corpus the parse-level gate reads laid before it by a job of the driver's own (`pdf-corpus lay`), every file of the gate in this tier (a sample of 300 in `affected`), each held to its SHA-256, the lay bounded by the bytes it fetches or the job's deadline of an hour and three quarters, whichever is the shorter, and its time written down unjudged, and the gate read offline in a network of its own (§5d rule 33); and the lists of compromised passwords built again from the sources `crates/atomos-password-policy/data/sources.tsv` pins, a job of the driver's own (`password-lists`): each source taken from the person's cache where its SHA-256 is the one pinned and fetched again otherwise, then the crate's ignored test `the_shipped_lists_are_built_from_their_sources` run over them, which holds every shipped list to what its sources make, byte for byte -- a source that cannot be fetched or has another SHA-256 fails it, never a skip (decision 0270) | release |
-| `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them | feature, release |
-| `flakes` | the tests a change adds or edits in the L1--L2 test programs of the crates it touches itself (stage 2: seven rounds, one a row, within 20 minutes, beside `affected`), or every test of every crate (stage 3: 42 rounds within five hours), every program beside others, each round under another row of thread count, zone, umask, network and a starved processor (`atomos_ci::flakes`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | feature, release |
+| `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them; in the after-landing tier the whole tree's, a loss failed with its file named and the gaps it measured fewer lowered into the run's directory, never into its checkout (`ATOMOS_COVERAGE_GAPS=lower`, decision 0358 point 2) | feature, landed, release |
+| `flakes` | the tests a change adds or edits in the L1--L2 test programs of the crates it touches itself (stage 2: seven rounds, one a row, within 20 minutes, beside `affected`; after a landing, the after-landing tier's, those of the crates the landed range touches, as stage 2's), or every test of every crate (stage 3: 42 rounds within five hours), every program beside others, each round under another row of thread count, zone, umask, network and a starved processor (`atomos_ci::flakes`); a test that fails in any round fails the stage, named with its rounds, their conditions and the processors' pressure ([measurement 0154](docs/measurements/0154-the-flake-hunt.md)) | feature, release |
 | `effect` | the acceptance tests, L3--L4, machines booted: the test targets gated on `qemu` | release |
 | `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
 | `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8); and on a second new Debian 13, a gate host's slots (§2) made twice by `ci/host-setup.sh --slots 2` and held to its promises (`ci/slots-install.sh`) | release |
@@ -13618,14 +13631,14 @@ develop on 0 or 2 alone.
   or alters against its base is covered, or granted by an exception of the
   owner's or by the machines' list; a row of `ci/coverage-gaps.tsv` grants
   nothing to it and stops nothing; a row of a file it touches, short by
-  fewer lines than it allows, is said, and lowered after the daily run
-  from that run's measure (`ATOMOS_COVERAGE_GAPS=write`). The whole
-  tree's coverage is judged after the landing, by stage 3 and at least
-  once a day by the scheduled job on `develop`: a loss found there is
+  fewer lines than it allows, is said, and lowered by the after-landing tier's
+  run from that run's measure (`ATOMOS_COVERAGE_GAPS=lower`). The whole
+  tree's coverage is judged after the landing, by stage 3 and by the
+  after-landing tier's run on each move of `develop`: a loss found there is
   reported by its file, gets an owner and is mended within a day. A
   change that deletes or narrows a test so loses the lines it no longer
   reaches unseen at its landing -- they are no lines it adds or alters --
-  and leaves them to the daily run, a day later. The lists are held in
+  and leaves them to the after-landing tier's run after it. The lists are held in
   both: one a change wrote wrong stops it.
 - ~~**Slowness is proven twice.** A test's time stops a landing only where~~
   *(Amended 2026-12-28: D-20261226-1633 and [decision
