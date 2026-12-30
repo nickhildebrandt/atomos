@@ -501,7 +501,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "image",
         "reference.atomos.yaml image:receiver_only_on_named_networks",
-        "updates.reachable_from:737:28",
+        "updates.reachable_from:738:28",
     ),
     (
         "ingress",
@@ -526,7 +526,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "kiosk",
         "reference.atomos.yaml kiosk:shows",
-        "kiosk.url:415:8",
+        "kiosk.url:416:8",
     ),
     (
         "links",
@@ -541,7 +541,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "memory",
         "reference.atomos.yaml memory:logins/bounded",
-        "kiosk:413:3",
+        "kiosk:414:3",
     ),
     (
         "networks",
@@ -606,7 +606,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "tests",
         "reference.atomos.yaml tests:nightly-check",
-        "tests.command:438:14",
+        "tests.command:439:14",
     ),
     (
         "time",
