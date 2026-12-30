@@ -11,11 +11,12 @@
 //! chain could not be read has its revisions from its `%%EOF` markers
 //! alone, in the file's order.
 
+use atomos_budget::HeldVec;
+
 use super::section::Section;
 use crate::context::Context;
 use crate::diagnostic::{Code, Diagnostic};
-use crate::held::HeldVec;
-use crate::reader::Reader;
+use crate::reader::SyntaxReader;
 use crate::scan::first_occurrence;
 
 /// One revision of a file.
@@ -123,7 +124,7 @@ impl Markers {
                 .and_then(|tail| first_occurrence(tail, b"%%EOF"))
         {
             let at = from + at;
-            let mut reader = Reader::new_with(data, at + b"%%EOF".len());
+            let mut reader = SyntaxReader::new_with(data, at + b"%%EOF".len());
             let _ = reader.read_end_of_line();
             held = markers.ends.push((at, reader.offset()));
             from = at + 1;
@@ -135,7 +136,7 @@ impl Markers {
                 .and_then(|tail| first_occurrence(tail, b"startxref"))
         {
             let at = from + at;
-            let mut reader = Reader::new_with(data, at + b"startxref".len());
+            let mut reader = SyntaxReader::new_with(data, at + b"startxref".len());
             reader.skip_white_spaces_and_comments();
             if let Some(named) = reader.read_integer::<usize>()
                 && offsets.binary_search(&named).is_ok()
@@ -209,7 +210,7 @@ pub(crate) fn from_markers(data: &[u8], context: &Context) -> Vec<Revision> {
 /// the one end of line after it if there is one.
 fn end_after(data: &[u8], from: usize) -> Option<usize> {
     let found = from + first_occurrence(data.get(from..)?, b"%%EOF")?;
-    let mut reader = Reader::new_with(data, found + b"%%EOF".len());
+    let mut reader = SyntaxReader::new_with(data, found + b"%%EOF".len());
     let _ = reader.read_end_of_line();
     Some(reader.offset())
 }

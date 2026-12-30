@@ -40,6 +40,9 @@ atomos-testkit = { workspace = true }
 png = { workspace = true }
 # Any bytes decoded without a panic (§7).
 proptest = { workspace = true }
+# A directory of a test's own, for the files the oracle's programs read
+# and write (§5d rule 31).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -12,24 +12,24 @@
 
 use std::sync::Arc;
 
-use atomos_budget::Budget;
+use atomos_budget::HeldVec;
 
 use super::generic_refinement::{self, Refinement};
 use super::{
     CombinationOperator, RefinementConfig, RefinementTemplate, RegionSegmentInfo, ceil_log2,
-    read_region_segment_info,
+    read_region_segment_info, resized,
 };
 use crate::arithmetic_decoder::{ArithmeticDecoder, Context};
 use crate::bitmap::Bitmap;
 use crate::decode::generic;
 use crate::error::Error;
-use crate::held::Held;
+use crate::fuel::{self, Fuel};
 use crate::huffman_table::{
     HeldTable, HuffmanTable, TABLE_A, TABLE_F, TABLE_G, TABLE_H, TABLE_I, TABLE_J, TABLE_K,
     TABLE_L, TABLE_M, TABLE_N, TABLE_O, TableLine, TableSelection,
 };
 use crate::integer_decoder::{IntegerDecoder, SymbolIdDecoder};
-use crate::reader::Reader;
+use crate::segment_reader::SegmentReader;
 
 /// Decodes a text region segment's data into `region`, with `symbols`
 /// the symbols of the dictionaries it refers to and `referred_tables`
@@ -40,14 +40,15 @@ use crate::reader::Reader;
 /// What [`decode_with`] refuses, and what selecting the tables refuses.
 pub(crate) fn decode(
     header: &TextRegionHeader<'_>,
+    cut: bool,
     symbols: &[&Arc<Bitmap>],
     referred_tables: &[&HuffmanTable],
     region: &mut Bitmap,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<(), Error> {
     let mut refinement_contexts = match header.parameters.refinement {
         Some(refinement) => generic::contexts(refinement.template.context_bits(), budget)?,
-        None => Held::new(budget),
+        None => HeldVec::new(budget),
     };
 
     let mut reader;
@@ -58,7 +59,7 @@ pub(crate) fn decode(
             table_flags,
             symbol_ids,
         } => {
-            reader = Reader::new(header.data);
+            reader = SegmentReader::new(header.data);
             TextCoding::Huffman {
                 reader: &mut reader,
                 tables: TextRegionHuffmanTables::select(*table_flags, referred_tables)?,
@@ -66,7 +67,7 @@ pub(crate) fn decode(
             }
         }
         TextRegionCoding::Arithmetic => {
-            decoder = ArithmeticDecoder::new(header.data);
+            decoder = ArithmeticDecoder::new(header.data).cut_short(cut);
             // At most 2^20 symbols, as the dictionaries were gathered.
             let count = u32::try_from(symbols.len()).unwrap_or(u32::MAX);
             contexts = TextRegionContexts::new(ceil_log2(count), budget)?;
@@ -96,9 +97,9 @@ pub(crate) fn decode(
 /// [`Error::HuffmanCode`] for a broken table of symbol ID codes, and what
 /// the region segment information field refuses.
 pub(crate) fn read<'a>(
-    reader: &mut Reader<'a>,
+    reader: &mut SegmentReader<'a>,
     symbol_count: u32,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<TextRegionHeader<'a>, Error> {
     let region_info = read_region_segment_info(reader)?;
 
@@ -172,7 +173,7 @@ pub(crate) fn decode_with(
     symbols: SymbolBitmaps<'_>,
     parameters: &TextRegionParameters,
     region: &mut Bitmap,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<(), Error> {
     let strip_size = 1_i32 << parameters.log_strip_size;
 
@@ -184,7 +185,7 @@ pub(crate) fn decode_with(
     let mut instance_count = 0;
 
     while instance_count < parameters.instance_count {
-        budget.spend(1)?;
+        budget.charge(fuel::STEP)?;
         let delta_t = coding.read_strip_delta_t(strip_size)?;
         strip_t = strip_t.checked_add(delta_t).ok_or(Error::Placement)?;
 
@@ -192,7 +193,7 @@ pub(crate) fn decode_with(
         let mut current_s = 0;
 
         loop {
-            budget.spend(1)?;
+            budget.charge(fuel::STEP)?;
             coding.ensure_data()?;
 
             if first_symbol_in_strip {
@@ -229,6 +230,11 @@ pub(crate) fn decode_with(
                 budget,
             )?;
             instance_count += 1;
+            // Data cut short and read past its end may have given the
+            // instance's place or symbol: it is left off.
+            if coding.past_cut() {
+                return Err(Error::Truncated);
+            }
 
             // A symbol ID past the symbols places nothing.
             let Some(symbol) = refined.as_ref().or_else(|| symbols.get(symbol_id)) else {
@@ -250,7 +256,7 @@ fn place(
     current_s: i32,
     symbol_t: i32,
     parameters: &TextRegionParameters,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<i32, Error> {
     // A bitmap is at most 2^22 pixels wide and high, so both fit `i32`.
     let width = i32::try_from(symbol.width).unwrap_or(i32::MAX);
@@ -348,7 +354,7 @@ pub(crate) enum TextCoding<'a, 'b> {
     /// Huffman coded.
     Huffman {
         /// The data.
-        reader: &'a mut Reader<'b>,
+        reader: &'a mut SegmentReader<'b>,
         /// The tables.
         tables: TextRegionHuffmanTables<'a>,
         /// How symbol IDs are coded.
@@ -415,7 +421,7 @@ impl TextCoding<'_, '_> {
         contexts: &mut [Context],
         refined: &mut Bitmap,
         refinement: &Refinement<'_>,
-        budget: &Budget,
+        budget: &Fuel<'_>,
     ) -> Result<(), Error> {
         let mut huffman_decoder;
         let decoder = match self {
@@ -449,11 +455,20 @@ impl TextCoding<'_, '_> {
         }
     }
 
+    /// Whether arithmetic data cut short was read past its end
+    /// ([`ArithmeticDecoder::past_cut`]); Huffman reads fail at the end.
+    fn past_cut(&self) -> bool {
+        match self {
+            Self::Huffman { .. } => false,
+            Self::Arithmetic { decoder, .. } => decoder.past_cut(),
+        }
+    }
+
     /// The next integer; none for OOB.
     fn read(&mut self, integer: TextInteger) -> Result<Option<i32>, Error> {
         match self {
             Self::Huffman { reader, tables, .. } => tables.get(integer).decode(reader),
-            Self::Arithmetic { decoder, contexts } => Ok(contexts.get(integer).decode(decoder)),
+            Self::Arithmetic { decoder, contexts } => contexts.get(integer).decode(decoder),
         }
     }
 
@@ -476,7 +491,7 @@ impl TextCoding<'_, '_> {
                 .and_then(|t| i32::try_from(t).ok())
                 .ok_or(Error::HuffmanCode),
             Self::Arithmetic { decoder, contexts } => {
-                contexts.instance_t.decode(decoder).ok_or(Error::OutOfBand)
+                contexts.instance_t.decode(decoder)?.ok_or(Error::OutOfBand)
             }
         }
     }
@@ -490,7 +505,7 @@ impl TextCoding<'_, '_> {
                 .ok_or(Error::Truncated),
             Self::Arithmetic { decoder, contexts } => contexts
                 .refinement
-                .decode(decoder)
+                .decode(decoder)?
                 .map(|flag| flag != 0)
                 .ok_or(Error::OutOfBand),
         }
@@ -641,7 +656,7 @@ impl TextRegionContexts {
     ///
     /// [`Error::Stopped`] when the budget refuses the symbol IDs'
     /// contexts.
-    pub(crate) fn new(symbol_code_length: u32, budget: &Budget) -> Result<Self, Error> {
+    pub(crate) fn new(symbol_code_length: u32, budget: &Fuel<'_>) -> Result<Self, Error> {
         Ok(Self {
             delta_t: IntegerDecoder::new(),
             first_s: IntegerDecoder::new(),
@@ -710,7 +725,7 @@ fn refined_instance(
     symbols: SymbolBitmaps<'_>,
     parameters: &TextRegionParameters,
     symbol_id: usize,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<Option<Bitmap>, Error> {
     let Some(config) = &parameters.refinement else {
         return Ok(None);
@@ -727,14 +742,8 @@ fn refined_instance(
     let x_delta = coding.read_no_out_of_band(TextInteger::RefinementX)?;
     let y_delta = coding.read_no_out_of_band(TextInteger::RefinementY)?;
 
-    let size = |size: u32, delta: i32| {
-        i64::from(size)
-            .checked_add(i64::from(delta))
-            .and_then(|size| u32::try_from(size).ok())
-            .ok_or(Error::BitmapSize)
-    };
-    let refined_width = size(reference.width, width_delta)?;
-    let refined_height = size(reference.height, height_delta)?;
+    let refined_width = resized(reference.width, width_delta)?;
+    let refined_height = resized(reference.height, height_delta)?;
 
     let mut refined = Bitmap::new(refined_width, refined_height, budget)?;
     coding.decode_refinement_bitmap(
@@ -757,9 +766,9 @@ fn refined_instance(
 /// run codes of 35 lengths, then the code length of each symbol in them.
 /// The lengths and the table are reserved before they are allocated.
 fn read_symbol_id_table(
-    reader: &mut Reader<'_>,
+    reader: &mut SegmentReader<'_>,
     symbol_count: u32,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<HeldTable, Error> {
     let mut run_code_lines = Vec::with_capacity(35);
     for run_code in 0..35 {
@@ -773,7 +782,7 @@ fn read_symbol_id_table(
     let run_codes = HuffmanTable::build(&run_code_lines, budget)?;
     // At most 2^20 symbols, as the dictionaries were gathered.
     let symbol_count = symbol_count as usize;
-    let mut lengths: Held<u8> = Held::with_capacity(budget, symbol_count)?;
+    let mut lengths: HeldVec<u8> = HeldVec::with_capacity(Some(&**budget), symbol_count)?;
 
     while lengths.len() < symbol_count {
         let (length, repeat) = match run_codes.table().decode_no_out_of_band(reader)? {
@@ -801,7 +810,7 @@ fn read_symbol_id_table(
 
     reader.align();
 
-    let mut lines = Held::with_capacity(budget, symbol_count)?;
+    let mut lines = HeldVec::with_capacity(Some(&**budget), symbol_count)?;
     for (symbol, &length) in lengths.iter().enumerate() {
         lines.push(TableLine::new(
             i32::try_from(symbol).unwrap_or(i32::MAX),
@@ -813,7 +822,7 @@ fn read_symbol_id_table(
 }
 
 /// The repeat count of a run code, in `bits` bits.
-fn read_repeat(reader: &mut Reader<'_>, bits: u8) -> Result<usize, Error> {
+fn read_repeat(reader: &mut SegmentReader<'_>, bits: u8) -> Result<usize, Error> {
     reader
         .read_bits(bits)
         .map(|repeat| repeat as usize)
@@ -832,6 +841,7 @@ mod tests {
     use crate::bitmap::Bitmap;
     use crate::decode::CombinationOperator;
     use crate::error::Error;
+    use crate::fuel::Fuel;
 
     /// Verifies: REQ-PDF-25. Technique: state-transition. Oracle:
     /// specification. (A decoder that has read the data's end as often as
@@ -840,8 +850,9 @@ mod tests {
     #[test]
     fn an_exhausted_decoder_stops_the_text_region_at_its_next_instance() {
         let budget = Budget::new(Limits::UNLIMITED);
+        let fuel = Fuel::new(&budget);
         let mut decoder = ArithmeticDecoder::exhausted(&[]);
-        let mut contexts = TextRegionContexts::new(0, &budget).expect("the contexts");
+        let mut contexts = TextRegionContexts::new(0, &fuel).expect("the contexts");
         let parameters = TextRegionParameters {
             instance_count: 1,
             log_strip_size: 0,
@@ -851,7 +862,7 @@ mod tests {
             delta_s_offset: 0,
             refinement: None,
         };
-        let mut region = Bitmap::new(8, 8, &budget).expect("a region");
+        let mut region = Bitmap::new(8, 8, &fuel).expect("a region");
         let coding = TextCoding::Arithmetic {
             decoder: &mut decoder,
             contexts: &mut contexts,
@@ -863,7 +874,7 @@ mod tests {
                 SymbolBitmaps::new(&[], &[]),
                 &parameters,
                 &mut region,
-                &budget,
+                &fuel,
             ),
             Err(Error::Truncated)
         );

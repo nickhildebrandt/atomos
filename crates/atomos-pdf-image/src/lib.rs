@@ -184,9 +184,15 @@ impl ImageCodec for Decoder<'_> {
 }
 
 /// The work units a decode may spend per 1,024 samples it computes. A
-/// codec spends one per 1,024 samples it computes, and one per row,
-/// code-block, segment, symbol and instance (each codec's documentation
-/// says where); a sample is computed a few times over -- a JPEG 2000
+/// codec prices its work by the time its loops take, a unit about the time
+/// of 1,024 samples computed: in JBIG2 1,024 pixels decoded
+/// arithmetically, measured at most about 9 us, and every other step -- a
+/// row, a symbol, an instance, a halftone cell, a copied word -- priced in
+/// pixel-equivalents of its own time, so a row or a step costs a
+/// sixty-fourth of a unit and a cell a five-hundred-and-twelfth; in JPEG
+/// 2000 one a code-block a packet visits beside its samples; in CCITT the
+/// rows it decodes (each codec's documentation says where). A sample is
+/// computed a few times over -- a JPEG 2000
 /// sample by each wavelet level and the colour transform, a JBIG2 pixel by
 /// a generic region and the refinements of it -- and this is the bound on
 /// how many times.
@@ -202,8 +208,12 @@ pub const FUEL_PER_ROW: u64 = 128;
 pub const FUEL_PER_CODED_BYTE: u64 = 8;
 
 /// The work units every decode may spend whatever its size: what a small
-/// image's headers, segments and tables cost.
-pub const FUEL_FLOOR: u64 = 1 << 16;
+/// image's headers, segments and tables cost. 2^17 units, at most about
+/// 1.2 s at the worst unit measured (some 9 us): archreview r82's sixth
+/// stream, a JBIG2 halftone grid of 21 million cells off a page of 155 by
+/// 101, needs 125,078, and at 2^16 the interpreter refused a page jbig2dec
+/// draws in half a second.
+pub const FUEL_FLOOR: u64 = 1 << 17;
 
 /// What a decode's fuel is reckoned from. Each is either reserved from the
 /// budget before the work it buys is done -- the samples and rows of the

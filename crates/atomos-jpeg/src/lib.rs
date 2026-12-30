@@ -169,4 +169,12 @@ pub struct Decoded {
     pub samples: Vec<u8>,
     /// The samples' bytes, held of the budget the decode was given.
     pub reservation: Reservation,
+    /// Where the data ended before the frame's last scan was read whole,
+    /// under concealed damage: the rows decoded from them before, which
+    /// stand as the whole data would give them, the rest concealed; none
+    /// where the data held every scan. The decoder is asked only of data
+    /// that lack the end-of-image marker every JPEG ends with (T.81
+    /// B.2.1): a scan cut short whose marker was put back after it is
+    /// concealed unsaid.
+    pub ended_at: Option<u32>,
 }

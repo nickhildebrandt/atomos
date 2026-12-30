@@ -29,7 +29,7 @@ use crate::postscript::error::Error;
 use crate::postscript::name::{self, Name};
 use crate::postscript::number::{self, Number};
 use crate::postscript::procedure::Procedure;
-use crate::postscript::reader::{Reader, is_end_of_line, is_white_space};
+use crate::postscript::reader::{ProgramReader, is_end_of_line, is_white_space};
 use crate::postscript::string::{self, String};
 
 /// A PostScript token.
@@ -59,7 +59,7 @@ pub(crate) enum Lexeme<'a> {
 }
 
 /// Reads the next lexeme after any trivia; none at the end of the input.
-pub(crate) fn read_lexeme<'a>(reader: &mut Reader<'a>) -> Result<Option<Lexeme<'a>>, Error> {
+pub(crate) fn read_lexeme<'a>(reader: &mut ProgramReader<'a>) -> Result<Option<Lexeme<'a>>, Error> {
     skip_trivia(reader);
     let offset = reader.offset();
     let Some(first) = reader.peek() else {
@@ -96,13 +96,13 @@ pub(crate) fn read_lexeme<'a>(reader: &mut Reader<'a>) -> Result<Option<Lexeme<'
 }
 
 /// Steps over the mark `text` and gives it as an executable name.
-fn mark<'a>(reader: &mut Reader<'a>, text: &'static [u8]) -> Token<'a> {
+fn mark<'a>(reader: &mut ProgramReader<'a>, text: &'static [u8]) -> Token<'a> {
     reader.skip(text.len());
     Token::Name(Name::executable(text))
 }
 
 /// Steps over white space and comments.
-fn skip_trivia(reader: &mut Reader<'_>) {
+fn skip_trivia(reader: &mut ProgramReader<'_>) {
     loop {
         reader.skip_while(is_white_space);
         if !reader.starts_with(b"%") {

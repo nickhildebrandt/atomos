@@ -4,8 +4,11 @@
 // Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
 // (ATTRIBUTION.md); every list held of the budget, the step sizes and
 // precinct sizes kept in arrays of the most the standard allows, the exact
-// choice of the reduced resolution and the reading without a strict mode
-// are atomos's own.
+// choice of the reduced resolution, the reading without a strict mode,
+// the 65,535 layers of T.800 Table A.14 read where upstream refused more
+// than 32, a precision of 32 to 38 bits refused as unsupported, the PLM
+// marker read past, and data that end inside a marker segment refused as
+// cut are atomos's own.
 
 //! The main header of a codestream (T.800 A.4 to A.9): the image and tile
 //! sizes of SIZ, the coding styles of COD and COC, the quantisation of QCD
@@ -14,11 +17,10 @@
 
 use std::ops::Range;
 
-use atomos_budget::Budget;
+use atomos_budget::{Budget, HeldVec};
 
 use super::structure::SubBandType;
-use crate::held::Held;
-use crate::reader::BitReader;
+use crate::reader::CodestreamReader;
 use crate::{Error, Settings};
 
 /// The most tiles a codestream addresses: Isot, a tile's index, runs from
@@ -44,15 +46,17 @@ const MAX_RESOLUTIONS: usize = MAX_DECOMPOSITION_LEVELS as usize + 1;
 /// band's and three for each decomposition level (T.800 A.6.4).
 const MAX_STEP_SIZES: usize = 1 + 3 * MAX_DECOMPOSITION_LEVELS as usize;
 
-/// The most layers this decoder decodes (T.800 Table A.14 allows 65,535).
-const MAX_LAYERS: u16 = 32;
-
 /// The largest precinct exponent (T.800 Table A.21: four bits).
 const MAX_PRECINCT_EXPONENT: u8 = 15;
 
-/// The most bits a sample may have: one bit of a coefficient's 32 is its
-/// sign (T.800 Table A.11 allows 38).
+/// The most bits a sample may have here: a coefficient is held in 32 bits,
+/// one of them its sign, as `OpenJPEG` holds it (T.800 Table A.11 allows 38;
+/// more is [`Error::UnsupportedPrecision`]).
 pub(crate) const MAX_PRECISION: u8 = 31;
+
+/// The most bits T.800 Table A.11 lets a sample have; more is a SIZ
+/// marker segment that says what cannot be.
+const MAX_STATED_PRECISION: u8 = 38;
 
 /// The markers of T.800 Table A.2.
 pub(crate) mod markers {
@@ -82,6 +86,8 @@ pub(crate) mod markers {
     pub(crate) const TLM: u8 = 0x55;
     /// Packet length, tile-part header.
     pub(crate) const PLT: u8 = 0x58;
+    /// Packet length, main header.
+    pub(crate) const PLM: u8 = 0x57;
     /// Packed packet headers, main header.
     pub(crate) const PPM: u8 = 0x60;
     /// Packed packet headers, tile-part header.
@@ -101,21 +107,43 @@ pub(crate) mod markers {
 pub(crate) struct Header {
     pub(crate) size: SizeData,
     pub(crate) coding_style: CodingStyleDefault,
-    pub(crate) components: Held<ComponentInfo>,
+    pub(crate) components: HeldVec<ComponentInfo>,
     /// The bytes of every PPM marker segment, in the order of their Zppm.
-    pub(crate) ppm_data: Held<u8>,
+    pub(crate) ppm_data: HeldVec<u8>,
     /// The packet headers of each tile-part, in order: ranges of
     /// `ppm_data` (T.800 A.7.4).
-    pub(crate) ppm_packets: Held<Range<usize>>,
-    pub(crate) progression_changes: Held<ProgressionChange>,
+    pub(crate) ppm_packets: HeldVec<Range<usize>>,
+    pub(crate) progression_changes: HeldVec<ProgressionChange>,
     /// The decomposition levels not decoded: the resolution is reduced by
     /// 2 to this power.
     pub(crate) reduction: u8,
 }
 
+/// Where the data end inside the segment of `marker`, one a header may
+/// hold: none for a marker with no segment (T.800 A.1.4), one this decoder
+/// does not know, and SIZ and SOT, which their own reads check.
+pub(crate) fn segment(marker: u8) -> Option<&'static str> {
+    Some(match marker {
+        markers::COD => "inside a COD marker segment",
+        markers::COC => "inside a COC marker segment",
+        markers::QCD => "inside a QCD marker segment",
+        markers::QCC => "inside a QCC marker segment",
+        markers::RGN => "inside an RGN marker segment",
+        markers::POC => "inside a POC marker segment",
+        markers::TLM => "inside a TLM marker segment",
+        markers::PLT => "inside a PLT marker segment",
+        markers::PLM => "inside a PLM marker segment",
+        markers::PPM => "inside a PPM marker segment",
+        markers::PPT => "inside a PPT marker segment",
+        markers::CRG => "inside the CRG marker segment",
+        markers::COM => "inside a COM marker segment",
+        _ => return None,
+    })
+}
+
 /// Reads the main header after SOC, up to the first SOT.
 pub(crate) fn read_header(
-    reader: &mut BitReader<'_>,
+    reader: &mut CodestreamReader<'_>,
     settings: &Settings,
     budget: &Budget,
 ) -> Result<Header, Error> {
@@ -130,50 +158,51 @@ pub(crate) fn read_header(
     let csiz = u16::try_from(component_count).unwrap_or(u16::MAX);
     let mut cod = None;
     let mut qcd = None;
-    let mut coc_components: Held<Option<CodingStyleComponent>> =
-        Held::filled(budget, component_count, None)?;
-    let mut qcc_components: Held<Option<QuantisationInfo>> =
-        Held::filled(budget, component_count, None)?;
-    let mut roi_shifts: Held<u8> = Held::filled(budget, component_count, 0)?;
-    let mut ppm_markers: Held<(u8, &[u8])> = Held::new(budget);
-    let mut progression_changes = Held::new(budget);
+    let mut coc_components: HeldVec<Option<CodingStyleComponent>> =
+        HeldVec::filled(budget, component_count, None)?;
+    let mut qcc_components: HeldVec<Option<QuantisationInfo>> =
+        HeldVec::filled(budget, component_count, None)?;
+    let mut roi_shifts: HeldVec<u8> = HeldVec::filled(budget, component_count, 0)?;
+    let mut ppm_markers: HeldVec<(u8, &[u8])> = HeldVec::new(budget);
+    let mut progression_changes = HeldVec::new(budget);
 
     loop {
         budget.spend(1)?;
-        let marker = reader.peek_marker().ok_or(Error::NoMarker)?;
+        if reader.at_end() {
+            return Err(Error::Truncated("inside the main header"));
+        }
+        let marker = reader.next_marker()?;
         if marker == markers::SOT {
             break;
         }
         reader.read_marker()?;
+        if let Some(segment) = segment(marker) {
+            reader.segment_fits(segment)?;
+        }
         match marker {
             markers::COD => cod = Some(cod_marker(reader).ok_or(Error::BrokenMarker("COD"))?),
             markers::COC => {
                 let (index, coc) = coc_marker(reader, csiz).ok_or(Error::BrokenMarker("COC"))?;
-                *coc_components
-                    .get_mut(usize::from(index))
-                    .ok_or(Error::BrokenMarker("COC"))? = Some(coc);
+                place(&mut coc_components, index, Some(coc), "COC")?;
             }
             markers::QCD => qcd = Some(qcd_marker(reader).ok_or(Error::BrokenMarker("QCD"))?),
             markers::QCC => {
                 let (index, qcc) = qcc_marker(reader, csiz).ok_or(Error::BrokenMarker("QCC"))?;
-                *qcc_components
-                    .get_mut(usize::from(index))
-                    .ok_or(Error::BrokenMarker("QCC"))? = Some(qcc);
+                place(&mut qcc_components, index, Some(qcc), "QCC")?;
             }
             markers::RGN => {
                 let (index, shift) = rgn_marker(reader, csiz).ok_or(Error::BrokenMarker("RGN"))?;
-                *roi_shifts
-                    .get_mut(usize::from(index))
-                    .ok_or(Error::BrokenMarker("RGN"))? = shift;
+                place(&mut roi_shifts, index, shift, "RGN")?;
             }
             markers::TLM => skip_marker_segment(reader).ok_or(Error::BrokenMarker("TLM"))?,
+            markers::PLM => skip_marker_segment(reader).ok_or(Error::BrokenMarker("PLM"))?,
             markers::COM => skip_marker_segment(reader).ok_or(Error::BrokenMarker("COM"))?,
             markers::CRG => skip_marker_segment(reader).ok_or(Error::BrokenMarker("CRG"))?,
             markers::PPM => {
                 let marker = ppm_marker(reader).ok_or(Error::BrokenMarker("PPM"))?;
-                ppm_markers.push(budget, marker)?;
+                ppm_markers.push(marker)?;
             }
-            markers::POC => poc_marker(reader, csiz, &mut progression_changes, budget)?,
+            markers::POC => poc_marker(reader, csiz, &mut progression_changes)?,
             // The reserved markers of T.800 A.1.4 carry no segment.
             0x30..=0x3F => {}
             _ => return Err(Error::UnknownMarker),
@@ -183,8 +212,8 @@ pub(crate) fn read_header(
     let cod = cod.ok_or(Error::MarkerMissing("COD"))?;
     let qcd = qcd.ok_or(Error::MarkerMissing("QCD"))?;
 
-    let mut components = Held::new(budget);
-    components.make_room(budget, component_count)?;
+    let mut components = HeldVec::new(budget);
+    components.make_room(component_count)?;
     for (((component_size, coc), qcc), roi_shift) in size
         .components
         .iter()
@@ -196,15 +225,12 @@ pub(crate) fn read_header(
             coc.flags.raw |= cod.component.flags.raw;
             coc
         });
-        components.push(
-            budget,
-            ComponentInfo {
-                size: *component_size,
-                coding_style,
-                quantisation: qcc.unwrap_or(qcd),
-                roi_shift: *roi_shift,
-            },
-        )?;
+        components.push(ComponentInfo {
+            size: *component_size,
+            coding_style,
+            quantisation: qcc.unwrap_or(qcd),
+            roi_shift: *roi_shift,
+        })?;
     }
     validate(&components)?;
 
@@ -449,7 +475,8 @@ impl QuantisationInfo {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CodingStyleDefault {
     pub(crate) progression_order: ProgressionOrder,
-    pub(crate) layers: u8,
+    /// The quality layers, 1 to 65,535 (T.800 Table A.14).
+    pub(crate) layers: u16,
     pub(crate) component_transform: bool,
     pub(crate) component: CodingStyleComponent,
 }
@@ -486,7 +513,7 @@ pub(crate) struct SizeData {
     pub(crate) tile_height: u32,
     pub(crate) tile_x_offset: u32,
     pub(crate) tile_y_offset: u32,
-    pub(crate) components: Held<ComponentSize>,
+    pub(crate) components: HeldVec<ComponentSize>,
     /// The subsampling every component shares, which the image is decoded
     /// at; 1 where the components differ.
     pub(crate) x_shrink_factor: u32,
@@ -645,21 +672,18 @@ pub(crate) struct ComponentSize {
 }
 
 /// Reads a COD marker segment (T.800 A.6.1).
-pub(crate) fn cod_marker(reader: &mut BitReader<'_>) -> Option<CodingStyleDefault> {
+pub(crate) fn cod_marker(reader: &mut CodestreamReader<'_>) -> Option<CodingStyleDefault> {
     reader.read_u16()?;
     let flags = CodingStyleFlags {
         raw: reader.read_byte()?,
     };
     let progression_order = ProgressionOrder::from_byte(reader.read_byte()?)?;
-    let layers = reader.read_u16()?;
-    if layers == 0 || layers > MAX_LAYERS {
-        return None;
-    }
+    let layers = reader.read_u16().filter(|layers| *layers > 0)?;
     let component_transform = reader.read_byte()? == 1;
     let parameters = coding_style_parameters(reader, flags)?;
     Some(CodingStyleDefault {
         progression_order,
-        layers: u8::try_from(layers).ok()?,
+        layers,
         component_transform,
         component: CodingStyleComponent { flags, parameters },
     })
@@ -667,7 +691,7 @@ pub(crate) fn cod_marker(reader: &mut BitReader<'_>) -> Option<CodingStyleDefaul
 
 /// A component index of COC, QCC, RGN or POC: a byte where the image has
 /// fewer than 257 components, two bytes otherwise.
-fn component_index(reader: &mut BitReader<'_>, csiz: u16) -> Option<u16> {
+fn component_index(reader: &mut CodestreamReader<'_>, csiz: u16) -> Option<u16> {
     if csiz < 257 {
         reader.read_byte().map(u16::from)
     } else {
@@ -677,7 +701,7 @@ fn component_index(reader: &mut BitReader<'_>, csiz: u16) -> Option<u16> {
 
 /// Reads a COC marker segment (T.800 A.6.2).
 pub(crate) fn coc_marker(
-    reader: &mut BitReader<'_>,
+    reader: &mut CodestreamReader<'_>,
     csiz: u16,
 ) -> Option<(u16, CodingStyleComponent)> {
     reader.read_u16()?;
@@ -690,7 +714,7 @@ pub(crate) fn coc_marker(
 }
 
 /// Reads a QCD marker segment (T.800 A.6.4).
-pub(crate) fn qcd_marker(reader: &mut BitReader<'_>) -> Option<QuantisationInfo> {
+pub(crate) fn qcd_marker(reader: &mut CodestreamReader<'_>) -> Option<QuantisationInfo> {
     let length = reader.read_u16()?;
     let sqcd = reader.read_byte()?;
     let remaining = usize::from(length.checked_sub(3)?);
@@ -698,7 +722,10 @@ pub(crate) fn qcd_marker(reader: &mut BitReader<'_>) -> Option<QuantisationInfo>
 }
 
 /// Reads a QCC marker segment (T.800 A.6.5).
-pub(crate) fn qcc_marker(reader: &mut BitReader<'_>, csiz: u16) -> Option<(u16, QuantisationInfo)> {
+pub(crate) fn qcc_marker(
+    reader: &mut CodestreamReader<'_>,
+    csiz: u16,
+) -> Option<(u16, QuantisationInfo)> {
     let length = reader.read_u16()?;
     let index = component_index(reader, csiz)?;
     let sqcc = reader.read_byte()?;
@@ -709,7 +736,7 @@ pub(crate) fn qcc_marker(reader: &mut BitReader<'_>, csiz: u16) -> Option<(u16, 
 
 /// Reads an RGN marker segment (T.800 A.6.3): the component and its
 /// shift, which only the implicit style 0 has.
-pub(crate) fn rgn_marker(reader: &mut BitReader<'_>, csiz: u16) -> Option<(u16, u8)> {
+pub(crate) fn rgn_marker(reader: &mut CodestreamReader<'_>, csiz: u16) -> Option<(u16, u8)> {
     reader.read_u16()?;
     let index = component_index(reader, csiz)?;
     let style = reader.read_byte()?;
@@ -719,17 +746,16 @@ pub(crate) fn rgn_marker(reader: &mut BitReader<'_>, csiz: u16) -> Option<(u16, 
 
 /// Reads a POC marker segment (T.800 A.6.6) into `changes`.
 pub(crate) fn poc_marker(
-    reader: &mut BitReader<'_>,
+    reader: &mut CodestreamReader<'_>,
     csiz: u16,
-    changes: &mut Held<ProgressionChange>,
-    budget: &Budget,
+    changes: &mut HeldVec<ProgressionChange>,
 ) -> Result<(), Error> {
     let broken = Error::BrokenMarker("POC");
     let length = reader
         .read_u16()
         .and_then(|length| length.checked_sub(2))
         .ok_or(broken)?;
-    let mut reader = BitReader::new(reader.read_bytes(usize::from(length)).ok_or(broken)?);
+    let mut reader = CodestreamReader::new(reader.read_bytes(usize::from(length)).ok_or(broken)?);
     let entry_size = if csiz < 257 { 7 } else { 9 };
     for _ in 0..usize::from(length) / entry_size {
         let change = (|| {
@@ -747,13 +773,24 @@ pub(crate) fn poc_marker(
             })
         })()
         .ok_or(broken)?;
-        changes.push(budget, change)?;
+        changes.push(change)?;
     }
     Ok(())
 }
 
-/// Moves past a marker segment whose content is not needed.
-pub(crate) fn skip_marker_segment(reader: &mut BitReader<'_>) -> Option<()> {
+/// Sets the slot of the component a COC, QCC or RGN marker segment names.
+fn place<T>(slots: &mut [T], index: u16, value: T, marker: &'static str) -> Result<(), Error> {
+    *slots
+        .get_mut(usize::from(index))
+        .ok_or(Error::BrokenMarker(marker))? = value;
+    Ok(())
+}
+
+/// Moves `reader` past a marker segment whose marker it has read, by the
+/// segment's own length: the tile-part reader steps over the segments it
+/// does not interpret. Nothing where the length is shorter than its own
+/// two bytes or the data end first.
+pub(crate) fn skip_marker_segment(reader: &mut CodestreamReader<'_>) -> Option<()> {
     let length = reader.read_u16()?.checked_sub(2)?;
     reader.skip_bytes(usize::from(length))
 }
@@ -779,7 +816,8 @@ fn validate(components: &[ComponentInfo]) -> Result<(), Error> {
 }
 
 /// Reads the SIZ marker segment (T.800 A.5.1) and checks its sizes.
-fn size_marker(reader: &mut BitReader<'_>, budget: &Budget) -> Result<SizeData, Error> {
+fn size_marker(reader: &mut CodestreamReader<'_>, budget: &Budget) -> Result<SizeData, Error> {
+    reader.segment_fits("inside the SIZ marker segment")?;
     let size = size_marker_inner(reader, budget)?.ok_or(Error::BrokenMarker("SIZ"))?;
     if size.tile_width == 0
         || size.tile_height == 0
@@ -813,7 +851,7 @@ fn size_marker(reader: &mut BitReader<'_>, budget: &Budget) -> Result<SizeData, 
     reason = "the fields of SIZ as T.800 Table A.9 names them"
 )]
 fn size_marker_inner(
-    reader: &mut BitReader<'_>,
+    reader: &mut CodestreamReader<'_>,
     budget: &Budget,
 ) -> Result<Option<SizeData>, Error> {
     let fields = (|| {
@@ -845,22 +883,26 @@ fn size_marker_inner(
     let Some(bytes) = reader.read_bytes(usize::from(csiz) * 3) else {
         return Ok(None);
     };
-    let mut components = Held::new(budget);
-    components.make_room(budget, usize::from(csiz))?;
+    let mut components = HeldVec::new(budget);
+    components.make_room(usize::from(csiz))?;
+    let mut unsupported = false;
     for &[ssiz, xrsiz, yrsiz] in bytes.as_chunks::<3>().0 {
         let precision = (ssiz & 0x7F) + 1;
-        if precision > MAX_PRECISION {
+        if precision > MAX_STATED_PRECISION {
             return Ok(None);
         }
-        components.push(
-            budget,
-            ComponentSize {
-                precision,
-                is_signed: ssiz & 0x80 != 0,
-                horizontal_resolution: xrsiz,
-                vertical_resolution: yrsiz,
-            },
-        )?;
+        unsupported |= precision > MAX_PRECISION;
+        components.push(ComponentSize {
+            precision,
+            is_signed: ssiz & 0x80 != 0,
+            horizontal_resolution: xrsiz,
+            vertical_resolution: yrsiz,
+        })?;
+    }
+    // Every component is read first: one no Ssiz states makes the segment
+    // broken, whatever the others' precision.
+    if unsupported {
+        return Err(Error::UnsupportedPrecision);
     }
     // A uniformly subsampled image is decoded at the components'
     // resolution, not the reference grid's.
@@ -896,7 +938,7 @@ fn size_marker_inner(
 
 /// Reads `SPcod` or `SPcoc` (T.800 Table A.15) and the precinct sizes.
 fn coding_style_parameters(
-    reader: &mut BitReader<'_>,
+    reader: &mut CodestreamReader<'_>,
     flags: CodingStyleFlags,
 ) -> Option<CodingStyleParameters> {
     let decomposition_levels = reader.read_byte()?;
@@ -933,7 +975,7 @@ fn coding_style_parameters(
 }
 
 /// Reads a PPM marker segment (T.800 A.7.4): its Zppm and its bytes.
-fn ppm_marker<'a>(reader: &mut BitReader<'a>) -> Option<(u8, &'a [u8])> {
+fn ppm_marker<'a>(reader: &mut CodestreamReader<'a>) -> Option<(u8, &'a [u8])> {
     let length = reader.read_u16()?.checked_sub(2)?;
     reader
         .read_bytes(usize::from(length))?
@@ -945,16 +987,16 @@ fn ppm_marker<'a>(reader: &mut BitReader<'a>) -> Option<(u8, &'a [u8])> {
 /// tile-part's packet headers in them: a header may continue in the next
 /// segment, so the bytes are joined first.
 fn ppm_packets(
-    markers: &mut Held<(u8, &[u8])>,
+    markers: &mut HeldVec<(u8, &[u8])>,
     budget: &Budget,
-) -> Result<(Held<u8>, Held<Range<usize>>), Error> {
+) -> Result<(HeldVec<u8>, HeldVec<Range<usize>>), Error> {
     markers.sort_by_key(|(index, _)| *index);
-    let mut data = Held::new(budget);
+    let mut data = HeldVec::new(budget);
     for (_, bytes) in markers.iter() {
-        data.extend_from_slice(budget, bytes)?;
+        data.extend_from_slice(bytes)?;
     }
-    let mut packets = Held::new(budget);
-    let mut reader = BitReader::new(&data);
+    let mut packets = HeldVec::new(budget);
+    let mut reader = CodestreamReader::new(&data);
     while !reader.at_end() {
         budget.spend(1)?;
         let range = (|| {
@@ -964,7 +1006,7 @@ fn ppm_packets(
             Some(start..start + length)
         })()
         .ok_or(Error::BrokenMarker("PPM"))?;
-        packets.push(budget, range)?;
+        packets.push(range)?;
     }
     Ok((data, packets))
 }
@@ -972,7 +1014,7 @@ fn ppm_packets(
 /// Reads `SPqcd` or `SPqcc` (T.800 Tables A.28 to A.30): the guard bits of
 /// the style byte and the step sizes in `remaining` bytes.
 fn quantisation_parameters(
-    reader: &mut BitReader<'_>,
+    reader: &mut CodestreamReader<'_>,
     style_byte: u8,
     remaining: usize,
 ) -> Option<QuantisationInfo> {

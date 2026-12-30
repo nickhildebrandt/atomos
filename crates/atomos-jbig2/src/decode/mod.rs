@@ -18,7 +18,7 @@ pub(crate) mod symbol;
 pub(crate) mod text;
 
 use crate::error::Error;
-use crate::reader::Reader;
+use crate::segment_reader::SegmentReader;
 
 /// How a region's pixels are combined with what lies beneath them
 /// (section 7.4.1.5).
@@ -176,16 +176,21 @@ impl RefinementConfig {
     ///
     /// # Errors
     ///
-    /// [`Error::Truncated`] when the data ends in them.
-    fn read(reader: &mut Reader<'_>, template: RefinementTemplate) -> Result<Self, Error> {
+    /// [`Error::Truncated`] when the data ends in them,
+    /// [`Error::AdaptivePixel`] for a first pixel at or after the pixel
+    /// decoded.
+    fn read(reader: &mut SegmentReader<'_>, template: RefinementTemplate) -> Result<Self, Error> {
         let mut adaptive_pixels = [AdaptivePixel::default(); 2];
 
         if template == RefinementTemplate::Template0 {
-            for pixel in &mut adaptive_pixels {
-                let x = signed(reader.read_byte().ok_or(Error::Truncated)?);
-                let y = signed(reader.read_byte().ok_or(Error::Truncated)?);
-                *pixel = AdaptivePixel { x: i16::from(x), y };
-            }
+            // The first lies in the region decoded, so it must be decoded
+            // before the pixel it predicts; the second lies in the
+            // reference, decoded whole, and may lie anywhere.
+            let [in_region, in_reference] = &mut adaptive_pixels;
+            *in_region = read_adaptive_pixel(reader)?;
+            let x = signed(reader.read_byte().ok_or(Error::Truncated)?);
+            let y = signed(reader.read_byte().ok_or(Error::Truncated)?);
+            *in_reference = AdaptivePixel { x: i16::from(x), y };
         }
 
         Ok(Self {
@@ -193,6 +198,27 @@ impl RefinementConfig {
             adaptive_pixels,
         })
     }
+}
+
+/// An adaptive pixel's two signed bytes (section 7.4.6.3), at a place
+/// decoded before the pixel it predicts: a row above, or the same row to
+/// its left. jbig2dec refuses a place outside that field ("adaptive
+/// template pixel is out of field"); decoded, such a pixel reads one not
+/// yet decoded.
+///
+/// # Errors
+///
+/// [`Error::Truncated`] when the data ends in it,
+/// [`Error::AdaptivePixel`] for a place at or after the pixel decoded.
+pub(crate) fn read_adaptive_pixel(reader: &mut SegmentReader<'_>) -> Result<AdaptivePixel, Error> {
+    let x = signed(reader.read_byte().ok_or(Error::Truncated)?);
+    let y = signed(reader.read_byte().ok_or(Error::Truncated)?);
+
+    if y > 0 || (y == 0 && x >= 0) {
+        return Err(Error::AdaptivePixel);
+    }
+
+    Ok(AdaptivePixel { x: i16::from(x), y })
 }
 
 /// A byte read as a two's complement number.
@@ -211,8 +237,8 @@ pub(crate) fn ceil_log2(n: u32) -> u32 {
 ///
 /// [`Error::Truncated`] when the data is shorter than 17 bytes,
 /// [`Error::CombinationOperator`] for an operator above 4,
-/// [`Error::ColourExtension`] where the colour extension is used.
-fn read_region_segment_info(reader: &mut Reader<'_>) -> Result<RegionSegmentInfo, Error> {
+/// [`Error::UnsupportedColourExtension`] where the colour extension is used.
+fn read_region_segment_info(reader: &mut SegmentReader<'_>) -> Result<RegionSegmentInfo, Error> {
     let width = reader.read_u32().ok_or(Error::Truncated)?;
     let height = reader.read_u32().ok_or(Error::Truncated)?;
     let x_location = read_region_location(reader)?;
@@ -222,7 +248,7 @@ fn read_region_segment_info(reader: &mut Reader<'_>) -> Result<RegionSegmentInfo
     let combination_operator = CombinationOperator::from_value(flags)?;
 
     if flags & 0x08 != 0 {
-        return Err(Error::ColourExtension);
+        return Err(Error::UnsupportedColourExtension);
     }
 
     Ok(RegionSegmentInfo {
@@ -235,7 +261,7 @@ fn read_region_segment_info(reader: &mut Reader<'_>) -> Result<RegionSegmentInfo
 }
 
 /// A region's location, unsigned (section 7.4.1.3 and 7.4.1.4).
-fn read_region_location(reader: &mut Reader<'_>) -> Result<i32, Error> {
+fn read_region_location(reader: &mut SegmentReader<'_>) -> Result<i32, Error> {
     let location = reader.read_u32().ok_or(Error::Truncated)?;
 
     // Pages are at most 2^22 pixels wide and high, so a location past
@@ -243,9 +269,86 @@ fn read_region_location(reader: &mut Reader<'_>) -> Result<i32, Error> {
     Ok(i32::try_from(location).unwrap_or(i32::MAX))
 }
 
+/// `size` changed by `delta`, as a height class, a symbol's width or a
+/// refined instance's size is.
+///
+/// # Errors
+///
+/// [`Error::NegativeSize`] below 0, [`Error::BitmapTooLarge`] past
+/// `u32::MAX`.
+pub(crate) fn resized(size: u32, delta: i32) -> Result<u32, Error> {
+    size.checked_add_signed(delta).ok_or(if delta < 0 {
+        Error::NegativeSize
+    } else {
+        Error::BitmapTooLarge
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::ceil_log2;
+    use super::{AdaptivePixel, RefinementConfig, RefinementTemplate, ceil_log2, resized};
+    use crate::error::Error;
+    use crate::segment_reader::SegmentReader;
+
+    /// Verifies: REQ-PDF-25. Technique: boundary value analysis (a delta
+    /// to 0, to -1, to `u32::MAX` and past it). Oracle: specification (a
+    /// size below 0 is malformed data, named so, never called too large).
+    #[test]
+    fn a_size_delta_below_0_is_refused_as_negative_and_past_u32_as_too_large() {
+        assert_eq!(resized(5, -5), Ok(0));
+        assert_eq!(resized(5, -6), Err(Error::NegativeSize));
+        assert_eq!(resized(0, i32::MIN), Err(Error::NegativeSize));
+        assert_eq!(resized(u32::MAX - 1, 1), Ok(u32::MAX));
+        assert_eq!(resized(u32::MAX, 1), Err(Error::BitmapTooLarge));
+        assert_eq!(
+            Error::NegativeSize.to_string(),
+            "a size delta makes a width or height less than 0"
+        );
+    }
+
+    /// Verifies: REQ-PDF-25. Technique: boundary value analysis (the
+    /// refinement's first adaptive pixel just left of the pixel, on it,
+    /// just right of it, a row below, and the second anywhere in the
+    /// reference). Oracle: specification and jbig2dec 0.20 ("adaptive
+    /// template pixel is out of field"): the first lies in the region
+    /// decoded, so only a place decoded before the pixel is read; the
+    /// second lies in the reference, decoded whole, and may lie anywhere.
+    #[test]
+    fn a_refinement_s_first_adaptive_pixel_lies_where_the_region_is_decoded() {
+        let read = |bytes: [u8; 4]| {
+            RefinementConfig::read(
+                &mut SegmentReader::new(&bytes),
+                RefinementTemplate::Template0,
+            )
+            .map(|config| config.adaptive_pixels)
+        };
+        assert_eq!(
+            read([0xFF, 0x00, 0x7F, 0x7F]),
+            Ok([
+                AdaptivePixel { x: -1, y: 0 },
+                AdaptivePixel { x: 127, y: 127 }
+            ])
+        );
+        assert_eq!(
+            read([0x7F, 0xFF, 0x00, 0x00]),
+            Ok([
+                AdaptivePixel { x: 127, y: -1 },
+                AdaptivePixel { x: 0, y: 0 }
+            ])
+        );
+        for first in [[0x00, 0x00], [0x01, 0x00], [0x83, 0x10]] {
+            assert_eq!(
+                read([first[0], first[1], 0, 0]),
+                Err(Error::AdaptivePixel),
+                "{first:?}"
+            );
+        }
+        let truncated = RefinementConfig::read(
+            &mut SegmentReader::new(&[0xFF, 0xFF, 0x00]),
+            RefinementTemplate::Template0,
+        );
+        assert_eq!(truncated.err(), Some(Error::Truncated));
+    }
 
     /// Verifies: REQ-PDF-20. Technique: boundary. Oracle: specification.
     /// (The bits of SBSYMCODELEN and HBPP, T.88 sections 6.4.5 and

@@ -17,7 +17,7 @@ use std::io::Read as _;
 use std::ops::Deref;
 use std::sync::Arc;
 
-use atomos_budget::{Budget, EntryKind, Held, Key, Stop};
+use atomos_budget::{Budget, EntryKind, Key, Stop, Stored};
 use atomos_pdf_syntax::context::Context;
 use atomos_pdf_syntax::diagnostic::{Code, Diagnostic, Diagnostics};
 use atomos_pdf_syntax::object::keys::{
@@ -155,7 +155,7 @@ impl Fonts {
         let sink = self.sink(stream.object_identifier());
         let program = Program::read(Arc::new(bytes), 0, Some(&mut reservation), Some(sink))?;
         Ok(FontProgram::held(
-            self.hold(key, Held::new(program, reservation)),
+            self.hold(key, Stored::new(program, reservation)),
         ))
     }
 
@@ -208,7 +208,7 @@ impl Fonts {
             Some(sink),
         ) {
             Ok(program) => Some(FontProgram::held(
-                self.hold(Some(key), Held::new(program, reservation)),
+                self.hold(Some(key), Stored::new(program, reservation)),
             )),
             Err(error) => {
                 unreadable(error.cause());
@@ -221,7 +221,7 @@ impl Fonts {
     /// the store holds it, so that the store evicts it only once no font
     /// holds it; with no key -- a stream of no object -- handed out alone,
     /// its bytes given back when its last holder lets go.
-    fn hold<T: Any + Send + Sync>(&self, key: Option<Key>, held: Held<T>) -> Arc<Held<T>> {
+    fn hold<T: Any + Send + Sync>(&self, key: Option<Key>, held: Stored<T>) -> Arc<Stored<T>> {
         match key {
             Some(key) => self.context.store().adopt(key, held),
             None => Arc::new(held),
@@ -294,7 +294,7 @@ impl Fonts {
         if let Some(key) = &key
             && let Some(value) = self.context.store().get::<T>(key)
         {
-            return Ok(Shared::Held(value));
+            return Ok(Shared::Stored(value));
         }
         let decoded = stream.decode(&self.context, None);
         if decoded.is_exhausted() {
@@ -314,7 +314,9 @@ impl Fonts {
             self.stopped(Stop::Exhausted(exhausted), stream);
             return Err(Refusal::Stopped);
         }
-        Ok(Shared::Held(self.hold(key, Held::new(value, reservation))))
+        Ok(Shared::Stored(
+            self.hold(key, Stored::new(value, reservation)),
+        ))
     }
 
     /// Says the budget's stop of what `stream` was read into: its
@@ -383,11 +385,11 @@ pub(crate) enum Refusal {
 /// held of its budget, or the process's own.
 pub enum Shared<T> {
     /// Read from a document: the value and the reservation of its bytes in
-    /// one allocation (`atomos_budget::Held`), the very `Arc` the
+    /// one allocation (`atomos_budget::Stored`), the very `Arc` the
     /// document's store keeps where it keeps it, so that the store evicts
     /// no entry a font still holds and the bytes come back to the budget
     /// only when the last holder lets go.
-    Held(Arc<Held<T>>),
+    Stored(Arc<Stored<T>>),
     /// The process's own, carrying no reservation: compiled into atomos --
     /// a predefined `CMap`, a face of the standard 14, the identity map of
     /// CIDs to glyphs -- read once and the same for every document, or
@@ -399,7 +401,7 @@ pub enum Shared<T> {
 impl<T> Clone for Shared<T> {
     fn clone(&self) -> Self {
         match self {
-            Self::Held(held) => Self::Held(Arc::clone(held)),
+            Self::Stored(held) => Self::Stored(Arc::clone(held)),
             Self::Process(value) => Self::Process(Arc::clone(value)),
         }
     }
@@ -410,7 +412,7 @@ impl<T> Deref for Shared<T> {
 
     fn deref(&self) -> &T {
         match self {
-            Self::Held(held) => held,
+            Self::Stored(held) => held,
             Self::Process(value) => value,
         }
     }

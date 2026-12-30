@@ -147,6 +147,21 @@ pub(crate) fn first_scan_components(data: &[u8]) -> u8 {
         .unwrap_or(0)
 }
 
+/// Whether `data` end with the end-of-image marker every JPEG ends with
+/// (T.81 B.2.1), past the white space and the NUL bytes a PDF stream's
+/// stated length may take in after it (ISO 32000-2 7.3.4.2).
+pub(crate) fn ends_with_end_of_image(data: &[u8]) -> bool {
+    let end = data
+        .iter()
+        .rposition(|byte| !matches!(byte, b'\0' | b'\t' | b'\n' | b'\x0C' | b'\r' | b' '))
+        .map_or(0, |last| last + 1);
+    data.get(..end)
+        .is_some_and(|kept| kept.ends_with(&[0xFF, END_OF_IMAGE]))
+}
+
+/// The end-of-image marker's code (T.81 Table B.1).
+const END_OF_IMAGE: u8 = 0xD9;
+
 /// The bytes of the segments whose bodies the decoder keeps a copy of
 /// wherever it reads them -- before the first scan, between two scans,
 /// after the last and, its damage concealed, within a scan's data: every

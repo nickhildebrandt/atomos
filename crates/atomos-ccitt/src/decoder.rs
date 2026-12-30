@@ -57,6 +57,8 @@ pub(crate) struct Decoder<'a> {
     colour: Colour,
     /// The rows given to the sink.
     pub(crate) rows: u32,
+    /// Whether the data ended inside a row.
+    pub(crate) truncated: bool,
     /// The rows to decode at most.
     rows_wanted: u32,
     pub(crate) parameters: &'a Parameters,
@@ -95,6 +97,7 @@ impl<'a> Decoder<'a> {
             decoded: 0,
             colour: Colour::White,
             rows: 0,
+            truncated: false,
             rows_wanted: parameters.rows.unwrap_or(u32::MAX),
             parameters,
             has_end_of_lines: false,

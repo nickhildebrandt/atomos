@@ -98,7 +98,7 @@ use crate::context::Limits;
 use crate::diagnostic::Code;
 use crate::object::name::read_text;
 use crate::object::stream::skip_stream_start;
-use crate::reader::Reader;
+use crate::reader::SyntaxReader;
 use crate::trivia::is_regular_character;
 
 pub use crate::object::array::{Array, Items};
@@ -124,7 +124,7 @@ pub use crate::object::string::{String, Text};
 /// [`Error::NoObject`] where no object of section 7.3 starts there, or
 /// where it nests deeper than the default limits allow.
 pub fn read(bytes: &[u8]) -> Result<Object<'_>, Error> {
-    let mut reader = Reader::new(bytes);
+    let mut reader = SyntaxReader::new(bytes);
     reader.skip_white_spaces_and_comments();
     let offset = reader.offset();
     Object::read_indirect(&mut reader, Origin::Detached).ok_or(Error::NoObject { offset })
@@ -186,7 +186,7 @@ impl<'a> Object<'a> {
 
     /// A direct object: a dictionary followed by `stream` reads as just
     /// the dictionary, since only an indirect object is a stream.
-    pub(crate) fn read(reader: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
+    pub(crate) fn read(reader: &mut SyntaxReader<'a>, origin: Origin<'a>) -> Option<Self> {
         reader.attempt(|reader| match reader.peek_byte()? {
             b'/' => Name::read(reader, origin).map(Self::Name),
             b'<' if reader.peek_tag(b"<<").is_some() => {
@@ -202,7 +202,7 @@ impl<'a> Object<'a> {
     }
 
     /// An indirect object's body: a direct object, or a stream.
-    pub(crate) fn read_indirect(reader: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
+    pub(crate) fn read_indirect(reader: &mut SyntaxReader<'a>, origin: Origin<'a>) -> Option<Self> {
         let object = Self::read(reader, origin)?;
         let Self::Dictionary(dictionary) = object else {
             return Some(object);
@@ -218,7 +218,7 @@ impl<'a> Object<'a> {
     /// Moves over one object of a file read without its cross-reference
     /// data, a reference counted as one object, nested at most as deep as
     /// the default limits allow.
-    pub(crate) fn skip(reader: &mut Reader<'_>) -> Option<()> {
+    pub(crate) fn skip(reader: &mut SyntaxReader<'_>) -> Option<()> {
         Self::skip_nested(reader, Origin::Detached, 0)
     }
 
@@ -226,7 +226,7 @@ impl<'a> Object<'a> {
     /// decides where an object ends, by the same grammar as
     /// [`Self::read`].
     pub(crate) fn skip_nested(
-        reader: &mut Reader<'_>,
+        reader: &mut SyntaxReader<'_>,
         origin: Origin<'_>,
         depth: usize,
     ) -> Option<()> {
@@ -468,7 +468,7 @@ impl ObjectIdentifier {
     }
 
     /// The header `N G obj` that opens an indirect object.
-    pub(crate) fn read_header(reader: &mut Reader<'_>) -> Option<Self> {
+    pub(crate) fn read_header(reader: &mut SyntaxReader<'_>) -> Option<Self> {
         reader.attempt(|reader| {
             let number = reader.read_integer()?;
             reader.skip_white_spaces_and_comments();
@@ -494,7 +494,7 @@ pub fn dictionary_or_stream<'a, 'b>(
 
 /// Where a container is entered inside `depth` others: its level, or none
 /// past `origin`'s bound, which is recorded.
-fn enter(reader: &Reader<'_>, origin: Origin<'_>, depth: usize) -> Option<usize> {
+fn enter(reader: &SyntaxReader<'_>, origin: Origin<'_>, depth: usize) -> Option<usize> {
     let level = depth.checked_add(1)?;
     if level > origin.nesting() {
         origin.record_at(Code::NestingTooDeep, reader.data(), reader.offset());
@@ -507,7 +507,7 @@ fn enter(reader: &Reader<'_>, origin: Origin<'_>, depth: usize) -> Option<usize>
 /// or an array's item reads as null (the leniency of stray tokens above)
 /// -- a closing delimiter without its opening, a `{`, a malformed number,
 /// a keyword other than `null`, `true` and `false`.
-pub(crate) fn is_stray(reader: &Reader<'_>) -> bool {
+pub(crate) fn is_stray(reader: &SyntaxReader<'_>) -> bool {
     let mut reader = reader.clone();
     match reader.peek_byte() {
         None | Some(b'/' | b'(' | b'[' | b'<') => false,
@@ -521,7 +521,7 @@ pub(crate) fn is_stray(reader: &Reader<'_>) -> bool {
 
 /// A keyword: `null`, `true` and `false` are objects, any other token of
 /// regular characters -- or a stray delimiter -- reads as null.
-fn read_word<'a>(reader: &mut Reader<'a>) -> Option<Object<'a>> {
+fn read_word<'a>(reader: &mut SyntaxReader<'a>) -> Option<Object<'a>> {
     let word = reader.span(skip_stray_token)?;
     Some(match word {
         b"true" => Object::Boolean(true),
@@ -533,7 +533,7 @@ fn read_word<'a>(reader: &mut Reader<'a>) -> Option<Object<'a>> {
 /// Moves over a token that is no object: a run of regular characters, or
 /// a closing delimiter without its opening (but never `>>`, which closes
 /// a dictionary).
-fn skip_stray_token(reader: &mut Reader<'_>) -> Option<()> {
+fn skip_stray_token(reader: &mut SyntaxReader<'_>) -> Option<()> {
     match reader.peek_byte()? {
         b')' | b']' | b'{' | b'}' => reader.read_byte().map(|_| ()),
         b'>' if reader.peek_tag(b">>").is_none() => reader.read_byte().map(|_| ()),

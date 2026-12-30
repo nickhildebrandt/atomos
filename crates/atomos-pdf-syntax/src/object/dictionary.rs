@@ -37,9 +37,10 @@
 use core::fmt::{Debug, Display, Formatter};
 use std::sync::Arc;
 
+use atomos_budget::HeldVec;
+
 use crate::context::Context;
 use crate::diagnostic::Code;
-use crate::held::HeldVec;
 use crate::object::keys::{
     BITS_PER_COMPONENT, BPC, COLORSPACE, CS, D, DECODE, DECODE_PARMS, DP, F, FILTER, H, HEIGHT, I,
     IM, IMAGE_MASK, INTERPOLATE, L, LENGTH, W, WIDTH,
@@ -48,7 +49,7 @@ use crate::object::name::read_text;
 use crate::object::{
     FromObject, MaybeReference, Name, Object, ObjectIdentifier, Origin, Watch, enter, is_stray,
 };
-use crate::reader::Reader;
+use crate::reader::SyntaxReader;
 
 /// The most keys a dictionary is searched for in its order; a larger one
 /// is searched by its keys sorted.
@@ -75,7 +76,7 @@ impl<'a> Dictionary<'a> {
     /// and its walks spend its work, as its other objects' do (REQ-PDF-5).
     #[must_use]
     pub fn read_inline(bytes: &'a [u8], context: &'a Context) -> Option<(Self, usize)> {
-        let mut reader = Reader::new(bytes);
+        let mut reader = SyntaxReader::new(bytes);
         let dictionary =
             Self::read_entries(&mut reader, Origin::Content { context }, 0, End::Inline)?;
         Some((dictionary, reader.offset()))
@@ -128,7 +129,7 @@ impl<'a> Dictionary<'a> {
         let origin: Origin<'w> = self.origin();
         let origin = watch.map_or(origin, |watch| origin.watched(watch));
         let value = MaybeReference::read(
-            &mut Reader::new(self.data().get(self.offset(key)?..)?),
+            &mut SyntaxReader::new(self.data().get(self.offset(key)?..)?),
             origin,
         )?;
         origin.cast(origin.resolve(value)?)
@@ -141,7 +142,7 @@ impl<'a> Dictionary<'a> {
             return None;
         }
         let offset = self.offset(key.as_ref())?;
-        ObjectIdentifier::read_reference(&mut Reader::new(self.data().get(offset..)?))
+        ObjectIdentifier::read_reference(&mut SyntaxReader::new(self.data().get(offset..)?))
     }
 
     /// The value of `key`, its reference left unresolved.
@@ -202,7 +203,7 @@ impl<'a> Dictionary<'a> {
 
     /// The dictionary at the reader, `<<` first (section 7.3.7), its
     /// values resolved through `origin`.
-    pub(crate) fn read(reader: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
+    pub(crate) fn read(reader: &mut SyntaxReader<'a>, origin: Origin<'a>) -> Option<Self> {
         reader.attempt(|reader| {
             let start = reader.offset();
             let level = enter(reader, origin, 0)?;
@@ -212,7 +213,11 @@ impl<'a> Dictionary<'a> {
     }
 
     /// Moves over a dictionary inside `depth` containers.
-    pub(super) fn skip(reader: &mut Reader<'_>, origin: Origin<'_>, depth: usize) -> Option<()> {
+    pub(super) fn skip(
+        reader: &mut SyntaxReader<'_>,
+        origin: Origin<'_>,
+        depth: usize,
+    ) -> Option<()> {
         let level = enter(reader, origin, depth)?;
         reader.forward_tag(b"<<")?;
         walk(reader, origin, End::Dictionary { level }, |_, _| {})
@@ -221,7 +226,7 @@ impl<'a> Dictionary<'a> {
     /// The entries from `reader`'s position to `end`, the dictionary's bytes
     /// starting at `start`.
     fn read_entries(
-        reader: &mut Reader<'a>,
+        reader: &mut SyntaxReader<'a>,
         origin: Origin<'a>,
         start: usize,
         end: End,
@@ -274,7 +279,10 @@ impl<'a> Dictionary<'a> {
     }
 
     fn read_at(&self, offset: usize) -> Option<MaybeReference<'a>> {
-        MaybeReference::read(&mut Reader::new(self.data().get(offset..)?), self.origin())
+        MaybeReference::read(
+            &mut SyntaxReader::new(self.data().get(offset..)?),
+            self.origin(),
+        )
     }
 
     fn offsets(&self) -> &[(Name<'a>, usize)] {
@@ -342,7 +350,7 @@ enum End {
 
 impl End {
     /// Moves over the end, where it is next.
-    fn read(self, reader: &mut Reader<'_>) -> Option<()> {
+    fn read(self, reader: &mut SyntaxReader<'_>) -> Option<()> {
         match self {
             Self::Dictionary { .. } => reader.forward_tag(b">>"),
             Self::Inline => reader.read_keyword(b"ID"),
@@ -350,7 +358,7 @@ impl End {
     }
 
     /// Whether the end is next.
-    fn is_next(self, reader: &Reader<'_>) -> bool {
+    fn is_next(self, reader: &SyntaxReader<'_>) -> bool {
         self.read(&mut reader.clone()).is_some()
     }
 
@@ -367,7 +375,7 @@ impl End {
 /// `reader`'s data to `entry`: the walk both reading and skipping make, so that
 /// the two accept the same dictionaries.
 fn walk<'a>(
-    reader: &mut Reader<'a>,
+    reader: &mut SyntaxReader<'a>,
     origin: Origin<'_>,
     end: End,
     mut entry: impl FnMut(&'a [u8], usize),

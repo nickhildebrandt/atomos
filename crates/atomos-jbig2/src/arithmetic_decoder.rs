@@ -124,6 +124,10 @@ pub(crate) struct Stream<'a> {
     position: usize,
     markers_seen: u32,
     previous_is_ff: bool,
+    /// Whether the data was cut short of its segment's stated length.
+    cut: bool,
+    /// Whether the decoder has read past the data's end.
+    past_end: bool,
 }
 
 /// The MQ decoder over one segment's data.
@@ -149,6 +153,8 @@ impl<'a> ArithmeticDecoder<'a> {
                 position: 0,
                 markers_seen: 0,
                 previous_is_ff: false,
+                cut: false,
+                past_end: false,
             },
         };
 
@@ -178,6 +184,12 @@ impl<'a> ArithmeticDecoder<'a> {
         self.stream.ensure_data()
     }
 
+    /// Whether the data was cut and the decoder has read past its end
+    /// ([`Stream::past_cut`]).
+    pub(crate) fn past_cut(&self) -> bool {
+        self.stream.past_cut()
+    }
+
     /// DECODE (Figure E.15): the next decision in `context`.
     pub(crate) fn read_bit(&mut self, context: &mut Context) -> u32 {
         self.registers.read_bit(&mut self.stream, context)
@@ -193,8 +205,16 @@ impl<'a> ArithmeticDecoder<'a> {
         decoder
     }
 
+    /// The decoder of data cut short of its segment's stated length: once
+    /// it reads past the data's end, what it decodes is no longer the
+    /// segment's, and [`Self::ensure_data`] refuses to go on.
+    pub(crate) fn cut_short(mut self, cut: bool) -> Self {
+        self.stream.cut = cut;
+        self
+    }
+
     fn initialise(&mut self) {
-        let first = self.stream.data.first().copied().unwrap_or(0xFF);
+        let first = self.stream.byte_or_fill();
         let code = u64::from(first ^ 0xFF) << 48;
         self.stream.previous_is_ff = first == 0xFF;
         self.stream.position = usize::from(!self.stream.data.is_empty());
@@ -353,12 +373,27 @@ impl Stream<'_> {
     ///
     /// # Errors
     ///
-    /// [`Error::Truncated`] once the stream is exhausted.
+    /// [`Error::Truncated`] once the stream is exhausted, or has read past
+    /// the end of data cut short.
     pub(crate) fn ensure_data(&self) -> Result<(), Error> {
-        if self.markers_seen > MAX_MARKERS {
+        if self.markers_seen > MAX_MARKERS || self.past_cut() {
             return Err(Error::Truncated);
         }
         Ok(())
+    }
+
+    /// Whether the data was cut and the decoder has read past its end:
+    /// the bits it holds may then be fill instead of the segment's.
+    pub(crate) fn past_cut(&self) -> bool {
+        self.cut && self.past_end
+    }
+
+    /// The byte at the decoder's place, or 0xFF past the data's end (the
+    /// fill Annex E.3.4 lets an encoder leave out), noted as read.
+    fn byte_or_fill(&mut self) -> u8 {
+        let byte = self.data.get(self.position).copied();
+        self.past_end |= byte.is_none();
+        byte.unwrap_or(0xFF)
     }
 
     /// RENORMD (Figure E.18) where it needs more bits than C holds.
@@ -392,7 +427,7 @@ impl Stream<'_> {
     /// or the end marker read as ones.
     fn read_byte_at_zero(&mut self, mut code: u64) -> (u64, u32) {
         if self.previous_is_ff {
-            let next = self.data.get(self.position).copied().unwrap_or(0xFF);
+            let next = self.byte_or_fill();
 
             if next > 0x8F {
                 self.markers_seen = self.markers_seen.saturating_add(1);
@@ -407,7 +442,7 @@ impl Stream<'_> {
                 (code, 7)
             }
         } else {
-            let byte = self.data.get(self.position).copied().unwrap_or(0xFF);
+            let byte = self.byte_or_fill();
             self.position = self
                 .position
                 .saturating_add(usize::from(self.position < self.data.len()));
@@ -440,7 +475,7 @@ impl Stream<'_> {
 
         while count < 16 {
             if self.previous_is_ff {
-                let next = self.data.get(self.position).copied().unwrap_or(0xFF);
+                let next = self.byte_or_fill();
 
                 if next > 0x8F {
                     count += 8;
@@ -457,7 +492,7 @@ impl Stream<'_> {
                     count += 7;
                 }
             } else {
-                let byte = self.data.get(self.position).copied().unwrap_or(0xFF);
+                let byte = self.byte_or_fill();
                 self.position = self
                     .position
                     .saturating_add(usize::from(self.position < self.data.len()));

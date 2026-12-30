@@ -21,12 +21,19 @@ use common::{
 
 /// Verifies: REQ-PDF-25. Technique: boundary. Oracle: invariant.
 /// (A grid of 2^22 + 1 cells a row, wider than any bitmap, section
-/// 7.4.5.1.2, over a dictionary of one blank pattern: it is refused
+/// 7.4.5.1.2, over a dictionary of one blank pattern, coded whole: it is refused
 /// before anything of it is allocated.)
 #[test]
 fn a_grid_wider_than_any_bitmap_is_refused() {
-    // MMR, patterns of 1 by 1 pixel, GRAYMAX 0, no data.
-    let dictionary = segment(1, PATTERN_DICTIONARY, &[], 1, &[0x01, 1, 1, 0, 0, 0, 0]);
+    // MMR, patterns of 1 by 1 pixel, GRAYMAX 0, the collective bitmap's
+    // one white row coded V0.
+    let dictionary = segment(
+        1,
+        PATTERN_DICTIONARY,
+        &[],
+        1,
+        &[0x01, 1, 1, 0, 0, 0, 0, 0x80],
+    );
     let mut region = region_information(8, 8);
     region.push(0x00);
     region.extend_from_slice(&((1_u32 << 22) + 1).to_be_bytes());
@@ -42,7 +49,7 @@ fn a_grid_wider_than_any_bitmap_is_refused() {
             segment(2, INTERMEDIATE_HALFTONE_REGION, &[1], 1, &region),
         ],
     );
-    assert_eq!(decode_embedded(&page).map(drop), Err(Error::GridSize));
+    assert_eq!(decode_embedded(&page).map(drop), Err(Error::GridTooLarge));
 }
 
 /// Verifies: REQ-PDF-20. Technique: partition. Oracle: reference.

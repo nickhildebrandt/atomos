@@ -28,14 +28,22 @@
 //! code-blocks, segments, the wavelet's buffers -- is reserved as it
 //! grows. Its work is spent from the same budget as it computes: one
 //! unit per 1,024 samples, and at least one per tile, tile-part, packet,
-//! precinct, code-block and row. A refusal, or a stale request, stops the
+//! precinct, row and code-block a packet visits. A refusal, or a stale request, stops the
 //! decode with [`Error::Stopped`] and no image. A grid of more tiles than
 //! a tile-part can name -- 65,535, T.800 A.4.2 -- is refused as the header
 //! is read ([`Error::TooManyTiles`]), so that a decode drawn small, whose
 //! bytes are few, never walks billions of empty tiles.
 //!
-//! The decoder is lenient as PDF needs: a truncated codestream decodes as
-//! far as its data go, as other readers decode it.
+//! The decoder is lenient as PDF needs: a codestream cut short after its
+//! first tile-part's header decodes as far as its data go, as other
+//! readers decode it, and says so ([`Decoded::complete`]); cut before
+//! that, it is refused as [`Error::Truncated`].
+//!
+//! Two parts of T.800 are not decoded, a subset `OpenJPEG` keeps too: a
+//! sample precision of 32 to 38 bits (Table A.11 allows 38), refused as
+//! [`Error::UnsupportedPrecision`], and a code-block of more than 31
+//! bit-planes, refused as [`Error::TooManyBitplanes`] -- a coefficient is
+//! held in 32 bits, one of them its sign.
 //!
 //! ```
 //! use atomos_budget::{Budget, Limits};
@@ -58,16 +66,16 @@
 mod codestream;
 mod conversion;
 mod error;
-mod held;
 mod jp2;
 mod reader;
+mod work;
 
-use atomos_budget::{Budget, Reservation};
+use atomos_budget::{Budget, Exhausted, Reservation, Resource};
 
 use crate::codestream::{Codestream, ComponentData};
-use crate::held::{beyond, bytes_of, wide};
 use crate::jp2::ImageBoxes;
 use crate::jp2::colour::{ColourSpecification, EnumeratedColourSpace, icc_channels};
+use crate::work::wide;
 
 pub use error::Error;
 
@@ -163,8 +171,10 @@ impl<'a> Image<'a> {
     ///
     /// # Errors
     ///
-    /// [`Error::NoSignature`] for data that are neither; the error of
-    /// the box or marker that cannot be read; [`Error::Stopped`] when the
+    /// [`Error::NoSignature`] for data that are neither, and
+    /// [`Error::Truncated`] for data that end inside a signature or before
+    /// a JP2 file's codestream or a codestream's first tile-part; the
+    /// error of the box or marker that cannot be read; [`Error::Stopped`] when the
     /// budget refuses the header's lists.
     pub fn read(data: &'a [u8], settings: &Settings, budget: &Budget) -> Result<Self, Error> {
         if data.starts_with(JP2_MAGIC) {
@@ -202,7 +212,7 @@ impl<'a> Image<'a> {
             };
             Self::with_boxes(codestream, boxes, settings)
         } else {
-            Err(Error::NoSignature)
+            Err(signature_error(data, &[JP2_MAGIC, CODESTREAM_MAGIC]))
         }
     }
 
@@ -222,7 +232,7 @@ impl<'a> Image<'a> {
         budget: &Budget,
     ) -> Result<Self, Error> {
         if !data.starts_with(CODESTREAM_MAGIC) {
-            return Err(Error::NoSignature);
+            return Err(signature_error(data, &[CODESTREAM_MAGIC]));
         }
         let codestream = codestream::read(data, settings, budget)?;
         let colour_space = match colour_channels {
@@ -321,28 +331,16 @@ impl<'a> Image<'a> {
             _ => 0,
         };
         let channels = if resolved > 0 { resolved } else { components };
-        let plane = bytes_of(budget, samples, size_of::<f32>())?;
-        let record = 2 * size_of::<ComponentData>() + 16;
+        let plane = samples.checked_mul(wide(size_of::<f32>()));
+        let record = wide(2 * size_of::<ComponentData>() + 16);
         [
-            bytes_of(
-                budget,
-                components,
-                usize::try_from(plane).unwrap_or(usize::MAX),
-            )?,
-            bytes_of(
-                budget,
-                resolved,
-                usize::try_from(plane).unwrap_or(usize::MAX),
-            )?,
-            bytes_of(
-                budget,
-                samples,
-                usize::try_from(channels).unwrap_or(usize::MAX),
-            )?,
-            bytes_of(budget, components + channels, record)?,
+            plane.and_then(|plane| plane.checked_mul(components)),
+            plane.and_then(|plane| plane.checked_mul(resolved)),
+            samples.checked_mul(channels),
+            (components + channels).checked_mul(record),
         ]
         .into_iter()
-        .try_fold(0_u64, u64::checked_add)
+        .try_fold(0_u64, |sum, bytes| sum.checked_add(bytes?))
         .ok_or_else(|| beyond(budget))
     }
 
@@ -358,12 +356,16 @@ impl<'a> Image<'a> {
     /// # Errors
     ///
     /// [`Error::Stopped`] when `budget` refuses the bytes or the work, or
-    /// its request is stale, with no image; the error of a marker or a
-    /// box the decode cannot read past.
+    /// its request is stale, with no image; [`Error::Truncated`] when the
+    /// data end before the first tile-part's data; the error of a marker
+    /// or a box the decode cannot read past.
     pub fn decode(&self, budget: &Budget) -> Result<Decoded, Error> {
         let mut reservation = budget.reserve(self.planned_bytes(budget)?)?;
         let header = &self.codestream.header;
-        let mut planes = codestream::decode(self.codestream.data, header, budget)?;
+        let codestream::Planes {
+            mut planes,
+            complete,
+        } = codestream::decode(self.codestream.data, header, budget)?;
         if self.settings.resolve_palette_indices {
             planes = conversion::resolve_palette_indices(planes, &self.boxes, budget)?;
         }
@@ -371,7 +373,7 @@ impl<'a> Image<'a> {
         conversion::convert_colour_space(&mut planes, &self.boxes, budget)?;
         let (width, height) = self.decoded_size();
         let channels = planes.len();
-        held::spend_rows(budget, u64::from(width) * wide(channels), u64::from(height))?;
+        work::spend_rows(budget, u64::from(width) * wide(channels), u64::from(height))?;
         // The output's bytes, held before the output is made: the plan
         // holds them already unless a channel definition or palette gave
         // more channels than it reckoned with.
@@ -390,8 +392,31 @@ impl<'a> Image<'a> {
             width,
             height,
             channels,
+            complete,
         })
     }
+}
+
+/// Why `data` start with none of `signatures`: they end inside one, or
+/// are of another format.
+fn signature_error(data: &[u8], signatures: &[&[u8]]) -> Error {
+    if signatures
+        .iter()
+        .any(|signature| signature.starts_with(data))
+    {
+        Error::Truncated("inside the signature")
+    } else {
+        Error::NoSignature
+    }
+}
+
+/// The refusal of a size no `u64` of bytes counts.
+fn beyond(budget: &Budget) -> Error {
+    Error::from(Exhausted {
+        resource: Resource::Bytes,
+        asked: u64::MAX,
+        available: budget.available(Resource::Bytes),
+    })
 }
 
 /// The colour space and alpha of an image read from boxes: the colour
@@ -490,6 +515,7 @@ pub struct Decoded {
     width: u32,
     height: u32,
     channels: usize,
+    complete: bool,
 }
 
 impl Decoded {
@@ -515,6 +541,16 @@ impl Decoded {
     #[must_use]
     pub fn channels(&self) -> usize {
         self.channels
+    }
+
+    /// Whether the decode read every packet the codestream's headers
+    /// promise -- each tile's, in its progression: false where the data end
+    /// before one -- a codestream cut short, a tile no tile-part names --
+    /// or one cannot be read, and the samples hold what was decoded
+    /// before, as other readers give it.
+    #[must_use]
+    pub fn complete(&self) -> bool {
+        self.complete
     }
 
     /// The samples and the reservation that holds their bytes, which the

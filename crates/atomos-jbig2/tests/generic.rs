@@ -215,7 +215,7 @@ fn mmr_data_that_breaks_off_leaves_the_rows_decoded_before() {
 #[test]
 fn an_mmr_region_is_stopped_by_fuel() {
     let data = stream("generic_mmr");
-    let file = File::new(&data, &unlimited()).expect("the file reads");
+    let file = File::read(&data, &unlimited()).expect("the file reads");
     let page = file.page(0).expect("a page");
     let result = page.decode(&limited(u64::MAX, 10)).map(drop);
     assert!(

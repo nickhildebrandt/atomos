@@ -38,7 +38,7 @@ fn every_striped_page_decodes_to_its_reference() {
 fn decode_at_size(width: u32, height: u32) -> Result<Picture, Error> {
     let data = stream("page_striped");
     let budget = unlimited();
-    let file = File::new(&data, &budget).expect("the file reads");
+    let file = File::read(&data, &budget).expect("the file reads");
     let page = file.page(0).expect("the file has a page");
     let bitmap = page.decode_at_size(width, height, &budget)?;
     assert_eq!((bitmap.width(), bitmap.height()), (width, height));
@@ -82,7 +82,7 @@ fn a_given_size_of_no_pixel_or_past_the_largest_is_refused() {
     assert!(matches!(decode_at_size(163, 0), Err(Error::EmptyPage)));
     assert!(matches!(
         decode_at_size((1 << 22) + 1, 1),
-        Err(Error::BitmapSize)
+        Err(Error::BitmapTooLarge)
     ));
 }
 
@@ -94,7 +94,7 @@ fn a_given_size_of_no_pixel_or_past_the_largest_is_refused() {
 fn the_page_is_packed_one_bit_a_pixel_with_rows_of_whole_bytes() {
     let data = stream("page_striped");
     let budget = unlimited();
-    let file = File::new(&data, &budget).expect("the file reads");
+    let file = File::read(&data, &budget).expect("the file reads");
     let bitmap = file
         .page(0)
         .expect("a page")
@@ -133,7 +133,8 @@ fn the_page_is_packed_one_bit_a_pixel_with_rows_of_whole_bytes() {
 
 /// Verifies: REQ-PDF-20. Technique: decision-table. Oracle: specification.
 /// (A page's size, section 7.4.8: no page information, an unknown height
-/// without stripes, no pixel, past 2^22 pixels a side.)
+/// without stripes, no pixel, past 2^22 pixels a side; no data, and data
+/// that end inside the page information's header, said truncated.)
 #[test]
 fn a_page_without_a_size_is_refused() {
     let budget = unlimited();
@@ -142,12 +143,20 @@ fn a_page_without_a_size_is_refused() {
         Page::embedded(&no_information, None, &budget),
         Err(Error::NoPageInformation)
     ));
+    let whole = embedded(16, 3, 0x04, &[]);
+    for cut in [&whole[..0], &whole[..5]] {
+        assert!(
+            matches!(Page::embedded(cut, None, &budget), Err(Error::Truncated)),
+            "{} bytes",
+            cut.len()
+        );
+    }
     for (width, height, error) in [
         (8, u32::MAX, Error::UnknownPageHeight),
         (0, 8, Error::EmptyPage),
         (8, 0, Error::EmptyPage),
-        ((1 << 22) + 1, 8, Error::BitmapSize),
-        (8, (1 << 22) + 1, Error::BitmapSize),
+        ((1 << 22) + 1, 8, Error::BitmapTooLarge),
+        (8, (1 << 22) + 1, Error::BitmapTooLarge),
     ] {
         let stream = embedded(width, height, 0, &[]);
         let refusal = Page::embedded(&stream, None, &budget).map(|_| ());

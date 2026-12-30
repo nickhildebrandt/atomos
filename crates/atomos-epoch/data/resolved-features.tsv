@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	598084b393272cca
+inputs	ed23dfec4d79d433
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -623,8 +623,8 @@ workspace	zmij 1.0.23	-
 workspace	zstd 0.14.5	pkg-config
 workspace	zstd-safe 8.4.0	alloc,pkg-config,std
 workspace	zstd-sys 2.2.0+zstd.1.6.0	pkg-config,std
-workspace	zune-core 0.5.5	std
-workspace	zune-jpeg 0.5.17	default,neon,std,x86
+workspace	zune-core 0.5.6	std
+workspace	zune-jpeg 0.5.19	default,neon,scaled,std,x86
 workspace-tests	adler2 2.0.1	-
 workspace-tests	aho-corasick 1.1.5	perf-literal,std
 workspace-tests	alloc-no-stdlib 3.0.0	-
@@ -1244,8 +1244,8 @@ workspace-tests	zmij 1.0.23	-
 workspace-tests	zstd 0.14.5	pkg-config
 workspace-tests	zstd-safe 8.4.0	alloc,pkg-config,std
 workspace-tests	zstd-sys 2.2.0+zstd.1.6.0	pkg-config,std
-workspace-tests	zune-core 0.5.5	std
-workspace-tests	zune-jpeg 0.5.17	default,neon,std,x86
+workspace-tests	zune-core 0.5.6	std
+workspace-tests	zune-jpeg 0.5.19	default,neon,scaled,std,x86
 release	adler2 2.0.1	-
 release	aho-corasick 1.1.5	perf-literal,std
 release	alloc-no-stdlib 3.0.0	-
@@ -1723,8 +1723,8 @@ release	zmij 1.0.23	-
 release	zstd 0.14.5	pkg-config
 release	zstd-safe 8.4.0	alloc,pkg-config,std
 release	zstd-sys 2.2.0+zstd.1.6.0	pkg-config,std
-release	zune-core 0.5.5	std
-release	zune-jpeg 0.5.17	default,neon,std,x86
+release	zune-core 0.5.6	std
+release	zune-jpeg 0.5.19	default,neon,scaled,std,x86
 atomos-cli	anstyle 1.0.14	default,std
 atomos-cli	anyhow 1.0.104	default,std
 atomos-cli	atomos-accounts 0.1.0	-
@@ -2262,5 +2262,5 @@ atomos-manual-build	zmij 1.0.23	-
 atomos-manual-build	zstd 0.14.5	pkg-config
 atomos-manual-build	zstd-safe 8.4.0	alloc,pkg-config,std
 atomos-manual-build	zstd-sys 2.2.0+zstd.1.6.0	pkg-config,std
-atomos-manual-build	zune-core 0.5.5	std
-atomos-manual-build	zune-jpeg 0.5.17	default,neon,std,x86
+atomos-manual-build	zune-core 0.5.6	std
+atomos-manual-build	zune-jpeg 0.5.19	default,neon,scaled,std,x86

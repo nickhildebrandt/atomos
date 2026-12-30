@@ -15,11 +15,10 @@ pub(crate) mod colour;
 pub(crate) mod component_mapping;
 pub(crate) mod palette;
 
-use atomos_budget::Budget;
+use atomos_budget::{Budget, HeldVec};
 
 use crate::codestream::{self, Codestream};
-use crate::held::Held;
-use crate::reader::BitReader;
+use crate::reader::CodestreamReader;
 use crate::{Error, Settings};
 use channel_definition::ChannelDefinition;
 use colour::ColourSpecification;
@@ -31,9 +30,61 @@ use palette::Palette;
 #[derive(Debug, Default)]
 pub(crate) struct ImageBoxes<'a> {
     pub(crate) colour_specification: Option<ColourSpecification<'a>>,
-    pub(crate) channel_definition: Option<Held<ChannelDefinition>>,
+    pub(crate) channel_definition: Option<HeldVec<ChannelDefinition>>,
     pub(crate) palette: Option<Palette>,
-    pub(crate) component_mapping: Option<Held<ComponentMapping>>,
+    pub(crate) component_mapping: Option<HeldVec<ComponentMapping>>,
+}
+
+/// Reads the boxes of a JP2 header box (T.800 I.5.3), which is `cut`
+/// where the data end inside it: a child they end inside, its header or
+/// its contents, is then [`Error::Truncated`]; in a whole header box, a
+/// child whose header passes its end breaks it.
+fn header_boxes<'a>(
+    data: &'a [u8],
+    cut: bool,
+    settings: &mut Settings,
+    budget: &Budget,
+) -> Result<ImageBoxes<'a>, Error> {
+    const CUT: Error = Error::Truncated("inside the JP2 header box");
+    let mut found = ImageBoxes::default();
+    let mut inner = CodestreamReader::new(data);
+    while !inner.at_end() {
+        budget.spend(1)?;
+        let child =
+            boxes::read(&mut inner).map_err(|_| if cut { CUT } else { Error::BrokenBox })?;
+        // A child the data end inside -- it runs past a cut header box's
+        // end -- says so where it cannot be read.
+        let ended = |error: Error| {
+            if cut && child.cut && error == Error::BrokenBox {
+                CUT
+            } else {
+                error
+            }
+        };
+        match child.box_type {
+            // A broken channel definition or palette is ignored, as other
+            // readers do.
+            boxes::CHANNEL_DEFINITION => {
+                found.channel_definition =
+                    ignored_if_broken(channel_definition::read(child.data, budget))?;
+            }
+            boxes::PALETTE => {
+                found.palette = ignored_if_broken(palette::read(child.data, budget))?;
+                settings.target_size = None;
+            }
+            // The first colour specification is the one read (T.800
+            // I.5.3.3).
+            boxes::COLOUR_SPECIFICATION if found.colour_specification.is_none() => {
+                found.colour_specification = Some(colour::read(child.data).map_err(ended)?);
+            }
+            boxes::COMPONENT_MAPPING => {
+                found.component_mapping =
+                    Some(component_mapping::read(child.data, budget).map_err(ended)?);
+            }
+            _ => {}
+        }
+    }
+    Ok(found)
 }
 
 /// What a box read gave, or none where the box is broken; the budget's
@@ -49,64 +100,60 @@ fn ignored_if_broken<T>(read: Result<T, Error>) -> Result<Option<T>, Error> {
 /// Reads a JP2 file: its boxes and its codestream's main header. A
 /// palette turns decode-time scaling off: a reduced resolution would mix
 /// the indices.
+///
+/// # Errors
+///
+/// [`Error::Truncated`] where the data end inside a box before the file's
+/// header box and codestream box are read; [`Error::NoCodestream`] where
+/// the file, read to its end, lacks either; the error of a box or of the
+/// codestream's main header.
 pub(crate) fn read<'a>(
     data: &'a [u8],
     settings: &Settings,
     budget: &Budget,
 ) -> Result<(ImageBoxes<'a>, Codestream<'a>), Error> {
     let mut settings = *settings;
-    let mut reader = BitReader::new(data);
+    let mut reader = CodestreamReader::new(data);
     // The caller found the signature box's length and type.
-    boxes::read(&mut reader).ok_or(Error::BrokenBox)?;
-    let file_type = boxes::read(&mut reader).ok_or(Error::BrokenBox)?;
+    boxes::read(&mut reader)?;
+    let file_type = boxes::read(&mut reader)?;
     if file_type.box_type != boxes::FILE_TYPE {
         return Err(Error::NoFileType);
     }
 
     let mut image_boxes = None;
     let mut codestream = None;
+    let mut cut = file_type.cut;
     while !reader.at_end() {
         budget.spend(1)?;
-        let Some(current) = boxes::read(&mut reader) else {
-            break;
+        // A box that says what cannot be ends the file, as other readers
+        // read it.
+        let current = match boxes::read(&mut reader) {
+            Ok(current) => current,
+            Err(Error::Truncated(_)) => {
+                cut = true;
+                break;
+            }
+            Err(_) => break,
         };
+        cut |= current.cut;
         match current.box_type {
             boxes::JP2_HEADER => {
-                let mut found = ImageBoxes::default();
-                let mut inner = BitReader::new(current.data);
-                while !inner.at_end() {
-                    budget.spend(1)?;
-                    let child = boxes::read(&mut inner).ok_or(Error::BrokenBox)?;
-                    match child.box_type {
-                        // A broken channel definition or palette is
-                        // ignored, as other readers do.
-                        boxes::CHANNEL_DEFINITION => {
-                            found.channel_definition =
-                                ignored_if_broken(channel_definition::read(child.data, budget))?;
-                        }
-                        boxes::PALETTE => {
-                            found.palette = ignored_if_broken(palette::read(child.data, budget))?;
-                            settings.target_size = None;
-                        }
-                        // The first colour specification is the one read
-                        // (T.800 I.5.3.3).
-                        boxes::COLOUR_SPECIFICATION if found.colour_specification.is_none() => {
-                            found.colour_specification = Some(colour::read(child.data)?);
-                        }
-                        boxes::COMPONENT_MAPPING => {
-                            found.component_mapping =
-                                Some(component_mapping::read(child.data, budget)?);
-                        }
-                        _ => {}
-                    }
-                }
-                image_boxes = Some(found);
+                image_boxes = Some(header_boxes(
+                    current.data,
+                    current.cut,
+                    &mut settings,
+                    budget,
+                )?);
             }
             boxes::CONTIGUOUS_CODESTREAM => {
                 codestream = Some(codestream::read(current.data, &settings, budget)?);
             }
             _ => {}
         }
+    }
+    if cut && (image_boxes.is_none() || codestream.is_none()) {
+        return Err(Error::Truncated("before the JP2 file's codestream"));
     }
     let mut image_boxes = image_boxes.ok_or(Error::NoCodestream)?;
     let codestream = codestream.ok_or(Error::NoCodestream)?;
@@ -115,17 +162,14 @@ pub(crate) fn read<'a>(
     if let Some(palette) = &image_boxes.palette
         && image_boxes.component_mapping.is_none()
     {
-        let mut mapping = Held::new(budget);
+        let mut mapping = HeldVec::new(budget);
         for column in 0..palette.depths.len() {
-            mapping.push(
-                budget,
-                ComponentMapping {
-                    component: 0,
-                    kind: MappingKind::Palette {
-                        column: u8::try_from(column).unwrap_or(u8::MAX),
-                    },
+            mapping.push(ComponentMapping {
+                component: 0,
+                kind: MappingKind::Palette {
+                    column: u8::try_from(column).unwrap_or(u8::MAX),
                 },
-            )?;
+            })?;
         }
         image_boxes.component_mapping = Some(mapping);
     }

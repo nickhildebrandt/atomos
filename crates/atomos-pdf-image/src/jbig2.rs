@@ -65,7 +65,7 @@ pub(crate) fn decode(
         },
     );
     let globals = match &globals_data {
-        Some(decoded) => Some(Globals::new(decoded.bytes(), &fuel).map_err(refused)?),
+        Some(decoded) => Some(Globals::read(decoded.bytes(), &fuel).map_err(refused)?),
         None => None,
     };
     let page = Page::embedded(data, globals.as_ref(), &fuel).map_err(refused)?;
@@ -76,6 +76,7 @@ pub(crate) fn decode(
     .map_err(refused)?;
     let (width, height) = (bitmap.width(), bitmap.height());
     let row_bytes = bitmap.row_bytes();
+    let complete = bitmap.complete();
     let (mut samples, reservation) = bitmap.into_parts();
     to_pdf_sense(&mut samples, row_bytes, width);
     Ok(DecodedImage {
@@ -91,16 +92,49 @@ pub(crate) fn decode(
             alpha: None,
             colour: None,
         },
-        complete: true,
+        complete,
     })
 }
 
-/// The refusal of a codec's `error`: the budget's stop as itself, every
-/// other error a broken image.
+/// The refusal of a codec's `error`, by its condition, with its sentence:
+/// data that end early, a part of T.88 not decoded, a size past the
+/// decoder's bound, the budget's stop as itself, and every other error
+/// malformed data.
 fn refused(error: Error) -> ImageRefusal {
+    let sentence = error.sentence();
     match error {
+        Error::Truncated => ImageRefusal::Truncated(sentence),
+        Error::UnsupportedColourExtension => ImageRefusal::Unsupported(sentence),
+        Error::BitmapTooLarge
+        | Error::GridTooLarge
+        | Error::IntegerTooLarge
+        | Error::TooManySymbols => ImageRefusal::TooLarge(sentence),
         Error::Stopped(stop) => ImageRefusal::Stopped(stop),
-        _ => ImageRefusal::Broken,
+        Error::NotAFile
+        | Error::ReservedBits
+        | Error::NoPageInformation
+        | Error::UnknownPageHeight
+        | Error::EmptyPage
+        | Error::ReferredCount
+        | Error::ForwardReference
+        | Error::MissingEndMarker
+        | Error::MissingPatternDictionary
+        | Error::CombinationOperator
+        | Error::RegionSize
+        | Error::AdaptivePixel
+        | Error::HuffmanCode
+        | Error::HuffmanSelection
+        | Error::MissingHuffmanTables
+        | Error::OutOfBand
+        | Error::MoreSymbolsThanStated
+        | Error::ExportedCount
+        | Error::SymbolOutOfRange
+        | Error::SymbolDictionary
+        | Error::NegativeSize
+        | Error::MmrCode
+        | Error::StripDelta
+        | Error::Placement
+        | Error::Index => ImageRefusal::Malformed(sentence),
     }
 }
 
@@ -121,5 +155,53 @@ fn to_pdf_sense(rows: &mut [u8], row_bytes: usize, width: u32) {
                 *byte &= last;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_budget::{Budget, Limits, Stop};
+    use atomos_jbig2::Error;
+    use atomos_pdf_syntax::filter::ImageRefusal;
+
+    use super::refused;
+
+    /// A refusal's condition, made with the codec's sentence.
+    type Jbig2Condition = fn(&'static str) -> ImageRefusal;
+
+    /// Verifies: REQ-PDF-140. Technique: partition (one error of each
+    /// condition the decoder names). Oracle: specification. Each is
+    /// refused for its condition: data that end early, a part not
+    /// decoded, a size or count past the decoder's bound, damage, and the
+    /// budget's stop as itself.
+    #[test]
+    fn a_decoder_s_error_is_refused_for_its_condition() {
+        let stop = Budget::new(Limits {
+            bytes: 0,
+            work: u64::MAX,
+        })
+        .reserve(1)
+        .map(drop)
+        .map_err(Stop::from)
+        .expect_err("a budget of no byte refuses one");
+        let conditions: [(Error, Jbig2Condition); 8] = [
+            (Error::Truncated, ImageRefusal::Truncated),
+            (Error::UnsupportedColourExtension, ImageRefusal::Unsupported),
+            (Error::BitmapTooLarge, ImageRefusal::TooLarge),
+            (Error::GridTooLarge, ImageRefusal::TooLarge),
+            (Error::IntegerTooLarge, ImageRefusal::TooLarge),
+            (Error::TooManySymbols, ImageRefusal::TooLarge),
+            (Error::NoPageInformation, ImageRefusal::Malformed),
+            (Error::NegativeSize, ImageRefusal::Malformed),
+        ];
+        for (error, condition) in conditions {
+            assert_eq!(
+                refused(error),
+                condition(error.sentence()),
+                "{}",
+                atomos_error::said(&error)
+            );
+        }
+        assert_eq!(refused(Error::Stopped(stop)), ImageRefusal::Stopped(stop));
     }
 }

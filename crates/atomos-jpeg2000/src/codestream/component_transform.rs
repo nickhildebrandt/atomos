@@ -18,7 +18,7 @@ use super::header::{Header, Wavelet};
 use super::rectangle::Rectangle;
 use super::tile::Tile;
 use crate::Error;
-use crate::held::spend_rows;
+use crate::work::spend_rows;
 
 /// Transforms the first three of `components` back where `tile` lies; a
 /// tile of fewer components is left as it is.

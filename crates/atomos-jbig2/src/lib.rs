@@ -27,10 +27,15 @@
 //! every list whose length the stream states is reserved from the
 //! decode's [`Budget`] before it is allocated, and held for as long as it
 //! lives (REQ-PDF-17); and every loop whose count the stream chooses
-//! spends the budget's work, one unit per 1,024 pixels and at least one
-//! per row, symbol, instance, grid cell and segment, which also stops the
-//! decode once its request is stale (REQ-PDF-18). The decode is lenient
-//! where PDF readers are: a region that fails is left off its page.
+//! spends the budget's work, priced by time: a unit is the work of 1,024
+//! pixels decoded with the arithmetic decoder, and a row, a symbol, an
+//! instance, a grid cell and a word copied are each charged their own
+//! measured share of it, so that a decode of `n` units ends within about
+//! `n` times 10 us of a build machine whatever the stream holds; a spend
+//! also stops the decode once its request is stale (REQ-PDF-18). The
+//! decode is lenient where PDF readers are: a region that fails is left
+//! off its page but for the rows it decoded before its data ended, and
+//! [`PageBitmap::complete`] says whether the data was read to its end.
 //!
 //! # Examples
 //!
@@ -66,21 +71,20 @@ mod error;
 mod file;
 mod fuel;
 mod grey_scale;
-mod held;
 mod huffman_table;
 mod integer_decoder;
 mod page;
 mod page_info;
-mod reader;
 mod segment;
+mod segment_reader;
 
-use atomos_budget::{Budget, Reservation};
+use atomos_budget::{Budget, HeldVec, Reservation};
 
 use crate::bitmap::Bitmap;
-use crate::held::Held;
+use crate::fuel::Fuel;
 use crate::page::{Dictionaries, PageSize};
-use crate::reader::Reader;
 use crate::segment::{Segment, SegmentType};
+use crate::segment_reader::SegmentReader;
 
 pub use error::Error;
 
@@ -88,11 +92,13 @@ pub use error::Error;
 /// segments decoded.
 #[derive(Debug)]
 pub struct File<'a> {
-    segments: Held<Segment<'a>>,
+    segments: HeldVec<Segment<'a>>,
     /// The indices of the pages' segments, page by page.
-    order: Held<usize>,
-    pages: Held<FilePage>,
+    order: HeldVec<usize>,
+    pages: HeldVec<FilePage>,
     globals: Globals,
+    /// Whether the file's data ended inside a segment.
+    cut: bool,
 }
 
 /// A page of a file: its number, its segments' place in the file's
@@ -117,8 +123,8 @@ impl<'a> File<'a> {
     /// header, what a page's size and a segment's header refuse, what
     /// decoding a global dictionary refuses, and [`Error::Stopped`] when
     /// the budget refuses.
-    pub fn new(data: &'a [u8], budget: &Budget) -> Result<Self, Error> {
-        let segments = file::read(data, budget)?;
+    pub fn read(data: &'a [u8], budget: &Budget) -> Result<Self, Error> {
+        let (segments, cut) = file::read(data, budget)?;
 
         let globals = Globals::from_segments(
             segments
@@ -127,7 +133,7 @@ impl<'a> File<'a> {
             budget,
         )?;
 
-        let mut order = Held::with_capacity(budget, segments.len())?;
+        let mut order = HeldVec::with_capacity(Some(budget), segments.len())?;
         for (index, segment) in segments.iter().enumerate() {
             if segment.header.page_association != 0 {
                 order.push(index)?;
@@ -142,7 +148,7 @@ impl<'a> File<'a> {
             (page, index)
         });
 
-        let mut pages = Held::new(budget);
+        let mut pages = HeldVec::new(budget);
         let mut start = 0;
         while start < order.len() {
             let number = page_of(&segments, &order, start);
@@ -168,6 +174,7 @@ impl<'a> File<'a> {
             order,
             pages,
             globals,
+            cut,
         })
     }
 
@@ -177,19 +184,27 @@ impl<'a> File<'a> {
         self.pages.len()
     }
 
-    /// The page at `index`, in the order of the page numbers.
+    /// The page at `index`, in the order of the page numbers. Where the
+    /// file's data ended inside a segment, the page that holds it is cut,
+    /// and the last page where the data ended inside a segment's header.
     #[must_use]
     pub fn page(&self, index: usize) -> Option<Page<'_>> {
         let page = self.pages.get(index)?;
+        let indices = self.order.get(page.start..page.end)?;
+        let holds_cut = indices
+            .iter()
+            .filter_map(|&segment| self.segments.get(segment))
+            .any(|segment| segment.cut);
 
         Some(Page {
             number: page.number,
             segments: PageSegments::Indexed {
                 all: &self.segments,
-                indices: self.order.get(page.start..page.end)?,
+                indices,
             },
             globals: Some(&self.globals),
             size: page.size,
+            cut: holds_cut || (self.cut && index + 1 == self.pages.len()),
         })
     }
 
@@ -213,6 +228,9 @@ fn page_of(segments: &[Segment<'_>], order: &[usize], position: usize) -> u32 {
 #[derive(Debug)]
 pub struct Globals {
     dictionaries: Dictionaries,
+    /// Whether the data ended inside a global segment: a page drawing on
+    /// them is then not what its data state.
+    cut: bool,
 }
 
 impl Globals {
@@ -223,11 +241,15 @@ impl Globals {
     ///
     /// What a segment's header refuses, what decoding a dictionary or a
     /// table refuses, and [`Error::Stopped`] when the budget refuses.
-    pub fn new(data: &[u8], budget: &Budget) -> Result<Self, Error> {
-        let mut segments = segment::read_sequential(&mut Reader::new(data), budget)?;
+    pub fn read(data: &[u8], budget: &Budget) -> Result<Self, Error> {
+        // A cut global segment keeps what was there, which its decode
+        // reads or refuses.
+        let (mut segments, cut) = segment::read_sequential(&mut SegmentReader::new(data), budget)?;
         segment::sort(&mut segments);
 
-        Self::from_segments(segments.iter(), budget)
+        let mut globals = Self::from_segments(segments.iter(), budget)?;
+        globals.cut |= cut;
+        Ok(globals)
     }
 
     /// The dictionaries of `segments`, decoded in their order, each
@@ -237,13 +259,16 @@ impl Globals {
         budget: &Budget,
     ) -> Result<Self, Error> {
         let mut dictionaries = Dictionaries::new(budget);
+        let fuel = Fuel::new(budget);
+        let mut cut = false;
 
         for segment in segments {
             budget.spend(1)?;
-            dictionaries.decode_segment(segment, None, budget)?;
+            cut |= segment.cut;
+            dictionaries.decode_segment(segment, None, &fuel)?;
         }
 
-        Ok(Self { dictionaries })
+        Ok(Self { dictionaries, cut })
     }
 }
 
@@ -254,13 +279,15 @@ pub struct Page<'a> {
     segments: PageSegments<'a>,
     globals: Option<&'a Globals>,
     size: PageSize,
+    /// Whether the data ended inside one of the page's segments.
+    cut: bool,
 }
 
 /// A page's segments: its own, or those of a file it names.
 #[derive(Debug)]
 enum PageSegments<'a> {
     /// An embedded page's segments.
-    Owned(Held<Segment<'a>>),
+    Owned(HeldVec<Segment<'a>>),
     /// A file page's segments, by their indices in the file.
     Indexed {
         all: &'a [Segment<'a>],
@@ -293,17 +320,24 @@ impl<'a> Page<'a> {
     ///
     /// What a segment's header refuses, [`Error::NoPageInformation`],
     /// [`Error::UnknownPageHeight`], [`Error::EmptyPage`] and
-    /// [`Error::BitmapSize`] for a page without a size, and
-    /// [`Error::Stopped`] when the budget refuses.
+    /// [`Error::BitmapTooLarge`] for a page without a size --
+    /// [`Error::Truncated`] in place of the first where the data are empty
+    /// or end inside a segment -- and [`Error::Stopped`] when the budget
+    /// refuses.
     pub fn embedded(
         data: &'a [u8],
         globals: Option<&'a Globals>,
         budget: &Budget,
     ) -> Result<Self, Error> {
-        let mut segments = segment::read_sequential(&mut Reader::new(data), budget)?;
+        let (mut segments, cut) = segment::read_sequential(&mut SegmentReader::new(data), budget)?;
         segment::sort(&mut segments);
 
-        let size = PageSize::new(&segments.iter())?;
+        // A page whose data end before its page information is a cut
+        // stream, not one that lacks it.
+        let size = PageSize::new(&segments.iter()).map_err(|error| match error {
+            Error::NoPageInformation if cut || data.is_empty() => Error::Truncated,
+            error => error,
+        })?;
         let number = segments
             .iter()
             .find(|segment| segment.header.segment_type == SegmentType::PageInformation)
@@ -314,6 +348,7 @@ impl<'a> Page<'a> {
             segments: PageSegments::Owned(segments),
             globals,
             size,
+            cut,
         })
     }
 
@@ -355,7 +390,7 @@ impl<'a> Page<'a> {
     ///
     /// # Errors
     ///
-    /// [`Error::EmptyPage`] for a size of no pixel, [`Error::BitmapSize`]
+    /// [`Error::EmptyPage`] for a size of no pixel, [`Error::BitmapTooLarge`]
     /// for one past 2^22 pixels a side, and what [`Self::decode`] refuses.
     pub fn decode_at_size(
         &self,
@@ -371,8 +406,10 @@ impl<'a> Page<'a> {
 
     fn decode_page(&self, size: PageSize, budget: &Budget) -> Result<PageBitmap, Error> {
         let globals = self.globals.map(|globals| &globals.dictionaries);
-        let page = page::decode_segments(self.segments.iter(), globals, size, budget)?;
-        PageBitmap::packed(page, budget)
+        let fuel = Fuel::new(budget);
+        let (page, complete) = page::decode_segments(self.segments.iter(), globals, size, &fuel)?;
+        let globals_cut = self.globals.is_some_and(|globals| globals.cut);
+        PageBitmap::packed(page, complete && !self.cut && !globals_cut, &fuel)
     }
 }
 
@@ -387,13 +424,16 @@ pub struct PageBitmap {
     height: u32,
     bytes: Vec<u8>,
     reservation: Reservation,
+    complete: bool,
 }
 
 impl PageBitmap {
     /// The page of words `page`, packed into bytes: the bytes reserved
     /// before they are allocated, the words given back after, each row
-    /// spending its work.
-    fn packed(page: Bitmap, budget: &Budget) -> Result<Self, Error> {
+    /// charged its work. Words and bytes are held together while it packs:
+    /// safe Rust turns no vector of words into one of bytes in its own
+    /// allocation, as their alignments differ.
+    fn packed(page: Bitmap, complete: bool, budget: &Fuel<'_>) -> Result<Self, Error> {
         let Bitmap {
             width,
             height,
@@ -404,7 +444,9 @@ impl PageBitmap {
         } = page;
         let row_bytes = width.div_ceil(8) as usize;
         let len = row_bytes * height as usize;
-        reservation.grow(held::bytes::<u8>(len))?;
+        // The page's words fit the address space, and its rows are fewer.
+        let len_bytes = u64::try_from(len).unwrap_or(u64::MAX);
+        reservation.grow(len_bytes)?;
 
         let mut bytes = Vec::with_capacity(len);
         let padding = if width % 8 == 0 {
@@ -413,7 +455,7 @@ impl PageBitmap {
             0xFF_u8 << (8 - width % 8)
         };
         for row in data.chunks_exact(stride as usize) {
-            fuel::spend_rows(budget, width, 1)?;
+            budget.charge(fuel::words(width, 1))?;
             bytes.extend(
                 row.iter()
                     .flat_map(|word| word.to_be_bytes())
@@ -426,13 +468,14 @@ impl PageBitmap {
         }
 
         drop(data);
-        reservation.shrink_to(held::bytes::<u8>(len));
+        reservation.shrink_to(len_bytes);
 
         Ok(Self {
             width,
             height,
             bytes,
             reservation,
+            complete,
         })
     }
 
@@ -446,6 +489,18 @@ impl PageBitmap {
     #[must_use]
     pub fn height(&self) -> u32 {
         self.height
+    }
+
+    /// Whether the page was decoded from its data whole: false where the
+    /// data ended inside one of its segments, its globals' or a region's
+    /// coded data, and the page was made of what had been read -- the rows
+    /// of a generic or refinement region decoded before its data ended
+    /// stand, never one drawn from past their end; a text region keeps
+    /// the instances placed before; a halftone region is left out -- and
+    /// false where a region failed and was left out of the page.
+    #[must_use]
+    pub fn complete(&self) -> bool {
+        self.complete
     }
 
     /// The bytes of a row.
@@ -469,5 +524,45 @@ impl PageBitmap {
     /// that keeps them, as a PDF image's samples are kept.
     pub fn into_parts(self) -> (Vec<u8>, Reservation) {
         (self.bytes, self.reservation)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_budget::{Budget, Limits, Resource};
+
+    use super::PageBitmap;
+    use crate::bitmap::Bitmap;
+    use crate::fuel::Fuel;
+
+    /// Verifies: REQ-PDF-17, REQ-PDF-24. Technique: boundary value
+    /// analysis (33 pixels a row: two words a row, five bytes, the last of
+    /// them one pixel). Oracle: specification (while it packs, the budget
+    /// holds the words' bytes and the rows' bytes, as both are allocated;
+    /// after packing the rows' bytes; each row's pixels are where they
+    /// were, the bits past the width 0).
+    #[test]
+    fn a_page_is_packed_into_its_rows_reserved_before_they_are_made() {
+        let budget = Budget::new(Limits::UNLIMITED);
+        let fuel = Fuel::new(&budget);
+        let mut page = Bitmap::new_with(33, 3, 0, 0, false, &fuel).expect("a page");
+        for (x, y) in [(0, 0), (32, 1), (31, 2), (7, 2)] {
+            page.set_pixel(x, y, 1);
+        }
+        // A bit past the width, which packing clears.
+        page.data[1] |= 0x4000_0000;
+        let packed = PageBitmap::packed(page, true, &fuel).expect("unlimited");
+        assert_eq!(budget.most_held(), 2 * 3 * 4 + 5 * 3, "words and rows");
+        assert_eq!(budget.drawn(Resource::Bytes), 5 * 3, "the rows' bytes");
+        assert_eq!(
+            packed.bytes(),
+            [
+                [0x80, 0, 0, 0, 0],
+                [0, 0, 0, 0, 0x80],
+                [0x01, 0, 0, 0x01, 0]
+            ]
+            .concat()
+        );
+        assert_eq!(packed.rows().count(), 3);
     }
 }

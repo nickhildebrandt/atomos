@@ -14,7 +14,7 @@ use atomos_budget::{Budget, Reservation};
 
 use crate::decode::CombinationOperator;
 use crate::error::Error;
-use crate::fuel;
+use crate::fuel::{self, Fuel};
 
 /// The word a row is made of.
 pub(crate) type Word = u32;
@@ -54,7 +54,7 @@ impl Bitmap {
     ///
     /// # Errors
     ///
-    /// [`Error::BitmapSize`] past 2^22 pixels a side;
+    /// [`Error::BitmapTooLarge`] past 2^22 pixels a side;
     /// [`Error::Stopped`] when the budget refuses its words.
     pub(crate) fn new(width: u32, height: u32, budget: &Budget) -> Result<Self, Error> {
         Self::new_with(width, height, 0, 0, false, budget)
@@ -66,7 +66,7 @@ impl Bitmap {
     ///
     /// # Errors
     ///
-    /// [`Error::BitmapSize`] past 2^22 pixels a side;
+    /// [`Error::BitmapTooLarge`] past 2^22 pixels a side;
     /// [`Error::Stopped`] when the budget refuses its words.
     pub(crate) fn new_with(
         width: u32,
@@ -82,7 +82,7 @@ impl Bitmap {
         let words = u64::from(stride) * u64::from(height);
         let reservation = budget.reserve(words * u64::from(Word::BITS / u8::BITS))?;
         // The budget granted `words` words, so they fit the address space.
-        let len = usize::try_from(words).map_err(|_| Error::BitmapSize)?;
+        let len = usize::try_from(words).map_err(|_| Error::BitmapTooLarge)?;
         let default_word: Word = if default_pixel { !0 } else { 0 };
         let mut bitmap = Self {
             width,
@@ -152,7 +152,7 @@ impl Bitmap {
     /// Combines `other`, placed with its top left pixel at `x`, `y` of
     /// this bitmap, into this bitmap with `operator` (T.88 section
     /// 6.2.5.7's and 7.4.8.4's combination operators); what lies outside
-    /// is cut off. Spends the work of the pixels it combines.
+    /// is cut off. Charges the work of the words it combines.
     ///
     /// # Errors
     ///
@@ -163,7 +163,7 @@ impl Bitmap {
         x: i32,
         y: i32,
         operator: CombinationOperator,
-        budget: &Budget,
+        budget: &Fuel<'_>,
     ) -> Result<(), Error> {
         // Each is clamped to between 0 and a bitmap's width or height, so
         // each conversion holds.
@@ -178,10 +178,7 @@ impl Bitmap {
             return Ok(());
         }
 
-        fuel::spend(
-            budget,
-            u64::from(x_end - x_start) * u64::from(y_end - y_start),
-        )?;
+        budget.charge(fuel::words(x_end - x_start, y_end - y_start))?;
 
         let columns = x_start..x_end;
         let rows = y_start..y_end;
@@ -281,6 +278,14 @@ impl Bitmap {
         }
     }
 
+    /// Clears row `row` and every row below it.
+    pub(crate) fn clear_rows_from(&mut self, row: usize) {
+        let start = row.saturating_mul(self.stride as usize);
+        for word in self.data.iter_mut().skip(start) {
+            *word = 0;
+        }
+    }
+
     /// Clears the bits past the width in each row's last word.
     pub(crate) fn clear_padding(&mut self) {
         let trailing = self.width % WORD_BITS;
@@ -302,10 +307,10 @@ impl Bitmap {
 ///
 /// # Errors
 ///
-/// [`Error::BitmapSize`] when it is.
+/// [`Error::BitmapTooLarge`] when it is.
 pub(crate) fn check_size(width: u32, height: u32) -> Result<(), Error> {
     if width > MAX_DIMENSION || height > MAX_DIMENSION {
-        return Err(Error::BitmapSize);
+        return Err(Error::BitmapTooLarge);
     }
 
     Ok(())
@@ -318,6 +323,7 @@ mod tests {
     use super::Bitmap;
     use crate::decode::CombinationOperator;
     use crate::error::Error;
+    use crate::fuel::Fuel;
 
     /// Verifies: REQ-PDF-20. Technique: boundary. Oracle: specification.
     /// (A bitmap placed at the largest offsets, past every edge: T.88
@@ -325,8 +331,9 @@ mod tests {
     #[test]
     fn a_bitmap_placed_far_outside_changes_nothing() {
         let budget = Budget::new(Limits::UNLIMITED);
-        let mut page = Bitmap::new(8, 8, &budget).expect("a page");
-        let region = Bitmap::new_with(8, 8, 0, 0, true, &budget).expect("a region");
+        let fuel = Fuel::new(&budget);
+        let mut page = Bitmap::new(8, 8, &fuel).expect("a page");
+        let region = Bitmap::new_with(8, 8, 0, 0, true, &fuel).expect("a region");
         for (x, y) in [
             (i32::MAX - 1, 0),
             (0, i32::MAX - 1),
@@ -334,7 +341,7 @@ mod tests {
             (0, i32::MIN),
         ] {
             assert_eq!(
-                page.combine(&region, x, y, CombinationOperator::Or, &budget),
+                page.combine(&region, x, y, CombinationOperator::Or, &fuel),
                 Ok(())
             );
         }
@@ -393,11 +400,11 @@ mod tests {
         ));
         assert!(matches!(
             Bitmap::new((1 << 22) + 1, 1, &budget),
-            Err(Error::BitmapSize)
+            Err(Error::BitmapTooLarge)
         ));
         assert!(matches!(
             Bitmap::new(1, (1 << 22) + 1, &budget),
-            Err(Error::BitmapSize)
+            Err(Error::BitmapTooLarge)
         ));
     }
 }

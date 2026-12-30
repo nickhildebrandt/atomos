@@ -40,7 +40,7 @@ const STREAMS: [&str; 12] = [
 /// it as its globals too, and checks the budget's invariants after each.
 fn decode_everything(data: &[u8]) {
     let budget = Budget::new(LIMITS);
-    if let Ok(file) = File::new(data, &budget) {
+    if let Ok(file) = File::read(data, &budget) {
         for page in file.pages() {
             let _ = page.decode(&budget);
             let _ = page.decode_at_size(page.width().min(64), 33, &budget);
@@ -49,7 +49,7 @@ fn decode_everything(data: &[u8]) {
     check(&budget);
 
     let budget = Budget::new(LIMITS);
-    let globals = Globals::new(data, &budget).ok();
+    let globals = Globals::read(data, &budget).ok();
     if let Ok(page) = Page::embedded(data, globals.as_ref(), &budget) {
         let _ = page.decode(&budget);
     }

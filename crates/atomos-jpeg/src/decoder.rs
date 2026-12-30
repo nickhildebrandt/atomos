@@ -5,7 +5,7 @@
 //!
 //! - **Bytes** (REQ-PDF-17). `zune-jpeg` is a dependency as published and
 //!   allocates within itself, so what it allocates is reserved before it
-//!   does (each term as `zune-jpeg` 0.5.17 sizes its buffers, or above
+//!   does (each term as `zune-jpeg` 0.5.19 sizes its buffers, or above
 //!   it). Before the header is read: twice the bytes of the segments whose
 //!   bodies the decoder keeps wherever it reads them, before, between and
 //!   after the scans -- a copy of each, and of an ICC profile or an
@@ -15,16 +15,25 @@
 //!   - the output;
 //!   - the coefficients the frame holds until its last scan, 64 a block
 //!     over every block of every MCU its sampling makes (T.81 A.2.4) --
-//!     two bytes each in a progressive frame, four in a sequential one
-//!     whose first scan does not hold every component, none in one whose
-//!     first scan does, which is decoded a row of MCUs at a time;
+//!     two bytes each in a progressive frame, and a mask of eight bytes a
+//!     block of which of its coefficients are not zero, four bytes each in
+//!     a sequential one whose first scan does not hold every component,
+//!     none in one whose first scan does, which is decoded a row of MCUs at
+//!     a time;
 //!   - the rows of samples a row of MCUs is decoded and upsampled into,
 //!     two bytes a sample: for each component its coefficients' row, its
 //!     two rows of samples, its first upsampled row and its upsampled rows
 //!     -- 27 times the largest vertical factor rows of the padded width at
 //!     most -- and the upsampler's 8 rows;
 //!   - at a scale, each component's samples at that scale, two bytes each,
-//!     no component's more than the padded frame's at the scale.
+//!     no component's more than the padded frame's at the scale;
+//!   - for data decoded incrementally -- cut short, their damage concealed
+//!     -- the copy the decoder decodes into so that data ending inside a
+//!     scan leave the scans before whole: a progressive frame's
+//!     coefficients and masks a second time, as its scans are decoded into
+//!     a copy of them; a sequential frame's of several scans a row of MCUs'
+//!     coefficients, four bytes each, as it backs them up before it decodes
+//!     the row.
 //!
 //!   The working set is given back once the decoder is gone, the output's
 //!   bytes kept. The decoder's tables and the one segment's body it reads
@@ -50,7 +59,9 @@ use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::{DecoderOptions, JpegScale};
 
 use crate::colour::ycck_to_cmyk;
-use crate::markers::{adobe_transform, first_scan_components, kept_segments};
+use crate::markers::{
+    adobe_transform, ends_with_end_of_image, first_scan_components, kept_segments,
+};
 use crate::{Coding, Damage, Decoded, Error, LONGEST_SIDE, Malformed, Output, Size};
 
 /// The scales of the inverse DCT a decode may take, the smallest first.
@@ -62,13 +73,15 @@ const BLOCK_SIDE: u64 = 8;
 /// The coefficients of a block, each a sample's (T.81 A.3).
 const COEFFICIENTS_PER_BLOCK: u64 = BLOCK_SIDE * BLOCK_SIDE;
 
-/// The bytes the decoder holds a coefficient of a progressive frame in
-/// until its last scan (T.81 G.1.2.1): sixteen bits.
-const PROGRESSIVE_COEFFICIENT: u64 = 2;
+/// The bytes the decoder holds a block of a progressive frame in until its
+/// last scan (T.81 G.1.2.1): sixteen bits a coefficient, and since 0.5.19
+/// a mask of sixty-four bits saying which of the block's coefficients are
+/// not zero, which its refinement scans read in place of the coefficients.
+const PROGRESSIVE_BLOCK: u64 = COEFFICIENTS_PER_BLOCK * 2 + 8;
 
-/// The bytes the decoder holds a coefficient of a sequential frame of
-/// several scans in until its last: thirty-two bits.
-const SEQUENTIAL_COEFFICIENT: u64 = 4;
+/// The bytes the decoder holds a block of a sequential frame of several
+/// scans in until its last: thirty-two bits a coefficient.
+const SEQUENTIAL_BLOCK: u64 = COEFFICIENTS_PER_BLOCK * 4;
 
 /// The bytes of a sample the decoder decodes or upsamples a row into.
 const ROW_SAMPLE: u64 = 2;
@@ -98,7 +111,10 @@ pub struct Jpeg<'d> {
     coding: Coding,
     adobe: Option<u8>,
     sampling: Sampling,
-    coefficient: u64,
+    block_bytes: u64,
+    /// Whether a decode is to say where the data end: concealed damage of
+    /// data without their end-of-image marker.
+    cut: bool,
     // The bytes of the segments the decoder keeps, held while it lives.
     _kept: Reservation,
 }
@@ -174,12 +190,12 @@ impl<'d> Jpeg<'d> {
                     }
                 },
             );
-        // The bytes a coefficient of the frame is held in until its last
-        // scan, none where the first scan holds every component.
-        let coefficient = if info.sof.is_progressive() {
-            PROGRESSIVE_COEFFICIENT
+        // The bytes a block of the frame is held in until its last scan,
+        // none where the first scan holds every component.
+        let block_bytes = if info.sof.is_progressive() {
+            PROGRESSIVE_BLOCK
         } else if first_scan_components(data) < components {
-            SEQUENTIAL_COEFFICIENT
+            SEQUENTIAL_BLOCK
         } else {
             0
         };
@@ -201,7 +217,8 @@ impl<'d> Jpeg<'d> {
             coding,
             adobe: adobe_transform(data),
             sampling,
-            coefficient,
+            block_bytes,
+            cut: damage == Damage::Concealed && !ends_with_end_of_image(data),
             _kept: kept,
         })
     }
@@ -309,7 +326,10 @@ impl<'d> Jpeg<'d> {
         let row = across
             .saturating_mul(blocks)
             .saturating_mul(COEFFICIENTS_PER_BLOCK);
-        let coefficients = row.saturating_mul(down).saturating_mul(self.coefficient);
+        let coefficients = across
+            .saturating_mul(blocks)
+            .saturating_mul(down)
+            .saturating_mul(self.block_bytes);
         let rows = padded_width
             .saturating_mul(
                 ROWS_PER_COMPONENT
@@ -330,10 +350,12 @@ impl<'d> Jpeg<'d> {
                 .saturating_mul(components)
                 .saturating_mul(ROW_SAMPLE)
         });
+        let copy = self.incremental_copy(coefficients, row);
         let mut reservation = budget.reserve(
             u64::try_from(length)
                 .unwrap_or(u64::MAX)
                 .saturating_add(coefficients)
+                .saturating_add(copy)
                 .saturating_add(rows)
                 .saturating_add(planes),
         )?;
@@ -351,13 +373,32 @@ impl<'d> Jpeg<'d> {
             self.decoder.set_cancel_interval(1);
         }
         let mut samples = vec![0; length];
+        // Data that end without their end-of-image marker, under concealed
+        // damage, are decoded incrementally, so that data ending inside a
+        // scan say so: the rows decoded before stand, and the decode is
+        // resumed, its data complete, to conceal the rest as the decoder
+        // conceals it. Whole data are not: the decoder's incremental mode
+        // costs 15 % of a sequential frame of several scans and 43 % of a
+        // progressive one (2048 and 4096 a side, measured 2026-12-29).
+        self.decoder.set_incremental_mode(self.cut);
+        let mut ended_at = None;
+        let mut decoded = self.decode_once(scale, &mut samples);
+        if self.cut
+            && decoded
+                .as_ref()
+                .is_err_and(DecodeErrors::is_recoverable_eof)
+        {
+            ended_at = Some(
+                self.decoder
+                    .decoded_scanlines()
+                    .map_or(0, |rows| u32::try_from(rows).unwrap_or(u32::MAX)),
+            );
+            self.decoder.set_incremental_mode(false);
+            decoded = self.decode_once(scale, &mut samples);
+        }
         // A decode the spender stopped is cancelled with the stop kept
         // before it answered; any other refusal is the data's.
-        match scale {
-            Some(scale) => self.decoder.decode_scaled_into(scale, &mut samples),
-            None => self.decoder.decode_into(&mut samples),
-        }
-        .map_err(|cause| {
+        decoded.map_err(|cause| {
             stop.get()
                 .copied()
                 .map_or_else(|| broken(cause), Error::Stopped)
@@ -375,7 +416,36 @@ impl<'d> Jpeg<'d> {
             components,
             samples,
             reservation,
+            ended_at,
         })
+    }
+
+    /// The bytes of the copy data decoded incrementally hold beside the
+    /// frame's `coefficients` kept, a row of MCUs being `row` coefficients:
+    /// zune-jpeg 0.5.19 decodes a progressive scan into a copy of the
+    /// frame's coefficients and masks (`decode_progressive_scan`'s scratch)
+    /// and backs up a row of MCUs' coefficients of a sequential frame of
+    /// several scans; whole data, decoded in one go, hold none.
+    const fn incremental_copy(&self, coefficients: u64, row: u64) -> u64 {
+        match (self.cut, self.block_bytes) {
+            (true, PROGRESSIVE_BLOCK) => coefficients,
+            (true, SEQUENTIAL_BLOCK) => {
+                row.saturating_mul(SEQUENTIAL_BLOCK / COEFFICIENTS_PER_BLOCK)
+            }
+            _ => 0,
+        }
+    }
+
+    /// The decoder's decode into `samples`, at `scale` where there is one.
+    fn decode_once(
+        &mut self,
+        scale: Option<JpegScale>,
+        samples: &mut [u8],
+    ) -> Result<(), DecodeErrors> {
+        match scale {
+            Some(scale) => self.decoder.decode_scaled_into(scale, samples),
+            None => self.decoder.decode_into(samples),
+        }
     }
 
     /// The colour space the decoder gives `output` in, and whether YCCK is

@@ -68,6 +68,7 @@ pub(crate) fn decode(
         },
     );
     let decoded = image.decode(&fuel).map_err(refused)?;
+    let complete = decoded.complete();
     let channels = decoded.channels();
     let colour_channels = channels.saturating_sub(usize::from(image.has_alpha()));
     let (interleaved, held) = decoded.into_parts();
@@ -100,13 +101,15 @@ pub(crate) fn decode(
             layout: SampleLayout {
                 width,
                 height,
-                components: u8::try_from(colour_channels).map_err(|_| ImageRefusal::Broken)?,
+                // The codec's own bound, refused as the codec refuses it.
+                components: u8::try_from(colour_channels)
+                    .map_err(|_| refused(Error::TooManyChannels))?,
                 bits_per_component: 8,
             },
             alpha,
             colour,
         },
-        complete: true,
+        complete,
     })
 }
 
@@ -128,12 +131,47 @@ fn read<'d>(
     Image::read(data, settings, budget).map_err(refused)
 }
 
-/// The refusal of a codec's `error`: the budget's stop as itself, every
-/// other error a broken image.
+/// The refusal of a codec's `error`, by its condition, with its sentence:
+/// data that end early, a colour space or precision not decoded, a count past the
+/// decoder's bound, the budget's stop as itself, and every other error
+/// malformed data.
 fn refused(error: Error) -> ImageRefusal {
+    let sentence = error.sentence();
     match error {
+        Error::Truncated(_) => ImageRefusal::Truncated(sentence),
+        Error::UnsupportedColourSpace | Error::UnsupportedPrecision => {
+            ImageRefusal::Unsupported(sentence)
+        }
+        Error::TooManyTiles
+        | Error::TooManyChannels
+        | Error::TooManyBitplanes
+        | Error::TooManyLengthBits
+        | Error::TooManyCodingPasses => ImageRefusal::TooLarge(sentence),
         Error::Stopped(stop) => ImageRefusal::Stopped(stop),
-        _ => ImageRefusal::Broken,
+        Error::NoSignature
+        | Error::NoFileType
+        | Error::BrokenBox
+        | Error::NoCodestream
+        | Error::NoMarker
+        | Error::UnknownMarker
+        | Error::MarkerExpected(_)
+        | Error::MarkerMissing(_)
+        | Error::BrokenMarker(_)
+        | Error::TileIndexBeyond
+        | Error::TileOffsetsInvalid
+        | Error::PpmBesidePpt
+        | Error::DimensionsInvalid
+        | Error::ComponentInvalid
+        | Error::NoStepSizes
+        | Error::TooFewStepSizes
+        | Error::ExponentInvalid
+        | Error::BitplaneCountInvalid
+        | Error::PrecinctInvalid
+        | Error::ProgressionInvalid
+        | Error::PaletteUnresolvable
+        | Error::ComponentTransformImpossible
+        | Error::YcbcrUnconvertible
+        | Error::LabUnconvertible => ImageRefusal::Malformed(sentence),
     }
 }
 
@@ -165,7 +203,9 @@ fn split(
 /// the next; a deeper one is no index of `/Indexed`'s at most 256.
 fn to_indices(samples: &mut [u8], depth: u8) -> Result<(), ImageRefusal> {
     if !(1..=8).contains(&depth) {
-        return Err(ImageRefusal::Broken);
+        return Err(ImageRefusal::Malformed(
+            "an /Indexed image's samples are deeper than 8 bits",
+        ));
     }
     let most = (1_u16 << depth) - 1;
     for sample in samples {
@@ -188,5 +228,55 @@ fn embedded(space: &ColourSpace<'_>) -> Option<EmbeddedColour> {
             components: *channels,
         }),
         ColourSpace::Unknown { .. } => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_budget::{Budget, Limits, Stop};
+    use atomos_jpeg2000::Error;
+    use atomos_pdf_syntax::filter::ImageRefusal;
+
+    use super::refused;
+
+    /// A refusal's condition, made with the codec's sentence.
+    type JpxCondition = fn(&'static str) -> ImageRefusal;
+
+    /// Verifies: REQ-PDF-140. Technique: partition (one error of each
+    /// condition the decoder names). Oracle: specification. Each is
+    /// refused for its condition: data that end early, a part not
+    /// decoded, a count past the decoder's bound, damage, and the
+    /// budget's stop as itself.
+    #[test]
+    fn a_decoder_s_error_is_refused_for_its_condition() {
+        let stop = Budget::new(Limits {
+            bytes: 0,
+            work: u64::MAX,
+        })
+        .reserve(1)
+        .map(drop)
+        .map_err(Stop::from)
+        .expect_err("a budget of no byte refuses one");
+        let conditions: [(Error, JpxCondition); 10] = [
+            (Error::Truncated("inside a box"), ImageRefusal::Truncated),
+            (Error::UnsupportedColourSpace, ImageRefusal::Unsupported),
+            (Error::UnsupportedPrecision, ImageRefusal::Unsupported),
+            (Error::TooManyTiles, ImageRefusal::TooLarge),
+            (Error::TooManyChannels, ImageRefusal::TooLarge),
+            (Error::TooManyBitplanes, ImageRefusal::TooLarge),
+            (Error::TooManyLengthBits, ImageRefusal::TooLarge),
+            (Error::TooManyCodingPasses, ImageRefusal::TooLarge),
+            (Error::NoSignature, ImageRefusal::Malformed),
+            (Error::BrokenMarker("SIZ"), ImageRefusal::Malformed),
+        ];
+        for (error, condition) in conditions {
+            assert_eq!(
+                refused(error),
+                condition(error.sentence()),
+                "{}",
+                atomos_error::said(&error)
+            );
+        }
+        assert_eq!(refused(Error::Stopped(stop)), ImageRefusal::Stopped(stop));
     }
 }

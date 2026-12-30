@@ -9,11 +9,10 @@
 //! bit-planes of a precinct's code-blocks, each node the least value of
 //! the four below it, coded from the root down.
 
-use atomos_budget::Budget;
+use atomos_budget::HeldVec;
 
 use crate::Error;
-use crate::held::Held;
-use crate::reader::BitReader;
+use crate::reader::CodestreamReader;
 
 /// A tag tree over `width` by `height` leaves, its nodes in a list.
 #[derive(Debug, Clone, Copy)]
@@ -26,16 +25,15 @@ impl TagTree {
     pub(crate) fn new(
         width: u32,
         height: u32,
-        nodes: &mut Held<TagNode>,
-        budget: &Budget,
+        nodes: &mut HeldVec<TagNode>,
     ) -> Result<Self, Error> {
         let level = width
             .next_power_of_two()
             .ilog2()
             .max(height.next_power_of_two().ilog2());
-        let node = TagNode::build(width, height, level, nodes, budget)?;
+        let node = TagNode::build(width, height, level, nodes)?;
         let root = nodes.len();
-        nodes.push(budget, node)?;
+        nodes.push(node)?;
         Ok(Self { root })
     }
 
@@ -46,7 +44,7 @@ impl TagTree {
         self,
         x: u32,
         y: u32,
-        reader: &mut BitReader<'_>,
+        reader: &mut CodestreamReader<'_>,
         maximum: u32,
         nodes: &mut [TagNode],
     ) -> Option<u32> {
@@ -113,8 +111,7 @@ impl TagNode {
         width: u32,
         height: u32,
         level: u32,
-        nodes: &mut Held<Self>,
-        budget: &Budget,
+        nodes: &mut HeldVec<Self>,
     ) -> Result<Self, Error> {
         let mut node = Self {
             width,
@@ -136,10 +133,10 @@ impl TagNode {
             (width - left, height - top),
         ];
         for ((child_width, child_height), entry) in sizes.into_iter().zip(&mut node.children) {
-            let child = Self::build(child_width, child_height, level - 1, nodes, budget)?;
+            let child = Self::build(child_width, child_height, level - 1, nodes)?;
             if child_width > 0 && child_height > 0 {
                 *entry = nodes.len();
-                nodes.push(budget, child)?;
+                nodes.push(child)?;
             }
         }
         Ok(node)
@@ -148,11 +145,10 @@ impl TagNode {
 
 #[cfg(test)]
 mod tests {
-    use atomos_budget::{Budget, Limits};
+    use atomos_budget::{Budget, HeldVec, Limits};
 
     use super::TagTree;
-    use crate::held::Held;
-    use crate::reader::BitReader;
+    use crate::reader::CodestreamReader;
 
     /// Verifies: REQ-PDF-19. Technique: partition. Oracle: specification.
     /// (T.800 B.10.2: from the root down, each node not yet known codes a 0
@@ -161,19 +157,19 @@ mod tests {
     #[test]
     fn a_tag_tree_decodes_each_leaf_from_its_parents_value() {
         let budget = Budget::new(Limits::UNLIMITED);
-        let mut nodes = Held::new(&budget);
-        let tree = TagTree::new(2, 1, &mut nodes, &budget).expect("the tree is built");
-        let mut reader = BitReader::new(&[0b0110_0100]);
+        let mut nodes = HeldVec::new(&budget);
+        let tree = TagTree::new(2, 1, &mut nodes).expect("the tree is built");
+        let mut reader = CodestreamReader::new(&[0b0110_0100]);
         assert_eq!(tree.read(0, 0, &mut reader, u32::MAX, &mut nodes), Some(1));
         assert_eq!(tree.read(1, 0, &mut reader, u32::MAX, &mut nodes), Some(3));
         // A value read only to a limit stops there.
-        let mut nodes = Held::new(&budget);
-        let tree = TagTree::new(1, 1, &mut nodes, &budget).expect("the tree is built");
-        let mut reader = BitReader::new(&[0x00]);
+        let mut nodes = HeldVec::new(&budget);
+        let tree = TagTree::new(1, 1, &mut nodes).expect("the tree is built");
+        let mut reader = CodestreamReader::new(&[0x00]);
         assert_eq!(tree.read(0, 0, &mut reader, 2, &mut nodes), Some(2));
-        let mut reader = BitReader::new(&[]);
-        let mut nodes = Held::new(&budget);
-        let tree = TagTree::new(1, 1, &mut nodes, &budget).expect("the tree is built");
+        let mut reader = CodestreamReader::new(&[]);
+        let mut nodes = HeldVec::new(&budget);
+        let tree = TagTree::new(1, 1, &mut nodes).expect("the tree is built");
         assert_eq!(tree.read(0, 0, &mut reader, 5, &mut nodes), None);
     }
 }

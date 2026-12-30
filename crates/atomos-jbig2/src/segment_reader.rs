@@ -9,13 +9,13 @@
 
 /// A reader of a segment's bytes and bits.
 #[derive(Debug, Clone)]
-pub(crate) struct Reader<'a> {
+pub(crate) struct SegmentReader<'a> {
     data: &'a [u8],
     /// The position of the next bit, in bits from the start.
     position: usize,
 }
 
-impl<'a> Reader<'a> {
+impl<'a> SegmentReader<'a> {
     /// A reader at the first bit of `data`.
     pub(crate) fn new(data: &'a [u8]) -> Self {
         Self { data, position: 0 }
@@ -124,7 +124,7 @@ impl<'a> Reader<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::Reader;
+    use super::SegmentReader;
 
     /// Verifies: REQ-PDF-20. Technique: partition. Oracle: specification.
     /// (Bits within a byte, across bytes, a field of 33 bits, a read past
@@ -132,7 +132,7 @@ mod tests {
     #[test]
     fn bit_fields_are_read_most_significant_bit_first() {
         let data = [0b1011_0011, 0b0101_1100, 0xff, 0x00, 0x12, 0x34, 0x80];
-        let mut reader = Reader::new(&data);
+        let mut reader = SegmentReader::new(&data);
         assert_eq!(reader.read_bit(), Some(1));
         assert_eq!(reader.read_bits(3), Some(0b011));
         assert_eq!(reader.read_bits(6), Some(0b00_1101));
@@ -150,7 +150,7 @@ mod tests {
     #[test]
     fn integers_are_read_big_endian_up_to_the_end() {
         let data = [0x00, 0x01, 0xff, 0xff, 0xff, 0xfe, 0x00, 0x05, 0x07];
-        let mut reader = Reader::new(&data);
+        let mut reader = SegmentReader::new(&data);
         assert_eq!(reader.read_u16(), Some(1));
         assert_eq!(reader.peek_bytes(4), Some(&data[2..6]));
         assert_eq!(reader.read_i32(), Some(-2));

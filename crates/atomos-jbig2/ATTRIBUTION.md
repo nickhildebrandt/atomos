@@ -67,9 +67,10 @@ What is atomos's own throughout: the budget (`atomos-budget`) in place of
 upstream's memory limit and cancellation -- every bitmap (page, region,
 symbol, pattern, grey-scale plane, collective bitmap) and every list
 whose length the stream states reserved before it is allocated and held
-as long as it lives (`held`), one unit of work per 1,024 pixels and at
-least one per row, symbol, instance, grid cell and segment (`fuel`), a
-stale request stopped at its next spend -- the page packed one bit a
+as long as it lives (`atomos_budget::HeldVec`), work priced by time --
+a unit the work of 1,024 pixels arithmetic-decoded, each row, symbol,
+instance, grid cell, word copied and segment charged its own measured
+share (`fuel`) -- a stale request stopped at its next spend -- the page packed one bit a
 pixel with its reservation, one lenient decode in place of a strict and
 a lenient one, typed errors made with `thiserror`, no indexing, `unwrap`
 or truncating cast on what the data decides, `#![forbid(unsafe_code)]`,
@@ -95,7 +96,8 @@ hayro-jbig2:
   of a region of unknown length, the sequential reading and the sort;
   each segment spends a unit.
 - `src/page_info.rs` -> `page_info`.
-- `src/reader.rs` -> `reader`.
+- `src/reader.rs` -> `segment_reader`: its `Reader` named
+  `SegmentReader` for what it reads, a segment's bytes and fields.
 - `src/bitmap.rs` -> `bitmap`: words reserved before they are allocated;
   the combination of regions word by word; the size limit of 2^22 a side
   kept, the area limit left to the budget.
@@ -126,7 +128,7 @@ hayro-jbig2:
 - `src/decode/pattern.rs` -> `decode::pattern`.
 - `src/decode/halftone.rs` -> `decode::halftone`.
 - `src/memory.rs` (`MemoryBudget`) -> replaced by `atomos-budget`; its
-  allocation wrapper is `held` (atomos's own).
+  allocation wrapper is `atomos_budget::HeldVec`.
 - `src/cancel.rs` (`CancelHandle`, the work counter) -> replaced by the
   budget's work and ticket; `fuel` is atomos's own.
 
@@ -301,7 +303,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `hayro-jbig2:src/segment.rs` -> `src/segment.rs` -- segment headers, the search for the end of a region of unknown length and the sort; each segment spends a unit
 - `hayro-jbig2:src/file.rs` -> `src/segment.rs` -- its `parse_segments_sequential`
 - `hayro-jbig2:src/page_info.rs` -> `src/page_info.rs`
-- `hayro-jbig2:src/reader.rs` -> `src/reader.rs`
+- `hayro-jbig2:src/reader.rs` -> `src/segment_reader.rs` -- its `Reader` named `SegmentReader`
 - `hayro-jbig2:src/bitmap.rs` -> `src/bitmap.rs` -- words reserved before they are allocated; the combination of regions word by word
 - `hayro-jbig2:src/arithmetic_decoder.rs` -> `src/arithmetic_decoder.rs` -- the MQ decoder of Annex E
 - `hayro-jbig2:src/integer_decoder.rs` -> `src/integer_decoder.rs` -- the integer decoders of Annex A.2
@@ -317,4 +319,3 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `hayro-jbig2:src/decode/pattern.rs` -> `src/decode/pattern.rs`
 - `hayro-jbig2:src/decode/halftone.rs` -> `src/decode/halftone.rs`
 - own -> `src/fuel.rs` -- the work a decode spends, in place of hayro-jbig2's `cancel.rs`
-- own -> `src/held.rs` -- the lists of a decode held to its budget, in place of hayro-jbig2's `memory.rs`

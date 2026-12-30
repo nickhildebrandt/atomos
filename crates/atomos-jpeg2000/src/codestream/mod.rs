@@ -24,10 +24,10 @@ mod wavelet;
 
 use atomos_budget::Budget;
 
-use crate::reader::BitReader;
+use crate::reader::CodestreamReader;
 use crate::{Error, Settings};
 
-pub(crate) use decode::decode;
+pub(crate) use decode::{Planes, decode};
 pub(crate) use header::Header;
 
 /// A component's decoded samples, one `f32` each, in rows of the
@@ -75,7 +75,7 @@ pub(crate) fn read<'a>(
     settings: &Settings,
     budget: &Budget,
 ) -> Result<Codestream<'a>, Error> {
-    let mut reader = BitReader::new(stream);
+    let mut reader = CodestreamReader::new(stream);
     if reader.read_marker()? != header::markers::SOC {
         return Err(Error::MarkerExpected("SOC"));
     }
@@ -125,7 +125,9 @@ mod tests {
         let data = std::fs::read(&path).expect("the fixture reads");
         let budget = Budget::new(Limits::UNLIMITED);
         let codestream = read(&data, &Settings::default(), &budget).expect("the header reads");
-        decode(codestream.data, &codestream.header, &budget).expect("the planes decode")
+        decode(codestream.data, &codestream.header, &budget)
+            .expect("the planes decode")
+            .planes
     }
 
     /// Verifies: REQ-PDF-19. Technique: metamorphic. Oracle: relation.

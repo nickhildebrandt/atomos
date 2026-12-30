@@ -23,12 +23,12 @@
 
 use std::collections::HashSet;
 
-use atomos_budget::Stop;
+use atomos_budget::{HeldVec, Stop};
 
 use crate::context::Context;
 use crate::cross_reference::{CrossReference, Entry};
 use crate::diagnostic::{Code, Diagnostic};
-use crate::held::{HeldVec, Tally};
+use crate::held::Tally;
 use crate::object::array::Items;
 use crate::object::keys::{
     CONTENTS, CROP_BOX, KIDS, MEDIA_BOX, PAGE, PAGES, RESOURCES, ROTATE, TYPE,

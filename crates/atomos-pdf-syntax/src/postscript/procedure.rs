@@ -34,7 +34,7 @@ use atomos_budget::Budget;
 use crate::postscript::NESTING;
 use crate::postscript::error::Error;
 use crate::postscript::lexer::Lexer;
-use crate::postscript::reader::Reader;
+use crate::postscript::reader::ProgramReader;
 use crate::postscript::token::{self, Lexeme};
 
 /// A PostScript procedure: an executable array whose tokens
@@ -52,13 +52,16 @@ impl<'a> Procedure<'a> {
     /// `budget`'s work; the offsets it gives are those of the whole input.
     #[must_use]
     pub fn tokens(&self, budget: &Budget) -> Lexer<'a> {
-        Lexer::from_reader(Reader::at(self.bytes, self.start), budget)
+        Lexer::from_reader(ProgramReader::at(self.bytes, self.start), budget)
     }
 }
 
 /// Reads a procedure's tokens up to its closing brace; `reader` is just
 /// past its opening brace, which is at `offset`.
-pub(crate) fn read<'a>(reader: &mut Reader<'a>, offset: usize) -> Result<Procedure<'a>, Error> {
+pub(crate) fn read<'a>(
+    reader: &mut ProgramReader<'a>,
+    offset: usize,
+) -> Result<Procedure<'a>, Error> {
     let start = reader.offset();
     let mut depth = 1_usize;
     loop {

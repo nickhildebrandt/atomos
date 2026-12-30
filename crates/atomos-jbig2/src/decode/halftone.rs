@@ -10,7 +10,7 @@
 //! segment (section 7.4.5): a grid of cells, each painted with the
 //! pattern its grey value names.
 
-use atomos_budget::Budget;
+use atomos_budget::HeldVec;
 
 use super::pattern::PatternDictionary;
 use super::{
@@ -18,26 +18,29 @@ use super::{
 };
 use crate::bitmap::{Bitmap, MAX_DIMENSION, WORD_BITS, Word};
 use crate::error::Error;
-use crate::fuel;
+use crate::fuel::{self, Fuel};
 use crate::grey_scale::{self, GreyScaleImage, GreyScaleParameters};
-use crate::held::Held;
-use crate::reader::Reader;
+use crate::segment_reader::SegmentReader;
 
 /// Decodes a halftone region segment's data into `region`, with the
 /// patterns of `dictionary`.
 ///
 /// # Errors
 ///
-/// [`Error::Truncated`] when the arithmetic data is exhausted early,
-/// [`Error::Stopped`] when the budget refuses.
+/// What decoding the grey-scale image refuses: [`Error::Truncated`] when
+/// its data are exhausted early or were `cut` and read past their end,
+/// [`Error::MmrCode`] for broken MMR planes; [`Error::Stopped`] when the
+/// budget refuses. The patterns are drawn only once every grey value is
+/// read.
 pub(crate) fn decode(
     header: &HalftoneRegionHeader<'_>,
+    cut: bool,
     dictionary: &PatternDictionary,
     region: &mut Bitmap,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<(), Error> {
     let skip_mask = if header.flags.enable_skip {
-        Some(skip_mask(header, dictionary, region, budget)?)
+        Some(skip_mask(header, dictionary, budget)?)
     } else {
         None
     };
@@ -52,7 +55,7 @@ pub(crate) fn decode(
         template: header.flags.template,
         skip_mask: skip_mask.as_deref(),
     };
-    let image = grey_scale::decode(header.data, &parameters, budget)?;
+    let image = grey_scale::decode(header.data, cut, &parameters, budget)?;
 
     render_patterns(region, &image, header, dictionary, budget)
 }
@@ -62,9 +65,9 @@ pub(crate) fn decode(
 /// # Errors
 ///
 /// [`Error::Truncated`] when the data ends in the header,
-/// [`Error::GridSize`] for a grid wider or higher than 2^22 cells, and
+/// [`Error::GridTooLarge`] for a grid wider or higher than 2^22 cells, and
 /// what the region segment information field refuses.
-pub(crate) fn read<'a>(reader: &mut Reader<'a>) -> Result<HalftoneRegionHeader<'a>, Error> {
+pub(crate) fn read<'a>(reader: &mut SegmentReader<'a>) -> Result<HalftoneRegionHeader<'a>, Error> {
     let region_info = read_region_segment_info(reader)?;
     let flags = reader.read_byte().ok_or(Error::Truncated)?;
 
@@ -80,7 +83,7 @@ pub(crate) fn read<'a>(reader: &mut Reader<'a>) -> Result<HalftoneRegionHeader<'
     let height = reader.read_u32().ok_or(Error::Truncated)?;
 
     if width > MAX_DIMENSION || height > MAX_DIMENSION {
-        return Err(Error::GridSize);
+        return Err(Error::GridTooLarge);
     }
 
     let grid = HalftoneGrid {
@@ -192,27 +195,28 @@ impl GridCoordinates {
 }
 
 /// HSKIP (section 6.6.5.1): the cells whose pattern lies wholly outside
-/// the region, one bit a cell, held to the budget. Spends the work of a
-/// grid row each row.
+/// the region as its header states it, whatever part of it is made, one
+/// bit a cell, held to the budget. Charges the work of a grid row each
+/// row.
 fn skip_mask(
     header: &HalftoneRegionHeader<'_>,
     dictionary: &PatternDictionary,
-    region: &Bitmap,
-    budget: &Budget,
-) -> Result<Held<u32>, Error> {
+    budget: &Fuel<'_>,
+) -> Result<HeldVec<u32>, Error> {
     let grid = &header.grid;
+    let region_info = &header.region_info;
     let stride = grid.width.div_ceil(32) as usize;
     // Both are at most 2^22, so the cells fit `usize`.
-    let mut mask = Held::filled(budget, stride * grid.height as usize, 0_u32)?;
+    let mut mask = HeldVec::filled(budget, stride * grid.height as usize, 0_u32)?;
     let mut coordinates = GridCoordinates::new(grid);
 
     // One chunk a grid row; none where the grid has no column.
     for words in mask.chunks_exact_mut(stride.max(1)) {
-        fuel::spend_rows(budget, grid.width, 1)?;
+        budget.charge(fuel::rows(grid.width, 1))?;
         for column in 0..grid.width as usize {
             let (x, y) = coordinates.get();
 
-            if lies_outside(x, y, dictionary, region)
+            if lies_outside(x, y, dictionary, (region_info.width, region_info.height))
                 && let Some(word) = words.get_mut(column / 32)
             {
                 *word |= 1 << (31 - column % 32);
@@ -226,23 +230,29 @@ fn skip_mask(
     Ok(mask)
 }
 
-/// Whether a pattern placed at `x`, `y` lies wholly outside `region`.
-fn lies_outside(x: i64, y: i64, dictionary: &PatternDictionary, region: &Bitmap) -> bool {
+/// Whether a pattern placed at `x`, `y` lies wholly outside a region of
+/// `width` by `height` pixels.
+fn lies_outside(
+    x: i64,
+    y: i64,
+    dictionary: &PatternDictionary,
+    (width, height): (u32, u32),
+) -> bool {
     x + i64::from(dictionary.pattern_width) <= 0
-        || x >= i64::from(region.width)
+        || x >= i64::from(width)
         || y + i64::from(dictionary.pattern_height) <= 0
-        || y >= i64::from(region.height)
+        || y >= i64::from(height)
 }
 
 /// Paints each cell's pattern onto `region` (section 6.6.5.2): a grey
-/// value past the patterns paints the last one. Spends the work of a
-/// pattern each cell.
+/// value past the patterns paints the last one. Charges each cell's
+/// work, and the words of the pattern it places.
 fn render_patterns(
     region: &mut Bitmap,
     image: &GreyScaleImage,
     header: &HalftoneRegionHeader<'_>,
     dictionary: &PatternDictionary,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<(), Error> {
     let grid = &header.grid;
     let operator = header.flags.combination_operator;
@@ -251,20 +261,20 @@ fn render_patterns(
     let last_pattern = dictionary.patterns.len().saturating_sub(1);
 
     let mut coordinates = GridCoordinates::new(grid);
-    let mut grey_values = Held::filled(budget, grid.width as usize, 0_u32)?;
+    let mut grey_values = HeldVec::filled(budget, grid.width as usize, 0_u32)?;
 
     for row in 0..grid.height {
-        fuel::spend_rows(budget, grid.width, 1)?;
+        budget.charge(fuel::rows(grid.width, 1))?;
         image.row_values(row, &mut grey_values);
 
         for &grey_value in grey_values.iter() {
-            fuel::spend(budget, u64::from(pattern_width) * u64::from(pattern_height))?;
+            budget.charge(fuel::CELL)?;
             let (x, y) = coordinates.get();
             coordinates.advance_column();
             // A dictionary has one pattern at least.
             let pattern = &dictionary.patterns[(grey_value as usize).min(last_pattern)];
 
-            if lies_outside(x, y, dictionary, region) {
+            if lies_outside(x, y, dictionary, (region.width, region.height)) {
                 continue;
             }
 
@@ -274,6 +284,7 @@ fn render_patterns(
                         && x + pattern_width <= region.width
                         && y + pattern_height <= region.height =>
                 {
+                    budget.charge(fuel::words(pattern_width, pattern_height))?;
                     blit(region, pattern, x, y, operator);
                 }
                 // The pattern overlaps the region, so its place lies

@@ -16,14 +16,16 @@
 //! end a token and begin another; and every other byte, the regular
 //! characters, of which names and numbers are made.
 
-/// A cursor over a program's bytes; its offset never passes their end.
+/// A cursor over the bytes of a PostScript program -- a `CMap`'s or a
+/// Type 4 function's (section 7.10.5) --; its offset never passes their
+/// end.
 #[derive(Debug, Clone)]
-pub(crate) struct Reader<'a> {
+pub(crate) struct ProgramReader<'a> {
     bytes: &'a [u8],
     offset: usize,
 }
 
-impl<'a> Reader<'a> {
+impl<'a> ProgramReader<'a> {
     /// A cursor at `offset` of `bytes`, or at their end if `offset` is
     /// past it.
     pub(crate) fn at(bytes: &'a [u8], offset: usize) -> Self {

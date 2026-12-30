@@ -50,12 +50,12 @@ use core::hash::{Hash, Hasher};
 use core::ops::Deref;
 use std::sync::Arc;
 
-use atomos_budget::{Budget, Exhausted};
+use atomos_budget::{Budget, Exhausted, HeldVec};
 
 use crate::filter::ascii_hex::decode_hex_digit;
-use crate::held::{HeldVec, shared};
+use crate::held::shared;
 use crate::object::Origin;
-use crate::reader::Reader;
+use crate::reader::SyntaxReader;
 use crate::trivia::is_white_space_character;
 
 pub use crate::object::string::text::Text;
@@ -96,7 +96,7 @@ impl<'a> String<'a> {
 
     /// The string at `reader`, literal where it opens with `(`, hexadecimal
     /// otherwise, its decoded bytes held of `origin`'s budget.
-    pub(crate) fn read(reader: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
+    pub(crate) fn read(reader: &mut SyntaxReader<'a>, origin: Origin<'a>) -> Option<Self> {
         let budget = origin.budget();
         let value = if reader.peek_byte()? == b'(' {
             read_literal(reader.span(skip_literal)?, budget)?
@@ -170,7 +170,7 @@ impl Display for String<'_> {
 
 /// Moves over a string, literal where it opens with `(`, hexadecimal
 /// otherwise.
-pub(super) fn skip(reader: &mut Reader<'_>) -> Option<()> {
+pub(super) fn skip(reader: &mut SyntaxReader<'_>) -> Option<()> {
     if reader.peek_tag(b"(").is_some() {
         skip_literal(reader)
     } else {
@@ -192,7 +192,7 @@ impl Value<'_> {
     }
 }
 
-fn skip_hex(reader: &mut Reader<'_>) -> Option<()> {
+fn skip_hex(reader: &mut SyntaxReader<'_>) -> Option<()> {
     reader.forward_tag(b"<")?;
     reader.forward_while(|byte| byte.is_ascii_hexdigit() || is_white_space_character(byte));
     reader.forward_tag(b">")
@@ -221,7 +221,7 @@ fn decode_hex(digits: &[u8], budget: Option<&Budget>) -> Result<HeldVec<u8>, Exh
     Ok(value)
 }
 
-fn skip_literal(reader: &mut Reader<'_>) -> Option<()> {
+fn skip_literal(reader: &mut SyntaxReader<'_>) -> Option<()> {
     reader.forward_tag(b"(")?;
     let mut open = 1_usize;
     while open > 0 {
@@ -256,7 +256,7 @@ fn read_literal<'a>(
 /// The bytes of a literal string's `text`, which has escapes or ends of
 /// lines, held of `budget`: no more than the text's.
 fn decode_literal(text: &[u8], budget: Option<&Budget>) -> Result<HeldVec<u8>, Exhausted> {
-    let mut reader = Reader::new(text);
+    let mut reader = SyntaxReader::new(text);
     let mut value = HeldVec::with_capacity(budget, text.len())?;
     loop {
         if reader.read_end_of_line().is_some() {
@@ -292,7 +292,7 @@ fn decode_literal(text: &[u8], budget: Option<&Budget>) -> Result<HeldVec<u8>, E
 /// The byte of an octal escape whose first digit is `first`, reading up
 /// to two more; the code's high-order overflow is ignored (7.3.4.2), which
 /// the wrapping arithmetic is.
-fn read_octal(reader: &mut Reader<'_>, first: u8) -> u8 {
+fn read_octal(reader: &mut SyntaxReader<'_>, first: u8) -> u8 {
     let mut code = first.wrapping_sub(b'0');
     for _ in 0..2 {
         let Some(digit) = reader.eat(|byte| matches!(byte, b'0'..=b'7')) else {

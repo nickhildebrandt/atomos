@@ -17,10 +17,10 @@ use atomos_budget::Budget;
 
 use crate::Error;
 use crate::codestream::{ComponentData, power_of_two};
-use crate::held::{spend, wide};
 use crate::jp2::ImageBoxes;
 use crate::jp2::colour::{CieLab, ColourSpecification, EnumeratedColourSpace};
 use crate::jp2::component_mapping::MappingKind;
+use crate::work::{spend, wide};
 
 /// The planes of the component mapping's channels, each palette column
 /// looked up by its component's samples as indices; the planes' bytes are

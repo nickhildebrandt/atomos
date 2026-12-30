@@ -7,7 +7,7 @@
 //! The page information segment (T.88 section 7.4.8).
 
 use crate::error::Error;
-use crate::reader::Reader;
+use crate::segment_reader::SegmentReader;
 
 /// What a page information segment says of its page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,7 +26,7 @@ pub(crate) struct PageInformation {
 /// # Errors
 ///
 /// [`Error::Truncated`] when the data is shorter than 19 bytes.
-pub(crate) fn read(reader: &mut Reader<'_>) -> Result<PageInformation, Error> {
+pub(crate) fn read(reader: &mut SegmentReader<'_>) -> Result<PageInformation, Error> {
     let width = reader.read_u32().ok_or(Error::Truncated)?;
     let height = reader.read_u32().ok_or(Error::Truncated)?;
     reader.skip_bytes(8).ok_or(Error::Truncated)?;

@@ -4,8 +4,11 @@
 // Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
 // (ATTRIBUTION.md), whose fast path borrows OpenJPEG's idea of packing a
 // stripe column's state into one word; the buffers held of the budget,
-// the scalar reconstruction in place of the SIMD one and the decoding
-// without a strict mode (and so without a failure) are atomos's own.
+// the scalar reconstruction in place of the SIMD one, the decoding
+// without a strict mode, the segments walked as a code-block's linked
+// list, and the refusal of a code-block using more than 31 bit-planes
+// (ported from upstream's 2d9c177, #2209, after the commit taken) are
+// atomos's own.
 
 //! The coefficient bit modelling of T.800 Annex D: a code-block's
 //! bit-planes decoded pass by pass -- significance propagation, magnitude
@@ -18,14 +21,13 @@
 //! decoded is inside them: every index below is within them by that
 //! construction, not by what the codestream says.
 
-use atomos_budget::Budget;
+use atomos_budget::{Budget, HeldVec};
 
 use super::arithmetic::{ArithmeticDecoder, Context};
 use super::header::CodeBlockStyle;
-use super::structure::{CodeBlock, Layer, Segment, SubBandType};
+use super::structure::{CodeBlock, Segment, SubBandType};
 use crate::Error;
-use crate::held::Held;
-use crate::reader::BitReader;
+use crate::reader::CodestreamReader;
 
 const SIGNIFICANCE_SHIFT: u8 = 7;
 const HAS_MAGNITUDE_REFINEMENT_SHIFT: u8 = 6;
@@ -33,6 +35,11 @@ const HAS_ZERO_CODING_SHIFT: u8 = 5;
 const DECODED_BIT_POSITION_MASK: u8 = 0x1F;
 const CLEANUP_SKIP_MASK: u8 = (1 << SIGNIFICANCE_SHIFT) | (1 << HAS_ZERO_CODING_SHIFT);
 const REFINEMENT_PASS_MASK: u8 = (1 << SIGNIFICANCE_SHIFT) | (1 << HAS_ZERO_CODING_SHIFT);
+
+/// The most bit-planes a code-block may use: a coefficient holds 31 bits
+/// of magnitude beside its sign (T.800 Annex E, equation E-2, as upstream's
+/// 2d9c177 cites it), so a 32nd would land in the sign.
+const MAX_BITPLANES: u16 = 31;
 
 /// The padding around the code-block in the buffers.
 const PADDING: u32 = 1;
@@ -51,10 +58,10 @@ const UNIFORM: usize = 18;
 /// code-block to code-block.
 #[derive(Debug)]
 pub(crate) struct BitPlaneDecoder {
-    coefficient_states: Held<CoefficientState>,
-    stripe_flags: Held<u32>,
-    neighbour_significances: Held<NeighbourSignificances>,
-    coefficients: Held<Coefficient>,
+    coefficient_states: HeldVec<CoefficientState>,
+    stripe_flags: HeldVec<u32>,
+    neighbour_significances: HeldVec<NeighbourSignificances>,
+    coefficients: HeldVec<Coefficient>,
     width: u32,
     padded_width: u32,
     height: u32,
@@ -64,19 +71,19 @@ pub(crate) struct BitPlaneDecoder {
     sub_band_type: SubBandType,
     contexts: [Context; CONTEXTS],
     current_bit_position: u8,
-    combined_layers: Held<u8>,
-    segment_ranges: Held<usize>,
-    segment_coding_passes: Held<u8>,
+    combined_layers: HeldVec<u8>,
+    segment_ranges: HeldVec<usize>,
+    segment_coding_passes: HeldVec<u8>,
 }
 
 impl BitPlaneDecoder {
     /// A decoder whose buffers draw on `budget`.
     pub(crate) fn new(budget: &Budget) -> Self {
         Self {
-            coefficient_states: Held::new(budget),
-            stripe_flags: Held::new(budget),
-            neighbour_significances: Held::new(budget),
-            coefficients: Held::new(budget),
+            coefficient_states: HeldVec::new(budget),
+            stripe_flags: HeldVec::new(budget),
+            neighbour_significances: HeldVec::new(budget),
+            coefficients: HeldVec::new(budget),
             width: 0,
             padded_width: PADDING * 2,
             height: 0,
@@ -86,26 +93,32 @@ impl BitPlaneDecoder {
             sub_band_type: SubBandType::LowLow,
             contexts: [Context::default(); CONTEXTS],
             current_bit_position: 0,
-            combined_layers: Held::new(budget),
-            segment_ranges: Held::new(budget),
-            segment_coding_passes: Held::new(budget),
+            combined_layers: HeldVec::new(budget),
+            segment_ranges: HeldVec::new(budget),
+            segment_coding_passes: HeldVec::new(budget),
         }
     }
 
     /// Decodes `code_block`'s passes from its segments, `bitplanes` the
     /// sub-band's (T.800 equation E-2).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooManyBitplanes`] where the code-block uses more than
+    /// [`MAX_BITPLANES`] -- the sub-band's less its zero bit-planes; one
+    /// whose sub-band states more but which uses fewer decodes.
+    /// [`Error::Stopped`] where the budget refuses its buffers.
     pub(crate) fn decode(
         &mut self,
         code_block: &CodeBlock,
         sub_band_type: SubBandType,
-        bitplanes: u8,
+        bitplanes: u16,
         style: CodeBlockStyle,
-        (layers, segments): (&[Layer], &[Segment<'_>]),
-        budget: &Budget,
+        segments: &[Segment<'_>],
     ) -> Result<(), Error> {
-        self.reset(code_block, sub_band_type, style, bitplanes, budget)?;
-        self.gather(code_block, layers, segments, budget)?;
-        self.decode_passes(code_block, budget);
+        self.reset(code_block, sub_band_type, style, bitplanes)?;
+        self.gather(code_block, segments)?;
+        self.decode_passes(code_block);
         Ok(())
     }
 
@@ -134,37 +147,37 @@ impl BitPlaneDecoder {
         code_block: &CodeBlock,
         sub_band_type: SubBandType,
         style: CodeBlockStyle,
-        bitplanes: u8,
-        budget: &Budget,
+        bitplanes: u16,
     ) -> Result<(), Error> {
+        // Missing bit-planes beyond the total leave none (OpenJPEG's issue
+        // 399).
+        let used = bitplanes.saturating_sub(u16::from(code_block.missing_bitplanes));
+        let used = u8::try_from(used)
+            .ok()
+            .filter(|_| used <= MAX_BITPLANES)
+            .ok_or(Error::TooManyBitplanes)?;
         let (width, height) = (code_block.rectangle.width(), code_block.rectangle.height());
         let padded_width = width + PADDING * 2;
         let padded_height = height + PADDING * 2;
         let count = padded_width as usize * padded_height as usize;
         self.coefficients.clear();
-        self.coefficients
-            .resize(budget, count, Coefficient::default())?;
+        self.coefficients.resize(count, Coefficient::default())?;
         self.neighbour_significances.clear();
         self.neighbour_significances
-            .resize(budget, count, NeighbourSignificances::default())?;
+            .resize(count, NeighbourSignificances::default())?;
         self.coefficient_states.clear();
         self.coefficient_states
-            .resize(budget, count, CoefficientState::default())?;
+            .resize(count, CoefficientState::default())?;
         self.stripe_flags.clear();
-        self.stripe_flags.resize(
-            budget,
-            (height.div_ceil(4) + 2) as usize * padded_width as usize,
-            0,
-        )?;
+        self.stripe_flags
+            .resize((height.div_ceil(4) + 2) as usize * padded_width as usize, 0)?;
         self.width = width;
         self.padded_width = padded_width;
         self.height = height;
         self.sub_band_type = sub_band_type;
         self.style = style;
         self.reset_contexts();
-        // Missing bit-planes beyond the total leave none (OpenJPEG's
-        // issue 399).
-        self.bitplanes = bitplanes.saturating_sub(code_block.missing_bitplanes);
+        self.bitplanes = used;
         self.max_coding_passes = if self.bitplanes == 0 {
             0
         } else {
@@ -176,48 +189,40 @@ impl BitPlaneDecoder {
     /// Joins the code-block's segments of every layer into one run of
     /// bytes, noting where each codeword segment starts and the passes
     /// before it.
-    fn gather(
-        &mut self,
-        code_block: &CodeBlock,
-        layers: &[Layer],
-        segments: &[Segment<'_>],
-        budget: &Budget,
-    ) -> Result<(), Error> {
+    fn gather(&mut self, code_block: &CodeBlock, segments: &[Segment<'_>]) -> Result<(), Error> {
         self.combined_layers.clear();
         self.segment_ranges.clear();
         self.segment_coding_passes.clear();
         // Fenceposts: segment `i` spans entries `i..i + 1`.
-        self.segment_ranges.push(budget, 0)?;
-        self.segment_coding_passes.push(budget, 0)?;
+        self.segment_ranges.push(0)?;
+        self.segment_coding_passes.push(0)?;
         let mut last_segment = 0;
         let mut coding_passes: u8 = 0;
-        for layer in layers.get(code_block.layers.clone()).unwrap_or_default() {
-            let Some(range) = layer.segments.clone() else {
-                continue;
-            };
-            for segment in segments.get(range).unwrap_or_default() {
-                if segment.index != last_segment {
-                    self.segment_ranges
-                        .push(budget, self.combined_layers.len())?;
-                    self.segment_coding_passes.push(budget, coding_passes)?;
-                    last_segment = segment.index;
-                }
-                self.combined_layers
-                    .extend_from_slice(budget, segment.data)?;
-                coding_passes = coding_passes.saturating_add(segment.coding_passes);
+        // The code-block's segments, layer by layer, each linked to a
+        // later one.
+        let mut next = code_block.segments.map(|(first, _)| first);
+        while let Some(segment) = next.and_then(|index| segments.get(index)) {
+            if segment.index != last_segment {
+                self.segment_ranges.push(self.combined_layers.len())?;
+                self.segment_coding_passes.push(coding_passes)?;
+                last_segment = segment.index;
             }
+            self.combined_layers.extend_from_slice(segment.data)?;
+            coding_passes = coding_passes.saturating_add(segment.coding_passes);
+            next = segment.next.filter(|later| Some(*later) > next);
         }
-        self.segment_ranges
-            .push(budget, self.combined_layers.len())?;
-        self.segment_coding_passes.push(budget, coding_passes)?;
+        self.segment_ranges.push(self.combined_layers.len())?;
+        self.segment_coding_passes.push(coding_passes)?;
         Ok(())
     }
 
     /// Decodes the passes: in one arithmetic codeword where every pass
     /// continues the last, else segment by segment, each arithmetic or
     /// raw (T.800 D.6).
-    fn decode_passes(&mut self, code_block: &CodeBlock, budget: &Budget) {
-        let combined = std::mem::replace(&mut self.combined_layers, Held::new(budget));
+    fn decode_passes(&mut self, code_block: &CodeBlock) {
+        // The bytes are taken out while the passes borrow the decoder, and
+        // put back, still held, after.
+        let combined = std::mem::replace(&mut self.combined_layers, HeldVec::unheld());
         let normal =
             !self.style.selective_arithmetic_coding_bypass && !self.style.termination_on_each_pass;
         if normal {
@@ -249,7 +254,7 @@ impl BitPlaneDecoder {
                         start,
                         end,
                         self,
-                        &mut BypassDecoder(BitReader::new(data)),
+                        &mut BypassDecoder(CodestreamReader::new(data)),
                     );
                 }
             }
@@ -809,7 +814,7 @@ impl BitDecoder for ArithmeticDecoder<'_> {
 
 /// The raw bits of a bypassed pass (T.800 D.6), padded with ones where
 /// they end, as the arithmetic decoder pads with 0xFF.
-struct BypassDecoder<'a>(BitReader<'a>);
+struct BypassDecoder<'a>(CodestreamReader<'a>);
 
 impl BitDecoder for BypassDecoder<'_> {
     const IS_BYPASS: bool = true;

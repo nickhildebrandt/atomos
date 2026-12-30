@@ -127,9 +127,10 @@ One line per upstream file of hayro-jpeg2000 and the module of this crate
 that follows it. What is atomos's own throughout: the budget
 (`atomos-budget`) every read and decode draws on -- the decode's bytes
 reckoned from the header and reserved before any plane exists, every list
-whose length the codestream decides reserved as it grows (`held`), the
-work spent per tile, tile-part, packet, precinct, code-block, row and
-1,024 samples -- in place of upstream's cancellation; a grid of more
+whose length the codestream decides reserved as it grows (`atomos-budget`'s
+`HeldVec`), the work spent per tile, tile-part, packet, precinct,
+code-block, row and 1,024 samples (`work`) -- in place of upstream's
+cancellation; a grid of more
 than 65,535 tiles, more than a tile-part's index names (T.800 A.4.2),
 refused as the header is read, where upstream walks every tile of it; one error enum
 (`error`); `#![forbid(unsafe_code)]`; checked arithmetic on every size
@@ -142,9 +143,11 @@ paths alone, without SIMD; and the code base's names.
   by the channel definition, sYCC, YCCK and `CIELab` converted, the
   planes interleaved into 8-bit samples).
 - `src/error.rs` -> `error`: upstream's seven nested enums made one.
-- `src/reader.rs` -> `reader`.
+- `src/reader.rs` -> `reader`: its `BitReader` named `CodestreamReader`,
+  for what it reads -- a codestream's fields, markers and stuffed
+  packet-header bits -- apart from the other codecs' bit readers.
 - `src/cancel.rs` -> not taken: replaced by `atomos-budget`'s ticket and
-  `held` (atomos's own).
+  `HeldVec`, and `work` (atomos's own).
 - `src/math.rs` -> not taken as a module: its SIMD types (`fearless_simd`)
   go; its scalar arithmetic is inlined where it is used, in
   `codestream::wavelet`, `codestream::component_transform`,
@@ -174,7 +177,20 @@ paths alone, without SIMD; and the code base's names.
 - `src/jp2/cmap.rs` -> `jp2::component_mapping`.
 - `src/jp2/pclr.rs` -> `jp2::palette`.
 
-Atomos's own, with no upstream file: `held`.
+Atomos's own, with no upstream file: `work`.
+
+Ported from upstream after the commit taken: 2d9c177 (#2209,
+2026-12-24), a code-block using more than 31 bit-planes refused
+(`Error::TooManyBitplanes`), one whose sub-band states more but which uses
+fewer decoded -- here without upstream's bound of 32 on what a sub-band
+states. atomos's own beyond upstream: quality layers up to T.800's 65,535
+(upstream refuses more than 32), each code-block's segments linked in the
+order of its packets instead of a record for every layer; a precision of
+32 to 38 bits refused as unsupported; Lblock and a segment's length past
+32 bits and a code-block's coding passes past 255 refused by name
+(`Error::TooManyLengthBits`, `Error::TooManyCodingPasses`); a work unit
+per code-block a packet visits; the data's end said as
+`Error::Truncated`, and a decode cut short said by `Decoded::complete`.
 
 Not taken beyond those: `examples/png.rs` (a command-line example on the
 `image` crate), every cargo feature (`std`, `simd`, `jxl-simd`, `image`), the
@@ -243,7 +259,7 @@ SerenityOS, OpenJPEG and hayro's own whose coverage each test took over.
 What of its upstream's `src/` the crate did not take, a unit each, and why
 (CONTRIBUTING §5d rule 47; the units are `ci/adopted/hayro-jpeg2000.units`).
 
-- `hayro-jpeg2000:src/cancel.rs` -- replaced by `atomos-budget`'s ticket and `held`, atomos's own
+- `hayro-jpeg2000:src/cancel.rs` -- replaced by `atomos-budget`'s ticket and `HeldVec`, and `work`, atomos's own
 - `hayro-jpeg2000:src/integration.rs` -- the `image` crate's decoding hook and its colour management by `moxcms`; the PDF side manages colour
 - `hayro-jpeg2000:src/math.rs` -- its SIMD types (`fearless_simd`) go; its scalar arithmetic is inlined where it is used
 - `hayro-jpeg2000:src/sync.rs` -- the decoder shares nothing between threads
@@ -274,4 +290,4 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `hayro-jpeg2000:src/jp2/cdef.rs` -> `src/jp2/channel_definition.rs`
 - `hayro-jpeg2000:src/jp2/cmap.rs` -> `src/jp2/component_mapping.rs`
 - `hayro-jpeg2000:src/jp2/pclr.rs` -> `src/jp2/palette.rs`
-- own -> `src/held.rs` -- the budget every decode draws on, in place of hayro-jpeg2000's `cancel` module
+- own -> `src/work.rs` -- the work every decode spends, in place of hayro-jpeg2000's `cancel` module

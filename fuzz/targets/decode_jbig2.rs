@@ -24,8 +24,14 @@ use atomos_syscall_process::limit::{Resource as Limited, Rlimit, getrlimit, setr
 /// The budget's bytes of one run.
 const BYTES: u64 = 16 << 20;
 
-/// The budget's work units of one run.
-const WORK: u64 = 1 << 20;
+/// The budget's work units of one run: a unit is at most about 8 us of the
+/// shipped build (atomos-jbig2's `fuel` module) and some 15 us of the fuzz
+/// build, so a run stays near a tenth of a second, within the 250 ms of
+/// the processor the fuzz stage gives a seed (§7): at 2^16 units the
+/// halftone grid of 21 million cells ran past a second there, and at 2^20
+/// a stream of a few hundred bytes ran for seconds, which AFL kept as
+/// hangs.
+const WORK: u64 = 1 << 13;
 
 /// Whether `bitmap` is packed as it says: its rows a whole number of
 /// bytes, every bit past the width 0.
@@ -59,7 +65,7 @@ fn exercise(data: &[u8]) {
     });
     {
         let globals = (choice & 0x01 != 0)
-            .then(|| Globals::new(globals, &budget).ok())
+            .then(|| Globals::read(globals, &budget).ok())
             .flatten();
         if let Ok(page) = Page::embedded(page, globals.as_ref(), &budget) {
             let decoded = match stated {

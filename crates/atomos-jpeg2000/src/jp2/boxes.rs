@@ -8,7 +8,8 @@
 //! The boxes of a JP2 file (T.800 I.4): a length, a type and the box's
 //! contents.
 
-use crate::reader::BitReader;
+use crate::Error;
+use crate::reader::CodestreamReader;
 
 /// The file type box (T.800 I.5.2).
 pub(crate) const FILE_TYPE: u32 = 0x6674_7970;
@@ -30,25 +31,48 @@ pub(crate) const CONTIGUOUS_CODESTREAM: u32 = 0x6A70_3263;
 pub(crate) struct Jp2Box<'a> {
     pub(crate) data: &'a [u8],
     pub(crate) box_type: u32,
+    /// Whether its length passes the data's end, so that it took what was
+    /// left: the data end inside it.
+    pub(crate) cut: bool,
 }
 
 /// Reads the next box (T.800 I.4: `LBox`, `TBox` and `XLBox`): an `LBox` of 0
 /// runs to the end, 1 says an `XLBox` follows. A box longer than the data
-/// left takes what is left, as files in the wild need.
-pub(crate) fn read<'a>(reader: &mut BitReader<'a>) -> Option<Jp2Box<'a>> {
-    let length = reader.read_u32()?;
-    let box_type = reader.read_u32()?;
+/// left takes what is left, as files in the wild need, and says it is cut.
+///
+/// # Errors
+///
+/// [`Error::Truncated`] where the data end inside the box's header;
+/// [`Error::BrokenBox`] for a length shorter than the header.
+pub(crate) fn read<'a>(reader: &mut CodestreamReader<'a>) -> Result<Jp2Box<'a>, Error> {
+    const CUT: Error = Error::Truncated("inside a box's header");
+    let length = reader.read_u32().ok_or(CUT)?;
+    let box_type = reader.read_u32().ok_or(CUT)?;
     let content = match length {
         0 => None,
-        1 => Some(usize::try_from(reader.read_u64()?.checked_sub(16)?).ok()?),
-        _ => Some(usize::try_from(length.checked_sub(8)?).ok()?),
+        1 => Some(reader.read_u64().ok_or(CUT)?.checked_sub(16)),
+        _ => Some(u64::from(length).checked_sub(8)),
     };
-    let data = if let Some(data) = content.and_then(|length| reader.read_bytes(length)) {
-        data
-    } else {
-        let data = reader.tail()?;
-        reader.jump_to_end();
-        data
+    let content = match content {
+        None => None,
+        Some(length) => Some(
+            length
+                .and_then(|length| usize::try_from(length).ok())
+                .ok_or(Error::BrokenBox)?,
+        ),
     };
-    Some(Jp2Box { data, box_type })
+    if let Some(data) = content.and_then(|length| reader.read_bytes(length)) {
+        return Ok(Jp2Box {
+            data,
+            box_type,
+            cut: false,
+        });
+    }
+    let data = reader.tail().unwrap_or_default();
+    reader.jump_to_end();
+    Ok(Jp2Box {
+        data,
+        box_type,
+        cut: content.is_some(),
+    })
 }

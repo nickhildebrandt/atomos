@@ -17,7 +17,7 @@
 
 use std::sync::Arc;
 
-use atomos_budget::Budget;
+use atomos_budget::HeldVec;
 
 use super::generic_refinement::Refinement;
 use super::text::{
@@ -26,18 +26,18 @@ use super::text::{
 };
 use super::{
     AdaptivePixel, CombinationOperator, RefinementConfig, RefinementTemplate, Template, ceil_log2,
+    resized,
 };
 use crate::arithmetic_decoder::{ArithmeticDecoder, Context};
 use crate::bitmap::{Bitmap, WORD_BITS, Word};
 use crate::decode::generic::{self, decode_bitmap_mmr, read_adaptive_pixels};
 use crate::error::Error;
-use crate::fuel;
-use crate::held::Held;
+use crate::fuel::{self, Fuel};
 use crate::huffman_table::{
     HuffmanTable, TABLE_A, TABLE_B, TABLE_C, TABLE_D, TABLE_E, TableSelection,
 };
 use crate::integer_decoder::IntegerDecoder;
-use crate::reader::Reader;
+use crate::segment_reader::SegmentReader;
 
 /// The most symbols a dictionary decodes or exports, and a region draws
 /// from.
@@ -50,7 +50,7 @@ pub(crate) const MAX_SYMBOLS: u32 = 1 << 20;
 ///
 /// # Errors
 ///
-/// [`Error::OutOfBand`], [`Error::TooManySymbols`],
+/// [`Error::OutOfBand`], [`Error::MoreSymbolsThanStated`],
 /// [`Error::SymbolDictionary`], [`Error::ExportedCount`] and
 /// [`Error::SymbolOutOfRange`] where the data contradicts the header, and
 /// what decoding a symbol refuses.
@@ -59,7 +59,7 @@ pub(crate) fn decode(
     input_symbols: &[&Arc<Bitmap>],
     referred_tables: &[&HuffmanTable],
     input_contexts: Option<&RetainedContexts>,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<SymbolDictionary, Error> {
     let new_symbol_count = header.new_symbol_count;
     let capacity = (new_symbol_count as usize).min(header.data.len());
@@ -70,7 +70,7 @@ pub(crate) fn decode(
     let tables = SymbolHuffmanTables::select(header.flags.table_flags, referred_tables)?;
     let coding = if header.flags.huffman {
         SymbolCoding::Huffman {
-            reader: Reader::new(header.data),
+            reader: SegmentReader::new(header.data),
             tables,
         }
     } else {
@@ -88,9 +88,9 @@ pub(crate) fn decode(
         refinement_contexts,
         symbols: Symbols {
             input: input_symbols,
-            new: Held::with_capacity(budget, capacity)?,
+            new: HeldVec::with_capacity(Some(&**budget), capacity)?,
         },
-        symbol_widths: Held::with_capacity(budget, capacity)?,
+        symbol_widths: HeldVec::with_capacity(Some(&**budget), capacity)?,
         height_class_first_symbol: 0,
         decoded_count: 0,
         total_width: 0,
@@ -101,15 +101,12 @@ pub(crate) fn decode(
     let mut remaining_empty_height_classes = new_symbol_count;
 
     while state.decoded_count < new_symbol_count {
-        budget.spend(1)?;
+        budget.charge(fuel::STEP)?;
         let height_delta = state
             .coding
             .read(SymbolInteger::HeightClassDelta)?
             .ok_or(Error::OutOfBand)?;
-        state.height_class_height = state
-            .height_class_height
-            .checked_add_signed(height_delta)
-            .ok_or(Error::BitmapSize)?;
+        state.height_class_height = resized(state.height_class_height, height_delta)?;
 
         let mut symbol_width: u32 = 0;
         state.total_width = 0;
@@ -118,17 +115,15 @@ pub(crate) fn decode(
         while let Some(width_delta) = state.coding.read(SymbolInteger::SymbolWidthDelta)? {
             // A stream that never ends its height class.
             if state.decoded_count >= new_symbol_count {
-                return Err(Error::TooManySymbols);
+                return Err(Error::MoreSymbolsThanStated);
             }
 
-            budget.spend(1)?;
-            symbol_width = symbol_width
-                .checked_add_signed(width_delta)
-                .ok_or(Error::BitmapSize)?;
+            budget.charge(fuel::STEP)?;
+            symbol_width = resized(symbol_width, width_delta)?;
             state.total_width = state
                 .total_width
                 .checked_add(symbol_width)
-                .ok_or(Error::BitmapSize)?;
+                .ok_or(Error::BitmapTooLarge)?;
 
             state.decode_symbol(symbol_width)?;
             state.decoded_count += 1;
@@ -178,8 +173,10 @@ pub(crate) fn decode(
 ///
 /// [`Error::Truncated`] when the data ends in the header,
 /// [`Error::AdaptivePixel`] for an adaptive pixel at or after the pixel
-/// decoded, [`Error::SymbolCount`] for more than 2^20 symbols.
-pub(crate) fn read<'a>(reader: &mut Reader<'a>) -> Result<SymbolDictionaryHeader<'a>, Error> {
+/// decoded, [`Error::TooManySymbols`] for more than 2^20 symbols.
+pub(crate) fn read<'a>(
+    reader: &mut SegmentReader<'a>,
+) -> Result<SymbolDictionaryHeader<'a>, Error> {
     let flags = reader.read_u16().ok_or(Error::Truncated)?;
     let [high, low] = flags.to_be_bytes();
 
@@ -215,7 +212,7 @@ pub(crate) fn read<'a>(reader: &mut Reader<'a>) -> Result<SymbolDictionaryHeader
     let new_symbol_count = reader.read_u32().ok_or(Error::Truncated)?;
 
     if exported_symbol_count > MAX_SYMBOLS || new_symbol_count > MAX_SYMBOLS {
-        return Err(Error::SymbolCount);
+        return Err(Error::TooManySymbols);
     }
 
     let data = reader.tail().ok_or(Error::Truncated)?;
@@ -236,7 +233,7 @@ pub(crate) fn read<'a>(reader: &mut Reader<'a>) -> Result<SymbolDictionaryHeader
 #[derive(Debug)]
 pub(crate) struct SymbolDictionary {
     /// The symbols it exports, in order.
-    pub(crate) exported_symbols: Held<Arc<Bitmap>>,
+    pub(crate) exported_symbols: HeldVec<Arc<Bitmap>>,
     /// Its contexts, where it retains them for the next dictionary.
     pub(crate) retained_contexts: Option<RetainedContexts>,
 }
@@ -249,9 +246,9 @@ pub(crate) struct RetainedContexts {
     /// The refinement template they are of.
     pub(crate) refinement_template: RefinementTemplate,
     /// The generic region contexts.
-    pub(crate) generic_region: Held<Context>,
+    pub(crate) generic_region: HeldVec<Context>,
     /// The refinement contexts.
-    pub(crate) refinement_region: Held<Context>,
+    pub(crate) refinement_region: HeldVec<Context>,
 }
 
 /// A symbol dictionary segment's header (section 7.4.2.1) and its data.
@@ -297,8 +294,8 @@ pub(crate) struct SymbolDictionaryFlags {
 fn initial_contexts(
     header: &SymbolDictionaryHeader<'_>,
     input_contexts: Option<&RetainedContexts>,
-    budget: &Budget,
-) -> Result<(Held<Context>, Held<Context>), Error> {
+    budget: &Fuel<'_>,
+) -> Result<(HeldVec<Context>, HeldVec<Context>), Error> {
     if header.flags.bitmap_context_used {
         let contexts = input_contexts.ok_or(Error::SymbolDictionary)?;
 
@@ -324,15 +321,15 @@ fn initial_contexts(
 struct SymbolDecode<'a> {
     header: &'a SymbolDictionaryHeader<'a>,
     coding: SymbolCoding<'a>,
-    generic_contexts: Held<Context>,
-    refinement_contexts: Held<Context>,
+    generic_contexts: HeldVec<Context>,
+    refinement_contexts: HeldVec<Context>,
     symbols: Symbols<'a>,
-    symbol_widths: Held<u32>,
+    symbol_widths: HeldVec<u32>,
     height_class_first_symbol: u32,
     decoded_count: u32,
     total_width: u32,
     height_class_height: u32,
-    budget: &'a Budget,
+    budget: &'a Fuel<'a>,
 }
 
 impl SymbolDecode<'_> {
@@ -454,7 +451,8 @@ impl SymbolDecode<'_> {
 
         for index in first..last {
             let width = self.symbol_widths.get(index).copied().unwrap_or(0);
-            fuel::spend(self.budget, u64::from(width) * u64::from(height))?;
+            self.budget
+                .charge(fuel::STEP.saturating_add(fuel::words(width, height)))?;
             let mut symbol = Bitmap::new(width, height, self.budget)?;
             let bit_offset = x_offset % WORD_BITS;
             let source_word = x_offset / WORD_BITS;
@@ -482,17 +480,17 @@ impl SymbolDecode<'_> {
     }
 
     /// The exported symbols (section 6.5.10): runs of symbols not
-    /// exported and exported in turn. Each run spends a unit of work.
-    fn export_symbols(&mut self) -> Result<Held<Arc<Bitmap>>, Error> {
+    /// exported and exported in turn. Each run is charged a step's work.
+    fn export_symbols(&mut self) -> Result<HeldVec<Arc<Bitmap>>, Error> {
         let total_symbols = self.total_symbols();
         let capacity = self.header.exported_symbol_count.min(total_symbols) as usize;
-        let mut exported = Held::with_capacity(self.budget, capacity)?;
+        let mut exported = HeldVec::with_capacity(Some(&**self.budget), capacity)?;
         let mut index: u32 = 0;
         let mut export = false;
         let mut remaining_runs = total_symbols.saturating_mul(2).saturating_add(2);
 
         while index < total_symbols {
-            self.budget.spend(1)?;
+            self.budget.charge(fuel::STEP)?;
             remaining_runs = remaining_runs
                 .checked_sub(1)
                 .ok_or(Error::SymbolDictionary)?;
@@ -533,7 +531,7 @@ impl SymbolDecode<'_> {
 enum SymbolCoding<'a> {
     /// Huffman coded.
     Huffman {
-        reader: Reader<'a>,
+        reader: SegmentReader<'a>,
         tables: SymbolHuffmanTables<'a>,
     },
     /// Arithmetic coded.
@@ -551,7 +549,7 @@ impl<'a> SymbolCoding<'a> {
             Self::Huffman { reader, tables } => tables.get(integer).decode(reader),
             Self::Arithmetic {
                 decoder, integers, ..
-            } => Ok(integers.get(integer).decode(decoder)),
+            } => integers.get(integer).decode(decoder),
         }
     }
 
@@ -561,7 +559,7 @@ impl<'a> SymbolCoding<'a> {
     fn text_coding(
         &mut self,
         symbol_code_length: u32,
-        budget: &Budget,
+        budget: &Fuel<'_>,
     ) -> Result<TextCoding<'_, 'a>, Error> {
         match self {
             Self::Huffman { reader, .. } => Ok(TextCoding::Huffman {
@@ -665,7 +663,7 @@ impl SymbolIntegerDecoders {
 /// A dictionary's input symbols and its new ones.
 struct Symbols<'a> {
     input: &'a [&'a Arc<Bitmap>],
-    new: Held<Arc<Bitmap>>,
+    new: HeldVec<Arc<Bitmap>>,
 }
 
 impl Symbols<'_> {
@@ -687,14 +685,14 @@ impl Symbols<'_> {
 /// where its size is 0, else MMR coded in so many bytes. Each row spends
 /// a unit of work at least.
 fn decode_collective_bitmap(
-    reader: &mut Reader<'_>,
+    reader: &mut SegmentReader<'_>,
     size_table: &HuffmanTable,
     width: u32,
     height: u32,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<Bitmap, Error> {
     let size = size_table.decode_no_out_of_band(reader)?;
-    let size = usize::try_from(size).map_err(|_| Error::BitmapSize)?;
+    let size = usize::try_from(size).map_err(|_| Error::BitmapTooLarge)?;
 
     reader.align();
     let mut bitmap = Bitmap::new(width, height, budget)?;
@@ -718,7 +716,7 @@ fn decode_collective_bitmap(
             .chunks_exact(row_bytes)
             .zip(bitmap.data.chunks_exact_mut(stride))
         {
-            fuel::spend_rows(budget, width, 1)?;
+            budget.charge(fuel::words(width, 1))?;
             // Four bytes to a word, the first the most significant.
             for (word, bytes) in row.iter_mut().zip(bytes.chunks(4)) {
                 for (shift, &byte) in [24, 16, 8, 0].into_iter().zip(bytes) {

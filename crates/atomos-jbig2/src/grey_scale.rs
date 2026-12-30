@@ -10,7 +10,7 @@
 //! halftone region's grey values as bit planes, each a generic region,
 //! Gray-coded from the most significant plane down.
 
-use atomos_budget::Budget;
+use atomos_budget::HeldVec;
 
 use crate::arithmetic_decoder::{ArithmeticDecoder, Context};
 use crate::bitmap::Bitmap;
@@ -19,8 +19,7 @@ use crate::decode::generic::{
 };
 use crate::decode::{AdaptivePixel, Template};
 use crate::error::Error;
-use crate::fuel;
-use crate::held::Held;
+use crate::fuel::{self, Fuel};
 
 /// The parameters of a grey-scale image (section 6.5.2).
 #[derive(Debug, Clone)]
@@ -44,7 +43,7 @@ pub(crate) struct GreyScaleParameters<'a> {
 #[derive(Debug)]
 pub(crate) struct GreyScaleImage {
     width: u32,
-    planes: Held<Bitmap>,
+    planes: HeldVec<Bitmap>,
 }
 
 impl GreyScaleImage {
@@ -70,12 +69,14 @@ impl GreyScaleImage {
 ///
 /// # Errors
 ///
-/// [`Error::Truncated`] when the arithmetic data is exhausted early,
-/// [`Error::Stopped`] when the budget refuses.
+/// [`Error::Truncated`] when the data are exhausted early, or were `cut`
+/// short of their stated length and read past their end; what an MMR
+/// plane refuses; [`Error::Stopped`] when the budget refuses.
 pub(crate) fn decode(
     data: &[u8],
+    cut: bool,
     parameters: &GreyScaleParameters<'_>,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<GreyScaleImage, Error> {
     if parameters.mmr {
         let mut offset = 0;
@@ -88,7 +89,7 @@ pub(crate) fn decode(
 
     let template = parameters.template;
     let adaptive_pixels = template.nominal_adaptive_pixels();
-    let mut decoder = ArithmeticDecoder::new(data);
+    let mut decoder = ArithmeticDecoder::new(data).cut_short(cut);
     let mut contexts = generic::contexts(template.context_bits(), budget)?;
 
     let Some(skip_mask) = parameters.skip_mask else {
@@ -137,7 +138,7 @@ struct Skipped<'a, 'b> {
     template: Template,
     adaptive_pixels: &'a [AdaptivePixel; 4],
     skip_mask: &'a [u32],
-    budget: &'a Budget,
+    budget: &'a Fuel<'a>,
 }
 
 impl<'a> Skipped<'a, '_> {
@@ -153,7 +154,10 @@ impl<'a> Skipped<'a, '_> {
         let stride = width.div_ceil(32) as usize;
 
         for y in 0..plane.height {
-            fuel::spend_rows(self.budget, width, 1)?;
+            self.budget.charge(fuel::rows(width, 1))?;
+            if self.decoder.past_cut() {
+                plane.clear_rows_from((y as usize).saturating_sub(1));
+            }
             self.decoder.ensure_data()?;
 
             gatherer.start_row(plane, y);
@@ -175,7 +179,7 @@ impl<'a> Skipped<'a, '_> {
             }
         }
 
-        Ok(())
+        generic::refuse_past_cut(self.decoder.past_cut(), plane)
     }
 }
 
@@ -184,18 +188,19 @@ impl<'a> Skipped<'a, '_> {
 /// step 3 c).
 fn decode_bitplanes(
     parameters: &GreyScaleParameters<'_>,
-    budget: &Budget,
+    budget: &Fuel<'_>,
     mut decode_next: impl FnMut(&mut Bitmap) -> Result<(), Error>,
 ) -> Result<GreyScaleImage, Error> {
     let (width, height) = (parameters.width, parameters.height);
-    let mut planes: Held<Bitmap> = Held::with_capacity(budget, parameters.bits_per_pixel as usize)?;
+    let mut planes: HeldVec<Bitmap> =
+        HeldVec::with_capacity(Some(&**budget), parameters.bits_per_pixel as usize)?;
 
     for _ in 0..parameters.bits_per_pixel {
         let mut plane = Bitmap::new(width, height, budget)?;
         decode_next(&mut plane)?;
 
         if let Some(previous) = planes.last() {
-            fuel::spend_rows(budget, width, height)?;
+            budget.charge(fuel::words(width, height))?;
             for (word, above) in plane.data.iter_mut().zip(&previous.data) {
                 *word ^= *above;
             }
@@ -219,6 +224,7 @@ mod tests {
     use crate::decode::Template;
     use crate::decode::generic::ContextGatherer;
     use crate::error::Error;
+    use crate::fuel::Fuel;
 
     /// Verifies: REQ-PDF-25. Technique: state-transition. Oracle:
     /// specification. (A decoder that has read the data's end as often as
@@ -227,6 +233,7 @@ mod tests {
     #[test]
     fn an_exhausted_decoder_stops_a_plane_at_its_next_row() {
         let budget = Budget::new(Limits::UNLIMITED);
+        let fuel = Fuel::new(&budget);
         let mut decoder = ArithmeticDecoder::exhausted(&[]);
         let mut contexts = vec![Context::default(); 1 << 16];
         let adaptive_pixels = Template::Template0.nominal_adaptive_pixels();
@@ -236,9 +243,9 @@ mod tests {
             template: Template::Template0,
             adaptive_pixels: &adaptive_pixels,
             skip_mask: &[0; 4],
-            budget: &budget,
+            budget: &fuel,
         };
-        let mut plane = Bitmap::new(8, 4, &budget).expect("a plane");
+        let mut plane = Bitmap::new(8, 4, &fuel).expect("a plane");
         assert_eq!(
             skipped.decode(&mut plane, ContextGatherer::gather_template0_default),
             Err(Error::Truncated)

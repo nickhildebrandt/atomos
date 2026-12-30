@@ -9,7 +9,7 @@
 //! left, the least recently used entries are evicted until it fits (`MuPDF`'s
 //! `fz_store` and its scavenger are the model).
 //!
-//! A value is stored as a [`Held`]: the value and the reservation of its
+//! A value is stored as a [`Stored`]: the value and the reservation of its
 //! bytes in one allocation, handed out as an [`Arc`]. The bytes are held
 //! for as long as the value lives, by the store or by any user that still
 //! holds it, and come back to the budget when the last of them lets go:
@@ -74,10 +74,10 @@ pub struct Key {
 /// A value made as its bytes were reserved, its bytes given back with it:
 ///
 /// ```
-/// use atomos_budget::{Budget, Held, Limits, Resource};
+/// use atomos_budget::{Budget, Stored, Limits, Resource};
 ///
 /// let budget = Budget::new(Limits { bytes: 100, work: 0 });
-/// let held = Held::new(vec![0_u8; 40], budget.reserve(40)?);
+/// let held = Stored::new(vec![0_u8; 40], budget.reserve(40)?);
 /// assert_eq!((held.len(), held.bytes()), (40, 40));
 /// assert_eq!(budget.drawn(Resource::Bytes), 40);
 /// drop(held);
@@ -85,12 +85,12 @@ pub struct Key {
 /// # Ok::<(), atomos_budget::Exhausted>(())
 /// ```
 #[derive(Debug)]
-pub struct Held<T> {
+pub struct Stored<T> {
     value: T,
     reservation: Reservation,
 }
 
-impl<T> Held<T> {
+impl<T> Stored<T> {
     /// `value`, its bytes held by `reservation`, which was made as the
     /// value was: what a decode reserved as it grew.
     pub fn new(value: T, reservation: Reservation) -> Self {
@@ -104,7 +104,7 @@ impl<T> Held<T> {
     }
 }
 
-impl<T> Deref for Held<T> {
+impl<T> Deref for Stored<T> {
     type Target = T;
 
     fn deref(&self) -> &T {
@@ -113,7 +113,7 @@ impl<T> Deref for Held<T> {
 }
 
 struct Entry {
-    /// An `Arc<Held<T>>`, the reservation inside it.
+    /// An `Arc<Stored<T>>`, the reservation inside it.
     value: Arc<dyn Any + Send + Sync>,
     bytes: u64,
     used: u64,
@@ -239,11 +239,11 @@ impl Store {
     /// entry becomes the most recently used. While the value handed out
     /// is held, its bytes stay held and the store does not evict it.
     #[must_use]
-    pub fn get<T: Any + Send + Sync>(&self, key: &Key) -> Option<Arc<Held<T>>> {
+    pub fn get<T: Any + Send + Sync>(&self, key: &Key) -> Option<Arc<Stored<T>>> {
         let mut entries = self.entries();
         let used = entries.next_use();
         let entry = entries.by_key.get_mut(key)?;
-        let value = Arc::clone(&entry.value).downcast::<Held<T>>().ok()?;
+        let value = Arc::clone(&entry.value).downcast::<Stored<T>>().ok()?;
         let previous = std::mem::replace(&mut entry.used, used);
         entries.by_use.remove(&previous);
         entries.by_use.insert(used, *key);
@@ -268,21 +268,21 @@ impl Store {
         key: Key,
         value: T,
         bytes: u64,
-    ) -> Result<Arc<Held<T>>, Exhausted> {
+    ) -> Result<Arc<Stored<T>>, Exhausted> {
         let former = self.entries().remove(&key);
         // Dropped outside the lock: a value's own drop may reach the store.
         drop(former);
         // Reserved before the lock is taken: the budget may ask this store
         // to evict, which takes the lock itself.
         let reservation = self.budget.reserve(bytes)?;
-        Ok(self.adopt(key, Held::new(value, reservation)))
+        Ok(self.adopt(key, Stored::new(value, reservation)))
     }
 
     /// Stores `held` under `key`, its bytes held by the reservation made
     /// as the value was -- what a decode reserved as it grew -- so that
     /// they are never let go between the decode and the store, and hands
     /// it out. An entry stored under `key` before is replaced.
-    pub fn adopt<T: Any + Send + Sync>(&self, key: Key, held: Held<T>) -> Arc<Held<T>> {
+    pub fn adopt<T: Any + Send + Sync>(&self, key: Key, held: Stored<T>) -> Arc<Stored<T>> {
         let bytes = held.bytes();
         let value = Arc::new(held);
         // Another thread may have stored under `key` meanwhile: replaced

@@ -24,7 +24,8 @@ const RETURN_TO_CONTROL: usize = 6;
 ///
 /// [`Error`] when a row does not decode and the rows cannot be found by
 /// their end-of-line codes, when more damaged rows follow one another than
-/// tolerated, or when the budget stops the decode.
+/// tolerated, or when the budget stops the decode. Data that end inside a
+/// row end the decode there, the decoder's `truncated` set.
 pub(crate) fn decode(
     decoder: &mut Decoder<'_>,
     reader: &mut BitReader<'_>,
@@ -57,6 +58,14 @@ pub(crate) fn decode(
         };
         match result {
             Ok(()) => decoder.row_undamaged(),
+            // The data end inside the row: no damage the end-of-line codes
+            // could step over, but the data's end. The rows before it
+            // stand; the row cut is left out, as bytes that are no fax at
+            // all end inside a first row too.
+            Err(Error::Truncated) => {
+                decoder.truncated = true;
+                return Ok(());
+            }
             Err(error) => replace(decoder, reader, row_start, error)?,
         }
         decoder.next_row(sink)?;
