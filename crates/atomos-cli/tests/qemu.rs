@@ -801,7 +801,7 @@ fn its_journal_came_out_of_its_last_start(machine: &Machine) {
         format!("UNIT={}", atomos_test_world::JOURNAL_HANDED),
     ] {
         assert!(
-            its_own.iter().any(|entry| entry.iter().any(|each| {
+            its_own.iter().any(|entry| entry.fields.iter().any(|each| {
                 [each.name.as_slice(), b"=", each.value.as_slice()]
                     .concat()
                     .starts_with(field.as_bytes())

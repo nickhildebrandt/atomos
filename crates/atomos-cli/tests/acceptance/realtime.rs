@@ -25,7 +25,7 @@ use atomos_journal::message::Message;
 use atomos_journal::message::realtime::{
     REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_GRANTED, REALTIME_STARVATION,
 };
-use atomos_testkit::held_journald::{exported, field};
+use atomos_journal_export::Exported;
 use atomos_testkit::qemu::{ClaimsTold, Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
@@ -53,10 +53,6 @@ const GRANT_S_FIELDS: &str = "MESSAGE_ID,MESSAGE,SYSLOG_IDENTIFIER,ATOMOS_REALTI
                               ATOMOS_REALTIME_USER,\
                               ATOMOS_REALTIME_ASKER,ATOMOS_REALTIME_THREAD,\
                               ATOMOS_REALTIME_PRIORITY";
-
-/// One entry of the journal, as `journalctl -o export` writes it: each
-/// field's name and value, in order ([`exported`]).
-type Fields = Vec<(String, String)>;
 
 /// A desktop session's machine, booted, its person `ada` at its screen.
 pub(crate) struct Seated {
@@ -108,21 +104,20 @@ impl Seated {
         ))
     }
 
-    /// The grant's entries of this boot that are instances of `message`, by
-    /// their identity (`atomos_journal::identity`; decision 0256: an entry
-    /// is matched by its identity, never by its prose).
-    fn entries(&self, message: &Message) -> Vec<Fields> {
-        let mut entries = exported(&self.as_root(&format!(
-            "journalctl -b -q --no-pager -o export --output-fields={GRANT_S_FIELDS} \
-             -u {GRANT} || true"
-        )));
+    /// The grant's entries of this boot that are instances of `message`, as
+    /// the journal's reader of the export format reads `journalctl -o
+    /// export`, by their identity (`atomos_journal::identity`; decision
+    /// 0256: an entry is matched by its identity, never by its prose).
+    fn entries(&self, message: &Message) -> Vec<Exported> {
+        let mut entries = atomos_journal_export::entries(
+            self.as_root(&format!(
+                "journalctl -b -q --no-pager -o export --output-fields={GRANT_S_FIELDS} \
+                 -u {GRANT} || true"
+            ))
+            .as_bytes(),
+        );
         entries.retain(|entry| {
-            let field = |name: &str| {
-                entry
-                    .iter()
-                    .find(|(field, _)| field == name)
-                    .map(|(_, value)| value.as_str())
-            };
+            let field = |name: &str| entry.text(name);
             identity::is(
                 &Read {
                     id: field("MESSAGE_ID"),
@@ -137,7 +132,7 @@ impl Seated {
 
     /// The first of the grant's entries of `message` that `matches`,
     /// waited for within [`Timeout::Answer`].
-    fn said(&self, message: &Message, matches: impl Fn(&Fields) -> bool) -> Fields {
+    fn said(&self, message: &Message, matches: impl Fn(&Exported) -> bool) -> Exported {
         let until = Instant::now() + Timeout::Answer.duration();
         loop {
             if let Some(entry) = self
@@ -396,9 +391,9 @@ pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
             .expect("a process");
         let process = pid.to_string();
         let granted = seated.said(&REALTIME_GRANTED, |entry| {
-            field(entry, "ATOMOS_REALTIME_PROCESS") == Some(process.as_str())
-                && field(entry, "ATOMOS_REALTIME_USER") == Some(uid.as_str())
-                && field(entry, "ATOMOS_REALTIME_ASKER") == Some("sound-server")
+            entry.text("ATOMOS_REALTIME_PROCESS") == Some(process.as_str())
+                && entry.text("ATOMOS_REALTIME_USER") == Some(uid.as_str())
+                && entry.text("ATOMOS_REALTIME_ASKER") == Some("sound-server")
         });
         println!("{READ}: the grant's word to {unit}\n{granted:?}");
         let (_, threads, readout) = threads_of(seated, unit);
@@ -422,9 +417,9 @@ pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
         let grants = seated.entries(&REALTIME_GRANTED);
         assert!(
             realtime.iter().any(|data| grants.iter().any(|entry| {
-                field(entry, "ATOMOS_REALTIME_PROCESS") == Some(process.as_str())
-                    && field(entry, "ATOMOS_REALTIME_THREAD") == Some(data.tid.to_string().as_str())
-                    && field(entry, "ATOMOS_REALTIME_PRIORITY")
+                entry.text("ATOMOS_REALTIME_PROCESS") == Some(process.as_str())
+                    && entry.text("ATOMOS_REALTIME_THREAD") == Some(data.tid.to_string().as_str())
+                    && entry.text("ATOMOS_REALTIME_PRIORITY")
                         == Some(data.priority.to_string().as_str())
             })),
             "{grants:?}\n{readout}"
@@ -445,8 +440,8 @@ pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
         .expect("a process");
     let wireplumber = wireplumber.to_string();
     let refused = seated.said(&REALTIME_CALLER_NOT_ENTITLED, |entry| {
-        field(entry, "ATOMOS_REALTIME_PROCESS") == Some(wireplumber.as_str())
-            && field(entry, "ATOMOS_REALTIME_USER") == Some(uid.as_str())
+        entry.text("ATOMOS_REALTIME_PROCESS") == Some(wireplumber.as_str())
+            && entry.text("ATOMOS_REALTIME_USER") == Some(uid.as_str())
     });
     println!("{READ}: the grant's word to WirePlumber\n{refused:?}");
 }
@@ -474,7 +469,7 @@ pub(crate) fn whoever_else_asks_is_refused(seated: &Seated) {
         assert!(said.contains("policy: SCHED_OTHER"), "{said}");
         // Refused as neither the compositor nor the sound server.
         let refused = seated.said(&REALTIME_CALLER_NOT_ENTITLED, |entry| {
-            field(entry, "ATOMOS_REALTIME_THREAD") == Some(tid)
+            entry.text("ATOMOS_REALTIME_THREAD") == Some(tid)
         });
         println!("{READ}: the grant's word\n{refused:?}");
     }
@@ -581,8 +576,8 @@ pub(crate) fn a_person_at_no_screen_is_granted_nothing(seated: &Seated) {
     // Refused as at no seat's screen.
     let thread = data.tid.to_string();
     let refused = seated.said(&REALTIME_CALLER_AWAY, |entry| {
-        field(entry, "ATOMOS_REALTIME_THREAD") == Some(thread.as_str())
-            && field(entry, "ATOMOS_REALTIME_USER") == Some(uid.as_str())
+        entry.text("ATOMOS_REALTIME_THREAD") == Some(thread.as_str())
+            && entry.text("ATOMOS_REALTIME_USER") == Some(uid.as_str())
     });
     println!("{READ}: the grant's word\n{refused:?}");
     assert!(

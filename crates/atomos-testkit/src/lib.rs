@@ -99,7 +99,8 @@
 //! And a QEMU test's [`evidence`]: its phases' times and its machines'
 //! consoles, kept whether it passed or failed, and every answer its
 //! machines said of a claim, as [`claims`]; the journal its machines hand
-//! out, in journald's export format, read by one reader, [`export`]; and
+//! out, in journald's export format as journald forwards it, read by the
+//! format's one reader (`atomos_journal_export::forwarded`); and
 //! each stop of a machine judged from that journal as its start is:
 //! [`stops`].
 //! And the configuration every property test runs by, its failing cases
@@ -177,7 +178,6 @@ pub mod dyndns2;
 pub mod elf;
 pub mod evidence;
 pub mod executable;
-pub mod export;
 pub mod floats;
 pub mod golden;
 pub mod heard;
