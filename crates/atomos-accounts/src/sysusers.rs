@@ -487,10 +487,10 @@ impl Databases {
     #[must_use]
     pub fn files(&self) -> [(&'static str, u32, &str); 4] {
         [
-            ("/etc/passwd", 0o644, &self.passwd),
-            ("/etc/group", 0o644, &self.group),
-            ("/etc/shadow", 0o000, &self.shadow),
-            ("/etc/gshadow", 0o000, &self.gshadow),
+            (crate::tables::PASSWD, 0o644, &self.passwd),
+            (crate::tables::GROUP, 0o644, &self.group),
+            (crate::tables::SHADOW, 0o000, &self.shadow),
+            (crate::tables::GSHADOW, 0o000, &self.gshadow),
         ]
     }
 }

@@ -345,9 +345,9 @@ instead (M9.22).
 
 It installs `systemd-boot` -- `systemd-bless-boot` and the check that holds it
 back -- and, for a machine that takes updates, `libssl3t64` and
-`tpm2-tools`, through [apt](apt.md), the accounts `atomos-receive` and, where
-it checks the version's own networks, `atomos-networks` through
-[account](account.md), writes through [system-file](system-file.md), and writes its units through the [unit module](systemd-unit.md).
+`tpm2-tools`, through [apt](apt.md); declares the accounts `atomos-receive`
+and, where it checks the version's own networks, `atomos-networks` through
+[account](account.md), which the accounts' composer makes; writes through [system-file](system-file.md), and writes its units through the [unit module](systemd-unit.md).
 
 ## Declared ports
 
@@ -419,7 +419,7 @@ the raise's judge after it are handed. Below the header every system file carrie
 | `/etc/atomos/brake` | The velocity brake's limits, per class an hour's and a day's for one administrator and for all together -- the defaults, or lower, or higher where the project acknowledged `brake-raised` |
 | `/etc/atomos/recovery` | The public half of the project's recovery key, on every machine of a project that has one -- written by this step from the project's `recovery` block alone, apart from what the image is told of the administrators: what may give any approval of the velocity brake alone, and what atomos Setup escrows a machine's own key to where its TPM opens its vault ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-24) |
 | `/etc/atomos/credentials.d/updates` | The keyring's table (`0600`): `give`, to `atomos-update-receive@.service`, the credential `receiver.key`, the vault's entry `receiver_<machine>` -- the key the project made for the machine's receiver, given to each connection's instance of the template |
-| `/etc/passwd`, `/etc/group` | `atomos-receive`, a service account with no home, no shell and no way in, which the receiver runs as and the push and report sockets belong to; and, where the version's own networks are checked, `atomos-networks`, another such, which `atomos-update-networks.service` runs as -- Debian's system bus closes the connection of a user of the moment as it opens; and on every machine with administrators `atomos-restart`, another such, which `atomos-update-restart.service` runs as, for the same reason (M9.63) |
+| `/etc/passwd`, `/etc/group` | Declared, and written by the accounts' composer: `atomos-receive`, a service account with no home, no shell and no way in, which the receiver runs as and the push and report sockets belong to; and, where the version's own networks are checked, `atomos-networks`, another such, which `atomos-update-networks.service` runs as -- Debian's system bus closes the connection of a user of the moment as it opens; and on every machine with administrators `atomos-restart`, another such, which `atomos-update-restart.service` runs as, for the same reason (M9.63) |
 | `/etc/systemd/system/atomos-update-receive@<interface>.socket` | Where `atomos publish` reaches the machine: TCP 7443 on each interface of the networks `updates.reachable_from` names -- the wire's, and the tunnel beside it where a `WireGuard` access joins the network -- bound to it (`BindToDevice=`), an instance of the receiver for each connection (`Accept=yes`), 16 at once on each and 4 from one address at most, for what comes before a handshake; one publication at a time carried of them (the receiver's lock) |
 | `/etc/systemd/system/base-agent-atomos\x2dupdate\x2dreceive.slice.d/10-atomos-together.conf` | All the receiver's instances at once, on however many interfaces, in the slice of their own below the agents' layer that the receiver's template names (`Slice=`, decision 0152): held to what 16 hold, 1 GiB (`MemoryMax=1024M`) and 64 tasks (`TasksMax=64`) -- decision 0098's total, whatever the number of networks named |
 | `/etc/systemd/system/sys-subsystem-net-devices-<interface>.device.d/10-atomos-upholds-atomos-update-receive.conf` | The interface's device upholds its socket (`Upholds=`): listening whenever the interface is there, however late or often it appears; the binding stops it as the interface goes |
