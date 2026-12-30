@@ -93,10 +93,6 @@ fn answering(socket: &Path, connections: usize) -> std::thread::JoinHandle<Vec<S
 }
 
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
-)]
 fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
     // Technique: state transition, through every way the harness
     // drives a machine: prepared to start, waited for at a prompt and
@@ -553,11 +549,11 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
             // Begun: a head that says more than has come.
             let number = records_in(&transcript) + 1;
             let begun = &line[at..];
-            let mut file = std::fs::OpenOptions::new()
-                .append(true)
-                .open(&transcript)
-                .expect("its transcript");
-            write!(file, "{number} {} {begun}", begun.len() + 1).expect("begun");
+            atomos_append::Log::open(&transcript)
+                .and_then(|mut log| {
+                    log.append(format!("{number} {} {begun}", begun.len() + 1).as_bytes())
+                })
+                .expect("begun");
         }
     }
     Machine {
@@ -828,11 +824,14 @@ pub(in crate::qemu) fn transcribed(file: &Path, text: &str) {
         .zip(records_in(file) + 1..)
         .map(|(line, number)| atomos_test_world::transcript::record(number as u64, line))
         .collect();
+    // Made where it is not there yet, and appended to by the one leaf.
     std::fs::OpenOptions::new()
         .create(true)
-        .append(true)
+        .truncate(false)
+        .write(true)
         .open(file)
-        .and_then(|mut file| file.write_all(records.as_bytes()))
+        .and_then(|_| atomos_append::Log::open(file))
+        .and_then(|mut log| log.append(records.as_bytes()))
         .expect("transcribed");
 }
 
@@ -2540,10 +2539,6 @@ mod told {
     }
 
     #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
-    )]
     fn a_line_told_the_daemon_is_on_its_line_and_its_answer_read_from_after_it() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(
@@ -2601,10 +2596,6 @@ mod told {
     }
 
     #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
-    )]
     fn one_claim_is_broken_asked_and_mended_on_the_daemon_s_line_and_answered_after_it() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(
@@ -2648,10 +2639,6 @@ mod told {
     }
 
     #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
-    )]
     fn a_unit_s_wakes_are_asked_over_a_span_and_its_line_read() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(
@@ -2876,10 +2863,6 @@ mod answers {
     /// earlier ask, then the line, then the answer); oracle: the line
     /// the daemon heard and the answer it gave.
     #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
-    )]
     fn a_claim_asked_alone_is_told_by_its_id_and_answered_after_the_line() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(
@@ -2919,10 +2902,6 @@ mod answers {
     /// Technique: state transition (broken, then mended); oracle: the
     /// lines the daemon heard and what it said of each.
     #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
-    )]
     fn a_claim_broken_and_mended_is_told_by_its_id_and_each_said_after_its_line() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(

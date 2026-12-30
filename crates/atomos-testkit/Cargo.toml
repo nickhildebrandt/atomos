@@ -191,6 +191,9 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+# A stand-in machine's transcript appended to by the one leaf of the append
+# form (§5d rule 52).
+atomos-append = { workspace = true }
 # The firmware's event log of a machine's start read, replayed against the
 # PCRs it read and PCR 7 predicted across a Secure Boot certificate update
 # (archreview-r28, R28-3).

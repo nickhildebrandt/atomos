@@ -1724,6 +1724,7 @@ dependencies = [
 name = "atomos-event-loop"
 version = "0.1.0"
 dependencies = [
+ "atomos-append",
  "atomos-error",
  "atomos-mounts",
  "atomos-syscall",
@@ -4985,6 +4986,7 @@ dependencies = [
 name = "atomos-testkit"
 version = "0.1.0"
 dependencies = [
+ "atomos-append",
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-attestation",

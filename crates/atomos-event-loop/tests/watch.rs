@@ -7,7 +7,7 @@
 mod common;
 
 use std::ffi::OsString;
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io::Write as _;
 use std::path::Path;
 use std::thread;
@@ -53,10 +53,8 @@ fn told_until(event_loop: &mut EventLoop<Told<FileChange>>, last: &FileChange) -
 
 /// `contents` appended to the file at `path`, opened and closed for it.
 fn appended(path: &Path, contents: &[u8]) {
-    OpenOptions::new()
-        .append(true)
-        .open(path)
-        .and_then(|mut file| file.write_all(contents))
+    atomos_append::Log::open(path)
+        .and_then(|mut log| log.append(contents))
         .expect("appended");
 }
 
@@ -475,16 +473,12 @@ fn done(act: &Act, watched: &Path, beside: &Path, present: &mut [bool; 3]) -> Ve
             ]
         }
         Act::Interleaved(one, other) if present[one] && present[other] && one != other => {
-            let open = |at: usize| {
-                OpenOptions::new()
-                    .append(true)
-                    .open(watched.join(NAMES[at]))
-                    .expect("opened")
-            };
+            let open =
+                |at: usize| atomos_append::Log::open(&watched.join(NAMES[at])).expect("opened");
             let (mut first, mut second) = (open(one), open(other));
             for _ in 0..3 {
-                first.write_all(b"1").expect("written");
-                second.write_all(b"2").expect("written");
+                first.append(b"1").expect("written");
+                second.append(b"2").expect("written");
             }
             drop(first);
             drop(second);

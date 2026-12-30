@@ -61,6 +61,9 @@ atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A watched file appended to, as a program appends: by the one leaf of the
+# append form (§5d rule 52).
+atomos-append = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The tests the `harness = false` targets list and run, with libtest's

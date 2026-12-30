@@ -749,6 +749,10 @@ pub fn moved_across(from: &Path, to: &Path) -> Result<(), io::Error> {
 }
 
 /// [`moved_across`], the kernel asked as `kernel` does.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what exists given a second name in the target's directory, to be renamed over the target within it, by no rename across directories (measurement 0476; §5d rule 52)"
+)]
 fn moved_across_with(kernel: Kernel, from: &Path, to: &Path) -> Result<(), io::Error> {
     let mut moving = OsString::from(MOVING_PREFIX);
     moving.push(to.file_name().unwrap_or_default());

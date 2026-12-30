@@ -268,7 +268,7 @@ mod tests {
         let inotify = made();
         let watch = super::add_watch(&inotify, &path, WatchFlags::MODIFY).expect("watched");
         std::fs::OpenOptions::new()
-            .append(true)
+            .write(true)
             .open(&path)
             .and_then(|mut file| file.write_all(b"x"))
             .expect("written");

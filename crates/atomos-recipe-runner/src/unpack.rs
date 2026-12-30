@@ -275,15 +275,7 @@ fn unpack_within(file: &str, bytes: impl Read, into: &Path, limits: Limits) -> R
                 refusal: Refusal::Empty,
             });
         }
-        if let Some(link) = links.iter().find(|link| {
-            path.starts_with(link.as_str()) && path.as_bytes().get(link.len()) == Some(&b'/')
-        }) {
-            return Err(Refused::BelowLink {
-                file: file.to_owned(),
-                member: shown,
-                link: link.clone(),
-            });
-        }
+        below_link(file, &shown, &path, &links)?;
         let target = into.join(&path);
         // The directories it is laid in, below `into`, which is made.
         if let Some((directories, _)) = path.rsplit_once('/') {
@@ -349,6 +341,27 @@ fn unpack_within(file: &str, bytes: impl Read, into: &Path, limits: Limits) -> R
     // The deepest first: a directory's time is set after every one below it.
     for (path, (mode, mtime)) in directories.iter().rev() {
         given(&into.join(path), *mode | 0o700, *mtime)?;
+    }
+    Ok(())
+}
+
+/// [`Refused::BelowLink`] for the member `shown` of `file` laid at `path` below
+/// one of the `links` the release laid before it: a link is never a directory
+/// a release writes through.
+fn below_link(
+    file: &str,
+    shown: &str,
+    path: &str,
+    links: &BTreeSet<String>,
+) -> Result<(), Refused> {
+    if let Some(link) = links.iter().find(|link| {
+        path.starts_with(link.as_str()) && path.as_bytes().get(link.len()) == Some(&b'/')
+    }) {
+        return Err(Refused::BelowLink {
+            file: file.to_owned(),
+            member: shown.to_owned(),
+            link: link.clone(),
+        });
     }
     Ok(())
 }
