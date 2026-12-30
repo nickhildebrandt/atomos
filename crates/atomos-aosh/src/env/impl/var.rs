@@ -133,6 +133,7 @@ mod electric_values {
         history::{History, history_id_from_var},
         kill::kill_entries,
         reader::{commandline_get_state, reader_status_count},
+        sprintf,
         threads::is_main_thread,
     };
 

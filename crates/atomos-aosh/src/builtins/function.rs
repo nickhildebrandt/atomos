@@ -281,7 +281,7 @@ fn validated_function_name<'args>(
 ) -> Result<&'args wstr, ErrorCode> {
     let Some(&name) = argv.get(1) else {
         streams
-            .err
+            .error
             .append(&sprintf!("%s: function name required", CMD));
         return Err(STATUS_INVALID_ARGS);
     };
@@ -340,7 +340,7 @@ pub fn function(
     let (function_name, mut opts) = parsed(parser, streams, c_args)?;
 
     if opts.print_help {
-        builtin_print_error_trailer(parser, streams.err, CMD);
+        builtin_print_error_trailer(parser, streams.error, CMD);
         return Ok(SUCCESS);
     }
 

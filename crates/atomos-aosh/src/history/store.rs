@@ -1116,7 +1116,7 @@ impl History {
             for &search_string in search_args {
                 if search_string.is_empty() {
                     streams
-                        .err
+                        .error
                         .append(L!("Searching for the empty string isn't allowed"));
                     return false;
                 }

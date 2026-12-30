@@ -185,11 +185,11 @@ fn autoload_names(names: &mut HashSet<WString>, vars: &dyn Environment, get_hidd
         // that failed is not asked again (fish asked again, and a lasting
         // failure would have repeated without end).
         while let Some(Ok(entry)) = dir.next() {
-            if !get_hidden && entry.name.char_at(0) == '_' {
+            if !get_hidden && entry.name().char_at(0) == '_' {
                 continue;
             }
             let suffix = L!(".fish");
-            let name = &entry.name;
+            let name = entry.name();
             if name.len() > suffix.len() && name.ends_with(suffix) && !entry.is_dir() {
                 names.insert(name.slice_to(name.len() - suffix.len()).to_owned());
             }
