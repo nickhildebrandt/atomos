@@ -96,12 +96,15 @@ fn the_rounds_the_bench_needs_by_each_rule_measured_on_its_baseline() {
         "host\tscenario\trounds\tleast\tfixed: verdict, interval\tsequential: verdict, at pair"
     );
     // Each scenario's least change that counts, as the table of budgets
-    // bounds it (decision 0279 section 4).
+    // bounds it (decision 0279 section 4); no release before's table, so
+    // no cell of it is spent.
     let bounded = atomos_ci::bench::bounds::read(
         std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/budgets.tsv")),
-        None,
+        std::path::Path::new("/nonexistent/ci/budgets.tsv"),
+        atomos_ci::verdict::today(),
     )
-    .expect("the table of budgets");
+    .expect("the table of budgets")
+    .scenarios;
     for host in ["atomos-build", "atomos-build8"] {
         for rounds in measured_on(host) {
             let least = bounded
