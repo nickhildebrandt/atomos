@@ -14428,8 +14428,8 @@ holding no right** (D-20261226-1659): the rules in
 `/etc/atomos/session-places.conf`, the storage module's, outside
 `tmpfiles.d`, applied below that person's home alone once its filesystem is
 mounted, before the units that bind them.
-And a person's home a filesystem other than the image's holds -- a mount or
-a pool's dataset, at the home or above it, whose top is whoever made it --
+And a person's home a pool's dataset holds -- at the home or above it, its
+top root's as ZFS makes it; a mount never holds one, which is refused --
 is given to its person, `0700`, at every start, from the one list
 `Config::held_homes`: `/etc/tmpfiles.d/atomos-homes.conf`, the storage
 module's as well, never a right more for a unit of the person's session --
