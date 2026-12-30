@@ -406,6 +406,16 @@ pub enum Check {
         /// Source path, as written in the configuration.
         source: String,
     },
+    /// The machine's resolver, what it kept of `name` forgotten through
+    /// atomos's own client (`flush <name>`, decision 0313), asked for it
+    /// again: its answer holds `answer` -- after a way out cut and back, the
+    /// claim that the resolver answers its servers' word (measurement 0440).
+    AnswersAnew {
+        /// The name, as the resolver is asked for it.
+        name: String,
+        /// What its answer holds: an address the world gives the name.
+        answer: String,
+    },
     /// A time request sent to this address gets the clock's answer to it.
     ///
     /// Answered, not synchronised: a clock that has nobody to ask yet still

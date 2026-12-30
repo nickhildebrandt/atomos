@@ -179,6 +179,8 @@ crates/atomos-node-health/tests/program.rs	Duration::from_mins(1)	the period the
 crates/atomos-node-health/tests/program.rs	Duration::from_secs(180)	the watchdog's time the test's systemd names to the watch
 crates/atomos-node-health/tests/program.rs	Duration::from_secs(90)	half the watchdog's time, which the watch hands each wait and the test reads back
 crates/atomos-testd/src/woken.rs	Duration::from_secs(600)	the span the line asks for, which the test reads back as the pause the daemon takes
+crates/atomos-cli/tests/qemu/way_out_returns.rs	Duration::from_secs(2)	the claim, REQ-UNBOUND-23's two seconds: a cut that keeps the router's address answered within it of the way out's return, measured after the answer came
+crates/atomos-cli/tests/qemu/way_out_returns.rs	Duration::from_secs(18)	the claim, REQ-UNBOUND-23's own eighteen seconds: a cut that takes the router's address too answered within the probe's delay of the way out's return, measured after the answer came
 crates/atomos-cli/tests/qemu/woken.rs	Duration::from_mins(30)	the span of the machine's own time the measurement counts the watch's wakes over
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(240)	a value the code under test answers
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(30)	a value the code under test answers
@@ -1199,6 +1201,8 @@ crates/atomos-power/tests/service.rs	Duration::from_millis(250)	the fuel gauge's
 crates/atomos-power/tests/service.rs	Duration::from_hours(1)	how often the service looks at the supplies again, an hour, so that only the gauge's trust in the rate again brings the time
 crates/atomos-power/tests/gauge.rs	Duration::from_secs(1_728)	the time to full the gauge says of one battery's 4.8 Wh to its 60 % limit at 10 W beside another held above its limit, worked out by hand
 crates/atomos-modules/tests/ipv6.rs	Duration::from_secs(2)	the window the IPv6 oracle listens in for the machine's answer on a wire: its end, nothing arriving within it, is what each unanswered case expects
+crates/atomos-modules/tests/way_out_returns.rs	Duration::from_secs(2)	the claim, REQ-UNBOUND-23's two seconds: the first right answer within it of the way out's return, measured after the answer came
+crates/atomos-modules/tests/way_out_returns.rs	Duration::from_secs(18)	the claim, REQ-UNBOUND-23's own eighteen seconds where the resolvers refused every connection: the first right answer within the probe's delay of the way out's return, measured after the answer came
 crates/atomos-monotonic/src/lib.rs	Duration::from_secs(1)	a while handed to a moved clock or after a deadline, the subject: the clock and the time left move by it exactly
 crates/atomos-monotonic/src/lib.rs	Duration::from_secs(2)	the sum a moved clock or a deadline's time left is asserted at, the subject: what moved it, exactly
 crates/atomos-monotonic/src/lib.rs	Duration::from_secs(3)	a while handed to a moved clock, or a deadline handed over, the subject: the clock and the time left move by it exactly

@@ -422,6 +422,18 @@ const SERVER: &str = "server:\n\
      \x20   # A name proven not to exist proves every name under it absent, and a\n\
      \x20   # signed denial answers for the names between the two it names (RFC 8198).\n\
      \x20   aggressive-nsec: yes\n\
+     \x20   # A resolver that failed while the way out was gone is asked again, one\n\
+     \x20   # question of the clients' every 13 seconds at most, from the moment the\n\
+     \x20   # way is back: probed, though it counts as out of reach, and its timeout\n\
+     \x20   # held to 12 seconds -- by default it is asked nothing for up to 15\n\
+     \x20   # minutes (infra-host-ttl) and its timeout doubles to two minutes. 12000\n\
+     \x20   # is the least cap a reload keeps: Unbound works out the timeout a probe\n\
+     \x20   # takes over at anew at each reload from the one it had, and below 12000\n\
+     \x20   # the first reload sets it to 12000, which a capped timeout never reaches -- a\n\
+     \x20   # resolver at the cap asked nothing for 15 minutes. No flood of probes\n\
+     \x20   # (measurement 0440).\n\
+     \x20   infra-keep-probing: yes\n\
+     \x20   infra-cache-max-rtt: 12000\n\
      \x20   # Why an answer is what it is, said to the client that asked, in the answer\n\
      \x20   # itself (Extended DNS Errors, RFC 8914), and to nobody else: a report of\n\
      \x20   # it (RFC 9567) would tell the agent a zone names what was asked here, so\n\

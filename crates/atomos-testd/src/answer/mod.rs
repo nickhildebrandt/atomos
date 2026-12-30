@@ -25,6 +25,7 @@ pub(crate) use running::{
     Ran, Running, WEIGHED, output_within, ran_once, start, talk_to, weighed_run, weighing,
 };
 
+mod anew;
 mod attack;
 mod command;
 mod password;
@@ -352,49 +353,25 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     if let Some(answer) = crate::pool_services::about(kind, &fields, asking) {
         return answer;
     }
-    if let Some(answer) = about_the_room(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::arc::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = about_the_clock(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::journal::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::isolation::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::ingress::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::hardware::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::iommu::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::memory::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::mounted::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::enforced::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::desktop::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::disc::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::neighbours::about(kind, &fields) {
-        return answer;
-    }
-    if let Some(answer) = crate::written::about(kind, &fields) {
+    // The daemon's own modules, each answering the kinds it knows, asked
+    // in this order.
+    if let Some(answer) = about_the_room(kind, &fields)
+        .or_else(|| crate::arc::about(kind, &fields))
+        .or_else(|| about_the_clock(kind, &fields))
+        .or_else(|| anew::about(kind, &fields))
+        .or_else(|| crate::journal::about(kind, &fields))
+        .or_else(|| crate::isolation::about(kind, &fields))
+        .or_else(|| crate::ingress::about(kind, &fields))
+        .or_else(|| crate::hardware::about(kind, &fields))
+        .or_else(|| crate::iommu::about(kind, &fields))
+        .or_else(|| crate::memory::about(kind, &fields))
+        .or_else(|| crate::mounted::about(kind, &fields))
+        .or_else(|| crate::enforced::about(kind, &fields))
+        .or_else(|| crate::desktop::about(kind, &fields))
+        .or_else(|| crate::disc::about(kind, &fields))
+        .or_else(|| crate::neighbours::about(kind, &fields))
+        .or_else(|| crate::written::about(kind, &fields))
+    {
         return answer;
     }
     if kind == crate::denials::KIND

@@ -146,6 +146,7 @@ unescaped is part of the field it is in.
 | `port-closed` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
 | `echo-answered`, `echo-unanswered` | network; the claim is that an echo (ICMP) sent from a host on it to the machine's address there is answered -- or, `echo-unanswered`, is not (Q-255) |
 | `ntp-answers` | the address; the claim is that a time request sent to its port 123 gets the clock's answer to it |
+| `answers-anew` | name, and what its answer holds; the claim is that the machine's resolver, what it kept of the name forgotten first -- `flush <name>` told Unbound through atomos's own client of its control socket (decision 0313), its addresses, aliases and any failure kept for it gone -- answers the name asked by `dig` with that in its answer: asked of its servers now, so that a way out cut and back that left the resolver unable to ask them fails it, where an answer it kept would not (measurement 0440). A resolver that refuses the forgetting, or cannot be reached, fails it, saying which |
 | `routes` | from, to |
 | `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
 | `no-route` | from, to, and a port where only that port is meant: sent by a host on `from`, which a route narrowed to other ports does not let through there |
