@@ -50,6 +50,7 @@ const IMAGE: Pinned = Pinned {
     sha256: "439392024a2d372cd83d32f115196f3eec70436ae98a5d3adbf3f9232b1b4369",
     size: 341_835_776,
     name: "debian-13.qcow2",
+    gone: "20261217-2695 is gone from Debian's cloud images: pin anew",
 };
 
 /// Debian 13's SSSD, as its `Packages` gives it: from Debian's archive or,
@@ -65,6 +66,7 @@ const SSSD: [Pinned; 2] = [
         sha256: "72317628a61ce4be8235ff8a6cd2a82b9b3d195521678c112d4a15db8fbdfbcc",
         size: 1_265_452,
         name: "sssd-common.deb",
+        gone: SUPERSEDED,
     },
     Pinned {
         sources: &[
@@ -75,8 +77,13 @@ const SSSD: [Pinned; 2] = [
         sha256: "0aa1655b6cd7fd9bbaed2811d11cc74572d30133908a36403796b7e7076fbdca",
         size: 48_232,
         name: "sssd-proxy.deb",
+        gone: SUPERSEDED,
     },
 ];
+
+/// What it means that neither Debian's archive nor its snapshot archive
+/// has a pinned package any more.
+const SUPERSEDED: &str = "gone from Debian's archive and its snapshot archive: pin anew";
 
 /// The recording, which atomos's reader is held to.
 const RECORDED: &str = concat!(
