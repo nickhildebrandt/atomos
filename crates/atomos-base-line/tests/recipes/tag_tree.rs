@@ -373,7 +373,7 @@ fn every_unsigned_source_of_the_line_names_its_tag_s_tree() {
             }
         }
     }
-    assert_eq!(unsigned.len(), 26, "{unsigned:?}");
+    assert_eq!(unsigned.len(), 30, "{unsigned:?}");
 }
 
 /// Verifies: M24.86. Technique: exhaustive, over every recipe of the line.

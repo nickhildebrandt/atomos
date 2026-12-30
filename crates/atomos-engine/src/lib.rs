@@ -32,6 +32,7 @@ pub mod host;
 pub mod image_caches;
 pub mod images;
 pub mod index;
+pub mod jobs;
 pub mod keys;
 pub mod layer;
 pub mod line;

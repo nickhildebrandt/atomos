@@ -48,13 +48,15 @@ build:
       - drivers/usb/gadget
     switches:
       # The security modules, in the owner's order: Landlock, lockdown, Yama,
-      # AppArmor and BPF, one of each kind (decision 0300: AppArmor is in the
-      # kernel; Landlock's ABI 11 chose the line,
-      # `security/landlock/syscalls.c:175@v7.3`). AppArmor holds only until the
-      # release in which SELinux enforces; SELinux takes its place in this order
-      # then (decision 0451, the owner's D-20261229-2247). Lockdown is forced to
-      # integrity, what atomos claims of every machine: tracefs and the BPF the
-      # ingress loads stay, which confidentiality would close.
+      # AppArmor, IPE and BPF, one of each kind (decision 0300: AppArmor is in
+      # the kernel; Landlock's ABI 11 chose the line,
+      # `security/landlock/syscalls.c:175@v7.3`; IPE by Q-578, where upstream's
+      # own order puts it, before BPF, `security/Kconfig:272`). AppArmor holds
+      # only until the release in which SELinux enforces; SELinux takes its
+      # place in this order then (decision 0451, the owner's D-20261229-2247).
+      # Lockdown is forced to integrity, what atomos claims of every machine:
+      # tracefs and the BPF the ingress loads stay, which confidentiality would
+      # close.
       - enable: SECURITY
         verified_in: [security/Kconfig:73]
         reason: {row: M24.13}
@@ -86,8 +88,8 @@ build:
         verified_in: [kernel/bpf/Kconfig:92]
         reason: {row: M24.13}
       - set: LSM
-        value: landlock,lockdown,yama,apparmor,bpf
-        verified_in: [security/Kconfig:268]
+        value: landlock,lockdown,yama,apparmor,ipe,bpf
+        verified_in: [security/Kconfig:268, security/Kconfig:272]
         reason: {decision: "0300"}
 
       # SELinux, atomos's mandatory access control as strict as it can be
@@ -129,12 +131,31 @@ build:
         verified_in: [security/safesetid/Kconfig:2]
         reason: {row: M24.13}
 
-      # IPE is planned by Q-578 (47-apparmor), and one kernel for every image
-      # either has it for all or for none (archreview-r29 R29-6): until the
-      # coordinator rules, it is off, as debianexit strand k proposes, said open.
-      - disable: SECURITY_IPE
+      # IPE, Integrity Policy Enforcement (Q-578): only what the verified image
+      # holds executes, where the machine's contents admit it. One kernel for
+      # every image has it for all (archreview-r29 R29-6); without a policy it
+      # decides nothing, so an image whose contents keep it off loads none.
+      # Each image's policy names its own root hash (`dmverity_roothash`), which
+      # no kernel build can know: so no policy is built in, and a policy comes
+      # signed by the project's Secure Boot db key, in the step that signs the
+      # image's UKI (the coordinator's ruling of 2026-12-30 on Q-578, option A).
+      # The kernel believes it from the platform keyring, which the firmware's
+      # db fills (below, M24.14); the secondary keyring is not built.
+      - enable: SECURITY_IPE
         verified_in: [security/ipe/Kconfig:6]
-        reason: {open: Q-578}
+        reason: {decision: Q-578}
+      - enable: IPE_PROP_DM_VERITY
+        verified_in: [security/ipe/Kconfig:56]
+        reason: {decision: Q-578}
+      - clear: IPE_BOOT_POLICY
+        verified_in: [security/ipe/Kconfig:25]
+        reason: {decision: Q-578}
+      - disable: IPE_POLICY_SIG_SECONDARY_KEYRING
+        verified_in: [security/ipe/Kconfig:35]
+        reason: {row: M24.14}
+      - enable: IPE_POLICY_SIG_PLATFORM_KEYRING
+        verified_in: [security/ipe/Kconfig:45, security/ipe/policy.c:188]
+        reason: {decision: Q-578}
 
       # What the kernel tells and gives of itself.
       - enable: SECURITY_DMESG_RESTRICT
@@ -393,8 +414,24 @@ build:
       - enable: MODULE_SIG_SHA512
         verified_in: [kernel/module/Kconfig:311]
         reason: {row: M24.14}
-      - disable: INTEGRITY_PLATFORM_KEYRING
-        verified_in: [security/integrity/Kconfig:56]
+      # The platform keyring, filled from the firmware's db (and, under Secure
+      # Boot, from shim's MokListRT, which no atomos machine boots through), for
+      # IPE alone (Q-578, option A). Module signatures never read it: they ask
+      # for the secondary keyring, which is the built-in trusted keys where no
+      # secondary is built (`kernel/module/signing.c:64-67`,
+      # `certs/system_keyring.c:341-346`), so the release's module key stays the
+      # one key a module loads by (M24.11). Of its other readers in 7.3.10,
+      # kexec is not built, dm-verity's root-hash signatures are held off it,
+      # and a BPF program's signature checked against it only narrows what the
+      # program may bind (`kernel/bpf/verifier.c:19194-19199`).
+      - enable: INTEGRITY_PLATFORM_KEYRING
+        verified_in: [security/integrity/Kconfig:56, kernel/module/signing.c:64-67]
+        reason: {row: M24.14}
+      - enable: LOAD_UEFI_KEYS
+        verified_in: [security/integrity/Kconfig:100, security/integrity/platform_certs/load_uefi.c:182-191]
+        reason: {row: M24.14}
+      - disable: DM_VERITY_VERIFY_ROOTHASH_SIG_PLATFORM_KEYRING
+        verified_in: [drivers/md/Kconfig:603, drivers/md/dm-verity-verify-sig.c:149]
         reason: {row: M24.14}
       - disable: INTEGRITY_MACHINE_KEYRING
         verified_in: [security/integrity/Kconfig:66]

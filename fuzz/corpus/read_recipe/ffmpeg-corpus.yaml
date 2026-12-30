@@ -278,3 +278,25 @@ outputs:
     - file: /usr/lib/pkgconfig/libswscale_corpus.pc
       mode: "0644"
     - directory: /usr/share/ffmpeg/examples
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# GitHub's archive of the tag n9.1 (FFmpeg's mirror of git.ffmpeg.org).
+# The tarball adds one file, FF_VERSION, and leaves out 27 (atomos's
+# reader, 2026-12-30): the version the build reads, trusted by its
+# SHA-256 until row M24.87 takes it from the tag (the coordinator,
+# 2026-12-30 16:25, on tarballtagwired's note of 16:00).
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export (git and atomos's
+# reader on atomos-build21, 2026-12-30).
+tag_tree:
+  object: 9d106a4c5a139fac2a62c349817017191217a9d8
+  commit: 74e4393595cf2b5857f0da925c4e0dd74ea306e5
+  tree: eed36c7cb77a542a4dcbda4805fafeec0ade05e7
+  export_tree: eed36c7cb77a542a4dcbda4805fafeec0ade05e7
+  url: https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n9.1.tar.gz
+  content: acb9f4df14344d53fe6cad76a4774dbb39ee189cefceb973e3f03aff1dc5f424
+  trusted:
+    - why: "the release's version file, which the tag lacks: ffbuild/version.sh reads it for the version FFmpeg says (ffbuild/version.sh:37-38)"
+      row: M24.87
+      files:
+        - {path: FF_VERSION, sha256: f3fe2b7c00f1faf1f7c7786ffac31c7e572029419f16f074536aae4e5d126a79}

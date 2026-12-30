@@ -577,9 +577,9 @@ fn built(
         path: store.to_owned(),
         why: atomos_error::said(&error),
     })?;
-    let sandbox =
-        atomos_engine::sandbox::Sandbox::new(store.join("sandbox"), store.join("packages"))
-            .map_err(Error::Sandbox)?;
+    let beside = store.join("sandbox");
+    let sandbox = atomos_engine::sandbox::Sandbox::new(&beside, store.join("packages"))
+        .map_err(Error::Sandbox)?;
     let means = Means {
         registry: with.registry,
         cache: &cache,
@@ -612,13 +612,17 @@ fn built(
                 )
                 .map_err(line::Unmade::Releases)
             };
+            // The run's one job server, beside the sandboxes, every recipe's
+            // build taking its jobs from it.
+            let pool = atomos_engine::jobs::of_the_run(&beside)
+                .map_err(|error| Error::Sandbox(error.into()))?;
             standalone::build(locking, &means, |facility| {
                 let named: Vec<String> = packages.iter().map(|name| (*name).to_owned()).collect();
                 let (root, _) = environment(facility, &named)?;
                 Ok(line_part(
                     component.name,
                     (&root, names),
-                    &cache,
+                    (&cache, &pool),
                     (&releases, &sandbox),
                 ))
             })
@@ -657,14 +661,14 @@ type Releasing<'a> =
     &'a (dyn Fn(&atomos_recipe::Recipe) -> Result<line::Releases, line::Unmade> + Sync);
 
 /// What the base line's recipes `names` and every recipe they read make,
-/// built in `environment` ([`Making::Line`]) on `cache`, their releases
-/// had and their plans carried out as `releases` and `realise` do: every
-/// recipe's destination as one tree, under an address of every recipe's own
-/// key.
+/// built in `environment` ([`Making::Line`]) on `cache`, each on a token
+/// of `pool`, their releases had and their plans carried out as `releases`
+/// and `realise` do: every recipe's destination as one tree, under an
+/// address of every recipe's own key.
 fn line_part(
     component: &'static str,
     (environment, names): (&Rootfs, &[&str]),
-    cache: &atomos_engine::store::Cache,
+    (cache, pool): (&atomos_engine::store::Cache, &atomos_engine::jobs::Pool),
     (releases, realise): (Releasing<'_>, &dyn line::Realiser),
 ) -> Result<Kept, Error> {
     let recipes = atomos_base_line::recipes().map_err(Error::Recipes)?;
@@ -693,8 +697,7 @@ fn line_part(
             description: output,
         },
         compiler: output,
-        jobs: std::thread::available_parallelism()
-            .map_or(1, |jobs| u32::try_from(jobs.get()).unwrap_or(u32::MAX)),
+        pool,
     };
     let built = line::part(definition, names, &alone, cache, releases, realise)
         .map_err(|source| Error::Line { component, source })?;
@@ -1677,10 +1680,12 @@ mod tests {
             })
         };
         let names = ["ffmpeg"];
+        let tokens = tempfile::tempdir().expect("a directory");
+        let pool = atomos_engine::jobs::Pool::own(tokens.path(), 1).expect("a job server");
         let made = super::line_part(
             "ffmpeg",
             (&environment, &names),
-            &cache,
+            (&cache, &pool),
             (&|_| Ok(nothing_released()), &realise),
         )
         .expect("built");
@@ -1716,7 +1721,7 @@ mod tests {
         let again = super::line_part(
             "ffmpeg",
             (&environment, &names),
-            &cache,
+            (&cache, &pool),
             (&|_| Ok(nothing_released()), &realise),
         )
         .expect("kept");
@@ -1729,7 +1734,7 @@ mod tests {
             super::line_part(
                 "ffmpeg",
                 (&environment, &["no-such-recipe"]),
-                &cache,
+                (&cache, &pool),
                 (&|_| Ok(nothing_released()), &realise),
             ),
             Err(Error::Line { component: "ffmpeg", source: atomos_engine::line::Failure::Unknown(name) })
@@ -1740,7 +1745,7 @@ mod tests {
             super::line_part(
                 "ffmpeg",
                 (&Rootfs::new(), &names),
-                &cache,
+                (&cache, &pool),
                 (&|_| Ok(nothing_released()), &realise),
             ),
             Err(Error::Llvm {
