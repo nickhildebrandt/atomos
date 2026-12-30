@@ -477,6 +477,7 @@ fn what_each_network_asks_is_asked_beside_the_others_and_said_in_order() {
             None,
         ),
         (claim("dhcp-flood-withstood", &["office", "made-up"]), None),
+        (claim("proven", &["office", "tcp/22"]), None),
     ];
     for (claim, asker) in &claims {
         assert_eq!(super::asker(claim), *asker, "{}", claim.id);
@@ -490,7 +491,7 @@ fn what_each_network_asks_is_asked_beside_the_others_and_said_in_order() {
         super::Lanes {
             askers: vec![vec![4], vec![1, 3], vec![0], vec![9, 10]],
             names: vec![vec![18], vec![19], vec![20]],
-            rest: vec![2, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 21],
+            rest: vec![2, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 21, 22],
         }
     );
     for afresh in [false, true] {

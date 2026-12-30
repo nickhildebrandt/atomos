@@ -763,8 +763,7 @@ fn probed(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
                 .map(|Parsed(at)| at),
         ),
         // A certificate a project's test has this machine ask of another
-        // (`tls` with `by`), by the machine's own client and the prober's
-        // judgment.
+        // (`tls` with `by`), by its own client and the prober's judgment.
         ["ask-certificate"] => certificate_asked(invocation)?,
         // How long a connection to the machine takes, as a client waits for
         // it (Q-256).
@@ -780,9 +779,8 @@ fn probed(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
             probe::forged::packet_receiver,
             probe::forged::ANSWERED_WITHIN,
         ),
-        // A flood of DHCP discoveries for made-up hardware addresses, sent in
-        // the manner its argument says, while a client asks beside it
-        // (decision 0086).
+        // A flood of DHCP discoveries for made-up hardware addresses, in the
+        // manner its argument says, a client asking beside it (decision 0086).
         ["flood-discoveries"] => probe::starvation::flood_discoveries(
             one(invocation, 0)?,
             probe::starvation::packet_socket,
@@ -846,6 +844,18 @@ fn probed(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
             (address(invocation, 0)?, endpoint(invocation, 1)?),
             (probe::forged::raw_sender, probe::forged::packet_receiver),
             &probe::forged::FLOOD,
+        ),
+        // SYNs and handshake initiations in the prober's own name, none
+        // completed: what a sender's ceiling may not be spent by (attack-r9-1).
+        ["syns-in-its-name"] => probe::proven::syns_in_its_name(
+            (address(invocation, 0)?, endpoint(invocation, 1)?),
+            probe::forged::raw_sender,
+            &probe::proven::SYNS,
+        ),
+        ["initiations-in-its-name"] => probe::proven::initiations_in_its_name(
+            endpoint(invocation, 0)?,
+            atomos_syscall_process::random::Source,
+            &probe::proven::INITIATIONS,
         ),
         _ => return Ok(None),
     }))
