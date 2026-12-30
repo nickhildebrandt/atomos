@@ -270,6 +270,14 @@ deny = [
     # alone.
     { crate = "pq-sys", reason = "libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding (D-20261227-1953-5, decision 0230 as amended 2026-12-23)" },
     { crate = "pq-src", reason = "libpq is reached through atomos's own binding and Diesel's connection over it, never the foreign binding built from libpq's sources (D-20261227-1953-5, decision 0230 as amended 2026-12-23)" },
+    # vello_cpu, vello_common, peniko and kurbo left with drawing on the
+    # processor (D-20261227-2012-2): atomos-geometry is the one plane geometry,
+    # adopted from kurbo 0.13.2 (decision 0423 point 5; 01-geometryadopt,
+    # roadmap M22.708), and no crate depends on any of them again.
+    { crate = "kurbo", reason = "plane geometry: replaced by its one owner, atomos-geometry (decision 0423 point 5: one plane geometry, adopted from kurbo 0.13.2, which leaves with vello_cpu, vello_common and peniko (D-20261227-2012-2))" },
+    { crate = "peniko", reason = "plane geometry: replaced by its one owner, atomos-geometry (decision 0423 point 5: one plane geometry, adopted from kurbo 0.13.2, which leaves with vello_cpu, vello_common and peniko (D-20261227-2012-2))" },
+    { crate = "vello_common", reason = "plane geometry: replaced by its one owner, atomos-geometry (decision 0423 point 5: one plane geometry, adopted from kurbo 0.13.2, which leaves with vello_cpu, vello_common and peniko (D-20261227-2012-2))" },
+    { crate = "vello_cpu", reason = "plane geometry: replaced by its one owner, atomos-geometry (decision 0423 point 5: one plane geometry, adopted from kurbo 0.13.2, which leaves with vello_cpu, vello_common and peniko (D-20261227-2012-2))" },
     # One owner per data format (CONTRIBUTING.md §4, C-FORMATS-1):
     # each library of ci/formats.tsv is refused to every crate but
     # its format's owner, the crates the row names and the debts of

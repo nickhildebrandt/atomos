@@ -1,0 +1,139 @@
+drawn by vello_cpu 0.5.0 through atomos-paint's rasteriser (removed by 01-geometryadopt; decision 0423)
+request: Request {
+    transform: Affine(
+        [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+        ],
+    ),
+    region: Region {
+        x: 0,
+        y: 0,
+        width: 64,
+        height: 64,
+    },
+    background: [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+    ],
+    precision: Float,
+}
+departures:
+list: DisplayList {
+    items: [
+        Item {
+            kind: Fill {
+                path: BezPath(
+                    [
+                        MoveTo(
+                            (0.0, 0.0),
+                        ),
+                        LineTo(
+                            (64.0, 0.0),
+                        ),
+                        LineTo(
+                            (64.0, 64.0),
+                        ),
+                        LineTo(
+                            (0.0, 64.0),
+                        ),
+                        ClosePath,
+                    ],
+                ),
+                rule: NonZero,
+                paint: Pattern(
+                    Pattern {
+                        cell: DisplayList {
+                            items: [
+                                Item {
+                                    kind: Fill {
+                                        path: BezPath(
+                                            [
+                                                MoveTo(
+                                                    (0.0, 0.0),
+                                                ),
+                                                LineTo(
+                                                    (3.0, 0.0),
+                                                ),
+                                                LineTo(
+                                                    (3.0, 3.0),
+                                                ),
+                                                LineTo(
+                                                    (0.0, 3.0),
+                                                ),
+                                                ClosePath,
+                                            ],
+                                        ),
+                                        rule: NonZero,
+                                        paint: Solid(
+                                            Colour {
+                                                space: Rgb,
+                                                components: [
+                                                    0.0,
+                                                    0.0,
+                                                    0.0,
+                                                ],
+                                                alpha: 1.0,
+                                            },
+                                        ),
+                                        transform: Affine(
+                                            [
+                                                1.0,
+                                                0.0,
+                                                0.0,
+                                                1.0,
+                                                0.0,
+                                                0.0,
+                                            ],
+                                        ),
+                                    },
+                                    provenance: Provenance {
+                                        source: 0,
+                                        bytes: 0..1,
+                                        tag: 0,
+                                    },
+                                },
+                            ],
+                        },
+                        bounds: Rect { origin: (0.0, 0.0), size: 6.0W×6.0H },
+                        step: (
+                            6.0,
+                            6.0,
+                        ),
+                        transform: Affine(
+                            [
+                                0.955336489125606,
+                                0.29552020666133955,
+                                -0.29552020666133955,
+                                0.955336489125606,
+                                0.0,
+                                0.0,
+                            ],
+                        ),
+                    },
+                ),
+                transform: Affine(
+                    [
+                        1.0,
+                        0.0,
+                        0.0,
+                        1.0,
+                        0.0,
+                        0.0,
+                    ],
+                ),
+            },
+            provenance: Provenance {
+                source: 31,
+                bytes: 31..32,
+                tag: 0,
+            },
+        },
+    ],
+}

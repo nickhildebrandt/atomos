@@ -797,6 +797,11 @@ fn figure(element: &Element, budget: &mut Budget) -> Result<Figure, Error> {
 /// The segments of the path data `data`, each spent from `budget`:
 /// absolute commands `M`, `L`, `C` and `Z`, each a token of its own before
 /// its numbers -- as [`write`] writes them -- the first a move.
+///
+/// The data is read by the one reader of SVG's path data, `atomos-svg`,
+/// and the subset held to what it read: no implied, relative or other
+/// command, every letter and every number a token of its own between
+/// whitespace and commas, every coordinate within [`FARTHEST`].
 fn path(data: &str, budget: &mut Budget) -> Result<Vec<Segment>, Error> {
     let malformed = || {
         refused(
@@ -806,34 +811,60 @@ fn path(data: &str, budget: &mut Budget) -> Result<Vec<Segment>, Error> {
             "is no path of absolute M, L, C and Z beginning with M",
         )
     };
-    let mut tokens = data
+    // A work unit a command, as many as the figures `budget` has left, so
+    // that a path of more is refused as it was always refused: as more
+    // figures than the budget. Its bytes are bounded by that work, a
+    // command's each.
+    let reading = atomos_budget::Budget::new(atomos_budget::Limits {
+        bytes: u64::MAX,
+        work: u64::try_from(budget.left).unwrap_or(u64::MAX),
+    });
+    let read = match atomos_svg::read(data, &reading) {
+        Ok(read) => read,
+        Err(atomos_svg::Error::Stopped(_)) => {
+            return Err(Error::Figures {
+                limit: budget.limit,
+            });
+        }
+        Err(atomos_svg::Error::Malformed { .. }) => return Err(malformed()),
+    };
+    // Each token between whitespace and commas one letter or one number:
+    // as many tokens as the letters and numbers read.
+    let tokens = data
         .split(|character: char| is_space(character) || character == ',')
-        .filter(|part| !part.is_empty());
-    let point = |tokens: &mut dyn Iterator<Item = &str>| -> Result<Point, Error> {
-        let mut coordinate = || {
-            tokens
-                .next()
-                .and_then(decimal)
-                .filter(|value| value.abs() <= FARTHEST)
-                .ok_or_else(malformed)
-        };
-        Ok(Point {
-            x: coordinate()?,
-            y: coordinate()?,
-        })
+        .filter(|part| !part.is_empty())
+        .count();
+    let read_alone: usize = read
+        .commands()
+        .iter()
+        .map(|command| usize::from(!command.implied) + command.parameters.numbers().count())
+        .sum();
+    if tokens != read_alone {
+        return Err(malformed());
+    }
+    let point = |pair: atomos_svg::Pair| {
+        if pair.x.abs() <= FARTHEST && pair.y.abs() <= FARTHEST {
+            Ok(Point {
+                x: pair.x,
+                y: pair.y,
+            })
+        } else {
+            Err(malformed())
+        }
     };
     let mut segments = Vec::new();
-    while let Some(command) = tokens.next() {
+    for command in read.commands() {
         budget.spent()?;
-        segments.push(match command {
-            "M" => Segment::Move(point(&mut tokens)?),
-            "L" => Segment::Line(point(&mut tokens)?),
-            "C" => Segment::Cubic(
-                point(&mut tokens)?,
-                point(&mut tokens)?,
-                point(&mut tokens)?,
-            ),
-            "Z" => Segment::Close,
+        if command.implied || command.coordinates != atomos_svg::Coordinates::Absolute {
+            return Err(malformed());
+        }
+        segments.push(match command.parameters {
+            atomos_svg::Parameters::Move { to } => Segment::Move(point(to)?),
+            atomos_svg::Parameters::Line { to } => Segment::Line(point(to)?),
+            atomos_svg::Parameters::Cubic { first, second, to } => {
+                Segment::Cubic(point(first)?, point(second)?, point(to)?)
+            }
+            atomos_svg::Parameters::Close => Segment::Close,
             _ => return Err(malformed()),
         });
     }
@@ -1485,6 +1516,42 @@ mod tests {
                 "the drawing is no XML the reader takes: the XML document, at line 1, column \
                  {column}: the document holds more than the 65536 elements it may"
             )
+        );
+    }
+
+    /// Verifies: REQ-FORMAT-65. Technique: syntax. Oracle: specification (a path's data read by SVG's grammar through atomos-svg, then held to the subset: an empty path, a number SVG reads as none, a comma the grammar has no place for, two numbers in one token, an implied or a relative command and a letter run into its number each refused; the subset's forms read).
+    #[test]
+    fn a_path_is_read_by_svg_s_grammar_and_held_to_the_subset() {
+        let refused = |data: &str| refusal(&drawing_of(&format!("<path d=\"{data}\"/>")));
+        for data in [
+            "",
+            "  ",
+            "M 1. 1",
+            "M ,1 1",
+            "M 1 1,",
+            "M 1,,1",
+            "M 1-1",
+            "M 1.5.5",
+            "M 1 1 2 2",
+            "M 1 1 z",
+            "M 1 1 L1 1",
+        ] {
+            assert!(refused(data).contains("is no path"), "{data:?}");
+        }
+        let drawing = read_ok(&drawing_of(
+            "<path d=\" M 1,2 L 3e1 .5 C +1 2 , 3 4 5 6 Z \"/>",
+        ));
+        let at = |x, y| Point { x, y };
+        let read = [
+            Segment::Move(at(1.0, 2.0)),
+            Segment::Line(at(30.0, 0.5)),
+            Segment::Cubic(at(1.0, 2.0), at(3.0, 4.0), at(5.0, 6.0)),
+            Segment::Close,
+        ];
+        let shape = &drawing.figures[0].shape;
+        assert!(
+            matches!(shape, Shape::Path { segments, .. } if segments[..] == read),
+            "{shape:?}"
         );
     }
 

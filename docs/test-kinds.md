@@ -259,7 +259,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pdf-syntax | yes | yes | yes | yes |
 | atomos-unbound-control | yes | yes | yes | yes |
 | atomos-resample | no -- its filter and transfer are private behind `resized`, and held through it by the crate's tests: the light averaged, a transparent pixel's colour kept out, the bands' pixels the same in any number | yes | yes | yes |
-| atomos-paint | no -- every module is held through the public interface the PDF engine, the drawing kit and the image editor draw by: tiles against the whole page, blend modes against the W3C formulas, groups, glyphs, images, paints and stops | yes | yes | yes |
+| atomos-paint | no -- every module is held through the public interface the PDF engine, the drawing kit and the image editor make lists by: the frozen pictures of the removed rasteriser against the scenes the tests draw, blend modes against the W3C formulas, the list's bounds and its colours converted at the item | yes | no -- it computes no property of its own beyond its bounds, which the fuzz target `paint_display_list` holds over lists of every shape; the pictures are frozen, drawn by no code of its own | yes |
 | atomos-scene | yes | yes | yes | yes |
 | atomos-pdf-lab | yes | yes | yes | yes |
 | atomos-directories | yes | yes | yes | yes |
@@ -345,4 +345,6 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-tree-digest | no -- its one function is held through its public interface, by the tests of `tests/`, as every reader of a tree calls it | yes | yes | no -- it parses nothing: a tree is handed to it typed, entry by entry, and its property tests drive it over any tree read in any order |
 | atomos-identity | yes | yes | yes | no -- it reads no serialized form: an act, a name and a published configuration are typed values its callers make, the names by the configuration's reader of names (fuzzed there); the management API's reader of a request is roadmap M9.17's |
 | atomos-quic | yes | yes | yes | yes |
+| atomos-geometry | yes | yes | yes | yes |
+| atomos-svg | yes | yes | yes | yes |
 | atomos-unit-file | yes | yes | yes | yes |

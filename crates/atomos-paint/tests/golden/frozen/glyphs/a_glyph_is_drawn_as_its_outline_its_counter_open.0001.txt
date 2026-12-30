@@ -1,0 +1,106 @@
+drawn by vello_cpu 0.5.0 through atomos-paint's rasteriser (removed by 01-geometryadopt; decision 0423)
+request: Request {
+    transform: Affine(
+        [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+        ],
+    ),
+    region: Region {
+        x: 0,
+        y: 0,
+        width: 96,
+        height: 40,
+    },
+    background: [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+    ],
+    precision: Eight,
+}
+departures:
+list: DisplayList {
+    items: [
+        Item {
+            kind: Glyphs(
+                GlyphRun {
+                    font: Boxes { .. },
+                    glyphs: [
+                        Glyph {
+                            id: 1,
+                            transform: Affine(
+                                [
+                                    24.0,
+                                    0.0,
+                                    0.0,
+                                    24.0,
+                                    4.0,
+                                    8.0,
+                                ],
+                            ),
+                            text: "o",
+                            bounds: Rect { origin: (4.0, 8.0), size: 24.0W×24.0H },
+                        },
+                        Glyph {
+                            id: 2,
+                            transform: Affine(
+                                [
+                                    24.0,
+                                    0.0,
+                                    0.0,
+                                    24.0,
+                                    28.0,
+                                    8.0,
+                                ],
+                            ),
+                            text: "o",
+                            bounds: Rect { origin: (28.0, 8.0), size: 24.0W×24.0H },
+                        },
+                        Glyph {
+                            id: 3,
+                            transform: Affine(
+                                [
+                                    24.0,
+                                    0.0,
+                                    0.0,
+                                    24.0,
+                                    52.0,
+                                    8.0,
+                                ],
+                            ),
+                            text: "o",
+                            bounds: Rect { origin: (52.0, 8.0), size: 24.0W×24.0H },
+                        },
+                    ],
+                    rendering: Rendering {
+                        fill: Some(
+                            Solid(
+                                Colour {
+                                    space: Rgb,
+                                    components: [
+                                        0.0,
+                                        0.0,
+                                        0.0,
+                                    ],
+                                    alpha: 1.0,
+                                },
+                            ),
+                        ),
+                        stroke: None,
+                    },
+                },
+            ),
+            provenance: Provenance {
+                source: 11,
+                bytes: 11..12,
+                tag: 0,
+            },
+        },
+    ],
+}

@@ -114,8 +114,8 @@ shading rasteriser's canvas, and `shading/raster/mod.rs`, its module:
 the list's paint; the `embed-fonts` and `embed-cmaps` features, since the
 fonts and the CMaps are `atomos-pdf-font`'s; and `kurbo`, `moxcms`,
 `rustc-hash`, `smallvec` and `bitflags` as dependencies (decision 0254,
-its dependencies: the geometry is `atomos-paint`'s, the colour management
-`atomos-colour`'s).
+its dependencies: the geometry is `atomos-geometry`'s (decision 0423), the
+colour management `atomos-colour`'s).
 
 ## Changes taken
 
