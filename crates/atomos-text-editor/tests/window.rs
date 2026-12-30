@@ -19,7 +19,7 @@ use adw::prelude::*;
 use atomos_desktop_kit::program;
 use atomos_desktop_kit::shortcuts::Scope;
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::wait::{drained, until, until_within};
+use atomos_desktop_testkit::wait::{completed, drained, until, until_within};
 use atomos_desktop_testkit::{accessibility, picture, translations};
 use atomos_text_editor::application::{self, Windows};
 use atomos_text_editor::document::Document;
@@ -54,6 +54,8 @@ mod kept;
 mod languages;
 #[path = "window/large_files.rs"]
 mod large_files;
+#[path = "window/overwrite.rs"]
+mod overwrite;
 #[path = "window/pages.rs"]
 mod pages;
 #[path = "window/panels.rs"]
@@ -110,6 +112,7 @@ fn main() -> ExitCode {
     tests.extend(interaction::interaction_tests());
     tests.extend(languages::language_tests());
     tests.extend(large_files::large_file_tests());
+    tests.extend(overwrite::overwrite_tests());
     tests.extend(kept::kept_session_tests());
     tests.extend(dialogs::dialog_tests());
     tests.extend(panels::panel_tests());
@@ -140,6 +143,21 @@ fn golden(topic: &str, file: &str) -> PathBuf {
         .join("tests/golden")
         .join(topic)
         .join(file)
+}
+
+/// The bytes of the file at `path`.
+fn bytes(path: &Path) -> Vec<u8> {
+    std::fs::read(path).unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// The stamp of the file at `path` as it is now: what the session lists
+/// with a draft of it, which a draft restored over the file as the person
+/// left it is given (`Document::restored`).
+fn file_stamp(path: &Path) -> Option<String> {
+    let file = gio::File::for_path(path);
+    completed("the file's stamp", async move {
+        atomos_text_editor::document::stamp(&file).await
+    })
 }
 
 /// An error said whole.

@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use super::Error;
-use super::identifiers::{DraftId, Title, Uri};
+use super::identifiers::{DraftId, Stamp, Title, Uri};
 
 /// The most drafts a session lists. Upstream listed any number; a draft is
 /// listed while a document's text is unsaved, and a person keeps far fewer
@@ -28,6 +28,14 @@ pub struct Draft {
     pub title: Option<Title>,
     /// The document's file, where it has one.
     pub uri: Option<Uri>,
+    /// The stamp of the document's file when the person last read or saved
+    /// it, where the file was there then and its file system told one: a
+    /// draft restored is compared with the file, and one changed since --
+    /// or there now where the draft has no stamp, or gone where it has one
+    /// -- is told as a file changed while it is open (roadmap M22.737). A
+    /// draft listed without the field, as a session written before the
+    /// stamp was listed holds it, is read without a stamp.
+    pub stamp: Option<Stamp>,
     /// When the draft was last stashed, in seconds since the Unix epoch:
     /// the age the open popover sorts it by. Upstream sorted a draft by
     /// its file's modification time, and a draft without a file by none,
