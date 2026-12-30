@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A countdown and its setup: `Timer.Item` of `src/timer-item.vala:23-215`,
-//! the countdown's text of `src/timer-row.vala:168`, and the duration the
+//! what the countdown shows of `src/timer-row.vala:168` -- written by the
+//! desktop's one writer of a running face (`atomos_time_notation::duration`,
+//! roadmap M22.352) --, and the duration the
 //! setup reads and carries (`Timer.Setup`, `src/timer-setup.vala:58-132`,
 //! with the quick starts of `data/ui/timer-setup.ui:52-158`).
 //!
@@ -164,18 +166,11 @@ impl Timer {
         }
     }
 
-    /// What remains at `now` as hours, minutes and seconds, rounded up to
-    /// the whole second, as upstream's `Math.ceil` rounds it: a countdown
-    /// shows 00:00:01 until it ends.
+    /// What remains at `now`, rounded up to the whole second, as upstream's
+    /// `Math.ceil` rounds it: a countdown shows 0:01 until it ends.
     #[must_use]
-    pub fn countdown(&self, now: Duration) -> (u32, u8, u8) {
-        let seconds = whole_seconds(self.remaining(now));
-        let part = |value: u64| u8::try_from(value % 60).unwrap_or_default();
-        (
-            u32::try_from(seconds / 3600).unwrap_or(u32::MAX),
-            part(seconds / 60),
-            part(seconds),
-        )
+    pub fn countdown(&self, now: Duration) -> Duration {
+        Duration::from_secs(whole_seconds(self.remaining(now)))
     }
 
     /// Whether it runs and nothing remains at `now`: it is to ring.
@@ -229,13 +224,6 @@ pub fn ordering(a: &Timer, b: &Timer, now: Duration) -> Ordering {
         (false, false) => a.remaining(now).cmp(&b.remaining(now)),
         (true, true) => a.duration.cmp(&b.duration),
     }
-}
-
-/// A countdown's text, upstream's `"%02i \u{2236} %02i \u{2236} %02i"`:
-/// two digits at least for each, the ratio sign between them.
-#[must_use]
-pub fn countdown_text(hours: u32, minutes: u8, seconds: u8) -> String {
-    format!("{hours:02} \u{2236} {minutes:02} \u{2236} {seconds:02}")
 }
 
 /// The duration the setup's fields hold, in seconds: a negative field,
@@ -298,8 +286,7 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        MAXIMUM, Progress, State, Timer, carry_minutes, carry_seconds, countdown_text, ordering,
-        setup_duration,
+        MAXIMUM, Progress, State, Timer, carry_minutes, carry_seconds, ordering, setup_duration,
     };
     use crate::alarm::tests::new_id;
 
@@ -318,7 +305,7 @@ mod tests {
         let timer = Timer::new(new_id(), 90, "Tea".to_owned());
         assert_eq!(timer.state(), State::Stopped);
         assert_eq!(timer.remaining(at(5_000)), at(90_000));
-        assert_eq!(timer.countdown(at(0)), (0, 1, 30));
+        assert_eq!(timer.countdown(at(0)), at(90_000));
         assert_eq!(timer.deadline(), None);
         assert_eq!(timer.next_change(at(0)), None);
     }
@@ -344,7 +331,7 @@ mod tests {
         timer.start(at(1_000));
         timer.start(at(1_500));
         assert_eq!(timer.deadline(), Some(at(4_000)));
-        assert_eq!(timer.countdown(at(1_500)), (0, 0, 3), "2.5 s show as 3");
+        assert_eq!(timer.countdown(at(1_500)), at(3_000), "2.5 s show as 3");
         assert_eq!(timer.next_change(at(1_500)), Some(at(2_000)));
         assert_eq!(timer.next_change(at(2_000)), Some(at(3_000)));
         timer.pause(at(2_500));
@@ -382,7 +369,7 @@ mod tests {
     fn the_longest_countdown_shows_99_hours() {
         assert_eq!(
             Timer::new(new_id(), MAXIMUM, String::new()).countdown(at(0)),
-            (99, 59, 59)
+            at(((99 * 60 + 59) * 60 + 59) * 1_000)
         );
     }
 
@@ -405,12 +392,6 @@ mod tests {
             Ordering::Equal,
             "a minute kept against a minute to run"
         );
-    }
-
-    #[test]
-    fn a_countdown_is_written_with_ratio_signs() {
-        assert_eq!(countdown_text(1, 2, 3), "01 \u{2236} 02 \u{2236} 03");
-        assert_eq!(countdown_text(100, 0, 0), "100 \u{2236} 00 \u{2236} 00");
     }
 
     #[test]

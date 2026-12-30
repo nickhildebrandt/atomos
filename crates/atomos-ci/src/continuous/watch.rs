@@ -127,22 +127,18 @@ pub enum Failure {
     },
 }
 
-/// A duration as the watch says an age: days and hours, hours and minutes,
-/// or minutes, whole; a negative one -- a time ahead of the clock -- as
-/// nought.
+/// A duration as the watch says an age: its whole minutes, as a span by
+/// the one writer of a duration (`3 h`, `11 d 8 h`, roadmap M22.352); a
+/// negative one -- a time ahead of the clock -- as nought.
 #[must_use]
 pub fn age(age: SignedDuration) -> String {
-    let seconds = age.as_secs().max(0);
-    let (days, hours, minutes) = (
-        seconds / 86_400,
-        seconds % 86_400 / 3600,
-        seconds % 3600 / 60,
-    );
-    match (days, hours) {
-        (0, 0) => format!("{minutes} min"),
-        (0, _) => format!("{hours} h {minutes} min"),
-        _ => format!("{days} d {hours} h"),
-    }
+    let minutes = age.as_secs().max(0).unsigned_abs() / 60;
+    atomos_time_notation::duration::span(
+        std::time::Duration::from_secs(minutes * 60),
+        atomos_time_notation::duration::Precision::Seconds,
+        &atomos_gettext::English,
+        '.',
+    )
 }
 
 /// How a job's last good run stands at a moment, as the watch judges it.
@@ -490,7 +486,7 @@ mod tests {
         .expect("read");
         assert_eq!(
             fresh[1].line(),
-            "mutation: its last good run ended 2026-12-24T12:00:00Z (3 h 0 min ago) at 669a2bc2: \
+            "mutation: its last good run ended 2026-12-24T12:00:00Z (3\u{a0}h ago) at 669a2bc2: \
              shard 27; its newest run 2026-12-24T12:00:00Z: shard 27: its baseline passed, and it \
              tested\n"
         );
@@ -507,8 +503,8 @@ mod tests {
         assert_eq!(
             failed[1].line(),
             format!(
-                "warning: mutation: no good run for 11 d 8 h, past the bound of 24 hours; its last \
-                 good run ended 2026-12-13T06:47:20Z (11 d 8 h ago) at 669a2bc2: shard 27: 752 \
+                "warning: mutation: no good run for 11\u{a0}d 8\u{a0}h, past the bound of 24 hours; its last \
+                 good run ended 2026-12-13T06:47:20Z (11\u{a0}d 8\u{a0}h ago) at 669a2bc2: shard 27: 752 \
                  mutant(s) tested, 39 survived; its newest run 2026-12-22T12:32:19Z: shard 0: its \
                  baseline failed (Failure) ({RULE})\n"
             )
@@ -582,13 +578,14 @@ mod tests {
     #[test]
     fn an_age_is_said_in_its_two_largest_whole_units() {
         let said = |seconds: i64| age(SignedDuration::from_secs(seconds));
-        assert_eq!(said(59), "0 min");
-        assert_eq!(said(3_599), "59 min");
-        assert_eq!(said(3_600), "1 h 0 min");
-        assert_eq!(said(86_399), "23 h 59 min");
-        assert_eq!(said(86_400), "1 d 0 h");
-        assert_eq!(said(986_239), "11 d 9 h");
-        assert_eq!(said(-5), "0 min");
+        assert_eq!(said(59), "0\u{a0}s");
+        assert_eq!(said(60), "1\u{a0}min");
+        assert_eq!(said(3_599), "59\u{a0}min");
+        assert_eq!(said(3_600), "1\u{a0}h");
+        assert_eq!(said(86_399), "23\u{a0}h 59\u{a0}min");
+        assert_eq!(said(86_400), "1\u{a0}d");
+        assert_eq!(said(986_239), "11\u{a0}d 9\u{a0}h");
+        assert_eq!(said(-5), "0\u{a0}s");
     }
 
     /// Verifies: REQ-CI-652, C-CONTINUOUS-1. Technique: equivalence partitioning of

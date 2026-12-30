@@ -112,10 +112,10 @@ impl fmt::Display for Text {
 
 /// A place at the local offset.
 pub(crate) const CURRENT_TIMEZONE: Message = Message::new("Current timezone");
-/// A place whose clock is behind the local one, by `%s` hours.
-pub(crate) const HOURS_BEHIND: Message = Message::counted("%s hour behind", "%s hours behind");
-/// A place whose clock is ahead of the local one, by `%s` hours.
-pub(crate) const HOURS_AHEAD: Message = Message::counted("%s hour ahead", "%s hours ahead");
+/// A place whose clock is behind the local one, by the span `%s`.
+pub(crate) const BEHIND: Message = Message::new("%s behind");
+/// A place whose clock is ahead of the local one, by the span `%s`.
+pub(crate) const AHEAD: Message = Message::new("%s ahead");
 /// The repeat toggle of Monday.
 pub(crate) const MONDAY_SYMBOL: Message = Message::in_context("Alarm|Repeat-On|Monday", "M");
 /// The repeat toggle of Tuesday.
@@ -280,17 +280,17 @@ const CATALOGUE: &[(Message, Option<&str>)] = &[
         Some("Translators: The time is the same as the local time"),
     ),
     (
-        HOURS_BEHIND,
+        BEHIND,
         Some(
-            "Translators: The (possibly fractical) number hours in the past\n\
-             (relative to local) the clock/location is",
+            "Translators: How far a place's clock is behind the local one: %s is a span, \
+             written already, \"4 h 45 min\".",
         ),
     ),
     (
-        HOURS_AHEAD,
+        AHEAD,
         Some(
-            "Translators: The (possibly fractical) number hours in the\n\
-             future (relative to local) the clock/location is",
+            "Translators: How far a place's clock is ahead of the local one: %s is a span, \
+             written already, \"4 h 45 min\".",
         ),
     ),
     (
@@ -423,9 +423,7 @@ pub fn note(message: &Message) -> Option<&'static str> {
 mod tests {
     use atomos_gettext::Message;
 
-    use super::{
-        CATALOGUE, HOURS_BEHIND, LAP, MISSED, SILENT, TOYS, TWO_UNITS, Text, messages, note,
-    };
+    use super::{CATALOGUE, HOURS, LAP, MISSED, SILENT, TOYS, TWO_UNITS, Text, messages, note};
 
     #[test]
     fn a_message_is_written_in_english_without_a_catalogue() {
@@ -439,14 +437,13 @@ mod tests {
 
     #[test]
     fn a_count_chooses_the_english_plural_as_ngettext_does() {
-        let hours =
-            |count| Text::counted(HOURS_BEHIND, count, vec![Text::Literal(count.to_string())]);
-        assert_eq!(hours(1).to_string(), "1 hour behind");
-        assert_eq!(hours(0).to_string(), "0 hours behind");
-        assert_eq!(hours(2).to_string(), "2 hours behind");
+        let hours = |count| Text::counted(HOURS, count, vec![Text::Literal(count.to_string())]);
+        assert_eq!(hours(1).to_string(), "1 hour");
+        assert_eq!(hours(0).to_string(), "0 hours");
+        assert_eq!(hours(2).to_string(), "2 hours");
         assert_eq!(
-            Text::with(HOURS_BEHIND, vec![Text::Literal("1".to_owned())]).to_string(),
-            "1 hour behind",
+            Text::with(HOURS, vec![Text::Literal("1".to_owned())]).to_string(),
+            "1 hour",
             "no count, the singular"
         );
     }
@@ -456,14 +453,14 @@ mod tests {
         let text = Text::with(
             TWO_UNITS,
             vec![
-                Text::counted(HOURS_BEHIND, 2, vec![Text::Literal("2".to_owned())]),
+                Text::counted(HOURS, 2, vec![Text::Literal("2".to_owned())]),
                 Text::of(TOYS),
             ],
         );
         let lookup = |message: &Message, count: Option<u64>| -> String {
             match (message.identifier, count) {
                 ("%1$s, %2$s", _) => "%2$s / %1$s".to_owned(),
-                ("%s hour behind", Some(2)) => "%s Stunden".to_owned(),
+                ("%s hour", Some(2)) => "%s Stunden".to_owned(),
                 ("Toys", None) => "Spielzeug".to_owned(),
                 (other, _) => other.to_owned(),
             }

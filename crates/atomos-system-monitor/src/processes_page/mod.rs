@@ -240,7 +240,7 @@ impl ProcessesPage {
     pub fn show_table(&self, table: Vec<Value>, own_uid: u32) {
         let imp = self.imp();
         imp.own_uid.set(own_uid);
-        let now = glib::DateTime::now_local().ok();
+        let now = Some(jiff::ZonedDateTime::now());
         let mut next: HashMap<(u32, u64), Value> = table
             .into_iter()
             .map(|value| ((value.pid, value.start_ticks), value))

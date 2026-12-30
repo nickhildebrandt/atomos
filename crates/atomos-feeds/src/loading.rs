@@ -397,7 +397,7 @@ fn tables(context: &Context, journal: &mut dyn atomos_journal::Journal) -> Table
     let floor = match floor(context) {
         Ok((known, located)) => {
             if believed.is_none() {
-                let age = context.now.saturating_sub(known.fetched) / 86_400;
+                let age = crate::program::span(context.now.saturating_sub(known.fetched));
                 let (priority, past) = if known.fresh(feed, context.now) {
                     (Priority::Notice, "")
                 } else {
@@ -411,8 +411,7 @@ fn tables(context: &Context, journal: &mut dyn atomos_journal::Journal) -> Table
                     priority,
                     format_args!(
                         "countries: no version fetched is believed, and the sets of countries \
-                         are loaded from the database the image carries, made {age} days \
-                         ago{past}"
+                         are loaded from the database the image carries, made {age} ago{past}"
                     ),
                 );
             }
@@ -1101,7 +1100,7 @@ mod tests {
         assert!(
             ran.said.contains(
                 "<5>atomos-feeds: countries: no version fetched is believed, and the sets of \
-                 countries are loaded from the database the image carries, made 91 days ago\n"
+                 countries are loaded from the database the image carries, made 91\u{a0}d 23\u{a0}h ago\n"
             ),
             "{}",
             ran.said
@@ -1131,7 +1130,7 @@ mod tests {
         assert!(
             ran.said.contains(
                 "<4>atomos-feeds: countries: no version fetched is believed, and the sets of \
-                 countries are loaded from the database the image carries, made 93 days ago, \
+                 countries are loaded from the database the image carries, made 93\u{a0}d ago, \
                  older than a version is believed: it is kept until one is fetched\n"
             ),
             "{}",

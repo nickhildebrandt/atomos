@@ -3,13 +3,13 @@ Window GtkWindow
     Generic GtkBox
       Button GtkButton
         Generic GtkBox
-          Label GtkLabel "Tuesday" [named]
-          Label GtkLabel "\u{2007}5. March 2024" [named]
+          Label GtkLabel "Dienstag" [named]
+          Label GtkLabel "5. M\u{e4}rz 2024" [named]
       Generic GtkBox
         Generic GtkBox
           Button GtkButton [named]
             Presentation GtkImage
-          Label GtkLabel "March" [named]
+          Label GtkLabel "M\u{e4}rz" [named]
           Button GtkButton [named]
             Presentation GtkImage
         Generic GtkBox
@@ -39,23 +39,23 @@ Window GtkWindow
               Presentation GtkFlowBoxChild
                 Label GtkLabel "29" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "01" [named]
+                Label GtkLabel "1" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "02" [named]
+                Label GtkLabel "2" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "03" [named]
+                Label GtkLabel "3" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "04" [named]
+                Label GtkLabel "4" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "05" [named]
+                Label GtkLabel "5" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "06" [named]
+                Label GtkLabel "6" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "07" [named]
+                Label GtkLabel "7" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "08" [named]
+                Label GtkLabel "8" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "09" [named]
+                Label GtkLabel "9" [named]
               Presentation GtkFlowBoxChild
                 Label GtkLabel "10" [named]
               Presentation GtkFlowBoxChild
@@ -101,16 +101,16 @@ Window GtkWindow
               Presentation GtkFlowBoxChild
                 Label GtkLabel "31" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "01" [named]
+                Label GtkLabel "1" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "02" [named]
+                Label GtkLabel "2" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "03" [named]
+                Label GtkLabel "3" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "04" [named]
+                Label GtkLabel "4" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "05" [named]
+                Label GtkLabel "5" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "06" [named]
+                Label GtkLabel "6" [named]
               Presentation GtkFlowBoxChild
-                Label GtkLabel "07" [named]
+                Label GtkLabel "7" [named]

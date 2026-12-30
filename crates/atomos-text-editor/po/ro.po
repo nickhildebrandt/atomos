@@ -571,19 +571,6 @@ msgstr ""
 msgid "A_bout Text Editor"
 msgstr "D_espre Text"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Acum %u an"
-msgstr[1] "Acum %u ani"
-msgstr[2] "Acum %u de ani"
-
-msgid "About a year ago"
-msgstr "Acum un an"
-
-msgid "An hour ago"
-msgstr "Acum o oră"
-
 msgid "Arabic"
 msgstr ""
 
@@ -687,9 +674,6 @@ msgstr ""
 
 msgid "Japanese"
 msgstr ""
-
-msgid "Just now"
-msgstr "Acum"
 
 msgid "Korean"
 msgstr ""
@@ -871,10 +855,6 @@ msgstr "Există documente nesalvate"
 msgid "This file is not text (%s)"
 msgstr ""
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Astăzi"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Elimină spațiile de la sfârșitul rândurilor"
@@ -905,9 +885,6 @@ msgstr ""
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Ieri"
 
 msgid "You can read this file but not change it"
 msgstr ""

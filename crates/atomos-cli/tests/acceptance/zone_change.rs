@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A change of the machine's zone in a desktop session, followed by the
-//! Clocks and their alarm service (decision 0331): each says the new zone
-//! in its journal, and an alarm at seven rings at seven of the new zone.
+//! Clocks, their alarm service and Files (decision 0331, roadmap M22.352):
+//! each says the new zone in its journal, Files dating a folder it lists
+//! from then on in it, and an alarm at seven rings at seven of the new zone.
 
 #![expect(
     clippy::print_stdout,
@@ -23,6 +24,10 @@ use super::pooled::as_root;
 /// offset the image's default, UTC, does not share, so that an alarm's
 /// instant moves with it.
 const ANOTHER_ZONE: &str = "Pacific/Kiritimati";
+
+/// Files's identifier, its unit's (`app-<identifier>.service`), in atomos's
+/// namespace as Files names itself (`atomos_files::settings::SCHEMA`).
+const FILES: atomos_namespace::ReverseDomainName = atomos_namespace::name!("Files");
 
 /// The seconds of the wall clock seven in the morning is after midnight.
 const SEVEN: i64 = 7 * 3_600;
@@ -75,13 +80,15 @@ fn offset(port: u16, key: &Path) -> i64 {
 
 /// A change of the machine's zone, as GNOME's Settings make one --
 /// timedated's `SetTimezone`, which `timedatectl set-timezone` asks for and
-/// which replaces `/etc/localtime` -- followed by the Clocks and their alarm
-/// service (decision 0331): with the Clocks open and an alarm at seven
-/// ready, each says the new zone in its journal, and the alarm, which rang
-/// at seven of the old zone, rings at seven of the new one. Then the zone,
-/// the alarm and the Clocks as they were.
+/// which replaces `/etc/localtime` -- followed by the Clocks, their alarm
+/// service and Files (decision 0331, roadmap M22.352): with the Clocks and
+/// Files open and an alarm at seven ready, each says the new zone in its
+/// journal -- Files dating a folder it lists from then on in it --, and the alarm,
+/// which rang at seven of the old zone, rings at seven of the new one. Then
+/// the zone, the alarm, the Clocks and Files as they were.
 pub(crate) fn a_change_of_zone_is_followed(port: u16, key: &Path, root: &Path) {
     let clocks = format!("app-{}.service", atomos_config::schema::desktop::CLOCKS);
+    let files = format!("app-{FILES}.service");
     let alarms = atomos_wake_interface::SERVICE;
     let id = "c1c2c3c4c5c6c7c8c9cacbcccdcecfd0";
     let before = as_root(port, root, "timedatectl show -p Timezone --value")
@@ -95,17 +102,19 @@ pub(crate) fn a_change_of_zone_is_followed(port: u16, key: &Path, root: &Path) {
             "{CALL} SetAlarm 'a{{sv}}' 9 id s {id} name s Zone hour x 7 minute x 0 \
              days ax 7 1 2 3 4 5 6 7 state s ready snooze-minutes x 5 ring-minutes x 5 \
              sound s beep-beep && {}",
-            activations(&[atomos_config::schema::desktop::CLOCKS.word()])
+            activations(&[atomos_config::schema::desktop::CLOCKS.word(), FILES.word()])
         ),
-        "the alarm could not be set, or the Clocks not opened",
+        "the alarm could not be set, or the Clocks and Files not opened",
     );
-    as_ada_until(
-        port,
-        key,
-        &format!("systemctl --user is-active {clocks} || true"),
-        "the Clocks' state",
-        |state| state.trim() == "active",
-    );
+    for unit in [clocks.as_str(), files.as_str()] {
+        as_ada_until(
+            port,
+            key,
+            &format!("systemctl --user is-active {unit} || true"),
+            &format!("{unit}'s state"),
+            |state| state.trim() == "active",
+        );
+    }
     let (rang, rang_of_day) = ring_time(port, key);
     assert_eq!(
         (rang_of_day + offset(port, key)).rem_euclid(86_400),
@@ -120,7 +129,7 @@ pub(crate) fn a_change_of_zone_is_followed(port: u16, key: &Path, root: &Path) {
     let said = format!("the machine's zone is now {ANOTHER_ZONE}");
     // Each said it once the zone changed: its line followed in its unit's
     // journal, from the boot's start.
-    for unit in [alarms, clocks.as_str()] {
+    for unit in [alarms, clocks.as_str(), files.as_str()] {
         let _at = said_in_the_journal_of(
             port,
             root,
@@ -145,7 +154,7 @@ pub(crate) fn a_change_of_zone_is_followed(port: u16, key: &Path, root: &Path) {
     as_ada(
         port,
         key,
-        &format!("{CALL} RemoveAlarm s {id} && systemctl --user stop {clocks}"),
-        "the alarm could not be removed, or the Clocks not closed",
+        &format!("{CALL} RemoveAlarm s {id} && systemctl --user stop {clocks} {files}"),
+        "the alarm could not be removed, or the Clocks and Files not closed",
     );
 }
