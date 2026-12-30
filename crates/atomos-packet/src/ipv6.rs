@@ -276,6 +276,54 @@ pub fn extension(kind: u8, bytes: &[u8]) -> Result<Extension<'_>, NoExtension> {
     })
 }
 
+/// The option that pads with its data's bytes, all nought (RFC 8200
+/// section 4.2).
+pub const PADN: u8 = 1;
+
+impl Fragment {
+    /// The fragment header of these fields naming `next_header`, its eight
+    /// bytes as the wire has them: the next header, a reserved byte of
+    /// nought, the offset's thirteen bits above two reserved bits and `M`,
+    /// and the identification (RFC 8200 section 4.5).
+    #[must_use]
+    pub fn write(self, next_header: u8) -> [u8; 8] {
+        let [high, low] = ((self.offset << 3) | u16::from(self.more)).to_be_bytes();
+        let [first, second, third, fourth] = self.identification.to_be_bytes();
+        [next_header, 0, high, low, first, second, third, fourth]
+    }
+}
+
+/// The extension header of kind `kind` naming `next_header`, of length
+/// counted in words of eight bytes -- a hop-by-hop options, routing or
+/// destination options header (RFC 8200 sections 4.3, 4.4 and 4.6) --
+/// with `body` after its first two bytes: padded with [`PAD1`] or
+/// [`PADN`] to the next whole word where `kind` holds options, so that
+/// what [`extension`] reads back is `body` and its padding.
+#[must_use]
+pub fn write_extension(kind: u8, next_header: u8, body: &[u8]) -> Vec<u8> {
+    let mut header = vec![next_header, 0];
+    header.extend_from_slice(body);
+    let short = (8 - header.len() % 8) % 8;
+    if matches!(kind, HOP_BY_HOP | DESTINATION_OPTIONS) {
+        match short {
+            0 => {}
+            1 => header.push(PAD1),
+            // At most seven: a PadN of six bytes of data at most.
+            _ => {
+                header.extend([PADN, u8::try_from(short - 2).unwrap_or(0)]);
+                header.resize(header.len() + short - 2, 0);
+            }
+        }
+    } else {
+        header.resize(header.len() + short, 0);
+    }
+    // A header of at most 2,048 bytes says its words in one byte; a longer
+    // body is written as it is, its length byte cut, for a test that forges
+    // one.
+    header[1] = u8::try_from(header.len() / 8 - 1).unwrap_or(u8::MAX);
+    header
+}
+
 /// The options of a hop-by-hop or destination options header's body, each
 /// its type and data -- none for [`PAD1`] -- as far as the body can be read
 /// (RFC 8200 section 4.2).
