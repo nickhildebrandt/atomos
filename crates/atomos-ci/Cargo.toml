@@ -103,6 +103,12 @@ atomos-frametrace = { workspace = true }
 # (roadmap M3.342, decision 0105): a pure leaf of thiserror alone, so
 # that the driver still builds while the product does not.
 atomos-gettext = { workspace = true }
+# The one engine of every graph atomos reads (decision 0159), on which
+# cargo's graph is read: what a crate's test build is built from, what its
+# library ships, and the crates a change reaches. A pure leaf on thiserror
+# alone, so that the driver still builds while the product does not
+# (decision 0200, amended 2026-12-29).
+atomos-graph = { workspace = true }
 # Which image a bench's machine runs, by the root hash its command line
 # names as PID 1 reads it: a leaf that depends on nothing, so that the
 # driver still builds while the product does not (§5d rule 28).

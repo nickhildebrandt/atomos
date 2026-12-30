@@ -62,7 +62,9 @@
 //! within a deadline of its own ([`pdf_corpus`]). Every job
 //! that compares the tree with the change's base has it from one resolver,
 //! a commit and what it is or the reason there is none, which the driver
-//! asks once, says, and hands to its jobs ([`base`]). Every test target is
+//! asks once, says, and hands to its jobs ([`base`]); every job that asks
+//! what a crate is built from asks cargo's graph on the one engine of
+//! graphs, `atomos-graph` ([`deps::closure`]). Every test target is
 //! run by the stages of its suite, which the stages of the script ask the
 //! driver for and the contract stage holds ([`suites`]). The `deps`
 //! stage is the driver's own whole ([`deps`]), judged against the local
