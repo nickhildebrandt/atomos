@@ -15,10 +15,9 @@
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use atomos_journal::entry::FieldName;
 use atomos_journal::event;
-use atomos_journal::message::build::{
-    PACKAGES_FETCHED, STEP_CHANGED, STEP_FOUND, STEP_FROM_THE_CACHE, STEP_RAN,
-};
+use atomos_journal::message::build::{STEP_FROM_THE_CACHE, STEP_RAN};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Download as Downloading, Downloads};
 use atomos_modulekit::effects::Places;
@@ -33,11 +32,45 @@ use atomos_modulekit::sources::Sources;
 use atomos_modulekit::step::{Declared, Step};
 use atomos_modulekit::written::Written;
 
+use crate::build::{POSITION, TOOK};
 use crate::index::Catalogue;
 use crate::miss::{Miss, Outcome};
 use crate::plan::{Plan, Planned};
 use crate::progress::{Ended, Progress, Silent};
 use crate::store::{Cache, Unstored};
+
+/// The debug line of the packages a package step's program asked for,
+/// handed over: how many were fetched ([`FETCHED`]), of how many bytes
+/// ([`BYTES`]), how many the pool held ([`POOLED`]), and how long it took
+/// ([`TOOK`]).
+pub const PACKAGES_FETCHED: &str = "packages fetched";
+
+/// The debug line of a step taken from the cache: its position
+/// ([`POSITION`]) and the key its result is kept under ([`KEY`]).
+pub const STEP_FOUND: &str = "a step found";
+
+/// The debug line of a step that ran: its position ([`POSITION`]), the key
+/// its result is kept under ([`KEY`]), how many paths it changed
+/// ([`PATHS`]) and whether its result was kept ([`KEPT`]).
+pub const STEP_CHANGED: &str = "a step changed the tree";
+
+/// How many packages were fetched.
+pub const FETCHED: FieldName = FieldName::new("ATOMOS_PACKAGES_FETCHED");
+
+/// How many bytes a line tells of.
+pub const BYTES: FieldName = FieldName::new("ATOMOS_BYTES");
+
+/// How many packages the pool already held.
+pub const POOLED: FieldName = FieldName::new("ATOMOS_PACKAGES_POOLED");
+
+/// The key a step's result is kept under.
+pub const KEY: FieldName = FieldName::new("ATOMOS_STEP_KEY");
+
+/// How many paths a step changed.
+pub const PATHS: FieldName = FieldName::new("ATOMOS_PATHS_CHANGED");
+
+/// Whether a step's result was kept: `true` or `false`.
+pub const KEPT: FieldName = FieldName::new("ATOMOS_STEP_KEPT");
 
 /// What went wrong while building.
 ///
@@ -890,8 +923,13 @@ impl Sandbox for Supplied<'_> {
             (handed.fetched, handed.bytes, handed.kept, started.elapsed());
         event!(
             Debug,
-            &PACKAGES_FETCHED,
-            "packages: {fetched} fetched, {bytes} bytes; {pooled} pooled; {took:.1?}"
+            fields = &[
+                (FETCHED, fetched.to_string().as_str()),
+                (BYTES, bytes.to_string().as_str()),
+                (POOLED, pooled.to_string().as_str()),
+                (TOOK, format!("{took:.1?}").as_str()),
+            ],
+            PACKAGES_FETCHED
         );
         Ok(())
     }
@@ -1366,10 +1404,16 @@ fn said_of_step(
                 &STEP_FROM_THE_CACHE,
                 "step {position} of {total}, {summary:?}: from the cache"
             );
-            event!(Debug, &STEP_FOUND, "step {position}: {key}");
+            event!(
+                Debug,
+                fields = &[
+                    (POSITION, position.to_string().as_str()),
+                    (KEY, key.to_string().as_str()),
+                ],
+                STEP_FOUND
+            );
         }
         Some((paths, kept)) => {
-            let kept_or_not = if kept { "kept" } else { "not kept" };
             event!(
                 Info,
                 &STEP_RAN,
@@ -1377,8 +1421,13 @@ fn said_of_step(
             );
             event!(
                 Debug,
-                &STEP_CHANGED,
-                "step {position}: {key}, {paths} path(s) changed, {kept_or_not}"
+                fields = &[
+                    (POSITION, position.to_string().as_str()),
+                    (KEY, key.to_string().as_str()),
+                    (PATHS, paths.to_string().as_str()),
+                    (KEPT, kept.to_string().as_str()),
+                ],
+                STEP_CHANGED
             );
         }
     }

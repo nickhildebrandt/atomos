@@ -87,6 +87,7 @@ use std::sync::LazyLock;
 use atomos_config::expectations::blocklist;
 use atomos_config::schema::Config;
 use atomos_debian::status;
+use atomos_journal::entry::FieldName;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::facility::Facility;
@@ -1201,13 +1202,25 @@ fn as_the_packages(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error>
     done
 }
 
+/// What it says at debug as it runs dpkg, what for in its [`DPKG_WORK`]
+/// field.
+const DPKG_RUN: &str = "dpkg run";
+
+/// What dpkg is run for: laying the root, or installing packages.
+const DPKG_WORK: FieldName = FieldName::new("ATOMOS_DPKG_WORK");
+
+/// A path of the image, taken away or out.
+const PATH: FieldName = FieldName::new("ATOMOS_PATH");
+
+/// Why a path of the image was taken away.
+const REASON: FieldName = FieldName::new("ATOMOS_REASON");
+
 /// Run dpkg for `doing`, with every write recorded as a module's.
 fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     atomos_journal::event!(
         Debug,
-        &atomos_journal::message::build::DPKG_RUN,
-        "dpkg, {}",
-        doing.said()
+        fields = &[(DPKG_WORK, doing.said().as_str())],
+        DPKG_RUN
     );
     let refused = |refusal: Refusal| Error::sandboxed(ID, doing.said(), refusal);
     // Where the tree is before anything of this run is laid: what changed
@@ -1385,6 +1398,10 @@ fn filtered(image: &mut Rootfs, laid: &[String]) -> Result<(), Error> {
     taken_away(image, out, "left out of a package by dpkg's filters")
 }
 
+/// What it says at debug of each path it takes away ([`taken_away`]), the
+/// path in its [`PATH`] field and why in its [`REASON`] field.
+const PACKAGE_PATH_TAKEN_AWAY: &str = "a path taken away";
+
 /// Take `paths` out of `image`, the deepest first, so that a directory is
 /// empty by the time it is looked at: a directory only where nothing is left
 /// in it, and a path that is not there passed over. `why` is said of each.
@@ -1406,8 +1423,8 @@ fn taken_away(image: &mut Rootfs, mut paths: Vec<&String>, why: &str) -> Result<
         }
         atomos_journal::event!(
             Debug,
-            &atomos_journal::message::build::PACKAGE_PATH_TAKEN_AWAY,
-            "/{path}: {why}, taken away"
+            fields = &[(PATH, format!("/{path}").as_str()), (REASON, why)],
+            PACKAGE_PATH_TAKEN_AWAY
         );
         // In or above systemd's directories or the kernel's, which no
         // module's removal reaches, what dpkg would have left out goes as
@@ -1492,6 +1509,10 @@ const SHIPPED_LISTS: &str = "var/lib/dpkg/info/";
 /// Where logs are kept, which on this machine is the journal's alone.
 const LOGS: &str = "var/log/";
 
+/// What it says at debug of each log file no package ships that it takes
+/// out ([`logs_no_package_ships`]), the file in its [`PATH`] field.
+const LOG_FILE_TAKEN_OUT: &str = "a log file no package ships taken out";
+
 /// Take out every file under `/var/log` that no package ships: what a
 /// maintainer script made there at install. Among them the three login
 /// records `base-files`' script makes (Q-145), `wtmp`, `btmp` and `lastlog`
@@ -1529,11 +1550,7 @@ fn logs_no_package_ships(image: &mut Rootfs) -> Result<(), Error> {
         .map(|(path, _)| format!("/{path}"))
         .collect();
     for path in made {
-        atomos_journal::event!(
-            Debug,
-            &atomos_journal::message::build::LOG_FILE_TAKEN_OUT,
-            "{path}: a log file no package ships, taken out"
-        );
+        atomos_journal::event!(Debug, fields = &[(PATH, path.as_str())], LOG_FILE_TAKEN_OUT);
         image
             .remove(&path)
             .map_err(|source| Error::tree(ID, format!("taking {path} back out"), source))?;
