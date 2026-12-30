@@ -755,6 +755,29 @@ fn check(check: &Check) -> Vec<String> {
             None => two("memory-peak", unit, &most.to_string()),
         },
         Check::RunWatched { unit, micros } => two("run-watched", unit, &micros.to_string()),
+        Check::PodsTasks {
+            member,
+            group,
+            pod_parts,
+            k3s_parts,
+            k3s_alone,
+            k3s_per_pod,
+            most_pods,
+            task_bytes,
+        } => ["pods-tasks".to_owned(), member.clone(), group.clone()]
+            .into_iter()
+            .chain(
+                [
+                    pod_parts,
+                    k3s_parts,
+                    k3s_alone,
+                    k3s_per_pod,
+                    most_pods,
+                    task_bytes,
+                ]
+                .map(u64::to_string),
+            )
+            .collect(),
         Check::DhcpFloodWithstood { network, flood } => {
             two("dhcp-flood-withstood", network, flood.written())
         }

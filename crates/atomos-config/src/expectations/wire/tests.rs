@@ -1538,6 +1538,26 @@ fn a_watched_run_is_its_unit_and_the_microseconds() {
     );
 }
 
+/// Technique: syntax. Oracle: specification, docs/boot/testd.md.
+#[test]
+fn the_pods_tasks_are_the_member_the_group_and_the_division_s_figures_in_order() {
+    assert!(
+        write(&[claim(Check::PodsTasks {
+            member: "node1".to_owned(),
+            group: "workload.slice/k3s.service/kubepods".to_owned(),
+            pod_parts: 4,
+            k3s_parts: 8,
+            k3s_alone: 27,
+            k3s_per_pod: 13,
+            most_pods: 110,
+            task_bytes: 573_440,
+        })])
+        .ends_with(
+            "\tpods-tasks\tnode1\tworkload.slice/k3s.service/kubepods\t4\t8\t27\t13\t110\t573440\n"
+        )
+    );
+}
+
 #[test]
 fn a_vlan_s_host_asking_the_port_s_network_is_the_vlan_and_then_the_network() {
     assert!(
@@ -2085,6 +2105,16 @@ fn of_the_machine() -> Vec<Check> {
         Check::RunWatched {
             unit: String::new(),
             micros: 0,
+        },
+        Check::PodsTasks {
+            member: String::new(),
+            group: String::new(),
+            pod_parts: 0,
+            k3s_parts: 0,
+            k3s_alone: 0,
+            k3s_per_pod: 0,
+            most_pods: 0,
+            task_bytes: 0,
         },
         Check::WiresEncrypted(declaring_nothing()),
         Check::Apart {

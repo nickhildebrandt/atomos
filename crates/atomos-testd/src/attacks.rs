@@ -43,7 +43,7 @@ const K3S: &str = "k3s.service";
 /// it at every start (`atomos_config::project::K3S_KUBECONFIG`, which the
 /// tests hold it to; the daemon in the image carries no configuration's
 /// model).
-const KUBECONFIG: &str = "--kubeconfig=/run/k3s/k3s.yaml";
+pub(crate) const KUBECONFIG: &str = "--kubeconfig=/run/k3s/k3s.yaml";
 
 /// Where the machine's control groups are, cgroup v2's one tree.
 const GROUPS: &str = "/sys/fs/cgroup";
