@@ -43,8 +43,10 @@
 //! ([`device`]) where the asker may read the keys. A request is written
 //! whole into one [`crate::Buffer`] -- the attributes by
 //! [`attributes::Writer`], nests in place, into the [`Command`] framed as
-//! it is --, which wipes what it leaves as it grows and when it goes, so
-//! no copy of a key stays in memory freed; an answer is the bytes the
+//! it is --, and a key by [`attributes::Writer::secret`] alone, which marks
+//! the buffer: from then on it wipes what it leaves as it grows and when it
+//! goes, and so does the request it is framed into, so no copy of a key
+//! stays in memory freed; an answer is the bytes the
 //! caller received, which the caller wipes (the test daemon's reader
 //! does).
 
@@ -893,7 +895,7 @@ fn key_change(writer: &mut Writer, kind: u16, change: KeyChange<'_>) {
     match change {
         KeyChange::Kept => {}
         KeyChange::Set(key) => {
-            writer.put(kind, key.expose_secret());
+            writer.secret(kind, key);
         }
         KeyChange::Removed => {
             writer.put(kind, &[0; KEY]);
