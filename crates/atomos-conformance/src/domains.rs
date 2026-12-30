@@ -317,6 +317,11 @@ pub const NAMED_EDGES: &[NamedEdge] = &[
         to: "atomos-image",
         why: "the harness's claims of the firmware and the TPM read db by the one reader of signature lists and work out decision 0065's policies by the one arithmetic a build signs by, so that the TPM is held to what a build computes (roadmap M9.81)",
     },
+    NamedEdge {
+        from: "atomos-hardware-harness",
+        to: "atomos-encoding",
+        why: "the harness's camera-record claim reads the encoder the Camera recorded a video by from its journal's line by the one table that writes it, and finds the video by the formats that table writes, never a copy of either (roadmap M22.299; decision 0330)",
+    },
 ];
 
 /// The domain of the table named `name`.

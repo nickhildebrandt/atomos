@@ -4441,6 +4441,11 @@ inherited from the workspace, each by the crate it is:
   unit name its `power` claim reads (decisions 0227 and 0239), on
   `atomos-motion`, a leaf, whose one duration its animation claims judge
   atomos's compositor by, never a copy of it (decision 0257), on
+  `atomos-encoding`, whose one reading of the Camera's line of the encoder
+  it chose names the card's or the processor's for `camera-record` (roadmap
+  M22.299), on `atomos-directories`, whose one reader of a person's user
+  directories says where the Camera keeps the videos `camera-record` takes
+  back, on
   `atomos-syscall-process`, `atomos-version` and
   `atomos-error`, as every program does; nothing depends on it but its fuzz
   targets. It is a program of its own, not a task of `atomos-ci`, because

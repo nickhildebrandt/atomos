@@ -27,6 +27,16 @@ fn every_state_has_a_word_of_its_own_which_the_window_says() {
             "failed"
         ]
     );
+    // One definition of the words for the window and its readers: the
+    // journal catalogue's, said by the window and heard by a reader.
+    assert_eq!(words, atomos_journal::message::camera::state::ALL);
+    for state in State::ALL {
+        assert_eq!(
+            atomos_journal::message::camera::heard_window_state(&state.said()),
+            Some(state.word())
+        );
+    }
+    assert_eq!(State::Viewing.said(), "the window's state: viewing");
 }
 
 #[test]

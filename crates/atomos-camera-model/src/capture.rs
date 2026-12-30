@@ -47,6 +47,8 @@
 //! portal comes on the bus ([`Event::Served`]), and asks it then, as a
 //! camera plugged in later is shown (decision 0223, point 9).
 
+use atomos_journal::message::camera::state;
+
 /// What a capture takes: a picture or a video, or nothing while codes are
 /// read (the schema's `capture-mode`, upstream's three).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -134,22 +136,37 @@ impl State {
 
     /// Its word, one of its own: what the window says in the journal as it
     /// comes to the state, so that a reader -- a test of the whole machine
-    /// among them -- knows which page it shows without looking at it.
+    /// and the hardware harness's camera claims among them -- knows which
+    /// page it shows without looking at it. The words are the journal's
+    /// catalogue's ([`atomos_journal::message::camera::state`]), defined
+    /// once for the Camera and its readers.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
-            Self::Asking => "asking",
-            Self::Unserved => "unserved",
-            Self::Refused => "refused",
-            Self::Absent => "absent",
-            Self::Opening => "opening",
-            Self::Viewing => "viewing",
-            Self::Counting => "counting",
-            Self::Photographing => "photographing",
-            Self::Recording => "recording",
-            Self::Finishing => "finishing",
-            Self::Failed => "failed",
+            Self::Asking => state::ASKING,
+            Self::Unserved => state::UNSERVED,
+            Self::Refused => state::REFUSED,
+            Self::Absent => state::ABSENT,
+            Self::Opening => state::OPENING,
+            Self::Viewing => state::VIEWING,
+            Self::Counting => state::COUNTING,
+            Self::Photographing => state::PHOTOGRAPHING,
+            Self::Recording => state::RECORDING,
+            Self::Finishing => state::FINISHING,
+            Self::Failed => state::FAILED,
         }
+    }
+
+    /// What the window says in the journal as it comes to the state
+    /// ([`atomos_journal::message::camera::CAMERA_WINDOW_STATE`]): `the
+    /// window's state: <word>` ([`State::word`]). The page each state shows
+    /// follows from it alone, so a reader of the journal knows the window's
+    /// screen without looking at it -- the first screen of a camera
+    /// answered or refused, absent or failed, which a test of the whole
+    /// machine waits for by this entry before it looks.
+    #[must_use]
+    pub fn said(self) -> String {
+        atomos_journal::message::camera::said_window_state(self.word())
     }
 }
 

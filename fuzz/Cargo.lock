@@ -299,6 +299,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-encoding",
  "atomos-gettext",
+ "atomos-journal",
  "thiserror",
 ]
 
@@ -1368,6 +1369,8 @@ dependencies = [
  "atomos-attestation",
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-directories",
+ "atomos-encoding",
  "atomos-error",
  "atomos-frametrace",
  "atomos-hardware",

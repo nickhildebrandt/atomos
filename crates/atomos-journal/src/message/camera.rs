@@ -245,6 +245,28 @@ messages! {
         finding: None,
     };
 
+    /// The frames the camera sent over a stretch, and those taken of
+    /// them.
+    CAMERA_FRAMES_COUNTED = Message {
+        id: 0x37ff_8ced_080e_43a8_9385_5452_1272_085b,
+        name: "camera-frames-counted",
+        subject: "The Camera counted the frames its camera sent",
+        explanation: "As the person changes the mode, the Camera says how many \
+                      frames the camera sent the viewfinder since it began \
+                      streaming; as a video ends, how many frames the camera \
+                      sent the video and how many of them reached its \
+                      encoder. A frame sent that did not reach it was dropped \
+                      on its way, the encoder busy with an earlier one. A reader of the journal \
+                      -- the hardware harness's camera claims -- holds the \
+                      counts against the frames the screen showed and the \
+                      frames the video holds.",
+        remedy: "Nothing, where every frame sent reached its end. Where a \
+                 video's encoder was handed fewer frames than the camera sent, the machine \
+                 is too slow for the encoder the journal names: report the \
+                 entries, with that encoder, to atomos.",
+        finding: None,
+    };
+
     /// A picture could not be taken or a video not recorded.
     CAMERA_CAPTURE_FAILED = Message {
         id: 0x7793_d8c2_fdfa_40aa_997b_2a76_994b_8f04,
@@ -278,4 +300,199 @@ messages! {
                  again.",
         finding: None,
     };
+}
+
+/// The words the Camera's window says its states by
+/// ([`CAMERA_WINDOW_STATE`]): one definition, which the Camera's model
+/// names its states by (`atomos_camera_model::capture::State::word`) and a
+/// reader of the journal -- the hardware harness's camera claims -- reads
+/// them by.
+pub mod state {
+    /// The Camera portal is asked for the cameras.
+    pub const ASKING: &str = "asking";
+    /// The session bus has no Camera portal.
+    pub const UNSERVED: &str = "unserved";
+    /// The person or the system refused the camera.
+    pub const REFUSED: &str = "refused";
+    /// No camera is connected.
+    pub const ABSENT: &str = "absent";
+    /// A camera is being opened.
+    pub const OPENING: &str = "opening";
+    /// The viewfinder shows the camera.
+    pub const VIEWING: &str = "viewing";
+    /// A countdown runs.
+    pub const COUNTING: &str = "counting";
+    /// A picture is being taken and written.
+    pub const PHOTOGRAPHING: &str = "photographing";
+    /// A video is being recorded.
+    pub const RECORDING: &str = "recording";
+    /// A video's end is being written.
+    pub const FINISHING: &str = "finishing";
+    /// The camera failed.
+    pub const FAILED: &str = "failed";
+
+    /// Every word, in the model's order of its states.
+    pub const ALL: [&str; 11] = [
+        ASKING,
+        UNSERVED,
+        REFUSED,
+        ABSENT,
+        OPENING,
+        VIEWING,
+        COUNTING,
+        PHOTOGRAPHING,
+        RECORDING,
+        FINISHING,
+        FAILED,
+    ];
+}
+
+/// What [`CAMERA_WINDOW_STATE`] says as the window comes to the state
+/// `word` ([`state`]).
+const WINDOW_STATE: &str = "the window's state: ";
+
+/// The text of [`CAMERA_WINDOW_STATE`] for the state `word`: `the
+/// window's state: <word>`.
+#[must_use]
+pub fn said_window_state(word: &str) -> String {
+    format!("{WINDOW_STATE}{word}")
+}
+
+/// The state's word a text of [`CAMERA_WINDOW_STATE`] says, one of
+/// [`state::ALL`]; none for any other text.
+#[must_use]
+pub fn heard_window_state(text: &str) -> Option<&'static str> {
+    let word = text.strip_prefix(WINDOW_STATE)?;
+    state::ALL.into_iter().find(|known| *known == word)
+}
+
+/// What [`CAMERA_FRAMES_COUNTED`] counts: the frames the camera sent over
+/// a stretch, and, of a video, those that reached its encoder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Counted {
+    /// The frames the camera sent the viewfinder since it began
+    /// streaming, said as the mode changes.
+    Viewed {
+        /// The frames sent.
+        sent: u64,
+    },
+    /// The frames the camera sent a video while it recorded, and those
+    /// handed on to its encoder -- taken, or withheld there until the
+    /// sound begins --, said as the video ends: a frame between the two
+    /// was dropped on its way.
+    Recorded {
+        /// The frames sent.
+        sent: u64,
+        /// The frames handed on to its encoder.
+        taken: u64,
+    },
+}
+
+/// What [`CAMERA_FRAMES_COUNTED`] says of the viewfinder before its count.
+const VIEWED_BEFORE: &str = "frames: the camera sent the viewfinder ";
+
+/// What [`CAMERA_FRAMES_COUNTED`] says of the viewfinder after its count.
+const VIEWED_AFTER: &str = " since it began streaming";
+
+/// What [`CAMERA_FRAMES_COUNTED`] says of a video before its count sent.
+const RECORDED_BEFORE: &str = "frames: the camera sent the video ";
+
+/// What [`CAMERA_FRAMES_COUNTED`] says of a video between its counts.
+const RECORDED_BETWEEN: &str = ", its encoder was handed ";
+
+/// The text of [`CAMERA_FRAMES_COUNTED`] for `counted`: `frames: the
+/// camera sent the viewfinder <sent> since it began streaming`, or
+/// `frames: the camera sent the video <sent>, its encoder was handed
+/// <taken>`.
+#[must_use]
+pub fn said_frames(counted: Counted) -> String {
+    match counted {
+        Counted::Viewed { sent } => format!("{VIEWED_BEFORE}{sent}{VIEWED_AFTER}"),
+        Counted::Recorded { sent, taken } => {
+            format!("{RECORDED_BEFORE}{sent}{RECORDED_BETWEEN}{taken}")
+        }
+    }
+}
+
+/// The counts a text of [`CAMERA_FRAMES_COUNTED`] says, where it is one
+/// [`said_frames`] writes; none for any other text.
+#[must_use]
+pub fn heard_frames(text: &str) -> Option<Counted> {
+    let counted = if let Some(rest) = text.strip_prefix(VIEWED_BEFORE) {
+        Counted::Viewed {
+            sent: rest.strip_suffix(VIEWED_AFTER)?.parse().ok()?,
+        }
+    } else {
+        let (sent, taken) = text
+            .strip_prefix(RECORDED_BEFORE)?
+            .split_once(RECORDED_BETWEEN)?;
+        Counted::Recorded {
+            sent: sent.parse().ok()?,
+            taken: taken.parse().ok()?,
+        }
+    };
+    Some(counted).filter(|counted| said_frames(*counted) == text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Counted, heard_frames, heard_window_state, said_frames, said_window_state, state};
+
+    /// Verifies: M22.33. Technique: partition. Oracle: specification.
+    ///
+    /// Every count said is heard as itself, the words as written; a text
+    /// of another form, a count with a sign or a leading nought, is not.
+    #[test]
+    fn every_count_said_is_heard_as_itself_and_nothing_else_is() {
+        for counted in [
+            Counted::Viewed { sent: 0 },
+            Counted::Viewed { sent: 300 },
+            Counted::Recorded {
+                sent: 600,
+                taken: 598,
+            },
+            Counted::Recorded {
+                sent: u64::MAX,
+                taken: 0,
+            },
+        ] {
+            assert_eq!(heard_frames(&said_frames(counted)), Some(counted));
+        }
+        assert_eq!(
+            said_frames(Counted::Viewed { sent: 300 }),
+            "frames: the camera sent the viewfinder 300 since it began streaming"
+        );
+        assert_eq!(
+            said_frames(Counted::Recorded {
+                sent: 600,
+                taken: 598
+            }),
+            "frames: the camera sent the video 600, its encoder was handed 598"
+        );
+        for text in [
+            "frames: the camera sent the viewfinder 300",
+            "frames: the camera sent the viewfinder +300 since it began streaming",
+            "frames: the camera sent the viewfinder 0300 since it began streaming",
+            "frames: the camera sent the video 600",
+            "frames: the camera sent the video 600, its encoder was handed -1",
+            "frames: the camera sent the video x, its encoder was handed 1",
+            "the window's state: viewing",
+        ] {
+            assert_eq!(heard_frames(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn every_state_said_is_heard_as_its_word_and_nothing_else_is() {
+        for word in state::ALL {
+            assert_eq!(heard_window_state(&said_window_state(word)), Some(word));
+        }
+        assert_eq!(
+            said_window_state(state::VIEWING),
+            "the window's state: viewing"
+        );
+        assert_eq!(heard_window_state("the window's state: dreaming"), None);
+        assert_eq!(heard_window_state("viewing"), None);
+        assert_eq!(heard_window_state("the window's state: viewing "), None);
+    }
 }

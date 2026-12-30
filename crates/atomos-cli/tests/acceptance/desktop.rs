@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_journal::message::Message;
-use atomos_journal::message::camera::CAMERA_WINDOW_STATE;
+use atomos_journal::message::camera::{CAMERA_WINDOW_STATE, state};
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENT_NOT_RESPONDING, COMPOSITOR_CLIENT_RESPONDING, COMPOSITOR_CONTENT_CONCEALED,
     COMPOSITOR_HANDOVER_FRAME_LEFT, COMPOSITOR_HANDOVER_FRAME_NOT_LEFT, COMPOSITOR_SERVING,
@@ -1863,13 +1863,20 @@ pub(crate) fn every_app_draws(
 /// that end the entries of it that define it: the Camera's on its portal's
 /// and the cameras' answer, or the bus's lack of a portal --
 /// `camera-window-state`, the window's state unserved, refused, absent,
-/// viewing or failed (`atomos_camera::window::said_state`), the spinner of
+/// viewing or failed (`atomos_camera_model::capture::State::said`, its
+/// words the catalogue's [`state`]), the spinner of
 /// its asking before them. The test waits for one of them, an event of
 /// the app's own, never a time, before it looks at the screen.
 static ANSWERED: &[(&str, &Message, &[&str])] = &[(
     "atomos-camera",
     &CAMERA_WINDOW_STATE,
-    &["unserved", "refused", "absent", "viewing", "failed"],
+    &[
+        state::UNSERVED,
+        state::REFUSED,
+        state::ABSENT,
+        state::VIEWING,
+        state::FAILED,
+    ],
 )];
 
 /// Waits until the program `name`, started once the machine had said

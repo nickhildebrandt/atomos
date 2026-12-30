@@ -29,6 +29,10 @@ atomos-encoding = { workspace = true }
 # translations with too: Apache-licensed and GTK-free, so the model stays
 # free of GTK.
 atomos-gettext = { workspace = true }
+# The words the window says its states by in the journal, the catalogue's
+# one definition, which the hardware harness's camera claims read them by
+# (roadmap M22.33, M22.299).
+atomos-journal = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
