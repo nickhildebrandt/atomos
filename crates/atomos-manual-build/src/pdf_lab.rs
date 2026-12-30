@@ -105,14 +105,18 @@ pub(crate) enum Error {
     /// The lay did not end within its bound.
     #[error("the parse gate's files were not laid")]
     Lay(#[source] store::Error),
-    /// Files could not be had.
-    #[error("{count} of the corpus's files could not be had, the first {first}")]
-    Unfilled {
-        /// How many.
-        count: usize,
-        /// The first, said with why.
-        first: String,
-    },
+    /// Files could not be had: every one, each said with why.
+    #[error("{} of the corpus's files could not be had: {}", .0.len(), .0.join("; "))]
+    Unfilled(Vec<String>),
+}
+
+/// Each of `failed`, a file's path and why it could not be had, said as
+/// [`Error::Unfilled`] names it.
+fn unfilled<'a>(failed: impl IntoIterator<Item = &'a (String, store::Error)>) -> Vec<String> {
+    failed
+        .into_iter()
+        .map(|(path, error)| format!("{path}: {}", atomos_error::said(error)))
+        .collect()
 }
 
 /// `what` done with the corpus of `lab`: a table written into the
@@ -126,7 +130,10 @@ pub(crate) fn task(
     match what {
         PdfLabTask::Survey { into } => surveyed(
             lab,
-            &into.clone().unwrap_or_else(|| workspace.join(CORPUS)),
+            (
+                &into.clone().unwrap_or_else(|| workspace.join(CORPUS)),
+                &target.join(STORE),
+            ),
             output,
         ),
         PdfLabTask::Lay { into, tier, within } => laid(
@@ -154,11 +161,37 @@ pub(crate) fn task(
 }
 
 /// The corpus table made again from `lab`'s sources and written to `into`
-/// once it reads with them: each file that could not be had or that the
-/// table cannot hold, and each source's files given already, said.
-fn surveyed(lab: &Lab, into: &Path, output: &Output) -> Result<(), Error> {
+/// once it reads with them, every row of `lab`'s table whose file the
+/// store at `laid` holds taken over as it stands where the survey keeps
+/// one ([`survey::Kept`]): the rows of the former table that do not read
+/// with the sources, how many files were taken over, each laid file that
+/// is not the table's, each file that could not be had or that the table
+/// cannot hold, and each source's files given already, said.
+fn surveyed(lab: &Lab, (into, laid): (&Path, &Path), output: &Output) -> Result<(), Error> {
     let sources = lab.sources()?;
-    let surveyed = survey::survey(&sources, &lab.scheduler, &lab.hosts)?;
+    let (former, unread) = sources.rows_reading(&lab.corpus);
+    if unread > 0 {
+        output.note(&format!(
+            "{unread} rows of the former table do not read with the sources: their files are asked again"
+        ));
+    }
+    let store = Store::at(laid);
+    let surveyed = survey::survey_keeping(
+        &sources,
+        &lab.scheduler,
+        &lab.hosts,
+        &survey::Kept::of(&former, &store),
+    )?;
+    output.note(&format!(
+        "{} files taken over as the former table pinned them, from the store at {}",
+        surveyed.kept,
+        laid.display()
+    ));
+    for (path, why) in &surveyed.damaged {
+        output.note(&format!(
+            "asked again, as its laid file is not the table's: {path}: {why}"
+        ));
+    }
     for (url, why) in &surveyed.unfetched {
         output.note(&format!("left out, as it could not be had: {url}: {why}"));
     }
@@ -229,11 +262,8 @@ fn laid(
             atomos_error::said(error)
         ));
     }
-    if let Some((path, error)) = unhad.first() {
-        return Err(Error::Unfilled {
-            count: unhad.len(),
-            first: format!("{path}: {}", atomos_error::said(error)),
-        });
+    if !unhad.is_empty() {
+        return Err(Error::Unfilled(unfilled(unhad)));
     }
     output.note(&format!(
         "{} files there already, {} fetched",
@@ -256,12 +286,10 @@ fn filled(
         "{} files there already, {} fetched",
         filled.present, filled.fetched
     ));
-    match filled.failed.first() {
-        None => Ok(()),
-        Some((path, error)) => Err(Error::Unfilled {
-            count: filled.failed.len(),
-            first: format!("{path}: {}", atomos_error::said(error)),
-        }),
+    if filled.failed.is_empty() {
+        Ok(())
+    } else {
+        Err(Error::Unfilled(unfilled(&filled.failed)))
     }
 }
 
@@ -286,9 +314,12 @@ fn seeds(lab: &Lab, workspace: &Path, store: &Path, output: &Output) -> Result<(
     let mut read = BTreeMap::new();
     for entry in files {
         // Filled a moment ago, and held to its digest again as it is read.
-        let bytes = store.read(entry).map_err(|error| Error::Unfilled {
-            count: 1,
-            first: format!("{}: {}", entry.path, atomos_error::said(&error)),
+        let bytes = store.read(entry).map_err(|error| {
+            Error::Unfilled(vec![format!(
+                "{}: {}",
+                entry.path,
+                atomos_error::said(&error)
+            )])
         })?;
         read.insert(entry.seed_name(), bytes);
     }
@@ -505,7 +536,7 @@ mod tests {
             &output,
         );
         assert!(
-            matches!(&unfilled, Err(Error::Unfilled { count: 1, first }) if first.starts_with("one/c.pdf: ")),
+            matches!(&unfilled, Err(Error::Unfilled(files)) if files.len() == 1 && files[0].starts_with("one/c.pdf: ")),
             "{unfilled:?}"
         );
         let unread = laid(
@@ -516,6 +547,60 @@ mod tests {
             &output,
         );
         assert!(matches!(unread, Err(Error::Manifest(_))), "{unread:?}");
+    }
+
+    /// Verifies: REQ-PDF-247. Technique: error guessing. Oracle: the lay's
+    /// definition -- every file of a source's own host that cannot be had
+    /// is named with why, not the first alone, in the order the store
+    /// fills.
+    #[test]
+    fn a_lay_names_every_file_it_could_not_have() {
+        let host = Hosted::start();
+        host.host("/one.zip", zip(b"%PDF-small"), Fault::default());
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let output = Output::new(false);
+        let mut lab = lab(&host, "/one.zip", "");
+        lab.sources = format!(
+            "one\topen\tv1\thttps://e.org/one\tarchive {}\tparse\tx\n",
+            host.url("/one.zip")
+        );
+        let row = |path: &str, bytes: &[u8], member: &str| {
+            format!(
+                "{path}\t{}\t{}\t{}\t{member}\tparse\n",
+                Digest::of(bytes),
+                bytes.len(),
+                host.url("/one.zip")
+            )
+        };
+        lab.corpus = format!(
+            "{}{}{}",
+            row("one/a.pdf", b"%PDF-small", "a.pdf"),
+            row("one/c.pdf", b"%PDF-lost", "c.pdf"),
+            row("one/d.pdf", b"%PDF-lost-too", "d.pdf")
+        );
+        let unfilled = laid(
+            &lab,
+            &directory.path().join("store"),
+            Reach::Whole,
+            (Duration::MAX, SAID_EVERY),
+            &output,
+        );
+        assert!(
+            matches!(
+                &unfilled,
+                Err(Error::Unfilled(files)) if files.len() == 2
+                    && files[0].starts_with("one/c.pdf: ")
+                    && files[1].starts_with("one/d.pdf: ")
+            ),
+            "{unfilled:?}"
+        );
+        let said = unfilled.map_err(|error| atomos_error::said(&error)).err();
+        assert!(
+            said.as_deref().is_some_and(|said| said
+                .starts_with("2 of the corpus's files could not be had: one/c.pdf: ")
+                && said.contains("; one/d.pdf: ")),
+            "{said:?}"
+        );
     }
 
     /// Verifies: REQ-PDF-247. Technique: fault injection. Oracle: the
@@ -624,6 +709,76 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PDF-49. Technique: state transition. Oracle: the
+    /// survey's definition -- a row of the former table whose file the
+    /// store holds is taken over as it stands, its server not asked though
+    /// its file changed there, and said; a row that does not read with the
+    /// sources keeps nothing, the changed file had, and that is said; a
+    /// laid file that is not the table's is said and asked for again.
+    #[test]
+    fn a_survey_takes_over_the_rows_whose_files_the_store_holds() {
+        let host = Hosted::start();
+        host.host("/one.zip", zip(b"%PDF-small"), Fault::default());
+        hayro(&host);
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (output, kept) = Output::kept(false);
+        let places = (directory.path(), directory.path());
+        let table = directory.path().join("corpus.tsv");
+        let survey = |lab: &Lab| {
+            task(
+                &PdfLabTask::Survey {
+                    into: Some(table.clone()),
+                },
+                lab,
+                places,
+                &output,
+            )
+            .expect("surveyed");
+            std::fs::read_to_string(&table).expect("written")
+        };
+        let filled = lab(&host, "/one.zip", &rows(&host));
+        task(&PdfLabTask::Fill { into: None }, &filled, places, &output).expect("filled");
+        host.host(
+            "/raw/o/hayro/v2/tests/pdfs/custom/h1.pdf",
+            b"%PDF-h1 changed".to_vec(),
+            Fault::default(),
+        );
+        assert!(survey(&filled).ends_with(&rows(&host)));
+        assert!(
+            kept.status().contains(&format!(
+                "1 files taken over as the former table pinned them, from the store at {}",
+                directory.path().join(super::STORE).display()
+            )),
+            "{}",
+            kept.status()
+        );
+        // A row that does not read with the sources keeps nothing: the
+        // changed file is asked for, and had.
+        let asked = survey(&lab(&host, "/one.zip", "nothing"));
+        assert!(
+            asked.contains(&Digest::of(b"%PDF-h1 changed").to_string()),
+            "{asked}"
+        );
+        assert!(
+            kept.status().contains(
+                "1 rows of the former table do not read with the sources: their files are asked again"
+            ),
+            "{}",
+            kept.status()
+        );
+        // A laid file that is not the table's is said, and its file asked
+        // for again.
+        let h1 = Store::at(&directory.path().join(super::STORE)).place(&Digest::of(b"%PDF-h1"));
+        std::fs::write(&h1, b"%PDF-H1").expect("damaged in its place");
+        survey(&filled);
+        assert!(
+            kept.status()
+                .contains("asked again, as its laid file is not the table's: two/h1.pdf: "),
+            "{}",
+            kept.status()
+        );
+    }
+
     /// Verifies: REQ-PDF-28, REQ-PDF-27. Technique: error guessing.
     /// Oracle: the seeds task's definition -- no fuzz corpus to list, a
     /// former seed that cannot be removed, a seed that cannot be written
@@ -676,7 +831,7 @@ mod tests {
         std::fs::write(&place, b"%PDF-SMALL").expect("changed in its place");
         let unread_seed = seeds_of();
         assert!(
-            matches!(&unread_seed, Err(Error::Unfilled { count: 1, first }) if first.starts_with("one/a.pdf: ")),
+            matches!(&unread_seed, Err(Error::Unfilled(files)) if files.len() == 1 && files[0].starts_with("one/a.pdf: ")),
             "{unread_seed:?}"
         );
         assert!(seeds.join("corpus-old.pdf").exists());
@@ -732,7 +887,7 @@ mod tests {
             &output,
         );
         assert!(
-            matches!(&unfilled, Err(Error::Unfilled { count: 1, first }) if first.starts_with("one/a.pdf")),
+            matches!(&unfilled, Err(Error::Unfilled(files)) if files.len() == 1 && files[0].starts_with("one/a.pdf")),
             "{unfilled:?}"
         );
         host.host("/one.zip", zip(b"%PDF-small"), Fault::default());

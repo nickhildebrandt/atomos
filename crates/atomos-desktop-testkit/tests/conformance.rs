@@ -15,7 +15,7 @@ use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::location::PathBar;
 use atomos_desktop_kit::menu::FILE_ACTION;
 use atomos_desktop_kit::motion::{self as kit_motion, DURATION};
-use atomos_desktop_kit::operations::{Indicator, Placement};
+use atomos_desktop_kit::operations::{Indicator, Operation, Operations, Placement, Scope};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarMode};
@@ -180,6 +180,10 @@ fn layout_tests() -> Vec<Test> {
             too_wide_working,
         ),
         Test::new(
+            "work_that_ended_is_waited_out_of_the_indicator_and_running_work_left",
+            settled_after_work,
+        ),
+        Test::new(
             "a_toast_wider_than_the_smallest_window_is_found",
             toast_too_wide,
         ),
@@ -271,6 +275,12 @@ static DEPARTING: Program = Program {
 /// The conforming app as one whose window shows long work.
 static WORKING: Program = Program {
     identifier: atomos_namespace::name!("TestkitWorking"),
+    ..CONFORMING
+};
+
+/// The app whose work [`settled_after_work`] runs and ends.
+static SETTLING: Program = Program {
+    identifier: atomos_namespace::name!("TestkitSettling"),
     ..CONFORMING
 };
 
@@ -1120,6 +1130,40 @@ fn too_wide_working() {
         operations::fits_while_working(&alone, 360, 294),
         ["the operations indicator shows the work of no application"]
     );
+    alone.destroy();
+}
+
+/// Verifies: R23.5. Technique: state transition. Oracle: specification.
+/// Work that ended is waited out of the operations indicator, which shows
+/// it its `LINGER` after its end, so that a picture is not of it; work
+/// that still runs is left shown, for a test that draws it; a window whose
+/// indicator shows no application's work is returned at once.
+fn settled_after_work() {
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    content.append(&Indicator::new(Placement::Header));
+    let (application, window) = app_window(&SETTLING, content.upcast_ref());
+    let operations =
+        Operations::of(&application).unwrap_or_else(|| panic!("the kit's app has no operations"));
+    let ended = operations.start("Work that ends", Scope::View);
+    let running = operations.start("Work that runs on", Scope::View);
+    let shown = || {
+        operations
+            .model()
+            .iter::<Operation>()
+            .flatten()
+            .map(|operation| (operation == ended, operation == running))
+            .collect::<Vec<_>>()
+    };
+    wait::until("the indicator shows both works", || shown().len() == 2);
+    ended.finish();
+    operations::settled(&window);
+    assert_eq!(shown(), [(false, true)], "the running work alone is left");
+    running.finish();
+    operations::settled(&window);
+    assert_eq!(shown(), [], "no work is left");
+    window.destroy();
+    let alone = showing(&Indicator::new(Placement::Header), 400);
+    operations::settled(&alone);
     alone.destroy();
 }
 

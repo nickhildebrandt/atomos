@@ -48,7 +48,10 @@ use atomos_encoding::recording::{self, Chosen, Row};
 use atomos_encoding::step::{Kind, Step};
 use atomos_journal::Priority;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use gstreamer::prelude::PluginFeatureExtManual as _;
+use gstreamer::prelude::{
+    ElementExt as _, GstBinExt as _, GstBinExtManual as _, GstObjectExt as _,
+    PluginFeatureExtManual as _,
+};
 
 use super::capture::{Image, LIBVPX, discovered, draws_on};
 use super::{
@@ -346,6 +349,12 @@ fn png() {
 /// Records a video of about two seconds with `window`: its file.
 fn recorded(window: &Window, directory: &Path) -> std::path::PathBuf {
     super::capture::started(window);
+    finished(window, directory)
+}
+
+/// Records on until the video `window` records holds about two seconds,
+/// and ends it: its file, the one in `directory`.
+fn finished(window: &Window, directory: &Path) -> std::path::PathBuf {
     recorded_for(window, 2);
     act(window, "win.shutter", None);
     until("the video is finished", || window.state() == State::Viewing);
@@ -1564,9 +1573,16 @@ fn preferred_encoding() {
 }
 
 /// A video in the codec the person chose, at the quality chosen: VP9 by
-/// libvpx chosen on a build machine whose first row is another, at the
-/// smallest step, records VP9 at the smallest step's bit rate -- smaller
-/// than at the best step.
+/// libvpx chosen on a build machine whose first row is another, its
+/// encoder set at the smallest step to the smallest step's bit rate for
+/// the camera's frames -- less than at the best step -- and the file VP9.
+///
+/// The step is read where it takes effect, in the encoder's setting, never
+/// in the file's size: the recording's branch drops what its encoder
+/// cannot keep up with (`pipeline`'s leaky queue), so a file's size says
+/// how many frames the machine let the encoder take as well -- a best
+/// step's file of 89,124 bytes against a smallest step's of 158,440, the
+/// encoder starved (the flakes stage's row 7, 2026-12-30).
 fn chosen_encoding() {
     let root = scratch("chosen-");
     let settings = fresh_settings();
@@ -1574,26 +1590,63 @@ fn chosen_encoding() {
     set(&settings, keys::VIDEO_FORMAT, "vp9");
     let window = shown_with(root.path(), &[FRONT], &settings);
     let videos = root.path().join("Videos");
-    let mut sizes = Vec::new();
-    for step in ["smallest", "best"] {
-        set(&settings, keys::VIDEO_QUALITY, step);
-        let written = recorded(&window, &videos);
+    let mut rates = Vec::new();
+    for step in [Step::Smallest, Step::Best] {
+        set(&settings, keys::VIDEO_QUALITY, step.word());
+        super::capture::started(&window);
+        let (set_to, frames) = encoding(&window);
+        // libvpx keeps its rate in whole kilobits: the encoder's property
+        // gives back the thousands of the bits it was set to (285,000 of
+        // 285,696 at the smallest step of 640 by 480 at 30 frames).
+        assert_eq!(
+            set_to,
+            recording::bitrate(VideoCodec::Vp9, step, &frames) / 1000 * 1000,
+            "{step:?} for {frames:?}"
+        );
+        rates.push(set_to);
+        let written = finished(&window, &videos);
         let (container, codecs, _) = discovered(&written);
         assert_eq!(
             (container.as_str(), codecs.as_slice()),
             ("video/webm", ["video/x-vp9".to_owned()].as_slice())
         );
-        let length = std::fs::metadata(&written).map_or(0, |metadata| metadata.len());
-        sizes.push(length);
         std::fs::remove_file(&written).unwrap_or_else(|error| panic!("{}", said(&error)));
     }
     assert!(
-        sizes[0] < sizes[1],
-        "smallest {} against best {}",
-        sizes[0],
-        sizes[1]
+        rates[0] < rates[1],
+        "smallest {} against best {} bits a second",
+        rates[0],
+        rates[1]
     );
     closed(&window);
+}
+
+/// The bit rate the encoder of the video `window` records is set to, in
+/// bits a second, and the frames the camera's mode feeds it.
+fn encoding(window: &Window) -> (u32, recording::Frames) {
+    let element = LIBVPX.encoder.element;
+    let encoder = super::capture::shown_graph(window)
+        .by_name("recording")
+        .and_then(|branch| branch.downcast::<gstreamer::Bin>().ok())
+        .unwrap_or_else(|| panic!("no video is recorded"))
+        .children()
+        .into_iter()
+        .find(|child| {
+            child
+                .factory()
+                .is_some_and(|factory| factory.name() == element)
+        })
+        .unwrap_or_else(|| panic!("the video is recorded by no {element}"));
+    let set_to = encoder.property::<i32>("target-bitrate");
+    let frames = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the camera shows"))
+        .choice()
+        .frames();
+    (
+        u32::try_from(set_to).unwrap_or_else(|_| panic!("a bit rate of {set_to}")),
+        frames,
+    )
 }
 
 /// Carries out the window's own shortcut for `key` as GTK does when the

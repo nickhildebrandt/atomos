@@ -141,6 +141,7 @@ fn narrowest_of(window: &Window, topic: &str) {
         Vec::<String>::new(),
         "{topic}"
     );
+    atomos_desktop_testkit::operations::settled(window);
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(window.narrow(), "{topic}");
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -159,6 +160,7 @@ fn widest_of(window: &Window, topic: &str) {
         "{topic}"
     );
     assert!(!window.narrow(), "{topic}");
+    atomos_desktop_testkit::operations::settled(window);
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, "wide.png"))
         .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));

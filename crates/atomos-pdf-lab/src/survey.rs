@@ -13,6 +13,19 @@
 //!   the table's order keeps it under its path, the gates of every source
 //!   that gave it are its gates, and the copies are counted
 //!   ([`Surveyed::repeated`]).
+//! - A file a link or hayro's manifest names -- whose URL the source's
+//!   pinned tree or manifest gives -- that the former table pinned under
+//!   the same path and origin, and whose bytes the store holds at the
+//!   SHA-256 and size it pinned, is taken over as it stands, its server not
+//!   asked again ([`Kept`], [`Surveyed::kept`]): a survey asks only for
+//!   what is new, missing or changed, and is no reason for a server's
+//!   refusal (2026-12-30: the Internet Archive answered the build machines
+//!   429 after a survey had asked it for every linked file again). A
+//!   publisher's page, pinned by a date its URL does not carry, is asked
+//!   again each time; so is a file a source gives that an earlier source
+//!   gave first, which the table holds under the earlier path; and a laid
+//!   file that is not the table's is said ([`Surveyed::damaged`]) and its
+//!   file asked again.
 //! - A file that cannot be fetched -- a `.link` whose server is gone -- is
 //!   left out and said ([`Surveyed::unfetched`]); so is a file the corpus
 //!   table cannot hold -- an empty one, a name with a tab -- with the
@@ -38,7 +51,7 @@ use atomos_uri::percent::{self, Bare};
 use crate::manifest::{
     Digest, Entry, Gate, Listing, Manifest, Packing, Source, is_pdf_name, order_key,
 };
-use crate::store::{ASKING, MOST_ARCHIVE_BYTES, unpacking};
+use crate::store::{ASKING, MOST_ARCHIVE_BYTES, Store, unpacking};
 
 /// How many files are the fuzz targets' seeds.
 pub const SEEDS: usize = 32;
@@ -93,6 +106,46 @@ pub struct Surveyed {
     /// How many files of each source were given already, by an earlier
     /// source or by itself.
     pub repeated: BTreeMap<String, usize>,
+    /// How many files were taken over from the former table, their bytes
+    /// the store's ([`Kept`]).
+    pub kept: usize,
+    /// The files of the former table laid in the store that are not the
+    /// table's, by path, and why: each asked again.
+    pub damaged: Vec<(String, String)>,
+}
+
+/// The rows of a former table a survey takes over as they stand, where the
+/// store holds their files whole: see the [module](self).
+#[derive(Debug)]
+pub struct Kept<'a> {
+    /// The former table's rows, by path and origin.
+    rows: BTreeMap<(&'a str, &'a str), &'a Entry>,
+    /// Where their files are laid.
+    store: &'a Store,
+}
+
+impl<'a> Kept<'a> {
+    /// The rows of `former` of files fetched by themselves, an archive's
+    /// members none, their files looked for in `store`.
+    #[must_use]
+    pub fn of(former: &'a [Entry], store: &'a Store) -> Self {
+        Self {
+            rows: former
+                .iter()
+                .filter(|entry| entry.member.is_none())
+                .map(|entry| ((entry.path.as_str(), entry.origin.as_str()), entry))
+                .collect(),
+            store,
+        }
+    }
+
+    /// The bytes of the row of `path` fetched from `origin`, where the
+    /// former table pinned one and the store holds a file of its size:
+    /// held to the SHA-256 it pinned ([`Store::read`]), or why not.
+    fn bytes(&self, path: &str, origin: &str) -> Option<Result<Vec<u8>, crate::store::Error>> {
+        let entry = self.rows.get(&(path, origin))?;
+        self.store.holds(entry).then(|| self.store.read(entry))
+    }
 }
 
 /// Why a source could not be listed at all.
@@ -274,52 +327,83 @@ fn tree(
         .collect())
 }
 
-/// Each of `files` -- a name and the URL it is fetched from -- fetched,
-/// [`ASKING`] at once, as the store fetches; and the URLs that could not
-/// be had, with why, in their order.
+/// What [`each_fetched`] had: the files, the URLs that could not be had
+/// with why, how many files were taken over, and the laid files that are
+/// not the table's with why.
+#[derive(Default)]
+struct Fetched {
+    had: Vec<Listed>,
+    gone: Vec<(String, String)>,
+    kept: usize,
+    damaged: Vec<(String, String)>,
+}
+
+/// Each of `files` of `source` -- a name and the URL it is fetched from
+/// -- fetched, [`ASKING`] at once, as the store fetches, but where `kept`
+/// holds it; the URLs that could not be had and the laid files that are
+/// not the table's in their order.
 fn each_fetched(
-    files: &[(String, String)],
+    (source, files): (&Source, &[(String, String)]),
     fetcher: &Fetcher,
-) -> (Vec<Listed>, Vec<(String, String)>) {
+    kept: Option<&Kept<'_>>,
+) -> Fetched {
     let next = AtomicUsize::new(0);
-    let done = Mutex::new((Vec::new(), Vec::new()));
+    let done = Mutex::new(Fetched::default());
     std::thread::scope(|scope| {
         for _ in 0..ASKING {
             scope.spawn(|| {
                 while let Some((name, origin)) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let answer = fetcher.bytes(origin, MOST_FILE_BYTES);
+                    let path = format!("{}/{name}", source.name);
+                    let held = kept.and_then(|kept| kept.bytes(&path, origin));
+                    let answer = match held {
+                        Some(Ok(bytes)) => {
+                            done.lock().unwrap_or_else(PoisonError::into_inner).kept += 1;
+                            Ok(bytes)
+                        }
+                        Some(Err(error)) => {
+                            done.lock()
+                                .unwrap_or_else(PoisonError::into_inner)
+                                .damaged
+                                .push((path, atomos_error::said(&error)));
+                            fetcher.bytes(origin, MOST_FILE_BYTES)
+                        }
+                        None => fetcher.bytes(origin, MOST_FILE_BYTES),
+                    };
                     let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
                     match answer {
-                        Ok(bytes) => done.0.push(Listed {
+                        Ok(bytes) => done.had.push(Listed {
                             name: name.clone(),
                             bytes,
                             origin: origin.clone(),
                             member: None,
                         }),
-                        Err(error) => done.1.push((origin.clone(), atomos_error::said(&error))),
+                        Err(error) => done.gone.push((origin.clone(), atomos_error::said(&error))),
                     }
                 }
             });
         }
     });
-    let (had, mut gone) = done.into_inner().unwrap_or_else(PoisonError::into_inner);
-    gone.sort();
-    (had, gone)
+    let mut ended = done.into_inner().unwrap_or_else(PoisonError::into_inner);
+    ended.gone.sort();
+    ended.damaged.sort();
+    ended
 }
 
-/// The files `source` lists, each fetched, and the files that could not
-/// be.
+/// The files `source` lists, each fetched but where `kept` holds it, and
+/// the files that could not be.
 fn listed(
     source: &Source,
-    fetcher: &Fetcher,
-    hosts: &Hosts,
-    unfetched: &mut Vec<(String, String)>,
+    (fetcher, hosts, kept): (&Fetcher, &Hosts, &Kept<'_>),
+    surveyed: &mut Surveyed,
 ) -> Result<Vec<Listed>, Error> {
-    let fetch_each = |files: Vec<(String, String)>, unfetched: &mut Vec<(String, String)>| {
-        let (had, gone) = each_fetched(&files, fetcher);
-        unfetched.extend(gone);
-        had
-    };
+    let fetch_each =
+        |files: Vec<(String, String)>, kept: Option<&Kept<'_>>, surveyed: &mut Surveyed| {
+            let ended = each_fetched((source, &files), fetcher, kept);
+            surveyed.unfetched.extend(ended.gone);
+            surveyed.damaged.extend(ended.damaged);
+            surveyed.kept += ended.kept;
+            ended.had
+        };
     match &source.listing {
         Listing::Tree(path) => {
             let (owner, repository) = github(source, "tree")?;
@@ -354,7 +438,7 @@ fn listed(
                 )
             })
             .collect();
-            Ok(fetch_each(links, unfetched))
+            Ok(fetch_each(links, Some(kept), surveyed))
         }
         Listing::Archive(url) => {
             let packing = Packing::of(url).unwrap_or(Packing::TarGz);
@@ -370,9 +454,9 @@ fn listed(
         }
         Listing::Hayro(kind) => {
             let named = hayro(source, kind, fetcher, hosts)?;
-            Ok(fetch_each(named, unfetched))
+            Ok(fetch_each(named, Some(kept), surveyed))
         }
-        Listing::Files(files) => Ok(fetch_each(files.clone(), unfetched)),
+        Listing::Files(files) => Ok(fetch_each(files.clone(), None, surveyed)),
     }
 }
 
@@ -427,22 +511,40 @@ fn hayro(
 }
 
 /// Every source of `sources` listed through `scheduler` from `hosts`, each
-/// file fetched, held once, and the seeds chosen.
+/// file fetched, held once, and the seeds chosen: [`survey_keeping`] with
+/// nothing kept.
 ///
 /// # Errors
 ///
 /// [`Error`] for the first source that cannot be listed at all.
 pub fn survey(sources: &Manifest, scheduler: &Scheduler, hosts: &Hosts) -> Result<Surveyed, Error> {
+    let nowhere = Store::at(std::path::Path::new(""));
+    survey_keeping(sources, scheduler, hosts, &Kept::of(&[], &nowhere))
+}
+
+/// Every source of `sources` listed through `scheduler` from `hosts`, each
+/// file fetched but where `kept` holds it, held once, and the seeds
+/// chosen.
+///
+/// # Errors
+///
+/// [`Error`] for the first source that cannot be listed at all.
+pub fn survey_keeping(
+    sources: &Manifest,
+    scheduler: &Scheduler,
+    hosts: &Hosts,
+    kept: &Kept<'_>,
+) -> Result<Surveyed, Error> {
     let fetcher = scheduler.fetcher();
     let mut surveyed = Surveyed::default();
-    let mut kept: BTreeMap<Digest, usize> = BTreeMap::new();
+    let mut held: BTreeMap<Digest, usize> = BTreeMap::new();
     let mut uncommittable = BTreeSet::new();
     for source in sources.sources() {
-        let mut files = listed(source, &fetcher, hosts, &mut surveyed.unfetched)?;
+        let mut files = listed(source, (&fetcher, hosts, kept), &mut surveyed)?;
         files.sort_by(|a, b| a.name.cmp(&b.name));
         for file in files {
             let digest = Digest::of(&file.bytes);
-            if let Some(index) = kept.get(&digest) {
+            if let Some(index) = held.get(&digest) {
                 surveyed.entries[*index]
                     .gates
                     .extend(source.gates.iter().copied());
@@ -462,7 +564,7 @@ pub fn survey(sources: &Manifest, scheduler: &Scheduler, hosts: &Hosts) -> Resul
                     if !committable(&file.bytes) {
                         uncommittable.insert(surveyed.entries.len());
                     }
-                    kept.insert(digest, surveyed.entries.len());
+                    held.insert(digest, surveyed.entries.len());
                     surveyed.entries.push(entry);
                 }
                 Err(why) => surveyed.refused.push((entry.path, why.to_string())),

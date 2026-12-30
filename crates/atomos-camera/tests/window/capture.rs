@@ -1136,7 +1136,7 @@ pub(crate) fn graph_of(sink: gstreamer::Element) -> gstreamer::Pipeline {
 
 /// The pipeline of the camera `window` shows, held by the test so that it
 /// outlives the window and its state can be read.
-fn shown_graph(window: &window::Window) -> gstreamer::Pipeline {
+pub(crate) fn shown_graph(window: &window::Window) -> gstreamer::Pipeline {
     graph_of(window.pipeline().map_or_else(
         || panic!("the camera shows"),
         |pipeline| pipeline.viewfinder().clone(),

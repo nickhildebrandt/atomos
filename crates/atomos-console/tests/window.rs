@@ -473,13 +473,17 @@ fn statuses() {
             );
         }
     }
-    // The bell rings in the header and on the tab.
+    // The bell rings in the header and on the tab, both seen in the turn
+    // that rings it: the ring ends after `tab::RING` on a timer of the
+    // same main loop, which the drain after a wait dispatches where the
+    // loop was held up past it -- a look at the tab after the wait found
+    // the ring over (775 ms without an answer, the flakes stage's starved
+    // row, 2026-12-30).
     typed(&tab, "printf '\\a'\n");
-    until("the bell", || {
-        window.has_css_class(atomos_desktop_kit::motion::FLASH)
-    });
     let page = window.tab_view().page(&tab);
-    assert!(page.indicator_icon().is_some());
+    until("the bell in the header and on the tab", || {
+        window.has_css_class(atomos_desktop_kit::motion::FLASH) && page.indicator_icon().is_some()
+    });
     until("the bell's end", || {
         !window.has_css_class(atomos_desktop_kit::motion::FLASH)
     });

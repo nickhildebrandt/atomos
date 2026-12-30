@@ -21,7 +21,9 @@
 //!   publisher does not sign and the certificates an ACME account's key
 //!   asks for -- and a classical exchange
 //!   costs the connection's confidentiality alone, once a quantum computer
-//!   breaks the curve.
+//!   breaks the curve. A check of the CI's asks each again
+//!   (`crates/atomos-cryptography/tests/approved_servers.rs`), and fails
+//!   the day one agrees a post-quantum exchange: then its approval goes.
 //! - **A category** of servers whose recommended ones agree nothing at the
 //!   strict level yet ([`PUBLIC_TIME`], the time servers): every server
 //!   its client asks asked with the category's own minimum, set here with its reason, the
@@ -234,6 +236,37 @@ pub const APPROVED: &[Approved] = &[
                   cdn01.quay.io, which agrees X25519MLKEM768",
         held: DIGESTED,
         measured: X25519_ALONE,
+    },
+    Approved {
+        host: "downloads.digitalcorpora.org",
+        mirrors: false,
+        need: Need::Build,
+        allows: Allowance::ClassicalKeyAgreement,
+        fetched: "GovDocs1's archive of the PDF engine's corpus (`cargo xtask pdf-lab lay`): a \
+                  redirect onward to Digital Corpora's own bucket, \
+                  digitalcorpora.s3.amazonaws.com, which agrees X25519MLKEM768 and serves the \
+                  bytes",
+        held: "the SHA-256 digest and the size the PDF engine's corpus table pins for each file \
+               of it (crates/atomos-pdf-lab/data/corpus.tsv)",
+        measured: Measured {
+            on: "2026-12-30",
+            agreed: "X25519 alone, under TLS 1.3",
+        },
+    },
+    Approved {
+        host: "eci.org",
+        mirrors: false,
+        need: Need::Build,
+        allows: Allowance::ClassicalKeyAgreement,
+        fetched: "the pages of the Altona Test Suite the European Color Initiative publishes, \
+                  which the PDF engine's corpus reads (`cargo xtask pdf-lab lay`); no other \
+                  host of the ECI's serves them",
+        held: "the SHA-256 digest and the size the PDF engine's corpus table pins \
+               (crates/atomos-pdf-lab/data/corpus.tsv)",
+        measured: Measured {
+            on: "2026-12-30",
+            agreed: "X25519 alone, under TLS 1.3",
+        },
     },
     Approved {
         host: "urlhaus-api.abuse.ch",

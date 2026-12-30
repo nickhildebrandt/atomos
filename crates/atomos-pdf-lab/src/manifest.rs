@@ -559,6 +559,25 @@ impl Manifest {
         Ok(manifest)
     }
 
+    /// The rows of the corpus table `corpus` that read with these sources
+    /// -- a former table's, whose files a survey takes over where the store
+    /// holds them ([`crate::survey::Kept`]) -- and how many do not: a row
+    /// of a source no longer named, or one that does not read. Nothing is
+    /// held of the table as a whole, as [`Manifest::read`] holds it: a
+    /// source added since, which no row names yet, keeps the others.
+    #[must_use]
+    pub fn rows_reading(&self, corpus: &str) -> (Vec<Entry>, usize) {
+        let mut read = Vec::new();
+        let mut unread = 0;
+        for (_, fields) in rows(corpus) {
+            match self.corpus_row(fields) {
+                Ok(entry) => read.push(entry),
+                Err(_) => unread += 1,
+            }
+        }
+        (read, unread)
+    }
+
     /// The terms and sources tables alone, held to each other as
     /// [`Manifest::read`] holds them, with no file: what the survey lists
     /// the files from.

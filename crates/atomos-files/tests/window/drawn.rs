@@ -13,7 +13,9 @@ use std::path::{Path, PathBuf};
 use adw::prelude::*;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{accessibility, conformance, layout, picture, translations, warnings};
+use atomos_desktop_testkit::{
+    accessibility, conformance, layout, operations, picture, translations, warnings,
+};
 use atomos_files::application::{self, PROGRAM};
 use atomos_files::keys;
 use atomos_files::settings::{self, SortColumn, View, keys as setting};
@@ -24,7 +26,7 @@ use glib::translate::IntoGlib;
 
 use super::{
     AtHome, browser_of, compared, dialog, dismissed, drained, fixture, golden, image, launched,
-    names, registered, said, scratch, unoccupied, until, window_at,
+    names, registered, said, scratch, until, window_at,
 };
 
 /// The tests of this module.
@@ -76,9 +78,9 @@ pub(crate) fn drawn_tests() -> Vec<Test> {
 
 /// A window over the project at home, laid out for its pictures: the
 /// sidebar shown, and `view`; the project holds a picture, whose
-/// thumbnail is drawn; no earlier test's operation is in it.
+/// thumbnail is drawn; no work that ended shows in its indicator
+/// ([`operations::settled`]).
 fn pictured(view: View) -> (AtHome, Window) {
-    unoccupied();
     let project = AtHome::project();
     image(&project.path().join("diagonal.png"), 64, 48);
     let window = window_at(Location::Folder(project.path().to_path_buf()), |settings| {
@@ -86,6 +88,7 @@ fn pictured(view: View) -> (AtHome, Window) {
         let _ = settings.set_enum(setting::VIEW, view.into_glib());
     });
     thumbnailed(&window);
+    operations::settled(&window);
     (project, window)
 }
 
@@ -269,7 +272,6 @@ fn thumbnails_drawn() {
     std::fs::write(&notes, "The beach, a portrait, a square.\n")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     super::aged(&notes);
-    unoccupied();
     let window = window_at(Location::Folder(folder.clone()), |settings| {
         let _ = settings.set_boolean(setting::SIDEBAR, true);
         let _ = settings.set_enum(setting::VIEW, View::Grid.into_glib());

@@ -97,6 +97,41 @@ pub fn fits_while_working(window: &impl IsA<gtk::Window>, width: i32, height: i3
     found
 }
 
+/// Runs the main context until the operations indicator of `window` shows
+/// no work that has ended, the liveness bound at most: the state a
+/// window's picture is of. Work of the window's own -- an archive opened, a
+/// folder read, a copy -- shows once it has run for the kit's `DELAY` and
+/// stays its `LINGER` after it ends, so that a picture taken as soon as the
+/// work ends shows it only where the machine is slow (2026-12-30, the
+/// flakes stage's starved row: the Archive Manager's opened archive drawn
+/// with "Loading" ended at the sidebar's bottom, 726 pixels unlike its
+/// reference). The wait is on the indicator's own list, which the linger's
+/// end changes; work that still runs is left shown, for a test that draws
+/// it. Returns at once for a window without an indicator, or where none
+/// shows ended work.
+///
+/// # Panics
+///
+/// Where ended work is still shown at the liveness bound, as
+/// [`wait::until`] fails a test.
+#[track_caller]
+pub fn settled(window: &impl IsA<gtk::Window>) {
+    let window = window.as_ref();
+    let indicators = all::<Indicator>(window).into_iter();
+    for operations in indicators.filter_map(|indicator| indicator.operations()) {
+        let shown = operations.model();
+        wait::until(
+            "the work that ended leaves the operations indicator",
+            || {
+                shown
+                    .iter::<Operation>()
+                    .flatten()
+                    .all(|operation| operation.running())
+            },
+        );
+    }
+}
+
 /// Where `indicator` is not where its placement says.
 fn misplaced(indicator: &Indicator) -> Option<String> {
     let widget = indicator.upcast_ref::<gtk::Widget>();

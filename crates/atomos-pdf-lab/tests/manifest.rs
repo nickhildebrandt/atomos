@@ -160,6 +160,20 @@ fn a_malformed_corpus_row_is_refused_at_its_line() {
     }
 }
 
+/// Verifies: REQ-PDF-49. Technique: equivalence partitioning. Oracle: the
+/// reader's definition -- a former table's rows read one by one with the
+/// sources, as a survey takes them over: a row that reads is had, though
+/// a source names no row; a row of a source no longer named and a row
+/// that does not read are counted, not had.
+#[test]
+fn a_former_table_s_rows_are_read_one_by_one_with_the_sources() {
+    let sources = Manifest::read_sources(TERMS, SOURCES).expect("the sources");
+    let former = row("one/a.pdf", "parse") + &row("gone/c.pdf", "parse") + "not a row\n";
+    let (read, unread) = sources.rows_reading(&former);
+    let paths: Vec<&str> = read.iter().map(|entry| entry.path.as_str()).collect();
+    assert_eq!((paths, unread), (vec!["one/a.pdf"], 2));
+}
+
 /// Verifies: REQ-PDF-26, REQ-PDF-28. Technique: equivalence partitioning.
 /// Oracle: the manifest's definition -- a gate it does not know, a path
 /// twice, a seed of terms that are not redistributed, a source with no
