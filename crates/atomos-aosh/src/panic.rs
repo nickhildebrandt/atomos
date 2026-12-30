@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-
+//! Follows `fish-shell`: `src/panic.rs`; its crash hook split into functions
+//! with tests.
+//!
 //! What the Shell does when it crashes: the terminal given back (what the
 //! reader registered in [`AT_EXIT`]), a message naming the program, and --
 //! where a person sits at the terminal -- a wait for Enter, so that the

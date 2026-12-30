@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/reader.rs`; split from the reader by
+//! concern, its items documented and its tests added.
+//!
 //! The completion pager's state as the reader holds it: its selection and the
 //! command line it changes.
 

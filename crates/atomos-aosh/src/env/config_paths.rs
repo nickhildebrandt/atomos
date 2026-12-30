@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-
+//! Follows `fish-shell`: `src/env/config_paths.rs`; one installed layout under
+//! the Shell's own name, the relocatable tree and other platforms' code cut,
+//! and its items documented and tested.
+//!
 //! The places the Shell reads its system-wide files from: the system's
 //! configuration (`/etc/aosh`), the language's data (`/usr/share/aosh`:
 //! its functions, completions, themes and its own `config.fish`) and the

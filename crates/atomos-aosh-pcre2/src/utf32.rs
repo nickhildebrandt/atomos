@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29.
+//! Follows `rust-pcre2`: `src/utf32.rs`; laid out by rustfmt.
+
 use crate::ffi::CodeUnitWidth32;
 pub use crate::regex_impl::Captures as CapturesImpl;
 pub use crate::regex_impl::Match as MatchImpl;
@@ -323,8 +325,8 @@ mod tests {
         assert!(re.is_match(&b("a")).unwrap());
     }
 
-    // This tests a regression caused a segfault in the pcre2 library
-    // https://github.com/BurntSushi/rust-pcre2/issues/10
+    // This tests a regression caused a segfault in the pcre2 library:
+    // `BurntSushi/rust-pcre2` issue 10 (<https://github.com/BurntSushi/rust-pcre2/issues/10>)
     #[test]
     fn jit_test_lazy_alloc_subject() {
         let subject: Vec<char> = vec![];

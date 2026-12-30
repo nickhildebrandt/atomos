@@ -32,6 +32,30 @@ atomos links it. Every file atomos changed carries, as section 2(a) of that
 licence asks, a notice that it was changed and the date; the list below
 marks each changed file.
 
+## What atomos changed
+
+It is fish 4.10.0's `wcstringutil` crate under atomos's name, its items named by
+atomos's rules (C-NAMES-1), each renamed item in `## Names`; its errors
+typed (§6); and what else changed, each file's line in `## Files` says.
+
+## Changes taken
+
+- `fish-shell` issue 3584 -> `src/lib.rs` -- fuzzy matching that treats symbolic characters such as `-` and `_` as equal; `-` and `_` treated as equal in fuzzy matching
+- `fish-shell` issue 3978 -> `src/lib.rs` -- a smartcase match ranked the same as a samecase match
+
+## Upstream tests
+
+- `fish-shell:crates/wcstringutil/src/lib.rs` -> `src/lib.rs` -- its unit tests, kept beside the code they test; a renamed one in `## Names`
+- `fish-shell` documentation examples: 0 -- upstream has none in these files
+
+## Names
+
+None.
+
+## Not taken
+
+None.
+
 ## Files
 
-- `fish-shell:crates/wcstringutil/src/lib.rs` -> `src/lib.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:crates/wcstringutil/src/lib.rs` -> `src/lib.rs` -- `strip_executable_suffix` cut: it serves only Cygwin, and every other platform's code is cut

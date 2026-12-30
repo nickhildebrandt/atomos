@@ -32,6 +32,33 @@ atomos links it. Every file atomos changed carries, as section 2(a) of that
 licence asks, a notice that it was changed and the date; the list below
 marks each changed file.
 
+## What atomos changed
+
+It is fish 4.10.0's `common` crate under atomos's name, its items named by
+atomos's rules (C-NAMES-1), each renamed item in `## Names`; its errors
+typed (§6); and what else changed, each file's line in `## Files` says.
+
+## Changes taken
+
+- `fish-shell` issue 1107 -> `src/lib.rs` -- a `\U` escape capped at the largest Unicode code point
+- `fish-shell` issue 1614 -> `src/lib.rs` -- the any-character wildcard escaped as `?`
+- `fish-shell` issue 4632 -> `src/lib.rs` -- a brace with zero or one items taken as literal input
+- `fish-shell` issue 4954 -> `src/lib.rs` -- an unbalanced closing brace in a partial token tolerated
+- `fish-shell` issue 7060 -> `src/lib.rs` -- the terminal not stolen from another process group on exit
+
+## Upstream tests
+
+- `fish-shell:crates/common/src/lib.rs` -> `src/lib.rs` -- its unit tests, kept beside the code they test; a renamed one in `## Names`
+- `fish-shell` documentation examples: 6 -- kept in the files that carry them
+
+## Names
+
+None.
+
+## Not taken
+
+None.
+
 ## Files
 
-- `fish-shell:crates/common/src/lib.rs` -> `src/lib.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:crates/common/src/lib.rs` -> `src/lib.rs` -- the Apple exception of `is_console_session` cut and `help_sections` read from the Shell crate's `share/`: every other platform's code is cut, and the Shell's `share/` lives in its own crate

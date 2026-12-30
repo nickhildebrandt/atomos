@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/common/src/lib.rs`; the Apple exception of the
+//! console check cut and the help sections read from the Shell crate's
+//! `share/`.
+
 use atomos_aosh_feature_flags::{FeatureFlag, feature_test};
 use atomos_aosh_widestring::{
     ANY_CHAR, ANY_STRING, ANY_STRING_RECURSIVE, ASCII_MAX, BRACE_BEGIN, BRACE_END, BRACE_SEP,
@@ -238,7 +242,7 @@ fn escape_string_script(input: &wstr, flags: EscapeFlags) -> WString {
                 out.push(c);
             }
             ANY_CHAR => {
-                // See #1614
+                // See fish-shell issue 1614
                 out.push('?');
             }
             ANY_STRING => {
@@ -613,15 +617,15 @@ fn unescape_string_internal(input: &wstr, flags: UnescapeFlags) -> Option<WStrin
                     // HACK: The completion machinery sometimes hands us partial tokens.
                     // We can't parse them properly, but it shouldn't hurt,
                     // so we don't assert here.
-                    // See #4954.
+                    // See fish-shell issue 4954.
                     // assert(brace_count > 0 && "imbalanced brackets are a tokenizer error, we
                     // shouldn't be able to get here");
                     brace_count -= 1;
                     to_append_or_none = Some(BRACE_END);
                     if let Some(brace) = braces.pop() {
                         // HACK: To reduce accidental use of brace expansion, treat a brace
-                        // with zero or one items as literal input. See #4632. (The hack is
-                        // doing it here and like this.)
+                        // with zero or one items as literal input. See fish-shell issue 4632.
+                        // (The hack is doing it here and like this.)
                         if vars_or_seps.last().is_none_or(|i| *i < brace) {
                             result.as_char_slice_mut()[brace] = '{';
                             // We also need to turn all spaces back.
@@ -893,7 +897,7 @@ pub fn unescape_one(
                     }
                     'U' => {
                         chars = 8;
-                        // Don't exceed the largest Unicode code point - see #1107.
+                        // Don't exceed the largest Unicode code point - see fish-shell issue 1107.
                         max_val = char::MAX;
                     }
                     'x' | 'X' => {
@@ -1179,7 +1183,7 @@ pub fn save_term_foreground_process_group() {
 
 pub fn restore_term_foreground_process_group_for_exit() {
     // We wish to restore the tty to the initial owner. There's two ways this can go wrong:
-    //  1. We may steal the tty from someone else (#7060).
+    //  1. We may steal the tty from someone else (fish-shell issue 7060).
     //  2. The call to tcsetpgrp may deliver SIGSTOP to us, and we will not exit.
     // Hanging on exit seems worse, so ensure that SIGTTOU is ignored so we do not get SIGSTOP.
     // Note initial_fg_process_group == 0 is possible with Linux pid namespaces.

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-
+//! Follows `fish-shell`: `src/lib.rs`; the message catalogues cut, the
+//! program's start and the Shell's own version added, and the crate documented.
+//!
 //! aosh, the atomos Shell: fish 4.10.0 adopted as a program of its own,
 //! GPL-2.0-only, linking no crate of atomos (D-20261223-0301,
 //! D-20261223-0532; roadmap M24.47). The library is the whole Shell -- the

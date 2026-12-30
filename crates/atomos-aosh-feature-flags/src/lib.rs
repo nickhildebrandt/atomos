@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/feature-flags/src/lib.rs`; its crate paths
+//! renamed to atomos's crates.
+//!
 //! Flags to enable upcoming features
 
 use atomos_aosh_widestring::{L, WExt as _, wstr};

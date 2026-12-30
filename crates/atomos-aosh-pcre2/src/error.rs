@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29: the message is
 // read through the 32-bit library, the one linked.
+//! Follows `rust-pcre2`: `src/error.rs`; the message read through the 32-bit
+//! library, the one linked.
+
 use {
     crate::sys::{PCRE2_ERROR_BADDATA, PCRE2_ERROR_NOMEMORY, pcre2_get_error_message_32},
     libc::c_int,

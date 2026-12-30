@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/parser.rs`; moved from the parser's module, the
+//! message catalogue's look-up cut, the program named by its own name and the
+//! event handler's arm that never ran cut.
+//!
 //! What the parser reports of where it is: the current line of a command with its caret, the
 //! backtrace of an error in source text, and the stack trace of the blocks it runs in. It is a
 //! module of its own because it only reads the parser's state, which the parser's own module

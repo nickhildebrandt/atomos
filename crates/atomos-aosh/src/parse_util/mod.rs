@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/parse_util.rs`; the indenter moved to a module of
+//! its own, the message catalogue's look-up cut and long functions split;
+//! English only.
+//!
 //! What the reader, the highlighter, the completer and `fish_indent` ask of
 //! a script's text beside its syntax tree: where command substitutions,
 //! slices, processes, jobs and tokens begin and end under a cursor, lines
@@ -806,8 +810,8 @@ pub fn detect_parse_errors(
     let mut parse_errors = ParseErrorList::new();
     let ast = ast::parse(buff_src, parse_flags, Some(&mut parse_errors));
     if allow_incomplete {
-        // Issue #1238: If the only error was unterminated quote, then consider this to have parsed
-        // successfully.
+        // fish-shell issue 1238: If the only error was unterminated quote, then consider this to
+        // have parsed successfully.
         parse_errors.retain(|parse_error| {
             if [
                 ParseErrorCode::TokenizerUnterminatedQuote,
@@ -1357,7 +1361,7 @@ fn detect_errors_in_pipeline_position(
             });
         }
 
-        // Similarly for time (#8841).
+        // Similarly for time (fish-shell issue 8841).
         if command == "time" {
             errored = append_syntax_error(parse_errors, source_start, source_length, || {
                 sprintf!(TIME_IN_PIPELINE_MESSAGE)
@@ -1490,7 +1494,7 @@ fn detect_errors_in_decorated_statement(
             );
         }
 
-        // Check that we don't do an invalid builtin (issue #1252).
+        // Check that we don't do an invalid builtin (fish-shell issue 1252).
         if !errored && decoration == StatementDecoration::Builtin {
             let mut command = unexp_command.to_owned();
             if expand_one(
@@ -1619,7 +1623,7 @@ pub fn expand_variable_error(
         }
         _ => {
             let mut token_stop_char = char_after_dollar;
-            // Unescape (see issue #50).
+            // Unescape (see fish-shell issue 50).
             if token_stop_char == ANY_CHAR {
                 token_stop_char = '?';
             } else if [ANY_STRING, ANY_STRING_RECURSIVE].contains(&token_stop_char) {

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/widestring/src/lib.rs`; the crate path in its
+//! example renamed to atomos's crate.
+//!
 //! Support for wide strings.
 //!
 //! There are two wide string types that are commonly used:
@@ -131,7 +134,7 @@ pub fn fish_reserved_codepoint(c: char) -> bool {
 /// as a UTF-32 character, printing them would result in several characters instead of one UTF-8
 /// character.
 ///
-/// See <https://github.com/fish-shell/fish-shell/issues/1894>.
+/// See fish-shell issue 1894.
 pub fn encode_byte_to_char(byte: u8) -> char {
     char::from_u32(u32::from(ENCODE_DIRECT_BASE) + u32::from(byte))
         .expect("private-use codepoint should be valid char")

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/mod.rs`, `src/reader/reader.rs`; its parts
+//! split into modules by concern, its unsafe code replaced, its messages
+//! English only and its tests added.
+//!
 //! Functions for reading data from standard input and passing it to the parser. Where standard
 //! input is a keyboard, the reader supplies a kill ring, the history, syntax highlighting, tab
 //! completion and various other interactive features.
@@ -1234,7 +1238,7 @@ fn read_ni(parser: &mut Parser, fd: RawFd, io: &IoChain) -> Result<(), ErrorCode
     // Eagerly deallocate to save memory.
     drop(fd_contents);
 
-    // Swallow a BOM (issue #1518).
+    // Swallow a BOM (fish-shell issue 1518).
     if text.chars().next() == Some(UTF8_BOM_WCHAR) {
         text.remove(0);
     }
@@ -1322,7 +1326,7 @@ pub fn reader_deinit(restore_foreground_pgroup: bool) {
     }
 }
 
-/// Restore the term mode if we own the terminal and are interactive (#8705).
+/// Restore the term mode if we own the terminal and are interactive (fish-shell issue 8705).
 /// It's important we do this before `restore_foreground_process_group`,
 /// otherwise we won't think we own the terminal.
 pub fn restore_term_mode() {
@@ -1641,7 +1645,7 @@ pub fn read_generation_count() -> u32 {
 /// We try to ensure that syntax highlighting completes appropriately before executing what the user
 /// typed. But we do not want it to block forever - e.g. it may hang on determining if an arbitrary
 /// argument is a path. This is how long we'll wait (in milliseconds) before giving up and
-/// performing a no-io syntax highlighting. See #7418, #5912.
+/// performing a no-io syntax highlighting. See fish-shell issue 7418 and fish-shell issue 5912.
 const HIGHLIGHT_TIMEOUT_FOR_EXECUTION: Duration = Duration::from_millis(250);
 
 /// The readers interrupt signal handler. Cancels all currently running blocks.

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/expand.rs`; upstream's tests grouped by topic and
+//! named by what they show, and tests added.
+//!
 //! The tests of expansion, by topic: braces, wildcards, variables, command
 //! substitutions, the home directory, the completion of paths and the
 //! display of values; fish 4.10.0's own tests of `src/expand.rs` among them.
@@ -417,7 +420,7 @@ mod wildcards {
     ///
     /// `doc_src/language.rst` (Wildcards): `*` matches within one name, `**`
     /// descends, and a hidden name is matched only by a pattern with a dot
-    /// in its place, never `.` or `..` (#270).
+    /// in its place, never `.` or `..` (fish-shell issue 270).
     #[test]
     fn wildcards_match_names_and_descend_as_documented() {
         let tree = Tree::of(EXPANSION_TREE);
@@ -449,8 +452,8 @@ mod wildcards {
     ///
     /// fish 4.10.0's `tests/checks/glob.fish`: hidden names only by a dot,
     /// a trailing slash only directories, `**` at any depth (and a literal
-    /// `**/` in the same directory too, #7222), a symbolic link descended
-    /// as a directory of its own, a link loop only once.
+    /// `**/` in the same directory too, fish-shell issue 7222), a symbolic
+    /// link descended as a directory of its own, a link loop only once.
     #[test]
     fn fish_s_glob_checks_hold() {
         let _serial = serial();
@@ -1602,7 +1605,7 @@ mod home {
     /// Verifies: REQ-SHELL-52. Technique: partition. Oracle: specification.
     ///
     /// A completion of a word that began with `~` keeps the tilde where it
-    /// asks for it, as the person typed it (#647).
+    /// asks for it, as the person typed it (fish-shell issue 647).
     #[test]
     fn a_completed_path_keeps_the_tilde_typed() {
         let _serial = serial();
@@ -1676,8 +1679,8 @@ mod completion_paths {
     ///
     /// fish 4.10.0's own test of expansion for completion: a path completes
     /// ignoring case, by prefix, and fuzzily where asked, without reaching
-    /// past a valid directory's name (#3211) and across repeated slashes
-    /// (#3185).
+    /// past a valid directory's name (fish-shell issue 3211) and across
+    /// repeated slashes (fish-shell issue 3185).
     #[test]
     fn a_path_is_completed_by_case_prefix_and_fuzzy_match() {
         let _serial = serial();
@@ -1935,7 +1938,7 @@ mod completion_paths {
 
     /// Verifies: REQ-SHELL-52. Technique: scenario. Oracle: reference.
     ///
-    /// fish 4.10.0's `tests/checks/complete.fish` (#952): a command's name
+    /// fish 4.10.0's `tests/checks/complete.fish` (fish-shell issue 952): a command's name
     /// completes from the directories of `$PATH`, but a name with a slash
     /// only relative to the current directory.
     #[test]
@@ -2023,8 +2026,8 @@ mod display {
 
 /// Verifies: REQ-SHELL-49. Technique: boundary. Oracle: reference.
 ///
-/// fish 4.10.0's own test (#7497): 64 elements combined 64 times is
-/// refused as too many, not expanded.
+/// fish 4.10.0's own test (fish-shell issue 7497): 64 elements combined 64
+/// times is refused as too many, not expanded.
 #[test]
 fn an_expansion_past_its_limit_is_refused() {
     let _serial = serial();

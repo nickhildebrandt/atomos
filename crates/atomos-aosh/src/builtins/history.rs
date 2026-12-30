@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/history.rs`; its errors typed without
+//! `unwrap` or `panic!`, its names by atomos's rules and its tests added.
+//!
 //! The `history` builtin: searches, deletes, appends to, saves, merges and
 //! clears the history of interactive commands (`doc_src/cmds/history.rst`).
 

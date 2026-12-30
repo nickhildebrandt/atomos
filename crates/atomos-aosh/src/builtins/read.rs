@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/read.rs`; its reading and storing split
+//! into functions, its panics and unwraps cut, a reserved character skipped,
+//! its names by atomos's rules and tests added.
+//!
 //! The `read` builtin: reads a line, a number of characters or a record
 //! up to a NUL from standard input -- from the terminal through the line
 //! editor -- and stores it in variables, split by `$IFS`, by a delimiter or

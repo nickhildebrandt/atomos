@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/abbrs.rs`; a failing regex match logged instead
+//! of a panic, its names by atomos's rules, its items documented and its tests
+//! split by concern.
+//!
 //! Abbreviations: the shell's one set of abbreviations, which the `abbr` builtin defines, and the
 //! matching of a token against them, which the reader's expansion, the highlighter and the
 //! completions all ask.

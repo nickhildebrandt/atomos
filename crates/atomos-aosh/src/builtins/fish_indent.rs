@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/fish_indent.rs`; a builtin alone without
+//! the separate program's start, its layout a fixed point for continued braces,
+//! split by concern without `unwrap`, write and read failures said, the message
+//! catalogue's look-up cut and its tests added.
+//!
 //! `fish_indent`, the builtin that indents and prettifies the language's
 //! code: it reads code from its standard input or from files, and writes
 //! it again with one job a line and each block's body indented, or only
@@ -402,7 +407,7 @@ impl PrettyPrinterState<'_, '_> {
                     }
                     ParseTokenType::String => {
                         // Allow escaped newlines before commands that follow a variable assignment
-                        // since both can be long (#7955).
+                        // since both can be long (fish-shell issue 7955).
                         let p = self.traversal.parent(node);
                         if !matches!(p.kind(), Kind::DecoratedStatement(_)) {
                             return result;
@@ -524,7 +529,8 @@ impl PrettyPrinterState<'_, '_> {
                     self.output.push_str(" ");
                 }
                 self.output.push_str("\\\n");
-                // Indent the continuation line and any leading comments (#7252).
+                // Indent the continuation line and any leading comments
+                // (fish-shell issue 7252).
                 // Use the indentation level of the next newline.
                 self.current_indent = self.indent(range.start() + escaped_nl + 1);
                 self.emit_space_or_indent(GapFlags::default());
@@ -689,7 +695,7 @@ impl PrettyPrinterState<'_, '_> {
 
     fn emit_node_text(&mut self, node: &dyn Node) {
         // Weird special-case: a token may end in an escaped newline. Notably, the newline is
-        // not part of the following gap text, handle indentation here (#8197).
+        // not part of the following gap text, handle indentation here (fish-shell issue 8197).
         let mut range = node.source_range();
         let ends_with_escaped_nl = self.substr(range).ends_with("\\\n");
         if ends_with_escaped_nl {
@@ -835,7 +841,7 @@ impl PrettyPrinterState<'_, '_> {
     }
 
     fn visit_redirection(&mut self, node: &ast::Redirection) {
-        // No space between a redirection operator and its target (#2899).
+        // No space between a redirection operator and its target (fish-shell issue 2899).
         let Some(orange) = node.oper.range() else {
             return;
         };

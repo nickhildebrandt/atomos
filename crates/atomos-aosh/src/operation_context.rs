@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/operation_context.rs`; its names by atomos's
+//! rules, its items documented and printable, and its tests added.
+//!
 //! The context an operation on the Shell's language runs in -- expansion, highlighting,
 //! completion and more: where its variables come from, the parser if it runs in the foreground,
 //! how many expansions it may produce and how it learns it is cancelled. A module of its own

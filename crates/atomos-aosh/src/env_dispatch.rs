@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/env_dispatch.rs`; the process environment left
+//! unchanged, the time zone's handler and the message catalogue's update cut.
+
 use crate::common::init_special_chars_once;
 use crate::complete::complete_invalidate_path;
 use crate::env::{DEFAULT_READ_BYTE_LIMIT, READ_BYTE_LIMIT};
@@ -319,7 +322,7 @@ fn run_inits(vars: &EnvStack) {
     handle_fish_trace(vars);
 }
 
-/// Updates our idea of whether we support term256 and term24bit (see issue #10222).
+/// Updates our idea of whether we support term256 and term24bit (see fish-shell issue 10222).
 fn update_fish_color_support(vars: &EnvStack) {
     // Detect or infer term256 support. If fish_term256 is set, we respect it. Otherwise, infer it
     // from $TERM.
