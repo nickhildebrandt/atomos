@@ -41,6 +41,7 @@ use std::time::Duration;
 
 use atomos_http_agent::policy::REGISTRY;
 use atomos_http_agent::{Failure, Step};
+use atomos_journal::entry::FieldName;
 use atomos_secret::{Bytes, SecretString};
 
 use crate::challenge::Challenge;
@@ -452,7 +453,9 @@ impl Client {
         })
     }
 
-    /// One request, asked with `bearer` if there is one.
+    /// One request, asked with `bearer` if there is one: said at debug as
+    /// it is asked ([`REGISTRY_ASKED`]), and as it is answered
+    /// ([`REGISTRY_ANSWERED`]) or not ([`REGISTRY_UNANSWERED`]).
     fn send(
         &self,
         method: Method,
@@ -480,16 +483,19 @@ impl Client {
         };
         atomos_journal::event!(
             Debug,
-            &atomos_journal::message::build::REGISTRY_ASKED,
-            "{verb} {url}, accepting {accept}"
+            fields = &[(METHOD, verb), (URL, url), (ACCEPT, accept)],
+            REGISTRY_ASKED
         );
         let bound = atomos_http_agent::Bound::new(limit, body_budget(limit));
         let response = request.call(bound).map_err(|source| {
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::REGISTRY_UNANSWERED,
-                "{verb} {url}: no answer after {:.1?}",
-                started.elapsed()
+                fields = &[
+                    (METHOD, verb),
+                    (URL, url),
+                    (TOOK, format!("{:.1?}", started.elapsed()).as_str()),
+                ],
+                REGISTRY_UNANSWERED
             );
             failed(source)
         })?;
@@ -511,8 +517,14 @@ impl Client {
         let (length_read, took) = (body.len(), started.elapsed());
         atomos_journal::event!(
             Debug,
-            &atomos_journal::message::build::REGISTRY_ANSWERED,
-            "{verb} {url}: {status}, {length_read} bytes in {took:.1?}"
+            fields = &[
+                (METHOD, verb),
+                (URL, url),
+                (STATUS, status.to_string().as_str()),
+                (BYTES, length_read.to_string().as_str()),
+                (TOOK, format!("{took:.1?}").as_str()),
+            ],
+            REGISTRY_ANSWERED
         );
         Ok(Answer {
             status,
@@ -524,6 +536,37 @@ impl Client {
         })
     }
 }
+
+/// What a client says at debug of each request as it asks it: its method
+/// ([`METHOD`]), its address ([`URL`]) and what it accepts ([`ACCEPT`]).
+const REGISTRY_ASKED: &str = "a registry asked";
+
+/// What a client says at debug of a request nothing answered: its method,
+/// its address and how long it waited ([`TOOK`]).
+pub(crate) const REGISTRY_UNANSWERED: &str = "a registry left a request unanswered";
+
+/// What a client says at debug of a request answered: its method, its
+/// address, the answer's status ([`STATUS`]), how many bytes of a body it
+/// read ([`BYTES`]) and how long it took ([`TOOK`]).
+pub(crate) const REGISTRY_ANSWERED: &str = "a registry answered";
+
+/// The method of a request: `GET` or `HEAD`.
+const METHOD: FieldName = FieldName::new("ATOMOS_METHOD");
+
+/// The address asked.
+pub(crate) const URL: FieldName = FieldName::new("ATOMOS_URL");
+
+/// The media types a request accepts.
+const ACCEPT: FieldName = FieldName::new("ATOMOS_ACCEPT");
+
+/// The status an answer came with.
+pub(crate) const STATUS: FieldName = FieldName::new("ATOMOS_STATUS");
+
+/// How many bytes of an answer's body were read.
+const BYTES: FieldName = FieldName::new("ATOMOS_BYTES");
+
+/// How long a request took, answered or not.
+pub(crate) const TOOK: FieldName = FieldName::new("ATOMOS_TOOK");
 
 /// What the HTTP client said, as this crate says it: a timeout names the part
 /// of the conversation that stopped and how long it was given, because
@@ -779,9 +822,13 @@ mod tests {
 
         use atomos_cryptography::tls;
         use atomos_http::Request;
+        use atomos_journal::entry::FieldName;
         use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
 
-        use crate::client::{Client, Error, MANIFEST_LIMIT, render};
+        use crate::client::{
+            Client, Error, MANIFEST_LIMIT, REGISTRY_ANSWERED, REGISTRY_UNANSWERED, STATUS, TOOK,
+            URL, render,
+        };
         use crate::digest::Digest;
         use crate::manifest::{Descriptor, Document};
         use crate::reference::{Reference, Version};
@@ -1251,24 +1298,31 @@ mod tests {
                 .expect_err("nobody there");
             assert!(matches!(gone, Error::Request { .. }), "{gone:?}");
             // Each request said as it ended: answered, and not, each by its
-            // message.
-            for (message, ended) in [
-                (
-                    &atomos_journal::message::build::REGISTRY_ANSWERED,
-                    ": 200, ",
-                ),
-                (
-                    &atomos_journal::message::build::REGISTRY_UNANSWERED,
-                    ": no answer after ",
-                ),
-            ] {
-                let said = log.of(message);
-                assert!(
-                    said.iter()
-                        .any(|line| line.contains(&format!("{manifest}{ended}"))),
-                    "{ended}: {said:?}"
-                );
-            }
+            // debug line's text, of the manifest's address -- the answered
+            // one with its status, the unanswered one with how long it
+            // waited.
+            let field = |fields: &[(String, String)], name: &FieldName| {
+                fields
+                    .iter()
+                    .find(|(said, _)| said == name.word())
+                    .map(|(_, value)| value.clone())
+            };
+            let answered = log.debug(REGISTRY_ANSWERED);
+            assert!(
+                answered.iter().any(|fields| {
+                    field(fields, &URL).as_deref() == Some(manifest.as_str())
+                        && field(fields, &STATUS).as_deref() == Some("200")
+                }),
+                "answered: {answered:?}"
+            );
+            let unanswered = log.debug(REGISTRY_UNANSWERED);
+            assert!(
+                unanswered.iter().any(|fields| {
+                    field(fields, &URL).as_deref() == Some(manifest.as_str())
+                        && field(fields, &TOOK).is_some()
+                }),
+                "unanswered: {unanswered:?}"
+            );
         }
     }
 }
