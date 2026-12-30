@@ -262,20 +262,29 @@ impl Signer {
             });
         }
         let pkcs7 = self.signatory.detached(module, &self.key)?;
-        let length = u32::try_from(pkcs7.len()).map_err(|_| Error::Unusable {
-            what: "the module's signature",
-            why: "longer than the kernel's format can say".to_owned(),
-        })?;
+        let length = signature_length(pkcs7.len())?;
         let mut signed = Vec::with_capacity(module.len() + pkcs7.len() + 12 + MAGIC.len());
         signed.extend_from_slice(module);
         signed.extend_from_slice(&pkcs7);
         // algo, hash, id_type, signer_len, key_id_len, three bytes of
         // padding, and the signature's length, big-endian.
         signed.extend_from_slice(&[0, 0, PKCS7, 0, 0, 0, 0, 0]);
-        signed.extend_from_slice(&length.to_be_bytes());
+        signed.extend_from_slice(&length);
         signed.extend_from_slice(MAGIC);
         Ok(signed)
     }
+}
+
+/// `struct module_signature`'s `sig_len` for a signature `bytes` long: 32
+/// bits, big-endian -- or [`Error::Unusable`] for a signature longer than
+/// they can say.
+fn signature_length(bytes: usize) -> Result<[u8; 4], Error> {
+    u32::try_from(bytes)
+        .map(u32::to_be_bytes)
+        .map_err(|_| Error::Unusable {
+            what: "the module's signature",
+            why: "longer than the kernel's format can say".to_owned(),
+        })
 }
 
 /// What a PEM block says it is: the label of its first `BEGIN` line.
@@ -290,7 +299,17 @@ fn label(text: &str) -> Option<&str> {
 mod tests {
     use atomos_cryptography::key::{Kind, PrivateKey};
 
-    use super::{Error, Signer, made_for_a_test_run};
+    use super::{Error, Signer, made_for_a_test_run, signature_length};
+
+    /// Whether `refused` is [`Error::Unusable`] for `what`, its reason
+    /// beginning with `begins` and saying more after it.
+    fn unusable(refused: &Error, what: &str, begins: &str) -> bool {
+        matches!(
+            refused,
+            Error::Unusable { what: named, why }
+                if *named == what && why.starts_with(begins) && why.len() > begins.len()
+        )
+    }
 
     #[test]
     fn a_key_of_another_kind_or_another_certificate_s_is_refused_before_anything_is_signed() {
@@ -301,11 +320,11 @@ mod tests {
         let refused = Signer::new(ed25519.pem().expect("PEM").expose_secret(), &certificate)
             .map(|_| ())
             .expect_err("refused");
-        let Error::Unusable { what, why } = &refused else {
-            panic!("{}", atomos_error::said(&refused));
-        };
-        assert_eq!(*what, "the db key");
-        assert!(why.starts_with("not an RSA key"), "{why}");
+        assert!(
+            unusable(&refused, "the db key", "not an RSA key"),
+            "{}",
+            atomos_error::said(&refused)
+        );
         // The key of another run's certificate.
         let (_, other) = made_for_a_test_run().expect("another");
         let refused = Signer::new(
@@ -355,13 +374,38 @@ mod tests {
             let refused = Signer::new(&key, &certificate)
                 .map(|_| ())
                 .expect_err("refused");
-            let Error::Unusable { what: named, why } = &refused else {
-                panic!("{}", atomos_error::said(&refused));
-            };
             // OpenSSL's own words follow: the reason it gave, never empty.
             assert!(
-                *named == what && why.starts_with(says) && why.len() > says.len(),
+                unusable(&refused, what, says),
                 "{}",
+                atomos_error::said(&refused)
+            );
+        }
+    }
+
+    /// Verifies: REQ-SIGN-37. Technique: boundary. Oracle: specification.
+    ///
+    /// The kernel's `struct module_signature` says a signature's length in
+    /// 32 bits, big-endian (`include/linux/module_signature.h`): the longest
+    /// they hold is said, and one byte more -- or as long as a `usize` can
+    /// say -- is refused, never cut short to a length the kernel would read
+    /// a wrong signature by.
+    #[test]
+    fn a_module_signature_s_length_is_said_in_its_32_bits_or_refused() {
+        assert_eq!(signature_length(0).expect("said"), [0; 4]);
+        assert_eq!(signature_length(0x0102_0304).expect("said"), [1, 2, 3, 4]);
+        let longest = usize::try_from(u32::MAX).expect("a usize of 32 bits or more");
+        assert_eq!(signature_length(longest).expect("said"), [0xff; 4]);
+        let past = longest.checked_add(1).expect("a usize of 64 bits");
+        for length in [past, usize::MAX] {
+            let refused = signature_length(length).expect_err("refused");
+            assert!(
+                unusable(
+                    &refused,
+                    "the module's signature",
+                    "longer than the kernel's format"
+                ),
+                "{length}: {}",
                 atomos_error::said(&refused)
             );
         }
