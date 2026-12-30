@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	31a16c12e0d0ed2e
+inputs	f3ca78dc5df5c3d7
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -358,7 +358,6 @@ workspace	atomos-text-location 0.1.0	-
 workspace	atomos-textdomain 0.1.0	-
 workspace	atomos-time 0.1.0	-
 workspace	atomos-time-interface 0.1.0	-
-workspace	atomos-time-record 0.1.0	-
 workspace	atomos-toolchain-file 0.1.0	-
 workspace	atomos-tpm 0.1.0	-
 workspace	atomos-tpm-model 0.1.0	-
@@ -1073,7 +1072,6 @@ workspace-tests	atomos-text-location 0.1.0	-
 workspace-tests	atomos-textdomain 0.1.0	-
 workspace-tests	atomos-time 0.1.0	-
 workspace-tests	atomos-time-interface 0.1.0	-
-workspace-tests	atomos-time-record 0.1.0	-
 workspace-tests	atomos-toolchain-file 0.1.0	-
 workspace-tests	atomos-tpm 0.1.0	-
 workspace-tests	atomos-tpm-model 0.1.0	-
@@ -1699,7 +1697,6 @@ release	atomos-text-location 0.1.0	-
 release	atomos-textdomain 0.1.0	-
 release	atomos-time 0.1.0	-
 release	atomos-time-interface 0.1.0	-
-release	atomos-time-record 0.1.0	-
 release	atomos-toolchain-file 0.1.0	-
 release	atomos-tpm 0.1.0	-
 release	atomos-tpm-model 0.1.0	-
@@ -2155,7 +2152,6 @@ atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-text-location 0.1.0	-
 atomos-cli	atomos-time 0.1.0	-
 atomos-cli	atomos-time-interface 0.1.0	-
-atomos-cli	atomos-time-record 0.1.0	-
 atomos-cli	atomos-toolchain-file 0.1.0	-
 atomos-cli	atomos-tpm 0.1.0	-
 atomos-cli	atomos-tpm-model 0.1.0	-
@@ -2454,7 +2450,6 @@ atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-text-location 0.1.0	-
 atomos-manual-build	atomos-time 0.1.0	-
 atomos-manual-build	atomos-time-interface 0.1.0	-
-atomos-manual-build	atomos-time-record 0.1.0	-
 atomos-manual-build	atomos-toolchain-file 0.1.0	-
 atomos-manual-build	atomos-tpm 0.1.0	-
 atomos-manual-build	atomos-tpm-model 0.1.0	-

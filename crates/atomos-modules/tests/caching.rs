@@ -200,33 +200,36 @@ fn hardening_of(plan: &plan::Plan) -> &plan::Planned {
     step
 }
 
-/// That `second`'s hardening step, alike in its inputs to `first`'s,
-/// installs `AppArmor`'s parser where `first`'s installs nothing, has a key
-/// of its own other than `first`'s, and ran in the build `report` says of,
-/// into the cache `first`'s build filled -- handing dpkg `apparmor`, which
-/// no other step installs (`installs`: what dpkg was handed each time the
-/// second build asked the sandbox).
-fn hardening_ran_with_the_parser(
+/// That `first`'s and `second`'s hardening steps, alike in their inputs,
+/// both install `AppArmor`'s parser -- every machine enforces the profile of
+/// the waiter of the clock synchronised (D-20261230-0038-3), so no machine's
+/// hardening is without it -- and that `second`'s, built into the cache
+/// `first`'s build filled, either ran, handing dpkg `apparmor` (`installs`:
+/// what dpkg was handed each time the second build asked the sandbox), or
+/// took the layer of `first`'s own key, which holds the parser.
+fn hardening_with_the_parser_on_both(
     first: &plan::Plan,
     second: &plan::Plan,
     report: &run::Report,
     installs: &[Vec<String>],
 ) {
     let (one, other) = (hardening_of(first), hardening_of(second));
-    assert_eq!(
-        one.step.inputs, other.step.inputs,
-        "alike but for what they install"
-    );
-    assert_eq!(one.step.installs, Vec::<String>::new());
+    assert_eq!(one.step.inputs, other.step.inputs, "alike in their inputs");
+    assert_eq!(one.step.installs, ["apparmor"]);
     assert_eq!(other.step.installs, ["apparmor"]);
-    assert_ne!(one.own, other.own, "and two keys");
-    assert!(report.ran.contains(&other.step.summary), "{report:?}");
-    assert!(
-        installs
-            .iter()
-            .any(|call| call.iter().any(|handed| handed == "apparmor")),
-        "{installs:?}"
-    );
+    if report.ran.contains(&other.step.summary) {
+        assert!(
+            installs
+                .iter()
+                .any(|call| call.iter().any(|handed| handed == "apparmor")),
+            "{installs:?}"
+        );
+    } else {
+        assert_eq!(
+            one.own, other.own,
+            "a layer taken is its own key's: {report:?}"
+        );
+    }
 }
 
 /// Verifies: REQ-MODULE-252. Technique: scenario. Oracle: observation.
@@ -235,11 +238,10 @@ fn hardening_ran_with_the_parser(
 /// installs `AppArmor`'s parser never takes the layer of one whose
 /// hardening does not: the example company's file server, refused by its
 /// shipping audit in QA's effect run of develop d2e9486d5de, after its
-/// laptop filled the cache (stepkeyinstalls). Since the hardening installs
-/// nothing where it does not install the parser (cut 6), the step that
-/// installs runs a program and is ordered among those, the other among the
-/// steps that write files, so the two keys' parents differ as well: what
-/// holds the key itself is [`every_two_planned_steps_of_one_own_key_are_one_step`].
+/// laptop filled the cache (stepkeyinstalls). Since every machine enforces
+/// the waiter's profile (D-20261230-0038-3), the laptop's hardening installs
+/// the parser too, and what the file server takes of it holds the parser:
+/// what holds the key itself is [`every_two_planned_steps_of_one_own_key_are_one_step`].
 /// The audit needs the packages' files, which a build in process has none
 /// of: the QEMU test `warmed::the_example_company_is_built_from_a_checkout`
 /// holds it.
@@ -266,7 +268,7 @@ fn a_machine_whose_hardening_installs_the_parser_takes_no_layer_of_one_without()
     };
     let (laptop, _, _) = built("company/laptop.atomos.yaml");
     let (files, report, installs) = built("company/files.atomos.yaml");
-    hardening_ran_with_the_parser(&laptop, &files, &report, &installs);
+    hardening_with_the_parser_on_both(&laptop, &files, &report, &installs);
 }
 
 /// Verifies: REQ-MODULE-252. Technique: scenario. Oracle: observation.
@@ -275,7 +277,7 @@ fn a_machine_whose_hardening_installs_the_parser_takes_no_layer_of_one_without()
 /// into one cache: the way an administrator takes who gives a machine
 /// without a pool one (realuse-r23, finding realuse-r23-5, on a desktop).
 #[test]
-fn a_machine_given_a_pool_takes_no_hardening_it_was_built_with_before() {
+fn a_machine_given_a_pool_keeps_the_parser_its_hardening_installed_before() {
     let workspace = CacheDir::new("pooled");
     let (_, without, _) = build_cached_in(
         &office_gateway("gw01"),
@@ -292,7 +294,7 @@ fn a_machine_given_a_pool_takes_no_hardening_it_was_built_with_before() {
     .expect("the fixture reads");
     let sandbox = common::sandboxes::Recording::default();
     let (_, with, report) = build_cached_in(&pooled, &workspace.cache(), &sandbox);
-    hardening_ran_with_the_parser(&without, &with, &report, &sandbox.installs());
+    hardening_with_the_parser_on_both(&without, &with, &report, &sandbox.installs());
 }
 
 /// What of a step its key holds, read from the step's fields rather than
