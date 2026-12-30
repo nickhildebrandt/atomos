@@ -2009,6 +2009,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-find"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "memchr",
+ "proptest",
+ "regex-automata",
+ "regex-syntax",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-firewall"
 version = "0.1.0"
 dependencies = [

@@ -1239,3 +1239,4 @@ crates/atomos-output/src/route.rs	Duration::from_secs(29)	how long a step runs, 
 crates/atomos-output/src/route.rs	Duration::from_secs(30)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
 crates/atomos-output/src/route.rs	Duration::from_mins(5)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
 crates/atomos-output/src/route.rs	Duration::from_mins(25)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
+crates/atomos-find/tests/budgets.rs	Duration::from_millis(50)	the budget of a literal's first match over a million lines, either way, the least of the runs alone the test measures and holds to it (§5d rule 45), written in the test beside its row of ci/budgets.tsv until roadmap M0.391 has the test kit read it from the row

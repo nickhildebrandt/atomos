@@ -1,0 +1,49 @@
+[package]
+name = "atomos-find"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Find in a text held in chunks, the one search the Console's history and the Text Editor's documents are searched by (decision 0453): a literal or a regular expression with its case, walked over the caller's chunks without a copy by regex-automata's lazy DFA, a match across a chunk's border found, the next and the one before, every new query cancelling the last, the count capped at 1000"
+
+[package.metadata.atomos]
+# The terminal's daemon and the user interface library's text both search
+# with it, and it stands on nothing of the desktop.
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The bytes a search waits for in a state it stays in on every other byte,
+# found at memchr's speed (decision 0453).
+memchr = { workspace = true }
+# The lazy DFA the chunks are walked with, a byte at a time (decision 0453).
+regex-automata = { workspace = true }
+# The expressions' grammar: a refusal's place, the letters smart case reads
+# and the word boundaries the lazy DFA cannot follow (decision 0453).
+regex-syntax = { workspace = true }
+# The error of a text that cannot be searched for, a type of the crate's own
+# (§5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The budget's failures said whole (§5d rule 39).
+atomos-error = { workspace = true }
+# The workspace's one seeded stream, which the budget's history is drawn
+# from (§5d rule 28).
+atomos-syscall-process = { workspace = true }
+# The one absolute budget's judgement of the first match over a million
+# lines (§5d rule 45), and the properties' configuration (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Every chunking and pattern held to a search of the flattened text (§7).
+proptest = { workspace = true }
+# The reference the properties hold the search to: regex-automata's meta
+# engine over the flattened text, which chooses its own engines and never
+# walks chunks.
+regex-automata = { features = ["meta"], workspace = true }
+
+[lints]
+workspace = true

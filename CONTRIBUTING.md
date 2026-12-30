@@ -2557,6 +2557,7 @@ can test.
 | `atomos-encoding` | The one catalogue of encodings (decision 0296, roadmap M22.213): formats, what each container accepts, the encoders of each codec in order with the graphics card first, the five quality steps measured at equal perceived quality, the machine's ability read at run time, and the sentence that explains each choice's effect on quality, size and load -- without GTK or GStreamer, which the Camera records by and Files converts by |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
 | `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, one score for a fuzzy or a contained match, the same for every source, and the ranking from what a person used and chose before |
+| `atomos-find` | Find in a text held in chunks, the one search the Console's history and the Text Editor's documents are searched by (decision 0453): a literal or a regular expression with its case, walked over the caller's chunks without a copy by regex-automata's lazy DFA, a match across a chunk's border found, the next and the one before, every new query cancelling the last, the count capped at 1000 |
 | `atomos-search` | The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the desktop shell's search provider |
 | `atomos-search-feed` | The central search's one privileged step: a fanotify group marking a person's home dataset and its child datasets, granted over Varlink where the home is a home dataset atomos made and the person's, its events relayed after every capability is given up |
 | `atomos-search-feed-interface` | What the central search's feed service and the person's search speak (decision 0205): de.ts13.atomos.SearchFeed's description, its refusals and its frames written and read, and the client that asks for the feed and reads it |
@@ -4511,6 +4512,13 @@ inherited from the workspace, each by the crate it is:
   what a record means, so that every log of a program's state -- the
   browser's history, the operations journal -- is torn, read and cut one
   way.
+- `atomos-find` depends on nothing of this project ([decision
+  0453](docs/decisions/0453-find-in-a-text-held-in-chunks-by-regex-automata-s-lazy-dfa.md)):
+  a search over chunks the caller holds and walks through one cursor
+  trait, its offsets the caller's, its engine regex-automata's lazy DFA
+  and its parser regex-syntax, and nothing of a ring, a rope, a screen or
+  a highlight, so that the Console and the Text Editor find one way and
+  each holds its text as it must.
 - `atomos-debian` depends on nothing of this project, and of the libraries
   on `thiserror` alone. It is Debian's own formats, read once ([decision
   0273](docs/decisions/0273-debian-s-formats-read-once.md)): a control

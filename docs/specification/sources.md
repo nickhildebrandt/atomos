@@ -292,6 +292,7 @@ entered by the block that adds it.
 | [0443](../decisions/0443-which-memory-gets-huge-pages-what-a-program-asks-for.md) | - | in force | REQ-MODULE-257 |
 | [0448](../decisions/0448-a-machine-whose-battery-discharges-is-on-battery.md) | - | in force | REQ-POWER-23, REQ-POWER-24, R21.4 |
 | [0450](../decisions/0450-atomos-firewall-the-kernel-owner-of-the-packet-filter.md) | - | in force | REQ-FIREWALL-228, REQ-FIREWALL-229, REQ-FIREWALL-230, REQ-FIREWALL-231, REQ-NETLINK-44 |
+| [0453](../decisions/0453-find-in-a-text-held-in-chunks-by-regex-automata-s-lazy-dfa.md) | - | in force | R23.19 |
 
 ## Settled questions
 
@@ -2547,6 +2548,7 @@ entered by the block that adds it.
 | M22.739 | - | in force | REQ-COMPOSITOR-23, R23.4, R23.18 |
 | M8.65 | - | in force | REQ-DOCS-276, REQ-INSTALL-176 |
 | M24.52 | amended 2026-12-29 | in force | REQ-BOOT-241, REQ-BOOT-242, REQ-BOOT-243 |
+| M22.770 | - | in force | R23.19 |
 | M24.99 | - | in force | REQ-BUILD-773 |
 | M24.103 | - | in force | REQ-TESTIMAGE-15 |
 
