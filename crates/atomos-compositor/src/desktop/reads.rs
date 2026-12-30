@@ -25,21 +25,30 @@
 //!
 //! 1. the person's hand -- the pointer's image and a drag's icon, each of
 //!    at most [`HAND_BYTES`] --, whatever the allowance holds;
-//! 2. the holders the person's input goes to -- the keyboard's focus's and
-//!    the pointer's --, each to its share, whatever the allowance holds:
-//!    what the person acts on shows in the next frame, whatever others
-//!    commit -- but for one frame in [`ROUNDS_PART`] at most: in each
-//!    frame the focus takes the room a tree of a holder in turn waits for,
-//!    the rounds below are credited that part of a whole refresh's
-//!    allowance, and the frame that credit covers a whole allowance is
-//!    theirs, the hand still first and the focus reading what they leave
-//!    -- what they read past what the allowance holds owed whole, as in
-//!    any frame;
-//! 3. a holder that waits alone -- no other holder, focused or not, has
-//!    anything waiting -- is held back by no debt: it reads to its share,
-//!    as the focus does, whatever the allowance holds, and what it reads
-//!    past what is left is no debt, as nobody waited for that time;
-//! 4. otherwise, the holders waiting share what is left by deficit round
+//! 2. the shell's own surfaces -- the trees of a role of the shell's
+//!    ([`Holder::is_role`]): the volume's and the notifications', the
+//!    consent dialog, the lock --, each role to its share, whatever the
+//!    allowance holds, in every frame, one the focus yields too. They are
+//!    not read outside the allowance: they spend it before anyone but the
+//!    hand, and what they read past it is a debt of one refresh at most,
+//!    as the person's input's is;
+//! 3. the holders the person's input goes to -- the keyboard's focus's and
+//!    the pointer's, as the seat has them when the frame is drawn --, each
+//!    to its share, whatever the allowance holds: what the person acts on
+//!    shows in the next frame, whatever others commit, and a window that
+//!    takes the focus is read first from the next frame on, whatever its
+//!    credit or what it owed -- but for one frame in [`ROUNDS_PART`] at
+//!    most: in each frame the focus takes the room a tree of a holder in
+//!    turn waits for, the rounds below are credited that part of a whole
+//!    refresh's allowance, and the frame that credit covers a whole
+//!    allowance is theirs, the hand and the shell still first and the
+//!    focus reading what they leave -- what they read past what the
+//!    allowance holds owed whole, as in any frame;
+//! 4. a holder that waits alone -- no other holder, the shell's, focused or
+//!    not, has anything waiting -- is held back by no debt: it reads to its
+//!    share, as the focus does, whatever the allowance holds, and what it
+//!    reads past what is left is no debt, as nobody waited for that time;
+//! 5. otherwise, the holders waiting share what is left by deficit round
 //!    robin (Shreedhar and Varghese, 1995): in rounds, the holder read
 //!    longest ago first, each is credited its equal share of what the
 //!    frame found left, its credit never above what it asks -- its trees
@@ -262,6 +271,9 @@ pub(super) enum Precedence {
     /// The pointer's image or a drag's icon: what moves with the person's
     /// hand.
     Hand,
+    /// A tree of a role of the shell's: its own surfaces -- the volume's
+    /// and the notifications', the consent dialog, the lock.
+    Shell,
     /// A tree of a holder the keyboard's or the pointer's focus is on.
     Focus,
     /// Any other.
@@ -340,6 +352,15 @@ pub(super) fn turn<H: Eq + Hash + Clone>(
             choosing.take(index, tree, Debt::Forgiven);
         }
     }
+    let shell = holders(waiting, Precedence::Shell);
+    for (holder, trees) in &shell {
+        for (index, tree) in trees {
+            if choosing.read_of(holder) >= share {
+                break;
+            }
+            choosing.take(*index, *tree, Debt::Forgiven);
+        }
+    }
     let focused = holders(waiting, Precedence::Focus);
     let mut others = holders(waiting, Precedence::Turn);
     // The rounds' order: the holder read longest ago first; stable, so
@@ -352,7 +373,8 @@ pub(super) fn turn<H: Eq + Hash + Clone>(
         (most, share),
         &mut credits.rounds,
     ) {
-        // The rounds' frame: a whole allowance less the hand's, theirs
+        // The rounds' frame: a whole allowance less the hand's and the
+        // shell's, theirs
         // first, what they read past what the allowance holds owed whole
         // as in any frame; the focus reads what fits in what they leave.
         choosing.left = most.saturating_sub(left.saturating_sub(choosing.left));
@@ -376,7 +398,7 @@ pub(super) fn turn<H: Eq + Hash + Clone>(
         }
         return choosing.chosen;
     }
-    let alone = focused.is_empty();
+    let alone = focused.is_empty() && shell.is_empty();
     for (holder, trees) in focused {
         for (index, tree) in trees {
             if choosing.read_of(holder) >= share {
@@ -622,8 +644,8 @@ impl Desktop {
     /// `now_us`, what the clients' reads may take: half the time since the
     /// frame before, of any head, at [`READ_RATE`], never more than half
     /// of `interval_us`. A frame gives its reads out in turn -- the
-    /// pointer's image and a drag's icon, then the holders of the
-    /// keyboard's and the pointer's focus, a holder waiting alone to its
+    /// pointer's image and a drag's icon, then the shell's own surfaces,
+    /// then the holders of the keyboard's and the pointer's focus, a holder waiting alone to its
     /// share whatever the debt, else the holders waiting by deficit round
     /// robin, each tree where its holder's credit covers it and it fits,
     /// the focus yielding them one frame in thirty at most --;
@@ -808,6 +830,8 @@ impl Desktop {
                 let bytes: u64 = contents.iter().map(|content| due(content)).sum();
                 let precedence = if bytes <= HAND_BYTES && tree.iter().any(|id| hand.contains(id)) {
                     Precedence::Hand
+                } else if first.holder.as_ref().is_some_and(Holder::is_role) {
+                    Precedence::Shell
                 } else if first
                     .holder
                     .as_ref()
@@ -867,7 +891,8 @@ mod tests {
     use std::collections::HashMap;
 
     use super::{
-        Allowance, Credits, Debt, Precedence, READ_BYTES, READ_RATE, Waiting, charged, turn,
+        Allowance, Credits, Debt, Precedence, READ_BYTES, READ_RATE, ROUNDS_PART, Waiting, charged,
+        turn,
     };
 
     /// A holder's share in these tests.
@@ -1061,6 +1086,44 @@ mod tests {
         assert_eq!(
             turn(&waiting, (0, 4000), SHARE, |_| 0, &mut Credits::default()),
             read
+        );
+    }
+
+    /// Verifies: M22.434 (the coordinator's ruling of 2026-12-30 on the
+    /// shell's own surfaces). Technique: partition -- the hand, a role of
+    /// the shell's, the focus and a holder in turn, with nothing left, and
+    /// in a frame the focus yields. Oracle: specification: the shell's trees
+    /// are read right after the hand, each role to its share, whatever the
+    /// allowance holds, their debt forgiven; in a frame the focus yields,
+    /// before the rounds, and the focus reads what they all leave.
+    #[test]
+    fn the_shell_s_own_trees_are_read_right_after_the_hand_whatever_the_allowance_holds() {
+        let waiting = [
+            tree(1, (0, 0), 500, Precedence::Turn),
+            tree(2, (0, 0), 3000, Precedence::Focus),
+            tree(4, (0, 0), 300, Precedence::Shell),
+            tree(3, (0, 0), 64, Precedence::Hand),
+        ];
+        assert_eq!(
+            turn(&waiting, (-1, 4000), SHARE, |_| 0, &mut Credits::default()),
+            all(&[3, 2, 1], Debt::Forgiven)
+        );
+        // The rounds' credit a frame short of a whole allowance, the focus
+        // leaving the 500 no room: it yields this frame -- the hand, the
+        // shell, the rounds from what the allowance holds but the hand's
+        // and the shell's, then the focus in what is left.
+        let mut yielding = Credits {
+            holders: HashMap::new(),
+            rounds: 4000 - 4000_u64.div_ceil(ROUNDS_PART),
+        };
+        assert_eq!(
+            turn(&waiting, (0, 4000), SHARE * 10, |_| 0, &mut yielding),
+            [
+                (3, Debt::Forgiven),
+                (2, Debt::Forgiven),
+                (0, Debt::Kept),
+                (1, Debt::Forgiven)
+            ]
         );
     }
 
@@ -1690,7 +1753,7 @@ mod tests {
                 for (index, debt) in &chosen {
                     let tree = of(index);
                     let owed = match tree.precedence {
-                        Precedence::Hand | Precedence::Focus => Debt::Forgiven,
+                        Precedence::Hand | Precedence::Shell | Precedence::Focus => Debt::Forgiven,
                         Precedence::Turn if alone => Debt::Idle,
                         Precedence::Turn => Debt::Kept,
                     };

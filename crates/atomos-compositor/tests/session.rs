@@ -1424,7 +1424,18 @@ fn commit_whole(surface: &wl_surface::WlSurface, buffer: &wl_buffer::WlBuffer) {
 /// `surface` given `buffer`, of `size` pixels, shown at a sixteenth of its
 /// size, damaged whole and committed.
 fn commit_sized(surface: &wl_surface::WlSurface, buffer: &wl_buffer::WlBuffer, size: (i32, i32)) {
-    surface.set_buffer_scale(16);
+    commit_scaled(surface, buffer, size, 16);
+}
+
+/// `surface` given `buffer`, of `size` pixels, shown at a `scale`th of its
+/// size, damaged whole and committed.
+fn commit_scaled(
+    surface: &wl_surface::WlSurface,
+    buffer: &wl_buffer::WlBuffer,
+    size: (i32, i32),
+    scale: i32,
+) {
+    surface.set_buffer_scale(scale);
     surface.attach(Some(buffer), 0, 0);
     surface.damage_buffer(0, 0, size.0, size.1);
     surface.commit();
@@ -2178,18 +2189,22 @@ struct Beside {
 }
 
 /// The person's window, focused, committing every frame a video's buffer
-/// of 7680x4320 -- 133 MB, past a refresh's allowance -- or, not `video`,
-/// two subsurfaces of 3840x2160 -- 66 MB, past what the allowance leaves a
-/// window of 3840x2160 beside it --, beside the windows of `others`
-/// sandboxed instances, each committing a buffer of 3840x2160 every frame;
-/// `frames` frames, those after `from` counted.
+/// of 7680x4320 -- 133 MB, past a refresh's allowance at 60 Hz -- or, not
+/// `video`, two subsurfaces of 3840x2160 -- 66 MB, past what the allowance
+/// leaves a window of 3840x2160 beside it --, beside the windows of
+/// `others` sandboxed instances, each committing a buffer of 3840x2160
+/// every frame; every side of every buffer `side` times smaller -- 4 for a
+/// sixteenth of the bytes, as on a clock of 960 Hz the allowance is a
+/// sixteenth --, each shown at the same size; `frames` frames, those after
+/// `from` counted.
 fn focus_beside(
     world: &mut World<Headless>,
-    video: bool,
+    (video, side): (bool, i32),
     others: usize,
     frames: usize,
     from: usize,
 ) -> Beside {
+    let (large, scale) = ((3840 / side, 2160 / side), 16 / side);
     world.point(1279.0, 1023.0);
     let mut beside: Vec<(Guest, Window, wl_buffer::WlBuffer)> =
         ["a", "b", "c", "d", "e", "f", "g", "h"]
@@ -2197,8 +2212,9 @@ fn focus_beside(
             .take(others)
             .map(|instance| {
                 let (mut guest, mut windows) = sandboxed_windows(world, instance, 1);
-                let buffer =
-                    world.as_guest(&mut guest, |world| world.buffer(3840, 2160, 0xff22_3344));
+                let buffer = world.as_guest(&mut guest, |world| {
+                    world.buffer(large.0, large.1, 0xff22_3344)
+                });
                 (guest, windows.remove(0), buffer)
             })
             .collect();
@@ -2207,15 +2223,15 @@ fn focus_beside(
     let layers: Vec<(wl_surface::WlSurface, wl_buffer::WlBuffer, (i32, i32))> = if video {
         vec![(
             person.surface.clone(),
-            world.buffer(7680, 4320, 0xff11_2233),
-            (7680, 4320),
+            world.buffer(2 * large.0, 2 * large.1, 0xff11_2233),
+            (2 * large.0, 2 * large.1),
         )]
     } else {
         (0..2)
             .map(|at| {
                 let (surface, _role) = world.subsurface(&person.surface, at * 20, 0);
                 surface.commit();
-                (surface, world.buffer(3840, 2160, 0xff11_2233), (3840, 2160))
+                (surface, world.buffer(large.0, large.1, 0xff11_2233), large)
             })
             .collect()
     };
@@ -2229,14 +2245,14 @@ fn focus_beside(
         for (guest, window, buffer) in &mut beside {
             world.as_guest(guest, |world| {
                 let _feedback = world.feedback(&window.surface);
-                commit_whole(&window.surface, buffer);
+                commit_scaled(&window.surface, buffer, large, scale);
                 world.connection.flush().expect("the window's commit sent");
                 world.read_sent();
             });
         }
         for (surface, buffer, size) in &layers {
             let _feedback = world.feedback(surface);
-            commit_sized(surface, buffer, *size);
+            commit_scaled(surface, buffer, *size, scale);
         }
         passed(world, &pacer);
         for ((guest, ..), (seen, last)) in beside.iter_mut().zip(seen.iter_mut().zip(&mut last)) {
@@ -2269,20 +2285,23 @@ fn focus_beside(
     }
 }
 
-/// [`focus_beside`] on a stepped clock at 60 Hz, `frames` frames.
+/// [`focus_beside`] on a stepped clock at 960 Hz, `frames` frames: an
+/// allowance of 4.54 MB a refresh, a sixteenth of 60 Hz's, and every
+/// buffer a sixteenth -- the same arithmetic, a sixteenth of the copying.
 fn focus_beside_stepped(video: bool, others: usize, frames: usize) -> Beside {
-    let (screen, clock) = stepped_headless(1280, 1024, 60_000);
+    let (screen, clock) = stepped_headless(1280, 1024, 960_000);
     let session = Session::new(screen, us(), None).expect("a session");
     let mut world = World::serving_stepped(session, clock);
-    focus_beside(&mut world, video, others, frames, 0)
+    focus_beside(&mut world, (video, 4), others, frames, 0)
 }
 
 /// Verifies: M22.434 (the coordinator's ruling of 2026-12-30 on the
 /// person's focus: no window freezes for as long as another plays).
 /// Technique: scenario -- the person's focused video of 7680x4320, 133 MB
 /// a frame, past the allowance of 72.75 MB, beside one, two and eight
-/// windows of 3840x2160, 33 MB each, all committing every frame, on a
-/// stepped clock at 60 Hz. Oracle: specification (`desktop::reads`): the
+/// windows of 3840x2160, 33 MB each, all committing every frame -- on a
+/// stepped clock at 960 Hz, every buffer and the allowance a sixteenth
+/// ([`focus_beside_stepped`]). Oracle: specification (`desktop::reads`): the
 /// focus yields the rounds one frame in thirty -- it is shown in all but
 /// two of 61 frames, all but four of 121 --, and one or two windows beside
 /// it are shown within 30 frames, eight, two a frame it yields, within
@@ -2306,7 +2325,8 @@ fn a_focused_video_yields_the_windows_beside_it_one_frame_in_thirty() {
 /// person's focus). Technique: scenario -- the person's focused window of
 /// two subsurfaces of 3840x2160, 66 MB a frame, which leaves 6.4 MB of the
 /// allowance, beside one, two and eight windows of 3840x2160, all
-/// committing every frame, on a stepped clock at 60 Hz. Oracle:
+/// committing every frame -- on a stepped clock at 960 Hz, every buffer and
+/// the allowance a sixteenth. Oracle:
 /// specification (`desktop::reads`): as beside a video -- the focus yields
 /// one frame in thirty, the windows beside it are shown within 30 frames,
 /// eight within 120. The turn before showed them never.
@@ -2321,6 +2341,72 @@ fn a_focused_window_of_two_4k_subsurfaces_yields_the_windows_beside_it_one_frame
             shown.focus,
             shown.longest,
         );
+    }
+}
+
+/// Verifies: M22.434 (the coordinator's ruling of 2026-12-30 on a change of
+/// the focus). Technique: state transition -- a window of 3840x2160
+/// waiting beside the person's focused video of 7680x4320, both committing
+/// every frame, the window read only in the frames the video yields; then
+/// a click on the window moves the focus to it -- on a stepped clock at 960
+/// Hz, every buffer and the allowance a sixteenth
+/// ([`focus_beside_stepped`]). Oracle: specification (`desktop::reads`):
+/// the window that takes the focus is read first from the next frame on,
+/// whatever its credit or what it owed: shown in every frame after the
+/// click but the first.
+#[test]
+fn a_click_moves_the_focus_from_a_video_to_a_waiting_window_read_from_the_next_frame() {
+    const BTN_LEFT: u32 = 0x110;
+    const CLICK: usize = 34;
+    const FRAMES: usize = 40;
+    let (screen, clock) = stepped_headless(1280, 1024, 960_000);
+    let session = Session::new(screen, us(), None).expect("a session");
+    let mut world = World::serving_stepped(session, clock);
+    world.point(1279.0, 1023.0);
+    // The waiting window: 960x540, a sixteenth of 3840x2160, shown whole.
+    let window = world.window();
+    world.show(&window.surface, 960, 540, GREEN);
+    let picture = world.buffer(960, 540, GREEN);
+    let (x, y) = location(&world, &window).expect("the window placed");
+    // The video: 1920x1080, a sixteenth of 7680x4320, shown at 480x270
+    // and focused, as the window shown last.
+    let (mut player, videos) = sandboxed_windows(&mut world, "video", 1);
+    let video = world.as_guest(&mut player, |world| world.buffer(1920, 1080, RED));
+    let pacer = world.bare();
+    let mut shown = Vec::new();
+    let mut seen = 0;
+    for frame in 1..=FRAMES {
+        if frame == CLICK {
+            world.point(f64::from(x + 10), f64::from(y + 10));
+            world.button(BTN_LEFT, true);
+            world.button(BTN_LEFT, false);
+        }
+        world.as_guest(&mut player, |world| {
+            commit_scaled(&videos[0].surface, &video, (1920, 1080), 4);
+            world.connection.flush().expect("the video's frame sent");
+            world.read_sent();
+        });
+        let _feedback = world.feedback(&window.surface);
+        commit_scaled(&window.surface, &picture, (960, 540), 1);
+        passed(&mut world, &pacer);
+        let now = presented(&world.told.feedback);
+        if now > seen {
+            shown.push(frame);
+            seen = now;
+        }
+    }
+    world.pump();
+    let before: Vec<usize> = shown
+        .iter()
+        .copied()
+        .filter(|frame| *frame < CLICK)
+        .collect();
+    assert!(
+        before.len() <= 2,
+        "the window waited beside the video: {shown:?}"
+    );
+    for frame in CLICK + 1..=FRAMES {
+        assert!(shown.contains(&frame), "{frame} of {shown:?}");
     }
 }
 
@@ -2347,7 +2433,7 @@ fn frames_of_a_focused_video_and_window_beside_one_two_and_eight_windows() {
             .expect("a headless screen");
             let session = Session::new(screen, us(), None).expect("a session");
             let mut world = World::serving(session);
-            let shown = focus_beside(&mut world, video, others, WARM_UP + FRAMES, WARM_UP);
+            let shown = focus_beside(&mut world, (video, 1), others, WARM_UP + FRAMES, WARM_UP);
             let [p50, p90, p99, most] = frame_times_said(&shown.times);
             println!(
                 "renderer {:?}, the focus {} beside {others} window(s) of 3840x2160, {FRAMES} \

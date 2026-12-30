@@ -57,7 +57,7 @@ use wayland_client::protocol::wl_seat;
 use common::captures::{SCREEN, capture_refused, drawn_by, pixel_of, taken_picture};
 use common::desktop::active;
 use common::logind::{Keeping, LogindStandIn, Say, said_by_logind_until, seat, system_bus};
-use common::world::{Guest, Window, World, drawn, heard_by, id, near, surface_location};
+use common::world::{Guest, Window, World, drawn, heard_by, id, near, passed, surface_location};
 
 /// The session's name, as logind would name it.
 const SESSION: &str = "s7";
@@ -1509,4 +1509,52 @@ proptest! {
             .collect();
         prop_assert_eq!(told, refused);
     }
+}
+
+/// Verifies: M22.434 (the coordinator's ruling of 2026-12-30 on the
+/// shell's own surfaces). Technique: scenario -- the person's focused video
+/// of 7680x4320, 133 MB a picture, past the allowance of 72.75 MB, a new
+/// picture committed every frame, when a question opens over it. Oracle:
+/// specification (`desktop::reads`): the shell's own surfaces are read
+/// right after the person's hand, whatever the allowance holds and in every
+/// frame: the question's first picture is shown within three frames of its
+/// commit.
+#[test]
+fn a_question_over_a_focused_video_of_7680x4320_shows_within_three_frames() {
+    let mut world = World::new(60_000);
+    let video = world.shown(240, 135, RED);
+    let picture = world.buffer(7680, 4320, GREEN);
+    // A frame of the video: its picture committed and a frame passed.
+    let play = |world: &mut World| {
+        video.surface.set_buffer_scale(32);
+        video.surface.attach(Some(&picture), 0, 0);
+        video.surface.damage_buffer(0, 0, 7680, 4320);
+        passed(world, &video.surface);
+    };
+    for _ in 0..3 {
+        play(&mut world);
+    }
+    let mut daemon = Daemon::attended(&mut world);
+    let stream = daemon.open(&mut world, "q1");
+    let mut dialog = world.guest_on(stream);
+    let _window = world.as_guest(&mut dialog, |world| {
+        let _seat = world.seat();
+        let window = world.window();
+        let buffer = world.buffer(QUESTION.0, QUESTION.1, BLUE);
+        window.surface.attach(Some(&buffer), 0, 0);
+        window.surface.damage_buffer(0, 0, QUESTION.0, QUESTION.1);
+        let _frame = window.surface.frame(&world.handle(), ());
+        window.surface.commit();
+        world
+            .connection
+            .flush()
+            .expect("the question's picture sent");
+        window
+    });
+    let shown = (1..=3).find(|_| {
+        play(&mut world);
+        world.as_guest(&mut dialog, World::read_sent);
+        !dialog.told.done.is_empty()
+    });
+    assert!(shown.is_some(), "the question waited three frames and more");
 }
