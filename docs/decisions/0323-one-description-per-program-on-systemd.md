@@ -1,8 +1,8 @@
 # 0323 -- One description per program, on systemd: the build makes the unit and every wall from it
 
-**Date:** 2026-12-23 · **Status:** amended 2026-12-27 by 0411 and
+**Date:** 2026-12-23 · **Status:** amended 2026-12-27 by 0411,
 2026-12-28 by 0409 (item 4: a command lays its engine's profile on
-itself); accepted 2026-12-23: items 1 to 3 by the
+itself) and 2026-12-30 by 0451; accepted 2026-12-23: items 1 to 3 by the
 owner (voice, 07:20, D-20261223-0720; the record written by
 `programmanifest`); item 4 **derived** by this record from his words, not
 said by him (the coordinator tells him, 18:21); item 5 the rule of
@@ -12,8 +12,10 @@ kind of program is one subject) · **Amended by:**
 [0411](0411-rights-and-separation-of-every-program-as-one.md), 2026-12-27
 (items 2 to 4: every kind of program; the rules handed by the unit; the
 rights listing); [0409](0409-what-a-window-can-do-a-command-can-do.md),
-2026-12-28 (item 4: a command lays its engine's profile on itself) ·
-**Paragraphs:** §5, §12, §12b, §5a ·
+2026-12-28 (item 4: a command lays its engine's profile on itself);
+[0451](0451-selinux-is-atomos-s-mandatory-access-control.md), 2026-12-30
+(items 3 and 4: the mandatory access control SELinux's domain, compiled
+from the description) · **Paragraphs:** §5, §12, §12b, §5a ·
 roadmap M4.143 · research `initstudy` (2026-12-23, §9, §13 S1; its
 I-confinement §3)
 
@@ -49,6 +51,22 @@ I-confinement §3)
 >   those whose helpers confine themselves.
 > - **Item 3's** later outputs gain the manual's listing of what each
 >   program may do, with each grant's reason (0411 item 5).
+
+> **Amended 2026-12-30** by
+> [0451](0451-selinux-is-atomos-s-mandatory-access-control.md) (the
+> owner's D-20261229-2247; written by the block selinuxrecord):
+>
+> - **Item 3's** "AppArmor profiles attached by path (M4.9)" and **item
+>   4's** "once M4.9 lands, AppArmor" read: the program's SELinux domain,
+>   compiled by the same compiler from the same manifest -- its types and
+>   their `file_contexts` lines, its entry by `nnp_transition`, its ports
+>   to bind and to connect -- named after its unit and entered by it at
+>   exec (`SELinuxContext=`, its entry point the program's file type), as
+>   the amendment of 2026-12-29 below attaches the profile; AppArmor's profile until the release in which SELinux
+>   enforces (09-selinuxenforce), then no more.
+> - **Item 4's** foreign program: its file wall is its SELinux domain
+>   (M4.151) beside the unit's own, and it still has no Landlock until
+>   systemd offers a directive for it.
 
 ## Context
 

@@ -10,7 +10,9 @@ point 4: util-linux's programs come from util-linux); amended 2026-12-28
 by the owner (2026-12-27 09:45, D-20261227-0946; point 2, the runtime); amended
 2026-12-28 by the owner (D-20261227-2310; point 4: util-linux as its maker
 builds it, fdisk included); amended 2026-12-30 by the coordinator's brief
-fixedsortkey (point 11: the boot menu's one sort key, M9.105); accepted
+fixedsortkey (point 11: the boot menu's one sort key, M9.105) and
+2026-12-30 by 0451 (the owner, D-20261229-2247; point 7: SELinux, not
+AppArmor, in the kernel once it enforces); accepted
 2026-12-23 -- decided by the owner (voice, 2026-12-23: 02:06, 02:29, 02:37, 02:41, 02:43, 02:51, 02:54,
 03:53, 03:55, 04:01, 04:09, 04:13, 04:17, 04:22, 04:26, 04:39, 06:52; his direction of ~04:12: the
 exit starts now, second after CI in Rust); the plan's details
@@ -64,7 +66,10 @@ carries; the owner's words of 2026-12-27 (D-20261227-1045-3), written
 into point 4 by the block utillinuxkept; the owner's words of 2026-12-27
 23:10 (D-20261227-2310), written into point 4 by the block utillinuxwhole
 on 2026-12-28; [0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (2026-12-27,
-D-20261227-1051: Q11's NVK not kept, no NVIDIA driver in Mesa's recipe)
+D-20261227-1051: Q11's NVK not kept, no NVIDIA driver in Mesa's recipe);
+[0451](0451-selinux-is-atomos-s-mandatory-access-control.md),
+2026-12-30 (point 7: SELinux in the kernel in AppArmor's place, from the
+release in which it enforces)
 
 
 **Decided (the coordinator, 2026-12-25, for foldtrain4; built 2026-12-29,
@@ -412,7 +417,12 @@ commands (0299) are estimated in their own record.
    longterm series that is compatible with ZFS; now 7.3 (kernel.org's
    longterm line to October 2028, the newest series OpenZFS 2.4.5's
    `Linux-Maximum` names). **(owner)** AppArmor is in the kernel (his ask
-   for the plan, the night of 2026-12-23); no 32-bit (02:29). **(plan)** Landlock, and lockdown forced to integrity; the
+   for the plan, the night of 2026-12-23); no 32-bit (02:29). **Amended
+   2026-12-30** ([decision 0451](0451-selinux-is-atomos-s-mandatory-access-control.md);
+   the owner, 2026-12-29 22:47, D-20261229-2247): SELinux is the kernel's
+   mandatory access control, enforcing on every image; AppArmor stays in
+   the kernel only until the release in which SELinux enforces, and leaves
+   it in that release. **(plan)** Landlock, and lockdown forced to integrity; the
    blocked modules (Q-064) are not built. **Each release's signer issues an
    ephemeral module key** whose certificate is built into that release's
    kernel (`CONFIG_SYSTEM_TRUSTED_KEYS`); once the release's one build of

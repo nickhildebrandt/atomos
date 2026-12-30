@@ -14995,8 +14995,11 @@ A program's walls are laid at **three moments** over the kernel's floor:
 - **the manager, at exec**: systemd, from the unit the build wrote from the
   program's description -- identity, the file system's view, the list of
   system calls, devices, families, bound ports and `IPAddressDeny=any` where
-  it reaches no address, resources, capabilities, and AppArmor's profile
-  once roadmap M4.9 lays it;
+  it reaches no address, resources, capabilities, and the program's
+  SELinux domain, named after its unit and entered by it at exec
+  (`SELinuxContext=`; its entry point the program's file type) (AppArmor's profile
+  until the release in which SELinux enforces,
+  roadmap M4.9; [decision 0451](docs/decisions/0451-selinux-is-atomos-s-mandatory-access-control.md));
 - **the program, on itself, before its work**: every program of atomos's
   own, its services included, through `atomos-confinement` alone, from
   rules compiled at build from its description and handed to it by its
@@ -15004,7 +15007,8 @@ A program's walls are laid at **three moments** over the kernel's floor:
   scopes, no page both writable and executable, argument rules for its
   system calls. A foreign program cannot lay walls on itself, and no
   wrapper of atomos's confines it before exec (0323): its file wall is
-  AppArmor's profile compiled from its description (roadmap M4.151);
+  its SELinux domain compiled from its description (roadmap M4.151;
+  AppArmor's profile until the release in which SELinux enforces);
 - **the mediators, per request**: the broker, the authority, the portal and
   the permission store, PipeWire's access agent, the firewall per cgroup,
   each judging the caller by its kernel identity (`atomos-peer`).
@@ -15014,7 +15018,8 @@ A program's walls are laid at **three moments** over the kernel's floor:
 services, review: until 05-ownlayers, which compiles each program's domain
 beside its unit and has the program lay it; for the apps, until the chain
 04-appconfine1 to 06-appconfine; for the session's parts, until
-12-appunits; for foreign programs, until 47-apparmor1.
+12-appunits; for foreign programs, until 47-apparmor1, and their SELinux
+domains until 07-selinuxmanifest1.
 
 The twelve rules:
 
@@ -15071,7 +15076,10 @@ The twelve rules:
    0323's consequences); for the Landlock domain, review: until
    05-ownlayers; for the AppArmor profile, review: until 47-apparmor1, whose
    profiles are compiled from the description alone, a trace only checking
-   them; for the broker's policy, review: until 06-buslauncher.
+   them; for the SELinux domain, review: until 07-selinuxmanifest1, which
+   compiles it from the description alone, and 08-selinuxinvariants, which
+   holds each domain's reserved permissions equal to its description's;
+   for the broker's policy, review: until 06-buslauncher.
 7. **Hardware by role or by descriptor.** A confined process reaches the
    hardware it needs by a device grant by role in its unit, or by a
    descriptor handed by the one who may open it, never by a wider view: the

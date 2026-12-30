@@ -50,9 +50,11 @@ build:
       # The security modules, in the owner's order: Landlock, lockdown, Yama,
       # AppArmor and BPF, one of each kind (decision 0300: AppArmor is in the
       # kernel; Landlock's ABI 11 chose the line,
-      # `security/landlock/syscalls.c:175@v7.3`). Lockdown is forced to integrity,
-      # what atomos claims of every machine: tracefs and the BPF the ingress loads
-      # stay, which confidentiality would close.
+      # `security/landlock/syscalls.c:175@v7.3`). AppArmor holds only until the
+      # release in which SELinux enforces; SELinux takes its place in this order
+      # then (decision 0451, the owner's D-20261229-2247). Lockdown is forced to
+      # integrity, what atomos claims of every machine: tracefs and the BPF the
+      # ingress loads stay, which confidentiality would close.
       - enable: SECURITY
         verified_in: [security/Kconfig:73]
         reason: {row: M24.13}

@@ -1993,10 +1993,20 @@ GTK's `Center` covers every app.
     (R18.4).
   - Chromium's nested user namespaces are allowed only in its own profile
     (Q-579).
+  - **Amended 2026-12-30** ([decision
+    0451](../decisions/0451-selinux-is-atomos-s-mandatory-access-control.md);
+    the owner, D-20261229-2247): from the release in which SELinux
+    enforces, the layer that confines the system and trusted session
+    services is SELinux, each in its domain compiled from its description,
+    and class A's coarse backstop is one SELinux domain for apps that
+    refuses the same, with one twin that adds `execmem` alone for an app
+    whose profile names a JIT; Chromium's nested user namespaces are its own
+    domain's, beside the few named in 0451's item 7. AppArmor's profiles
+    hold until that release.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md), amended 2026-12-23; Q-576; Q-579; Q-590; Q-591; M4.9; M22.3; M22.42 | in force; not met until M22.3 | security | critical | test: decision-table, fault-injection; analysis: the generated AppArmor profiles compiled against the image's kernel |
+  | [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md), amended 2026-12-23; Q-576; Q-579; Q-590; Q-591; M4.9; M22.3; M22.42; [0451](../decisions/0451-selinux-is-atomos-s-mandatory-access-control.md) | in force; not met until M22.3 | security | critical | test: decision-table, fault-injection; analysis: the generated policy -- AppArmor's profiles compiled against the image's kernel, SELinux's domains from the release in which it enforces |
 - **R18.6 Trusted prompts, and no secure attention key** (Q-616: the owner,
   voice, 2026-12-20, between about 20:55 and 21:40, answering DQ-15). While a trusted prompt is up,
   every output is dimmed, full-screen clients included, and the top bar is
