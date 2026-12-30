@@ -692,12 +692,13 @@ fn the_real_cargo_deny_refuses_tracing_but_beneath_the_manual_s_toolchain() {
 }
 
 /// Verifies: REQ-DEP-296. Technique: equivalence partitioning over who
-/// depends on a fenced double -- ciborium, fenced to the crates that
-/// depended on it at 791a8dd49cb: a member outside the fence, and
-/// atomos-cbor, inside it (ciborium's one user, as a development
-/// dependency). hex's fence left with hex (smallcrates3, M3.236). Oracle:
-/// specification (the coordinator's rulings of 2026-12-30 on coretech-r72,
-/// L72-1 part 2), judged
+/// depends on a fenced double -- hex, fenced to mdBook's renderer since
+/// atomos-hexadecimal took its other dependents (decision 0053): a member
+/// outside the fence, and a crate of the fence inside it -- and over a
+/// double that left: ciborium, refused in every graph since owntestparts
+/// (M0.554) took it out of atomos-cbor, its one user at 791a8dd49cb.
+/// Oracle: specification (the coordinator's rulings of 2026-12-30 on
+/// coretech-r72, L72-1 part 2, and of 2026-12-31 on coretech-r108), judged
 /// by the pinned cargo-deny over the repository's own deny.toml, whose
 /// refusal says the owner table's row of the fence.
 #[test]
@@ -705,23 +706,46 @@ fn the_real_cargo_deny_fences_a_double_to_the_crates_it_stood_with() {
     let cargo = Program::new(toolchain_cargo());
     let (table, unread) = atomos_conformance::owners::read(include_str!("../../../ci/owners.tsv"));
     assert_eq!(unread, []);
-    let (double, version) = ("ciborium", "0.2.2");
-    let fence = table
-        .rows
-        .iter()
-        .find(|row| row.kind == atomos_conformance::owners::Kind::Crate && row.item == double)
-        .expect("the owner table fences the double");
-    assert!(
-        fence.owners.iter().any(|owner| owner == "atomos-cbor")
-            && !fence.owners.iter().any(|owner| owner == "atomos-helper"),
-        "{double}: {:?}",
-        fence.owners
-    );
-    let dependency = format!("{double} = {{ path = \"../../stand-ins/{double}\" }}");
-    for (case, helper, cbor, refused) in [
-        ("a member outside the fence", dependency.as_str(), "", true),
-        ("a crate inside it", "", dependency.as_str(), false),
+    let row = |double: &str| {
+        table
+            .rows
+            .iter()
+            .find(|row| row.kind == atomos_conformance::owners::Kind::Crate && row.item == double)
+            .expect("the owner table holds the double's row")
+    };
+    let hex = row("hex");
+    assert_eq!(hex.owners, ["mdbook-html"]);
+    let ciborium = row("ciborium");
+    assert_eq!(ciborium.owners, Vec::<String>::new());
+    for (case, (double, version), inside, outside, refusal) in [
+        (
+            "a member outside the fence",
+            ("hex", "0.4.3"),
+            "mdbook-html",
+            true,
+            Some(hex),
+        ),
+        (
+            "a crate inside it",
+            ("hex", "0.4.3"),
+            "mdbook-html",
+            false,
+            None,
+        ),
+        (
+            "the one user it left",
+            ("ciborium", "0.2.2"),
+            "atomos-cbor",
+            false,
+            Some(ciborium),
+        ),
     ] {
+        let dependency = format!("{double} = {{ path = \"../../stand-ins/{double}\" }}");
+        let (helper, fenced) = if outside {
+            (dependency.as_str(), "")
+        } else {
+            ("", dependency.as_str())
+        };
         let repository = Repository::standing_in("", "", "", helper, false);
         repository.write(
             &format!("stand-ins/{double}/Cargo.toml"),
@@ -732,21 +756,21 @@ fn the_real_cargo_deny_fences_a_double_to_the_crates_it_stood_with() {
         );
         repository.write(&format!("stand-ins/{double}/src/lib.rs"), "");
         repository.write(
-            "crates/atomos-cbor/Cargo.toml",
+            &format!("crates/{inside}/Cargo.toml"),
             &member(
-                "atomos-cbor",
+                inside,
                 "foundation",
-                "The CBOR.",
-                &format!("\n[dev-dependencies]\n{cbor}\n"),
+                "The fence's crate.",
+                &format!("\n[dev-dependencies]\n{fenced}\n"),
             ),
         );
-        repository.write("crates/atomos-cbor/src/lib.rs", "");
+        repository.write(&format!("crates/{inside}/src/lib.rs"), "");
         repository.lock(".");
         repository.git(&["add", "-A"]);
         let deny = judged(&repository, |root, log| {
             deps::deny(root, &cargo, log, false, false)
         });
-        if refused {
+        if let Some(refusal) = refusal {
             assert_eq!(
                 deny.failed,
                 [format!(
@@ -756,7 +780,7 @@ fn the_real_cargo_deny_fences_a_double_to_the_crates_it_stood_with() {
                 deny.log
             );
             assert!(
-                deny.log.contains(&fence.reason),
+                deny.log.contains(&refusal.reason),
                 "{double}, {case}: {}",
                 deny.log
             );

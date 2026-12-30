@@ -26,10 +26,6 @@ atomos-hexadecimal = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
-# The reference implementation the reader is held to, value for value, in
-# a differential test (CONTRIBUTING 7a rule 6; decision 0322): never a
-# dependency of the crate itself.
-ciborium = { workspace = true }
 # Values written and read back, variant encodings read, and any bytes read
 # without a panic (§7).
 proptest = { workspace = true }
