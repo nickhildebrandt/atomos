@@ -7,6 +7,7 @@
 
 use super::Message;
 use super::declaration::messages;
+use crate::entry::FieldName;
 
 messages! {
     /// The service could not serve, or its session bus failed, and it
@@ -72,12 +73,20 @@ messages! {
                       installs it, a call of a form the interface does not \
                       take, a method the service does not have, or a shell \
                       that could not be started -- its terminal not opened \
-                      or its unit's start refused or not done in time. \
-                      Nothing was started for it.",
+                      or its unit's start refused or not done in time, or \
+                      the person's service manager not anchored: no \
+                      holder of systemd's name on the session bus, or one \
+                      whose process the system's manager does not run as \
+                      user@<uid>.service's main process, its word in the \
+                      entry's field ATOMOS_CONSOLE_HOST_REFUSAL. Nothing \
+                      was started for it.",
         remedy: "Where the caller is no Console, find the program the \
                  caller's unit names: only the Console may start a shell. \
                  Where a start was refused, read the person's systemd \
-                 entries just before this one.",
+                 entries just before this one. Where the word is \
+                 impostor, another program of the person's holds \
+                 systemd's name: find it as the name's owner on the \
+                 person's session bus.",
         finding: None,
     };
 
@@ -100,3 +109,9 @@ messages! {
         finding: None,
     };
 }
+
+/// The field of [`CONSOLE_HOST_CALL_REFUSED`] that says, as a word, why the
+/// person's service manager was not anchored -- the anchoring's own
+/// (`atomos_systemd_client::anchor::Refusal::word`); absent where the call
+/// was refused for another reason.
+pub const REFUSAL: FieldName = FieldName::new("ATOMOS_CONSOLE_HOST_REFUSAL");
