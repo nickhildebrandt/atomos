@@ -2,13 +2,16 @@
 
 //! The session file a test of restoring lays and reads back: the drafts it
 //! names, its pages and windows, written and read as the session keeps
-//! them; and a draft no session names, as the session offers it.
+//! them; a draft no session names, as the session offers it; and the
+//! session files that cannot be read.
 
 use std::path::Path;
 use std::str::FromStr as _;
 
 use atomos_text_editor::recent::Recent;
-use atomos_text_editor_model::session::{self as model, DraftId, Position, Selection, State, Uri};
+use atomos_text_editor_model::session::{
+    self as model, Draft, DraftId, Position, Selection, State, Title, Uri,
+};
 use gio::prelude::FileExt as _;
 
 use crate::said;
@@ -37,6 +40,31 @@ pub(super) const FILE_DRAFT: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 /// What a session file that is no JSON holds.
 pub(super) const BROKEN: &[u8] = b"{ broken";
 
+/// Makes a session file longer than a session can be, without its bytes.
+pub(super) fn too_large(file: &Path) {
+    let length = u64::try_from(model::LARGEST_FILE + 1).unwrap_or(u64::MAX);
+    std::fs::File::create(file)
+        .and_then(|made| made.set_len(length))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// Makes a session file that is no JSON.
+pub(super) fn broken(file: &Path) {
+    written_file(file, BROKEN);
+}
+
+/// Makes a session file that cannot be read: a directory.
+pub(super) fn unreadable_session(file: &Path) {
+    written_file(&file.join("inside"), b"x");
+}
+
+/// Makes a session file that is a link to itself, which GIO tells as a
+/// broken link: its bytes cannot be read.
+pub(super) fn looping_session(file: &Path) {
+    std::os::unix::fs::symlink(model::FILE_NAME, file)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
 /// Writes `contents` to `path`, its directory made first.
 pub(super) fn written_file(path: &Path, contents: &[u8]) {
     if let Some(parent) = path.parent() {
@@ -54,6 +82,37 @@ pub(super) fn uri(path: &Path) -> Uri {
 /// The draft identifier `word`.
 pub(super) fn draft(word: &str) -> DraftId {
     DraftId::from_str(word).unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// Lists the draft `id` in `state`, titled `title`, of the file at `uri`
+/// where it has one, stashed at `stashed`: no remnant's, showing no codes.
+pub(super) fn listed(
+    state: &mut State,
+    id: &str,
+    title: Option<Title>,
+    uri: Option<Uri>,
+    stashed: i64,
+) {
+    stash(
+        state,
+        Draft {
+            id: draft(id),
+            title,
+            uri,
+            stamp: None,
+            stashed,
+            remnant: false,
+            codes: false,
+        },
+    );
+}
+
+/// Lists `listed` in `state`'s drafts.
+pub(super) fn stash(state: &mut State, listed: Draft) {
+    state
+        .drafts
+        .stash(listed)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// The position at `line` and `column`, from zero.

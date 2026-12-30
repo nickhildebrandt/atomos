@@ -86,7 +86,7 @@ pictures:
     caption: "The search field counts the matches, and the arrows beside it go to the previous and the next."
   - id: text-editor-properties
     source: crates/atomos-text-editor/tests/golden/properties/window.png
-    alt: "Text Editor with the properties panel beside a two-line draft: File Name Not saved yet, Plain Text, Unicode (UTF-8), Unix/Linux (LF) and the indentation."
+    alt: "Text Editor with the properties beside a two-line draft: File Name Not saved yet, Plain Text, Reopen With Encoding greyed, Unix/Linux (LF) and indentation."
     caption: "The panel sets Document Type, Encoding, Line Feed and indentation for this document alone."
   - id: text-editor-folder
     source: crates/atomos-text-editor/tests/golden/half-screen/window.png

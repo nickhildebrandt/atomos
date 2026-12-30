@@ -7530,7 +7530,7 @@ it ran left behind -- is taken by its descriptor while it lives
     kept -- is replaced the one way too. Two writes stay GIO's until the
     one way covers what they need: the Text Editor's save of a document,
     whose `GtkSourceFileSaver` converts the encoding, compresses and
-    reaches `admin://` and remote locations, and the Clocks' export of
+    reaches remote locations, and the Clocks' export of
     laps to a place the person chooses through the portal, which may be
     no local path.
 
