@@ -329,7 +329,10 @@ fn measured_inputs() -> Vec<MeasuredInput> {
     vec![
         one_file_input(
             "s3-model",
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../atomos-s3/model/s3.json"),
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../atomos-s3/data/model/s3.json"
+            ),
         ),
         one_file_input(
             "cyclonedx-bom-schema",
