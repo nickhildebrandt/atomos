@@ -182,10 +182,11 @@ pub const PROCESSOR_VULNERABLE: Rule = Rule {
             `/sys/devices/system/cpu/vulnerabilities`; known on a machine of its own, the host's \
             in a virtual machine (any sign of a hypervisor: the processor's bit, the kernel's \
             `/sys/hypervisor`, Hyper-V's bus, the firmware's name), not reported where the kernel \
-            lists none or was started with `mitigations=off`. A flaw the kernel says lacks \
-            microcode is the microcode's that runs now: on an image that takes none \
-            (`proprietary: false`) it is `proprietary-left-out`'s, one root cause and one \
-            finding; on one that takes it, judged like any other where the image runs -- the \
+            lists none or was started with `mitigations=off`, unread where a flaw is said \
+            `Vulnerable` and the command line that would say so is not there to read. A flaw \
+            the kernel says lacks microcode is the microcode's that runs now: on an image that \
+            takes none (`proprietary: false`) it is `proprietary-left-out`'s, one root cause and \
+            one finding; on one that takes it, judged like any other where the image runs -- the \
             running system's `IMAGE_ID` and `IMAGE_VERSION` are the build's, so its early \
             microcode is loaded -- and not reported where another system runs, or one whose \
             identity is not known",

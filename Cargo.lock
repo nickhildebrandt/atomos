@@ -4770,6 +4770,7 @@ dependencies = [
  "atomos-mounts",
  "atomos-output",
  "atomos-pools-model",
+ "atomos-secret",
  "atomos-settings",
  "atomos-testkit",
  "atomos-tui",
