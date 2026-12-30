@@ -97,6 +97,9 @@ thiserror = { workspace = true }
 # The name and path an app is reached at by D-Bus activation, where its
 # search provider is served (decisions 0239 and 0262).
 atomos-activation = { workspace = true }
+# How the decode helper failed and ended, as the helpers' parent says it
+# (decision 0350): the tests' windows read a failed portrait's cause.
+atomos-confinement = { workspace = true }
 # The test's client of the sound server, its socket read within a bound
 # and never ended sooner by a signal (§5d rule 38).
 atomos-cryptography = { workspace = true }

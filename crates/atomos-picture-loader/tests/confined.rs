@@ -37,23 +37,27 @@ use std::process::ExitCode;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+use atomos_confinement::channel::{self as framed, Channel, Fault};
+use atomos_confinement::helper::{Ended, given};
 use atomos_confinement::launch::{self, Helper, Program};
 use atomos_confinement::layers::{
     self, Confinement, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
 };
+use atomos_confinement::parent::Failure;
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
 use atomos_picture::client::{Error, Loader};
 use atomos_picture::protocol::{
-    self, Colour, Format, LONGEST_MESSAGE, MemoryFormat, Message, Refusal, Request, Space,
+    self, Colour, Format, LONGEST_MESSAGE, Malformed, MemoryFormat, Message, Refusal, Request,
+    Space,
 };
 use atomos_picture_loader::decode;
-use atomos_picture_loader::{LIMITS, answer, given, memory, resized, system_calls, work};
+use atomos_picture_loader::{LIMITS, answer, memory, resized, system_calls, work};
 use atomos_statistics::{BudgetSequence, Level, Sample};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::fcntl_getfl;
 use atomos_syscall::io::fcntl_getfd;
-use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
+use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg, shutdown_reading};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::Timespec;
@@ -219,7 +223,7 @@ fn main() -> ExitCode {
 /// does.
 fn probe(arguments: &[String]) -> ! {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
-    let Ok(given) = given() else {
+    let Ok(mut given) = given(&[]) else {
         std::process::exit(90)
     };
     let said = match lay(argument(0)) {
@@ -233,8 +237,8 @@ fn probe(arguments: &[String]) -> ! {
             // as a helper that hangs.
             "work" => {
                 // Held to the exit, as the program holds its descriptors.
-                let mut given = Ok(given);
-                work(&mut given);
+                let ended = work(&mut given);
+                layers::ended("the decode helper's work ended", &ended);
                 std::process::exit(0);
             }
             "ready" => Some("ok".to_owned()),
@@ -270,7 +274,7 @@ fn probe(arguments: &[String]) -> ! {
         },
     };
     if let Some(said) = said {
-        let _ = given.channel.send(said.as_bytes());
+        let _ = given.channel.send(said.as_bytes(), &[], true);
     }
     // It waits as the helper waits for a request, by the call on its list.
     loop {
@@ -329,7 +333,7 @@ fn this_binary() -> PathBuf {
 /// `traced`.
 struct Probe {
     helper: Helper,
-    channel: UnixDatagram,
+    channel: Channel,
 }
 
 /// The probe's descriptors and arguments, for `then`.
@@ -343,8 +347,8 @@ fn started<T>(
     environment: &[OsString],
     said: Option<BorrowedFd<'_>>,
     then: impl FnOnce(&Program<'_>) -> T,
-) -> (T, UnixDatagram) {
-    let (channel, theirs) = UnixDatagram::pair().expect("a channel");
+) -> (T, Channel) {
+    let (channel, theirs) = framed::pair().expect("a channel");
     let mut all: Vec<&OsStr> = vec![OsStr::new(PROBE)];
     all.extend(arguments.iter().map(OsStr::new));
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
@@ -368,6 +372,10 @@ impl Probe {
     }
 
     /// The probe started in `environment`, not the launcher's.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test starts its probe, this binary as the helper, by the launcher itself with descriptors of its choosing, to break what the one start of a helper never does (decision 0350)"
+    )]
     fn start_in(
         arguments: &[&str],
         picture: Option<&std::fs::File>,
@@ -381,6 +389,10 @@ impl Probe {
 
     /// Started as [`Probe::start`] starts it, its standard error `said`
     /// where there is one, the test's own where not.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test starts its probe, this binary as the helper, by the launcher itself with descriptors of its choosing, to break what the one start of a helper never does (decision 0350)"
+    )]
     fn start_saying(
         arguments: &[&str],
         picture: Option<&std::fs::File>,
@@ -408,8 +420,12 @@ impl Probe {
             Err(short) => panic!("the probe said nothing: {}", atomos_error::said(&short)),
         }
         let mut said = [0; 256];
-        let length = self.channel.recv(&mut said).expect("what it said");
-        Some(String::from_utf8_lossy(&said[..length]).into_owned())
+        let length = recvmsg(&self.channel, &mut said, RecvFlags::empty())
+            .expect("what it said")
+            .length;
+        // An empty message is the channel's end: the probe ended without a
+        // word.
+        (length > 0).then(|| String::from_utf8_lossy(&said[..length]).into_owned())
     }
 
     /// How it ended: by itself within the strictest timeout, or by the
@@ -462,7 +478,7 @@ enum Short {
 /// the work helper's first thread asleep on the bands of its resize counts
 /// none of their wait. Its end is taken, and its processor time read before
 /// it is reaped.
-fn heard(channel: &UnixDatagram, helper: &mut Helper, bound: &mut Bound) -> Result<(), Short> {
+fn heard(channel: &Channel, helper: &mut Helper, bound: &mut Bound) -> Result<(), Short> {
     loop {
         let rest = Timespec::from(bound.rest().map_err(Short::Overran)?);
         let ended = {
@@ -498,8 +514,21 @@ fn heard(channel: &UnixDatagram, helper: &mut Helper, bound: &mut Bound) -> Resu
     }
 }
 
+/// How `helper`, whose channel ended, ended: waited for within the
+/// strictest timeout, its processor time read before it is reaped.
+fn ended_short(helper: &mut Helper) -> Short {
+    let processor_nanoseconds = all_threads_nanoseconds(helper.pidfd());
+    match helper.wait_within(Timeout::Answer.duration()) {
+        Ok(Some(status)) => Short::Ended {
+            status,
+            processor_nanoseconds,
+        },
+        other => Short::Unreadable(format!("its channel ended, the helper not: {other:?}")),
+    }
+}
+
 /// Whether `channel` has something to read now, without waiting.
-fn readable_now(channel: &UnixDatagram) -> bool {
+fn readable_now(channel: &Channel) -> bool {
     let mut waited = [PollFd::new(channel, PollFlags::IN)];
     poll(&mut waited, Some(&Timespec::from(Duration::ZERO))).expect("polled");
     waited[0].revents().contains(PollFlags::IN)
@@ -517,10 +546,7 @@ fn said_short(short: Option<&Short>) -> String {
 /// the descriptors beside each counted: each waited for until it comes or
 /// the helper ends, within the strictest timeout of the helper's own time
 /// for the whole answer; and, where it stopped short, why.
-fn answer_on(
-    channel: &UnixDatagram,
-    helper: &mut Helper,
-) -> (Vec<(Message, usize)>, Option<Short>) {
+fn answer_on(channel: &Channel, helper: &mut Helper) -> (Vec<(Message, usize)>, Option<Short>) {
     let mut bound = Bound::new(process_id(helper.pidfd()), Timeout::Answer);
     let mut messages = Vec::new();
     loop {
@@ -538,6 +564,11 @@ fn answer_on(
             }
         };
         assert!(!received.data_cut, "a message longer than the longest");
+        // An empty message is the channel's end: the helper's own, which
+        // is waited for.
+        if received.length == 0 {
+            return (messages, Some(ended_short(helper)));
+        }
         let message = match protocol::read(&buffer[..received.length]) {
             Ok(message) => message,
             Err(error) => {
@@ -557,7 +588,7 @@ fn answer_on(
 
 /// `request` sent on `channel` as the program sends one, a frame's memory
 /// beside it: the memory, which holds the frame once it is answered.
-fn requested(channel: &UnixDatagram, request: &[u8]) -> std::fs::File {
+fn requested(channel: &Channel, request: &[u8]) -> std::fs::File {
     let memory = frames::memory();
     frames::asked(channel, request, &[&memory]);
     memory
@@ -646,7 +677,7 @@ fn reference() -> Vec<Reference> {
         (
             "a GIF",
             b"GIF89a\x01\x00\x01\x00".to_vec(),
-            vec![fitted(32, 32), b"no request".to_vec()],
+            vec![fitted(32, 32)],
         ),
     ]
 }
@@ -851,8 +882,8 @@ fn the_helpers_found_are_exactly_those_started() -> Result<(), Failed> {
     };
     let first_loader = refusing()?;
     let second_loader = refusing()?;
-    let first = process_id(first_loader.pidfd());
-    let second = process_id(second_loader.pidfd());
+    let first = process_id(first_loader.pidfd().ok_or("the first helper not kept")?);
+    let second = process_id(second_loader.pidfd().ok_or("the second helper not kept")?);
     // The control: both found, as started, each its own and confined.
     confined(&helpers_statuses(&BTreeSet::from([first, second]))?)?;
     // Each breaker names as started what is not running: the comparison
@@ -911,7 +942,7 @@ fn a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement() -> Re
     }
     // The helper is confined: no new privileges, and a seccomp filter. It
     // is the one helper running, the loader's.
-    let helper = process_id(loader.pidfd());
+    let helper = process_id(loader.pidfd().ok_or("no helper kept")?);
     confined(&helpers_statuses(&BTreeSet::from([helper]))?)?;
     // The whole photo follows on the same helper.
     let whole = loader
@@ -921,7 +952,7 @@ fn a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement() -> Re
         return Err(format!("the whole frame: {:?}", whole.header()).into());
     }
     match loader.end() {
-        Ok(ChildStatus::Killed(Signal::KILL)) => Ok(()),
+        Ok(Some(ChildStatus::Killed(Signal::KILL))) => Ok(()),
         other => Err(format!("the helper ended: {other:?}").into()),
     }
 }
@@ -1011,7 +1042,7 @@ fn a_frame_is_handed_over_while_the_person_has_more_descriptors_in_flight_than_t
     }
     drop(held);
     match loader.end() {
-        Ok(ChildStatus::Killed(Signal::KILL)) => Ok(()),
+        Ok(Some(ChildStatus::Killed(Signal::KILL))) => Ok(()),
         other => Err(format!("the helper ended: {other:?}").into()),
     }
 }
@@ -1093,7 +1124,7 @@ fn the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over() 
         [
             Err(Error::File(launch::Input::Special { .. })),
             Err(Error::File(launch::Input::Open { .. })),
-            Err(Error::Start(_)),
+            Err(Error::Helper(Failure::Start { .. })),
         ] => Ok(()),
         other => Err(format!("the starts: {other:?}").into()),
     }
@@ -1119,10 +1150,7 @@ fn the_probe_ends_its_work_as_the_helper_s_program_does() -> Result<(), Failed> 
     drop(standard_error);
     // Shut for reading before the request is sent: the helper's first
     // answer is refused (`EPIPE`), whenever it comes.
-    probe
-        .channel
-        .shutdown(std::net::Shutdown::Read)
-        .map_err(|error| atomos_error::said(&error))?;
+    shutdown_reading(&probe.channel).map_err(|error| atomos_error::said(&error))?;
     let request = Request::fitted(32, 32, Colour::Native).expect("a box");
     let _memory = requested(&probe.channel, &request.bytes());
     let ended = probe.helper.wait_within(at_once());
@@ -1139,7 +1167,7 @@ fn the_probe_ends_its_work_as_the_helper_s_program_does() -> Result<(), Failed> 
     std::io::Read::read_to_string(&mut said, &mut line).expect("its standard error");
     let expected = format!(
         "<3>[helper-work-ended] the decode helper's work ended: {}\n",
-        std::io::Error::from(Errno::PIPE)
+        atomos_error::said(&Ended::<Malformed>::Unsent(Errno::PIPE.into()))
     );
     if line == expected {
         Ok(())
@@ -1158,6 +1186,10 @@ fn at_once() -> Duration {
     Timeout::Answer.duration() / 10
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the helper by the launcher itself with descriptors of its choosing, as the case it makes needs and the one start of a helper never does (decision 0350)"
+)]
 fn a_helper_whose_channel_fails_ends_its_work_and_is_ended_by_its_filter() -> Result<(), Failed> {
     let directory = directory();
     let (_, picture) = written(directory.path(), "picture.png", b"\x89PNG\r\n\x1a\n");
@@ -1189,7 +1221,7 @@ fn a_helper_whose_channel_fails_ends_its_work_and_is_ended_by_its_filter() -> Re
     std::io::Read::read_to_string(&mut said, &mut line).expect("its standard error");
     let expected = format!(
         "<3>[helper-work-ended] the decode helper's work ended: {}\n",
-        std::io::Error::from(Errno::NOTSOCK)
+        atomos_error::said(&Ended::<Malformed>::Refused(Fault::Channel(Errno::NOTSOCK)))
     );
     if line == expected {
         Ok(())
@@ -1213,7 +1245,8 @@ fn a_helper_that_does_not_answer_or_ends_early_is_said_as_such() -> Result<(), F
         Loader::start(&silent, &picture).map_err(|error| atomos_error::said(&error))?;
     let started = Instant::now();
     match loader.frame(request, Duration::from_millis(200)) {
-        Err(Error::Deadline { within }) if within == Duration::from_millis(200) => {}
+        Err(Error::Helper(Failure::Deadline { within, .. }))
+            if within == Duration::from_millis(200) => {}
         other => return Err(format!("a silent helper: {other:?}").into()),
     }
     if started.elapsed() >= Timeout::Answer.duration() {
@@ -1222,9 +1255,10 @@ fn a_helper_that_does_not_answer_or_ends_early_is_said_as_such() -> Result<(), F
     let mut loader =
         Loader::start(&ending, &picture).map_err(|error| atomos_error::said(&error))?;
     match loader.frame(request, Timeout::Answer.duration()) {
-        Err(Error::Ended {
-            status: ChildStatus::Exited(3),
-        }) => Ok(()),
+        Err(Error::Helper(Failure::Ended {
+            ending: launch::Ending(ChildStatus::Exited(3)),
+            ..
+        })) => Ok(()),
         other => Err(format!("an ending helper: {other:?}").into()),
     }
 }
@@ -1237,7 +1271,10 @@ fn a_wait_for_an_answer_finds_a_hanging_helper_by_its_own_time_and_says_an_ended
     // strictest timeout -- however long a busy machine kept it from a
     // processor, which only lengthens the wait.
     let mut silent = Probe::start(&["helper", "silent"], None);
-    silent.channel.send(&request.bytes()).expect("the request");
+    silent
+        .channel
+        .send(&request.bytes(), &[], true)
+        .expect("the request");
     match answer_on(&silent.channel, &mut silent.helper) {
         (messages, Some(Short::Overran(overrun)))
             if messages.is_empty() && overrun.own() >= Timeout::Answer.duration() => {}

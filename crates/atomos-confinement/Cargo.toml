@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The confinement of the atomos Desktop's helpers, of the Network Manager's engines and of the build's program actions: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from; a program action's limits, Landlock domain over the tree and seccomp deny filter"
+description = "The confinement of the atomos Desktop's helpers, of the Network Manager's engines and of the build's program actions: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from; a program action's limits, Landlock domain over the tree and seccomp deny filter; and the one start of a desktop program's helper above the launcher (decision 0350): the framed channel, the parent's side -- one map of descriptors, one wait, one failure, the helper ended as its value is dropped, kept per origin and ended on idle -- and the helper's side"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -29,11 +29,21 @@ name = "confinement"
 harness = false
 name = "program"
 
+# A helper started, asked and ended by the parent's side and served by the
+# helper's (decision 0350): the helper is the test binary, started again,
+# whose `main` is the helper's side.
+[[test]]
+harness = false
+name = "parent"
+
 [dependencies]
 atomos-error = { workspace = true }
 # A helper that cannot confine itself says why as the journal reads it, the
 # error with every cause under it (§5d rules 27 and 39).
 atomos-journal = { workspace = true }
+# The one monotonic clock a helper's wait is counted on (§5d rule 28),
+# which a test moves past a deadline (decision 0350).
+atomos-monotonic = { workspace = true }
 # The kernel's interface: pidfd_spawn(3), Landlock, seccomp and the pidfd a
 # helper is waited for by (decision 0139).
 atomos-syscall = { workspace = true }

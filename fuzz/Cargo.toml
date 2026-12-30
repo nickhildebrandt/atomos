@@ -152,7 +152,9 @@ atomos-backup-moment = { path = "../crates/atomos-backup-moment" }
 # (`read_backup_request`, `read_backup_list`, `read_backup_scope`,
 # `read_resume_token`, `read_restore_order`).
 atomos-config = { path = "../crates/atomos-config", features = ["recommended"] }
-# A helper's list of the system calls it may make (`read_system_calls`).
+# A helper's list of the system calls it may make (`read_system_calls`),
+# and the one channel a helper's messages come over, each target's reader
+# reached through its frame (`atomos_fuzz::channel`, decision 0350).
 atomos-confinement = { path = "../crates/atomos-confinement" }
 # The repository's rules over a file of the CI's own crates
 # (`check_conformance`), over the manifests, locks and records the

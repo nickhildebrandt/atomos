@@ -10,9 +10,13 @@
 //! The helper (decisions 0139 and 0247) is handed a picture a program must
 //! not trust and answers frames of it in the protocol of
 //! `atomos_picture::protocol`. Before it reads a byte of the picture it has
-//! taken its descriptors ([`given`]) and confined itself ([`confine`]) by
-//! its [`LIMITS`] and its list of system calls, `data/system-calls`, the
-//! trace of its reference work. Then, for each request ([`serve`]):
+//! taken what it was handed as the desktop's helpers take it
+//! (`atomos_confinement::helper`, decision 0350: the picture at 0, its
+//! channel at 1) and confined itself ([`confine`]) by its [`LIMITS`] and
+//! its list of system calls, `data/system-calls`, the trace of its
+//! reference work. Then, for each request ([`serve`]) -- one that breaks
+//! the channel, does not read or comes without its one memory ends the
+//! work, as the program never sends one:
 //!
 //! 1. the picture's format is told by its first bytes, and its metadata
 //!    read by the one metadata reader (decision 0233) -- a record of what
@@ -48,20 +52,22 @@ pub mod memory;
 use std::fs::File;
 use std::io::{self, Read};
 use std::num::NonZeroUsize;
-use std::os::fd::{AsFd as _, OwnedFd};
-use std::os::unix::net::UnixDatagram;
 
+use atomos_confinement::channel::Channel;
+use atomos_confinement::helper::{self, Ended, Given};
 use atomos_confinement::layers::{self, Confinement, Limits};
 use atomos_confinement::system_calls::{AllowList, Restriction};
 use atomos_metadata::{Location, Record};
 use atomos_picture::protocol::{
-    self, Format, Header, MAXIMUM_IMAGE_BYTES, MOST_PIXELS, MemoryFormat, REQUEST_LENGTH, Refusal,
-    Request, Size,
+    self, Format, Header, MAXIMUM_IMAGE_BYTES, MOST_PIXELS, Malformed, MemoryFormat, Refusal,
+    Request, Requests, Size,
 };
 use atomos_resample::Layout;
-use atomos_syscall::net::{Received, RecvFlags, recvmsg};
 
 use crate::decode::Raster;
+
+/// The helper, as what it says of its work names it.
+const NAME: &str = "the decode helper";
 
 /// The bytes of the largest frame: the most pixels a picture may have, at
 /// sixteen bits a sample with alpha.
@@ -101,37 +107,9 @@ pub fn system_calls() -> AllowList {
     AllowList::made(SYSTEM_CALLS, [Restriction::descriptor_flags_read()])
 }
 
-/// What the helper is handed: the picture's file, descriptor 0, and the
-/// channel, descriptor 1.
-#[derive(Debug)]
-pub struct Given {
-    /// The picture's file, read-only.
-    pub image: File,
-    /// The channel to the program.
-    pub channel: UnixDatagram,
-}
-
-/// The helper's descriptors taken, while a descriptor may still be copied.
-///
-/// # Errors
-///
-/// What the kernel answered where one could not be copied.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "standard output is the helper's channel to the app that started it, no person's (CONTRIBUTING.md §6b)"
-)]
-pub fn given() -> Result<Given, io::Error> {
-    let image = io::stdin().as_fd().try_clone_to_owned()?;
-    let channel = io::stdout().as_fd().try_clone_to_owned()?;
-    Ok(Given {
-        image: File::from(image),
-        channel: UnixDatagram::from(channel),
-    })
-}
-
 /// The helper confined by its limits and its list, for good: first thing
-/// after [`given`], while it has one thread. A layer that cannot be laid
-/// ends it (`layers::confine`).
+/// after it took what it was handed, while it has one thread. A layer that
+/// cannot be laid ends it (`layers::confine`).
 pub fn confine() {
     layers::confine(&Confinement {
         limits: LIMITS,
@@ -140,57 +118,40 @@ pub fn confine() {
     });
 }
 
-/// The helper's work on what it was handed: [`serve`]d, or nothing where
-/// its descriptors could not be taken -- there is nothing to answer on --
-/// and why it ended said to the journal (`layers::ended`). `given` is
-/// borrowed and never dropped: the descriptors it holds are the helper's
-/// to the end, which its filter makes.
-pub fn work(given: &mut Result<Given, io::Error>) {
-    match given {
-        Ok(Given { image, channel }) => {
-            let failed = serve(image, channel);
-            layers::ended("the decode helper's work ended", &failed);
-        }
-        Err(error) => layers::ended("the decode helper's descriptors could not be taken", error),
-    }
+/// The helper's work on what it was handed: [`serve`]d, the picture its
+/// input. What it was handed is never dropped: the descriptors are the
+/// helper's to the end, which its filter makes.
+pub fn work(given: &mut Given) -> Ended<Malformed> {
+    serve(&mut given.input, &given.channel)
+}
+
+/// The helper's life after its `--version`, as every helper's
+/// (`atomos_confinement::helper::main`): what it was handed taken,
+/// confined, each request answered and why its work ended said.
+pub fn main() -> ! {
+    helper::main(NAME, &[], |_| confine(), |given, ()| work(given))
 }
 
 /// The helper's work: the picture read from `image`, then each request
 /// read from `channel` with the memory beside it and answered, for as long
-/// as requests come. A channel that fails ends the work: what it answered
-/// is returned -- as is a record the metadata writer refuses, which a
-/// record the reader read never is.
-pub fn serve(image: &mut impl Read, channel: &UnixDatagram) -> io::Error {
+/// as requests come: what ended it -- the channel's failure or end, a
+/// request refused, or an answer not sent, as is a record the metadata
+/// writer refuses, which a record the reader read never is.
+pub fn serve(image: &mut impl Read, channel: &Channel) -> Ended<Malformed> {
     let picture = read_picture(image);
-    let mut request = [0; REQUEST_LENGTH + 1];
-    loop {
-        let received = match recvmsg(channel, &mut request, RecvFlags::empty()) {
-            Ok(received) => received,
-            Err(errno) => return io::Error::from(errno),
-        };
-        let answered = asked(&request, received).and_then(|(request, memory)| {
-            let bytes = picture.as_deref().map_err(|refusal| *refusal)?;
-            Ok((answer(bytes, request)?, memory))
-        });
-        let sent = match answered {
-            Ok((answer, memory)) => memory::handed(channel, &answer, &memory),
+    helper::serve::<Requests>(channel, |received| {
+        // Its kind carries one memory, which the channel held it to.
+        let memory = received.descriptors.into_iter().next().map(File::from);
+        let memory = memory.ok_or(io::ErrorKind::InvalidInput)?;
+        let answered = picture
+            .as_deref()
+            .map_err(|refusal| *refusal)
+            .and_then(|bytes| answer(bytes, received.message));
+        match answered {
+            Ok(answer) => memory::handed(channel, &answer, &memory),
             Err(refusal) => memory::refused(channel, refusal),
-        };
-        if let Err(failed) = sent {
-            return failed;
         }
-    }
-}
-
-/// What came on the channel into `buffer`, as `received` says it: a
-/// request and the one memory beside it, or [`Refusal::Request`] for
-/// anything else. A descriptor beyond the one is closed as it is dropped.
-fn asked(buffer: &[u8], received: Received) -> Result<(Request, File), Refusal> {
-    let request = Request::read(&buffer[..received.length]).map_err(|_| Refusal::Request)?;
-    match <[OwnedFd; 1]>::try_from(received.descriptors) {
-        Ok([memory]) if !received.descriptors_cut => Ok((request, File::from(memory))),
-        _ => Err(Refusal::Request),
-    }
+    })
 }
 
 /// The picture's bytes, all of them up to [`MAXIMUM_IMAGE_BYTES`].

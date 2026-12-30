@@ -9,7 +9,9 @@
 //! had started, leaving its half-written files behind.
 
 use std::io::{self, BufRead, Write};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use atomos_confinement::parent::Cancel;
 
 use atomos_archive::name::{Bounds, NAME_BYTES};
 
@@ -20,8 +22,10 @@ use crate::register::Register;
 /// the thread that runs it and the program that shows it.
 #[derive(Debug, Default)]
 pub struct Control {
-    /// Whether the person stopped the operation.
-    cancelled: AtomicBool,
+    /// Whether the person stopped the operation: the cancel a wait for
+    /// the archive's reader watches, so that Stop ends the reader at once
+    /// (decision 0350).
+    cancel: Cancel,
     /// Bytes done.
     done: AtomicU64,
     /// Bytes to do, where they are known.
@@ -52,15 +56,21 @@ impl Control {
         self.register.as_ref()
     }
 
-    /// Stops the operation at its next check.
+    /// Stops the operation at its next check, and a wait for its reader
+    /// at once.
     pub fn cancel(&self) {
-        self.cancelled.store(true, Ordering::Relaxed);
+        self.cancel.cancel();
     }
 
     /// Whether the operation was stopped.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::Relaxed)
+        self.cancel.is_cancelled()
+    }
+
+    /// The cancel a wait for the reader watches.
+    pub(crate) const fn cancelling(&self) -> &Cancel {
+        &self.cancel
     }
 
     /// Nothing where the operation goes on.

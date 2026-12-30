@@ -10,19 +10,19 @@ mod common;
 use std::fs::File;
 use std::io::{self, Cursor, Read};
 use std::os::unix::fs::FileExt as _;
-use std::os::unix::net::UnixDatagram;
 
 use atomos_colour::{Kind, Profile};
+use atomos_confinement::channel::{Breach, Channel, Fault, pair};
+use atomos_confinement::helper::{Ended, Given};
 use atomos_metadata::Record;
 use atomos_picture::protocol::{
-    self, Colour, Format, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, MemoryFormat, Message,
+    self, Colour, Format, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, Malformed, MemoryFormat, Message,
     REQUEST_LENGTH, Refusal, Request, Size, Space,
 };
 use atomos_picture_loader::colour::{self, TOLERANCE};
 use atomos_picture_loader::decode::{self, Description, Raster};
 use atomos_picture_loader::{
-    Answer, Given, LARGEST_FRAME, LIMITS, SYSTEM_CALLS, answer, memory, resized, serve,
-    system_calls, work,
+    Answer, LARGEST_FRAME, LIMITS, SYSTEM_CALLS, answer, memory, resized, serve, system_calls, work,
 };
 use atomos_syscall::fs::{SealFlags, fcntl_add_seals};
 use atomos_syscall::net::{RecvFlags, recvmsg};
@@ -665,7 +665,7 @@ fn a_frames_pixels_are_written_from_the_start_of_the_memory_its_request_brought(
 
 /// The messages `serve` answers `request` with on `ours`, `memories` beside
 /// it, and the descriptors beside each message.
-fn answered_to(ours: &UnixDatagram, request: &[u8], memories: &[&File]) -> Vec<(Message, usize)> {
+fn answered_to(ours: &Channel, request: &[u8], memories: &[&File]) -> Vec<(Message, usize)> {
     frames::asked(ours, request, memories);
     let mut messages = Vec::new();
     loop {
@@ -683,17 +683,39 @@ fn answered_to(ours: &UnixDatagram, request: &[u8], memories: &[&File]) -> Vec<(
 
 /// The messages `serve` answers `request` with, a memory of the program's
 /// beside it, and the memory.
-fn answered(ours: &UnixDatagram, request: &[u8]) -> (Vec<(Message, usize)>, File) {
+fn answered(ours: &Channel, request: &[u8]) -> (Vec<(Message, usize)>, File) {
     let frame = frames::memory();
     (answered_to(ours, request, &[&frame]), frame)
 }
 
+/// `serve` of `picture` on a channel of its own, on a thread of its own:
+/// the program's end, and the work, which ends once that end is closed.
+fn serving(
+    mut picture: impl Read + Send + 'static,
+) -> (Channel, std::thread::JoinHandle<Ended<Malformed>>) {
+    let (ours, theirs) = pair().expect("a channel");
+    let server = std::thread::spawn(move || serve(&mut picture, &Channel::handed(theirs)));
+    (ours, server)
+}
+
+/// Why the work on a JPEG ended that was sent `request` with `memories`
+/// beside it, and answered nothing.
+fn ended_by(request: &[u8], memories: &[&File]) -> Ended<Malformed> {
+    let (ours, server) = serving(Cursor::new(images::photo_jpeg(64, 48)));
+    frames::asked(&ours, request, memories);
+    let ended = server.join().expect("the work ended");
+    let mut buffer = [0; 1];
+    assert_eq!(
+        recvmsg(&ours, &mut buffer, RecvFlags::DONTWAIT).map(|received| received.length),
+        Ok(0),
+        "an answer to a request that ended the work"
+    );
+    ended
+}
+
 #[test]
-fn the_helper_answers_each_request_on_its_channel_until_the_channel_fails() {
-    let (ours, theirs) = UnixDatagram::pair().expect("a channel");
-    let jpeg = images::photo_jpeg(64, 48);
-    let ending = theirs.try_clone().expect("a copy");
-    let server = std::thread::spawn(move || serve(&mut Cursor::new(jpeg), &theirs));
+fn the_helper_answers_each_request_on_its_channel_until_the_channel_ends() {
+    let (ours, server) = serving(Cursor::new(images::photo_jpeg(64, 48)));
     let (messages, frame) = answered(&ours, &fitted(32, 32).bytes());
     assert!(matches!(messages[0], (Message::Metadata(_), 0)));
     let (Message::Frame(header), 0) = messages[1] else {
@@ -702,19 +724,8 @@ fn the_helper_answers_each_request_on_its_channel_until_the_channel_fails() {
     assert_eq!((header.width, header.height), (32, 24));
     // The pixels are in the program's memory, exactly the frame's bytes.
     assert_eq!(frame.metadata().expect("its length").len(), header.length());
-    let (messages, _) = answered(&ours, &[0; REQUEST_LENGTH]);
-    assert_eq!(messages, [(Message::Refused(Refusal::Request), 0)]);
-    // A request without its memory, or with two, is no request.
-    let request = fitted(32, 32).bytes();
-    assert_eq!(
-        answered_to(&ours, &request, &[]),
-        [(Message::Refused(Refusal::Request), 0)]
-    );
-    assert_eq!(
-        answered_to(&ours, &request, &[&frames::memory(), &frames::memory()]),
-        [(Message::Refused(Refusal::Request), 0)]
-    );
     // A memory that takes no frame is refused as such.
+    let request = fitted(32, 32).bytes();
     let held = frames::memory();
     fcntl_add_seals(&held, SealFlags::GROW).expect("sealed");
     assert_eq!(
@@ -728,8 +739,49 @@ fn the_helper_answers_each_request_on_its_channel_until_the_channel_fails() {
         answered(&ours, &wide).0[1],
         (Message::Frame(_), 0)
     ));
-    ending.shutdown(std::net::Shutdown::Both).expect("shut");
-    server.join().expect("the helper's work ended");
+    drop(ours);
+    assert!(matches!(
+        server.join().expect("the helper's work ended"),
+        Ended::Closed
+    ));
+}
+
+/// Verifies: decision 0350 -- a malformed request, or one beside which
+/// its memory does not come alone, ends the helper's work unanswered: the
+/// program sent it, so the program is broken, and nothing it says next is
+/// to be trusted.
+#[test]
+fn a_request_that_does_not_read_or_brings_no_single_memory_ends_the_work() {
+    assert!(matches!(
+        ended_by(&[0; REQUEST_LENGTH], &[&frames::memory()]),
+        Ended::Refused(Fault::Malformed(_))
+    ));
+    // A request over the bound, its memory beside it: refused by its
+    // length before it is read.
+    let mut long = fitted(32, 32).bytes().to_vec();
+    long.push(0);
+    assert!(matches!(
+        ended_by(&long, &[&frames::memory()]),
+        Ended::Refused(Fault::Breach(Breach::Oversized {
+            length: 17,
+            longest: REQUEST_LENGTH
+        }))
+    ));
+    let request = fitted(32, 32).bytes();
+    assert!(matches!(
+        ended_by(&request, &[]),
+        Ended::Refused(Fault::Breach(Breach::Descriptors {
+            came: 0,
+            expected: 1
+        }))
+    ));
+    assert!(matches!(
+        ended_by(&request, &[&frames::memory(), &frames::memory()]),
+        Ended::Refused(Fault::Breach(Breach::Descriptors {
+            came: 2,
+            expected: 1
+        }))
+    ));
 }
 
 /// A picture whose reading fails.
@@ -743,32 +795,35 @@ impl Read for Unreadable {
 
 #[test]
 fn a_picture_that_cannot_be_read_or_is_too_long_is_refused_for_every_request() {
-    let (ours, theirs) = UnixDatagram::pair().expect("a channel");
-    let ending = theirs.try_clone().expect("a copy");
-    let server = std::thread::spawn(move || serve(&mut Unreadable, &theirs));
     let request = fitted(32, 32).bytes();
+    let (ours, server) = serving(Unreadable);
     assert_eq!(
         answered(&ours, &request).0,
         [(Message::Refused(Refusal::Unreadable), 0)]
     );
-    ending.shutdown(std::net::Shutdown::Both).expect("shut");
+    drop(ours);
     server.join().expect("ended");
-    let (ours, theirs) = UnixDatagram::pair().expect("a channel");
-    let ending = theirs.try_clone().expect("a copy");
-    let server = std::thread::spawn(move || {
-        serve(&mut io::repeat(0).take(MAXIMUM_IMAGE_BYTES + 1), &theirs);
-    });
-    assert_eq!(
-        answered(&ours, &request).0,
-        [(Message::Refused(Refusal::TooLarge), 0)]
-    );
-    ending.shutdown(std::net::Shutdown::Both).expect("shut");
+    let (ours, server) = serving(io::repeat(0).take(MAXIMUM_IMAGE_BYTES + 1));
+    for _ in 0..2 {
+        assert_eq!(
+            answered(&ours, &request).0,
+            [(Message::Refused(Refusal::TooLarge), 0)]
+        );
+    }
+    drop(ours);
     server.join().expect("ended");
 }
 
 #[test]
-fn a_helper_handed_no_descriptors_has_nothing_to_answer_on_and_returns() {
-    work(&mut Err::<Given, _>(io::Error::other("no descriptors")));
+fn a_helper_whose_parent_closed_the_channel_ends_its_work() {
+    let (ours, theirs) = pair().expect("a channel");
+    drop(ours);
+    let mut given = Given {
+        input: tempfile::tempfile().expect("a picture"),
+        channel: Channel::handed(theirs),
+        further: Vec::new(),
+    };
+    assert!(matches!(work(&mut given), Ended::Closed));
 }
 
 /// Any colour a request may ask for.

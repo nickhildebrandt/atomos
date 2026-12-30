@@ -37,23 +37,26 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use atomos_calculator_answers::{LIMITS, given, system_calls};
+use atomos_calculator_answers::{LIMITS, system_calls};
 use atomos_calculator_model::answers;
 use atomos_calculator_model::answers::answer::Answer;
 use atomos_calculator_model::answers::answerer::{Answerer, Failure};
 use atomos_calculator_model::answers::question::{self, Question};
-use atomos_calculator_model::error::Kind;
+use atomos_confinement::channel::{Breach, Channel};
+use atomos_confinement::helper::Given;
 use atomos_confinement::launch::{Helper, Program};
 use atomos_confinement::layers::{
     self, Confinement, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
 };
+use atomos_confinement::parent::Failure as Helped;
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
 use atomos_statistics::{Level, Sample};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{
-    AddressFamily, RecvFlags, SendFlags, SocketType, recv, sendmsg, socket, socketpair,
+    AddressFamily, RecvFlags, SendFlags, SocketType, recv, recvmsg, send, sendmsg, socket,
+    socketpair,
 };
 use atomos_syscall::process::{ChildStatus, PidfdFlags};
 use atomos_syscall::seccomp::SystemCall;
@@ -203,8 +206,8 @@ fn trials() -> Vec<Trial> {
             a_helper_that_cannot_be_started_is_said,
         ),
         Trial::test(
-            "a_question_that_does_not_read_is_answered_invalid",
-            a_question_that_does_not_read_is_answered_invalid,
+            "a_question_that_does_not_read_ends_the_work",
+            a_question_that_does_not_read_ends_the_work,
         ),
         // A measurement, run by hand: "a measurement: run it with
         // --ignored when the engine, the helper or the layers change"
@@ -221,35 +224,53 @@ fn trials() -> Vec<Trial> {
 // The probe's side.
 // ---------------------------------------------------------------------------
 
+/// `recv(2)` as a helper's list has it: `recvmsg(2)`, since the channel
+/// takes its records so (`atomos_confinement::channel`); what was put into
+/// `buffer` and how long the record was.
+fn heard(
+    channel: impl std::os::fd::AsFd,
+    buffer: &mut [u8],
+    flags: RecvFlags,
+) -> Result<(usize, usize), atomos_syscall_process::Errno> {
+    recvmsg(channel, buffer, flags).map(|received| (received.length, received.full_length))
+}
+
 /// The probe: its channel taken as the helper takes it, the layers
 /// `arguments[0]` names laid, the action `arguments[1]` done and what came
 /// of it said on the channel; then it waits until it is ended.
 fn probe(arguments: &[String]) -> ! {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
     // Before any layer, as the helper takes it.
-    let Ok(channel) = given() else {
+    let given = atomos_confinement::helper::given(&[]);
+    let Ok(taken) = &given else {
         std::process::exit(90)
     };
+    let channel = &taken.channel;
     let said = match lay(argument(0)) {
         Err(error) => Some(format!("layer {}", atomos_error::said(&error))),
-        Ok(()) => act(argument(1), argument(2), &channel),
+        Ok(()) => act(argument(1), argument(2), taken),
     };
     if let Some(said) = said {
-        let _ = sendmsg(&channel, said.as_bytes(), &[], SendFlags::NOSIGNAL);
+        let _ = send(channel, said.as_bytes());
     }
     let mut byte = [0_u8; 1];
-    while matches!(recv(&channel, &mut byte, RecvFlags::empty()), Ok((_, came)) if came > 0) {}
+    while matches!(heard(channel, &mut byte, RecvFlags::empty()), Ok((_, came)) if came > 0) {}
     std::process::exit(0);
 }
 
 /// What the probe does once its layers are laid, and what it says of it:
 /// nothing where it answers on the channel itself.
-fn act(action: &str, argument: &str, channel: &OwnedFd) -> Option<String> {
+fn act(action: &str, argument: &str, given: &Given) -> Option<String> {
     let refused = |error: std::io::Error| format!("refused {}", error.raw_os_error().unwrap_or(-1));
+    let channel: &Channel = &given.channel;
     match action {
+        // The helper's work and its end, as its program has them
+        // (`atomos_confinement::helper::main`): why the work ended said on
+        // standard error, then its exit, a call off its list.
         "work" => {
-            atomos_calculator_answers::work(Some(channel));
-            None
+            let ended = atomos_calculator_answers::work(given);
+            layers::ended("the answers helper's work ended", &ended);
+            std::process::exit(0);
         }
         "ready" => Some("ok".to_owned()),
         "open" => {
@@ -289,35 +310,35 @@ fn act(action: &str, argument: &str, channel: &OwnedFd) -> Option<String> {
         ),
         "silent" => {
             let mut buffer = vec![0; question::MAXIMUM_QUESTION];
-            while matches!(recv(channel, &mut buffer, RecvFlags::empty()), Ok((_, came)) if came > 0)
+            while matches!(heard(channel, &mut buffer, RecvFlags::empty()), Ok((_, came)) if came > 0)
             {
             }
             None
         }
         "once" => {
             let mut buffer = vec![0; question::MAXIMUM_QUESTION];
-            if let Ok((came, _)) = recv(channel, &mut buffer, RecvFlags::empty())
+            if let Ok((came, _)) = heard(channel, &mut buffer, RecvFlags::empty())
                 && let Ok(question) = question::read(&buffer[..came])
             {
                 let answer = answers::answered(&question, answers::BUDGET);
-                let _ = sendmsg(channel, &answer.bytes(), &[], SendFlags::NOSIGNAL);
+                let _ = send(channel, &answer.bytes());
             }
-            let _ = recv(channel, &mut buffer, RecvFlags::empty());
+            let _ = heard(channel, &mut buffer, RecvFlags::empty());
             std::process::exit(3);
         }
         "ends" => {
             let mut buffer = vec![0; question::MAXIMUM_QUESTION];
-            if let Ok((came, _)) = recv(channel, &mut buffer, RecvFlags::empty())
+            if let Ok((came, _)) = heard(channel, &mut buffer, RecvFlags::empty())
                 && let Ok(question) = question::read(&buffer[..came])
             {
                 let answer = answers::answered(&question, answers::BUDGET);
-                let _ = sendmsg(channel, &answer.bytes(), &[], SendFlags::NOSIGNAL);
+                let _ = send(channel, &answer.bytes());
             }
             std::process::exit(3);
         }
         "crash" => {
             let mut buffer = vec![0; question::MAXIMUM_QUESTION];
-            let _ = recv(channel, &mut buffer, RecvFlags::empty());
+            let _ = heard(channel, &mut buffer, RecvFlags::empty());
             // A call off the list in the middle of the question: the
             // filter's end, as a helper meets it whose work strays.
             let _ = socketpair(AddressFamily::UNIX, SocketType::STREAM, None);
@@ -325,16 +346,16 @@ fn act(action: &str, argument: &str, channel: &OwnedFd) -> Option<String> {
         }
         "long" => {
             let mut buffer = vec![0; question::MAXIMUM_QUESTION];
-            if recv(channel, &mut buffer, RecvFlags::empty()).is_ok() {
+            if heard(channel, &mut buffer, RecvFlags::empty()).is_ok() {
                 let long = vec![b'='; 2 * answers::answer::MAXIMUM_ANSWER];
-                let _ = sendmsg(channel, &long, &[], SendFlags::NOSIGNAL);
+                let _ = send(channel, &long);
             }
             None
         }
         "garbled" => {
             let mut buffer = vec![0; question::MAXIMUM_QUESTION];
-            if recv(channel, &mut buffer, RecvFlags::empty()).is_ok() {
-                let _ = sendmsg(channel, b"4", &[], SendFlags::NOSIGNAL);
+            if heard(channel, &mut buffer, RecvFlags::empty()).is_ok() {
+                let _ = send(channel, b"4");
             }
             None
         }
@@ -345,6 +366,10 @@ fn act(action: &str, argument: &str, channel: &OwnedFd) -> Option<String> {
 /// A program started from inside the probe, `/bin/true` by the desktop's
 /// one launcher, and what came of it: `ok`, or the error number of the
 /// refusal.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the helper by the launcher itself with descriptors of its choosing, as the case it makes needs and the one start of a helper never does (decision 0350)"
+)]
 fn started_program() -> String {
     let program = Program {
         path: Path::new("/bin/true"),
@@ -445,19 +470,31 @@ fn channel() -> (OwnedFd, OwnedFd) {
 }
 
 /// The probe's program: `arguments` after its first, its channel `theirs`
-/// as descriptor 0 and the test's standard error as 2.
+/// as descriptor 1, as the helper's parent hands it (decision 0350), and
+/// the test's standard error as 2.
 #[expect(
     clippy::disallowed_methods,
     reason = "the test's own standard error, handed to the probe as its descriptor 2, where a helper that could not confine itself says why: a channel handed to a child (CONTRIBUTING.md §6b)"
 )]
 fn started<T>(arguments: &[&str], theirs: &OwnedFd, then: impl FnOnce(&Program<'_>) -> T) -> T {
+    started_saying(arguments, theirs, std::io::stderr().as_fd(), then)
+}
+
+/// The probe's program as [`started`] has it, `said` its descriptor 2:
+/// where the test reads what the helper says of its end. A standard error
+/// that is a file the helper may not write (its limit of a file's size is
+/// none) ends it at its last word, `SIGXFSZ`, as the CI's test logs are.
+fn started_saying<T>(
+    arguments: &[&str],
+    theirs: &OwnedFd,
+    said: BorrowedFd<'_>,
+    then: impl FnOnce(&Program<'_>) -> T,
+) -> T {
     let mut all: Vec<&OsStr> = vec![OsStr::new(PROBE)];
     all.extend(arguments.iter().map(OsStr::new));
     let environment = environment();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
-    let standard_error = std::io::stderr();
-    let descriptors: Vec<(BorrowedFd<'_>, RawFd)> =
-        vec![(theirs.as_fd(), 0), (standard_error.as_fd(), 2)];
+    let descriptors: Vec<(BorrowedFd<'_>, RawFd)> = vec![(theirs.as_fd(), 1), (said, 2)];
     let binary = this_binary();
     then(&Program {
         path: &binary,
@@ -487,6 +524,10 @@ fn received(channel: &OwnedFd, within: Duration) -> Option<Vec<u8>> {
 
 /// The probe run with `arguments`: what it said, and how it ended --
 /// ended by the test once it said it, unless it ended first.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts its probe, this binary as the helper, by the launcher itself with descriptors of its choosing, to break what the one start of a helper never does (decision 0350)"
+)]
 fn run(arguments: &[&str]) -> (Option<String>, ChildStatus) {
     let (channel, theirs) = channel();
     let mut helper = started(arguments, &theirs, Helper::start)
@@ -601,6 +642,10 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
 /// Verifies: R18.5, R22.52. Technique: scenario (the reference work under
 /// the helper's own list). Oracle: specification (the reference work's
 /// answers; the helper still at work, ended by the test).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the helper by the launcher itself with descriptors of its choosing, as the case it makes needs and the one start of a helper never does (decision 0350)"
+)]
 fn the_reference_work_runs_under_the_helper_s_own_list() -> Result<(), Failed> {
     let (ours, theirs) = channel();
     let mut helper = started(&["helper", "work"], &theirs, Helper::start)
@@ -795,7 +840,7 @@ fn a_silent_helper_is_ended_at_the_deadline_and_the_next_question_starts_another
     let mut silent = Answerer::new(linked(SILENT));
     let within = Duration::from_millis(250);
     let asked = silent.ask(&question("2+2"), within);
-    if !matches!(asked, Err(Failure::Deadline(deadline)) if deadline == within)
+    if !matches!(asked, Err(Failure::Helper(Helped::Deadline { within: deadline, .. })) if deadline == within)
         || silent.is_running()
     {
         return Err(format!("a silent helper: {asked:?}").into());
@@ -818,7 +863,10 @@ fn a_helper_that_ends_costs_its_question_and_the_next_starts_another() -> Result
     let second = answerer.ask(&question("3+3"), WAIT);
     let third = answerer.ask(&question("4+4"), WAIT);
     if first.as_ref().ok() != Some(&Answer::Value("4".to_owned()))
-        || !matches!(&second, Err(Failure::Ended(ending)) if ending.0 == ChildStatus::Exited(3))
+        || !matches!(
+            &second,
+            Err(Failure::Helper(Helped::Ended { ending, .. })) if ending.0 == ChildStatus::Exited(3)
+        )
         || third.as_ref().ok() != Some(&Answer::Value("8".to_owned()))
     {
         return Err(format!("answered {first:?}, {second:?}, {third:?}").into());
@@ -887,7 +935,7 @@ fn a_helper_that_crashes_in_its_question_costs_that_question() -> Result<(), Fai
     let asked = answerer.ask(&question("2+2"), WAIT);
     let crashed = matches!(
         &asked,
-        Err(Failure::Ended(ending)) if ending.0 == ChildStatus::Killed(Signal::SYS)
+        Err(Failure::Helper(Helped::Ended { ending, .. })) if ending.0 == ChildStatus::Killed(Signal::SYS)
     );
     if !crashed || answerer.is_running() {
         return Err(format!("a crashing helper: {asked:?}").into());
@@ -900,7 +948,7 @@ fn a_helper_that_crashes_in_its_question_costs_that_question() -> Result<(), Fai
 fn an_answer_that_does_not_read_ends_the_helper() -> Result<(), Failed> {
     let mut answerer = Answerer::new(linked(GARBLED));
     let asked = answerer.ask(&question("2+2"), WAIT);
-    if !matches!(asked, Err(Failure::Malformed(_))) || answerer.is_running() {
+    if !matches!(asked, Err(Failure::Helper(Helped::Breach { .. }))) || answerer.is_running() {
         return Err(format!("a garbled answer: {asked:?}").into());
     }
     Ok(())
@@ -916,7 +964,10 @@ fn an_answer_past_its_bound_ends_the_helper() -> Result<(), Failed> {
     let bound = answers::answer::MAXIMUM_ANSWER;
     let refused = matches!(
         &asked,
-        Err(Failure::Malformed(answers::answer::Malformed::Long(length))) if *length > bound
+        Err(Failure::Helper(Helped::Frame {
+            breach: Breach::Oversized { length, longest },
+            ..
+        })) if *length > bound && *longest == bound
     );
     if !refused || answerer.is_running() {
         return Err(format!("a long answer: {asked:?}").into());
@@ -951,6 +1002,10 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() -> Result<(),
 /// all). Oracle: specification (the arithmetic; decision 0139: a confined
 /// helper does not end by itself -- its end is a call off its list, and
 /// its filter ends it there, `SIGSYS`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the helper by the launcher itself with descriptors of its choosing, as the case it makes needs and the one start of a helper never does (decision 0350)"
+)]
 fn the_program_answers_and_its_filter_ends_it_once_its_work_is_done() -> Result<(), Failed> {
     let environment = environment();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
@@ -958,7 +1013,7 @@ fn the_program_answers_and_its_filter_ends_it_once_its_work_is_done() -> Result<
     let mut helper = Helper::start(&Program {
         path: Path::new(PROGRAM),
         arguments: &[],
-        descriptors: &[(theirs.as_fd(), 0)],
+        descriptors: &[(theirs.as_fd(), 1)],
         environment: &environment,
     })
     .map_err(|error| atomos_error::said(&error))?;
@@ -981,7 +1036,7 @@ fn the_program_answers_and_its_filter_ends_it_once_its_work_is_done() -> Result<
     let ended = helper
         .wait_within(WAIT)
         .map_err(|error| atomos_error::said(&error))?;
-    // Handed no channel, descriptor 0 not open: nothing to work on.
+    // Handed no channel, descriptor 1 not open: nothing to work on.
     let mut alone = Helper::start(&Program {
         path: Path::new(PROGRAM),
         arguments: &[],
@@ -1009,39 +1064,64 @@ fn the_program_answers_and_its_filter_ends_it_once_its_work_is_done() -> Result<
 fn a_helper_that_cannot_be_started_is_said() -> Result<(), Failed> {
     let mut answerer = Answerer::new("/nonexistent/atomos-calculator-answers");
     let asked = answerer.ask(&question("2+2"), WAIT);
-    if !matches!(asked, Err(Failure::Start(_))) || answerer.is_running() {
+    if !matches!(asked, Err(Failure::Helper(Helped::Start { .. }))) || answerer.is_running() {
         return Err(format!("a helper not there: {asked:?}").into());
     }
     Ok(())
 }
 
-/// Verifies: R18.2. Technique: partition (a datagram that is no question,
-/// one past the bound). Oracle: specification (the helper answers what
-/// does not read `INVALID`, and goes on).
-fn a_question_that_does_not_read_is_answered_invalid() -> Result<(), Failed> {
-    let (ours, theirs) = channel();
-    let mut helper = started(&["helper", "work"], &theirs, Helper::start)
-        .map_err(|error| atomos_error::said(&error))?;
-    drop(theirs);
-    let mut answers = Vec::new();
-    for datagram in [
-        b"no radix".to_vec(),
-        vec![b'1'; question::MAXIMUM_QUESTION + 8],
-        question("1+1").bytes(),
+/// Verifies: R18.2, decision 0350. Technique: partition (a datagram that
+/// is no question, one past the bound). Oracle: specification (a request
+/// that does not read or breaks the channel ends the helper's work, as
+/// its parent never sends one; it says why on its standard error, a pipe
+/// here, and its filter ends it at its exit, SIGSYS).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the helper by the launcher itself with descriptors of its choosing, as the case it makes needs and the one start of a helper never does (decision 0350)"
+)]
+fn a_question_that_does_not_read_ends_the_work() -> Result<(), Failed> {
+    let refused = "<3>[helper-work-ended] the answers helper's work ended: a request was refused:";
+    for (datagram, why) in [
+        (
+            b"no radix".to_vec(),
+            "a message does not read: a question without its radix's line".to_owned(),
+        ),
+        (
+            vec![b'1'; question::MAXIMUM_QUESTION + 8],
+            format!(
+                "a message of {} bytes came, longer than the {} its kind may be",
+                question::MAXIMUM_QUESTION + 8,
+                question::MAXIMUM_QUESTION
+            ),
+        ),
     ] {
+        let (ours, theirs) = channel();
+        let (mut said, standard_error) =
+            std::io::pipe().map_err(|error| atomos_error::said(&error))?;
+        let mut helper = started_saying(
+            &["helper", "work"],
+            &theirs,
+            standard_error.as_fd(),
+            Helper::start,
+        )
+        .map_err(|error| atomos_error::said(&error))?;
+        drop((theirs, standard_error));
         sendmsg(&ours, &datagram, &[], SendFlags::NOSIGNAL)
             .map_err(|error| atomos_error::said(&error))?;
-        let bytes = received(&ours, Timeout::Answer.duration()).ok_or("the channel closed")?;
-        answers.push(answers::answer::read(&bytes).map_err(|error| atomos_error::said(&error))?);
-    }
-    let _ = helper.end();
-    let expected = [
-        Answer::None(Kind::Invalid),
-        Answer::None(Kind::Invalid),
-        Answer::Value("2".to_owned()),
-    ];
-    if answers != expected {
-        return Err(format!("answered {answers:?}").into());
+        let answered = received(&ours, Timeout::Answer.duration());
+        let ended = helper
+            .wait_within(Timeout::Answer.duration())
+            .map_err(|error| atomos_error::said(&error))?;
+        if answered.is_some() || ended != Some(ChildStatus::Killed(Signal::SYS)) {
+            return Err(format!("answered {answered:?}, ended {ended:?}").into());
+        }
+        drop(helper);
+        let mut line = String::new();
+        std::io::Read::read_to_string(&mut said, &mut line)
+            .map_err(|error| atomos_error::said(&error))?;
+        if line != format!("{refused} {why}\n") {
+            return Err(format!("its standard error said {line:?}").into());
+        }
     }
     Ok(())
 }
