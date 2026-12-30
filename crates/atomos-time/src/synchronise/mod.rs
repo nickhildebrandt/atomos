@@ -15,21 +15,27 @@
 //! doubling to 1024 s -- at once, and the waits started over,
 //! where the kernel announces a route made meanwhile ([`routes`]); one that
 //! refused this client with an authenticated answer is left for an hour.
-//! As it starts and after every round the status record is written anew,
-//! beside itself and then renamed over it.
+//! What it knows of the clock it says over the time service's interface
+//! ([`atomos_time_interface`]), on the socket systemd hands it -- its
+//! connections taken through atomos-serving's core and waited on beside
+//! the servers' sockets -- and never in a file: as it starts and after
+//! every round it is published to the interface's watchers, where it
+//! changed.
 //!
 //! Its parts: `clock`, the controller's word handed to the steerer, the
 //! clock found set or raised at the start, the time saved and the word to
 //! stop; `guest`, the hypervisor's clock as a source; [`looked`], the daily
 //! look at the project's resolvers over TLS, which says ahead of the day
 //! their router's certificate ends and why no name is answered after it
-//! (decision 0392); `recorded`, the status record filled and written;
-//! [`routes`], the kernel's word that a route came.
+//! (decision 0392); `handed`, what the process is handed as it starts, the
+//! interface's socket among it; `published`, what it knows filled,
+//! published and served; [`routes`], the kernel's word that a route came.
 
 mod clock;
 mod guest;
+mod handed;
 pub mod looked;
-mod recorded;
+mod published;
 pub mod routes;
 
 use std::collections::HashMap;
@@ -74,6 +80,7 @@ use atomos_syscall::signal::{Masking, SignalSet, SignalfdFlags, pthread_sigmask,
 use atomos_syscall::time::{ClockId, Timespec, Timex, clock_adjtime, clock_gettime};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
+use atomos_time_interface::server::Server as Interface;
 
 use crate::configuration::{Configuration, NamesOverTls, operator};
 use crate::hypervisor::Reads;
@@ -83,6 +90,9 @@ use crate::program::Context;
 use crate::saved::{self, Saver};
 use crate::steered::{self, Steered};
 use crate::steering::{Bounds, Leap, Moment, Refusal, Request};
+use handed::taken;
+
+pub use handed::{Handed, Refused, listened};
 
 /// How long a key exchange's every step may take.
 pub const EXCHANGED_WITHIN: Duration = Duration::from_secs(10);
@@ -231,7 +241,7 @@ struct Server {
     /// Whether it is the clock of a machine of the project's that runs a
     /// network this one is on, asked as atomos's machines ask each other.
     nearby: bool,
-    /// Its operator, as written in the status record; none where it is
+    /// Its operator, as its interface says it; none where it is
     /// not known.
     operator: Option<String>,
     /// Its operator, as the selection counts it; none where it is not
@@ -245,7 +255,7 @@ struct Server {
     /// sooner than [`FIRST_RETRY`] after, so that routes made one after the
     /// other ask no server faster than its first wait would.
     begun: Option<Instant>,
-    /// What went wrong last, for the status record.
+    /// What went wrong last, as its interface says it.
     reason: Option<String>,
 }
 
@@ -254,7 +264,7 @@ struct Server {
 struct Guest {
     /// Its source, once it was read.
     source: Option<OneWaySource>,
-    /// Why it was not read last, for the status record.
+    /// Why it was not read last, as its interface says it.
     reason: Option<String>,
     /// When it is read next; none while it is awaited, read again only
     /// when what tells of it wakes the round ([`Reads::awaited`]).
@@ -291,7 +301,13 @@ pub struct Synchroniser {
     system_timer: Option<Instant>,
     steered: Option<Steered>,
     socket: PathBuf,
-    status: PathBuf,
+    /// Its runtime directory, where it leaves this boot's last trusted
+    /// moment for a process of its own started again in the boot
+    /// ([`crate::trust::REMEMBERED`]).
+    runtime: PathBuf,
+    /// The time service's interface, served on the socket systemd hands
+    /// the process ([`Synchroniser::serve_on`]).
+    interface: Option<Interface>,
     quorum: usize,
     client: Arc<NtsClient>,
     /// The floor certificates are judged by while the clock is not set:
@@ -316,11 +332,11 @@ pub struct Synchroniser {
     /// is not are certificates judged by the image's dates.
     set: bool,
     /// This boot's last trusted moment, and whether its clock jumped since
-    /// ([`crate::trust::carried`]): what its record carries, taken from the
-    /// record it finds as it starts -- this boot's, since the record lies
-    /// in the runtime directory -- so that a process started again within
-    /// the boot forgets no jump.
-    trusted: Option<atomos_time_record::BootMoment>,
+    /// ([`crate::trust::carried`]): what it says over its interface, taken
+    /// up from its runtime directory as it starts ([`remembered`]) -- this
+    /// boot's, since the directory begins each boot empty -- so that a
+    /// process started again within the boot forgets no jump.
+    trusted: Option<atomos_time_interface::BootMoment>,
     jumped: bool,
     key_exchange: u16,
     done: Sender<Exchanged>,
@@ -391,8 +407,8 @@ impl Synchroniser {
     /// A synchroniser of the clock by `configuration`, its servers'
     /// operators told by `suffixes`, asking servers over `client`'s TLS and
     /// their names of `resolvers`, steering through the socket at `socket`,
-    /// writing its record at `status`, the kernel's frequency correction
-    /// being `frequency` now.
+    /// keeping its runtime state in `context`'s runtime directory, the
+    /// kernel's frequency correction being `frequency` now.
     #[must_use]
     pub fn new(
         configuration: &Configuration,
@@ -427,7 +443,7 @@ impl Synchroniser {
             .collect();
         let quorum = configuration.quorum(suffixes);
         let (done, finished) = channel();
-        let (trusted, jumped) = remembered(&context.status, crate::trust::read().ok());
+        let (trusted, jumped) = remembered(context.runtime(), crate::trust::read().ok());
         Self {
             system: System::new(
                 Synchronisation {
@@ -447,7 +463,8 @@ impl Synchroniser {
             system_timer: None,
             steered: None,
             socket: context.socket.clone(),
-            status: context.status.clone(),
+            runtime: context.runtime().to_owned(),
+            interface: None,
             quorum,
             client: Arc::new(client),
             floor: configuration.epoch,
@@ -485,9 +502,10 @@ impl Synchroniser {
     /// the daily look at the project's resolvers begun where due and one
     /// done taken in ([`looked`]), the hypervisor read where due -- and
     /// where that found that nothing can set the clock, the waiters told at
-    /// once -- the timers run, the sockets -- and what tells of the
-    /// hypervisor's clock while it is awaited -- waited on for at most
-    /// `longest`, what came read, and the record written.
+    /// once, before the round waits -- the timers run, and the sockets --
+    /// with what tells of the hypervisor's clock while it is awaited --
+    /// waited on for at most `longest`, the interface's served meanwhile,
+    /// and what came read.
     pub fn round(
         &mut self,
         hypervisor: &mut dyn Reads,
@@ -496,11 +514,17 @@ impl Synchroniser {
     ) {
         self.exchanges(journal);
         self.look(journal);
+        let settable = !self.unsettable();
         self.hypervisor(hypervisor, journal);
-        self.unsettable_marked(journal);
+        if settable && self.unsettable() {
+            // Published now, not after the wait: a machine nothing can set
+            // waits on nothing for `longest`, and its waiters would hold
+            // `time-sync.target` that long. A clock nothing can set is no
+            // synchronised one.
+            self.published(false, journal);
+        }
         self.timers(journal);
         self.waited(longest, hypervisor.awaited(), journal);
-        self.recorded(journal);
     }
 
     /// Key exchanges started where due, and those done taken in.
@@ -1068,7 +1092,10 @@ impl Synchroniser {
     /// to stop ([`Synchroniser::stop_on`]), or what tells of the hypervisor's
     /// clock while it is `awaited` -- which makes it due -- and what came on
     /// them read: the servers' and the kernel's announcements of its routes
-    /// ([`Synchroniser::routes_on`]).
+    /// ([`Synchroniser::routes_on`]). The interface's connections are waited
+    /// on beside them and served as they come
+    /// ([`Synchroniser::interface_served`]), the wait going on for what is
+    /// left of it: a caller never shortens a round.
     fn waited(
         &mut self,
         longest: Duration,
@@ -1093,50 +1120,85 @@ impl Synchroniser {
         if self.over_tls.is_some() {
             until = until.min(self.looks.until(now + EXCHANGES_LOOKED_AT_EVERY));
         }
-        let (asking, ready): (Vec<usize>, _) = {
-            // The revocation source's descriptor, where it has one: it
-            // outlives the set that borrows it.
-            let events = self.renewal.as_ref().and_then(Renewal::events);
-            let (asking, mut descriptors): (Vec<usize>, Vec<PollFd<'_>>) = self
-                .servers
-                .iter()
-                .enumerate()
-                .filter_map(|(index, server)| match &server.standing {
-                    Standing::Asking(asked) => {
-                        Some((index, PollFd::new(&asked.socket, PollFlags::IN)))
-                    }
-                    _ => None,
-                })
-                .unzip();
-            // What tells of the hypervisor's clock, then the routes', then
-            // the word to stop: `read` takes the servers', the hypervisor's
-            // and the routes' alone.
-            if let Some(awaited) = &awaited {
-                descriptors.push(PollFd::new(awaited, PollFlags::IN));
-            }
-            if let Some(routes) = &self.routes {
-                descriptors.push(PollFd::new(routes, PollFlags::IN));
-            }
-            if let Some(events) = &events {
-                descriptors.push(PollFd::new(events, PollFlags::IN));
-            }
-            if let Some(stop) = &self.stop {
-                descriptors.push(PollFd::new(stop, PollFlags::IN));
-            }
-            let wait = until.saturating_duration_since(now);
-            let timeout = Timespec {
-                tv_sec: i64::try_from(wait.as_secs()).unwrap_or(i64::MAX),
-                tv_nsec: i64::from(wait.subsec_nanos()),
-            };
-            let ready = poll(&mut descriptors, Some(&timeout)).map(|_| {
-                descriptors
+        loop {
+            // The interface's own bound: nought where a call is pending, the
+            // serving core's pause after a failure to accept.
+            let serving = self.interface.as_ref().and_then(Interface::within);
+            let (asking, own, ready) = {
+                // The revocation source's descriptor, where it has one: it
+                // outlives the set that borrows it.
+                let events = self.renewal.as_ref().and_then(Renewal::events);
+                let (asking, mut descriptors): (Vec<usize>, Vec<PollFd<'_>>) = self
+                    .servers
                     .iter()
-                    .map(|descriptor| !descriptor.revents().is_empty())
-                    .collect()
+                    .enumerate()
+                    .filter_map(|(index, server)| match &server.standing {
+                        Standing::Asking(asked) => {
+                            Some((index, PollFd::new(&asked.socket, PollFlags::IN)))
+                        }
+                        _ => None,
+                    })
+                    .unzip();
+                // What tells of the hypervisor's clock, then the routes', then
+                // the revocation source's, then the word to stop: `read`
+                // takes the servers', the hypervisor's, the routes' and the
+                // revocation source's alone; the interface's last.
+                if let Some(awaited) = &awaited {
+                    descriptors.push(PollFd::new(awaited, PollFlags::IN));
+                }
+                if let Some(routes) = &self.routes {
+                    descriptors.push(PollFd::new(routes, PollFlags::IN));
+                }
+                if let Some(events) = &events {
+                    descriptors.push(PollFd::new(events, PollFlags::IN));
+                }
+                if let Some(stop) = &self.stop {
+                    descriptors.push(PollFd::new(stop, PollFlags::IN));
+                }
+                let own = descriptors.len();
+                let watched = self.interface.as_ref().map(Interface::watched);
+                descriptors.extend(
+                    watched
+                        .iter()
+                        .flatten()
+                        .map(|(descriptor, events)| PollFd::new(descriptor, *events)),
+                );
+                let left = until.saturating_duration_since(Instant::now());
+                let wait = serving.map_or(left, |serving| serving.min(left));
+                let timeout = Timespec {
+                    tv_sec: i64::try_from(wait.as_secs()).unwrap_or(i64::MAX),
+                    tv_nsec: i64::from(wait.subsec_nanos()),
+                };
+                let ready = poll(&mut descriptors, Some(&timeout)).map(|_| {
+                    descriptors
+                        .iter()
+                        .map(|descriptor| !descriptor.revents().is_empty())
+                        .collect::<Vec<bool>>()
+                });
+                (asking, own, ready)
+            };
+            // A failed wait serves no caller and is read as failed.
+            let called = ready.as_ref().is_ok_and(|ready| {
+                serving.is_some()
+                    || ready
+                        .get(own..)
+                        .is_some_and(|callers| callers.contains(&true))
             });
-            (asking, ready)
-        };
-        self.read((&asking, awaited.is_some()), ready, journal);
+            if called {
+                self.interface_served(journal);
+            }
+            let theirs = ready.map(|mut ready| {
+                ready.truncate(own);
+                ready
+            });
+            if theirs
+                .as_ref()
+                .map_or(true, |theirs| theirs.contains(&true))
+                || Instant::now() >= until
+            {
+                return self.read((&asking, awaited.is_some()), theirs, journal);
+            }
+        }
     }
 
     /// What came on the sockets of the servers `asking` that `ready` says
@@ -1296,23 +1358,17 @@ fn said_of_server(
     journal.record(&Entry::new(priority, message, &text).with(&fields));
 }
 
-/// What this boot's record at `path` remembers -- its last trusted moment
-/// and whether its clock jumped -- as the clocks read `now`: nothing where
-/// there is no record, it cannot be read, or its trusted moment was read
-/// later in the boot than now, which no record of this boot's was.
+/// What the runtime directory `runtime` remembers of this boot -- its last
+/// trusted moment and whether its clock jumped ([`crate::trust::REMEMBERED`])
+/// -- as the clocks read `now`: nothing where it keeps none, it cannot be
+/// read, or its trusted moment was read later in the boot than now, which
+/// no moment of this boot's was ([`crate::trust::remembered`]).
 fn remembered(
-    path: &std::path::Path,
-    now: Option<atomos_time_record::BootMoment>,
-) -> (Option<atomos_time_record::BootMoment>, bool) {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|text| atomos_time_record::Status::read(&text).ok())
-        .filter(|status| {
-            status
-                .trusted
-                .is_none_or(|trusted| now.is_some_and(|now| trusted.boottime <= now.boottime))
-        })
-        .map_or((None, false), |status| (status.trusted, status.jumped))
+    runtime: &std::path::Path,
+    now: Option<atomos_time_interface::BootMoment>,
+) -> (Option<atomos_time_interface::BootMoment>, bool) {
+    std::fs::read_to_string(runtime.join(crate::trust::REMEMBERED))
+        .map_or((None, false), |text| crate::trust::remembered(&text, now))
 }
 
 /// `nanoseconds` as seconds.
@@ -1423,17 +1479,6 @@ pub fn frequency() -> f64 {
     })
 }
 
-/// What [`synchronise`] is handed by its `main`: the key exchange's TLS
-/// client, the renewal of the revocation source that client judges by
-/// where it judges by one, the descriptor of the word to stop, and that of
-/// the routes' announcements.
-pub type Given = (
-    Result<NtsClient, atomos_cryptography::tls::Error>,
-    Option<Renewal>,
-    Result<OwnedFd, Errno>,
-    Result<OwnedFd, Errno>,
-);
-
 /// The configuration `context` names, and the project's resolvers its
 /// servers' names are asked of over TLS where it names them
 /// ([`over_tls`]); none, and why said on `journal`, where the one cannot be
@@ -1472,10 +1517,12 @@ fn configured(
 /// again as `routes` announces
 /// a route made -- on the machine the kernel's announcements
 /// ([`routes::announcements`]) --, the hypervisor's clock read through
-/// `hypervisor` where the configuration says there is one.
+/// `hypervisor` where the configuration says there is one, and the time
+/// service's interface served on `listening`, the socket systemd hands it
+/// as its standard input (`StandardInput=socket`, `atomos-time.socket`).
 pub fn synchronise(
     context: &Context,
-    (client, renewal, stop, routes): Given,
+    handed: Handed,
     hypervisor: &mut dyn Reads,
     journal: &mut dyn Journal,
 ) -> ExitCode {
@@ -1493,34 +1540,8 @@ pub fn synchronise(
             return ExitCode::FAILURE;
         }
     };
-    let client = match client {
-        Ok(client) => client,
-        Err(error) => {
-            journal.say(Priority::Error, &TIME_SERVICE_NOT_STARTED, said(&error));
-            return ExitCode::FAILURE;
-        }
-    };
-    let stop = match stop {
-        Ok(stop) => stop,
-        Err(error) => {
-            journal.say(
-                Priority::Error,
-                &TIME_SERVICE_NOT_STARTED,
-                format_args!("no word to stop can be waited for: {}", said(&error)),
-            );
-            return ExitCode::FAILURE;
-        }
-    };
-    let routes = match routes {
-        Ok(routes) => routes,
-        Err(error) => {
-            journal.say(
-                Priority::Error,
-                &TIME_SERVICE_NOT_STARTED,
-                format_args!("no route made can be waited for: {}", said(&error)),
-            );
-            return ExitCode::FAILURE;
-        }
+    let Some((client, renewal, stop, routes, interface)) = taken(handed, journal) else {
+        return ExitCode::FAILURE;
     };
     let mut synchroniser = Synchroniser::new(
         &configuration,
@@ -1533,8 +1554,9 @@ pub fn synchronise(
     if let Some(over) = asked_over_tls {
         synchroniser.names_over_tls(over);
     }
+    synchroniser.serve_on(interface);
     synchroniser.started(
-        atomos_time_record::waiting::synchronisation(),
+        crate::kernel::synchronisation(),
         (
             saved::read(&context.saved),
             saved::moment(SystemTime::now()),
@@ -1557,11 +1579,15 @@ pub fn synchronise(
             }
         ),
     );
-    // The record written before the first round: a machine with nothing
-    // to keep the clock by -- no server it reaches, no hypervisor's clock
-    // -- waits a whole round's longest before it writes it again, and what
-    // asks meanwhile (`atomos-time status`, the claims) finds the state.
-    synchroniser.recorded(journal);
+    // What it knows published before the first round: a machine with
+    // nothing to keep the clock by -- no server it reaches, no hypervisor's
+    // clock -- waits a whole round's longest before the next, and what asks
+    // meanwhile (`atomos-time status`, the waiter, the claims) is told how
+    // it stands.
+    synchroniser.published(
+        synchroniser.synchronised(crate::kernel::synchronisation()),
+        journal,
+    );
     // The time saved while the clock is synchronised, every minute and as
     // the process stops.
     let mut saver = Saver::new(
@@ -1576,7 +1602,7 @@ pub fn synchronise(
     synchroniser.kept(
         hypervisor,
         &mut saver,
-        &mut atomos_time_record::waiting::synchronisation,
+        &mut crate::kernel::synchronisation,
         journal,
     );
     ExitCode::SUCCESS
