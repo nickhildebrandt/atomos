@@ -6,7 +6,12 @@ within the owner's decisions A-2 and A-10 of 2026-12-18; numbered 0136 for
 QA) · **Paragraphs:** §3, §5, §7, §14 · atomos-coordination
 `research/atomos-network-manager.md` sections 4.6, 4.7, 4.9, 4.12, 4.13,
 6.5, 7.1 and 11.1 · **Amended by:**
-[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md);
+2026-12-30 (block pollsgone): a connect within the caller's time
+
+**Amended 2026-12-30** (block pollsgone): point 2's connect(2) alone is
+bounded by the socket's send timeout, written once in atomos-syscall (the
+amendment at the end).
 
 **Amended 2026-12-28** (lane netreconciler1): the model's kind `radio`,
 of the desktop, read by netvarlink2 (the amendment at the end).
@@ -52,7 +57,8 @@ configuration. A-2 puts every system call in `atomos-syscall` ([decision
    service's bound ends the connection), its fields held strictly -- an
    unknown field, a field of the wrong type or a method that is not
    `interface.Member` is refused. A client waits by its own deadline with
-   `poll`; no socket timeout, and an interrupted wait is waited again.
+   `poll`; no socket timeout, and an interrupted wait is waited again
+   (amended 2026-12-30: connect(2) alone is bounded by `SO_SNDTIMEO`).
 3. **Descriptors beside messages** (`SCM_RIGHTS`, received with
    `MSG_CMSG_CLOEXEC`): the descriptors a read brought belong to the last
    message that began in that read, as systemd's `sd-varlink` assigns them,
@@ -529,3 +535,33 @@ full form:
   XDP attachment (M21.20); and layer U in the snapshot by reference alone
   -- a profile's name, owner and SSID pseudonymised, never its passphrase
   or key.
+
+## Amendment (2026-12-30, block pollsgone): a connect within the caller's time
+
+Point 2's "no socket timeout" holds for every read and write; connect(2)
+alone is bounded by the socket's send timeout (`SO_SNDTIMEO`) -- the
+coordinator's ruling of 2026-12-30 11:4x and 11:5x on coretech-r86 D-F1.
+A listener whose queue of connections is full gives no event to wait for:
+no `poll(2)` says when it has room, so a client that would not block
+could only ask again after a pause. A blocking connect is woken as the
+queue has room -- the kernel's `unix_wait_for_peer` sleeps on the
+listener's `peer_wait`, which an `accept(2)` wakes -- or ends at the bound
+with `EAGAIN` (socket(7)'s `SO_SNDTIMEO`, and for a Unix socket
+`unix_stream_connect` in `net/unix/af_unix.c`).
+
+- **Written once**, `atomos_syscall::net::sockopt::connect_within`: the
+  timeout set before the connect; the connect made again with what is
+  left where a signal interrupts it, since a call with a send timeout is
+  never restarted (signal(7)) and a Unix stream socket stays unconnected
+  until the queue has room; `EAGAIN` once the bound passed said as
+  `ETIMEDOUT`; and the timeout taken off before the socket is handed out,
+  so that no caller reads or writes through a socket with a timeout
+  (CONTRIBUTING §5d rule 38). The owner table's grant of
+  `set_socket_timeout` to `atomos-syscall`'s `sockopt.rs` covers it; no
+  other file is granted for it.
+- **Its callers:** the D-Bus connect (`atomos-dbus`, every address it
+  tries) and PipeWire's (`atomos-pipewire`), each of which waited in
+  pauses while the queue was full before -- the D-Bus connect's a debt of
+  `ci/polls.tsv` (roadmap M0.186); and Varlink's `Client::connect`, which
+  block uidbusasync moves onto it, citing this amendment. Whichever of the
+  two lands second keeps one function and this one text.

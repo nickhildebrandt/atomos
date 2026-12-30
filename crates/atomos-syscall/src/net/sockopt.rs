@@ -5,11 +5,14 @@
 //! `SO_PEERPIDFD` and `UDP_GRO` are atomos's own.
 //!
 //! A socket's options, socket(7), ip(7) and ipv6(7): each read or set by a
-//! function of its own, with its value's own type.
+//! function of its own, with its value's own type. And the one bounded
+//! connect of a local socket ([`connect_within`]), which a send timeout
+//! bounds: written beside the timeout's setter, the one place the owner
+//! table grants it, so that no other file sets a socket's timeout for it.
 
 use std::net::Ipv4Addr;
 use std::os::fd::{AsFd, OwnedFd};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
@@ -23,7 +26,7 @@ use crate::raw;
 pub enum Timeout {
     /// `SO_RCVTIMEO`: how long a receive, or an accept, waits.
     Recv,
-    /// `SO_SNDTIMEO`: how long a send waits.
+    /// `SO_SNDTIMEO`: how long a send, or a connect, waits.
     Send,
 }
 
@@ -104,6 +107,68 @@ pub fn set_socket_timeout(
         }
     };
     raw::net::setsockopt(socket.as_fd(), libc::SOL_SOCKET, which.raw(), &value)
+}
+
+/// A new local stream socket connected to `address` within `within`: a
+/// blocking connect(2) bounded by the socket's send timeout
+/// (`SO_SNDTIMEO`), set before and taken off before the socket is handed
+/// out -- so that nothing reads or writes through a socket with a timeout
+/// (CONTRIBUTING.md §5d rule 38) --, made again with what is left where a
+/// signal interrupts it. The one bounded connect of a client of a local
+/// service: a listener's full queue of connections gives no event to wait
+/// for, and a blocking connect is woken as it has room, or ends at the
+/// bound with `EAGAIN` (socket(7)'s `SO_SNDTIMEO`; for a Unix socket
+/// `unix_stream_connect` in `net/unix/af_unix.c`; decision 0136 point 2 as
+/// amended 2026-12-30).
+///
+/// # Errors
+///
+/// [`Errno::TIMEDOUT`] where the listener's queue stayed full to the bound
+/// (the kernel's `EAGAIN`) or `within` is none; [`Errno::INVAL`] for a
+/// bound past what the monotonic clock counts to; and what the kernel
+/// answered else.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the one bounded connect: the send timeout bounds connect(2) alone, and is taken off before the socket is handed out, so nothing reads or writes through it (CONTRIBUTING.md §5d rule 38; decision 0136 point 2, amended 2026-12-30)"
+)]
+pub fn connect_within(address: &super::SocketAddrUnix, within: Duration) -> Result<OwnedFd, Errno> {
+    let socket = super::socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
+    bounded(within, |left| {
+        set_socket_timeout(&socket, Timeout::Send, Some(left))?;
+        super::connect(&socket, address)
+    })?;
+    set_socket_timeout(&socket, Timeout::Send, None)?;
+    Ok(socket)
+}
+
+/// `attempt` -- a connect(2) bounded by the send timeout it is handed --
+/// asked with what is left of `within`, and asked again with what is left
+/// where a signal ended it: a call with a send timeout is never restarted
+/// (signal(7)), and a Unix stream socket stays unconnected until the
+/// listener's queue has room (unix(7) has no connection in progress, so
+/// neither `EALREADY` nor `EINPROGRESS`).
+///
+/// # Errors
+///
+/// [`Errno::TIMEDOUT`] where no time is left, or the bound passed with the
+/// queue still full (`EAGAIN`); [`Errno::INVAL`] for a bound past what the
+/// monotonic clock counts to; else what `attempt` answered.
+fn bounded(
+    within: Duration,
+    mut attempt: impl FnMut(Duration) -> Result<(), Errno>,
+) -> Result<(), Errno> {
+    let deadline = Instant::now().checked_add(within).ok_or(Errno::INVAL)?;
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(Errno::TIMEDOUT);
+        }
+        match attempt(left) {
+            Err(Errno::INTR) => {}
+            Err(Errno::AGAIN) => return Err(Errno::TIMEDOUT),
+            answered => return answered,
+        }
+    }
 }
 
 /// `getsockopt(SO_RCVTIMEO or SO_SNDTIMEO)`: how long a receive or a send
@@ -843,6 +908,135 @@ mod tests {
     use crate::event::{PollFd, PollFlags};
     use crate::net::{AddressFamily, RecvFlags, SocketType};
     use crate::time::Timespec;
+
+    /// A bound no test outlives, handed to the code under test so that
+    /// only the event it waits for ends its wait.
+    const CENTURY: Duration = Duration::from_hours(100 * 365 * 24);
+
+    /// Technique: boundary -- a listener's queue full to its bound, and one
+    /// with room. Oracle: unix(7) -- a blocking connect to a full queue
+    /// ends at the send timeout with `EAGAIN`; the socket handed out
+    /// carries no timeout.
+    #[test]
+    fn a_connect_within_a_time_ends_at_it_and_hands_out_no_timeout() {
+        // In a shallow directory, for the length of the sockets' paths
+        // (§5d rule 31).
+        let directory = atomos_testkit::shallow::directory("connect-within").expect("a directory");
+        let full = directory.path().join("full");
+        let (_listener, _waiting) = atomos_testkit::listening::full(&full);
+        let address = crate::net::SocketAddrUnix::new(&full).expect("an address");
+        let started = std::time::Instant::now();
+        assert_eq!(
+            super::connect_within(&address, Duration::from_millis(30)).map(drop),
+            Err(Errno::TIMEDOUT)
+        );
+        assert!(started.elapsed() >= Duration::from_millis(30));
+        let open = directory.path().join("open");
+        let listener = std::os::unix::net::UnixListener::bind(&open).expect("listening");
+        let address = crate::net::SocketAddrUnix::new(&open).expect("an address");
+        let socket = super::connect_within(
+            &address,
+            atomos_testkit::timeout::Timeout::Answer.duration(),
+        )
+        .expect("connected");
+        assert_eq!(super::socket_timeout(&socket, Timeout::Send), Ok(None));
+        drop(listener);
+    }
+
+    /// State transition, oracle unix(7) and connect(2): a connect to a
+    /// listener whose queue is full waits in connect(2) -- as
+    /// `proc_pid_syscall(5)` says, never in a pause of its own -- and room
+    /// made in the queue, only then, wakes it: its bound a century, so that
+    /// nothing but the room ends the wait, and the test receives its end
+    /// within an answer's time. The room is made as the kernel makes it
+    /// for an `accept(2)`: the listener's `peer_wait` woken, here by a
+    /// longer backlog (`unix_listen`, `net/unix/af_unix.c`), which takes no
+    /// grant of a test's own server. The socket then carries no timeout,
+    /// and a connect to a socket nothing listens on is refused at once
+    /// (`ECONNREFUSED`, as a client that waits for its server reads it).
+    #[test]
+    fn a_connect_to_a_full_queue_is_woken_by_the_room_made_in_it() {
+        // In a shallow directory, for the length of the socket's path
+        // (§5d rule 31).
+        let directory = atomos_testkit::shallow::directory("connect-woken").expect("a directory");
+        let path = directory.path().join("full");
+        let (listener, _queued) = atomos_testkit::listening::full(&path);
+        let address = crate::net::SocketAddrUnix::new(&path).expect("an address");
+        let answer = atomos_testkit::timeout::Timeout::Answer.duration();
+        let (named, name) = std::sync::mpsc::channel();
+        let (told, ended) = std::sync::mpsc::channel();
+        let connecting = std::thread::spawn(move || {
+            named
+                .send(crate::thread::gettid().expect("its ID"))
+                .expect("the test listens");
+            told.send(super::connect_within(&address, CENTURY))
+                .expect("the test listens");
+        });
+        let task = atomos_testkit::blocked::Task::of_this_process(
+            name.recv_timeout(answer).expect("named"),
+        );
+        let connect = "connect"
+            .parse::<crate::seccomp::SystemCall>()
+            .expect("a call of the kernel's table")
+            .number();
+        let waiting = task.until(answer, |now| {
+            matches!(now, atomos_testkit::blocked::Call::In { number, .. } if number == connect)
+        });
+        assert!(
+            waiting.is_ok(),
+            "the connect waits in connect(2): {waiting:?}"
+        );
+        crate::net::listen(&listener, 1).expect("a longer queue");
+        let socket = ended
+            .recv_timeout(answer)
+            .expect("woken by the room made, never by its bound")
+            .expect("connected once the queue had room");
+        assert_eq!(super::socket_timeout(&socket, Timeout::Send), Ok(None));
+        connecting.join().expect("the connect ended");
+        drop(listener);
+        let closed = crate::net::SocketAddrUnix::new(&path).expect("an address");
+        assert_eq!(
+            super::connect_within(&closed, answer).map(drop),
+            Err(Errno::CONNREFUSED)
+        );
+    }
+
+    /// Fault injection, oracle signal(7) (a connect with a send timeout is
+    /// never restarted) and unix(7): a connect a signal ends twice is asked
+    /// again each time with no more time than was left before; one that
+    /// ran out with the queue full (`EAGAIN`), and a bound of none, are
+    /// timed out -- the latter never asked --; a bound past the clock is
+    /// refused before it is asked; any other answer is the connect's.
+    #[test]
+    fn a_bounded_connect_is_asked_again_after_a_signal_with_the_time_left() {
+        let within = atomos_testkit::timeout::Timeout::Answer.duration();
+        let mut asked: Vec<Duration> = Vec::new();
+        let answered = super::bounded(within, |left| {
+            asked.push(left);
+            if asked.len() < 3 {
+                Err(Errno::INTR)
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(answered, Ok(()));
+        assert_eq!(asked.len(), 3);
+        assert!(asked.windows(2).all(|pair| pair[1] <= pair[0]), "{asked:?}");
+        assert!(asked.iter().all(|left| *left <= within), "{asked:?}");
+        assert_eq!(
+            super::bounded(within, |_| Err(Errno::AGAIN)),
+            Err(Errno::TIMEDOUT)
+        );
+        assert_eq!(
+            super::bounded(within, |_| Err(Errno::NOENT)),
+            Err(Errno::NOENT)
+        );
+        assert_eq!(
+            super::bounded(Duration::ZERO, |_| Err(Errno::NOENT)),
+            Err(Errno::TIMEDOUT)
+        );
+        assert_eq!(super::bounded(Duration::MAX, |_| Ok(())), Err(Errno::INVAL));
+    }
 
     #[test]
     fn a_tcp_socket_sends_at_once_where_it_is_told_to() {

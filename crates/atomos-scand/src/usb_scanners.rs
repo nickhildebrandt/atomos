@@ -26,11 +26,11 @@
 //!   letting go is waited for within [`LET_GO_WITHIN`].
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Condvar, Mutex, Weak};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use atomos_escl::client::{self, Patience};
-use atomos_http_agent::{Failure, Unread};
+use atomos_http_agent::{Failure, Link, Unread};
 use atomos_journal::Priority;
 use atomos_syscall_process::Errno;
 
@@ -104,8 +104,62 @@ pub struct UsbScanners {
     attachment: Box<dyn Attachment>,
     known: Mutex<Known>,
     answered: Condvar,
-    live: Mutex<BTreeMap<Plug, Weak<atomos_http_agent::Links>>>,
+    live: Arc<Live>,
     journal: Journal,
+    /// How long a claim refused `EBUSY` waits for its interfaces to be let
+    /// go: [`LET_GO_WITHIN`].
+    let_go_within: Duration,
+}
+
+/// The links of each plug that calls hold now, and the word that the
+/// interfaces of a claim were let go, told under the same lock -- so that
+/// a call refused `EBUSY` waits for it and misses none.
+#[derive(Default)]
+struct Live {
+    links: Mutex<BTreeMap<Plug, Weak<atomos_http_agent::Links>>>,
+    let_go: Condvar,
+}
+
+/// The interfaces of one claim, which tells [`Live::let_go`] once the last
+/// of them is let go: shared by each [`Claimed`] link.
+struct Claim {
+    live: Arc<Live>,
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        // The lock taken before the word: a call refused `EBUSY` holds it
+        // from its claim until it waits, so the word comes after it waits.
+        drop(locked(&self.live.links));
+        self.live.let_go.notify_all();
+    }
+}
+
+/// One interface of a claim, as the links hold it: the interface let go
+/// first -- fields are dropped in the order they are declared -- and then
+/// the claim told, where it was the last.
+struct Claimed {
+    link: Box<dyn Link>,
+    /// Held for its drop alone.
+    _claim: Arc<Claim>,
+}
+
+impl Link for Claimed {
+    fn send(&mut self, bytes: &[u8], deadline: Option<Instant>) -> Result<(), std::io::Error> {
+        self.link.send(bytes, deadline)
+    }
+
+    fn receive(
+        &mut self,
+        buffer: &mut [u8],
+        deadline: Option<Instant>,
+    ) -> Result<usize, std::io::Error> {
+        self.link.receive(buffer, deadline)
+    }
+
+    fn reset(&mut self, deadline: Option<Instant>) -> Result<(), std::io::Error> {
+        self.link.reset(deadline)
+    }
 }
 
 impl std::fmt::Debug for UsbScanners {
@@ -131,12 +185,24 @@ impl UsbScanners {
     /// The scanners `attachment` reaches, saying what it must on `journal`.
     #[must_use]
     pub fn new(attachment: Box<dyn Attachment>, journal: Journal) -> Arc<Self> {
+        Self::letting_go_within(attachment, journal, LET_GO_WITHIN)
+    }
+
+    /// [`UsbScanners::new`]'s scanners, a claim refused `EBUSY` waiting
+    /// `let_go_within` for its interfaces to be let go: the tests' way to a
+    /// bound that only the word ends.
+    fn letting_go_within(
+        attachment: Box<dyn Attachment>,
+        journal: Journal,
+        let_go_within: Duration,
+    ) -> Arc<Self> {
         Arc::new(Self {
             attachment,
             known: Mutex::default(),
             answered: Condvar::new(),
-            live: Mutex::default(),
+            live: Arc::default(),
             journal,
+            let_go_within,
         })
     }
 
@@ -305,33 +371,66 @@ impl UsbScanners {
 
     /// The links of `attached`: those its calls hold now, shared, else its
     /// interfaces claimed anew -- at its plug's `first` call reset as its
-    /// quirks say -- those a call before is still letting go waited for
-    /// within [`LET_GO_WITHIN`].
+    /// quirks say. A claim refused `EBUSY` waits for the word that a claim
+    /// of this service's was let go ([`Live::let_go`]), and is asked again
+    /// at each, and once more at [`LET_GO_WITHIN`]: a holder outside this
+    /// process sends no word, and is answered `EBUSY` at that bound unless
+    /// it let go by then. That is rule 44's stated reason (CONTRIBUTING.md
+    /// §5d), not a poll: usbfs tells no other process that an interface was
+    /// released (`USBDEVFS_RELEASEINTERFACE`, the kernel's
+    /// `Documentation/driver-api/usb/usb.rst`), and no program an image
+    /// carries holds a scanner's interfaces -- no ipp-usb, CUPS or SANE is
+    /// on the machine (decisions 0305, and 0249 as amended 2026-12-23),
+    /// atomos-printd prints over the network alone, the kernel's `usblp`
+    /// is claimed from at once (`USBDEVFS_DISCONNECT_CLAIM`), and this
+    /// service runs once, its unit's one instance -- so only a program a
+    /// person runs by hand meets the bound. The lock is let go while it
+    /// waits, so that the other plugs' calls go on, and a call of this plug
+    /// that claimed meanwhile is shared.
     fn links(
         &self,
         attached: &Attached,
         first: bool,
     ) -> Result<Arc<atomos_http_agent::Links>, Errno> {
-        let mut live = locked(&self.live);
-        if let Some(links) = live.get(&attached.plug()).and_then(Weak::upgrade) {
-            return Ok(links);
-        }
-        let until = Instant::now() + LET_GO_WITHIN;
+        let plug = attached.plug();
+        let until = Instant::now() + self.let_go_within;
+        let mut live = locked(&self.live.links);
         let claimed = loop {
+            if let Some(links) = live.get(&plug).and_then(Weak::upgrade) {
+                return Ok(links);
+            }
             match self.attachment.links(attached, first) {
                 Err(Errno::BUSY) if Instant::now() < until => {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/polls.tsv): the interfaces' claim asked again every 20 ms while a call before still lets them go; the event would be that letting go, a condition variable the last link's drop signals"
-                    )]
-                    std::thread::sleep(Duration::from_millis(20));
+                    let left = until.saturating_duration_since(Instant::now());
+                    live = self
+                        .live
+                        .let_go
+                        .wait_timeout(live, left)
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .0;
                 }
                 claimed => break claimed?,
             }
         };
+        let claim = Arc::new(Claim {
+            live: Arc::clone(&self.live),
+        });
+        let claimed = claimed
+            .into_iter()
+            .map(|link| -> Box<dyn Link> {
+                Box::new(Claimed {
+                    link,
+                    _claim: Arc::clone(&claim),
+                })
+            })
+            .collect();
         let links = atomos_http_agent::Links::new(claimed, attached.quirks.connection.value());
         live.retain(|_, links| links.strong_count() > 0);
-        live.insert(attached.plug(), Arc::downgrade(&links));
+        live.insert(plug, Arc::downgrade(&links));
+        // The lock let go before the claim is: where no interface was
+        // claimed, this is its last holder, and it takes the lock to tell.
+        drop(live);
+        drop(claim);
         Ok(links)
     }
 }
@@ -349,10 +448,295 @@ fn out_of_time(error: &client::Error) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use atomos_escl::client::Error;
-    use atomos_http_agent::{Failure, Step, Unread};
+    use std::sync::mpsc::{self, Receiver};
+    use std::sync::{Arc, Mutex, MutexGuard};
+    use std::time::{Duration, Instant};
 
-    use super::{PROBED_WITHIN, out_of_time};
+    use atomos_escl::client::Error;
+    use atomos_http_agent::{Failure, Link, Step, Unread};
+    use atomos_syscall::seccomp::SystemCall;
+    use atomos_syscall_process::Errno;
+    use atomos_testkit::blocked::Task;
+    use atomos_testkit::changed::Changed;
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{Claim, Claimed, LET_GO_WITHIN, PROBED_WITHIN, UsbScanners, out_of_time};
+    use crate::usb::{Attached, Attachment, Listed};
+
+    /// A bound no test outlives, handed to the code under test so that
+    /// only the event it waits for ends its wait.
+    const CENTURY: Duration = Duration::from_hours(100 * 365 * 24);
+
+    /// What the test's device went through.
+    #[derive(Debug, Default)]
+    struct Went {
+        /// Its interfaces held now, by this service or another program.
+        held: usize,
+        /// The claims asked of it.
+        claims: usize,
+        /// Those refused `EBUSY`.
+        refused: usize,
+        /// The links whose drop began.
+        letting_go: usize,
+        /// Whether a link dropped may let its interface go.
+        may_let_go: bool,
+        /// What its links were asked, in order.
+        asked: Vec<&'static str>,
+    }
+
+    /// A device of two interfaces as usbfs holds them for a descriptor:
+    /// claimed while any is held, refused `EBUSY`; what it went through
+    /// told at each change.
+    #[derive(Debug, Default)]
+    struct Device {
+        went: Mutex<Went>,
+        changed: Changed,
+    }
+
+    impl Device {
+        /// `change` made to what it went through, and told.
+        fn change<T>(&self, change: impl FnOnce(&mut Went) -> T) -> T {
+            let changed = change(&mut self.went.lock().expect("the device"));
+            self.changed.tell();
+            changed
+        }
+
+        /// What it went through once `reached` -- `what` -- holds of it,
+        /// looked at as each change is told, within [`Timeout::Answer`].
+        fn reached(&self, what: &str, reached: impl Fn(&Went) -> bool) -> MutexGuard<'_, Went> {
+            self.changed.awaited(what, Timeout::Answer.duration(), || {
+                reached(&self.went.lock().expect("the device"))
+            });
+            self.went.lock().expect("the device")
+        }
+    }
+
+    /// One of the device's interfaces, claimed: let go when it is dropped,
+    /// once the test allows it.
+    struct Interface(Arc<Device>);
+
+    impl Link for Interface {
+        fn send(&mut self, _: &[u8], _: Option<Instant>) -> Result<(), std::io::Error> {
+            self.0.change(|went| went.asked.push("send"));
+            Ok(())
+        }
+
+        fn receive(&mut self, _: &mut [u8], _: Option<Instant>) -> Result<usize, std::io::Error> {
+            self.0.change(|went| went.asked.push("receive"));
+            Ok(0)
+        }
+
+        fn reset(&mut self, _: Option<Instant>) -> Result<(), std::io::Error> {
+            self.0.change(|went| went.asked.push("reset"));
+            Ok(())
+        }
+    }
+
+    impl Drop for Interface {
+        fn drop(&mut self) {
+            self.0.change(|went| went.letting_go += 1);
+            self.0
+                .reached("leave to let go", |went| went.may_let_go)
+                .held -= 1;
+            self.0.changed.tell();
+        }
+    }
+
+    /// The test's USB: `Device` alone, listed by nobody, so that no
+    /// question whether it scans claims it beside the test.
+    struct Usb(Arc<Device>);
+
+    impl Attachment for Usb {
+        fn attached(&self) -> Listed {
+            Listed::default()
+        }
+
+        fn links(&self, _: &Attached, _: bool) -> Result<Vec<Box<dyn Link>>, Errno> {
+            self.0.change(|went| {
+                went.claims += 1;
+                if went.held > 0 {
+                    went.refused += 1;
+                    return Err(Errno::BUSY);
+                }
+                went.held = 2;
+                Ok(vec![
+                    Box::new(Interface(Arc::clone(&self.0))) as Box<dyn Link>,
+                    Box::new(Interface(Arc::clone(&self.0))),
+                ])
+            })
+        }
+    }
+
+    /// The service's scanners over `device`, its journal kept nowhere.
+    fn scanners(device: &Arc<Device>) -> Arc<UsbScanners> {
+        UsbScanners::new(Box::new(Usb(Arc::clone(device))), nowhere())
+    }
+
+    /// The service's scanners over `device`, a claim refused `EBUSY`
+    /// waiting a century for its word: only the word ends the wait.
+    fn waiting_for_the_word(device: &Arc<Device>) -> Arc<UsbScanners> {
+        UsbScanners::letting_go_within(Box::new(Usb(Arc::clone(device))), nowhere(), CENTURY)
+    }
+
+    /// A journal kept nowhere.
+    fn nowhere() -> super::Journal {
+        let journal: Box<dyn atomos_journal::Journal + Send> = Box::new(Vec::<u8>::new());
+        Arc::new(Mutex::new(journal))
+    }
+
+    /// The device as the service names it.
+    fn attached() -> Attached {
+        Attached {
+            id: "usb-04a9-1912".to_owned(),
+            name: "Canon LiDE 400".to_owned(),
+            port: "1-1".to_owned(),
+            bus: 1,
+            number: 2,
+            interfaces: Vec::new(),
+            quirks: atomos_usb::ippusb::quirks::DEFAULT,
+        }
+    }
+
+    /// A call of `scanners` for the test's device on a thread of its own:
+    /// where its end is told, and the thread, through which the test sees
+    /// the call wait.
+    fn asked_apart(
+        scanners: &Arc<UsbScanners>,
+    ) -> (Receiver<Result<Arc<atomos_http_agent::Links>, Errno>>, Task) {
+        let scanners = Arc::clone(scanners);
+        let (named, name) = mpsc::channel();
+        let (told, ended) = mpsc::channel();
+        std::thread::spawn(move || {
+            named
+                .send(atomos_syscall::thread::gettid().expect("its ID"))
+                .expect("the test listens");
+            told.send(scanners.links(&attached(), false))
+                .expect("the test listens");
+        });
+        let thread = name
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("named");
+        (ended, Task::of_this_process(thread))
+    }
+
+    /// Whether the call on `task` waits on a condition variable --
+    /// `futex(2)`, as `proc_pid_syscall(5)` says it -- and not in a pause
+    /// of its own, which sleeps in another call.
+    fn waits_on_its_condition(task: &Task) -> bool {
+        let futex = "futex"
+            .parse::<SystemCall>()
+            .expect("a call of the kernel's table");
+        task.asleep_in(futex, Timeout::Answer.duration()).is_ok()
+    }
+
+    /// The end of the call `ended` tells, within an answer's time: a call
+    /// waiting a century ends this soon only by the word.
+    fn woken(
+        ended: &Receiver<Result<Arc<atomos_http_agent::Links>, Errno>>,
+    ) -> Result<Arc<atomos_http_agent::Links>, Errno> {
+        ended
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("woken by the word, never by its bound")
+    }
+
+    /// State transition, oracle usbfs (an interface claimed again before
+    /// it is let go is refused `EBUSY`): a call that finds the interfaces
+    /// still being let go by the call before waits on its condition
+    /// variable -- its bound a century, so that nothing but the word ends
+    /// the wait -- and the last of them let go, from another thread once
+    /// the call was refused and waits, wakes it; it claims once more, and
+    /// no claim is asked but after a refusal or a wake.
+    #[test]
+    fn a_claim_refused_busy_is_woken_by_the_last_interface_let_go() {
+        let device = Arc::new(Device::default());
+        let scanners = waiting_for_the_word(&device);
+        let before = scanners.links(&attached(), false).expect("claimed");
+        let dropping = std::thread::spawn(move || drop(before));
+        drop(device.reached("the links letting go", |went| went.letting_go > 0));
+        let (ended, task) = asked_apart(&scanners);
+        drop(device.reached("the claim refused", |went| went.refused >= 1));
+        assert!(waits_on_its_condition(&task), "the call waits for its word");
+        device.change(|went| went.may_let_go = true);
+        assert_eq!(woken(&ended).map(drop), Ok(()));
+        dropping.join().expect("the links went");
+        let went = device.went.lock().expect("the device");
+        assert_eq!(went.held, 0);
+        assert_eq!(went.claims, went.refused + 2, "{went:?}");
+    }
+
+    /// State transition, oracle the call's promise that a call of the plug
+    /// that claimed meanwhile is shared: two calls refused `EBUSY` while
+    /// the call before lets its interfaces go both wait -- a century, so
+    /// that nothing but the word ends their waits -- and are both woken by
+    /// the last of them let go; one claims, the other shares its links,
+    /// and the device is claimed once more, not twice.
+    #[test]
+    fn two_calls_refused_busy_share_the_one_claim_made_once_it_is_let_go() {
+        let device = Arc::new(Device::default());
+        let scanners = waiting_for_the_word(&device);
+        let before = scanners.links(&attached(), false).expect("claimed");
+        let dropping = std::thread::spawn(move || drop(before));
+        drop(device.reached("the links letting go", |went| went.letting_go > 0));
+        let asked = [asked_apart(&scanners), asked_apart(&scanners)];
+        drop(device.reached("both claims refused", |went| went.refused >= 2));
+        for (_, task) in &asked {
+            assert!(waits_on_its_condition(task), "each call waits for its word");
+        }
+        device.change(|went| went.may_let_go = true);
+        let [first, second] = asked.map(|(ended, _)| woken(&ended).expect("claimed once let go"));
+        assert!(Arc::ptr_eq(&first, &second), "the claim made is shared");
+        dropping.join().expect("the links went");
+        {
+            let went = device.went.lock().expect("the device");
+            assert_eq!(went.held, 2, "the one claim holds both interfaces");
+            assert_eq!(went.claims, went.refused + 2, "{went:?}");
+        }
+        drop((first, second));
+        assert_eq!(device.went.lock().expect("the device").held, 0);
+    }
+
+    /// Boundary value, oracle usbfs: interfaces another program holds send
+    /// no word to this process, so the call is refused `EBUSY` at
+    /// [`LET_GO_WITHIN`], not before, claimed at once and once more at
+    /// the bound -- and only after a refusal each time.
+    #[test]
+    fn a_claim_another_program_holds_is_refused_busy_at_its_bound() {
+        let device = Arc::new(Device::default());
+        device.change(|went| went.held = 1);
+        let scanners = scanners(&device);
+        assert!(scanners.heard().is_empty(), "no question claims it");
+        let began = Instant::now();
+        let refused = scanners.links(&attached(), false).map(drop);
+        assert_eq!(refused, Err(Errno::BUSY));
+        assert!(began.elapsed() >= LET_GO_WITHIN, "{:?}", began.elapsed());
+        let went = device.went.lock().expect("the device");
+        assert!(went.claims >= 2, "{went:?}");
+        assert_eq!(went.claims, went.refused, "{went:?}");
+    }
+
+    /// Specification: a claimed interface passes each exchange on to the
+    /// link it wraps, and lets it go when it is dropped.
+    #[test]
+    fn a_claimed_interface_passes_each_exchange_on_and_lets_it_go() {
+        let device = Arc::new(Device::default());
+        device.change(|went| {
+            went.held = 1;
+            went.may_let_go = true;
+        });
+        let mut claimed = Claimed {
+            link: Box::new(Interface(Arc::clone(&device))),
+            _claim: Arc::new(Claim {
+                live: Arc::default(),
+            }),
+        };
+        claimed.send(b"GET", None).expect("sent");
+        assert_eq!(claimed.receive(&mut [0; 8], None).expect("received"), 0);
+        claimed.reset(None).expect("reset");
+        drop(claimed);
+        let went = device.went.lock().expect("the device");
+        assert_eq!(went.asked, ["send", "receive", "reset"]);
+        assert_eq!(went.held, 0);
+    }
 
     /// Technique: equivalence partitioning -- a time run out before the
     /// head, while the body was read, and on the body's connection, against

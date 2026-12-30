@@ -1204,3 +1204,7 @@ crates/atomos-cli/tests/qemu/host_taken.rs	Duration::from_secs(12)	the fault's l
 crates/atomos-cli/src/testing/steps.rs	Duration::from_secs(425)	how long a world took, which the run says beside it
 crates/atomos-cli/src/testing/steps.rs	Duration::from_millis(1500)	when a world began after the first, which the run says beside it
 crates/atomos-cli/src/testing/steps.rs	Duration::from_secs(12)	how long a world took, which the run says beside it
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(30)	the bound of a connect to a full queue, the call's subject: it is expected to end there, timed out
+crates/atomos-dbus/src/connection.rs	Duration::from_millis(30)	the bound of a try at a bus whose queue stays full, whose end the try is expected to return at, timed out
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_hours(100 * 365 * 24)	a bound the code under test keeps, a century, so that only the room made in the queue ends its wait
+crates/atomos-scand/src/usb_scanners.rs	Duration::from_hours(100 * 365 * 24)	a bound the code under test keeps, a century, so that only the word that the interfaces were let go ends the wait
