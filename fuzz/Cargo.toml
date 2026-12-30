@@ -970,9 +970,11 @@ atomos-compliance = { path = "../crates/atomos-compliance" }
 atomos-oscal = { path = "../crates/atomos-oscal" }
 
 # The image codecs of PDF and its image filters on them (decision 0254,
-# M22.188): a JPEG as a `DCTDecode` stream (`decode_dct_in_pdf`), a fax
-# picture (`decode_ccitt`), a JBIG2 page with its globals (`decode_jbig2`)
-# and a JPEG 2000 image (`decode_jpeg2000`).
+# M22.188): an image stream of each of the four filters through the
+# syntax (`decode_image_in_pdf`), a fax picture (`decode_ccitt`), a JBIG2
+# page with its globals (`decode_jbig2`), a standalone JBIG2 file
+# (`read_jbig2_file`) and a JPEG 2000 image (`decode_jpeg2000`, and its
+# bytes alone, `decode_jpeg2000_raw`).
 atomos-ccitt = { path = "../crates/atomos-ccitt" }
 atomos-jbig2 = { path = "../crates/atomos-jbig2" }
 atomos-jpeg2000 = { path = "../crates/atomos-jpeg2000" }
@@ -3078,8 +3080,8 @@ name = "read_type1"
 path = "targets/read_type1.rs"
 
 [[bin]]
-name = "decode_dct_in_pdf"
-path = "targets/decode_dct_in_pdf.rs"
+name = "decode_image_in_pdf"
+path = "targets/decode_image_in_pdf.rs"
 
 [[bin]]
 name = "decode_jpeg"
@@ -3094,8 +3096,16 @@ name = "decode_jbig2"
 path = "targets/decode_jbig2.rs"
 
 [[bin]]
+name = "read_jbig2_file"
+path = "targets/read_jbig2_file.rs"
+
+[[bin]]
 name = "decode_jpeg2000"
 path = "targets/decode_jpeg2000.rs"
+
+[[bin]]
+name = "decode_jpeg2000_raw"
+path = "targets/decode_jpeg2000_raw.rs"
 
 [[bin]]
 name = "read_ipp_message"

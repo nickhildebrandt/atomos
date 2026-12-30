@@ -95,6 +95,11 @@ table again from the code.
 | `pdf-predictor-row-short` | repaired | the data end inside a predictor's row; the row was undone as far as it goes |
 | `pdf-predictor-row-type-unknown` | ignored | a PNG predictor's row names no filter type; the row was left as stored |
 | `pdf-image-left-encoded` | unsupported | an image stream was handed on encoded, as no codec was given |
+| `pdf-image-incomplete` | repaired | an image's data end or break part of the way; it was decoded as far as they go, the rest filled |
+| `pdf-image-truncated` | ignored | an image's data end before any of its rows; the image was refused, no row decoded |
+| `pdf-image-malformed` | ignored | an image's data break their format before any of its rows; the image was refused, no row decoded |
+| `pdf-image-unsupported` | unsupported | an image's data use a part of their format that is not decoded; the image was refused, no row decoded |
+| `pdf-image-too-large` | ignored | an image's data state a size or a count past its decoder's bound; the image was refused, no row decoded |
 | `pdf-external-stream` | unsupported | a stream's data lives in an external file, which is not read |
 | `pdf-stream-file-ignored` | ignored | a stream's /F names no file; it was left out and the stream's own data read |
 | `pdf-budget-exhausted` | exhausted | the document's budget stopped a decode, a table, a walk or a read |
@@ -122,6 +127,5 @@ table again from the code.
 | `pdf-drawing-too-deep` | exhausted | clips and groups nest deeper than is drawn; what lies inside was left out |
 | `pdf-interpretation-exhausted` | exhausted | the document's budget stopped the page's interpretation; what was drawn before stands |
 | `pdf-image-refused` | ignored | an image could not be decoded at all; it was not drawn |
-| `pdf-image-incomplete` | repaired | an image's data ended before its last sample; the rest was filled |
 | `pdf-shading-unreadable` | ignored | a shading could not be read as its type says; it was not drawn |
 | `pdf-pattern-unreadable` | ignored | a pattern could not be read, or has more cells than are drawn; it was left out |

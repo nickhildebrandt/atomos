@@ -9,7 +9,7 @@ mod common;
 
 use std::sync::Arc;
 
-use atomos_budget::Held;
+use atomos_budget::Stored;
 use atomos_paint::kurbo::{Rect, Shape as _};
 use atomos_paint::list::Kind;
 use atomos_pdf_font::Fonts;
@@ -34,7 +34,7 @@ fn swapped(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
 }
 
 /// The page of the file `bytes` interpreted for the screen.
-fn interpreted_bytes(bytes: Vec<u8>) -> Arc<Held<Interpretation>> {
+fn interpreted_bytes(bytes: Vec<u8>) -> Arc<Stored<Interpretation>> {
     let context = common::context();
     let fonts = Fonts::new(context.clone(), Arc::new(SystemFonts::empty()));
     let document = Arc::new(Document::read(bytes, context).expect("the test's file reads"));
