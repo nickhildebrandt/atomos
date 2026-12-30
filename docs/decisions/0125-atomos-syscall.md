@@ -611,3 +611,15 @@ its last release goes unread:
   amendment of this day records; the reading of `../` paths at the commit
   a release was packaged from is gone, and a kept file or unit is a path
   beneath its upstream's root, nothing else.
+
+## Amendment of 2026-12-30 (block originreader; roadmap M0.658; the owner's D-20261230-0003)
+
+The one typed reader of the declaration (the amendment of 2026-12-24) is
+no part of the repository's rules any more: it is `atomos-cargo-workspace`'s
+`origin`, beside the workspace's reader of a manifest, read on that crate's
+reading of TOML, the `toml` crate's document. C-ORIGIN-1, the register of
+adopted code and §6's watch read every member's origin with it, and so
+does whatever reads the adoption records next -- the register of every
+part kept up (decision 0412) among them -- without linking the rules. The
+record's other half, `ATTRIBUTION.md` in its one template, stays read by
+C-ORIGIN-1's reader of it.

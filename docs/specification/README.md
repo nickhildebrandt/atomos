@@ -411,6 +411,7 @@ at the rates that measurement assumes.
 | crates/atomos-cargo-workspace/src/lock.rs | critical | CONTRIBUTING §13 | the versions Cargo.lock pins for the crates a build links; a crate missed leaves its change out of the epoch |
 | crates/atomos-cargo-workspace/src/manifest.rs | critical | CONTRIBUTING §13 | the crates a manifest links and their paths; a source missed leaves its change out of the epoch |
 | crates/atomos-cargo-workspace/src/members.rs | critical | CONTRIBUTING §13 | the workspace's members as Cargo finds them from its globs; a member missed leaves its change out of the epoch |
+| crates/atomos-cargo-workspace/src/origin.rs | critical | CONTRIBUTING §5d rule 47; REQ-CI-634 | the one reader of the origin a member's manifest declares, which C-ORIGIN-1, the register of adopted code and the upstream watch read with; a misread lets a crate say another origin than it has, or keeps an upstream from the watch |
 | crates/atomos-catalogue/ | major | [0154](../decisions/0154-one-taxonomy-of-findings.md) | the shape of the catalogue of findings and the one severity |
 | crates/atomos-catalogue/src/runtime/ | major | M7.18; [0302](../decisions/0302-what-a-machine-says-of-itself.md); REQ-OBSERVE-369; REQ-OBSERVE-370; REQ-OBSERVE-371 | the checks a running machine judges itself by and the one table of thresholds; a wrong bound says fine of a machine in trouble |
 | crates/atomos-cbor/ | major | [0322](../decisions/0322-cbor-read-and-written-once.md) | the one CBOR codec; its critical modules are named one by one |

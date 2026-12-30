@@ -100,6 +100,24 @@ pub fn line_text(text: &str, line: usize) -> &str {
         .unwrap_or_default()
 }
 
+/// The entry of `table` whose key is `name`, with its place: what a
+/// manifest's reader and the reader of the origin it declares find a table
+/// of their own by.
+pub(crate) fn entry<'a, 't>(
+    table: &'a DeTable<'t>,
+    name: &str,
+) -> Option<(&'a Spanned<Cow<'t, str>>, &'a Spanned<DeValue<'t>>)> {
+    table.iter().find(|(key, _)| key.get_ref() == name)
+}
+
+/// The table the entry `name` of `table` is, where it is one.
+pub(crate) fn table_at<'a, 't>(table: &'a DeTable<'t>, name: &str) -> Option<&'a DeTable<'t>> {
+    match entry(table, name)?.1.get_ref() {
+        DeValue::Table(inner) => Some(inner),
+        _ => None,
+    }
+}
+
 /// Whether `value`, a table or an array of tables, is declared by a header
 /// of its own -- `[a.b]` or `[[a.b]]` -- rather than by a dotted key, as an
 /// inline table, or as the parent of another table's header: TOML places a
