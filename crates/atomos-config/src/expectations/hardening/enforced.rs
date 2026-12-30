@@ -27,7 +27,8 @@ use crate::schema::storage::Upkeep;
 /// ID's writer, the device vault's two units (D-20261225-0413-3), the
 /// observer of overlaps, the barrier before the pools (decision 0065 as
 /// amended 2026-12-29), the shipper of the security events (decision 0356),
-/// units that came after the rule that a new unit brings its own profile
+/// the waiter that reaches the target of the clock synchronised, units that
+/// came after the rule that a new unit brings its own profile
 /// (D-20261230-0038-3), the status agent every machine runs (decision 0302;
 /// the coordinator's ruling of 2026-12-30: no debt row, a profile of its
 /// own), the atomos Network Manager, which holds `CAP_NET_ADMIN` and reads what
@@ -72,6 +73,7 @@ pub const ENFORCED: &[Enforced] = &[
     Enforced::Unit(crate::schema::vault::KEPT_UNIT),
     Enforced::Unit(crate::schema::networks::OVERLAP_UNIT),
     Enforced::Unit(crate::schema::vault::BARRIER_UNIT),
+    Enforced::Unit(crate::schema::time::SYNCHRONISED_WAITER_UNIT),
     Enforced::Unit(crate::machine::NETWORK_MANAGER_UNIT),
     Enforced::Unit(crate::project::POD_TASKS_UNIT),
     Enforced::Unit(crate::schema::update::RESTARTER),

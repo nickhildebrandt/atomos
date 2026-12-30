@@ -427,8 +427,9 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
 /// equivalence partitioning -- a machine that never sleeps, one that may
 /// and holds its way to sleep (decision 0400), no pool, a pool, an
 /// encrypted pool whose key the vault keeps, and a machine an administrator
-/// signs versions for (the observer of overlaps in atomos-modules' tests,
-/// which build its router). Oracle:
+/// signs versions for, each beside the waiter that reaches the target of
+/// the clock synchronised, which every machine runs (the observer of
+/// overlaps in atomos-modules' tests, which build its router). Oracle:
 /// the enforced units among the whole list of confined daemons and the
 /// pools' units of their upkeep.
 #[test]
@@ -449,10 +450,10 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
     // pool's five units of its upkeep beside: the reserve and its four; where
     // the vault is kept, its two units and the barrier before its pools.
     for (source, count) in [
-        ("sleep: never\n", 1),
-        ("", 2),
-        (pooled, 9),
-        (kept.as_str(), 12),
+        ("sleep: never\n", 2),
+        ("", 3),
+        (pooled, 10),
+        (kept.as_str(), 13),
     ] {
         let config = crate::recommended::alone("gw.atomos.yaml", "gw", source)
             .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
@@ -463,9 +464,15 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
             "{source}"
         );
         assert_eq!(enforced.len(), count, "{source}");
+        assert_eq!(
+            enforced.first().map(String::as_str),
+            Some(crate::schema::time::SYNCHRONISED_WAITER_UNIT),
+            "{source}"
+        );
     }
     // A machine an administrator signs versions for, which never sleeps:
-    // the restart's wait (M9.63).
+    // the restart's wait (M9.63), after the time service's waiter and the
+    // status agent, which every machine runs.
     let mut signed = crate::recommended::alone("gw.atomos.yaml", "gw", "sleep: never\n")
         .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     signed.published = Some(crate::schema::update::Published {
@@ -479,6 +486,7 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
     assert_eq!(
         enforced,
         [
+            crate::schema::time::SYNCHRONISED_WAITER_UNIT,
             crate::schema::telemetry::STATUS_UNIT,
             crate::schema::update::RESTARTER
         ]
