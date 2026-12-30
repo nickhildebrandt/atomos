@@ -141,8 +141,7 @@ search is asked of its machines by unicast, never of the group.
   Internet Gateway Device and no IPv6, and holds each sender to a budget,
   as [Rate limits and floods](../../concepts/rate-limits-and-floods.md)
   explains for every service. What a network's clients may reach is
-  described in [Closed by default](../../concepts/closed-by-default.md)
-  (planned).
+  described in [Closed by default](../../concepts/closed-by-default.md).
 - The two members of a router pair each reflect, and each knows the other's
   addresses, so that nothing loops between them; [Router
   pairs](../../concepts/router-pairs.md) describes the pair.

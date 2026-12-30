@@ -10533,6 +10533,17 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   sidebar, and a link that reads a part's title opens the part's first
   chapter. A part that is to come is in its place, its chapters planned
   pages.
+- **A command is linked by the build.** A page names a command as code,
+  `atomos build`, and the build links it to the generated page of the
+  command its words begin with; a page writes no link to a generated
+  page, which no source file answers.
+- **A task is found from the first page.** Every written tutorial, how-to
+  and troubleshooting page is reached from the first page by two links of
+  the pages' own text at most -- the first page, a page it links, the
+  task -- so that a reader finds a task without the sidebar; the build
+  refuses a written task page further away. The page between is the
+  part's overview the first page links, *Guides*, which lists every
+  written guide by its task, or a page of *Start here*.
 - **mdBook's theme, with the least added** (Q-503). What atomos adds is
   `manual/theme/atomos.css`, the diagrams' `manual/theme/diagrams.css`,
   every rule of which is within a diagram's figure, and the pictures'
@@ -10699,7 +10710,8 @@ every command, argument and option with its page, every
 page's front matter and shape, a directive mdBook left unresolved, two
 builds from two copies of the sources compared to the byte and the mode,
 every link and anchor of the built pages and their style sheets followed
-and a request to a third party refused, the sidebar's structure, and the
+and a request to a third party refused, the sidebar's structure, every
+written task page within two links of the first page, and the
 manual's corrections of mdBook's themes applying to them, read from the
 style sheet the build wrote -- then `ci/manual-layout.py`, which opens
 that build in Chromium, headless and off the network, run by the CI
