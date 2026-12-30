@@ -67,8 +67,8 @@ fn bound_for(subsystem: Subsystem) -> atomos_config::schema::Config {
             tagged: Vec::new(),
             bonds: Vec::new(),
             sockets: vec![
-                ("private".to_owned(), "pci-0000:00:10.0".to_owned()),
-                ("external".to_owned(), "pci-0000:00:11.0".to_owned()),
+                ("private".to_owned(), "pci-0000:00:10.0".into()),
+                ("external".to_owned(), "pci-0000:00:11.0".into()),
             ],
         })
         .expect("bound");
@@ -575,7 +575,7 @@ fn a_machine_that_asks_whoever_answers_is_refused_under_the_preview() {
             bound: vec!["office".to_owned()],
             tagged: Vec::new(),
             bonds: Vec::new(),
-            sockets: vec![("office".to_owned(), "pci-0000:00:10.0".to_owned())],
+            sockets: vec![("office".to_owned(), "pci-0000:00:10.0".into())],
         })
         .expect("bound");
     let mut image = common::image();
