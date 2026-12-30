@@ -62,7 +62,7 @@ fn words_of(command: &str) -> Vec<String> {
 }
 
 /// How many of a stream's last lines [`said_on`] shows.
-pub(crate) const SAID_LINES: usize = 40;
+pub(crate) const SAID_LINES: usize = 400;
 
 /// The last lines `stream` held, indented under its name, for a message
 /// that says why a command's exit was not the page's: the last
