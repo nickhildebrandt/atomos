@@ -2,8 +2,10 @@
 
 //! The claims about what every image does with its memory: half of it is
 //! compressed swap, zRAM with zstd, which the running kernel is asked about
-//! -- not the file that asks for it (round 14, the system's defaults) -- and
-//! every login bounded, asked from inside a login (Q-229).
+//! -- not the file that asks for it (round 14, the system's defaults) --,
+//! every login bounded, asked from inside a login (Q-229), and memory in
+//! transparent huge pages only where its program asked for them (decision
+//! 0443), asked of the running kernel.
 
 use super::{Breaker, Check, Expectation, Level, Origin, Stopped, Why};
 use crate::memory::{SURVIVORS, Shares};
@@ -13,10 +15,50 @@ use crate::seat::SeatSession;
 /// The device the generator makes.
 const DEVICE: &str = "/dev/zram0";
 
+/// What the kernel's command line of every image says of its memory,
+/// after the words that harden it
+/// ([`KERNEL_COMMAND_LINE`](super::KERNEL_COMMAND_LINE)), which these are
+/// not: [`HUGE_PAGES_ASKED`], claimed by what the running kernel reports
+/// (`memory:huge_pages_asked`). One list for every image: a machine's
+/// line says nothing of its memory that another's does not.
+pub const MEMORY_COMMAND_LINE: &[&str] = &[HUGE_PAGES_ASKED];
+
+/// Anonymous memory in transparent huge pages only where its program
+/// asked for them (decision 0443, measurement 0535): the kernel's mode
+/// `madvise`, in force before the first process starts. A region is backed
+/// by 2 MiB pages where its program advised it (`MADV_HUGEPAGE`, which
+/// QEMU gives every guest's memory) or collapsed it (`MADV_COLLAPSE`), and
+/// nowhere else -- not where a heap happens to grow into a 2 MiB range, which
+/// under the kernel's default, `always`, put 20 to 28 MiB of the idle
+/// desktop's processes in huge pages, a different set each boot, and no
+/// measured workload ran faster for.
+///
+/// Every other setting of the kernel's huge pages stays its default, as
+/// Linux 6.12 and 7.3 both give it (`Documentation/admin-guide/mm/transhuge.rst`):
+/// defrag `madvise` -- only an advised region waits for compaction --,
+/// khugepaged's `max_ptes_none` 511 -- an advised region collapses whole --,
+/// every size below 2 MiB `never`, and shared memory `never`.
+///
+/// A word of the command line rather than a write to
+/// [`HUGE_PAGES_SETTING`] at boot, which would leave every process started
+/// before it the pages it had by then; and rather than the kernel's own
+/// default built in (`TRANSPARENT_HUGEPAGE_MADVISE`), which the kernel the
+/// images boot today, Debian's, does not have.
+pub const HUGE_PAGES_ASKED: &str = "transparent_hugepage=madvise";
+
+/// Where the running kernel says which anonymous memory it backs with
+/// transparent huge pages: its three modes, the one in force bracketed.
+pub const HUGE_PAGES_SETTING: &str = "/sys/kernel/mm/transparent_hugepage/enabled";
+
+/// What the kernel brackets in [`HUGE_PAGES_SETTING`] where
+/// [`HUGE_PAGES_ASKED`] is in force.
+pub const HUGE_PAGES_IN_FORCE: &str = "[madvise]";
+
 /// What every image claims about its memory, `config`'s logins held to the
 /// shares it leads to.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = vec![
+        huge_pages_asked(),
         Expectation {
             // systemd's own unit for it, stopped and started: what swaps to
             // the device is the unit's to say. Started on a device made new:
@@ -111,6 +153,40 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             .flat_map(|seat| accounts(config, seat, shares)),
     );
     out
+}
+
+/// Transparent huge pages only where a program asked for them
+/// ([`HUGE_PAGES_ASKED`], decision 0443, REQ-MODULE-257): the running
+/// kernel brackets `madvise` among its modes. Broken by writing `always`
+/// there, which the kernel takes on a running machine for every fault and
+/// every collapse after it, and mended by writing `madvise` back. The mend
+/// gives the mode back, not what the window changed: a huge page faulted or
+/// collapsed while it was open stays until its memory is freed, and each
+/// write starts or keeps khugepaged and has the kernel raise
+/// `min_free_kbytes` again to what khugepaged recommends
+/// (`set_recommended_min_free_kbytes`, `mm/khugepaged.c`).
+///
+/// Level 2, the setting adopted, and no more: what it does -- no memory in
+/// a huge page its program did not ask for -- would be read from every
+/// mapping's `smaps`, a huge page in one without `hg` refused; but
+/// `MADV_COLLAPSE`, which the decision allows, collapses a region without
+/// setting `hg` on it, and the kernel enforces the rule itself once the
+/// mode is in force. The desktop test reads its effect on every process of
+/// its machine (decision 0443, Alternatives).
+fn huge_pages_asked() -> Expectation {
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("echo always > {HUGE_PAGES_SETTING}"),
+            mends: format!("echo madvise > {HUGE_PAGES_SETTING}"),
+        },
+        id: "memory:huge_pages_asked".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("memory"),
+        check: Check::FileContains {
+            path: HUGE_PAGES_SETTING.to_owned(),
+            needle: HUGE_PAGES_IN_FORCE.to_owned(),
+        },
+    }
 }
 
 /// What the accounts the seat session runs its programs as hold, each by
