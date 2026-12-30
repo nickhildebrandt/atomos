@@ -9,9 +9,15 @@
 //! the crate's manifest runs without the harness (`[[test]]` with `harness
 //! = false`, by its `path`, or else its `name`), `tests/common/` itself,
 //! which is where the shared one lives, and `tests/golden/`, whose Rust is
-//! a generator's output that a test compiles (rule 32). An exception is a
-//! row of `ci/test-helpers.tsv` -- the crate, the name and why -- and a row
-//! that excepts no name defined twice is found too, so that the list only
+//! a generator's output that a test compiles (rule 32). Nor is `main` of a
+//! program a test builds with `rustc`, one whole file in `tests/programs/`,
+//! for it is no helper either; every other item there is counted, and the
+//! place holds such programs alone: a file there that defines no `main`,
+//! a module of the tests that takes one in (`mod programs`, or a `path`
+//! attribute into it), and a file there that no file of the crate's tests
+//! names by its path are found. An exception is a row of
+//! `ci/test-helpers.tsv` -- the crate, the name and why -- and a row that
+//! excepts no name defined twice is found too, so that the list only
 //! shrinks.
 //!
 //! It ports `check_test_helpers`, which read an item at the start of a line
@@ -29,7 +35,7 @@ use super::{crate_of, sources};
 use crate::flat::{Delimiter, Stream, Token};
 use crate::listed::Listed;
 use crate::manifests::toml_of;
-use crate::syntax::{is_test_function_attribute, place, unraw, within_crate};
+use crate::syntax::{is_rust, is_test_function_attribute, place, unraw, within_crate};
 use crate::test_code::CRATES;
 use crate::unsafety::attribute;
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
@@ -39,6 +45,10 @@ const ID: &str = "C-TESTCODE-3";
 
 /// The list of the exceptions, from the root.
 const LIST: &str = "ci/test-helpers.tsv";
+
+/// The place of a crate's `tests/` that holds the programs its tests build
+/// with `rustc`, each one whole file.
+const PROGRAMS: &str = "programs/";
 
 /// A row of the list, as its header writes it.
 const FORM: &str = "<crate>, a tab, the name, a tab, why the two files cannot share one helper";
@@ -114,11 +124,71 @@ pub(crate) const RULE: Rule = Rule {
             files: &[("crates/atomos-a/tests/a.rs", "fn f() { \"open }")],
             links: &[],
         },
+        Case {
+            name: "a program of the tests that defines no main",
+            files: &[
+                ("crates/atomos-a/tests/programs/lone.rs", "fn run() {}\n"),
+                (
+                    "crates/atomos-a/tests/a.rs",
+                    "const LONE: &str = \"tests/programs/lone.rs\";\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the programs taken in as a module, by mod and by a path attribute",
+            files: &[
+                ("crates/atomos-a/tests/a.rs", "mod programs;\n"),
+                (
+                    "crates/atomos-a/tests/b.rs",
+                    "#[path = \"programs/q.rs\"]\nmod q;\n",
+                ),
+                ("crates/atomos-a/tests/programs/q.rs", "fn main() {}\n"),
+                (
+                    "crates/atomos-a/tests/c.rs",
+                    "const Q: &str = \"tests/programs/q.rs\";\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a program no file of the tests builds",
+            files: &[("crates/atomos-a/tests/programs/stray.rs", "fn main() {}\n")],
+            links: &[],
+        },
+        Case {
+            name: "a helper beside a program's main defined again in a test",
+            files: &[
+                (
+                    "crates/atomos-a/tests/programs/p.rs",
+                    "fn main() {}\nfn said() {}\n",
+                ),
+                (
+                    "crates/atomos-a/tests/a.rs",
+                    "fn said() {}\nconst P: &str = \"tests/programs/p.rs\";\n",
+                ),
+            ],
+            links: &[],
+        },
     ],
     passers: &[Case {
-        name: "one helper in tests/common/, tests and mains, a listed name, goldens and inner items",
+        name: "one helper in tests/common/, tests and mains, a listed name, goldens, inner items \
+               and two programs the tests build",
         files: &[
             MANIFEST,
+            (
+                "crates/atomos-a/tests/programs/one.rs",
+                "fn main() {}\nfn spoken() {}\n",
+            ),
+            ("crates/atomos-a/tests/programs/two.rs", "fn main() {}\n"),
+            (
+                "crates/atomos-a/tests/common/built.rs",
+                "pub const ONE: &str = \"tests/programs/one.rs\";\n",
+            ),
+            (
+                "crates/atomos-a/tests/built.rs",
+                "const TWO: &str = \"tests/programs/two.rs\";\n",
+            ),
             (LIST, "# The exceptions.\natomos-a\tlisted\twhy\n"),
             (
                 "crates/atomos-a/tests/common/mod.rs",
@@ -161,6 +231,37 @@ fn within_tests(path: &str) -> Option<&str> {
         .then_some(inside)
 }
 
+/// The path of a Rust file of a crate's `tests/` from there, where it is
+/// one whose items or words the rule reads: any but `tests/golden/`'s.
+fn within_tests_read(path: &str) -> Option<&str> {
+    let inside = within_crate(path).strip_prefix("tests/")?;
+    (path.starts_with(CRATES) && !inside.starts_with("golden/")).then_some(inside)
+}
+
+/// Where the tokens of `stream`, a file of a crate's tests read flat, take
+/// `tests/programs/` in as a module: a `mod programs`, or a `path`
+/// attribute whose file lies in it.
+fn taken_in(stream: Stream<'_>) -> Vec<Place> {
+    let tokens: Vec<Token<'_>> = stream.into_iter().collect();
+    let mut found = Vec::new();
+    for (at, token) in tokens.iter().enumerate() {
+        if let Token::Ident(word) = token
+            && word.as_str() == "mod"
+            && matches!(tokens.get(at + 1), Some(Token::Ident(name)) if name.as_str() == "programs")
+        {
+            found.push(place(word.span()));
+        }
+        if let Some((_, body)) = attribute(&tokens, at)
+            && matches!(body.first(), Some(Token::Ident(name)) if name.as_str() == "path")
+            && let Some(Token::Literal(file)) = body.last()
+            && file.value().is_some_and(|file| file.contains(PROGRAMS))
+        {
+            found.push(place(file.span()));
+        }
+    }
+    found
+}
+
 /// The files of a crate, from its root, whose test targets its `manifest`
 /// runs without the harness: each `[[test]]` whose `harness` is not
 /// `true`, by its `path`, or by its `name` under `tests/`.
@@ -193,6 +294,46 @@ fn unharnessed(manifest: &toml::Table) -> BTreeSet<String> {
                 .or_else(|| named(target, "name").map(|name| format!("tests/{name}.rs")))
         })
         .collect()
+}
+
+/// What breaks the place of the program at `path`, of a crate's
+/// `tests/programs/`, in `tree`: no `main` where `main` is false, and no
+/// file of the crate's tests but itself naming it by its path from the
+/// crate, `tests/programs/<file>`.
+fn unbuilt(tree: &Tree, path: &str, main: bool) -> Vec<Finding> {
+    let found = |message: &str| Finding {
+        path: path.to_owned(),
+        line: 0,
+        column: 0,
+        rule: ID,
+        message: message.to_owned(),
+    };
+    let mut findings = Vec::new();
+    if !main {
+        findings.push(found(
+            "is in tests/programs/, which holds the programs a test builds with rustc, and \
+             defines no main: a program there is one whole file, and a helper two tests share \
+             lives in tests/common/",
+        ));
+    }
+    let (directory, _) = crate_of(path);
+    let named = within_crate(path);
+    let builds = tree.under(&[CRATES]).any(|(other, bytes)| {
+        other != path
+            && is_rust(other)
+            && crate_of(other).0 == directory
+            && within_tests_read(other).is_some()
+            && bytes
+                .windows(named.len())
+                .any(|window| window == named.as_bytes())
+    });
+    if !builds {
+        findings.push(found(&format!(
+            "is in tests/programs/, and no file of the crate's tests names it ({named}): a \
+             program there is one a test builds, and one no test builds goes"
+        )));
+    }
+    findings
 }
 
 /// A name a file defines at its top level.
@@ -279,8 +420,11 @@ type Names<'a> = BTreeMap<((&'a str, &'a str), String), BTreeMap<&'a str, Place>
 /// Every place in `tree` that breaks the rule.
 fn check(tree: &Tree) -> Vec<Finding> {
     let (listed, mut findings) = Listed::read(tree, LIST, 2, ID, FORM);
-    let (files, unreadable) = sources(tree, ID, |path| within_tests(path).is_some());
+    let (files, unreadable) = sources(tree, ID, |path| within_tests_read(path).is_some());
     findings.extend(unreadable);
+    // The programs of each crate's tests, by their path, each with whether
+    // it defines its `main`.
+    let mut programs: BTreeMap<&str, bool> = BTreeMap::new();
     let mut manifests: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     // Each crate's name, by the crate -- its folder's name and its
     // directory -- and the files of its tests that define it, each with its
@@ -288,7 +432,26 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let mut names: Names<'_> = BTreeMap::new();
     for (path, tokens) in files {
         let (directory, crate_name) = crate_of(path);
-        let inside = within_tests(path).unwrap_or_default();
+        let program = within_tests_read(path).is_some_and(|inside| inside.starts_with(PROGRAMS));
+        if program {
+            programs.insert(path, false);
+        } else {
+            findings.extend(taken_in(tokens.stream()).into_iter().map(|(line, column)| {
+                Finding {
+                    path: path.to_owned(),
+                    line,
+                    column,
+                    rule: ID,
+                    message:
+                        "takes tests/programs/ in as a module, which holds the programs a test \
+                          builds with rustc, each one whole file: build it, never include it"
+                            .to_owned(),
+                }
+            }));
+        }
+        let Some(inside) = within_tests(path) else {
+            continue;
+        };
         let unharnessed = manifests.entry(directory).or_insert_with(|| {
             let path = format!("{directory}/Cargo.toml");
             if tree.file(&path).is_none() {
@@ -305,6 +468,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
             )
         });
         for Defined { name, at, test } in defined(tokens.stream()) {
+            if program && name == "main" {
+                programs.insert(path, true);
+                continue;
+            }
             if test || (name == "main" && unharnessed.contains(&format!("tests/{inside}"))) {
                 continue;
             }
@@ -315,6 +482,11 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 .or_insert(at);
         }
     }
+    findings.extend(
+        programs
+            .into_iter()
+            .flat_map(|(path, main)| unbuilt(tree, path, main)),
+    );
     let mut excepted: Vec<Vec<String>> = Vec::new();
     for (((crate_name, directory), name), files) in &names {
         let Some((second, (line, column))) = files.iter().nth(1) else {
@@ -381,6 +553,7 @@ mod tests {
         let found: Vec<Vec<String>> = RULE
             .breakers
             .iter()
+            .take(4)
             .map(|case| found(&case.tree()))
             .collect();
         assert_eq!(
@@ -419,6 +592,50 @@ mod tests {
                      too) (C-TESTCODE-3, \u{a7}5d rule 30)"
                         .to_owned()
                 ],
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-42. Technique: partition (a program without its
+    /// `main`; the place taken in by `mod` and by a `path` attribute; a
+    /// program no test builds; a helper beside a program's `main` defined
+    /// again). Oracle: specification -- `tests/programs/` holds whole
+    /// programs a test builds, and only their `main` is not counted.
+    #[test]
+    fn each_breaker_of_the_programs_place_is_found() {
+        let place = |at: &str, what: &str| format!("{at}: {what} (C-TESTCODE-3, \u{a7}5d rule 30)");
+        let taken = "takes tests/programs/ in as a module, which holds the programs a test \
+                     builds with rustc, each one whole file: build it, never include it";
+        let found: Vec<Vec<String>> = RULE
+            .breakers
+            .iter()
+            .skip(4)
+            .map(|case| found(&case.tree()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                vec![place(
+                    "crates/atomos-a/tests/programs/lone.rs:0:0",
+                    "is in tests/programs/, which holds the programs a test builds with rustc, \
+                     and defines no main: a program there is one whole file, and a helper two \
+                     tests share lives in tests/common/"
+                )],
+                vec![
+                    place("crates/atomos-a/tests/a.rs:1:1", taken),
+                    place("crates/atomos-a/tests/b.rs:1:10", taken),
+                ],
+                vec![place(
+                    "crates/atomos-a/tests/programs/stray.rs:0:0",
+                    "is in tests/programs/, and no file of the crate's tests names it \
+                     (tests/programs/stray.rs): a program there is one a test builds, and one \
+                     no test builds goes"
+                )],
+                vec![twice(
+                    "crates/atomos-a/tests/programs/p.rs:2:4",
+                    "said",
+                    "a.rs and programs/p.rs"
+                )],
             ]
         );
     }
