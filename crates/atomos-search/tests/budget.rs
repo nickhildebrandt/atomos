@@ -13,6 +13,7 @@ use atomos_matching::Pattern;
 use atomos_search::names::{Kind, Names, ROOT};
 use atomos_search::provider::RESULTS;
 use atomos_statistics::{BudgetSequence, Level, Sample};
+use atomos_syscall_process::random::Seeded;
 
 /// The words names are made of: measurement 0151's forty, five of them
 /// with accents or `\u{DF}`, so that one name in four or so takes the
@@ -65,40 +66,35 @@ const EXTENSIONS: &[&str] = &[
     "txt", "pdf", "odt", "jpg", "png", "rs", "md", "flac", "mp4", "json", "c", "h",
 ];
 
-/// A xorshift generator from a fixed seed: the same corpus every run.
-struct Random(u64);
-
-impl Random {
-    fn next(&mut self) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        usize::try_from(self.0 >> 11).unwrap_or(usize::MAX)
-    }
-
-    fn word(&mut self) -> &'static str {
-        WORDS[self.next() % WORDS.len()]
-    }
+/// A place among `count` drawn from `random`.
+fn place(random: &mut Seeded, count: usize) -> usize {
+    let most = u64::try_from(count - 1).unwrap_or(u64::MAX);
+    usize::try_from(random.up_to(most)).unwrap_or(0)
 }
 
 /// An index of `count` names shaped like a home: measurement 0151's
-/// corpus, one name in eight a directory.
+/// corpus, one name in eight a directory, drawn from the workspace's
+/// seeded stream from a fixed seed -- the same corpus every run.
 fn corpus(count: usize) -> Names {
-    let mut random = Random(0x9E37_79B9_7F4A_7C15);
+    let mut random = Seeded::new(0x9E37_79B9_7F4A_7C15);
     let mut names = Names::new();
     let mut directories = vec![ROOT];
     let mut made = 0;
     while made < count {
-        let parent = directories[random.next() % directories.len()];
-        let name = if random.next().is_multiple_of(8) {
-            format!("{} {}", random.word(), random.next() % 1000)
+        let parent = directories[place(&mut random, directories.len())];
+        let name = if random.up_to(7) == 0 {
+            format!(
+                "{} {}",
+                WORDS[place(&mut random, WORDS.len())],
+                random.up_to(999)
+            )
         } else {
             format!(
                 "{}_{}-{}.{}",
-                random.word(),
-                random.word(),
-                random.next() % 10000,
-                EXTENSIONS[random.next() % EXTENSIONS.len()]
+                WORDS[place(&mut random, WORDS.len())],
+                WORDS[place(&mut random, WORDS.len())],
+                random.up_to(9999),
+                EXTENSIONS[place(&mut random, EXTENSIONS.len())]
             )
         };
         let kind = if name.contains('.') {

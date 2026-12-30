@@ -35,8 +35,10 @@ cargo test --locked --release -p atomos-frametrace --test stopping -- --ignored 
 cargo test --locked --release -p atomos-ci --test bench_stopping -- --ignored --nocapture
 ```
 
-Every draw is seeded (xorshift64*), so the tables are the same on every
-run; the latency part ran in 1.6 s, the bench part in 0.01 s. The
+Every draw is seeded (xorshift64* when these runs were taken; since
+2026-12-29 the workspace's one seeded stream, `Seeded`, roadmap M3.248,
+whose tables differ in their draws from those below), so the tables are
+the same on every run; the latency part ran in 1.6 s, the bench part in 0.01 s. The
 frame-time part was taken again the same day on atomos-build3, after the
 block's review, from the laptop's measured first frames; the latency
 table came out the same to the digit.

@@ -165,7 +165,9 @@ fn main() {
 `synthetic N` builds an index of N names shaped like a home: directories
 (one name in eight) and files named from forty words -- five of them with
 accents or `\u{DF}`, so that one name in four or so takes the folding's slow
-path -- numbers and twelve extensions, from a fixed xorshift seed, each
+path -- numbers and twelve extensions, from a fixed xorshift seed (since 2026-12-29 drawn from the workspace's
+one seeded stream, `Seeded`, roadmap M3.248; the figures here are the
+xorshift corpus's), each
 placed in a directory picked at random. It measures the resident set
 before and after, the index's own count of its capacities
 (`Names::footprint`), fifteen runs of each query at a limit of 64, and the

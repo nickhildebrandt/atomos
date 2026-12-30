@@ -39,6 +39,10 @@ atomos-png = { workspace = true }
 # The `PulseAudio` native protocol (decision 0241): the devices and the
 # defaults the Sound page shows, and the requests it makes of them.
 atomos-pulseaudio = { workspace = true }
+# The workspace's one seeded stream, which the speaker test's white noise
+# is drawn from, of a fixed seed, so that its sound is the same every time
+# (CONTRIBUTING.md §5d rule 28).
+atomos-syscall-process = { workspace = true }
 # A service's state as its Varlink interface sends it, read into the
 # model's own types (decision 0136: a Varlink message is a JSON object).
 serde = { features = ["derive"], workspace = true }

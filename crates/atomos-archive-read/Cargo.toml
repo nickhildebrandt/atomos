@@ -58,6 +58,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The workspace's one seeded stream, which the PPMd tests' text and hostile
+# models are drawn from (CONTRIBUTING.md §5d rule 28).
+atomos-syscall-process = { workspace = true }
 # GNU tar, bsdtar, Info-ZIP's zip, 7-Zip and dpkg-deb, pinned and laid
 # over the machine's in a namespace of the oracle test's own (decision
 # 0077).

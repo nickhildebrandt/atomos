@@ -35,7 +35,7 @@ fn listed(revoked: &Item, good: &Item, filters: bool) -> List<Vec<u8>> {
         rank: 1,
         inverted: false,
     };
-    let filter = build(vec![(LOG, 0, 10)], &[set], &mut Draws(5)).encoding_3();
+    let filter = build(vec![(LOG, 0, 10)], &[set], &mut Draws::new(5)).encoding_3();
     let written = list::write(&Contents {
         crlite_moment: Moment(30),
         onecrl_moment: Moment(40),
@@ -69,11 +69,11 @@ fn a_public_chain_is_judged_by_onecrl_then_by_crlite_or_said_unknown() {
         &'a List<Vec<u8>>,
         Verdict,
     );
-    let keys = items([1; 32], 3, &mut Draws(6));
+    let keys = items([1; 32], 3, &mut Draws::new(6));
     let (revoked, good, unknown) = (&keys[0], &keys[1], &keys[2]);
     let list = listed(revoked, good, true);
     let bare = listed(revoked, good, false);
-    let stranger = &items([2; 32], 1, &mut Draws(7))[0];
+    let stranger = &items([2; 32], 1, &mut Draws::new(7))[0];
     let covered: &[([u8; 32], u64)] = &[(LOG, 5)];
     let outside: &[([u8; 32], u64)] = &[(LOG, 11)];
     let clean = [chained(1)];
@@ -164,7 +164,7 @@ fn a_public_chain_is_judged_by_onecrl_then_by_crlite_or_said_unknown() {
 #[test]
 fn a_project_chain_stands_where_every_key_stands() {
     let standing = Standing::new(Table::new(Moment(50), &[[1; 32], [2; 32]]).unwrap());
-    let leaf = &items([1; 32], 1, &mut Draws(8))[0];
+    let leaf = &items([1; 32], 1, &mut Draws::new(8))[0];
     let rows: [(Anchor, Option<&Standing>, Vec<Certificate>, Verdict); 6] = [
         (
             Anchor::Project,

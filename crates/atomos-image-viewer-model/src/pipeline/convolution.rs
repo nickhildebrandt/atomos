@@ -73,6 +73,8 @@ pub(super) fn convolved(
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::random::Seeded;
+
     use super::{convolved, extended};
 
     /// `input` convolved by the definition: every tap clamped, rows then
@@ -116,12 +118,9 @@ mod tests {
     #[test]
     fn the_strided_sums_are_the_definitions_bit_for_bit() {
         let (width, height) = (37, 23);
-        let mut state = 5_u32;
+        let mut stream = Seeded::new(5);
         let input: Vec<f32> = (0..width * height)
-            .map(|_| {
-                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                f32::from(u16::try_from(state >> 16).expect("16 bits")) / 65_536.0
-            })
+            .map(|_| f32::from(u16::try_from(stream.draw() >> 48).expect("16 bits")) / 65_536.0)
             .collect();
         let spline = [1.0 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0];
         let gaussian = [0.05, 0.1, 0.2, 0.3, 0.2, 0.1, 0.05];

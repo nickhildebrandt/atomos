@@ -11,6 +11,8 @@
     reason = "a test's filters are small: every width, offset and count fits the widths it is written in"
 )]
 
+use atomos_syscall_process::random::Seeded;
+
 /// A SHA-256 digest.
 pub(crate) type Digest = [u8; 32];
 
@@ -156,18 +158,20 @@ impl Item {
     }
 }
 
-/// A sequence of draws from a seed: splitmix64.
+/// A sequence of draws from a seed: the workspace's one seeded stream,
+/// `Seeded` (CONTRIBUTING.md §5d rule 28).
 #[derive(Debug, Clone)]
-pub(crate) struct Draws(pub(crate) u64);
+pub(crate) struct Draws(Seeded);
 
 impl Draws {
+    /// The draws that begin at `seed`.
+    pub(crate) fn new(seed: u64) -> Self {
+        Self(Seeded::new(seed))
+    }
+
     /// The next word.
     pub(crate) fn word(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
+        self.0.draw()
     }
 
     /// A digest of words drawn.

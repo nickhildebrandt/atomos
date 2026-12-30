@@ -29,6 +29,7 @@ use std::fmt::Write as _;
 use atomos_ruleset::evaluation::{Assumption, Evaluation, Fate, Included, Load};
 use atomos_ruleset::rules::{self, Field, Interval, families, protocols, states};
 use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE, Space, destination};
+use atomos_syscall_process::random::Seeded;
 
 /// The rules an input or forward chain draws from: a counter before each
 /// verdict, which tells where a packet ended.
@@ -205,8 +206,8 @@ fn ruleset_of(early: &[&str], input: &[&str], forward: &[&str], policies: (bool,
 }
 
 /// The family's rulesets the oracle loads: each rule alone in a chain of a
-/// policy each way, and twelve of several rules, drawn by a linear
-/// congruential generator so that every run loads the same.
+/// policy each way, and twelve of several rules, drawn from the
+/// workspace's one seeded stream so that every run loads the same.
 fn family() -> Vec<String> {
     let mut all = Vec::new();
     for rule in 0..RULES.len() {
@@ -220,12 +221,10 @@ fn family() -> Vec<String> {
     for rule in 0..EARLY.len() {
         all.push(ruleset(&[rule], &[], &[], (true, true)));
     }
-    let mut state: u64 = 0x2026_1223;
+    let mut stream = Seeded::new(0x2026_1223);
     let mut next = |below: usize| {
-        state = state
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        usize::try_from(state >> 33).expect("31 bits") % below
+        let most = u64::try_from(below - 1).expect("a bound of a usize");
+        usize::try_from(stream.up_to(most)).expect("below a usize")
     };
     for _ in 0..12 {
         let early: Vec<usize> = (0..next(3)).map(|_| next(EARLY.len())).collect();
@@ -957,8 +956,8 @@ fn sending_ruleset(output: &[usize], leaving: &[usize], policies: (bool, bool)) 
 
 /// The family of rulesets of what the machine sends the oracle loads: each
 /// rule alone in its chain of a policy each way, and eight of several rules
-/// drawn by a linear congruential generator, so that every run loads the
-/// same.
+/// drawn from the workspace's one seeded stream, so that every run loads
+/// the same.
 fn sending_family() -> Vec<String> {
     let mut all = Vec::new();
     for rule in 0..SENT_RULES.len() {
@@ -969,12 +968,10 @@ fn sending_family() -> Vec<String> {
     for rule in 0..LEAVING_RULES.len() {
         all.push(sending_ruleset(&[], &[rule], (true, false)));
     }
-    let mut state: u64 = 0x2026_1226;
+    let mut stream = Seeded::new(0x2026_1226);
     let mut next = |below: usize| {
-        state = state
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        usize::try_from(state >> 33).expect("31 bits") % below
+        let most = u64::try_from(below - 1).expect("a bound of a usize");
+        usize::try_from(stream.up_to(most)).expect("below a usize")
     };
     for _ in 0..8 {
         let output: Vec<usize> = (0..=next(4)).map(|_| next(SENT_RULES.len())).collect();

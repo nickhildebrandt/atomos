@@ -8,26 +8,11 @@
 use atomos_statistics::{
     BudgetSequence, Evidence, Level, MOST_RUNS, QuantileSequence, Runs, Sample, Standing,
 };
+use atomos_syscall_process::random::Seeded;
 
 /// 90 % and 95 %.
 const NINETY: Level = Level::percent::<90>();
 const NINETY_FIVE: Level = Level::percent::<95>();
-
-/// A seeded source of uniform draws in [0, 1): xorshift64* (Vigna, 2016),
-/// 53 bits of it.
-struct Uniform(u64);
-
-impl Uniform {
-    fn draw(&mut self) -> f64 {
-        self.0 ^= self.0 >> 12;
-        self.0 ^= self.0 << 25;
-        self.0 ^= self.0 >> 27;
-        let drawn = self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11;
-        #[expect(clippy::cast_precision_loss, reason = "53 bits, exact in f64")]
-        let drawn = drawn as f64;
-        drawn / 9_007_199_254_740_992.0
-    }
-}
 
 /// The most errors of `runs` a bound of `rate` allows, with three standard
 /// deviations of a binomial count for chance.
@@ -52,14 +37,14 @@ fn allowed(runs: u32, rate: f64) -> u32 {
 /// chance: 45 of 300).
 #[test]
 fn the_sequence_holds_the_quantile_at_every_count_as_often_as_it_promises() {
-    let mut uniform = Uniform(0x9E37_79B9_7F4A_7C15);
+    let mut uniform = Seeded::new(0x9E37_79B9_7F4A_7C15);
     for level in [0.5, 0.95] {
         let mut missed = 0;
         for _ in 0..300 {
             let mut sequence = QuantileSequence::new(Level::new(level).expect("a level"), NINETY);
             let mut ever = false;
             for _ in 0..400 {
-                sequence.observe(uniform.draw()).expect("finite");
+                sequence.observe(uniform.unit()).expect("finite");
                 ever |= sequence.lower().is_some_and(|lower| lower > level)
                     || sequence.upper().is_some_and(|upper| upper < level);
             }
@@ -83,12 +68,12 @@ fn the_sequence_holds_the_quantile_at_every_count_as_often_as_it_promises() {
 /// three standard deviations for chance: 33 of 400).
 #[test]
 fn a_budget_at_the_quantile_is_decided_either_way_as_seldom_as_promised() {
-    let mut uniform = Uniform(0xD1B5_4A32_D192_ED03);
+    let mut uniform = Seeded::new(0xD1B5_4A32_D192_ED03);
     let (mut within, mut above) = (0, 0);
     for _ in 0..400 {
         let mut judged = BudgetSequence::new(NINETY_FIVE, 0.95, NINETY).expect("a judgement");
         for _ in 0..600 {
-            judged.observe(uniform.draw()).expect("finite");
+            judged.observe(uniform.unit()).expect("finite");
         }
         match judged.standing() {
             Some(Standing::Within) => within += 1,
@@ -111,17 +96,17 @@ fn a_budget_at_the_quantile_is_decided_either_way_as_seldom_as_promised() {
 /// none beyond, every run decides within at exactly 98 samples.
 #[test]
 fn a_quantile_far_from_its_budget_is_decided_early_and_rightly() {
-    let mut uniform = Uniform(0x2545_F491_4F6C_DD1D);
+    let mut uniform = Seeded::new(0x2545_F491_4F6C_DD1D);
     for _ in 0..200 {
         let mut judged = BudgetSequence::new(NINETY_FIVE, 0.8, NINETY_FIVE).expect("a judgement");
         while judged.decided_at().is_none() && judged.sequence().count() < 300 {
-            judged.observe(uniform.draw()).expect("finite");
+            judged.observe(uniform.unit()).expect("finite");
         }
         assert_eq!(judged.standing(), Some(Standing::Above));
         assert!(judged.p_within() <= 0.025);
         let mut judged = BudgetSequence::new(NINETY_FIVE, 1.0, NINETY_FIVE).expect("a judgement");
         while judged.decided_at().is_none() {
-            judged.observe(uniform.draw()).expect("finite");
+            judged.observe(uniform.unit()).expect("finite");
         }
         assert_eq!(judged.standing(), Some(Standing::Within));
         assert_eq!(judged.decided_at(), Some(98));
@@ -142,8 +127,8 @@ fn a_quantile_far_from_its_budget_is_decided_early_and_rightly() {
 /// twentieth of the runs (33 of 400 with chance).
 #[test]
 fn ties_at_the_quantile_are_held_on_both_sides() {
-    let mut uniform = Uniform(0x6A09_E667_F3BC_C909);
-    let mut digit = || (uniform.draw() * 10.0).floor();
+    let mut uniform = Seeded::new(0x6A09_E667_F3BC_C909);
+    let mut digit = || (uniform.unit() * 10.0).floor();
     for (level, least, greatest) in [(0.45, 4.0, 4.0), (0.5, 4.0, 5.0)] {
         let mut missed = 0;
         for _ in 0..300 {
@@ -202,8 +187,8 @@ fn run(budget: f64, draw: &mut impl FnMut() -> f64) -> (BudgetSequence, Evidence
 /// point, which a rerun passes in most claims.
 #[test]
 fn a_claim_run_again_until_it_passes_passes_wrongly_as_seldom_as_promised() {
-    let mut uniform = Uniform(0xBB67_AE85_84CA_A73B);
-    let mut draw = || uniform.draw();
+    let mut uniform = Seeded::new(0xBB67_AE85_84CA_A73B);
+    let mut draw = || uniform.unit();
     let (mut combined_passed, mut point_passed) = (0, 0);
     for _ in 0..300 {
         let mut runs = Runs::new(NINETY_FIVE);
@@ -239,8 +224,8 @@ fn a_claim_run_again_until_it_passes_passes_wrongly_as_seldom_as_promised() {
 /// every claim of 100 within ten runs.
 #[test]
 fn a_claim_within_its_budget_passes_once_its_runs_decide() {
-    let mut uniform = Uniform(0x3C6E_F372_FE94_F82B);
-    let mut draw = || uniform.draw();
+    let mut uniform = Seeded::new(0x3C6E_F372_FE94_F82B);
+    let mut draw = || uniform.unit();
     for _ in 0..100 {
         let mut runs = Runs::new(NINETY_FIVE);
         while runs.decided().is_none() && runs.count() < 10 {
@@ -314,14 +299,14 @@ fn the_sign_test_written_out_takes_the_order_statistics_it_named() {
 /// (measurement 0482), the reason it went.
 #[test]
 fn runs_at_their_bound_are_decided_wrongly_as_seldom_as_promised_and_the_sign_test_was_not() {
-    let mut uniform = Uniform(0x510E_527F_ADE6_82D1);
+    let mut uniform = Seeded::new(0x510E_527F_ADE6_82D1);
     let comparisons = 4_000;
     let (mut sequence, mut sign) = ([0_u32; 2], [0_u32; 2]);
     for _ in 0..comparisons {
         let mut judged = BudgetSequence::median_of_runs(0.5).expect("a judgement");
         let (mut within, mut runs, mut signed) = (0, 0, None);
         while judged.wants_more(MOST_RUNS) || (signed.is_none() && runs < MOST_RUNS) {
-            let run = uniform.draw();
+            let run = uniform.unit();
             if judged.wants_more(MOST_RUNS) {
                 judged.observe(run).expect("finite");
             }
@@ -470,13 +455,13 @@ fn the_runs_characteristic_is_the_simulated_one_and_keeps_its_promise() {
     assert!(sign.decided.iter().all(|share| *share > 0.01), "{sign:?}");
     let far = sequence_characteristic(0.99);
     assert!(far.decided[0] > 0.999_999 && far.runs < 11.0, "{far:?}");
-    let mut uniform = Uniform(0x9B05_688C_2B3E_6C1F);
+    let mut uniform = Seeded::new(0x9B05_688C_2B3E_6C1F);
     let comparisons = 4_000_u32;
     let mut decided = 0_u32;
     for _ in 0..comparisons {
         let mut judged = BudgetSequence::median_of_runs(0.5).expect("a judgement");
         while judged.wants_more(MOST_RUNS) {
-            judged.observe(uniform.draw()).expect("finite");
+            judged.observe(uniform.unit()).expect("finite");
         }
         decided += u32::from(judged.decided_at().is_some());
     }
@@ -490,8 +475,8 @@ fn the_runs_characteristic_is_the_simulated_one_and_keeps_its_promise() {
 
 /// A seeded source of normal draws, Box and Muller's transform of two
 /// uniform ones.
-fn normal(uniform: &mut Uniform) -> f64 {
-    let (first, second) = (1.0 - uniform.draw(), uniform.draw());
+fn normal(uniform: &mut Seeded) -> f64 {
+    let (first, second) = (1.0 - uniform.unit(), uniform.unit());
     (-2.0 * first.ln()).sqrt() * (std::f64::consts::TAU * second).cos()
 }
 
@@ -548,7 +533,7 @@ fn the_runs_a_median_held_to_its_bound_needs() {
         "noise, effect | runs (mean / median / 90th): sign test, sequence, sequence without a \
          most (to 1,000) | decided within of 45: sign test, sequence"
     );
-    let mut uniform = Uniform(0x1F83_D9AB_FB41_BD6B);
+    let mut uniform = Seeded::new(0x1F83_D9AB_FB41_BD6B);
     for spread in [0.05, 0.10] {
         for effect in [0.02_f64, 0.05, 0.10] {
             let median = (1.0 - effect).ln();

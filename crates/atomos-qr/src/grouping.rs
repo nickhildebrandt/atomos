@@ -501,10 +501,13 @@ fn neighbours(patterns: &[FinderPattern], corner: usize) -> (Vec<Neighbour>, Vec
 
 #[cfg(test)]
 mod tests {
+    use atomos_syscall_process::random::Seeded;
+
     use super::{
         EVEN, Evidence, Groups, LOPSIDED, Neighbour, Taken, Timing, Tried, grouped, neighbours,
         ranked_pairs, symbols, symbols_within,
     };
+    use crate::codewords;
     use crate::decode::{self, FormatCopies};
     use crate::encode::{Segment, Symbol, encode};
     use crate::finder::{self, FinderPattern};
@@ -715,21 +718,24 @@ mod tests {
         );
     }
 
-    /// The symbol in which the property of `tests/round_trip.rs` found three
-    /// finder-like shapes of the data (its kept case): version 36 at level
-    /// H, mask 6, the first of three parts, and 996 bytes of a xorshift
-    /// sequence.
+    /// The seed of the kept case's payload: the first seed from nought
+    /// whose symbol -- version 36 at level H, mask 6, the first of three
+    /// parts, and 996 bytes drawn from `Seeded` -- has three finder-like
+    /// shapes in its data that the five tests below hold to what they
+    /// assert, found by a search over seeds in this module's test build
+    /// with those tests as its predicate (the case the property of
+    /// `tests/round_trip.rs` once found, drawn anew from the workspace's
+    /// one generator, CONTRIBUTING.md §5d rule 28).
+    const SHAPES_SEED: u64 = 138_954;
+
+    /// The shapes as a pass groups them, by their place among the six
+    /// patterns a scan finds: below, corner and beside.
+    const SHAPES: [usize; 3] = [3, 2, 4];
+
+    /// The symbol whose data has three finder-like shapes ([`SHAPES_SEED`]).
     fn version_36_with_shapes() -> (Vec<u8>, Symbol) {
-        // The kept case's seed, odd as the property makes it.
-        let mut state: u64 = 16_831_577_372_416_137_615;
-        let payload: Vec<u8> = (0..996)
-            .map(|_| {
-                state ^= state << 13;
-                state ^= state >> 7;
-                state ^= state << 17;
-                state.to_le_bytes()[0]
-            })
-            .collect();
+        let mut stream = Seeded::new(SHAPES_SEED);
+        let payload: Vec<u8> = (0..996).map(|_| stream.draw().to_be_bytes()[0]).collect();
         let part = Part {
             index: 0,
             total: 3,
@@ -764,17 +770,14 @@ mod tests {
         let patterns = finder::located(raster);
         assert_eq!(patterns.len(), 6, "the three corners and three shapes");
         assert!(
-            ranked_pairs(&patterns, 4, LOPSIDED).contains(&(3, 2)),
+            ranked_pairs(&patterns, SHAPES[1], LOPSIDED).contains(&(SHAPES[0], SHAPES[2])),
             "the shapes pair as a group's corners"
         );
         let mut copy = raster.clone();
         let mut budget = SearchBudget::of(&copy);
-        let placement = location::placed(
-            &mut copy,
-            &[patterns[3], patterns[4], patterns[2]],
-            &mut budget,
-        )
-        .expect("the shapes locate a symbol");
+        let placement =
+            location::placed(&mut copy, &SHAPES.map(|index| patterns[index]), &mut budget)
+                .expect("the shapes locate a symbol");
         assert!(
             (0..placement.places()).any(|place| {
                 placement
@@ -802,7 +805,7 @@ mod tests {
         assert!(
             location::placed(
                 &mut raster.clone(),
-                &[patterns[3], patterns[4], patterns[2]],
+                &SHAPES.map(|index| patterns[index]),
                 &mut budget
             )
             .is_none(),
@@ -844,15 +847,32 @@ mod tests {
         assert!(!taken.is_free(patterns.len(), Evidence::Read), "no pattern");
     }
 
-    /// The version-36 symbol drawn with two bands of modules inverted,
-    /// rows 10 to 35 of columns 10 to 149 and rows 70 to 130 of columns 45
-    /// to 155 -- about 1 300 of its 3 706 codewords, past what Reed-Solomon
-    /// mends --; its finder patterns, the copies of its format and the
-    /// shapes, two modules around each, are outside them.
+    /// The version-36 symbol drawn with the modules of the lower half of its
+    /// encoding region inverted -- from its middle row to ten modules above
+    /// its bottom edge, ten in from each side --, past what Reed-Solomon
+    /// mends, but for its function patterns and for the finder patterns a
+    /// scan of it finds, two modules around each: its own corners, the
+    /// copies of its format, its timing and version information and the
+    /// shapes are outside the inverted.
     fn past_its_correction(symbol: &Symbol) -> Raster {
+        let side = symbol.side();
+        let mut raster = drawn(symbol, |row, column| symbol.is_dark(row, column));
+        // Each pattern's centre as a module: three pixels a module, a
+        // quiet zone of four.
+        let centres: Vec<(usize, usize)> = finder::located(&mut raster)
+            .iter()
+            .filter_map(|pattern| {
+                let module = |pixel: i32| usize::try_from(pixel / 3 - 4).ok();
+                Some((module(pattern.centre.y)?, module(pattern.centre.x)?))
+            })
+            .collect();
         let damaged = |row: usize, column: usize| {
-            ((10..36).contains(&row) && (10..150).contains(&column))
-                || ((70..131).contains(&row) && (45..156).contains(&column))
+            (side / 2..side - 10).contains(&row)
+                && (10..side - 10).contains(&column)
+                && !codewords::is_function_module(symbol.version(), row, column)
+                && centres.iter().all(|&(centre_row, centre_column)| {
+                    row.abs_diff(centre_row) > 5 || column.abs_diff(centre_column) > 5
+                })
         };
         drawn(symbol, |row, column| {
             symbol.is_dark(row, column) != damaged(row, column)

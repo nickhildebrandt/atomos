@@ -6,6 +6,7 @@
 mod common;
 
 use atomos_graphics::{Colour, Error, Format, Misfit, Rect, Renderer, Size};
+use atomos_syscall_process::random::Seeded;
 
 use common::{output, pixel, renderer};
 
@@ -1020,19 +1021,16 @@ fn on_softpipe(test: &str) -> Softpipe {
 
 /// A window's pixels of `size`, `seed` apart from another's: light greys
 /// of every shade, opaque but for a translucent border 12 pixels wide, as
-/// a window's shadow.
+/// a window's shadow, drawn from the workspace's seeded stream.
 fn windowed(size: Size, seed: u32) -> Vec<u8> {
-    let mut state = seed.wrapping_mul(2_654_435_761).wrapping_add(1);
+    let mut stream = Seeded::new(u64::from(seed));
     let mut pixels = Vec::new();
     for y in 0..size.height {
         for x in 0..size.width {
-            state ^= state << 13;
-            state ^= state >> 17;
-            state ^= state << 5;
             let border = x < 12 || y < 12 || x + 12 >= size.width || y + 12 >= size.height;
-            let [low, high, ..] = state.to_le_bytes();
+            let [low, ..] = stream.draw().to_le_bytes();
             let alpha = if border { low } else { 255 };
-            let grey = u16::from(200 + high % 50) * u16::from(alpha) / 255;
+            let grey = (200 + stream.up_to(49)) * u64::from(alpha) / 255;
             let grey = u8::try_from(grey).expect("a byte");
             pixels.extend_from_slice(&[grey, grey, grey, alpha]);
         }

@@ -12,10 +12,11 @@ mod common;
 use atomos_qr::{
     CharacterSet, Code, ErrorCorrectionLevel, Grey, Part, Segment, data_codewords, encode, read,
 };
+use atomos_syscall_process::random::Seeded;
 use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 use proptest::{option, sample};
 
-use common::{Symbol, upright, xorshift};
+use common::{Symbol, upright};
 
 /// The levels.
 const LEVELS: [ErrorCorrectionLevel; 4] = [
@@ -87,14 +88,16 @@ impl Mode {
         }
     }
 
-    /// The character `value` picks.
-    fn character(self, value: u64) -> u8 {
-        let pick = |set: &[u8]| set[usize::try_from(value).unwrap_or(0) % set.len()];
-        match self {
-            Self::Numeric => pick(b"0123456789"),
-            Self::Alphanumeric => pick(ALPHANUMERIC),
-            Self::Byte => value.to_le_bytes()[0],
-        }
+    /// A character of the mode drawn from `stream`, each as likely as any
+    /// other.
+    fn character(self, stream: &mut Seeded) -> u8 {
+        let set: &[u8] = match self {
+            Self::Numeric => b"0123456789",
+            Self::Alphanumeric => ALPHANUMERIC,
+            Self::Byte => return stream.draw().to_be_bytes()[0],
+        };
+        let most = u64::try_from(set.len() - 1).unwrap_or(0);
+        set[usize::try_from(stream.up_to(most)).unwrap_or(0)]
     }
 }
 
@@ -132,7 +135,8 @@ proptest! {
         };
         let least = most(mode, version - 1, level, header).map_or(0, |count| count + 1);
         let count = if least > largest { largest } else { least + length.index(largest - least + 1) };
-        let payload: Vec<u8> = xorshift(seed).take(count).map(|value| mode.character(value)).collect();
+        let mut stream = Seeded::new(seed);
+        let payload: Vec<u8> = (0..count).map(|_| mode.character(&mut stream)).collect();
         let mut segments = Vec::new();
         if let Some(part) = part {
             segments.push(Segment::part(part).expect("a part"));

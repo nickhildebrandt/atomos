@@ -21,9 +21,9 @@ use atomos_pppoe::ppp::protocol::{CHAP, IPCP, LCP};
 use atomos_pppoe::ppp::{Method, options};
 
 use crate::common::{
-    AC, ACCOUNT, CHAP_MD5, HOST, Harness, PASSWORD, SESSION, Seeded, authenticated, challenge,
-    concentrator_request, control_write, ipv4_up, offer, option_written, settings, spread,
-    termination,
+    AC, ACCOUNT, CHAP_MD5, HOST, Harness, PASSWORD, SESSION, SeededRandomness, authenticated,
+    challenge, concentrator_request, control_write, ipv4_up, offer, option_written, settings,
+    spread, termination,
 };
 
 /// The client against the concentrator `atomos test` dials, over its
@@ -44,7 +44,7 @@ mod end_to_end {
     use super::common::driver::{Driver, Wire};
     use super::{
         ACCOUNT, Authentication, Client, Duration, Event, Fact, Failure, HOST, Ipv4, Method,
-        PASSWORD, Seeded, Watch, settings,
+        PASSWORD, SeededRandomness, Watch, settings,
     };
 
     /// The card's end of the concentrator's wire.
@@ -71,7 +71,7 @@ mod end_to_end {
     /// wire, whose watch looks every second.
     struct Line {
         concentrator: Concentrator,
-        driver: Driver<Card, Seeded>,
+        driver: Driver<Card, SeededRandomness>,
         _open: Directory,
         _directory: tempfile::TempDir,
     }
@@ -108,7 +108,7 @@ mod end_to_end {
             let client = Client::new(settings).expect("a client");
             Self {
                 concentrator,
-                driver: Driver::new(client, Seeded::new(11), HOST, card),
+                driver: Driver::new(client, SeededRandomness::new(11), HOST, card),
                 _open: open,
                 _directory: directory,
             }
