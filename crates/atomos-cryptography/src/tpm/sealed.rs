@@ -12,7 +12,7 @@ use tss_esapi::handles::{KeyHandle, SessionHandle};
 use tss_esapi::interface_types::algorithm::{HashingAlgorithm, PublicAlgorithm};
 use tss_esapi::interface_types::session_handles::AuthSession;
 use tss_esapi::structures::{
-    Digest, KeyedHashScheme, Public, PublicBuilder, PublicKeyedHashParameters, SensitiveData,
+    Auth, Digest, KeyedHashScheme, Public, PublicBuilder, PublicKeyedHashParameters, SensitiveData,
 };
 
 use super::{Error, KeyPair, Step, Tpm, refused, refused_in_policy};
@@ -33,15 +33,38 @@ pub struct Sealing {
     pub policy: [u8; 32],
 }
 
+/// The most bytes an object's authorization value holds: a SHA-256
+/// digest's, the name algorithm of every object sealed here (TPM 2.0 Part
+/// 1, §19.6.4: an `authValue` no longer than its object's name digest).
+pub const LARGEST_AUTHORIZATION: usize = 32;
+
+/// `auth` as the binding takes an authorization value, held to
+/// [`LARGEST_AUTHORIZATION`] first.
+fn authorization(auth: &[u8]) -> Result<Auth, Error> {
+    if auth.len() > LARGEST_AUTHORIZATION {
+        return Err(Error::Unfit(format!(
+            "an authorization value of {} bytes, where an object's holds \
+             {LARGEST_AUTHORIZATION} at most",
+            auth.len()
+        )));
+    }
+    Auth::try_from(auth.to_vec()).map_err(|why| refused("TPM2_Create", why))
+}
+
 impl Tpm {
     /// `secret` sealed by the TPM under the persistent `parent`, as
-    /// `sealing` says (`TPM2_Create`), in a session salted by the parent and
-    /// bound to it, so that the secret crosses to the TPM encrypted.
+    /// `sealing` says (`TPM2_Create`), its authorization value `auth` --
+    /// none where `None`: an object whose policy alone opens it --, in a
+    /// session salted by the parent and bound to it, so that the secret and
+    /// the value cross to the TPM encrypted. The one sealing function:
+    /// every sealed data object of atomos's is made here, the vault's and
+    /// a person's alike (decision 0258; decision 0316 point 4).
     ///
     /// # Errors
     ///
     /// [`Error::Unfit`] for an empty secret or one larger than
-    /// [`LARGEST_SECRET`]; [`Error::Empty`] where nothing is kept at
+    /// [`LARGEST_SECRET`], and for an authorization value longer than
+    /// [`LARGEST_AUTHORIZATION`]; [`Error::Empty`] where nothing is kept at
     /// `parent`; [`Error::Refused`] where the TPM did not make it -- for
     /// attributes a sealed data object cannot have among others.
     pub fn seal(
@@ -49,6 +72,7 @@ impl Tpm {
         parent: u32,
         sealing: &Sealing,
         secret: &[u8],
+        auth: Option<&[u8]>,
     ) -> Result<KeyPair, Error> {
         if secret.is_empty() || secret.len() > LARGEST_SECRET {
             return Err(Error::Unfit(format!(
@@ -56,13 +80,14 @@ impl Tpm {
                 secret.len()
             )));
         }
+        let auth = auth.map(authorization).transpose()?;
         let parent = self.kept(parent)?;
         let public = sealed_public(sealing).map_err(|why| refused("TPM2_Create", why))?;
         let sensitive =
             SensitiveData::try_from(secret.to_vec()).map_err(|why| refused("TPM2_Create", why))?;
         let session = self.session(parent, SessionType::Hmac)?;
         let created = self.context.execute_with_session(Some(session), |context| {
-            context.create(parent, public, None, Some(sensitive), None, None)
+            context.create(parent, public, auth, Some(sensitive), None, None)
         });
         self.flushed(SessionHandle::from(session).into());
         let created = created.map_err(|why| refused("TPM2_Create", why))?;
@@ -72,25 +97,40 @@ impl Tpm {
     /// The secret `pair` holds, loaded under the persistent `parent` and
     /// opened (`TPM2_Unseal`) in a policy session salted by the parent and
     /// walked through `policy` first -- the object's own `authPolicy`
-    /// decides whether the TPM opens it --, the answer encrypted. A PCR
-    /// measured while a session is open fails it, and a new session is
-    /// started, as [`Self::sign`] does.
+    /// decides whether the TPM opens it --, the answer encrypted. Where
+    /// `auth` is given, it is the object's authorization value the session
+    /// proves it holds, which a policy's [`Step::AuthValue`] asks for -- the
+    /// value itself never sent. A PCR measured while a session is open
+    /// fails it, and a new session is started, as [`Self::sign`] does.
     ///
     /// # Errors
     ///
     /// [`Error::PolicyRefused`] where the TPM's state is not what the
     /// policy binds, or the approved policy's signature is not its key's;
-    /// [`Error::PcrsChanged`] where a PCR was measured during each of the
-    /// sessions; [`Error::Unmarshalled`] and [`Error::Refused`] as
-    /// [`Self::loaded`] says, and for any other refusal.
+    /// [`Error::Unauthorised`] where `auth` is not the object's value, a
+    /// failure the TPM counts against its dictionary-attack protection
+    /// unless the object is `noDA`; [`Error::LockedOut`] where that
+    /// protection refuses every try now; [`Error::PcrsChanged`] where a PCR
+    /// was measured during each of the sessions; [`Error::Unfit`] for an
+    /// authorization value longer than [`LARGEST_AUTHORIZATION`];
+    /// [`Error::Unmarshalled`] and [`Error::Refused`] as [`Self::loaded`]
+    /// says, and for any other refusal.
     pub fn unseal(
         &mut self,
         parent: u32,
         pair: &KeyPair,
         policy: &[Step],
+        auth: Option<&[u8]>,
     ) -> Result<atomos_secret::Bytes, Error> {
+        let auth = auth.map(authorization).transpose()?;
         let parent_handle = self.kept(parent)?;
         let object = self.load(parent, pair)?;
+        if let Some(auth) = auth
+            && let Err(why) = self.context.tr_set_auth(object.into(), auth)
+        {
+            self.flushed(object.into());
+            return Err(refused("Esys_TR_SetAuth", why));
+        }
         let opened =
             super::policy::attempted(self, |tpm| tpm.unsealed_once(parent_handle, object, policy));
         self.flushed(object.into());

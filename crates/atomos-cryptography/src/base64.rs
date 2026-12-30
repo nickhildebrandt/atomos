@@ -42,6 +42,41 @@ pub fn decode_secret(text: &str) -> Result<atomos_secret::Bytes, Malformed> {
     Ok(atomos_secret::Bytes::from(decode(text)?))
 }
 
+/// `bytes` in standard base64 without its padding: the alphabet of RFC
+/// 4648 section 4 and no `=`, as a PHC string writes its salt and its
+/// hash, and what keeps a `=` out of a file people read -- the vault's,
+/// a passphrase's header ([`crate::password::Header`]).
+#[must_use]
+pub fn encode_unpadded(bytes: &[u8]) -> String {
+    let mut text = encode(bytes);
+    text.truncate(text.trim_end_matches('=').len());
+    text
+}
+
+/// The bytes `text` writes in standard base64 without its padding, read
+/// strictly: only the alphabet of RFC 4648 section 4, no padding, no white
+/// space, and the bits a writer leaves zero zero -- the one text
+/// [`encode_unpadded`] writes of the bytes. OpenSSL's reader takes more,
+/// and a reader that took more shapes than its writer makes would take
+/// shapes nothing writes.
+///
+/// # Errors
+///
+/// [`Malformed`], for any other text.
+pub fn decode_unpadded(text: &str) -> Result<Vec<u8>, Malformed> {
+    let alphabet = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'+' || byte == b'/';
+    if text.len() % 4 == 1 || !text.bytes().all(alphabet) {
+        return Err(Malformed);
+    }
+    let padded = format!("{text}{}", "=".repeat((4 - text.len() % 4) % 4));
+    let bytes = decode(&padded)?;
+    if encode_unpadded(&bytes) == text {
+        Ok(bytes)
+    } else {
+        Err(Malformed)
+    }
+}
+
 /// `bytes` in base64url without padding (RFC 4648 section 5; RFC 7515
 /// section 2's `BASE64URL`): standard base64 with `-` for `+`, `_` for `/`,
 /// and no `=`.
@@ -100,7 +135,42 @@ pub fn decode_url(text: &str) -> Result<Vec<u8>, Malformed> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Malformed, decode, decode_secret, decode_url, encode, encode_url};
+    use super::{
+        Malformed, decode, decode_secret, decode_unpadded, decode_url, encode, encode_unpadded,
+        encode_url,
+    };
+
+    /// Verifies: REQ-CRYPTO-280. Technique: partition. Oracle: specification
+    /// -- RFC 4648 section 10's vectors, the padding taken off.
+    #[test]
+    fn rfc_4648_s_examples_are_written_and_read_back_without_their_padding() {
+        for (bytes, text) in [
+            ("", ""),
+            ("f", "Zg"),
+            ("fo", "Zm8"),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg"),
+            ("fooba", "Zm9vYmE"),
+            ("foobar", "Zm9vYmFy"),
+        ] {
+            assert_eq!(encode_unpadded(bytes.as_bytes()), text);
+            assert_eq!(decode_unpadded(text).as_deref(), Ok(bytes.as_bytes()));
+        }
+    }
+
+    /// Verifies: REQ-CRYPTO-280. Technique: partition. Oracle: specification.
+    /// Each of these OpenSSL's
+    /// reader alone would take, or say something of: the padding, white
+    /// space inside or around, the URL alphabet, a character too many, and
+    /// bits past the last byte that are not zero.
+    #[test]
+    fn unpadded_base64_is_read_only_as_it_is_written() {
+        for text in [
+            "Zg==", "Zm8=", "Zm9v Yg", "Zm9v\nYg", " Zm9v", "Zm9v\n", "Zm-_", "Zm9vY", "Zh", "Zm9",
+        ] {
+            assert_eq!(decode_unpadded(text), Err(Malformed), "{text:?}");
+        }
+    }
 
     #[test]
     fn rfc_4648_s_examples_are_written_and_read_back() {
@@ -171,6 +241,20 @@ mod tests {
             let text = encode_url(&bytes);
             prop_assert!(!text.contains(['=', '+', '/']));
             prop_assert_eq!(decode_url(&text), Ok(bytes));
+        }
+
+        /// Verifies: REQ-CRYPTO-280. Technique: property. Oracle: relation.
+        /// What is written is read back, and whatever text is read is the one way of writing what
+        /// it says.
+        #[test]
+        fn unpadded_base64_reads_back_what_it_wrote_and_each_text_as_one_thing(
+            bytes in proptest::collection::vec(any::<u8>(), 0..96),
+            text in "[A-Za-z0-9+/=\n ]{0,24}",
+        ) {
+            prop_assert_eq!(decode_unpadded(&encode_unpadded(&bytes)), Ok(bytes));
+            if let Ok(read) = decode_unpadded(&text) {
+                prop_assert_eq!(encode_unpadded(&read), text);
+            }
         }
     }
 }

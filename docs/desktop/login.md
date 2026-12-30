@@ -372,6 +372,86 @@ own threshold there.
 - The greeter, every lock screen and every program through `verify` count
   against the one run of the account they name.
 
+## The person's store key
+
+Each person has a **store key** on each machine, the key of their own
+store of passwords and keys (Passwords and Keys, decision 0316 point 4;
+roadmap M6.36). Only the person opens it, an administrator neither: it is
+never escrowed, never in a backup, and nothing of it is derived from the
+key that opens the person's files.
+
+- **Made at the first login.** Once PAM has said a person's password is
+  right at the login screen or at their lock screen, the daemon opens their
+  store key with it, or, at their first login on this machine, makes 32
+  random bytes. It keeps it in one file per person,
+  `/var/lib/atomos-login/store-keys/<uid>/store-key`, in the daemon's
+  own directory, which no person reads. The file holds the key sealed under
+  the password and this machine's TPM: Argon2id over the password gives
+  the authorization of a secret the TPM keeps under its dictionary-attack
+  protection, and the key is sealed under both. A copy of the file opens
+  nothing without this TPM, and a wrong guess at it is counted by the TPM.
+  The console and polkit, which ask through `verify`, open nothing of it.
+- **Handed to the store**, `atomos-credentials-store@<uid>`, before the
+  person is told they are in -- at the login screen, and again at each
+  unlock of the lock screen: the store drops the key when the machine
+  suspends. The daemon first has systemd start the person's store and
+  waits, within a bound, for systemd's word that its start job ended --
+  once the store said it is ready --, an event, never a look again; a
+  store that runs already ends its job at once. A key that does not reach
+  the store is said in the journal and told to the person, who locks the
+  screen and unlocks it to have it handed again. **After a suspend, the
+  person types their full password** to unlock -- a fingerprint cannot
+  open the store key, which only the password and the TPM open -- and the
+  key is handed again. A machine that is locked but running keeps the key
+  in the store, so nothing the person keeps stops working while they are
+  away. The key goes over the store's socket,
+  `/run/atomos-credentials-store/<uid>/key`, in a file of secret memory of
+  its own (`memfd_secret`), never in ordinary memory: the daemon sends it
+  only after it has judged the process at the other end, by its pidfd, to
+  be of the person's store unit, as that unit's own control group lists
+  it. The store binds its socket itself: a socket systemd listens on for
+  it would name systemd as the process at the other end. The daemon never
+  writes into the file once handed, so that a store slower than the
+  daemon waits never takes a key wiped half way; the store wipes it as it
+  takes it, and the kernel clears secret memory's pages as the file's
+  last descriptor closes.
+- **A password changed elsewhere** -- in Identity, on another machine --
+  opens nothing of the file: the TPM counts that try as a failure, so the
+  daemon asks it with that password once while it runs, and asks for the
+  password before it. Each answer is counted by the [wait after
+  failures](#the-wait-after-failures) like any guess before the TPM is
+  asked; one that opens nothing -- a typo -- changes nothing, is said, and
+  the question is asked again, until the wait stops it. The right one
+  opens the key, which is sealed anew under the current password. A
+  cancel, or the wait, changes nothing: the next login asks again.
+- **A password before that is not known** -- an administrator reset the
+  password, or it is forgotten -- is said by leaving the question empty:
+  the daemon says what that means, that the passwords and keys stay
+  locked until the recovery code opens them, and asks once more. Only an
+  empty answer again sets the file aside, as `locked-<second>` beside it,
+  never deleted; a new store key is made, and the person is told that their
+  passwords and keys are kept locked, to be opened with their recovery
+  code. **The password before, found again, still opens the file set
+  aside**: nothing of it is changed. No typo ever sets anything aside.
+- **A file this machine's TPM did not make** -- the TPM was cleared, or the
+  mainboard replaced -- is told by the TPM's own answer as it loads the
+  file's object (`TPM_RC_INTEGRITY`), never by a busy TPM, one in
+  lockout, or none: the file is set aside, never deleted, a new store key
+  is made, the person is told that their passwords and keys are kept
+  locked for their recovery code, and the journal says it as a security
+  event (`login-store-key-replaced`).
+- **One file for one purpose.** The person's key K, which opens their
+  files and is escrowed, is sealed by the same two halves; each purpose's
+  file has a first line and derivation labels of its own, so that a K
+  file put in the place of the store key's is refused as it is read, and,
+  its first line rewritten, opens nothing -- the TPM refuses the
+  authorization and counts it.
+- A TPM that refuses -- in dictionary-attack lockout, or not there -- or a
+  store that takes nothing lets the person in all the same, and is said in
+  the journal.
+- Each person's key is opened under a lock of their own: one person's
+  derivation, or a slow TPM, never holds another person's login.
+
 ## The daemon's unit, at the baseline
 
 The daemon runs as a **service account of its own**, `atomos-login`
@@ -388,8 +468,9 @@ and starts a session only where polkit allows it:
 `start` alone, for the account `atomos-login` alone.
 
 **No exception to the baseline.** The daemon reads only its own pidfd's
-`/proc/self/fdinfo`, logind's records and the scopes' `cgroup.procs`, which
-are everyone's to read, so `ProtectProc=invisible` and `ProcSubset=pid`
+`/proc/self/fdinfo`, logind's records and the scopes' `cgroup.procs` --
+and a person's credential store's unit's, before it hands the store key
+--, which are everyone's to read, so `ProtectProc=invisible` and `ProcSubset=pid`
 stay. The one thing the unit must not set is `PrivatePIDs=`: a caller
 outside the daemon's PID namespace has no process ID it can name, and is
 refused. The baseline does not set it. The unit is `Type=notify`: the
@@ -436,6 +517,17 @@ per-account wait in place of the machine's lockout, root's `verify` for
 programs through `pam_exec`; Linux-PAM's binding (the crate `atomos-pam` since 2026-12-24); a fuzz target for
 the greeter's calls (`read_login_call`); the DQ-3 spike's QEMU test, which
 judges a real kiosk session with the caller check's matcher.
+
+Built (2026-12-29, roadmap M6.36): [the person's store
+key](#the-persons-store-key) -- opened or made in the daemon's transaction,
+sealed under the password and the TPM (`atomos_tpm::person`, a purpose of
+its own), the password before asked until it opens the key or the wait
+stops it, the file set aside, never deleted, only on the person's word or
+the TPM's answer that it is not its own, and the key handed to the store,
+once systemd started it, in secret memory (`atomos_secret::handover`),
+each against a stand-in TPM, systemd and store in the daemon's tests and
+against a software TPM in `atomos-tpm`'s and `atomos-login`'s oracles
+(amended 2026-12-29, the review's fix round).
 
 Waiting, each its own block:
 
@@ -499,7 +591,26 @@ Waiting, each its own block:
    arrives in 1.1, trixie has 1.0.4); the lock role's toplevel is placed by
    the compositor as the lock surface instead, while the lock itself is
    taken and released by the protocol.
-5. **The rest of M22.16**: the person's datasets opened at login (M6.27),
+5. **The store key's unit settings** (roadmap M6.36): the daemon's
+   unit, when the wiring lays it, needs the TPM (`DeviceAllow=/dev/tpmrm0
+   rw` and the device's group) and keeps the store keys in its state
+   directory. Until then the QEMU claim `store_handed`
+   (`crates/atomos-cli/tests/qemu/store_handed.rs`) starts the daemon as
+   a transient unit of root's on a PAM stack of the test's, on the desktop
+   image and its own TPM, with the login screen and the store stood in by
+   the test's guest program (`tests/fixtures/store-handed/guest.rs`) in
+   the login screen's unit and in a store unit made of a runtime
+   template: no store to start said to the person, the store started and
+   waited for at the next login and the key handed to it, a changed
+   password asking for the one before after a typo, another unit's
+   process at the store's socket handed nothing, a password PAM refuses
+   never reaching the TPM -- and the TPM's own counter read back once the
+   machine is off: the changed password and the typo, two failures. No key
+   after a suspend until the unlock waits for the store's side
+   (22-credentialstore). A reset of the TPM's lockout through the vault's
+   lockout authorization, braked, ledgered and notified (Q-481), waits for
+   the first act that resets it.
+6. **The rest of M22.16**: the person's datasets opened at login (M6.27),
    `oom_score_adj`, the standby power-off. The KMS thread's realtime grant
    is not the daemon's: it is `atomos-realtime`'s, a program of its own
    that holds `CAP_SYS_NICE` (decision 0253, M22.150), so that this daemon

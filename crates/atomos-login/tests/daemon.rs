@@ -23,18 +23,24 @@ use atomos_journal::message::login::{
     ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
     LOGIN_AUTHENTICATED, LOGIN_CONNECTION_ANSWERED, LOGIN_CONNECTIONS_FULL, LOGIN_FAILED_CLOSED,
     LOGIN_GUESS_FAILED, LOGIN_LOCKED_OUT, LOGIN_PASSWORD_COMPROMISED, LOGIN_REFUSED,
-    LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED, LOGIN_STEP_MISSING, LOGIN_TRANSACTIONS_FULL,
-    STATUS, WAIT,
+    LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED, LOGIN_STEP_MISSING,
+    LOGIN_STORE_KEY_HANDED, LOGIN_STORE_KEY_NOT_HANDED, LOGIN_STORE_KEY_NOT_OPENED,
+    LOGIN_STORE_KEY_PREVIOUS_WRONG, LOGIN_STORE_KEY_REPLACED, LOGIN_STORE_KEY_RESEALED,
+    LOGIN_STORE_KEY_SET_ASIDE, LOGIN_TRANSACTIONS_FULL, STATUS, WAIT,
 };
 use atomos_journal::{Priority, Recorded};
 use atomos_json::{Value, json};
 use atomos_login::caller::Caller;
-use atomos_login::server::COMPROMISED;
+use atomos_login::server::{
+    COMPROMISED, NOT_HANDED, NOT_KNOWN, PREVIOUS, PREVIOUS_WRONG, REPLACED, SET_ASIDE,
+};
+use atomos_login::store_key;
 use atomos_password_policy::throttle::{FIRST_WAIT, FREE};
 use atomos_testkit::descriptors::Full;
 use atomos_testkit::timeout::Timeout;
+use atomos_secret::{KEY, SecretBox, SecretString};
 
-use common::{Bed, Made};
+use common::{Bed, Fault, Made};
 
 fn alice() -> Caller {
     Caller::Session {
@@ -132,12 +138,14 @@ fn the_right_password_starts_the_session_of_that_person_only() {
     );
     assert_eq!(bed.attempts(), "");
     // Said: the connection answered, a trace at debug priority; the person
-    // authenticated, by the greeter; and the session.
+    // authenticated, by the greeter; the person's store key handed to their
+    // store before they are told; and the session.
     assert_eq!(
         bed.said().said(),
         [
             LOGIN_CONNECTION_ANSWERED.name,
             LOGIN_AUTHENTICATED.name,
+            LOGIN_STORE_KEY_HANDED.name,
             LOGIN_SESSION_STARTED.name
         ]
     );
@@ -625,6 +633,7 @@ fn a_session_systemd_did_not_take_is_said() {
         [
             LOGIN_CONNECTION_ANSWERED.name,
             LOGIN_AUTHENTICATED.name,
+            LOGIN_STORE_KEY_HANDED.name,
             LOGIN_SESSION_NOT_STARTED.name
         ]
     );
@@ -942,7 +951,8 @@ fn a_success_that_cannot_be_written_still_lets_the_person_in() {
         [
             LOGIN_CONNECTION_ANSWERED.name,
             LOGIN_ATTEMPT_NOT_SETTLED.name,
-            LOGIN_AUTHENTICATED.name
+            LOGIN_AUTHENTICATED.name,
+            LOGIN_STORE_KEY_HANDED.name
         ]
     );
     assert_eq!(
@@ -1759,4 +1769,460 @@ fn a_connection_the_daemon_has_no_descriptor_for_is_waited_out_said_and_answered
     // Every doubling the run reached was said, and no failure past it.
     let last = refusals.last().map_or(0, |(_, (count, _))| *count);
     assert!(last <= failed && failed < 2 * last, "{said:?}");
+}
+
+/// The key the store key of alice, uid 1000, is when the tests seal it
+/// before her login, under `password`.
+const SEALED: [u8; KEY] = [0x5a; KEY];
+
+/// alice's directory of store keys in `bed`.
+fn alice_s_keys(bed: &Bed) -> std::path::PathBuf {
+    bed.directory.path().join("store-keys/1000")
+}
+
+/// alice's store key file written as `text` before her login.
+fn kept_before(bed: &Bed, text: &str) {
+    std::fs::create_dir_all(alice_s_keys(bed)).expect("her directory");
+    std::fs::write(alice_s_keys(bed).join("store-key"), text).expect("her file");
+}
+
+/// alice's store key sealed as [`SEALED`] under `password` before her
+/// login, by the stand-in TPM: her password since changed elsewhere, where
+/// it is not `right`.
+fn sealed_before(bed: &Bed, password: &str) {
+    let text = store_key::Sealer::seal(
+        &common::Sealer(std::sync::Arc::clone(&bed.sealed)),
+        &SecretBox::new(Box::new(SEALED)),
+        &SecretString::from(password),
+    )
+    .expect("sealed");
+    kept_before(bed, &text);
+}
+
+/// alice logs in at the greeter, which starts her session.
+fn logged_in(bed: &Bed) {
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": "right"}))),
+        json!({"notes": []})
+    );
+    assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
+}
+
+/// The reply that asks for the password before, `told` before it.
+fn asked_before(told: &[Value]) -> Value {
+    json!({"notes": told, "prompt": {"style": "secret", "text": PREVIOUS}})
+}
+
+/// Verifies: REQ-SECRETS-79, REQ-SECRETS-78. Technique: scenario. Oracle: specification.
+///
+/// The first login makes the store key, and every login and unlock hands
+/// the same one to the person's store before the person is told they are
+/// in.
+#[test]
+fn a_first_login_makes_the_store_key_and_every_login_and_unlock_hands_the_same() {
+    let bed = Bed::new(&Made::default());
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    step(greeter.call("Answer", &json!({"answer": "right"})));
+    // Opened, made here, and handed before the person is told.
+    assert_eq!(bed.handed.uids(), [1000]);
+    assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
+    assert_eq!(bed.handed.uids(), [1000]);
+    assert!(alice_s_keys(&bed).join("store-key").is_file());
+    // The lock screen's unlock, after a suspend dropped it at the store:
+    // handed again at once, the same key.
+    let mut lock = bed.connect(alice());
+    step(lock.call("Begin", &json!({})));
+    step(lock.call("Answer", &json!({"answer": "right"})));
+    // And a later login.
+    logged_in(&bed);
+    let keys = bed.handed.keys();
+    assert_eq!(bed.handed.uids(), [1000, 1000, 1000]);
+    assert!(keys.iter().all(|key| *key == keys[0]), "one key");
+    assert_eq!(bed.sealed.openings(), 2);
+    assert_eq!(
+        said_of(&bed, &LOGIN_STORE_KEY_HANDED, Priority::Notice),
+        [
+            about("alice", "greeter", 0, &[]),
+            about("alice", "lock-screen", 0, &[]),
+            about("alice", "greeter", 0, &[]),
+        ]
+    );
+}
+
+/// Verifies: REQ-SECRETS-81. Technique: partition. Oracle: specification.
+#[test]
+fn a_wrong_password_and_the_console_never_ask_the_tpm() {
+    let bed = Bed::new(&Made::default());
+    sealed_before(&bed, "right");
+    let mut greeter = bed.connect(Caller::Greeter);
+    wrong(&mut greeter, "alice", 2);
+    // The console and polkit, through `atomos-login verify`: the right
+    // password opens nothing of the store key there.
+    let mut console = bed.connect(Caller::Root);
+    step(console.call("Begin", &json!({"account": "alice"})));
+    step(console.call("Answer", &json!({"answer": "right"})));
+    assert_eq!(bed.sealed.openings(), 0);
+    assert_eq!(bed.handed.uids(), Vec::<u32>::new());
+}
+
+/// Verifies: REQ-SECRETS-80. Technique: state-transition. Oracle: specification.
+///
+/// A password changed elsewhere asks for the one before: a typo is said
+/// and asked again, counted as a guess, nothing changed; a cancel changes
+/// nothing either, and the next login asks again without the TPM asked
+/// with the password that opened nothing; the right one opens the key,
+/// which is sealed anew.
+#[test]
+fn a_password_changed_elsewhere_asks_for_the_one_before_until_it_opens_the_key() {
+    let bed = Bed::new(&Made::default());
+    sealed_before(&bed, "before");
+    let written = std::fs::read(alice_s_keys(&bed).join("store-key")).expect("her file");
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": "right"}))),
+        asked_before(&[])
+    );
+    // Not yet authenticated to start a session.
+    assert_eq!(
+        greeter.refused("StartSession", &json!({})),
+        "de.ts13.atomos.Login.NotAuthenticated"
+    );
+    assert_eq!(bed.sealed.openings(), 1);
+    // A typo: said, asked again, the guess counted, nothing changed.
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": "befor"}))),
+        asked_before(&[json!({"kind": "error", "text": PREVIOUS_WRONG})])
+    );
+    assert_eq!(bed.attempts(), format!("alice 1 {}\n", common::NOW));
+    assert_eq!(
+        std::fs::read(alice_s_keys(&bed).join("store-key")).expect("her file"),
+        written
+    );
+    assert_eq!(
+        said_of(&bed, &LOGIN_STORE_KEY_PREVIOUS_WRONG, Priority::Notice),
+        [about("alice", "greeter", 1, &[])]
+    );
+    // Let go, and asked again at the next login: the TPM is not asked with
+    // a password that opened nothing before -- each such try is a failure
+    // it counts -- and the password before is asked for at once.
+    assert_eq!(greeter.call("Cancel", &json!({})), Ok(json!({})));
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": "right"}))),
+        asked_before(&[])
+    );
+    assert_eq!(bed.sealed.openings(), 2);
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": "before"}))),
+        json!({"notes": []})
+    );
+    assert_eq!(bed.sealed.openings(), 3);
+    assert_eq!(bed.handed.keys(), [SEALED]);
+    assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
+    assert_eq!(bed.attempts(), "");
+    assert_eq!(
+        said_of(&bed, &LOGIN_STORE_KEY_RESEALED, Priority::Notice),
+        [about("alice", "greeter", 0, &[])]
+    );
+    // Sealed anew: the next login asks nothing more.
+    logged_in(&bed);
+    assert_eq!(bed.handed.keys(), [SEALED, SEALED]);
+}
+
+/// Verifies: REQ-SECRETS-80. Technique: scenario. Oracle: specification.
+///
+/// An empty answer says the person does not know the password before:
+/// asked once more what that means, a cancel there changes nothing, and
+/// only an empty answer again sets the key aside -- kept, never deleted
+/// -- and makes a new one; no guess is counted for either.
+#[test]
+fn a_person_who_does_not_know_the_password_before_says_so_twice_before_anything_is_set_aside() {
+    let bed = Bed::new(&Made::default());
+    sealed_before(&bed, "before");
+    let aside = alice_s_keys(&bed).join(format!("locked-{}", common::NOW));
+    let not_known = json!({"notes": [], "prompt": {"style": "secret", "text": NOT_KNOWN}});
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    step(greeter.call("Answer", &json!({"answer": "right"})));
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": ""}))),
+        not_known
+    );
+    assert_eq!(greeter.call("Cancel", &json!({})), Ok(json!({})));
+    assert!(!aside.exists(), "a cancel sets nothing aside");
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    step(greeter.call("Answer", &json!({"answer": "right"})));
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": ""}))),
+        not_known
+    );
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": ""}))),
+        json!({"notes": [{"kind": "information", "text": SET_ASIDE}]})
+    );
+    assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
+    let keys = bed.handed.keys();
+    assert_eq!(keys.len(), 1);
+    assert_ne!(keys[0], SEALED);
+    assert!(aside.is_file(), "kept aside");
+    assert_eq!(bed.attempts(), "");
+    assert_eq!(
+        said_of(&bed, &LOGIN_STORE_KEY_SET_ASIDE, Priority::Warning),
+        [about("alice", "greeter", 0, &[])]
+    );
+    // The new key is the one the password opens since.
+    logged_in(&bed);
+    assert_eq!(bed.handed.keys(), [keys[0], keys[0]]);
+}
+
+/// Verifies: REQ-SECRETS-80. Technique: fault-injection. Oracle: specification.
+///
+/// A file gone by the second empty answer: nothing is set aside, a new key
+/// is made and handed, and it is said. A file that cannot be set aside --
+/// its directory not the daemon's to write -- is left as it is, no key is
+/// made or handed, the person is let in, and it is said.
+#[test]
+fn a_file_gone_or_kept_from_being_set_aside_is_said() {
+    let bed = Bed::new(&Made::default());
+    sealed_before(&bed, "before");
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    step(greeter.call("Answer", &json!({"answer": "right"})));
+    step(greeter.call("Answer", &json!({"answer": ""})));
+    std::fs::remove_file(alice_s_keys(&bed).join("store-key")).expect("gone");
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": ""}))),
+        json!({"notes": [{"kind": "information", "text": SET_ASIDE}]})
+    );
+    assert_eq!(bed.handed.uids(), [1000]);
+    let left: Vec<String> = std::fs::read_dir(alice_s_keys(&bed))
+        .expect("her directory")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(left, ["store-key"], "nothing set aside");
+    assert_eq!(
+        said_of(&bed, &LOGIN_STORE_KEY_SET_ASIDE, Priority::Warning),
+        [about("alice", "greeter", 0, &[])]
+    );
+
+    let bed = Bed::new(&Made::default());
+    sealed_before(&bed, "before");
+    let file = alice_s_keys(&bed).join("store-key");
+    let written = std::fs::read(&file).expect("her file");
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    step(greeter.call("Answer", &json!({"answer": "right"})));
+    step(greeter.call("Answer", &json!({"answer": ""})));
+    std::fs::set_permissions(
+        alice_s_keys(&bed),
+        std::os::unix::fs::PermissionsExt::from_mode(0o500),
+    )
+    .expect("her directory kept from the daemon");
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": ""}))),
+        json!({"notes": []})
+    );
+    std::fs::set_permissions(
+        alice_s_keys(&bed),
+        std::os::unix::fs::PermissionsExt::from_mode(0o700),
+    )
+    .expect("her directory given back");
+    assert_eq!(bed.handed.uids(), Vec::<u32>::new());
+    assert_eq!(std::fs::read(&file).expect("her file"), written);
+    assert_eq!(
+        said_of(&bed, &LOGIN_STORE_KEY_NOT_OPENED, Priority::Error),
+        [about("alice", "greeter", 0, &[])]
+    );
+}
+
+/// Verifies: REQ-SECRETS-80. Technique: scenario. Oracle: specification.
+///
+/// Asked what an empty answer means, the person types the password before
+/// after all: it is tried as any guess, and opens the key.
+#[test]
+fn the_password_before_typed_after_an_empty_answer_is_tried() {
+    let bed = Bed::new(&Made::default());
+    sealed_before(&bed, "before");
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    step(greeter.call("Answer", &json!({"answer": "right"})));
+    step(greeter.call("Answer", &json!({"answer": ""})));
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": "before"}))),
+        json!({"notes": []})
+    );
+    assert_eq!(bed.handed.keys(), [SEALED]);
+}
+
+/// Verifies: REQ-SECRETS-81. Technique: scenario. Oracle: specification.
+#[test]
+fn the_password_before_waits_as_every_guess_before_the_tpm_is_asked() {
+    let bed = Bed::new(&Made::default());
+    sealed_before(&bed, "before");
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    step(greeter.call("Answer", &json!({"answer": "right"})));
+    assert_eq!(bed.sealed.openings(), 1);
+    // Meanwhile, guesses elsewhere make alice wait.
+    let mut console = bed.connect(Caller::Root);
+    wrong(&mut console, "alice", FREE);
+    assert_eq!(
+        greeter.call("Answer", &json!({"answer": "before"})),
+        Err((
+            "de.ts13.atomos.Login.LockedOut".to_owned(),
+            json!({"seconds": FIRST_WAIT})
+        ))
+    );
+    // The TPM was not asked with it, nothing set aside, nothing handed.
+    assert_eq!(bed.sealed.openings(), 1);
+    assert_eq!(bed.handed.uids(), Vec::<u32>::new());
+    assert!(
+        !alice_s_keys(&bed)
+            .join(format!("locked-{}", common::NOW))
+            .exists()
+    );
+}
+
+/// Verifies: REQ-SECRETS-82. Technique: scenario. Oracle: specification.
+///
+/// A store key this machine's TPM says is not its own -- at a login, or
+/// under the password before -- is set aside, never deleted, and a new one
+/// made and handed; the person is told, and it is said as a security
+/// event.
+#[test]
+fn a_store_key_another_tpm_made_is_set_aside_and_the_person_told() {
+    let told = json!({"notes": [{"kind": "error", "text": REPLACED}]});
+    let bed = Bed::new(&Made::default());
+    kept_before(&bed, &format!("{} 1\n", common::ANOTHER_TPM_S));
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": "right"}))),
+        told
+    );
+    let aside = alice_s_keys(&bed).join(format!("locked-{}", common::NOW));
+    assert_eq!(
+        std::fs::read_to_string(&aside).expect("kept aside"),
+        format!("{} 1\n", common::ANOTHER_TPM_S)
+    );
+    assert_eq!(bed.handed.uids(), [1000]);
+    assert_eq!(
+        said_of(&bed, &LOGIN_STORE_KEY_REPLACED, Priority::Warning),
+        [about("alice", "greeter", 0, &[])]
+    );
+    // Under the password before, after a password changed elsewhere.
+    let bed = Bed::new(&Made::default());
+    sealed_before(&bed, "before");
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    step(greeter.call("Answer", &json!({"answer": "right"})));
+    kept_before(&bed, &format!("{} 2\n", common::ANOTHER_TPM_S));
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": "before"}))),
+        told
+    );
+    // The TPM judged no password: no guess is counted.
+    assert_eq!(bed.attempts(), "");
+    assert_eq!(bed.handed.uids(), [1000]);
+}
+
+/// Verifies: REQ-SECRETS-79. Technique: partition. Oracle: specification.
+///
+/// A transaction that took no password -- a stack that asks none -- opens
+/// nothing of the store key, and says so: which answer was the password is
+/// not known.
+#[test]
+fn a_transaction_without_one_password_opens_nothing_and_is_said() {
+    let bed = Bed::new(&Made {
+        stack: "auth required pam_permit.so\naccount required pam_permit.so\n",
+        ..Made::default()
+    });
+    let mut greeter = bed.connect(Caller::Greeter);
+    assert_eq!(
+        step(greeter.call("Begin", &json!({"account": "alice"}))),
+        json!({"notes": []})
+    );
+    assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
+    assert_eq!(bed.handed.uids(), Vec::<u32>::new());
+    assert_eq!(bed.sealed.openings(), 0);
+    assert_eq!(
+        said_of(&bed, &LOGIN_STORE_KEY_NOT_OPENED, Priority::Warning),
+        [about("alice", "greeter", 0, &[])]
+    );
+}
+
+/// Verifies: REQ-SECRETS-79, REQ-SECRETS-78. Technique: partition. Oracle: specification.
+///
+/// A TPM in lockout, or a store that takes nothing, still lets the person
+/// in, and is said; a key that did not reach the store is told to the
+/// person, and their next unlock hands it again.
+#[test]
+fn a_tpm_in_lockout_or_a_store_that_takes_nothing_still_lets_the_person_in_and_is_said() {
+    let bed = Bed::new(&Made {
+        fault: Fault::LockedOut,
+        ..Made::default()
+    });
+    sealed_before(&bed, "right");
+    logged_in(&bed);
+    // And at the lock screen: unlocked, nothing handed.
+    let mut lock = bed.connect(alice());
+    step(lock.call("Begin", &json!({})));
+    assert_eq!(
+        step(lock.call("Answer", &json!({"answer": "right"}))),
+        json!({"notes": []})
+    );
+    assert_eq!(bed.handed.uids(), Vec::<u32>::new());
+    assert_eq!(
+        said_of(&bed, &LOGIN_STORE_KEY_NOT_OPENED, Priority::Error),
+        [
+            about("alice", "greeter", 0, &[]),
+            about("alice", "lock-screen", 0, &[])
+        ]
+    );
+    let bed = Bed::new(&Made {
+        fault: Fault::StoresRefuse,
+        ..Made::default()
+    });
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": "right"}))),
+        json!({"notes": [{"kind": "error", "text": NOT_HANDED}]})
+    );
+    assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
+    assert_eq!(
+        said_of(&bed, &LOGIN_STORE_KEY_NOT_HANDED, Priority::Warning),
+        [about("alice", "greeter", 0, &[])]
+    );
+    // In lockout as the password before is tried: the person is let in,
+    // the guess taken back -- the TPM judged nothing --, and it is said.
+    let bed = Bed::new(&Made::default());
+    sealed_before(&bed, "before");
+    let mut greeter = bed.connect(Caller::Greeter);
+    step(greeter.call("Begin", &json!({"account": "alice"})));
+    step(greeter.call("Answer", &json!({"answer": "right"})));
+    bed.sealed
+        .locked_out
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(
+        step(greeter.call("Answer", &json!({"answer": "before"}))),
+        json!({"notes": []})
+    );
+    assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
+    assert_eq!(bed.handed.uids(), Vec::<u32>::new());
+    assert_eq!(bed.attempts(), "");
+    assert_eq!(
+        said_of(&bed, &LOGIN_STORE_KEY_NOT_OPENED, Priority::Error),
+        [about("alice", "greeter", 0, &[])]
+    );
 }

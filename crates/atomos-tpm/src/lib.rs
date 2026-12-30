@@ -8,8 +8,10 @@
 //! signs in that moment alone and never leaves the TPM it was made in
 //! (decision 0065 as amended 2026-12-23; roadmap M18.4, M4.123); the
 //! vault's seal ([`vault`]); a device's own unlock key, made, kept and
-//! sealed by its installation ([`device`], D-20261224-0120); and the NV
-//! indices of decision 0094's table ([`nv`]), each held to its Name. And
+//! sealed by its installation ([`device`], D-20261224-0120); a person's
+//! store key, sealed under their password and this TPM ([`person`],
+//! decision 0316 point 4); and the NV indices of decision 0094's table
+//! ([`nv`]), each held to its Name. And
 //! the device's identity, as proposed for M18.4: its endorsement key
 //! ([`endorsement`]), the attestation key ([`attestation`]), a verifier's
 //! credential activated ([`credential`]), the usage keys under two approvals
@@ -30,6 +32,7 @@ pub mod key;
 pub mod note;
 pub mod nv;
 pub mod parent;
+pub mod person;
 pub mod policy;
 pub mod usage;
 pub mod vault;
@@ -234,4 +237,14 @@ pub enum Error {
         /// The fields of `TPMT_PUBLIC` that differ, by their names there.
         differs: String,
     },
+    /// What is kept as a person's key is not one atomos seals for the
+    /// purpose asked: no such key's text -- another purpose's among it --,
+    /// an object of another kind, attributes or policy, or a record that
+    /// does not open with what the TPM opened.
+    #[error("this is not a person's key as atomos seals one: {0}")]
+    NotAPersonsKey(String),
+    /// A key could not be derived, or the machine gave no randomness for
+    /// one: said as the derivation said it.
+    #[error("{0}")]
+    Underived(String),
 }

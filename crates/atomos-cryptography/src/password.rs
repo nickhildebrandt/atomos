@@ -7,13 +7,34 @@
 //!
 //! Moved here from the vault (decision 0074), byte for byte: a passphrase
 //! gives the key it gave.
+//!
+//! **The one passphrase-sealed key record** ([`SealedKey`]): a key of
+//! [`KEY`] bytes sealed under a key a passphrase gives, after the
+//! [`Header`] that says how the passphrase is derived -- Argon2id's name,
+//! version, cost and salt as a PHC string writes them -- and bound to that
+//! header, so that a header edited to ask for a cheaper derivation gives a
+//! key that opens nothing:
+//!
+//! ```text
+//! $argon2id$v=19$m=131072,t=3,p=4$<salt>     <- the header
+//! <nonce, sealed key and tag>                  <- the key, sealed under it
+//! ```
+//!
+//! What it is sealed under is its holder's to derive from the key the
+//! header gives -- by HKDF under a label of its own ([`crate::derive`]),
+//! with what else the holder binds in (a TPM's secret, the person's store
+//! key's) -- so that two holders' records never open with each other's
+//! keys. The vault's file carries one as its second and third lines (its
+//! master key, decision 0012), and the login daemon keeps one per person
+//! and machine (the person's store key S, decision 0316 point 4): one
+//! writer and one bounded, fuzzed reader of it (`read_passphrase_sealed_key`).
 
 use std::sync::OnceLock;
 
 use atomos_openssl::thread;
 use atomos_secret::{KEY, Key, SecretBox};
 
-use crate::policy;
+use crate::{base64, policy, random, seal};
 
 /// The derivation's name, as a PHC string writes it.
 pub const PHC_NAME: &str = "argon2id";
@@ -235,6 +256,324 @@ fn argon2id(passphrase: &SecretBox<str>, cost: Cost, salt: &[u8]) -> Result<Key,
     });
     derived.map_err(|why| Error::Underived { why: why.into() })?;
     Ok(key)
+}
+
+/// The most bytes of salt a header is read with: four times the policy's,
+/// which every header this crate writes has.
+pub const LONGEST_SALT: usize = 4 * SALT;
+
+/// How many characters `bytes` bytes are in base64 without its padding.
+const fn unpadded(bytes: usize) -> usize {
+    (bytes * 4).div_ceil(3)
+}
+
+/// A record that could not be read: what about it, in the words a person
+/// holding the file is shown.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{what}")]
+pub struct Unread {
+    /// What about it.
+    pub what: String,
+}
+
+/// `what` as the reason a record could not be read.
+fn unread(what: impl Into<String>) -> Unread {
+    Unread { what: what.into() }
+}
+
+/// What a key a passphrase gives is derived under: Argon2id's name and
+/// version, the [`Cost`] and the salt, written as a PHC string writes them
+/// (`$argon2id$v=19$m=131072,t=3,p=4$<salt>`, the salt in base64 without
+/// its padding). Read from where it was written, never assumed, so that a
+/// cost raised later leaves every key made before it opening (decision
+/// 0001); and the one text a key sealed under it is bound to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Header {
+    /// What the derivation costs.
+    cost: Cost,
+    /// The salt, [`SALT`] to [`LONGEST_SALT`] bytes.
+    salt: Vec<u8>,
+}
+
+impl Header {
+    /// The longest text read as a header: its name, version and three
+    /// parameters at their widest, and the longest salt.
+    pub const LARGEST: usize =
+        "$argon2id$v=19$m=4294967295,t=4294967295,p=4294967295$".len() + unpadded(LONGEST_SALT);
+
+    /// A header for `cost` under a fresh salt of [`SALT`] bytes: public
+    /// randomness, as a salt is no secret.
+    ///
+    /// # Errors
+    ///
+    /// [`random::Unavailable`] where the machine gives no randomness.
+    pub fn fresh(cost: Cost) -> Result<Self, random::Unavailable> {
+        Ok(Self {
+            cost,
+            salt: random::public_array::<SALT>()?.to_vec(),
+        })
+    }
+
+    /// A header for `cost` under `salt`, which is [`SALT`] to
+    /// [`LONGEST_SALT`] bytes: what a test or a measurement fixes.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`] for a salt of another length.
+    pub fn salted(cost: Cost, salt: &[u8]) -> Result<Self, Unread> {
+        if salt.len() < SALT {
+            return Err(unread("the salt is shorter than a salt"));
+        }
+        if salt.len() > LONGEST_SALT {
+            return Err(unread(format!(
+                "the salt is longer than {LONGEST_SALT} bytes"
+            )));
+        }
+        Ok(Self {
+            cost,
+            salt: salt.to_vec(),
+        })
+    }
+
+    /// What a key derived under it costs.
+    #[must_use]
+    pub fn cost(&self) -> Cost {
+        self.cost
+    }
+
+    /// The header `text` writes: exactly the text [`Header`]'s `Display`
+    /// writes of it, and nothing else -- three parameters in the order `m`,
+    /// `t`, `p`, each a number without a sign or a leading nought, and a
+    /// salt of [`SALT`] to [`LONGEST_SALT`] bytes in base64 without its
+    /// padding --, at most [`Header::LARGEST`] bytes. Read by hand rather
+    /// than through a PHC parser: a reader that took more shapes than its
+    /// writer makes would take shapes nothing here writes, and the key
+    /// sealed under a header is bound to the text itself.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`], saying what is wrong with it.
+    pub fn read(text: &str) -> Result<Self, Unread> {
+        if text.len() > Self::LARGEST {
+            return Err(unread(format!(
+                "the header is longer than {} bytes",
+                Self::LARGEST
+            )));
+        }
+        let mut parts = text.split('$');
+        // A PHC string starts with an empty field, because it starts with `$`.
+        if parts.next() != Some("") || parts.next() != Some(PHC_NAME) {
+            return Err(unread("the header does not say argon2id"));
+        }
+        if parts.next() != Some(format!("v={VERSION}").as_str()) {
+            return Err(unread("the header is not Argon2 version 19"));
+        }
+        let written = parts
+            .next()
+            .ok_or_else(|| unread("the header has no parameters"))?;
+        let salt = parts
+            .next()
+            .ok_or_else(|| unread("the header has no salt"))?;
+        if parts.next().is_some() {
+            return Err(unread("the header has a part after its salt"));
+        }
+        let mut numbers = [0; 3];
+        let mut given = written.split(',');
+        for (name, number) in ["m", "t", "p"].into_iter().zip(&mut numbers) {
+            let parameter = given
+                .next()
+                .ok_or_else(|| unread("the header leaves out one of m, t and p"))?;
+            let (named, value) = parameter
+                .split_once('=')
+                .ok_or_else(|| unread("a parameter with no value"))?;
+            if named != name {
+                return Err(unread(format!(
+                    "a parameter this version does not know, or out of its place: {named:?} \
+                     where {name:?} is"
+                )));
+            }
+            *number = value
+                .parse()
+                .map_err(|_| unread("a parameter that is not a number"))?;
+        }
+        if given.next().is_some() {
+            return Err(unread("a parameter after m, t and p"));
+        }
+        let [memory, passes, lanes] = numbers;
+        let salt = base64::decode_unpadded(salt).map_err(|_| unread("the salt is not base64"))?;
+        let header = Self::salted(Cost::new(memory, passes, lanes), &salt)?;
+        // The numbers as written: a sign or a leading nought reads as the
+        // same number, and is another text.
+        if header.to_string() != text {
+            return Err(unread(
+                "the header is not written as a header is: a number with a sign or a leading \
+                 nought",
+            ));
+        }
+        Ok(header)
+    }
+
+    /// The key `passphrase` gives under this header: [`derive()`] at its
+    /// cost and under its salt -- the floor and the ceiling held before any
+    /// work.
+    ///
+    /// # Errors
+    ///
+    /// As [`derive()`].
+    pub fn derive(&self, passphrase: &SecretBox<str>) -> Result<Key, Error> {
+        derive(passphrase, self.cost, Salt::new(&self.salt)?)
+    }
+}
+
+impl std::fmt::Display for Header {
+    /// As a PHC string writes it.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "${PHC_NAME}$v={VERSION}$m={},t={},p={}${}",
+            self.cost.memory,
+            self.cost.passes,
+            self.cost.lanes,
+            base64::encode_unpadded(&self.salt)
+        )
+    }
+}
+
+/// A key of [`KEY`] bytes sealed under a key a passphrase gives, after the
+/// [`Header`] that says how: the one passphrase-sealed key record (this
+/// module's opening). The key is sealed by [`seal`] -- the policy's seal,
+/// AES-256-GCM-SIV -- with the header's text as its associated data, so
+/// that the record opens only with the header it was sealed after. No
+/// `Debug` of its bytes: its length alone.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SealedKey {
+    /// What the key it is sealed under is derived from a passphrase under.
+    header: Header,
+    /// The nonce, the sealed key and the tag.
+    sealed: Vec<u8>,
+}
+
+impl std::fmt::Debug for SealedKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "SealedKey({}, {} bytes)",
+            self.header,
+            self.sealed.len()
+        )
+    }
+}
+
+impl SealedKey {
+    /// How many bytes a sealed key is: the seal's nonce, the key and the
+    /// tag.
+    pub const SEALED: usize = seal::NONCE + KEY + seal::TAG;
+
+    /// The longest text read as a record: its header at its longest, the
+    /// sealed key in base64 without its padding, and their two line ends.
+    pub const LARGEST: usize = Header::LARGEST + unpadded(Self::SEALED) + 2;
+
+    /// `key` sealed under `wrapping` after `header`, bound to its text.
+    ///
+    /// # Errors
+    ///
+    /// [`seal::Error`] where nothing was sealed: no nonce, or OpenSSL
+    /// refused.
+    pub fn seal(header: Header, wrapping: &Key, key: &Key) -> Result<Self, seal::Error> {
+        let sealed = seal::seal(
+            wrapping,
+            key.expose_secret().as_slice(),
+            header.to_string().as_bytes(),
+        )?;
+        Ok(Self { header, sealed })
+    }
+
+    /// The key it holds, opened with `wrapping`: copied straight from what
+    /// the seal opened to into a box of its own, never through an array on
+    /// the stack.
+    ///
+    /// # Errors
+    ///
+    /// [`seal::Shut`] where `wrapping` does not open it under its header:
+    /// another key, another header, or bytes changed.
+    pub fn open(&self, wrapping: &Key) -> Result<Key, seal::Shut> {
+        let opened = seal::unseal(wrapping, &self.sealed, self.header.to_string().as_bytes())?;
+        // A record of the right size opens to a key of the right size: held
+        // as it is read.
+        Ok(SecretBox::init_with_mut(|into: &mut [u8; KEY]| {
+            into.copy_from_slice(&opened.expose_secret()[..KEY]);
+        }))
+    }
+
+    /// What the key it holds is sealed under is derived from a passphrase
+    /// under.
+    #[must_use]
+    pub fn header(&self) -> &Header {
+        &self.header
+    }
+
+    /// The record as it is written: its header's line, then the sealed key
+    /// in base64 without its padding, each ended by a line end.
+    #[must_use]
+    pub fn written(&self) -> String {
+        format!(
+            "{}\n{}\n",
+            self.header,
+            base64::encode_unpadded(&self.sealed)
+        )
+    }
+
+    /// The record `text` holds, read for its shape alone -- what opens it
+    /// is a key's to say: its header's line, the sealed key's, and nothing
+    /// after them; at most [`SealedKey::LARGEST`] bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`], saying what is wrong with it.
+    pub fn read(text: &str) -> Result<Self, Unread> {
+        if text.len() > Self::LARGEST {
+            return Err(unread(format!(
+                "the record is longer than {} bytes",
+                Self::LARGEST
+            )));
+        }
+        let mut lines = text.split('\n');
+        let header = lines.next().unwrap_or_default();
+        let sealed = lines
+            .next()
+            .filter(|line| !line.is_empty())
+            .ok_or_else(|| unread("there is no line of a sealed key after the header"))?;
+        if lines.next() != Some("") || lines.next().is_some() {
+            return Err(unread("the record does not end after its two lines"));
+        }
+        Self::read_lines(header, sealed)
+    }
+
+    /// The record of `header`, a header's line, and `sealed`, a sealed
+    /// key's line, as a file that holds it among its own lines reads them
+    /// (the vault's second and third).
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`], saying what is wrong with either.
+    pub fn read_lines(header: &str, sealed: &str) -> Result<Self, Unread> {
+        let header = Header::read(header)?;
+        let sealed =
+            base64::decode_unpadded(sealed).map_err(|_| unread("the sealed key is not base64"))?;
+        // Told as it is read, before any key is derived or tried: a key
+        // sealed otherwise -- by an atomos before, which is not read
+        // (decision 0082) -- costs no derivation and is never taken for a
+        // wrong passphrase.
+        if sealed.len() != Self::SEALED {
+            return Err(unread(format!(
+                "the key is sealed in {} bytes, where one is sealed in {}: a key sealed \
+                 otherwise, by an atomos before, is not read (decision 0082)",
+                sealed.len(),
+                Self::SEALED
+            )));
+        }
+        Ok(Self { header, sealed })
+    }
 }
 
 #[cfg(test)]
@@ -561,6 +900,324 @@ mod tests {
                  x{:.2}",
                 serial_median / median
             );
+        }
+    }
+
+    mod record {
+        //! The one passphrase-sealed key record: its header and its sealed
+        //! key, written and read.
+
+        use atomos_secret::{KEY, Key, SecretBox};
+        use proptest::prelude::*;
+
+        use super::super::{Cost, Header, LONGEST_SALT, SALT, SealedKey, Unread};
+        use crate::{derive, seal};
+
+        fn phrase(text: &str) -> SecretBox<str> {
+            SecretBox::new(Box::from(text))
+        }
+
+        fn key(byte: u8) -> Key {
+            SecretBox::new(Box::new([byte; KEY]))
+        }
+
+        /// The second and third lines of the vault's known-answer file
+        /// (`crates/atomos-vault/tests/fixtures/known/operator.vault`,
+        /// written by a tree before the record was moved here), and the
+        /// passphrase it was sealed under.
+        const KNOWN: &str = "$argon2id$v=19$m=65536,t=3,p=4$W7KJRCJu4x8hJsF2OvssYA\n\
+                             MSQ344+0Txg8Usl7j281mjZZ7l3jBOufPJ7i2duk9js/3UR65ytBPIjBh5ctWITcMZYVBQUNdn66ucYZ\n";
+
+        /// Verifies: REQ-CRYPTO-280. Technique: partition. Oracle: approved.
+        ///
+        /// A record an earlier tree wrote -- the vault's master key, sealed
+        /// before the record moved here -- is read, written back byte for
+        /// byte and opened with the key its passphrase gives through the
+        /// vault's label, and with no other.
+        #[test]
+        fn a_record_written_before_the_move_reads_writes_and_opens_as_it_did() {
+            let record = SealedKey::read(KNOWN).expect("it reads");
+            assert_eq!(record.written(), KNOWN);
+            assert_eq!(record.header().cost(), Cost::FLOOR);
+            let unlock = record
+                .header()
+                .derive(&phrase("the passphrase of a vault written before the move"))
+                .expect("derived");
+            let mut derived = Ok(());
+            let wrapping = SecretBox::init_with_mut(|into: &mut [u8; KEY]| {
+                derived = derive::subkey(unlock.expose_secret(), b"atomos vault wrapping", into);
+            });
+            derived.expect("the wrapping key");
+            record.open(&wrapping).expect("it opens");
+            assert_eq!(record.open(&unlock).map(|_| ()), Err(seal::Shut));
+        }
+
+        /// Verifies: REQ-CRYPTO-280. Technique: partition. Oracle: specification.
+        ///
+        /// A header is the PHC string of its cost and salt, and reads back
+        /// to them.
+        #[test]
+        fn a_header_is_the_phc_string_of_its_cost_and_salt() {
+            let header = Header::salted(Cost::FLOOR, &[7; SALT]).expect("a salt");
+            assert_eq!(
+                header.to_string(),
+                "$argon2id$v=19$m=65536,t=3,p=4$BwcHBwcHBwcHBwcHBwcHBw"
+            );
+            assert_eq!(Header::read(&header.to_string()), Ok(header));
+            let fresh = Header::fresh(Cost::DEFAULT).expect("randomness");
+            assert_eq!(fresh.cost(), Cost::DEFAULT);
+            assert_ne!(
+                fresh,
+                Header::fresh(Cost::DEFAULT).expect("randomness"),
+                "a salt of its own"
+            );
+        }
+
+        /// Verifies: REQ-CRYPTO-280. Technique: partition, syntax. Oracle: specification.
+        ///
+        /// Every text that is no header as one is written is refused,
+        /// saying what is wrong with it: each part of the grammar left out,
+        /// mistaken or doubled, and each number written in another way.
+        #[test]
+        fn a_text_that_is_no_header_as_one_is_written_is_refused_saying_why() {
+            let salt = "AAAAAAAAAAAAAAAAAAAAAA";
+            for (text, said) in [
+                (format!("$argon2i$v=19$m=65536,t=3,p=4${salt}"), "argon2id"),
+                (String::new(), "argon2id"),
+                (format!("argon2id$v=19$m=65536,t=3,p=4${salt}"), "argon2id"),
+                (
+                    format!("$argon2id$v=16$m=65536,t=3,p=4${salt}"),
+                    "version 19",
+                ),
+                ("$argon2id$v=19".to_owned(), "no parameters"),
+                ("$argon2id$v=19$m=65536,t=3,p=4".to_owned(), "no salt"),
+                (
+                    format!("$argon2id$v=19$m=65536,t=3,p=4${salt}$AAAA"),
+                    "after its salt",
+                ),
+                (
+                    format!("$argon2id$v=19$m=65536,t=3,q=4${salt}"),
+                    "does not know",
+                ),
+                (
+                    format!("$argon2id$v=19$t=3,m=65536,p=4${salt}"),
+                    "out of its place",
+                ),
+                (
+                    format!("$argon2id$v=19$m=65536,t=3${salt}"),
+                    "leaves out one",
+                ),
+                (
+                    format!("$argon2id$v=19$m=65536,t=3,p=4,p=4${salt}"),
+                    "after m, t and p",
+                ),
+                (format!("$argon2id$v=19$m,t=3,p=4${salt}"), "no value"),
+                (
+                    format!("$argon2id$v=19$m=lots,t=3,p=4${salt}"),
+                    "not a number",
+                ),
+                (
+                    format!("$argon2id$v=19$m=-1,t=3,p=4${salt}"),
+                    "not a number",
+                ),
+                (
+                    format!("$argon2id$v=19$m=065536,t=3,p=4${salt}"),
+                    "leading nought",
+                ),
+                (format!("$argon2id$v=19$m=+65536,t=3,p=4${salt}"), "a sign"),
+                (
+                    "$argon2id$v=19$m=65536,t=3,p=4$not base64!".to_owned(),
+                    "not base64",
+                ),
+                (
+                    format!("$argon2id$v=19$m=65536,t=3,p=4${salt}=="),
+                    "not base64",
+                ),
+                (
+                    "$argon2id$v=19$m=65536,t=3,p=4$AAAA".to_owned(),
+                    "shorter than a salt",
+                ),
+            ] {
+                let refused = Header::read(&text).expect_err("no header");
+                assert!(refused.what.contains(said), "{text:?}: {}", refused.what);
+            }
+        }
+
+        /// Verifies: REQ-CRYPTO-280. Technique: exhaustive. Oracle: reference
+        /// -- the one base64 writer's own text.
+        ///
+        /// The length the bounds are reckoned with is the length unpadded
+        /// base64 writes, for every length up to the longest salt's and
+        /// the sealed key's.
+        #[test]
+        fn the_bounds_reckon_the_length_base64_writes() {
+            for bytes in 0..=LONGEST_SALT.max(SealedKey::SEALED) {
+                assert_eq!(
+                    super::super::unpadded(bytes),
+                    crate::base64::encode_unpadded(&vec![0; bytes]).len(),
+                    "{bytes}"
+                );
+            }
+        }
+
+        /// Verifies: REQ-CRYPTO-280. Technique: boundary. Oracle: specification.
+        ///
+        /// A salt of [`SALT`] to [`LONGEST_SALT`] bytes is a header's, one
+        /// byte shorter or longer none; the longest header reads, and a byte
+        /// past [`Header::LARGEST`] is refused before it is parsed.
+        #[test]
+        fn a_salt_and_a_header_are_held_to_their_bounds() {
+            for length in [SALT, LONGEST_SALT] {
+                let header = Header::salted(Cost::FLOOR, &vec![1; length]).expect("a salt");
+                assert_eq!(Header::read(&header.to_string()), Ok(header));
+            }
+            for (length, said) in [
+                (SALT - 1, "the salt is shorter than a salt"),
+                (LONGEST_SALT + 1, "the salt is longer than 64 bytes"),
+            ] {
+                assert_eq!(
+                    Header::salted(Cost::FLOOR, &vec![1; length]),
+                    Err(Unread {
+                        what: said.to_owned()
+                    })
+                );
+            }
+            let widest =
+                Header::salted(Cost::new(u32::MAX, u32::MAX, u32::MAX), &[1; LONGEST_SALT])
+                    .expect("a salt");
+            assert_eq!(widest.to_string().len(), Header::LARGEST);
+            assert_eq!(Header::read(&widest.to_string()), Ok(widest.clone()));
+            // Read as any cost it states, and derived under none outside the
+            // policy's bounds: refused before Argon2id takes its memory.
+            assert!(
+                matches!(
+                    widest.derive(&phrase("password")),
+                    Err(super::super::Error::Excessive { .. })
+                ),
+                "a record's cost above the ceiling is derived under"
+            );
+            let past = format!("{widest}A");
+            assert_eq!(
+                Header::read(&past).expect_err("too long").what,
+                format!("the header is longer than {} bytes", Header::LARGEST)
+            );
+        }
+
+        /// Verifies: REQ-CRYPTO-280. Technique: partition. Oracle: relation.
+        ///
+        /// A sealed key opens with the key it was sealed under, after the
+        /// header it was sealed after, to the key sealed; under another key,
+        /// or after another header -- a cheaper cost written in its place --
+        /// it opens to nothing.
+        #[test]
+        fn a_sealed_key_opens_with_its_key_after_its_header_alone() {
+            let header = Header::salted(Cost::DEFAULT, &[7; SALT]).expect("a salt");
+            let record = SealedKey::seal(header, &key(1), &key(2)).expect("sealed");
+            assert_eq!(
+                record.open(&key(1)).expect("it opens").expose_secret(),
+                &[2; KEY]
+            );
+            assert_eq!(record.open(&key(3)).map(|_| ()), Err(seal::Shut));
+            let cheaper = record.written().replacen("m=131072", "m=65536", 1);
+            let rewritten = SealedKey::read(&cheaper).expect("it reads");
+            assert_eq!(rewritten.open(&key(1)).map(|_| ()), Err(seal::Shut));
+            // Printed, its header and its length, never its bytes.
+            assert_eq!(
+                format!("{record:?}"),
+                "SealedKey($argon2id$v=19$m=131072,t=3,p=4$BwcHBwcHBwcHBwcHBwcHBw, 60 bytes)"
+            );
+        }
+
+        /// Verifies: REQ-CRYPTO-280. Technique: partition, boundary. Oracle: specification.
+        ///
+        /// A record that is not two lines -- a header's and a sealed key's
+        /// of [`SealedKey::SEALED`] bytes -- and nothing after them is
+        /// refused, saying what is wrong, before any key is derived.
+        #[test]
+        fn a_record_that_is_not_its_two_lines_is_refused_saying_why() {
+            let header = "$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA";
+            let sealed = |length: usize| unpadded(&vec![0; length]);
+            let whole = sealed(SealedKey::SEALED);
+            for (text, said) in [
+                (format!("{header}\n"), "no line of a sealed key"),
+                (header.to_owned(), "no line of a sealed key"),
+                (
+                    format!("{header}\n{whole}"),
+                    "does not end after its two lines",
+                ),
+                (
+                    format!("{header}\n{whole}\n\n"),
+                    "does not end after its two lines",
+                ),
+                (
+                    format!("{header}\n{whole}\nmore\n"),
+                    "does not end after its two lines",
+                ),
+                (format!("{header}\nnot base64!\n"), "not base64"),
+                (
+                    format!("{header}\n{}\n", sealed(SealedKey::SEALED - 1)),
+                    "sealed in 59 bytes, where one is sealed in 60",
+                ),
+                (
+                    format!("{header}\n{}\n", sealed(SealedKey::SEALED + 1)),
+                    "sealed in 61 bytes, where one is sealed in 60",
+                ),
+                (format!("nothing\n{whole}\n"), "argon2id"),
+                (
+                    "A".repeat(SealedKey::LARGEST + 1),
+                    "the record is longer than",
+                ),
+            ] {
+                let refused = SealedKey::read(&text).expect_err("no record");
+                assert!(refused.what.contains(said), "{text:?}: {}", refused.what);
+            }
+            assert!(SealedKey::read(&format!("{header}\n{whole}\n")).is_ok());
+        }
+
+        /// `bytes` in base64 without its padding, as the record writes them.
+        fn unpadded(bytes: &[u8]) -> String {
+            crate::base64::encode_unpadded(bytes)
+        }
+
+        proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
+
+            /// Verifies: REQ-CRYPTO-280. Technique: property. Oracle: relation.
+            ///
+            /// Any cost, salt and key: the record written reads back as
+            /// itself, at most [`SealedKey::LARGEST`] bytes long.
+            #[test]
+            fn what_is_written_is_what_is_read(
+                memory in any::<u32>(),
+                passes in any::<u32>(),
+                lanes in any::<u32>(),
+                salt in proptest::collection::vec(any::<u8>(), SALT..=LONGEST_SALT),
+                sealed in any::<u8>(),
+            ) {
+                let header = Header::salted(Cost::new(memory, passes, lanes), &salt)
+                    .expect("a salt");
+                let record = SealedKey::seal(header, &key(sealed), &key(sealed ^ 1))
+                    .expect("sealed");
+                let written = record.written();
+                prop_assert!(written.len() <= SealedKey::LARGEST);
+                prop_assert_eq!(SealedKey::read(&written), Ok(record));
+            }
+
+            /// Verifies: REQ-CRYPTO-280. Technique: property. Oracle: invariant.
+            ///
+            /// Any text near a record's shape is read or refused, and a text
+            /// read is the one way of writing what it says.
+            #[test]
+            fn any_text_is_read_as_it_is_written_or_refused(
+                header in "\\$argon2id\\$v=19\\$m=[0-9+]{1,7},t=[0-9]{1,2},p=[0-9]{1,2}\\$[A-Za-z0-9+/=]{0,30}",
+                sealed in "[A-Za-z0-9+/=]{0,90}",
+                end in prop_oneof![Just(String::new()), Just("\n".to_owned()), ".{0,4}"],
+            ) {
+                let text = format!("{header}\n{sealed}{end}");
+                if let Ok(record) = SealedKey::read(&text) {
+                    prop_assert_eq!(record.written(), text);
+                }
+            }
         }
     }
 }

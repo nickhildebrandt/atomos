@@ -9,7 +9,10 @@ use std::io::{Read as _, Seek as _, SeekFrom};
 
 use proptest::prelude::*;
 
-use super::{ALIGNMENT, Error, REGION, Secret, SecretArray, SecretText};
+use super::{
+    ALIGNMENT, Error, Handed, LONGEST_HANDED, REGION, Secret, SecretArray, SecretText, Unhanded,
+    take_handed,
+};
 use crate::Errno;
 use crate::raw::memory::{Region, Remainder};
 
@@ -450,5 +453,186 @@ fn what_a_region_costs_measured() {
     println!(
         "direct map, KiB in 4k, 2M and 1G pages: before {before:?}, holding 512 regions \
          {holding:?}, after {after:?}"
+    );
+}
+
+/// The inode a line of `/proc/self/maps` names.
+fn inode(line: &str) -> String {
+    line.split_whitespace().nth(4).expect("an inode").to_owned()
+}
+
+/// Verifies: REQ-SECRETS-78. Technique: scenario, boundary. Oracle: observation.
+///
+/// A secret to be handed lies in a file of secret memory of its own --
+/// shared, readable and writable, of an inode no shared region's is --,
+/// and the side that takes it reads it whole; a secret of
+/// [`LONGEST_HANDED`] bytes is handed, one byte more is refused, and is
+/// never taken.
+#[test]
+fn a_handed_secret_lies_in_a_file_of_its_own_and_is_taken_whole() {
+    let mut handed = Handed::new(32).expect("secret memory");
+    handed.bytes_mut().copy_from_slice(&[0x5a; 32]);
+    let lines = mapping(handed.bytes_mut().as_ptr().addr()).expect("its mapping");
+    assert!(
+        lines[0].contains(" rw-s ") && lines[0].contains("secretmem"),
+        "{lines:?}"
+    );
+    let shared = Secret::new(8).expect("secret memory");
+    let other = mapping(shared.bytes().as_ptr().addr()).expect("the shared region");
+    assert_ne!(inode(&lines[0]), inode(&other[0]), "a file of its own");
+    let mut into = [0_u8; 32];
+    take_handed(
+        handed
+            .descriptor()
+            .try_clone_to_owned()
+            .expect("its descriptor"),
+        &mut into,
+    )
+    .expect("taken");
+    assert_eq!(into, [0x5a; 32]);
+    let mut longest = Handed::new(LONGEST_HANDED).expect("the longest");
+    longest.bytes_mut().fill(3);
+    let mut whole = vec![0_u8; LONGEST_HANDED];
+    take_handed(
+        longest
+            .descriptor()
+            .try_clone_to_owned()
+            .expect("its descriptor"),
+        &mut whole,
+    )
+    .expect("taken");
+    assert!(whole.iter().all(|byte| *byte == 3));
+    assert!(matches!(
+        Handed::new(LONGEST_HANDED + 1),
+        Err(Error::Unmade {
+            length,
+            source: Errno::INVAL
+        }) if length == LONGEST_HANDED + 1
+    ));
+    let mut past = vec![0_u8; LONGEST_HANDED + 1];
+    let refused = take_handed(
+        longest
+            .descriptor()
+            .try_clone_to_owned()
+            .expect("its descriptor"),
+        &mut past,
+    )
+    .expect_err("past the longest");
+    assert_eq!(
+        refused,
+        Unhanded::Length {
+            found: u64::try_from(REGION).expect("a length"),
+            expected: 0,
+            length: LONGEST_HANDED + 1
+        }
+    );
+    assert!(past.iter().all(|byte| *byte == 0), "nothing read");
+}
+
+/// Verifies: REQ-SECRETS-78. Technique: partition. Oracle: observation.
+///
+/// A handed file is taken once, for the length it says alone and only
+/// where it is secret memory of the length a secret of that length is
+/// handed in; a refused take reads and wipes nothing, and the side that
+/// hands it never wipes it.
+#[test]
+fn a_handed_secret_is_taken_once_for_its_own_length_alone() {
+    let mut handed = Handed::new(32).expect("secret memory");
+    handed.bytes_mut().copy_from_slice(&[0x5a; 32]);
+    let mut into = [0_u8; 32];
+    let descriptor = handed
+        .descriptor()
+        .try_clone_to_owned()
+        .expect("its descriptor");
+    take_handed(descriptor, &mut into).expect("taken");
+    assert_eq!(into, [0x5a; 32]);
+    // Taken once: the taker wiped it, its length among it.
+    let mut again = [0_u8; 32];
+    let descriptor = handed.descriptor().try_clone_to_owned().expect("again");
+    assert_eq!(
+        take_handed(descriptor, &mut again),
+        Err(Unhanded::Said {
+            said: 0,
+            length: 32
+        })
+    );
+    // A secret taken for another length than the file says, within the same
+    // page, is refused and nothing read or wiped; and the side that hands
+    // it never wipes it: dropped, the file still holds it for its taker.
+    let mut other = Handed::new(32).expect("secret memory");
+    other.bytes_mut().fill(1);
+    let descriptor = other.descriptor().try_clone_to_owned().expect("kept");
+    let mut longer = [0_u8; 64];
+    let refused = take_handed(
+        descriptor.try_clone().expect("a second descriptor"),
+        &mut longer,
+    );
+    assert_eq!(
+        refused,
+        Err(Unhanded::Said {
+            said: 32,
+            length: 64
+        })
+    );
+    assert_eq!(longer, [0; 64], "nothing read");
+    // A file of secret memory longer than one a secret of its length is
+    // handed in -- two pages, which no hand-over makes -- refused by its
+    // length before it is mapped.
+    let (longer_file, _region) = super::laid(2 * REGION).expect("secret memory");
+    let mut short = [0_u8; 32];
+    assert_eq!(
+        take_handed(longer_file.into(), &mut short),
+        Err(Unhanded::Length {
+            found: u64::try_from(2 * REGION).expect("a length"),
+            expected: u64::try_from(REGION).expect("a length"),
+            length: 32
+        })
+    );
+    drop(other);
+    let mut kept = [0_u8; 32];
+    take_handed(descriptor, &mut kept).expect("taken after its sender let go");
+    assert_eq!(kept, [1; 32]);
+    // A file of another file system: refused before anything is mapped.
+    let ordinary = std::fs::File::open("/proc/self/maps").expect("an ordinary file");
+    assert_eq!(
+        take_handed(ordinary.into(), &mut kept),
+        Err(Unhanded::Ordinary(0x9fa0))
+    );
+}
+
+/// Verifies: REQ-SECRETS-78. Technique: partition. Oracle: specification.
+///
+/// Every refusal of a file handed over says what it was: on another file
+/// system, of another length, unread, or no room for it.
+#[test]
+fn every_refusal_of_a_file_handed_over_says_what_it_was() {
+    assert_eq!(
+        Unhanded::Ordinary(0x0102_1994).to_string(),
+        "the file handed over is no secret memory: it is on a file system of the magic number 0x1021994, where memfd_secret(2)'s is 0x5345434d"
+    );
+    assert_eq!(
+        Unhanded::Length {
+            found: 8192,
+            expected: 4096,
+            length: 32
+        }
+        .to_string(),
+        "the file handed over is 8192 bytes long, where one that holds a secret of 32 bytes is 4096"
+    );
+    assert_eq!(
+        Unhanded::Said {
+            said: 0,
+            length: 32
+        }
+        .to_string(),
+        "the file handed over says it holds a secret of 0 bytes, where one of 32 is taken: none is a file taken before"
+    );
+    assert_eq!(
+        Unhanded::Unread(Errno::IO).to_string(),
+        "the file handed over could not be read"
+    );
+    assert_eq!(
+        Unhanded::from(Error::Unlocked { length: 4096 }).to_string(),
+        Error::Unlocked { length: 4096 }.to_string()
     );
 }

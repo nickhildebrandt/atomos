@@ -67,7 +67,10 @@ const fn largest(magic: &str) -> usize {
 /// A key wrapped as a device keeps it: its first line `magic`, then its
 /// `sealed` bytes in base64.
 fn written(magic: &str, sealed: &[u8]) -> String {
-    format!("{magic}\n{}\n", format::base64::encode(sealed))
+    format!(
+        "{magic}\n{}\n",
+        atomos_cryptography::base64::encode_unpadded(sealed)
+    )
 }
 
 /// The sealed bytes of a key `what` wrapped as `written` -- its first line
@@ -84,7 +87,7 @@ fn read(magic: &str, what: &str, written: &str) -> Result<Vec<u8>, Error> {
     }
     let wrapped = lines
         .next()
-        .and_then(format::base64::decode)
+        .and_then(|text| atomos_cryptography::base64::decode_unpadded(text).ok())
         .ok_or_else(|| damaged("the second line is no wrapped key in base64"))?;
     if wrapped.len() != format::WRAPPED {
         return Err(damaged(&format!(
@@ -330,9 +333,12 @@ mod tests {
         assert!(refused(wrap.trim_end()).contains("does not end after its two lines"));
         // A changed byte reads, and opens nothing.
         let line = wrap.lines().nth(1).expect("a line");
-        let mut bytes = crate::format::base64::decode(line).expect("base64");
+        let mut bytes = atomos_cryptography::base64::decode_unpadded(line).expect("base64");
         bytes[20] ^= 1;
-        let changed = format!("{MAGIC}\n{}\n", crate::format::base64::encode(&bytes));
+        let changed = format!(
+            "{MAGIC}\n{}\n",
+            atomos_cryptography::base64::encode_unpadded(&bytes)
+        );
         assert!(matches!(
             MasterWrap::read(&changed).expect("read").opened(&device(1)),
             Err(Error::DeviceMaster)
@@ -346,7 +352,10 @@ mod tests {
         bytes: &[u8],
         (changed, at, by): (bool, prop::sample::Index, char),
     ) -> String {
-        let text = format!("{magic}\n{}\n", crate::format::base64::encode(bytes));
+        let text = format!(
+            "{magic}\n{}\n",
+            atomos_cryptography::base64::encode_unpadded(bytes)
+        );
         if !changed {
             return text;
         }
@@ -421,7 +430,7 @@ mod tests {
     fn a_key_wrap_is_the_device_s_key_sealed_under_the_image_s_key_s_derivation() {
         let wrap = KeyWrap::sealed(&device(1), &device(9)).expect("sealed");
         let line = wrap.written().lines().nth(1).expect("a line").to_owned();
-        let sealed = crate::format::base64::decode(&line).expect("base64");
+        let sealed = atomos_cryptography::base64::decode_unpadded(&line).expect("base64");
         let derived = device(9)
             .derived_under(KEY_WRAPPING_LABEL, "the test's")
             .expect("derived");
@@ -473,9 +482,12 @@ mod tests {
         assert!(oversized.len() > KeyWrap::LARGEST);
         assert!(refused(&oversized).contains("wrapped in"));
         // A changed byte reads, and opens nothing.
-        let mut bytes = crate::format::base64::decode(key).expect("base64");
+        let mut bytes = atomos_cryptography::base64::decode_unpadded(key).expect("base64");
         bytes[20] ^= 1;
-        let changed = format!("{KEY_MAGIC}\n{}\n", crate::format::base64::encode(&bytes));
+        let changed = format!(
+            "{KEY_MAGIC}\n{}\n",
+            atomos_cryptography::base64::encode_unpadded(&bytes)
+        );
         assert!(matches!(
             KeyWrap::read(&changed).expect("read").opened(&device(9)),
             Err(Error::DeviceKey)

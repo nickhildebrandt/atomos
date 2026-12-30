@@ -224,6 +224,10 @@ pub const LOGIN_DAEMON: &str = "atomos-login";
 /// The beginning of a person's session unit, `atomos-desktop@<account>`.
 pub const DESKTOP: &str = "atomos-desktop@";
 
+/// The beginning of a person's store unit, `atomos-credentials-store@<uid>`
+/// (decision 0316 point 1).
+pub const STORE: &str = "atomos-credentials-store@";
+
 /// Whom a rule is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Whom {
@@ -242,6 +246,10 @@ pub enum Detail {
     /// `atomos-desktop@<account>.service`, each declared person's alone --
     /// never root's, nor a service account's.
     PersonsSession(&'static str),
+    /// The key, the store unit of one of the image's persons:
+    /// `atomos-credentials-store@<uid>.service`, each declared person's
+    /// alone -- never root's, nor a service account's.
+    PersonsStore(&'static str),
 }
 
 /// A detail a rule asks the mechanism to have passed, as the table holds
@@ -279,7 +287,7 @@ pub struct Decided {
 }
 
 /// The rules decided elsewhere.
-pub const DECIDED: [Decided; 3] = [
+pub const DECIDED: [Decided; 4] = [
     Decided {
         action: "org.freedesktop.login1.chvt",
         whom: Whom::Standing(Standing::Active),
@@ -305,6 +313,16 @@ pub const DECIDED: [Decided; 3] = [
         reason: "the greeter's hand-over: the login daemon starts a person's session unit, \
                  atomos-desktop@<account>.service, and nothing else -- never root's (Q-364: \
                  root's login is closed)",
+    },
+    Decided {
+        action: "org.freedesktop.systemd1.manage-units",
+        whom: Whom::Account(LOGIN_DAEMON),
+        details: &[Detail::PersonsStore("unit"), Detail::Is("verb", "start")],
+        implicit: Implicit::Yes,
+        reason: "the store key's hand-over (decision 0316 point 4; the coordinator, 2026-12-29): \
+                 the login daemon starts a person's store unit, \
+                 atomos-credentials-store@<uid>.service, before it hands the store its key, \
+                 and nothing else -- never root's",
     },
 ];
 
