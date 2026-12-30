@@ -179,6 +179,9 @@ pub(crate) struct Asked<'a> {
     /// a machine of a project's own vault -- knows it, rather than asking.
     pub(crate) opened: Option<&'a SecretBox<str>>,
     pub(crate) asking: &'a crate::vault::Asking,
+    /// The proofs of the firewall's rulesets the command keeps, for every
+    /// machine it builds (D-20261230-0330).
+    pub(crate) proofs: &'a atomos_modulekit::proofs::Kept,
     /// Whether the image is booted once more, once every claim held, to break
     /// each and ask it again (Q-239): unless `--leave-out breaking` says not.
     pub(crate) breaking: bool,
@@ -747,9 +750,10 @@ struct Built {
 }
 
 /// Of what `atomos test` was asked, what its builds read: the vault named,
-/// where the builds read from and write to, and the asker of the project's
-/// passphrase, and the network manager's preview where one is asked
-/// (decision 0338) -- nothing a test records into, so that its machines are
+/// where the builds read from and write to, the asker of the project's
+/// passphrase, the command's store of the firewall's proofs, and the
+/// network manager's preview where one is asked (decision 0338) -- nothing
+/// a test records into, so that its machines are
 /// built at once, each on a thread of its own.
 #[derive(Clone, Copy)]
 struct Building<'a> {
@@ -757,6 +761,7 @@ struct Building<'a> {
     places: Where<'a>,
     asking: &'a crate::vault::Asking,
     preview: Option<Preview>,
+    proofs: &'a atomos_modulekit::proofs::Kept,
 }
 
 impl<'a> Building<'a> {
@@ -766,6 +771,7 @@ impl<'a> Building<'a> {
             places: asked.building,
             asking: asked.asking,
             preview: asked.preview,
+            proofs: asked.proofs,
         }
     }
 }
@@ -809,7 +815,7 @@ fn built_for_a_test(
         ),
         Inputs::NOW,
         Wanted::ATest(asked.preview),
-        (output, asked.asking),
+        (output, asked.asking, asked.proofs),
         (Afterwards::Told, seat),
     )?;
     Ok(Built {

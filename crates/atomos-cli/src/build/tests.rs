@@ -141,7 +141,7 @@ fn a_build_ends_with_the_hardware_its_image_needs() {
     let reading = crate::reading::Reading::on(&route);
     let place = crate::reading::Place::File(file);
     let (display, mut read) = crate::reading::checked(&place, &route, &reading).expect("it reads");
-    let (claimed, ()) = crate::claiming::bound(
+    let (protection, ()) = crate::claiming::bound(
         &display,
         &mut read,
         &crate::claiming::Binding::beside(&place, None),
@@ -169,7 +169,7 @@ fn a_build_ends_with_the_hardware_its_image_needs() {
         let done = super::Done {
             display: &display,
             named: &named,
-            read: (&read, &claimed),
+            read: (&read, &protection),
             built: &built,
             kept_in: std::path::Path::new("keys"),
             signed_in: std::path::Path::new("atomos.project.keys"),
@@ -1038,7 +1038,7 @@ fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
     let reading = crate::reading::Reading::on(&route);
     let place = crate::reading::Place::File(file);
     let (display, mut read) = crate::reading::checked(&place, &route, &reading).expect("it reads");
-    let (claimed, ()) = crate::claiming::bound(
+    let (protection, ()) = crate::claiming::bound(
         &display,
         &mut read,
         &crate::claiming::Binding::beside(&place, None),
@@ -1051,7 +1051,7 @@ fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
         super::summary(
             &display,
             &named,
-            (&read, &claimed),
+            (&read, &protection),
             &built(),
             std::path::Path::new("atomos.project.keys"),
             &route,
@@ -1075,7 +1075,7 @@ fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
         super::summary(
             &display,
             &named,
-            (&read, &claimed),
+            (&read, &protection),
             &Built {
                 mirror: None,
                 ..built()
@@ -1103,7 +1103,7 @@ fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
         super::summary(
             &display,
             &named,
-            (&read, &claimed),
+            (&read, &protection),
             &built(),
             std::path::Path::new("keys"),
             &route,

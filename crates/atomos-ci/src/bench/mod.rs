@@ -902,8 +902,10 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
 
 /// The instructions the candidate's `atomos validate` executes over its
 /// reference project, counted by `valgrind` ([`instructions`]): held within
-/// its row's bound, and beyond it slower, failing the bench as a scenario
-/// slower does; its own part said beside it, never judged.
+/// its row's bound where that bound follows the count
+/// ([`instructions::Counted::held`]); beyond it, or a bound further above
+/// the count than twice the bench's margin, slower, failing the bench as a
+/// scenario slower does; its own part said beside it, never judged.
 fn counted_candidate(asked: &Asked, output: &Output, valgrind: &Path) -> Result<Came, Error> {
     let into = asked.into.join("instructions");
     let counted = instructions::counted(valgrind, &asked.candidate, &into)?;
@@ -915,8 +917,9 @@ fn counted_candidate(asked: &Asked, output: &Output, valgrind: &Path) -> Result<
     })
 }
 
-/// The status of a count `counted` alone: the CI's, 0 within its bound and
-/// 1 beyond it.
+/// The status of a count `counted` alone: the CI's, 0 where its bound holds
+/// it and follows it ([`instructions::Counted::held`]), and 1 where the
+/// count is beyond its bound or the bound too far above it.
 fn count_status(counted: instructions::Counted) -> ExitCode {
     if counted.held() {
         ExitCode::SUCCESS
