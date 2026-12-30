@@ -38,7 +38,7 @@ carries the desktop shell's requests back, the overview's captions among them
 | Upstream | Here |
 |---|---|
 | Mutter's objects, `Shell.WindowTracker`, `Shell.AppSystem` | `atomos-shell-model::desktop`: the protocol's state, a group applied at its `done`; `atomos-shell::connection`: the socket watched on GLib's main loop, the global bound without a roundtrip |
-| `js/ui/panel.js` `Panel`, `ActivitiesButton`, `WorkspaceIndicators`, `WorkspaceDot` | `panel` (template `panel.ui`), `workspace_dots` (a widget of its own: measure and snapshot, the position eased by an `AdwTimedAnimation` of 250 ms, ease-out cubic); `atomos-shell-model::workspaces` |
+| `js/ui/panel.js` `Panel`, `ActivitiesButton`, `WorkspaceIndicators`, `WorkspaceDot` | `panel` (template `panel.ui`), `workspace_dots` (a widget of its own: measure and snapshot, the position moved by the kit's move, the one duration of 200 ms on ease-out cubic, decision 0257); `atomos-shell-model::workspaces` |
 | `js/ui/dateMenu.js` `DateMenuButton`, `TodayButton` | the panel's clock `GtkMenuButton`, its popover made at the first opening (R16.2); `date_menu` (template `date_menu.ui`) |
 | `js/ui/calendar.js` `Calendar` | `atomos-shell-model::calendar`, the `calendar` ViewModel, cells in `GtkFlowBox`es |
 | gnome-desktop `GnomeWallClock` | `atomos-shell-model::clock`, `wall_clock` (a `timerfd` on `CLOCK_REALTIME` with `TFD_TIMER_CANCEL_ON_SET`, a file monitor on `/etc/localtime`) |
@@ -114,7 +114,13 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
   searching -- the apps, then each provider's section, its icon and name
   over five results, in the providers' order --, or "No results"), the
   dock. Escape clears the search, then
-  leaves the overview; Enter launches the first result.
+  leaves the overview; Enter launches the first result. The dock keeps its
+  place in the layout and is told the compositor with the areas
+  (`set_overview_areas`), which moves it: in from below and out below
+  with the windows' passage, and out below while the search shows its
+  results (decision 0257, amended 2026-12-29); meanwhile the dash takes
+  neither the pointer nor the keyboard's focus, and the results are held
+  above it (`clip-overlay`).
 - The switcher: a row of icons and the chosen entry's name, as upstream's
   `AppSwitcherPopup` draws it. What it does is the compositor's model's
   (the desktop rulebook's R21.7, the owner's of 2026-12-23): the pointer
@@ -562,6 +568,13 @@ sees, which needs a product decision.
     process alone, through its pidfd, and closes the connection, so that a
     window held by a forked process goes too (mutter#1822, mutter#4038;
     the compositor's porting record, "A client that stops answering").
+15. **D** The dock goes out below while the search shows its results and
+    comes back when it is emptied, and comes in from below and goes out
+    below with the windows' passage, moved by the compositor on the
+    passage's own clock (the owner, 2026-12-29 20:49; decision 0257,
+    amended): gnome-shell keeps its dash in place while it searches; here
+    the results' cards and the dash's plate, of one colour, lay one above
+    the other (seen by the owner on the test laptop).
 
 ## 10. Against the rulebook
 
