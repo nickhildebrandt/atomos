@@ -144,6 +144,10 @@ fn idle_of(seconds: i64, uptime: Duration) -> Result<Option<Duration>, Errno> {
     Ok((idle <= uptime + Duration::from_secs(1)).then_some(idle))
 }
 
+/// The request [`get_idle`] makes of a unit (`PPPIOCGIDLE64`): what a
+/// seccomp filter that allows that call alone of a unit names.
+pub const GET_IDLE_REQUEST: libc::Ioctl = raw::ppp::GET_IDLE;
+
 /// `/dev/ppp` opened, read and written, closed when the process executes a
 /// program; its reads wait as `waiting` says.
 fn opened(device: &str, waiting: Waiting) -> Result<OwnedFd, Errno> {
@@ -215,6 +219,24 @@ fn new_unit_of(device: &str, waiting: Waiting) -> Result<Unit, Errno> {
     let file = opened(device, waiting)?;
     let mut number = -1;
     raw::ppp::new_unit(file.as_fd(), &mut number)?;
+    Ok(Unit {
+        file,
+        number: counted(number)?,
+    })
+}
+
+/// `file` -- a descriptor another process handed over, or a store kept
+/// across a restart -- as the unit it is, its number asked of the kernel
+/// (`ioctl(PPPIOCGUNIT)`): a descriptor that is no unit is refused, so that
+/// a [`Unit`] is always one.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOTTY`] for a descriptor of no PPP,
+/// and for a `/dev/ppp` that is no unit -- a channel, or one neither yet.
+pub fn handed_unit(file: OwnedFd) -> Result<Unit, Errno> {
+    let mut number = -1;
+    raw::ppp::get_unit(file.as_fd(), &mut number)?;
     Ok(Unit {
         file,
         number: counted(number)?,
@@ -325,8 +347,14 @@ mod tests {
                 kernel::PPPIOCNEWUNIT,
                 size_of::<libc::c_int>(),
             ),
+            (raw::GET_UNIT, kernel::PPPIOCGUNIT, size_of::<libc::c_int>()),
             (raw::SET_MRU, kernel::PPPIOCSMRU, size_of::<libc::c_int>()),
             (raw::GET_IDLE, kernel::PPPIOCGIDLE64, size_of::<raw::Idle>()),
+            (
+                super::GET_IDLE_REQUEST,
+                kernel::PPPIOCGIDLE64,
+                size_of::<raw::Idle>(),
+            ),
             (
                 raw::SET_NP_MODE,
                 kernel::PPPIOCSNPMODE,
@@ -380,6 +408,7 @@ mod tests {
             Err(Errno::NOTTY)
         );
         assert_eq!(super::get_channel(no_ppp()), Err(Errno::NOTTY));
+        assert_eq!(super::handed_unit(no_ppp()).map(drop), Err(Errno::NOTTY));
         let channel = Channel { file: no_ppp() };
         let unit = Unit {
             file: no_ppp(),

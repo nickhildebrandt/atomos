@@ -271,6 +271,7 @@ mod tests {
         .map(|((kind, two_ends), index)| KernelLink {
             index,
             name: format!("link{index}"),
+            hardware: None,
             medium: if two_ends {
                 Medium::PointToPoint
             } else {

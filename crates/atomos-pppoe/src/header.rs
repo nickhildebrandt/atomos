@@ -9,7 +9,27 @@
 const VERSION_AND_TYPE: u8 = 0x11;
 
 /// The header's length.
-const LENGTH: usize = 6;
+pub const LENGTH: usize = 6;
+
+/// The most bytes a PPPoE packet is, its header included: Ethernet's
+/// maximum payload of 1500 octets (RFC 2516 section 7) -- every discovery
+/// packet's, and a session packet's where no larger payload was agreed.
+pub const LONGEST: usize = 1500;
+
+/// The most bytes a session packet is where RFC 4638's PPP-Max-Payload of
+/// 1500 was agreed: a PPP payload of PPP's default MRU, its two-byte
+/// protocol field and this header, an Ethernet payload of 1508 (RFC 4638
+/// section 5.1).
+pub const LONGEST_LARGER: usize = crate::ppp::lcp::DEFAULT_MRU as usize + 2 + LENGTH;
+
+/// A payload longer than a header's length field says: more than 65535
+/// bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("a PPPoE payload of {length} bytes, where its header can say 65535 at the most")]
+pub struct Overlong {
+    /// How long it was.
+    pub length: usize,
+}
 
 /// A header that cannot be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -90,6 +110,27 @@ fn fields(packet: &[u8]) -> Result<(u8, u16, usize, &[u8]), Error> {
     ))
 }
 
+/// The header for `code` in `session` of a payload `length` bytes long:
+/// the one writer of a header, whatever follows it.
+///
+/// # Errors
+///
+/// [`Overlong`], for a `length` the header's sixteen bits cannot say.
+pub(crate) fn written(code: u8, session: u16, length: usize) -> Result<[u8; LENGTH], Overlong> {
+    let [length_high, length_low] = u16::try_from(length)
+        .map_err(|_| Overlong { length })?
+        .to_be_bytes();
+    let [session_high, session_low] = session.to_be_bytes();
+    Ok([
+        VERSION_AND_TYPE,
+        code,
+        session_high,
+        session_low,
+        length_high,
+        length_low,
+    ])
+}
+
 /// The header for `code` in `session`, and `body` after it.
 ///
 /// # Panics
@@ -98,14 +139,9 @@ fn fields(packet: &[u8]) -> Result<(u8, u16, usize, &[u8]), Error> {
 /// atomos's own, an Ethernet frame's worth at the most.
 #[must_use]
 pub fn write(code: u8, session: u16, body: &[u8]) -> Vec<u8> {
-    let length = u16::try_from(body.len())
+    let header = written(code, session, body.len())
         .unwrap_or_else(|_| unreachable!("a PPPoE packet atomos writes fits an Ethernet frame"));
-    let mut packet = Vec::with_capacity(LENGTH + body.len());
-    packet.extend([VERSION_AND_TYPE, code]);
-    packet.extend(session.to_be_bytes());
-    packet.extend(length.to_be_bytes());
-    packet.extend(body);
-    packet
+    [&header[..], body].concat()
 }
 
 #[cfg(test)]

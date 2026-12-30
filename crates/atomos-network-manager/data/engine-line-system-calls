@@ -1,0 +1,10 @@
+# The calls a PPPoE line's engine makes beside data/engine-system-calls'
+# (decision 0145, item 8): added to the engine's list only where its call
+# hands it a line's three slots, so that an engine of a link's neighbours
+# may make none of them. Each is a line engine's trace's, taken in a guest
+# whose kernel has PPP (atomos-testkit's qemu::pppoe_line, 2026-12-30).
+getrandom
+# ioctl runs only as PPPIOCGIDLE on a line's unit (restricted to its number and its request)
+ioctl
+# sendto: a PPPoE line's frame sent on its discovery or session slot, by the card the socket is bound to (restricted to their numbers, and to no address named)
+sendto
