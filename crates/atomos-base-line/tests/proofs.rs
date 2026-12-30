@@ -185,10 +185,7 @@ fn a_proof_is_compiled_against_its_system_and_run_in_it() {
     let compiled = mpfr.compiled(&BASE, &toolchain);
     assert_eq!(
         compiled.environment,
-        [(
-            "PATH".to_owned(),
-            "/tools/bin:/opt/llvm/bin:/usr/bin".to_owned()
-        )]
+        [("PATH".to_owned(), "/opt/llvm/bin:/usr/bin".to_owned())]
     );
     let line = format!(
         "clang --target=x86_64-pc-linux-gnu --sysroot=/system -march={} -O2 {} {} -fuse-ld=lld \
