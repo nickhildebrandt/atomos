@@ -28,6 +28,7 @@ use std::path::Path;
 use std::rc::{Rc, Weak};
 
 use atomos_syscall::fs::inotify::{self, CreateFlags, Event, EventFlags, WatchFlags};
+use atomos_syscall::malformed::Unreadable;
 use atomos_syscall_process::Errno;
 
 use crate::{Error, Ping};
@@ -178,7 +179,7 @@ impl Subscription {
     /// kernel's queue, each event of the watch's directory added to
     /// `events` in its order and every other one handed to its own;
     /// whether the kernel's queue was read empty.
-    pub(super) fn read(&self, events: &mut Vec<Event>) -> Result<bool, Errno> {
+    pub(super) fn read(&self, events: &mut Vec<Event>) -> Result<bool, Unreadable> {
         let mut routes = self.instance.routes.borrow_mut();
         events.extend(
             routes
@@ -191,8 +192,8 @@ impl Subscription {
                 let Routes { buffer, .. } = &mut *routes;
                 match inotify::read_events(&self.instance.inotify, buffer) {
                     Ok(read) => read,
-                    Err(Errno::AGAIN) => return Ok(true),
-                    Err(errno) => return Err(errno),
+                    Err(Unreadable::Kernel(Errno::AGAIN)) => return Ok(true),
+                    Err(unreadable) => return Err(unreadable),
                 }
             };
             events.extend(Instance::routed(&mut routes, self.id, read));
@@ -221,6 +222,7 @@ mod tests {
     use std::os::fd::AsRawFd as _;
 
     use atomos_syscall::fs::inotify::{EventFlags, WatchFlags};
+    use atomos_syscall::malformed::Unreadable;
     use atomos_syscall_process::Errno;
 
     use super::{INSTANCE, Subscription};
@@ -344,7 +346,7 @@ mod tests {
             std::fs::write(one.path().join("c"), b"").expect("made");
             reader.read(&mut Vec::new())
         };
-        assert_eq!(refused, Err(Errno::INVAL));
+        assert_eq!(refused, Err(Unreadable::Kernel(Errno::INVAL)));
     }
 
     /// Verifies: REQ-WATCH-8. Technique: boundary. Oracle: observation. A

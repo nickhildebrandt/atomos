@@ -32,7 +32,7 @@
 //! [`loader::source`]: crate::xdp::loader::source
 
 use std::collections::BTreeSet;
-use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -371,11 +371,8 @@ impl Watch for Inotify {
         let mut watched = [PollFd::new(&self.descriptor, PollFlags::IN)];
         poll(&mut watched, timeout.as_ref())?;
         // Whatever it was, the next round reads every file again: the
-        // events are drained, not read, until none is left.
-        let mut drained = [0_u8; 4096];
-        while atomos_syscall::io::read(self.descriptor.as_fd(), &mut drained)
-            .is_ok_and(|read| read > 0)
-        {}
+        // events are read away, until none is left.
+        atomos_syscall::fs::inotify::drained(&self.descriptor, drop)?;
         // Made meanwhile: watched from now on.
         self.watched().map(drop)
     }

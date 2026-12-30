@@ -7,7 +7,7 @@
 //!
 //! The directory is watched before the first look, so that a change made
 //! between a look and the wait is said all the same; what the kernel says
-//! is set aside unread, since the next look is what tells. A directory that
+//! is read away, since the next look is what tells. A directory that
 //! cannot be watched because it is gone has nothing left to change in it,
 //! and the state is looked at once.
 
@@ -24,7 +24,7 @@ use atomos_syscall_process::Errno;
 /// # Panics
 ///
 /// Where the kernel refuses the watch -- but for a directory that is gone
-/// -- or the wait: what a test cannot go on from.
+/// -- the wait or the read of what it said: what a test cannot go on from.
 pub fn until(
     directory: &Path,
     changes: WatchFlags,
@@ -37,7 +37,6 @@ pub fn until(
         watched => watched.expect("the directory watched"),
     };
     let deadline = Instant::now() + within;
-    let mut drained = [0_u8; 4096];
     while !holds() {
         let said = crate::polled::within(deadline, |left| {
             poll(&mut [PollFd::new(&watch, PollFlags::IN)], Some(left))
@@ -46,7 +45,7 @@ pub fn until(
         if said == 0 {
             return false;
         }
-        while atomos_syscall::io::read(&watch, &mut drained).is_ok_and(|read| read > 0) {}
+        inotify::drained(&watch, drop).expect("the directory's changes read away");
     }
     true
 }

@@ -364,7 +364,7 @@ struct Made<'a> {
     node: &'a Path,
     /// The inotify instance, watching the node's directory for what is made
     /// in it.
-    events: std::fs::File,
+    events: std::os::fd::OwnedFd,
 }
 
 #[cfg(coverage)]
@@ -378,18 +378,14 @@ impl<'a> Made<'a> {
             node.parent().unwrap_or(Path::new("/")),
             WatchFlags::CREATE,
         )?;
-        Ok(Self {
-            node,
-            events: std::fs::File::from(events),
-        })
+        Ok(Self { node, events })
     }
 
     /// Until the node is there, each making in its directory read, or
     /// `patience` has passed.
-    fn waited(mut self, patience: std::time::Duration) -> Result<(), Unshared> {
-        use std::io::Read as _;
-
+    fn waited(self, patience: std::time::Duration) -> Result<(), Unshared> {
         use atomos_syscall::event::{PollFd, PollFlags};
+        use atomos_syscall::fs::inotify;
         use atomos_syscall::time::Timespec;
         let deadline = std::time::Instant::now() + patience;
         let mut read = [0; 4096];
@@ -406,7 +402,9 @@ impl<'a> Made<'a> {
             let ready = atomos_syscall::event::poll(&mut asked, Some(&Timespec::from(left)))
                 .map_err(|errno| unwatched(errno.into()))?;
             if ready > 0 {
-                self.events.read(&mut read).map_err(unwatched)?;
+                inotify::read_events(&self.events, &mut read)
+                    .map_err(std::io::Error::from)
+                    .map_err(unwatched)?;
             }
         }
         Ok(())

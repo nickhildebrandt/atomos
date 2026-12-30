@@ -54,6 +54,7 @@
 //! limit gives the screen to the consoles, find the machine as it is, at
 //! once.
 
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs::File;
 use std::io::{self, Write as _};
@@ -68,7 +69,8 @@ use atomos_journal::message::compositor::{
 };
 use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+use atomos_syscall::fs::inotify::{self, CreateFlags, EventFlags, WatchFlags};
+use atomos_syscall::malformed::Unreadable;
 use atomos_syscall::time::{ClockId, Timespec};
 use atomos_syscall_process::Errno;
 
@@ -539,21 +541,25 @@ pub fn watched(nodes: &Path) -> Result<OwnedFd, Errno> {
 ///
 /// # Errors
 ///
-/// Where `watch` cannot be read.
-pub fn until_opened(watch: impl AsFd, card: &str) -> Result<(), Errno> {
+/// Where `watch` cannot be read, or tells events that are not whole.
+pub fn until_opened(watch: impl AsFd, card: &str) -> Result<(), Unreadable> {
     let mut open: u64 = 0;
-    let mut events = [0_u8; 4096];
+    let mut bytes = [0_u8; 4096];
+    let card = Some(OsStr::new(card));
     loop {
         let read =
-            atomos_syscall::io::retry_on_intr(|| atomos_syscall::io::read(&watch, &mut events))?;
-        for (mask, name) in told(events.get(..read).unwrap_or_default()) {
-            if name != card.as_bytes() {
+            atomos_syscall::io::retry_on_intr(|| atomos_syscall::io::read(&watch, &mut bytes))?;
+        for event in inotify::read(&bytes[..read])? {
+            if event.name.as_deref() != card {
                 continue;
             }
-            if mask & WatchFlags::OPEN.bits() != 0 {
+            if event.mask.contains(EventFlags::OPEN) {
                 open = open.saturating_add(1);
             }
-            if mask & (WatchFlags::CLOSE_WRITE | WatchFlags::CLOSE_NOWRITE).bits() != 0 {
+            if event
+                .mask
+                .intersects(EventFlags::CLOSE_WRITE | EventFlags::CLOSE_NOWRITE)
+            {
                 open = open.saturating_sub(1);
             }
         }
@@ -582,7 +588,12 @@ pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> Said 
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or_default();
-    let watched = watch.and_then(|watch| until_opened(&watch, name));
+    let watched = match watch {
+        Ok(watch) => {
+            until_opened(&watch, name).map_err(|unreadable| atomos_error::said(&unreadable))
+        }
+        Err(errno) => Err(atomos_error::said(&errno)),
+    };
     drop(held);
     match watched {
         Ok(()) => (
@@ -593,41 +604,16 @@ pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> Said 
                 card.display()
             ),
         ),
-        Err(error) => (
+        Err(why) => (
             Priority::Warning,
             &COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
             format!(
                 "lets go of the render node before the compositor has the card, as its opens \
                  cannot be watched, and the console's picture may show until the session \
-                 draws: {}",
-                atomos_error::said(&error)
+                 draws: {why}"
             ),
         ),
     }
-}
-
-/// The events of inotify's `read`, each its mask and the name it is of,
-/// without the padding: `struct inotify_event`, its watch, its mask, its
-/// cookie and its name's length, each four bytes, then the name. A torn
-/// event, which the kernel never gives, ends the list.
-fn told(read: &[u8]) -> impl Iterator<Item = (u32, &[u8])> {
-    let mut rest = read;
-    std::iter::from_fn(move || {
-        let word = |at: usize| {
-            rest.get(at..at.checked_add(4)?)
-                .and_then(|bytes| bytes.try_into().ok())
-                .map(u32::from_ne_bytes)
-        };
-        let mask = word(4)?;
-        let end = usize::try_from(word(12)?).ok()?.checked_add(16)?;
-        let name = rest.get(16..end)?;
-        rest = rest.get(end..)?;
-        let end = name
-            .iter()
-            .position(|&byte| byte == 0)
-            .unwrap_or(name.len());
-        Some((mask, name.get(..end).unwrap_or_default()))
-    })
 }
 
 /// Writes `environment` to `path` whole, readable by every unit that
@@ -667,8 +653,8 @@ mod tests {
 
     use super::{
         AWAITED, BOOT_SETTLED, Drawing, FIRMWARE_FRAMEBUFFERS, SOFTWARE, Seen, Software, found,
-        left_to_wait, made_on, made_with, on_render_node, render_name, seen, settled, told,
-        udev_said, until_opened, watched, write_environment,
+        left_to_wait, made_on, made_with, on_render_node, render_name, seen, settled, udev_said,
+        until_opened, watched, write_environment,
     };
 
     /// A card `card` laid out in `sysfs` as the kernel lists one: its
@@ -1102,6 +1088,7 @@ mod tests {
     #[test]
     fn the_step_lets_go_once_the_card_is_held_open_and_not_before() {
         use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+        use atomos_syscall::malformed::Unreadable;
         use atomos_syscall_process::Errno;
 
         let nodes = tempfile::tempdir().expect("a directory");
@@ -1126,7 +1113,10 @@ mod tests {
                 .open(&card)
                 .expect("a short open for writing"),
         );
-        assert_eq!(until_opened(&watch, "card0"), Err(Errno::AGAIN));
+        assert_eq!(
+            until_opened(&watch, "card0"),
+            Err(Unreadable::Kernel(Errno::AGAIN))
+        );
         // The compositor's open, kept: let go.
         let kept = File::options()
             .read(true)
@@ -1182,37 +1172,9 @@ mod tests {
             "{warned}"
         );
         let directory = File::open(nodes.path()).expect("a directory");
-        assert_eq!(until_opened(&directory, "card0"), Err(Errno::ISDIR));
-    }
-
-    /// Requirement: inotify's events are read each by its mask and its
-    /// name, the padding cut, and a torn one ends the list. Technique:
-    /// `struct inotify_event`s laid out by hand. Oracle: inotify(7).
-    #[test]
-    fn inotify_s_events_are_read_by_mask_and_name() {
-        let event = |mask: u32, name: &[u8]| {
-            let mut bytes = Vec::new();
-            bytes.extend(1_i32.to_ne_bytes());
-            bytes.extend(mask.to_ne_bytes());
-            bytes.extend(0_u32.to_ne_bytes());
-            bytes.extend(u32::try_from(name.len()).expect("short").to_ne_bytes());
-            bytes.extend(name);
-            bytes
-        };
-        let mut read = event(0x20, b"card0\0\0\0");
-        read.extend(event(0x10, b""));
-        read.extend(event(0x08, b"renderD128\0\0"));
-        let torn = event(0x20, b"card1\0\0\0");
-        read.extend(torn.get(..20).expect("torn"));
-        let events: Vec<(u32, &[u8])> = told(&read).collect();
         assert_eq!(
-            events,
-            [
-                (0x20, &b"card0"[..]),
-                (0x10, &b""[..]),
-                (0x08, &b"renderD128"[..])
-            ]
+            until_opened(&directory, "card0"),
+            Err(Unreadable::Kernel(Errno::ISDIR))
         );
-        assert_eq!(told(&[0_u8; 8]).count(), 0);
     }
 }
