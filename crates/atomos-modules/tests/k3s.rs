@@ -1066,3 +1066,39 @@ fn the_credential_a_failed_start_names_is_the_one_the_authorities_read() {
         atomos_node::cluster::CREDENTIAL
     );
 }
+
+/// Verifies: REQ-CLUSTER-321. Technique: partition. Oracle: specification.
+///
+/// Every member -- the founder and the two that join -- has k3s encrypt
+/// every Secret it keeps in etcd with its own `secretbox` provider (decision
+/// 0148 as amended 2026-12-30: the lasting form, KMS v2 struck), and k3s
+/// keeps that key with etcd's data in its data directory, which no setting
+/// moves from its default (k3s's `--data-dir`, `/var/lib/rancher/k3s`):
+/// the dataset `atomos-k3s` of the member's encrypted pool, under the
+/// machine's early key (Q-399), which the key that opens its vault derives.
+#[test]
+fn every_member_keeps_its_secrets_under_secretbox_on_its_encrypted_pool() {
+    use atomos_config::project::{CLUSTER_DATA, CLUSTER_DATASET};
+    use atomos_config::schema::storage::Key;
+
+    for config in common::cluster() {
+        let built = common::built_assembled(config);
+        let settings = text(&built.image, atomos_modules::k3s::SETTINGS);
+        for line in [
+            "secrets-encryption: true\n",
+            "secrets-encryption-provider: secretbox\n",
+        ] {
+            assert!(settings.contains(line), "{line:?}:\n{settings}");
+        }
+        assert!(!settings.contains("data-dir:"), "{settings}");
+        assert_eq!(CLUSTER_DATA, "/var/lib/rancher/k3s");
+        let kept: Vec<_> = built
+            .config
+            .datasets()
+            .into_iter()
+            .filter(|dataset| dataset.name == CLUSTER_DATASET)
+            .map(|dataset| (dataset.path.into_owned(), dataset.encrypted))
+            .collect();
+        assert_eq!(kept, [(CLUSTER_DATA.to_owned(), Some(Key::Early))]);
+    }
+}

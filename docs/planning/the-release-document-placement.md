@@ -364,7 +364,6 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M5.12: Spread and disruption budgets derived
 - M5.29: atomos-db: database and role per service, pooler
 - M5.35: Foreign images pinned by digest, signatures checked
-- M5.36: etcd encryption at rest via KMS v2 from vault
 - M5.37: Vault secrets projected as Kubernetes secret files
 - M5.65: No PostgreSQL server outside k3s, claimed
 - M5.84: Workload database self-service: roles, schema, extensions
@@ -637,7 +636,6 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M4.58: No second vault: keys moved into vault compartments
 - M4.64: TPM owner and lockout authorizations set and escrowed
 - M5.30: Primary site promotion by majority; restore-key parts
-- M5.36: etcd encryption at rest via KMS v2 from vault
 - M5.37: Vault secrets projected as Kubernetes secret files
 - M5.89: Bindings and secret files projected into containers
 - M6.27: Person's data encrypted, opened at login, escrowed

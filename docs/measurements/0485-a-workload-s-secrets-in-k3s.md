@@ -62,7 +62,10 @@ controllers as a namespace goes?
   etcd, the Secret's key is present and the value written appears neither
   as written nor in base64; every Secret is stored under
   `k8s:enc:secretbox:v1:secretboxkey:` (decision 0148's `secretbox`, until
-  `atomos-kms` takes its place, roadmap M5.36).
+  `atomos-kms` takes its place, roadmap M5.36). *Noted 2026-12-30 (block
+  kmsremoval):* `atomos-kms` takes no place; M5.36 is struck by the
+  coordinator's ruling of 2026-12-29, and `secretbox` is the lasting form
+  (decision 0148 as amended 2026-12-30). What was measured stands.
 - **No `Retry-After` was met:** 400 reads at once were refused (403) and
   never thrown back by API priority and fairness; the client's reading of
   a wait is held by its tests against Kubernetes' API conventions, not by

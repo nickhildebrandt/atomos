@@ -1,8 +1,54 @@
 # 0384 -- KMS v2 at the pinned k3s: the spike's findings, the plugin's core and one protobuf wire
 
 **Date:** 2026-12-25 · **Status:** proposed 2026-12-25 by the etcdkms1
-block (roadmap M5.36, part 1), for the coordinator's review ·
+block (roadmap M5.36, part 1), for the coordinator's review; amended
+2026-12-30 by the block kmsremoval: decision 2 and the parts §4 lets wait
+withdrawn, decisions 1 and 3 standing
+([below](#amended-2026-12-30-the-plugin-withdrawn)) ·
 **Paragraphs:** §5, §5a, §7, §14
+
+## Amended 2026-12-30: the plugin withdrawn
+
+*Amended 2026-12-30 (block kmsremoval; the coordinator's ruling of
+2026-12-29 on simpler-r3-2).* The ruling struck the plugin unless an
+attack could be named, in this record or in the class C volume keys, that
+the TPM-keyed pool and the vault-held token do not stop; its weighing
+found none. A stolen disk or a discarded machine needs the key the TPM
+seals, which opens the plugin's key's vault as well; a copied etcd
+snapshot needs the backup key or the token, held in the same vault with
+the same recipients; the backup hub's operator holds the class C volume
+keys' copies only wrapped to that backup key; root on a server reads the
+service's memory (the threat model below); a leaving administrator's
+holdings are ended by rotation, the key encryption key's no more than
+`k3s_<site>`'s. So:
+
+- **Decision 2 is withdrawn:** the plugin's core, `atomos-kms`, is deleted
+  with its tests, its pinned `api.proto`, the fuzz target
+  `read_kms_request` and its row of `ci/oracles.tsv`; and with it every
+  part §4 lets wait -- the service on `/run/atomos-kms/kms.sock`, its unit
+  and QEMU test, the key encryption key's vault entry, the spike's
+  observation, the plugin identity's policies, decrypt-only generations,
+  rotation and its migration, the peer check and the confinement.
+  Roadmap M5.36 is struck. REQ-KMS-6 to 10 and REQ-CLUSTER-133 to 136 are
+  superseded by this amendment.
+- **etcd's Secrets stay under k3s's own `secretbox`** on the member's
+  encrypted pool, the lasting form
+  ([decision 0148](0148-k3s-the-cluster-of-a-site.md#what-k3s-is-told), as
+  amended the same day); the class C volume keys, which the context
+  below calls "encrypted at rest by `atomos-kms`", are Secrets under it
+  like every other.
+- **Decision 1 stands:** `atomos-protobuf` is the workspace's one protocol
+  buffers' wire format, atomos-node's OTLP its caller; REQ-FORMAT-252 and
+  253 stay in force.
+- **Decision 3 stands:** gRPC is one component on the one HTTP library.
+  Its users are now the CSI drivers (45-csidriver1) and the device plugin
+  of [decision 0386](0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md),
+  which the kubelet asks over a Unix socket as the API server would have
+  asked the plugin; the kubelet runs in the same k3s binary and speaks the
+  same grpc-go, so what decision 3 asks of the HTTP library -- h2c on a
+  Unix socket's listener, and the wire's facts the spike read -- holds for
+  them alike.
+- The spike's findings stay below as what was read, carried by no row.
 
 ## Context
 

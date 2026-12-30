@@ -306,7 +306,6 @@ members = [
     "crates/atomos-tsv",
     "crates/atomos-directories",
     "crates/atomos-protobuf",
-    "crates/atomos-kms",
     "crates/atomos-installer",
     "crates/atomos-setup",
     "crates/atomos-font",
