@@ -6,10 +6,10 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use atomos_event_loop::{EventLoop, LoopHandle, Signals, Stop, TimeoutAction, Timer};
-use atomos_journal::notify::{Supervisor, last_words};
+use atomos_event_loop::{EventLoop, LoopHandle, Signals, Stop};
+use atomos_journal::notify::{Supervisor, Watch, last_words};
 use atomos_syscall_process::process::Signal;
 
 /// Why a service's loop could not be made, or ended in a failure.
@@ -91,13 +91,13 @@ impl<Data: 'static> Service<Data> {
 
     /// Serves until a stop signal comes or the service stops itself: the
     /// supervisor told `READY=1` first -- every source the service serves
-    /// is in the loop by then --, `WATCHDOG=1` at half its watchdog's time
-    /// for as long as the loop turns, where it watches, and `STOPPING=1` at
-    /// the end, however the run ended, by [`last_words`]: what the service
-    /// says after goes by its stream (decision 0256 §1). `turn` is the
-    /// service's work between two waits, as [`EventLoop::run`] hands it.
-    /// The signals are read only by the run's dispatches, so none is heard
-    /// before it.
+    /// is in the loop by then --, `WATCHDOG=1` at every beat of its watchdog
+    /// ([`Watch`]) for as long as the loop turns, where it watches, each
+    /// wait cut to the next beat, and `STOPPING=1` at the end, however the
+    /// run ended, by [`last_words`]: what the service says after goes by its
+    /// stream (decision 0256 §1). `turn` is the service's work between two
+    /// waits, as [`EventLoop::run`] hands it. The signals are read only by
+    /// the run's dispatches, so none is heard before it.
     ///
     /// # Errors
     ///
@@ -111,71 +111,33 @@ impl<Data: 'static> Service<Data> {
     where
         F: FnMut(&mut Data) -> Option<Duration>,
     {
-        let alive = Rc::new(Cell::new(false));
-        // A watchdog of no time is none: its timer would turn the loop
-        // without a wait.
-        let handle = self.event_loop.handle();
-        let watching = supervisor
-            .watchdog()
-            .filter(|watchdog| !watchdog.is_zero())
-            .map(|watchdog| {
-                let every = watchdog_every(watchdog);
-                let due = Rc::clone(&alive);
-                handle.insert_source(Timer::from_duration(every), move |_, _: &mut Data| {
-                    due.set(true);
-                    TimeoutAction::ToDuration(every)
-                })
-            });
-        let watching = watching.transpose()?;
+        // The one form of the tree's beat (D-20261224-1434-20): told from
+        // the loop's own turns, each wait cut to the next beat -- no timer
+        // of the service's own.
+        let mut watch = Watch::of(&*supervisor, Instant::now());
         supervisor.tell("READY=1");
         let ran = self.event_loop.run(data, |data| {
-            if alive.replace(false) {
-                supervisor.tell("WATCHDOG=1");
+            watch.alive(supervisor, Instant::now());
+            let wait = turn(data);
+            let now = Instant::now();
+            let beat = watch
+                .until(supervisor, now, None)
+                .map(|until| until.saturating_duration_since(now));
+            match (wait, beat) {
+                (Some(longest), Some(beat)) => Some(longest.min(beat)),
+                (wait, beat) => wait.or(beat),
             }
-            turn(data)
         });
         // The stop told, by the one way a program tells it: what the
         // service says from now on -- its last words, said by its caller as
         // the run's end hands them -- goes by its stream, and keeps its
-        // unit though it ends at once (decision 0256 §1). The run's own
-        // timer leaves with it: a later run sets its own. A run that failed
+        // unit though it ends at once (decision 0256 §1). A run that failed
         // ended the loop, and its failure is the one said.
-        let removed = last_words(supervisor, || watching.map(|token| handle.remove(token)));
+        last_words(supervisor, || ());
         ran?;
-        removed.transpose()?;
         Ok(self
             .signalled
             .take()
             .map_or(Ended::Stopped, Ended::Signalled))
-    }
-}
-
-/// How often a service tells the manager it is alive, of the `watchdog`
-/// time it was given: half of it, as `sd_watchdog_enabled(3)` recommends --
-/// one late turn is then no missed watchdog.
-fn watchdog_every(watchdog: Duration) -> Duration {
-    watchdog / 2
-}
-
-#[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use super::watchdog_every;
-
-    /// Verifies: REQ-SERVING-7. Technique: boundary. Oracle: specification.
-    ///
-    /// `sd_watchdog_enabled(3)`: a keep-alive "every half of the time
-    /// returned here".
-    #[test]
-    fn the_manager_is_told_alive_at_half_its_watchdog_time() {
-        assert_eq!(
-            watchdog_every(Duration::from_secs(20)),
-            Duration::from_secs(10)
-        );
-        assert_eq!(
-            watchdog_every(Duration::from_micros(1)),
-            Duration::from_nanos(500)
-        );
     }
 }
