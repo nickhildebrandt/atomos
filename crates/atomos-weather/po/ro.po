@@ -20,14 +20,17 @@ msgstr ""
 "X-DL-Domain: po\n"
 "X-DL-State: Translating\n"
 
+# Taken from the catalogue of atomos-calculator, where GNOME's translators translate the same message so.
 msgid "Temperature"
-msgstr ""
+msgstr "Temperatură"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Humidity"
-msgstr ""
+msgstr "Umiditate"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Wind"
-msgstr ""
+msgstr "Vânt"
 
 msgid "Night"
 msgstr "Noaptea"
@@ -41,14 +44,17 @@ msgstr "După-amiaza"
 msgid "Evening"
 msgstr "Seara"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Parts of the Day"
-msgstr ""
+msgstr "Părțile zilei"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Automatic location"
-msgstr ""
+msgstr "Locație automată"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove Place"
-msgstr ""
+msgstr "Elimină locul"
 
 msgid "World view"
 msgstr "Vedere globală"
@@ -59,8 +65,9 @@ msgstr "Caută un oraș"
 msgid "Places"
 msgstr "Locuri"
 
+# Taken from GNOME's gnome-characters catalogue (main, 173b822a1e42).
 msgid "No Results"
-msgstr ""
+msgstr "Niciun rezultat"
 
 msgid "Weather"
 msgstr "Vremea"
@@ -80,20 +87,24 @@ msgstr "Pentru a începe, alege o localitate."
 msgid "Search for a city or country"
 msgstr "Caută un oraș sau o țară"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trends"
-msgstr ""
+msgstr "Tendințe"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Forecast"
-msgstr ""
+msgstr "Nicio prognoză"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MET Norway gives no forecast for this place at present. Try again later."
-msgstr ""
+msgstr "MET Norway nu oferă momentan o prognoză pentru acest loc. Încearcă din nou mai târziu."
 
 msgid "_Hourly"
 msgstr "Pe _ore"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No hourly forecast: MET gives hours for about the next two and a half days. The daily forecast goes further."
-msgstr ""
+msgstr "Nicio prognoză pe ore: MET oferă ore pentru aproximativ următoarele două zile și jumătate. Prognoza pe zile acoperă o perioadă mai lungă."
 
 msgid "_Daily"
 msgstr "Pe _zile"
@@ -101,32 +112,41 @@ msgstr "Pe _zile"
 msgid "Daily Forecast"
 msgstr "Prognoza pe zile"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earlier Hours"
-msgstr ""
+msgstr "Orele anterioare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Later Hours"
-msgstr ""
+msgstr "Orele următoare"
 
+# Taken from the catalogue of atomos-calculator, where GNOME's translators translate the same message so.
 msgid "Pressure"
-msgstr ""
+msgstr "Presiune"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Dew Point"
-msgstr ""
+msgstr "Punct de rouă"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "UV Index"
-msgstr ""
+msgstr "Indice UV"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Fog"
-msgstr ""
+msgstr "Ceață"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sunrise"
-msgstr ""
+msgstr "Răsărit"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sunset"
-msgstr ""
+msgstr "Apus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Weather data from MET Norway, licensed under CC BY 4.0"
-msgstr ""
+msgstr "Date meteo de la MET Norway, sub licența CC BY 4.0"
 
 msgid "Updated just now."
 msgstr "Actualizată acum"
@@ -187,202 +207,250 @@ msgstr "%s / %s"
 msgid "%b %e"
 msgstr "%e %b"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Fair"
-msgstr ""
+msgstr "Predominant senin"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Partly cloudy"
-msgstr ""
+msgstr "Parțial noros"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Cloudy"
-msgstr ""
+msgstr "Noros"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light rain showers"
-msgstr ""
+msgstr "Averse slabe de ploaie"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy rain showers"
-msgstr ""
+msgstr "Averse puternice de ploaie"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light rain showers and thunder"
-msgstr ""
+msgstr "Averse slabe de ploaie și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Rain showers and thunder"
-msgstr ""
+msgstr "Averse de ploaie și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy rain showers and thunder"
-msgstr ""
+msgstr "Averse puternice de ploaie și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light sleet showers"
-msgstr ""
+msgstr "Averse slabe de lapoviță"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Sleet showers"
-msgstr ""
+msgstr "Averse de lapoviță"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy sleet showers"
-msgstr ""
+msgstr "Averse puternice de lapoviță"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light sleet showers and thunder"
-msgstr ""
+msgstr "Averse slabe de lapoviță și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Sleet showers and thunder"
-msgstr ""
+msgstr "Averse de lapoviță și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy sleet showers and thunder"
-msgstr ""
+msgstr "Averse puternice de lapoviță și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light snow showers"
-msgstr ""
+msgstr "Averse slabe de ninsoare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy snow showers"
-msgstr ""
+msgstr "Averse puternice de ninsoare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light snow showers and thunder"
-msgstr ""
+msgstr "Averse slabe de ninsoare și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Snow showers and thunder"
-msgstr ""
+msgstr "Averse de ninsoare și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy snow showers and thunder"
-msgstr ""
+msgstr "Averse puternice de ninsoare și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light rain and thunder"
-msgstr ""
+msgstr "Ploaie slabă și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Rain and thunder"
-msgstr ""
+msgstr "Ploaie și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy rain and thunder"
-msgstr ""
+msgstr "Ploaie puternică și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light sleet"
-msgstr ""
+msgstr "Lapoviță slabă"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgctxt "rain and snow falling together"
 msgid "Sleet"
-msgstr ""
+msgstr "Lapoviță"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgctxt "rain and snow falling together"
 msgid "Heavy sleet"
-msgstr ""
+msgstr "Lapoviță puternică"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light sleet and thunder"
-msgstr ""
+msgstr "Lapoviță slabă și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Sleet and thunder"
-msgstr ""
+msgstr "Lapoviță și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy sleet and thunder"
-msgstr ""
+msgstr "Lapoviță puternică și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Light snow and thunder"
-msgstr ""
+msgstr "Ninsoare slabă și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Snow and thunder"
-msgstr ""
+msgstr "Ninsoare și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result
 msgid "Heavy snow and thunder"
-msgstr ""
+msgstr "Ninsoare puternică și tunete"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the wind's speed, %2$s its gusts' speed, each with its
 #. unit, such as "12.6 km/h"; %3$s the compass point it blows from, such as
 #. "southwest" or "north — northeast"
 msgid "%1$s, gusts to %2$s, from the %3$s"
-msgstr ""
+msgstr "%1$s, rafale de până la %2$s, dinspre %3$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the wind's speed, %2$s its gusts' speed, each with its
 #. unit, such as "12.6 km/h"
 msgid "%1$s, gusts to %2$s"
-msgstr ""
+msgstr "%1$s, rafale de până la %2$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the wind's speed with its unit, such as "12.6 km/h";
 #. %2$s the compass point it blows from, such as "southwest"
 msgid "%1$s, from the %2$s"
-msgstr ""
+msgstr "%1$s, dinspre %2$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: An amount of rain or snow; %s is a number of millimetres
 msgid "%s mm"
-msgstr ""
+msgstr "%s mm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: An amount of rain or snow; %s is a number of inches
 msgid "%s in"
-msgstr ""
+msgstr "%s in"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a time of day, written as the clock is set
 msgid "Rain expected from %s"
-msgstr ""
+msgstr "Ploaie prevăzută de la %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a time of day, written as the clock is set
 msgid "Sleet expected from %s"
-msgstr ""
+msgstr "Lapoviță prevăzută de la %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a time of day, written as the clock is set
 msgid "Snow expected from %s"
-msgstr ""
+msgstr "Ninsoare prevăzută de la %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a time of day, written as the clock is set
 msgid "Rain ending around %s"
-msgstr ""
+msgstr "Ploaia se oprește în jurul orei %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a time of day, written as the clock is set
 msgid "Sleet ending around %s"
-msgstr ""
+msgstr "Lapovița se oprește în jurul orei %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a time of day, written as the clock is set
 msgid "Snow ending around %s"
-msgstr ""
+msgstr "Ninsoarea se oprește în jurul orei %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the night's lowest temperature, such as "−3°"
 msgid "Frost tonight, down to %s"
-msgstr ""
+msgstr "Îngheț la noapte, până la %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is tomorrow's highest temperature, such as "14°"
 msgid "Warmer tomorrow, with a high of %s"
-msgstr ""
+msgstr "Mâine mai cald, cu maxima de %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is tomorrow's highest temperature, such as "4°"
 msgid "Colder tomorrow, with a high of %s"
-msgstr ""
+msgstr "Mâine mai frig, cu maxima de %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: The days' highest temperatures rise over the coming week
 msgid "Highs rising over the coming days"
-msgstr ""
+msgstr "Maximele cresc în zilele următoare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: The days' highest temperatures fall over the coming week
 msgid "Highs falling over the coming days"
-msgstr ""
+msgstr "Maximele scad în zilele următoare"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Scurtături"
 
 msgid "translator-credits"
 msgstr "Antonio Marin <gnmer.6qxyg@slmail.me>"
@@ -422,112 +490,142 @@ msgctxt "shortcut window"
 msgid "Quit"
 msgstr "Închide"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Preferințe"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "Scurtături de _tastatură"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "_Help"
-msgstr ""
+msgstr "_Ajutor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Parte din atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Acest program vine fără absolut nicio garanție. Poate fi distribuit și modificat în condițiile <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Distribuit în condițiile <a href=\"%1$s\">%2$s</a>. atomos Desktop l-a modificat în %3$s, iar versiunea modificată este distribuită în condițiile <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Licențele și autorii săi sunt menționați în <a href=\"%s\">fișierul său de drepturi de autor</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autorii %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Licența Publică Generală GNU, versiunea 2 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Licența Publică Generală GNU, versiunea 3 sau ulterioară"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, versiunea 2 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versiunea 2.1 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versiunea 3 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Licență Apache, versiunea 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Manualul nu este instalat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Manualul nu a putut fi deschis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operațiuni"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Anulează"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Terminată"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Anulat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d operațiune s-a încheiat"
+msgstr[1] "%d operațiuni s-au încheiat"
+msgstr[2] "%d de operațiuni s-au încheiat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Operațiuni în desfășurare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Operațiunea este încă în desfășurare"
+msgstr[1] "Operațiunile sunt încă în desfășurare"
+msgstr[2] "Operațiunile sunt încă în desfășurare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Poate continua după închiderea ferestrei, iar o notificare va anunța când s-a încheiat."
+msgstr[1] "Pot continua după închiderea ferestrei, iar o notificare va anunța când s-au încheiat."
+msgstr[2] "Pot continua după închiderea ferestrei, iar o notificare va anunța când s-au încheiat."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Lasă să continue"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Anulează operațiunea"
+msgstr[1] "_Anulează operațiunile"
+msgstr[2] "_Anulează operațiunile"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "Îna_poi"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "Search"
-msgstr ""
+msgstr "Caută"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "Location"
-msgstr ""
+msgstr "Locație"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Opțiuni de afișare"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Commands"
@@ -547,101 +645,128 @@ msgstr "_Despre Vremea"
 msgid "Weather;Forecast;"
 msgstr "Weather;Forecast;Prognoza;Vremea;Meteo;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: shown in the about dialog's legal notices; %s is the address of the licence's text on the computer. Keep the link's markup.
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
-msgstr ""
+msgstr "Date meteo de la MET Norway (Institutul Meteorologic Norvegian), sub licența <a href=\"%s\">Creative Commons Attribution 4.0 International</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast service is not running, and no forecast can be shown"
-msgstr ""
+msgstr "Serviciul de prognoză nu rulează și nu poate fi afișată nicio prognoză"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast service did not answer. Try again later."
-msgstr ""
+msgstr "Serviciul de prognoză nu a răspuns. Încearcă din nou mai târziu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No forecast could be fetched. Check the network connection."
-msgstr ""
+msgstr "Nu s-a putut obține nicio prognoză. Verifică conexiunea la rețea."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MET Norway is not answering this computer for now. Try again later."
-msgstr ""
+msgstr "MET Norway nu răspunde momentan acestui calculator. Încearcă din nou mai târziu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast received could not be read"
-msgstr ""
+msgstr "Prognoza primită nu a putut fi citită"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Too many forecasts were asked for. Try again later."
-msgstr ""
+msgstr "Au fost cerute prea multe prognoze. Încearcă din nou mai târziu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast service is not working for now. Try again later."
-msgstr ""
+msgstr "Serviciul de prognoză nu funcționează momentan. Încearcă din nou mai târziu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This forecast is out of date: no newer one could be fetched"
-msgstr ""
+msgstr "Această prognoză este învechită: nu s-a putut obține una mai nouă"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.
 msgid "Polar day"
-msgstr ""
+msgstr "Zi polară"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: shown as the sunrise and the sunset of a day on which the sun does not set, or does not rise.
 msgid "Polar night"
-msgstr ""
+msgstr "Noapte polară"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: what a screen reader says of a day of the daily forecast; %1$s is its date, such as "Dec 21", %2$s its weather, such as "Cloudy", %3$s and %4$s its lowest and highest temperature, such as "2°".
 msgid "%1$s: %2$s, low %3$s, high %4$s"
-msgstr ""
+msgstr "%1$s: %2$s, minima %3$s, maxima %4$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: what a screen reader says of a day of the daily forecast without its weather; %1$s is its date, %2$s and %3$s its lowest and highest temperature.
 msgid "%1$s: low %2$s, high %3$s"
-msgstr ""
+msgstr "%1$s: minima %2$s, maxima %3$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: the name of a button that removes a place from the places kept; %s is the place's name, such as "Berlin".
 msgid "Remove %s"
-msgstr ""
+msgstr "Elimină %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No more places can be kept. Remove one first."
-msgstr ""
+msgstr "Nu mai pot fi păstrate alte locuri. Elimină mai întâi unul."
 
 msgid "Hourly Forecast"
 msgstr "Prognoza pe ore"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Current Location"
-msgstr ""
+msgstr "Locația actuală"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Finding the location…"
-msgstr ""
+msgstr "Se caută locația…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not available on this computer"
-msgstr ""
+msgstr "Indisponibil pe acest calculator"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: a button of the welcome page; %s is a city and its country, such as "Berlin, Germany".
 msgid "Show Weather for %s"
-msgstr ""
+msgstr "Arată vremea pentru %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: a place's name followed by its country, such as "Berlin, Germany".
 msgctxt "a place and its country"
 msgid "%s, %s"
-msgstr ""
+msgstr "%s, %s"
 
 msgid "A small application that allows you to monitor the current weather conditions for your city, or anywhere in the world."
 msgstr "O mică aplicație ce permite monitorizarea condițiilor meteorologice pentru propriul oraș, sau orice localitate din lume."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Its forecasts are MET Norway's, fetched by the machine's forecast service for an area of about two kilometres and shared by everyone on the machine; the application itself reaches no network."
-msgstr ""
+msgstr "Prognozele sunt de la MET Norway, obținute de serviciul de prognoză al sistemului pentru o zonă de aproximativ doi kilometri și partajate de toți utilizatorii sistemului; aplicația însăși nu accesează nicio rețea."
 
 msgid "Configured cities to show weather for"
 msgstr "Orașele pentru care  va fi afișată vremea"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The places kept, each its identifier in the table of places, the place added last first."
-msgstr ""
+msgstr "Locurile păstrate, fiecare prin identificatorul său din tabelul locurilor, ultimul adăugat fiind primul."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the current location is asked of the desktop's location portal, at a city's accuracy, and its weather shown."
-msgstr ""
+msgstr "Dacă locația actuală este cerută portalului de localizare al desktopului, cu precizie la nivel de oraș, și este afișată vremea pentru ea."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Place shown"
-msgstr ""
+msgstr "Locul afișat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier of the place shown last; empty for the current location."
-msgstr ""
+msgstr "Identificatorul locului afișat ultima dată; gol pentru locația actuală."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Forecast view"
-msgstr ""
+msgstr "Afișarea prognozei"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
-msgstr ""
+msgstr "Prognoza afișată ultima dată, pe ore sau pe zile."

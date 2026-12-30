@@ -4,7 +4,8 @@
 //! `po/atomos-weather.pot` made from the sources, every language's
 //! catalogue `po/<language>.po` holding exactly the template's messages, the
 //! messages new in the port listed in `po/untranslated.tsv`, and
-//! `po/LINGUAS` naming every language that translates all the others.
+//! `po/LINGUAS` naming the desktop's languages,
+//! `atomos_gettext::languages`, each translating all the others.
 //!
 //! The template is made, as `xgettext` would make it, from these sources in
 //! this order, a message keeping the place of its first occurrence and the
@@ -31,11 +32,11 @@
 //! definition's; a comment just before a desktop entry's key is one of the
 //! key's.
 //!
-//! A place's name is not a message of this domain: libgweather's own
-//! catalogue of places translates it (decision 0108), and the template
-//! leaves it out; nor are the condition and unit texts the engine borrows
-//! from libgweather's catalogue (`atomos_weather_model::text::Domain::Libgweather`),
-//! which that catalogue translates.
+//! A place's name is not a message of this domain: libgweather's own catalogue
+//! of places translates it (decision 0108), and the template leaves it out; nor
+//! are the condition and unit texts the engine borrows from libgweather's
+//! catalogue (`atomos_weather_model::text::Domain::Libgweather`), which that
+//! catalogue translates.
 //!
 //! Every catalogue is a language's translations taken over from GNOME
 //! Weather 50.0's by context and identifier, a fuzzy one left behind, and
@@ -45,16 +46,16 @@
 //! atomos, each with a translator's comment saying which (R9.5);
 //! `untranslated.tsv` holds, one row each, `context`, `identifier` and the
 //! release that translates it, a message new in the port only until the next
-//! release; and a language is complete, and listed in `LINGUAS`, when it
-//! translates every message the list does not name.
+//! release; and every language of the
+//! desktop's translates every message the list does not name.
 //!
-//! `ATOMOS_BLESS=1 cargo test -p atomos-weather --test translations` writes
-//! the template, merges every catalogue with it -- a translation kept by its
+//! `ATOMOS_BLESS=1 cargo test -p atomos-weather --test translations` writes the
+//! template, merges every catalogue with it -- a translation kept by its
 //! context and identifier, a new message added untranslated, a message no
 //! longer in the template dropped, the header kept -- writes each in the
-//! canonical form `atomos_gettext` writes, and writes `LINGUAS`. The list of
-//! untranslated messages is written by hand, and holds a message only until
-//! the next release (R9.5).
+//! canonical form `atomos_gettext` writes, and writes `LINGUAS` from the
+//! desktop's one list of languages. The list of untranslated messages is
+//! written by hand, and holds a message only until the next release (R9.5).
 //!
 //! The checks, and the reading of every source, are the desktop's test
 //! kit's, [`atomos_desktop_testkit::translations`]; this file names the

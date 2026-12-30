@@ -184,9 +184,11 @@ worked example for every step.
 2. **Make each language's catalogue** from upstream's: the template's
    messages, with translations taken by context and identifier
    (`atomos_gettext::read`, `Catalogue::po`).
-3. **Count completeness per language.** `po/LINGUAS` lists the languages
-   that ship, and each translates every message. Which languages ship is
-   a product question; raise it with the numbers. The port's new messages
+3. **Count completeness per language.** `po/LINGUAS` names the desktop's
+   languages, written by blessing from the one list
+   (`atomos_gettext::languages`, R9.5), and each translates every
+   message. Which languages ship is the owner's, for every app at once
+   (D-20261227-2016), never a port's. The port's new messages
    are translated in every shipped language as R9.5 says: from upstream's
    or another GNOME catalogue, else by atomos with a back-translation.
    `po/untranslated.tsv` is empty, a working state that may hold a new
@@ -196,9 +198,9 @@ worked example for every step.
      was lost in step 2, and keeps the language out. The Clocks lost
      "List of world clocks to show." in 79 languages that way, and shipped
      none of their 83 until it was found.
-   - Where `LINGUAS` names no language, the port document says why, in the
-     words "`po/LINGUAS` names no language:" followed by the reason (rules
-     R9.5).
+   - Every language of the desktop's one list (`atomos_gettext::languages`,
+     rules R9.5) is translated whole before the port lands: a catalogue of
+     each, none of another language, and `LINGUAS` as blessing writes it.
 
 ## 7. The window tests
 

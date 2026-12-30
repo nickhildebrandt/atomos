@@ -10,60 +10,71 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n!=1);\n"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Modifier [Shift]"
-msgstr ""
+msgstr "Pöördfunktsioonid [Shift]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Modifier"
-msgstr ""
+msgstr "Pöördfunktsioonid"
 
 msgid "Sine"
 msgstr "Siinus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Sine"
-msgstr ""
+msgstr "Arkussiinus"
 
 msgid "Hyperbolic Sine"
 msgstr "Hüperboolne siinus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Hyperbolic Sine"
-msgstr ""
+msgstr "Hüperboolne arkussiinus"
 
 msgid "Cosine"
 msgstr "Koosinus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Cosine"
-msgstr ""
+msgstr "Arkuskoosinus"
 
 msgid "Hyperbolic Cosine"
 msgstr "Hüperboolne koosinus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Hyperbolic Cosine"
-msgstr ""
+msgstr "Hüperboolne arkuskoosinus"
 
 msgid "Tangent"
 msgstr "Tangens"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Tangent"
-msgstr ""
+msgstr "Arkustangens"
 
 msgid "Hyperbolic Tangent"
 msgstr "Hüperboolne tangens"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Hyperbolic Tangent"
-msgstr ""
+msgstr "Hüperboolne arkustangens"
 
 msgid "Square [Ctrl+2]"
 msgstr "Ruut [Ctrl+2]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Square (²)"
-msgstr ""
+msgstr "Ruut (²)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Square Root [Ctrl+R]"
-msgstr ""
+msgstr "Ruutjuur [Ctrl+R]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Square Root"
-msgstr ""
+msgstr "Ruutjuur"
 
 msgid "Exponent [^ or **]"
 msgstr "Aste [^ või **]"
@@ -71,29 +82,35 @@ msgstr "Aste [^ või **]"
 msgid "Exponent"
 msgstr "Astendamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Nth Root"
-msgstr ""
+msgstr "n-es juur"
 
 msgid "Logarithm"
 msgstr "Logaritm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Common Logarithm"
-msgstr ""
+msgstr "Kümnendlogaritm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Base-10 Exponential"
-msgstr ""
+msgstr "Kümne aste"
 
 msgid "Natural Logarithm"
 msgstr "Naturaallogaritm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Natural Exponential"
-msgstr ""
+msgstr "Eksponentfunktsioon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Complex Conjugate"
-msgstr ""
+msgstr "Kaaskompleksarv"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Complex Argument"
-msgstr ""
+msgstr "Kompleksarvu argument"
 
 msgid "Real Component"
 msgstr "Reaalosa"
@@ -104,18 +121,21 @@ msgstr "Imaginaarosa"
 msgid "Inverse [Ctrl+I]"
 msgstr "Pöördväärtus [Ctrl+I]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Inverse (⁻¹)"
-msgstr ""
+msgstr "Pöördväärtus (⁻¹)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Round [[]]"
-msgstr ""
+msgstr "Ümardamine [[]]"
 
 msgid "Round"
 msgstr "Ümardamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Absolute Value [||]"
-msgstr ""
+msgstr "Absoluutväärtus [||]"
 
 msgid "Absolute Value"
 msgstr "Absoluutväärtus"
@@ -129,50 +149,61 @@ msgstr "Faktoriaal"
 msgid "Pi [Ctrl+P]"
 msgstr "Pii [Ctrl+P]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pi"
-msgstr ""
+msgstr "Pii"
 
 msgid "Euler’s Number"
 msgstr "Euleri arv"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Imaginary Unit"
-msgstr ""
+msgstr "Imaginaarühik"
 
 msgid "Factorize [Ctrl+F]"
 msgstr "Tegurdamine [Ctrl+F]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Factorize"
-msgstr ""
+msgstr "Tegurdamine"
 
 msgid "Clear Display [Escape]"
 msgstr "Kuva tühjendamine [Escape]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Clear Display"
-msgstr ""
+msgstr "Kuva tühjendamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Switch Conversion Units"
-msgstr ""
+msgstr "Teisendusühikute vahetamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Backspace"
-msgstr ""
+msgstr "Tagasilüke"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Degrees, Minutes, Seconds"
-msgstr ""
+msgstr "Kraadid, minutid, sekundid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Change Sign"
-msgstr ""
+msgstr "Märgi muutmine"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "_Copy"
-msgstr ""
+msgstr "_Kopeeri"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "_Paste"
-msgstr ""
+msgstr "_Aseta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Equation"
-msgstr ""
+msgstr "Võrrand"
 
 msgid "Calculating"
 msgstr "Arvutamine"
@@ -253,8 +284,9 @@ msgstr "Mp"
 msgid "Financial Term"
 msgstr "Makseperioodide arv"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "_Cancel"
-msgstr ""
+msgstr "_Loobu"
 
 #. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
 msgid "C_alculate"
@@ -272,69 +304,82 @@ msgstr "Degressiivne amortisatsioon"
 msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
 msgstr "Vara lubatava amortisatsiooni leidmine määratud aja jooksul lineaarse amortisatsiooni meetodil."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
 msgid "Cost"
-msgstr ""
+msgstr "Maksumus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
 msgid "Life"
-msgstr ""
+msgstr "Kasutusiga"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
 msgid "Period"
-msgstr ""
+msgstr "Periood"
 
 #. Translators: Future Value Dialog: Description of calculation
 msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
 msgstr "Investeeringu tulevikuväärtuse arvutamine, kui etteantud arvu fikseeritud intressiga makseperioodide jooksul sooritatakse võrdseid makseid."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
 msgid "Number of Periods"
-msgstr ""
+msgstr "Perioodide arv"
 
 #. Translators: Gross Profit Margin Dialog: Description of calculation
 msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
 msgstr "Toote edasimüügihinna arvutamine. Põhineb toote maksumusel ja soovitud brutokasumi marginaalil."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Gross Profit Margin Dialog: Label before margin input
 msgid "Margin"
-msgstr ""
+msgstr "Marginaal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Periodic Payment Dialog: Description of calculation
 msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
-msgstr ""
+msgstr "Laenu perioodilise makse suuruse arvutamine, kui makseid tehakse iga makseperioodi lõpus."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Periodic Payment Dialog: Label before principal input
 msgid "Principal"
-msgstr ""
+msgstr "Põhisumma"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Present Value Dialog: Description of calculation
 msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
-msgstr ""
+msgstr "Investeeringu nüüdisväärtuse arvutamine, kui tähtaja makseperioodide jooksul sooritatakse võrdseid makseid, mida diskonteeritakse perioodilise intressimääraga."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Periodic Interest Rate Dialog: Description of calculation
 msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
-msgstr ""
+msgstr "Perioodilise intressi arvutamine, mis on vajalik investeeringu kasvatamiseks tulevikuväärtuseni intressiperioodide jooksul."
 
 #. Translators: Title of Straight-Line Depreciation dialog
 msgid "Straight-Line Depreciation"
 msgstr "Lineaarne amortisatsioon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Straight-Line Depreciation Dialog: Description of calculation
 msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
-msgstr ""
+msgstr "Vara ühe perioodi lineaarse amortisatsiooni arvutamine. Lineaarse amortisatsiooni meetod jaotab amortiseeritava maksumuse ühtlaselt vara kasutusea peale. Kasutusiga on perioodide (tavaliselt aastate) arv, mille jooksul vara amortiseeritakse."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
 msgid "Salvage"
-msgstr ""
+msgstr "Jääkväärtus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
 msgid "Sum-of-the-Years’-Digits Depreciation"
-msgstr ""
+msgstr "Aastanumbrite summa amortisatsioon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
 msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
-msgstr ""
+msgstr "Vara amortisatsiooni arvutamine määratud perioodiks aastanumbrite summa meetodil. See meetod kiirendab amortisatsiooni, nii et varasematel perioodidel on amortisatsioonikulu suurem kui hilisematel. Kasutusiga on perioodide (tavaliselt aastate) arv, mille jooksul vara amortiseeritakse."
 
 #. Translators: Title of Payment Period dialog
 msgid "Payment Period"
@@ -344,56 +389,71 @@ msgstr "Makseperiood"
 msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
 msgstr "Makseperioodide arvu leidmine, mis on vajalik tavalisest aastarendist tulevikuväärtuse kogunemiseks antud intressimääraga."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function name"
-msgstr ""
+msgstr "Funktsiooni nimi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Select no. of arguments"
-msgstr ""
+msgstr "Vali argumentide arv"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add function"
-msgstr ""
+msgstr "Lisa funktsioon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Result"
-msgstr ""
+msgstr "Kopeeri _tulemus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Calculation"
-msgstr ""
+msgstr "Kopeeri _arvutus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search History"
-msgstr ""
+msgstr "Otsi ajaloost"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "History"
-msgstr ""
+msgstr "Ajalugu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No History"
-msgstr ""
+msgstr "Ajalugu puudub"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Solved calculations appear here"
-msgstr ""
+msgstr "Lahendatud arvutused ilmuvad siia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Results"
-msgstr ""
+msgstr "Tulemusi pole"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Superscript Mode [Ctrl]"
-msgstr ""
+msgstr "Ülaindeksi režiim [Ctrl]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Enter Superscript Numbers"
-msgstr ""
+msgstr "Ülaindeksis numbrite sisestamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Subscript Mode [Alt]"
-msgstr ""
+msgstr "Alaindeksi režiim [Alt]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Enter Subscript Numbers"
-msgstr ""
+msgstr "Alaindeksis numbrite sisestamine"
 
 #. Translators: The label on the memory button
 msgid "x"
 msgstr "x"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Variables and Constants"
-msgstr ""
+msgstr "Muutujad ja konstandid"
 
 msgid "Additional Functions"
 msgstr "Lisafunktsioonid"
@@ -401,43 +461,51 @@ msgstr "Lisafunktsioonid"
 msgid "Divide [/]"
 msgstr "Jagamine [/]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Divide (÷)"
-msgstr ""
+msgstr "Jagamine (÷)"
 
 msgid "Multiply [*]"
 msgstr "Korrutamine [*]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Multiply (×)"
-msgstr ""
+msgstr "Korrutamine (×)"
 
 msgid "Subtract [-]"
 msgstr "Lahutamine [-]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Subtract"
-msgstr ""
+msgstr "Lahutamine"
 
 msgid "Add [+]"
 msgstr "Liitmine [+]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add"
-msgstr ""
+msgstr "Liitmine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Modulus Divide"
-msgstr ""
+msgstr "Jäägiga jagamine"
 
 msgid "Percentage [%]"
 msgstr "Protsent [%]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Percentage"
-msgstr ""
+msgstr "Protsent"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Group [()]"
-msgstr ""
+msgstr "Rühmitamine [()]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Group"
-msgstr ""
+msgstr "Rühmitamine"
 
 #. Translators: Label on the solve button (clicking this solves the displayed calculation)
 msgid "="
@@ -446,87 +514,113 @@ msgstr "="
 msgid "Calculate Result"
 msgstr "Tulemuse arvutamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "General"
-msgstr ""
+msgstr "Üldine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Result Format"
-msgstr ""
+msgstr "Tulemuse vorming"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
 msgid "_Automatic"
-msgstr ""
+msgstr "_Automaatne"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
 msgid "_Fixed"
-msgstr ""
+msgstr "_Fikseeritud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
 msgid "_Scientific"
-msgstr ""
+msgstr "_Teaduslik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
 msgid "_Engineering"
-msgstr ""
+msgstr "_Insenerlik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Number of _Decimals"
-msgstr ""
+msgstr "_Komakohtade arv"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trailing _Zeroes"
-msgstr ""
+msgstr "_Lõpunullid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Group Digits"
-msgstr ""
+msgstr "_Rühmita numbrid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise AND"
-msgstr ""
+msgstr "Bitikaupa AND"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise NAND"
-msgstr ""
+msgstr "Bitikaupa NAND"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise OR"
-msgstr ""
+msgstr "Bitikaupa OR"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise NOR"
-msgstr ""
+msgstr "Bitikaupa NOR"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise NOT"
-msgstr ""
+msgstr "Bitikaupa NOT"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise Exclusive OR"
-msgstr ""
+msgstr "Bitikaupa välistav OR"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise Exclusive NOR"
-msgstr ""
+msgstr "Bitikaupa välistav NOR"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Left Shift [<<]"
-msgstr ""
+msgstr "Nihe vasakule [<<]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Left Shift"
-msgstr ""
+msgstr "Nihe vasakule"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Right Shift [>>]"
-msgstr ""
+msgstr "Nihe paremale [>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Right Shift"
-msgstr ""
+msgstr "Nihe paremale"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unsigned Right Shift [>>>]"
-msgstr ""
+msgstr "Märgita nihe paremale [>>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unsigned Right Shift"
-msgstr ""
+msgstr "Märgita nihe paremale"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Binary Logarithm"
-msgstr ""
+msgstr "Kahendlogaritm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Base-2 Exponential"
-msgstr ""
+msgstr "Kahe aste"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Two’s Complement"
-msgstr ""
+msgstr "Täiendkood"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Swap Endianness"
-msgstr ""
+msgstr "Baidijärjestuse vahetamine"
 
 msgid "Integer Component"
 msgstr "Täisosa"
@@ -534,43 +628,52 @@ msgstr "Täisosa"
 msgid "Fractional Component"
 msgstr "Murdosa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Ceiling [Ctrl+[]]"
-msgstr ""
+msgstr "Üles ümardamine [Ctrl+[]]"
 
 msgid "Ceiling"
 msgstr "Üles ümardamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Floor [Alt+[]]"
-msgstr ""
+msgstr "Alla ümardamine [Alt+[]]"
 
 msgid "Floor"
 msgstr "Alla ümardamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Change Base"
-msgstr ""
+msgstr "Aluse muutmine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Change Word Size"
-msgstr ""
+msgstr "Sõna suuruse muutmine"
 
 #. Translators: Title of insert character code dialog
 msgid "Insert Character Code"
 msgstr "Märgi koodi sisestamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Insert character code dialog: Label before character entry
 msgid "Character"
-msgstr ""
+msgstr "Märk"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Convert to"
-msgstr ""
+msgstr "Teisenda"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unicode Code Point"
-msgstr ""
+msgstr "Unicode'i koodipunkt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "UTF-8 Encoding"
-msgstr ""
+msgstr "UTF-8 kodeering"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "UTF-16 Encoding"
-msgstr ""
+msgstr "UTF-16 kodeering"
 
 #. Translators: Insert character code dialog: Button to insert selected character
 msgid "_Insert"
@@ -588,68 +691,88 @@ msgstr "Kümnendsüsteem"
 msgid "Hexadecimal"
 msgstr "Kuueteistkümnendsüsteem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "8-bit"
-msgstr ""
+msgstr "8-bitine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "16-bit"
-msgstr ""
+msgstr "16-bitine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "32-bit"
-msgstr ""
+msgstr "32-bitine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "64-bit"
-msgstr ""
+msgstr "64-bitine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Constants"
-msgstr ""
+msgstr "Konstandid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Variable name"
-msgstr ""
+msgstr "Muutuja nimi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Store value into existing or new variable"
-msgstr ""
+msgstr "Väärtuse salvestamine olemasolevasse või uude muutujasse"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Window"
-msgstr ""
+msgstr "Uus _aken"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "New _Tab"
-msgstr ""
+msgstr "_Uus kaart"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Clear History"
-msgstr ""
+msgstr "T_ühjenda ajalugu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Move to New Window"
-msgstr ""
+msgstr "_Liiguta uude aknasse"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "_Close"
-msgstr ""
+msgstr "_Sulge"
 
 msgid "Calculator"
 msgstr "Kalkulaator"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "View"
-msgstr ""
+msgstr "Vaade"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Calculate"
-msgstr ""
+msgstr "Arvutamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keypad"
-msgstr ""
+msgstr "_Klahvistik"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "Undo"
-msgstr ""
+msgstr "Võta tagasi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Redo"
-msgstr ""
+msgstr "Tee uuesti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Main Menu"
-msgstr ""
+msgstr "Peamenüü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "%s"
-msgstr ""
+msgstr "%s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
-msgstr ""
+msgstr "Tööleht mahutab kõige rohkem %s funktsiooni: kustuta esmalt üks"
 
 msgid "Acres"
 msgstr "Aakrid"
@@ -666,68 +789,88 @@ msgstr "Argument pole nulli kohal määratud"
 msgid "Astronomical Units"
 msgstr "Astronoomilised ühikud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Atomic & Nuclear"
-msgstr ""
+msgstr "Aatom- ja tuumafüüsika"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Atomic Mass Unit"
-msgstr ""
+msgstr "Aatommassiühik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Average"
-msgstr ""
+msgstr "Keskmine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Avogadro’s Number"
-msgstr ""
+msgstr "Avogadro arv"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bars"
-msgstr ""
+msgstr "Baarid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bits"
-msgstr ""
+msgstr "Bitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise AND is only defined for non-negative integers"
-msgstr ""
+msgstr "Bitikaupa AND on määratud ainult mittenegatiivsetele täisarvudele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise NAND is only defined for non-negative integers"
-msgstr ""
+msgstr "Bitikaupa NAND on määratud ainult mittenegatiivsetele täisarvudele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise NOR is only defined for non-negative integers"
-msgstr ""
+msgstr "Bitikaupa NOR on määratud ainult mittenegatiivsetele täisarvudele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise NOT is only defined for non-negative integers"
-msgstr ""
+msgstr "Bitikaupa NOT on määratud ainult mittenegatiivsetele täisarvudele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise OR is only defined for non-negative integers"
-msgstr ""
+msgstr "Bitikaupa OR on määratud ainult mittenegatiivsetele täisarvudele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise XNOR is only defined for non-negative integers"
-msgstr ""
+msgstr "Bitikaupa XNOR on määratud ainult mittenegatiivsetele täisarvudele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bitwise XOR is only defined for non-negative integers"
-msgstr ""
+msgstr "Bitikaupa XOR on määratud ainult mittenegatiivsetele täisarvudele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Boltzmann Constant"
-msgstr ""
+msgstr "Boltzmanni konstant"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "British Gallons"
-msgstr ""
+msgstr "Briti gallonid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "British Pints"
-msgstr ""
+msgstr "Briti pindid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "British Thermal Units"
-msgstr ""
+msgstr "Briti soojusühikud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bytes"
-msgstr ""
+msgstr "Baidid"
 
 msgid "Cables"
 msgstr "Kaabeltaud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Calories"
-msgstr ""
+msgstr "Kalorid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Ceiling is only defined for real numbers"
-msgstr ""
+msgstr "Üles ümardamine on määratud ainult reaalarvudele"
 
 msgid "Celsius"
 msgstr "Celsius"
@@ -735,23 +878,29 @@ msgstr "Celsius"
 msgid "Centimeters"
 msgstr "Sentimeetrid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Centuries"
-msgstr ""
+msgstr "Sajandid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Combination"
-msgstr ""
+msgstr "Kombinatsioon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Combination is only defined for non-negative integers"
-msgstr ""
+msgstr "Kombinatsioon on määratud ainult mittenegatiivsetele täisarvudele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Combination is undefined if n is less than r"
-msgstr ""
+msgstr "Kombinatsioon pole määratud, kui n on väiksem kui r"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Comparison (Kronecker Delta)"
-msgstr ""
+msgstr "Võrdlus (Kroneckeri delta)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Complex"
-msgstr ""
+msgstr "Kompleksarvud"
 
 msgid "Cubic Meters"
 msgstr "Kuupmeetrid"
@@ -759,20 +908,25 @@ msgstr "Kuupmeetrid"
 msgid "Days"
 msgstr "Päevad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Decades"
-msgstr ""
+msgstr "Aastakümned"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Degrees (Decimal)"
-msgstr ""
+msgstr "Kraadid (kümnendkujul)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Degrees (D°M′S″)"
-msgstr ""
+msgstr "Kraadid (D°M′S″)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Desktop Publishing Points"
-msgstr ""
+msgstr "Trükipunktid (DTP)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Digital Storage"
-msgstr ""
+msgstr "Andmemaht"
 
 msgid "Division by zero is undefined"
 msgstr "Nulliga jagamine pole võimalik"
@@ -780,68 +934,88 @@ msgstr "Nulliga jagamine pole võimalik"
 msgid "Duration"
 msgstr "Aeg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earth Acceleration"
-msgstr ""
+msgstr "Raskuskiirendus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Electromagnetism"
-msgstr ""
+msgstr "Elektromagnetism"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Electron Mass"
-msgstr ""
+msgstr "Elektroni mass"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Electron Volts"
-msgstr ""
+msgstr "Elektronvoldid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Elementary Charge"
-msgstr ""
+msgstr "Elementaarlaeng"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Energy"
-msgstr ""
+msgstr "Energia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Ergs"
-msgstr ""
+msgstr "Ergid"
 
 msgid "Error: the number of periods must be positive"
 msgstr "Viga: perioodide arv peab olema positiivne"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation requires too many steps"
-msgstr ""
+msgstr "Arvutamine nõuab liiga palju samme"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation timed out"
-msgstr ""
+msgstr "Arvutamise ajapiirang ületati"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Exabits"
-msgstr ""
+msgstr "Eksabitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Exabytes"
-msgstr ""
+msgstr "Eksabaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Exbibits"
-msgstr ""
+msgstr "Eksbibitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Exbibytes"
-msgstr ""
+msgstr "Eksbibaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Exponent is too large"
-msgstr ""
+msgstr "Astendaja on liiga suur"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too complex"
-msgstr ""
+msgstr "Avaldis on liiga keeruline"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too long"
-msgstr ""
+msgstr "Avaldis on liiga pikk"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Factorial is too large"
-msgstr ""
+msgstr "Faktoriaal on liiga suur"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Factorial is undefined for negative integers"
-msgstr ""
+msgstr "Faktoriaal pole negatiivsetele täisarvudele määratud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Factorial of complex numbers is not supported"
-msgstr ""
+msgstr "Kompleksarvude faktoriaali ei toetata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Fahrenheit"
-msgstr ""
+msgstr "Fahrenheit"
 
 msgid "Fathoms"
 msgstr "Süllad"
@@ -849,64 +1023,83 @@ msgstr "Süllad"
 msgid "Feet"
 msgstr "Jalad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Feet per Second"
-msgstr ""
+msgstr "Jalad sekundis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Fine-Structure Constant"
-msgstr ""
+msgstr "Peenstruktuurikonstant"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Floor is only defined for real numbers"
-msgstr ""
+msgstr "Alla ümardamine on määratud ainult reaalarvudele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Foot-Pounds"
-msgstr ""
+msgstr "Jalgnaelad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Frequency"
-msgstr ""
+msgstr "Sagedus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” is missing arguments"
-msgstr ""
+msgstr "Funktsioonil “%s” puuduvad argumendid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” is not defined"
-msgstr ""
+msgstr "Funktsioon “%s” pole määratud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” recursion is too deep"
-msgstr ""
+msgstr "Funktsiooni “%s” rekursioon on liiga sügav"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” takes %d argument"
 msgid_plural "Function “%s” takes %d arguments"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Funktsioonil “%s” on %d argument"
+msgstr[1] "Funktsioonil “%s” on %d argumenti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” takes 1 argument"
-msgstr ""
+msgstr "Funktsioonil “%s” on 1 argument"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” takes 1 or 2 arguments"
-msgstr ""
+msgstr "Funktsioonil “%s” on 1 või 2 argumenti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” takes at least 2 arguments"
-msgstr ""
+msgstr "Funktsioonil “%s” on vähemalt 2 argumenti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” would call itself: %s"
-msgstr ""
+msgstr "Funktsioon “%s” kutsuks iseennast välja: %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Gibibits"
-msgstr ""
+msgstr "Gibibitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Gibibytes"
-msgstr ""
+msgstr "Gibibaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Gigabits"
-msgstr ""
+msgstr "Gigabitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Gigabytes"
-msgstr ""
+msgstr "Gigabaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Gigahertz"
-msgstr ""
+msgstr "Gigahertsid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Golden Ratio"
-msgstr ""
+msgstr "Kuldlõige"
 
 msgid "Gradians"
 msgstr "Goonid"
@@ -914,38 +1107,46 @@ msgstr "Goonid"
 msgid "Grams"
 msgstr "Grammid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Gravitation"
-msgstr ""
+msgstr "Gravitatsioon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Gravitational Constant"
-msgstr ""
+msgstr "Gravitatsioonikonstant"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Greatest Common Divisor"
-msgstr ""
+msgstr "Suurim ühistegur"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Greatest common divisor is only defined for integers"
-msgstr ""
+msgstr "Suurim ühistegur on määratud ainult täisarvudele"
 
 msgid "Hectares"
 msgstr "Hektarid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Hectopascals"
-msgstr ""
+msgstr "Hektopaskalid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Hertz"
-msgstr ""
+msgstr "Hertsid"
 
 msgid "Hours"
 msgstr "Tunnid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Impedance of Vacuum"
-msgstr ""
+msgstr "Vaakumi lainetakistus"
 
 msgid "Inches"
 msgstr "Tollid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inches of Mercury"
-msgstr ""
+msgstr "Elavhõbedatollid"
 
 msgid "Inverse cosine is undefined for values outside [-1, 1]"
 msgstr "Arkuskoosinust pole võimalik võtta arvudest väljaspool lõiku [-1, 1]"
@@ -959,134 +1160,169 @@ msgstr "Hüperboolset arkustangensit pole võimalik võtta arvudest väljaspool 
 msgid "Inverse sine is undefined for values outside [-1, 1]"
 msgstr "Arkussiinust pole võimalik võtta arvudest väljaspool lõiku [-1, 1]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse tangent is undefined for values i and -i"
-msgstr ""
+msgstr "Arkustangens pole väärtustele i ja -i määratud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Joules"
-msgstr ""
+msgstr "Džaulid"
 
 msgid "Kelvin"
 msgstr "Kelvin"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kibibits"
-msgstr ""
+msgstr "Kibibitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kibibytes"
-msgstr ""
+msgstr "Kibibaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kilobits"
-msgstr ""
+msgstr "Kilobitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kilobytes"
-msgstr ""
+msgstr "Kilobaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kilocalories"
-msgstr ""
+msgstr "Kilokalorid"
 
 msgid "Kilograms"
 msgstr "Kilogrammid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kilohertz"
-msgstr ""
+msgstr "Kilohertsid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kilojoules"
-msgstr ""
+msgstr "Kilodžaulid"
 
 msgid "Kilometers"
 msgstr "Kilomeetrid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kilometers per Hour"
-msgstr ""
+msgstr "Kilomeetrid tunnis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kilopascals"
-msgstr ""
+msgstr "Kilopaskalid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kilowatt-Hours"
-msgstr ""
+msgstr "Kilovatt-tunnid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Knots"
-msgstr ""
+msgstr "Sõlmed"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Least Common Multiple"
-msgstr ""
+msgstr "Vähim ühiskordne"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Least common multiple is only defined for integers"
-msgstr ""
+msgstr "Vähim ühiskordne on määratud ainult täisarvudele"
 
 msgid "Length"
 msgstr "Pikkus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Light Speed"
-msgstr ""
+msgstr "Valguse kiirus"
 
 msgid "Light Years"
 msgstr "Valgusaastad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Liters"
-msgstr ""
+msgstr "Liitrid"
 
 msgid "Logarithm of zero is undefined"
 msgstr "Nullil puudub logaritm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Logarithm with base 0 or 1 is undefined"
-msgstr ""
+msgstr "Logaritm alusel 0 või 1 pole määratud"
 
 msgid "Malformed expression"
 msgstr "Vigane avaldis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Malformed number “%s”"
-msgstr ""
+msgstr "Vigane arv “%s”"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mass"
-msgstr ""
+msgstr "Mass"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mathematics"
-msgstr ""
+msgstr "Matemaatika"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Maximum Value"
-msgstr ""
+msgstr "Suurim väärtus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Maximum value is only defined for real numbers"
-msgstr ""
+msgstr "Suurim väärtus on määratud ainult reaalarvudele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mebibits"
-msgstr ""
+msgstr "Mebibitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mebibytes"
-msgstr ""
+msgstr "Mebibaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Median"
-msgstr ""
+msgstr "Mediaan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Median is only defined for real numbers"
-msgstr ""
+msgstr "Mediaan on määratud ainult reaalarvudele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Megabits"
-msgstr ""
+msgstr "Megabitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Megabytes"
-msgstr ""
+msgstr "Megabaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Megahertz"
-msgstr ""
+msgstr "Megahertsid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Megajoules"
-msgstr ""
+msgstr "Megadžaulid"
 
 msgid "Meters"
 msgstr "Meetrid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Meters per Second"
-msgstr ""
+msgstr "Meetrid sekundis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Metric Cups"
-msgstr ""
+msgstr "Meetrilised tassid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Micrograms"
-msgstr ""
+msgstr "Mikrogrammid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Microliters"
-msgstr ""
+msgstr "Mikroliitrid"
 
 msgid "Micrometers"
 msgstr "Mikromeetrid"
@@ -1097,65 +1333,81 @@ msgstr "Mikrosekundid"
 msgid "Miles"
 msgstr "Miilid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Miles per Hour"
-msgstr ""
+msgstr "Miilid tunnis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Milligrams"
-msgstr ""
+msgstr "Milligrammid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Milliliters"
-msgstr ""
+msgstr "Milliliitrid"
 
 msgid "Millimeters"
 msgstr "Millimeetrid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Millimeters of Mercury"
-msgstr ""
+msgstr "Elavhõbedamillimeetrid"
 
 msgid "Milliseconds"
 msgstr "Millisekundid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Minimum Value"
-msgstr ""
+msgstr "Vähim väärtus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Minimum value is only defined for real numbers"
-msgstr ""
+msgstr "Vähim väärtus on määratud ainult reaalarvudele"
 
 msgid "Minutes"
 msgstr "Minutid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Missing digits after decimal point"
-msgstr ""
+msgstr "Pärast koma puuduvad numbrid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Missing digits after minus sign"
-msgstr ""
+msgstr "Pärast miinusmärki puuduvad numbrid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Missing minute symbol (′)"
-msgstr ""
+msgstr "Minutimärk (′) puudub"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Missing second symbol (″)"
-msgstr ""
+msgstr "Sekundimärk (″) puudub"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Modular Exponentiation"
-msgstr ""
+msgstr "Modulaarne astendamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Modular exponent is too large"
-msgstr ""
+msgstr "Modulaarne astendaja on liiga suur"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Modulus division is only defined for real numbers"
-msgstr ""
+msgstr "Jäägiga jagamine on määratud ainult reaalarvudele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Molar Gas Constant"
-msgstr ""
+msgstr "Universaalne gaasikonstant"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Months"
-msgstr ""
+msgstr "Kuud"
 
 msgid "Nanometers"
 msgstr "Nanomeetrid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Nanoseconds"
-msgstr ""
+msgstr "Nanosekundid"
 
 msgid "Nautical Miles"
 msgstr "Meremiilid"
@@ -1163,8 +1415,9 @@ msgstr "Meremiilid"
 msgid "Need an integer to factorize"
 msgstr "Tegurdamiseks on vaja täisarvu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Nibbles"
-msgstr ""
+msgstr "Poolbaidid"
 
 msgid "No redo history"
 msgstr "Taastamiste ajalugu puudub"
@@ -1175,17 +1428,20 @@ msgstr "Salvestamiseks pole mõistlikku väärtust"
 msgid "No undo history"
 msgstr "Tühistamiste ajalugu puudub"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Number Base"
-msgstr ""
+msgstr "Arvusüsteem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operand is too large"
-msgstr ""
+msgstr "Operand on liiga suur"
 
 msgid "Ounces"
 msgstr "Untsid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Overflow error"
-msgstr ""
+msgstr "Ületäitumise viga"
 
 msgid "Overflow. Try a bigger word size"
 msgstr "Ületäitumine. Proovi suurendada sõna suurust"
@@ -1193,65 +1449,83 @@ msgstr "Ületäitumine. Proovi suurendada sõna suurust"
 msgid "Parsecs"
 msgstr "Parsekid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pascals"
-msgstr ""
+msgstr "Paskalid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pebibits"
-msgstr ""
+msgstr "Pebibitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pebibytes"
-msgstr ""
+msgstr "Pebibaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Permeability of Vacuum"
-msgstr ""
+msgstr "Vaakumi magnetiline läbitavus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Permittivity of Vacuum"
-msgstr ""
+msgstr "Vaakumi dielektriline läbitavus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Permutation"
-msgstr ""
+msgstr "Permutatsioon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Permutation is only defined for non-negative integers"
-msgstr ""
+msgstr "Permutatsioon on määratud ainult mittenegatiivsetele täisarvudele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Permutation is too large"
-msgstr ""
+msgstr "Permutatsioon on liiga suur"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Permutation is undefined if n is less than r"
-msgstr ""
+msgstr "Permutatsioon pole määratud, kui n on väiksem kui r"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Petabits"
-msgstr ""
+msgstr "Petabitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Petabytes"
-msgstr ""
+msgstr "Petabaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Planck’s Constant"
-msgstr ""
+msgstr "Plancki konstant"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Population Standard Deviation"
-msgstr ""
+msgstr "Üldkogumi standardhälve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Population Variance"
-msgstr ""
+msgstr "Üldkogumi dispersioon"
 
 msgid "Pounds"
 msgstr "Naelad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pounds per Square Inch"
-msgstr ""
+msgstr "Naelad ruuttolli kohta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pressure"
-msgstr ""
+msgstr "Rõhk"
 
 msgid "Programming"
 msgstr "Programmeerimine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Proton Mass"
-msgstr ""
+msgstr "Prootoni mass"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rack Units"
-msgstr ""
+msgstr "Räkiühikud"
 
 msgid "Radians"
 msgstr "Radiaanid"
@@ -1259,161 +1533,203 @@ msgstr "Radiaanid"
 msgid "Rankine"
 msgstr "Rankine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Result is too large"
-msgstr ""
+msgstr "Tulemus on liiga suur"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Root is too large"
-msgstr ""
+msgstr "Juur on liiga suur"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Round is only defined for real numbers"
-msgstr ""
+msgstr "Ümardamine on määratud ainult reaalarvudele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rounding"
-msgstr ""
+msgstr "Ümardamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sample Standard Deviation"
-msgstr ""
+msgstr "Valimi standardhälve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sample Variance"
-msgstr ""
+msgstr "Valimi dispersioon"
 
 msgid "Seconds"
 msgstr "Sekundid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Shift is only possible on integers"
-msgstr ""
+msgstr "Nihe on võimalik ainult täisarvudel"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Signum"
-msgstr ""
+msgstr "Märgifunktsioon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Speed"
-msgstr ""
+msgstr "Kiirus"
 
 msgid "Square Centimeters"
 msgstr "Ruutsentimeetrid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Square Feet"
-msgstr ""
+msgstr "Ruutjalad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Square Kilometers"
-msgstr ""
+msgstr "Ruutkilomeetrid"
 
 msgid "Square Meters"
 msgstr "Ruutmeetrid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Square Miles"
-msgstr ""
+msgstr "Ruutmiilid"
 
 msgid "Square Millimeters"
 msgstr "Ruutmillimeetrid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Standard Atmospheres"
-msgstr ""
+msgstr "Standardatmosfäärid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Statistics"
-msgstr ""
+msgstr "Statistika"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Stefan-Boltzmann Constant"
-msgstr ""
+msgstr "Stefani-Boltzmanni konstant"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Stone"
-msgstr ""
+msgstr "Stounid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sum"
-msgstr ""
+msgstr "Summa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sum of Squares"
-msgstr ""
+msgstr "Ruutude summa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sundry"
-msgstr ""
+msgstr "Muud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Swap endianness is only possible on integers"
-msgstr ""
+msgstr "Baidijärjestuse vahetamine on võimalik ainult täisarvudel"
 
 msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
 msgstr "Tangens puudub nurkadele, mis on π (180°) kordsed alates nurgast π∕2 (90°)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Tau"
-msgstr ""
+msgstr "Tau"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Tebibits"
-msgstr ""
+msgstr "Tebibitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Tebibytes"
-msgstr ""
+msgstr "Tebibaidid"
 
 msgid "Temperature"
 msgstr "Temperatuur"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Terabits"
-msgstr ""
+msgstr "Terabitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Terabytes"
-msgstr ""
+msgstr "Terabaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Terahertz"
-msgstr ""
+msgstr "Terahertsid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The base has no inverse modulo the modulus"
-msgstr ""
+msgstr "Alusel pole mooduli järgi pöördelementi"
 
 msgid "The power of zero is undefined for a negative exponent"
 msgstr "Nulli pole võimalik negatiivsesse astmesse võtta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The result is too long to display in fixed format. Try other result formats"
-msgstr ""
+msgstr "Tulemus on fikseeritud vormingus kuvamiseks liiga pikk. Proovi muid tulemuse vorminguid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is not a number"
-msgstr ""
+msgstr "Teisendatav väärtus pole arv"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is too long"
-msgstr ""
+msgstr "Teisendatav väärtus on liiga pikk"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The zeroth root of a number is undefined"
-msgstr ""
+msgstr "Arvu nullindat juurt pole võimalik võtta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Thermodynamics"
-msgstr ""
+msgstr "Termodünaamika"
 
 msgid "Tonnes"
 msgstr "Tonnid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trigonometry"
-msgstr ""
+msgstr "Trigonomeetria"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Troy Ounces"
-msgstr ""
+msgstr "Troiuntsid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Two’s complement is only defined for non-negative integers"
-msgstr ""
+msgstr "Täiendkood on määratud ainult mittenegatiivsetele täisarvudele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "US Gallons"
-msgstr ""
+msgstr "USA gallonid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "US Pints"
-msgstr ""
+msgstr "USA pindid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "US Quarts"
-msgstr ""
+msgstr "USA kvardid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Underflow error"
-msgstr ""
+msgstr "Alatäitumise viga"
 
 msgid "Unknown conversion"
 msgstr "Tundmatu teisendus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unknown unit “%s”"
-msgstr ""
+msgstr "Tundmatu ühik “%s”"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unknown variable “%s”"
-msgstr ""
+msgstr "Tundmatu muutuja “%s”"
 
 msgid "Volume"
 msgstr "Ruumala"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Weeks"
-msgstr ""
+msgstr "Nädalad"
 
 msgid "Yards"
 msgstr "Jardid"
@@ -1421,552 +1737,692 @@ msgstr "Jardid"
 msgid "Years"
 msgstr "Aastad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Yobibits"
-msgstr ""
+msgstr "Jobibitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Yobibytes"
-msgstr ""
+msgstr "Jobibaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Yottabits"
-msgstr ""
+msgstr "Jotabitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Yottabytes"
-msgstr ""
+msgstr "Jotabaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Zebibits"
-msgstr ""
+msgstr "Zebibitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Zebibytes"
-msgstr ""
+msgstr "Zebibaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Zero raised to zero is undefined"
-msgstr ""
+msgstr "Nulli nullindat astet pole määratud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Zettabits"
-msgstr ""
+msgstr "Zetabitid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Zettabytes"
-msgstr ""
+msgstr "Zetabaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "in"
-msgstr ""
+msgstr "ühikus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "to"
-msgstr ""
+msgstr "ühikusse"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "“%s” is a function and cannot be assigned"
-msgstr ""
+msgstr "“%s” on funktsioon ja sellele pole võimalik väärtust omistada"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Bar,bar"
-msgstr ""
+msgstr "baar,baari,baarid,bar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Hectopascal,hectopascal,hPa"
-msgstr ""
+msgstr "hektopaskal,hektopaskalit,hektopaskalid,hPa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Inch of Mercury,inch of mercury,inHg"
-msgstr ""
+msgstr "elavhõbedasamba toll,elavhõbedasamba tolli,elavhõbedasamba tollid,elavhõbedatoll,inHg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Joule,J,joule,joules"
-msgstr ""
+msgstr "džaul,džauli,džaulid,J"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "KJ,kilojoules,kilojoule"
-msgstr ""
+msgstr "KJ,kJ,kilodžaul,kilodžauli,kilodžaulid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Kilopascal,kilopascal,kPa"
-msgstr ""
+msgstr "kilopaskal,kilopaskalit,kilopaskalid,kPa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "MJ,megajoules,megajoule"
-msgstr ""
+msgstr "MJ,megadžaul,megadžauli,megadžaulid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
-msgstr ""
+msgstr "elavhõbedasamba millimeeter,elavhõbedasamba millimeetrit,elavhõbedasamba millimeetrid,elavhõbedamillimeeter,mmHg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Pascal,pascal,Pa"
-msgstr ""
+msgstr "paskal,paskalit,paskalid,Pa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Pound per Square Inch,pound per square inch,psi"
-msgstr ""
+msgstr "nael ruuttolli kohta,naela ruuttolli kohta,psi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
-msgstr ""
+msgstr "normaalatmosfäär,normaalatmosfääri,normaalatmosfäärid,atmosfäär,atmosfääri,atm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "Troy ounce,Troy ounces,ozt"
-msgstr ""
+msgstr "troiunts,troiuntsi,troiuntsid,ozt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "U"
-msgstr ""
+msgstr "U"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "acre,acres"
-msgstr ""
+msgstr "aaker,aakrit,aakrid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "au"
-msgstr ""
+msgstr "astronoomiline ühik,astronoomilist ühikut,astronoomilised ühikud,au"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "bit,bits,b"
-msgstr ""
+msgstr "bitt,bitti,bitid,b"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "btu,BTU"
-msgstr ""
+msgstr "btu,BTU"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "byte,bytes,B"
-msgstr ""
+msgstr "bait,baiti,baidid,B"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "cable,cables,cb"
-msgstr ""
+msgstr "kaabeltau,kaabeltaud,cb"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "calories,calorie,cal"
-msgstr ""
+msgstr "kalor,kalorit,kalorid,cal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "centimeter,centimeters,cm,cms"
-msgstr ""
+msgstr "sentimeeter,sentimeetrit,sentimeetrid,cm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "century,centuries"
-msgstr ""
+msgstr "sajand,sajandit,sajandid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "cm²"
-msgstr ""
+msgstr "cm²"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "cup,cups,cp"
-msgstr ""
+msgstr "tass,tassi,tassid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "day,days"
-msgstr ""
+msgstr "päev,päeva,päevad,ööpäev,ööpäeva,ööpäevad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "decade,decades"
-msgstr ""
+msgstr "aastakümme,aastakümmet,aastakümned,dekaad,dekaadi,dekaadid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "degC,°C,˚C,C,c,Celsius,celsius"
-msgstr ""
+msgstr "degC,°C,˚C,C,c,Celsius,celsius,Celsiuse kraad,Celsiuse kraadi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
-msgstr ""
+msgstr "degF,°F,˚F,F,f,Fahrenheit,fahrenheit,Fahrenheiti kraad,Fahrenheiti kraadi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
-msgstr ""
+msgstr "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine,Rankine'i kraad,Rankine'i kraadi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "degree,degrees,deg"
-msgstr ""
+msgstr "kraad,kraadi,kraadid,deg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "electronvolt,electronvolts,ev"
-msgstr ""
+msgstr "elektronvolt,elektronvolti,elektronvoldid,eV"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "ergs,erg"
-msgstr ""
+msgstr "erg,ergi,ergid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "exabit,exabits,Eb"
-msgstr ""
+msgstr "eksabitt,eksabitti,eksabitid,Eb"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "exabyte,exabytes,EB"
-msgstr ""
+msgstr "eksabait,eksabaiti,eksabaidid,EB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "exbibit,exbibits,Eib"
-msgstr ""
+msgstr "eksbibitt,eksbibitti,eksbibitid,Eib"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "exbibyte,exbibytes,EiB"
-msgstr ""
+msgstr "eksbibait,eksbibaiti,eksbibaidid,EiB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "fathom,fathoms,ftm"
-msgstr ""
+msgstr "süld,sülda,süllad,ftm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "foot,feet,ft"
-msgstr ""
+msgstr "jalg,jalga,jalad,ft"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
-msgstr ""
+msgstr "jalgnael,jalgnaela,jalgnaelad,ft-lb,ft-lbs"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "fps,feet per second,feetps"
-msgstr ""
+msgstr "jalga sekundis,fps"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "ft²"
-msgstr ""
+msgstr "ft²"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "gallon,gallons,gal"
-msgstr ""
+msgstr "gallon,gallonit,gallonid,gal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "gibibit,gibibits,Gib"
-msgstr ""
+msgstr "gibibitt,gibibitti,gibibitid,Gib"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "gibibyte,gibibytes,GiB"
-msgstr ""
+msgstr "gibibait,gibibaiti,gibibaidid,GiB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "gigabit,gigabits,Gb"
-msgstr ""
+msgstr "gigabitt,gigabitti,gigabitid,Gb"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "gigabyte,gigabytes,GB"
-msgstr ""
+msgstr "gigabait,gigabaiti,gigabaidid,GB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "gigahertz,GHz"
-msgstr ""
+msgstr "gigaherts,gigahertsi,GHz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "gradian,gradians,grad"
-msgstr ""
+msgstr "goon,gooni,goonid,grad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "gram,grams,gramme,grammes,g"
-msgstr ""
+msgstr "gramm,grammi,grammid,g"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "hectare,hectares,ha"
-msgstr ""
+msgstr "hektar,hektarit,hektarid,ha"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "hertz,Hz"
-msgstr ""
+msgstr "herts,hertsi,Hz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "hour,hours"
-msgstr ""
+msgstr "tund,tundi,tunnid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "imp_gallon,imp_gallons,imp_gal"
-msgstr ""
+msgstr "briti_gallon,briti_gallonit,briti_gallonid,imp_gal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "imp_pint,imp_pints,imp_pt"
-msgstr ""
+msgstr "briti_pint,briti_pinti,briti_pindid,imp_pt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "inch,inches,in"
-msgstr ""
+msgstr "toll,tolli,tollid,in"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "k,K,Kelvin,kelvin"
-msgstr ""
+msgstr "k,K,Kelvin,kelvin,kelvinit"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "kibibit,kibibits,Kib"
-msgstr ""
+msgstr "kibibitt,kibibitti,kibibitid,Kib"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "kibibyte,kibibytes,KiB"
-msgstr ""
+msgstr "kibibait,kibibaiti,kibibaidid,KiB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "kilobit,kilobits,kb,Kb"
-msgstr ""
+msgstr "kilobitt,kilobitti,kilobitid,kb,Kb"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "kilobyte,kilobytes,kB,KB"
-msgstr ""
+msgstr "kilobait,kilobaiti,kilobaidid,kB,KB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "kilocalories,kilocalorie,kcal"
-msgstr ""
+msgstr "kilokalor,kilokalorit,kilokalorid,kcal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
-msgstr ""
+msgstr "kilogramm,kilogrammi,kilogrammid,kg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "kilohertz,kHz"
-msgstr ""
+msgstr "kiloherts,kilohertsi,kHz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "kilometer,kilometers,km,kms"
-msgstr ""
+msgstr "kilomeeter,kilomeetrit,kilomeetrid,km"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "kilometers per hour,kmph,kmh,kph"
-msgstr ""
+msgstr "kilomeetrit tunnis,km/h,kmh"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "km²"
-msgstr ""
+msgstr "km²"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "kt,kn,nd,knot,knots"
-msgstr ""
+msgstr "sõlm,sõlme,sõlmed,kt,kn"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "kwh,kWh,kilowatt-hour,kilowatthour"
-msgstr ""
+msgstr "kilovatt-tund,kilovatt-tundi,kilovatt-tunnid,kWh"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "lightyear,lightyears,ly"
-msgstr ""
+msgstr "valgusaasta,valgusaastat,valgusaastad,ly"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "litre,litres,liter,liters,L"
-msgstr ""
+msgstr "liiter,liitrit,liitrid,L"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "mebibit,mebibits,Mib"
-msgstr ""
+msgstr "mebibitt,mebibitti,mebibitid,Mib"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "mebibyte,mebibytes,MiB"
-msgstr ""
+msgstr "mebibait,mebibaiti,mebibaidid,MiB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "megabit,megabits,Mb"
-msgstr ""
+msgstr "megabitt,megabitti,megabitid,Mb"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "megabyte,megabytes,MB"
-msgstr ""
+msgstr "megabait,megabaiti,megabaidid,MB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "megahertz,MHz"
-msgstr ""
+msgstr "megaherts,megahertsi,MHz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "meter,meters,m"
-msgstr ""
+msgstr "meeter,meetrit,meetrid,m"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "meters per second,mps"
-msgstr ""
+msgstr "meetrit sekundis,m/s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
-msgstr ""
+msgstr "mikrogramm,mikrogrammi,mikrogrammid,μg,ug"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "micrometer,micrometers,um"
-msgstr ""
+msgstr "mikromeeter,mikromeetrit,mikromeetrid,μm,um"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "microsecond,microseconds,us,μs"
-msgstr ""
+msgstr "mikrosekund,mikrosekundit,mikrosekundid,μs,us"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "mile,miles,mi"
-msgstr ""
+msgstr "miil,miili,miilid,mi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "milesph,miles per hour,mi/h,miph,mph"
-msgstr ""
+msgstr "miili tunnis,mi/h,mph"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "milligram,milligrams,milligramme,milligrammes,mg"
-msgstr ""
+msgstr "milligramm,milligrammi,milligrammid,mg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
-msgstr ""
+msgstr "milliliiter,milliliitrit,milliliitrid,ml,mL,cm³"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "millimeter,millimeters,mm"
-msgstr ""
+msgstr "millimeeter,millimeetrit,millimeetrid,mm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "millisecond,milliseconds,ms"
-msgstr ""
+msgstr "millisekund,millisekundit,millisekundid,ms"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "minute,minutes"
-msgstr ""
+msgstr "minut,minutit,minutid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "mi²"
-msgstr ""
+msgstr "mi²"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "mm²"
-msgstr ""
+msgstr "mm²"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "mm³,μL,uL"
-msgstr ""
+msgstr "mm³,μL,uL,μl"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "month,months"
-msgstr ""
+msgstr "kuu,kuud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "m²"
-msgstr ""
+msgstr "m²"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "m³"
-msgstr ""
+msgstr "m³"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "nanometer,nanometers,nm"
-msgstr ""
+msgstr "nanomeeter,nanomeetrit,nanomeetrid,nm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "nanosecond,nanoseconds,ns"
-msgstr ""
+msgstr "nanosekund,nanosekundit,nanosekundid,ns"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "nibble,nibbles"
-msgstr ""
+msgstr "poolbait,poolbaiti,poolbaidid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "nmi"
-msgstr ""
+msgstr "meremiil,meremiili,meremiilid,nmi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "ounce,ounces,oz"
-msgstr ""
+msgstr "unts,untsi,untsid,oz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "parsec,parsecs,pc"
-msgstr ""
+msgstr "parsek,parsekit,parsekid,pc"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "pebibit,pebibits,Pib"
-msgstr ""
+msgstr "pebibitt,pebibitti,pebibitid,Pib"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "pebibyte,pebibytes,PiB"
-msgstr ""
+msgstr "pebibait,pebibaiti,pebibaidid,PiB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "petabit,petabits,Pb"
-msgstr ""
+msgstr "petabitt,petabitti,petabitid,Pb"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "petabyte,petabytes,PB"
-msgstr ""
+msgstr "petabait,petabaiti,petabaidid,PB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "pint,pints,pt"
-msgstr ""
+msgstr "pint,pinti,pindid,pt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "point,pt,points,pts"
-msgstr ""
+msgstr "punkt,punkti,punktid,pt,pts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "pound,pounds,lb,lbs"
-msgstr ""
+msgstr "nael,naela,naelad,lb,lbs"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "quart,quarts,qt"
-msgstr ""
+msgstr "kvart,kvarti,kvardid,qt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "radian,radians,rad"
-msgstr ""
+msgstr "radiaan,radiaani,radiaanid,rad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "second,seconds,s"
-msgstr ""
+msgstr "sekund,sekundit,sekundid,s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "stone,st,stones"
-msgstr ""
+msgstr "stoun,stouni,stounid,st"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "tebibit,tebibits,Tib"
-msgstr ""
+msgstr "tebibitt,tebibitti,tebibitid,Tib"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "tebibyte,tebibytes,TiB"
-msgstr ""
+msgstr "tebibait,tebibaiti,tebibaidid,TiB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "terabit,terabits,Tb"
-msgstr ""
+msgstr "terabitt,terabitti,terabitid,Tb"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "terabyte,terabytes,TB"
-msgstr ""
+msgstr "terabait,terabaiti,terabaidid,TB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "terahertz,THz"
-msgstr ""
+msgstr "teraherts,terahertsi,THz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "tonne,tonnes"
-msgstr ""
+msgstr "tonn,tonni,tonnid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "week,weeks"
-msgstr ""
+msgstr "nädal,nädalat,nädalad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "yard,yards,yd"
-msgstr ""
+msgstr "jard,jardi,jardid,yd"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "year,years"
-msgstr ""
+msgstr "aasta,aastat,aastad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "yobibit,yobibits,Yib"
-msgstr ""
+msgstr "jobibitt,jobibitti,jobibitid,Yib"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "yobibyte,yobibytes,YiB"
-msgstr ""
+msgstr "jobibait,jobibaiti,jobibaidid,YiB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "yottabit,yottabits,Yb"
-msgstr ""
+msgstr "jotabitt,jotabitti,jotabitid,Yb"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "yottabyte,yottabytes,YB"
-msgstr ""
+msgstr "jotabait,jotabaiti,jotabaidid,YB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "zebibit,zebibits,Zib"
-msgstr ""
+msgstr "zebibitt,zebibitti,zebibitid,Zib"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "zebibyte,zebibytes,ZiB"
-msgstr ""
+msgstr "zebibait,zebibaiti,zebibaidid,ZiB"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "zettabit,zettabits,Zb"
-msgstr ""
+msgstr "zetabitt,zetabitti,zetabitid,Zb"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "unit-symbols"
 msgid "zettabyte,zettabytes,ZB"
-msgstr ""
+msgstr "zetabait,zetabaiti,zetabaidid,ZB"
 
+# Taken from the catalogue of atomos-system-settings, where GNOME's translators translate the same message so.
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Kiirklahvid"
 
 msgid "translator-credits"
 msgstr ""
@@ -1977,149 +2433,188 @@ msgstr ""
 msgid "Print version information and exit"
 msgstr "Väljalaske versiooni kuvamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "General"
-msgstr ""
+msgstr "Üldine"
 
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
 msgstr "Kiirklahvid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "Abi kuvamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Main Menu"
-msgstr ""
+msgstr "Peamenüü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "Eelistuste kuvamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Akna sulgemine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Close Tab"
-msgstr ""
+msgstr "Kaardi sulgemine"
 
 msgctxt "shortcut window"
 msgid "Quit"
 msgstr "Lõpeta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Preferences"
-msgstr ""
+msgstr "_Eelistused"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keyboard Shortcuts"
-msgstr ""
+msgstr "_Kiirklahvid"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "_Help"
-msgstr ""
+msgstr "A_bi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Osa atomos töölauast."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Sellel programmil puudub igasugune garantii. Võid seda jagada ja muuta <a href=\"%1$s\">%2$s</a> tingimustel."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Litsentsitud <a href=\"%1$s\">%2$s</a> alusel. %3$s. aastal muutis seda atomos töölaud ja muudetud versioon on litsentsitud <a href=\"%4$s\">%5$s</a> alusel."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Selle litsentsid ja autorid on nimetatud <a href=\"%s\">autoriõiguste failis</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s autorid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU üldine avalik litsents, versioon 2 või uuem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU üldine avalik litsents, versioon 3 või uuem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU teekide üldine avalik litsents, versioon 2 või uuem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU vähem üldine avalik litsents, versioon 2.1 või uuem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU vähem üldine avalik litsents, versioon 3 või uuem"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache litsents, versioon 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Juhend pole paigaldatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Juhendit polnud võimalik avada"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Toimingud"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "Cancel"
-msgstr ""
+msgstr "Loobu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Finished"
-msgstr ""
+msgstr "Lõpetatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancelled"
-msgstr ""
+msgstr "Katkestatud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d toiming on lõppenud"
+msgstr[1] "%d toimingut on lõppenud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Toimingud on käimas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Toiming veel käib"
+msgstr[1] "Toimingud veel käivad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "See võib pärast akna sulgemist edasi töötada ja teavitus annab teada, kui see on lõppenud."
+msgstr[1] "Need võivad pärast akna sulgemist edasi töötada ja teavitus annab teada, kui need on lõppenud."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Jätka töötamist"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Katkesta toiming"
+msgstr[1] "_Katkesta toimingud"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "_Back"
-msgstr ""
+msgstr "_Tagasi"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "Search"
-msgstr ""
+msgstr "Otsing"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "Location"
-msgstr ""
+msgstr "Asukoht"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "View Options"
-msgstr ""
+msgstr "Vaate valikud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Commands"
-msgstr ""
+msgstr "Käskude otsing"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Results Found"
-msgstr ""
+msgstr "Tulemusi ei leitud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A_bout Calculator"
-msgstr ""
+msgstr "Kalkulaatori _teave"
 
 msgid "Perform arithmetic, scientific or financial calculations"
 msgstr "Aritmeetilised, teaduslikud ja finantsarvutused"
@@ -2127,36 +2622,45 @@ msgstr "Aritmeetilised, teaduslikud ja finantsarvutused"
 msgid "Basic"
 msgstr "Tavaline"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scientific"
-msgstr ""
+msgstr "Teaduslik"
 
 msgid "Financial"
 msgstr "Rahandus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Conversion"
-msgstr ""
+msgstr "Teisendus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Arithmetic and percentages"
-msgstr ""
+msgstr "Aritmeetika ja protsendid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Functions, powers, logarithms and complex numbers"
-msgstr ""
+msgstr "Funktsioonid, astmed, logaritmid ja kompleksarvud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bases, bitwise operations and word sizes"
-msgstr ""
+msgstr "Arvusüsteemid, bititehted ja sõna suurused"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Interest, depreciation and payments"
-msgstr ""
+msgstr "Intress, amortisatsioon ja maksed"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Units of length, area, mass, time and more"
-msgstr ""
+msgstr "Pikkuse, pindala, massi, aja ja muud ühikud"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the number of the tab in its window, such as 2.
 msgid "Worksheet %d"
-msgstr ""
+msgstr "Tööleht %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Start in given view (basic, scientific, programming, financial, conversion)"
-msgstr ""
+msgstr "Antud vaatega alustamine (basic, scientific, programming, financial, conversion)"
 
 msgid "Solve given equation"
 msgstr "Antud võrrandi lahendamine"
@@ -2164,238 +2668,300 @@ msgstr "Antud võrrandi lahendamine"
 msgid "Start with given equation"
 msgstr "Antud võrrandiga alustamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
-msgstr ""
+msgstr "Nurgaühik: %s"
 
 msgid "Degrees"
 msgstr "Kraadid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the number of bits in a word, such as 64.
 msgid "%d-bit"
 msgid_plural "%d-bit"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d-bitine"
+msgstr[1] "%d-bitine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the place of the bit in the word, from 0 to 63.
 msgid "Bit %d"
-msgstr ""
+msgstr "Bitt %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The calculation failed"
-msgstr ""
+msgstr "Arvutus ebaõnnestus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
 msgid "The windows of the last session could not be read and were kept as “%s”"
-msgstr ""
+msgstr "Eelmise seansi aknaid polnud võimalik lugeda ja need säilitati failina “%s”"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows of the last session could not be read, and these windows will not be kept"
-msgstr ""
+msgstr "Eelmise seansi aknaid polnud võimalik lugeda ja neid aknaid ei säilitata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows could not be kept"
-msgstr ""
+msgstr "Aknaid polnud võimalik säilitada"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the most tabs the windows hold, such as 256.
 msgid "The windows hold at most %s tabs: close one first"
-msgstr ""
+msgstr "Aknad mahutavad kõige rohkem %s kaarti: sulge enne üks"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The clipboard holds no text to paste"
-msgstr ""
+msgstr "Lõikelaual pole asetamiseks teksti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Edit"
-msgstr ""
+msgstr "Muuda"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Delete"
-msgstr ""
+msgstr "Kustuta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Can not use defined variable or constant names"
-msgstr ""
+msgstr "Määratud muutujate või konstantide nimesid pole võimalik kasutada"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Can not use built-in function or operator names"
-msgstr ""
+msgstr "Sisseehitatud funktsioonide või tehete nimesid pole võimalik kasutada"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function name can not start with a digit"
-msgstr ""
+msgstr "Funktsiooni nimi ei tohi alata numbriga"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function name can only contain digits, letters and underscores"
-msgstr ""
+msgstr "Funktsiooni nimi võib sisaldada ainult numbreid, tähti ja allkriipse"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Can not use defined function or operator names"
-msgstr ""
+msgstr "Määratud funktsioonide või tehete nimesid pole võimalik kasutada"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Can not use built-in variable or constant names"
-msgstr ""
+msgstr "Sisseehitatud muutujate või konstantide nimesid pole võimalik kasutada"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Variable name can not start with a digit"
-msgstr ""
+msgstr "Muutuja nimi ei tohi alata numbriga"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Variable name can only contain digits, letters and underscores"
-msgstr ""
+msgstr "Muutuja nimi võib sisaldada ainult numbreid, tähti ja allkriipse"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Defined Functions"
-msgstr ""
+msgstr "Määratud funktsioonid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Built-in Keywords"
-msgstr ""
+msgstr "Sisseehitatud võtmesõnad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Defined Variables"
-msgstr ""
+msgstr "Määratud muutujad"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Open a New Window"
-msgstr ""
+msgstr "Uue akna avamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
+msgstr "Uue kaardi avamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Reopen the Closed Tab"
-msgstr ""
+msgstr "Suletud kaardi taasavamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Next Tab"
-msgstr ""
+msgstr "Järgmisele kaardile lülitumine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
-msgstr ""
+msgstr "Eelmisele kaardile lülitumine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show History"
-msgstr ""
+msgstr "Ajaloo kuvamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Clear History"
-msgstr ""
+msgstr "Ajaloo tühjendamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switching Views"
-msgstr ""
+msgstr "Vaadete vahetamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Basic View"
-msgstr ""
+msgstr "Tavavaatele lülitumine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Scientific View"
-msgstr ""
+msgstr "Teaduslikule vaatele lülitumine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Programming View"
-msgstr ""
+msgstr "Programmeerimisvaatele lülitumine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Financial View"
-msgstr ""
+msgstr "Rahandusvaatele lülitumine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Conversion View"
-msgstr ""
+msgstr "Teisendusvaatele lülitumine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show or Hide the Keypad"
-msgstr ""
+msgstr "Klahvistiku kuvamine või peitmine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
-msgstr ""
+msgstr "Programmeerimisrežiim"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Binary"
-msgstr ""
+msgstr "Kahendsüsteemile lülitumine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Octal"
-msgstr ""
+msgstr "Kaheksandsüsteemile lülitumine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Decimal"
-msgstr ""
+msgstr "Kümnendsüsteemile lülitumine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Hexadecimal"
-msgstr ""
+msgstr "Kuueteistkümnendsüsteemile lülitumine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Keyboard Entry"
-msgstr ""
+msgstr "Klaviatuurilt sisestamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Square Root (√)"
-msgstr ""
+msgstr "Ruutjuur (√)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Pi (π)"
-msgstr ""
+msgstr "Pii (π)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Degree (°)"
-msgstr ""
+msgstr "Kraad (°)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Floor (⌊⌋)"
-msgstr ""
+msgstr "Alla ümardamine (⌊⌋)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Ceiling (⌈⌉)"
-msgstr ""
+msgstr "Üles ümardamine (⌈⌉)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Enter Numbers in Scientific Format"
-msgstr ""
+msgstr "Arvude sisestamine teaduslikus vormingus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Enter Superscript Minus Sign"
-msgstr ""
+msgstr "Ülaindeksis miinusmärgi sisestamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Copy"
-msgstr ""
+msgstr "Kopeerimine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Paste"
-msgstr ""
+msgstr "Asetamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Undo"
-msgstr ""
+msgstr "Tagasivõtmine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Redo"
-msgstr ""
+msgstr "Uuesti tegemine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Previous Equation"
-msgstr ""
+msgstr "Eelmine võrrand"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Next Equation"
-msgstr ""
+msgstr "Järgmine võrrand"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "calculation;arithmetic;scientific;financial;"
 msgstr "arvutamine;arvutused;kalkuleerimine;kalkulaator;aritmeetika;teaduslik;finants;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
-msgstr ""
+msgstr "Kalkulaator on rakendus matemaatiliste võrrandite lahendamiseks. Kuigi esmapilgul paistab see olevat lihtne kalkulaator, millel on ainult põhilised aritmeetilised tehted, võid lülituda täiustatud, rahandus- või programmeerimisrežiimi ja leida üllatavalt palju võimalusi."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
-msgstr ""
+msgstr "Täiustatud kalkulaator toetab paljusid tehteid, sealhulgas logaritme, faktoriaale, trigonomeetrilisi ja hüperboolseid funktsioone, jäägiga jagamist, kompleksarve, juhuslike arvude genereerimist ja algtegureteks lahutamist."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
-msgstr ""
+msgstr "Rahandusrežiim toetab mitmesuguseid arvutusi, sealhulgas perioodilist intressimäära, nüüdis- ja tulevikuväärtust, degressiivset ja lineaarset amortisatsiooni ning palju muud."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
-msgstr ""
+msgstr "Programmeerimisrežiim toetab arvutusi levinud arvusüsteemides (kahend-, kaheksand-, kümnend- ja kuueteistkümnendsüsteemis), bititehteid, täiendkoodi, märkide teisendamist märgikoodideks ja muud."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Conversion mode supports conversions between common units and number bases."
-msgstr ""
+msgstr "Teisendusrežiim toetab teisendamist levinud ühikute ja arvusüsteemide vahel."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the history"
-msgstr ""
+msgstr "Ajaloo näitamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
-msgstr ""
+msgstr "Kas ajaloo paani näidatakse klahvide kõrval, kui aken on mõlema jaoks piisavalt lai. Kirjutatakse, kui ajalugu sellises aknas näidatakse või peidetakse; kitsas aken kuvab ajaloo pealmisena ega kirjuta midagi."
 
 msgid "Accuracy value"
 msgstr "Täpsusväärtus"
@@ -2403,14 +2969,17 @@ msgstr "Täpsusväärtus"
 msgid "The number of digits displayed after the numeric point"
 msgstr "Numbrite arv, mida kuvatakse pärast komakohta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Group digits"
-msgstr ""
+msgstr "Numbrite rühmitamine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Indicates whether digits are grouped in large numbers."
-msgstr ""
+msgstr "Määrab, kas suurte arvude numbrid rühmitatakse."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show trailing zeroes"
-msgstr ""
+msgstr "Lõpunullide näitamine"
 
 msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
 msgstr "Määrab, kas kuvamisel tuleks näidata pärast viimast numbrilist kohta nulle."
@@ -2421,14 +2990,18 @@ msgstr "Numbrivorming"
 msgid "The format to display numbers in"
 msgstr "Numbrite kuvamiseks kasutatav vorming"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Enabled completions"
-msgstr ""
+msgstr "Lubatud lõpetusvariandid"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The types of completion proposals to be shown in the auto-completion list."
-msgstr ""
+msgstr "Automaatlõpetuse loendis näidatavate lõpetusettepanekute tüübid."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Internal precision"
-msgstr ""
+msgstr "Sisemine täpsus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The internal precision used with the MPFR library"
-msgstr ""
+msgstr "MPFR teegiga kasutatav sisemine täpsus"

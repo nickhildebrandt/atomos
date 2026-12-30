@@ -1,0 +1,776 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-camera\n"
+"Language-Team: Estonian\n"
+"Language: et\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n!=1);\n"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "General"
+msgstr "Üldine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Shutter Sound"
+msgstr "_Katiku heli"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Composition Guidelines"
+msgstr "_Kompositsiooni abijooned"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Mirror Viewfinder"
+msgstr "_Peegelda pildiotsijat"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Pictures and videos are saved as the camera sees"
+msgstr "Pildid ja videod salvestatakse nii, nagu kaamera neid näeb"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Resolution"
+msgstr "_Eraldusvõime"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Frame Rate"
+msgstr "_Kaadrisagedus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Pictures"
+msgstr "Pildid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Picture Format"
+msgstr "Pildi_vorming"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Picture _Quality"
+msgstr "Pildi_kvaliteet"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Video Recording"
+msgstr "Videosalvestus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Video Format"
+msgstr "_Videovorming"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Video Q_uality"
+msgstr "Videok_valiteet"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Record Audio"
+msgstr "_Salvesta heli"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "S_ound Quality"
+msgstr "_Helikvaliteet"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Microphone"
+msgstr "_Mikrofon"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Camera"
+msgstr "Kaamera"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Countdown"
+msgstr "Pöördloendus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Main Menu"
+msgstr "Peamenüü"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "No Camera Portal"
+msgstr "Kaameraportaal puudub"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "This system has no service that gives apps access to cameras"
+msgstr "Selles süsteemis puudub teenus, mis annaks rakendustele juurdepääsu kaameratele"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Missing Camera Permission"
+msgstr "Kaamera kasutamise õigus puudub"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Allow camera usage in Settings"
+msgstr "Luba kaamera kasutamine sätetes"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "No Camera Found"
+msgstr "Kaamerat ei leitud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Connect a camera device"
+msgstr "Ühenda kaameraseade"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Could not play camera stream"
+msgstr "Kaamera voogu polnud võimalik esitada"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Viewfinder"
+msgstr "Pildiotsija"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Picture Mode"
+msgstr "Pildirežiim"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Recording Mode"
+msgstr "Salvestusrežiim"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "QR Code Scanning Mode"
+msgstr "QR-koodi skannimise režiim"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. One name for a picture and a video: upstream's "Open in
+#. Image Viewer" and "Open in Video Player" name the app,
+#. and eight of upstream's languages lack the second.
+msgid "Open Last Capture"
+msgstr "Ava viimane jäädvustus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Take Picture"
+msgstr "Pildista"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "Switch between front and back camera button"
+msgid "Switch Camera"
+msgstr "Vaheta kaamerat"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Select Camera"
+msgstr "Vali kaamera"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Code Detected"
+msgstr "Leiti kood"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Contents"
+msgstr "Sisu"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Copy to Clipboard"
+msgstr "Kopeeri lõikelauale"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Open Link"
+msgstr "Ava link"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. TRANSLATORS this indicates the countdown is disabled
+msgid "None"
+msgstr "Puudub"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "3s"
+msgstr "3 s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. TRANSLATORS this is time for a countdown in seconds
+msgid "10s"
+msgstr "10 s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
+msgid "Photo from {date}"
+msgstr "Foto {date}"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Recording from 2023-05-21 11-05-59.12345" and it will be used as a file name.
+msgid "Recording from {date}"
+msgstr "Salvestis {date}"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: the choice that leaves a setting to the computer.
+msgid "Automatic (recommended)"
+msgstr "Automaatne (soovitatav)"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "quality step"
+msgid "Smallest"
+msgstr "Väikseim"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "quality step"
+msgid "Small"
+msgstr "Väike"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "quality step"
+msgid "Standard"
+msgstr "Tavaline"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "quality step"
+msgid "High"
+msgstr "Kõrge"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "quality step"
+msgid "Best"
+msgstr "Parim"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Plays on every phone, computer and TV."
+msgstr "Esitatav igas telefonis, arvutis ja teleris."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Plays on most newer devices; older ones cannot play it."
+msgstr "Esitatav enamikus uuemates seadmetes; vanemad seda esitada ei suuda."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A modern free format; older devices cannot play it."
+msgstr "Moodne vaba vorming; vanemad seadmed seda esitada ei suuda."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A free format most computers and browsers play."
+msgstr "Vaba vorming, mida esitab enamik arvuteid ja brausereid."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The smallest files; fine detail and fast movement look blocky."
+msgstr "Väikseimad failid; peened detailid ja kiire liikumine on klotslikud."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Small files that still look good on a phone."
+msgstr "Väikesed failid, mis näevad telefonis siiski head välja."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Good quality at a moderate size, right for most videos."
+msgstr "Hea kvaliteet mõõduka suurusega, sobib enamikule videotele."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Finer detail for large screens; larger files."
+msgstr "Peenemad detailid suurtele ekraanidele; suuremad failid."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "As close to the original as the format allows; the largest files."
+msgstr "Nii lähedal originaalile, kui vorming lubab; suurimad failid."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Enough for speech; music sounds dull."
+msgstr "Piisab kõne jaoks; muusika kõlab tuhmilt."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Clear speech and acceptable music."
+msgstr "Selge kõne ja rahuldav muusika."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Good for speech and music."
+msgstr "Hea kõne ja muusika jaoks."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Music with every detail most ears hear."
+msgstr "Muusika kõigi detailidega, mida enamik kõrvu kuuleb."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Hardly told apart from the original; the largest sound."
+msgstr "Originaalist vaevu eristatav; suurim maht."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The smallest files; edges and skies show blocks."
+msgstr "Väikseimad failid; servadel ja taevas on näha klotse."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Small files for sending; details soften when you look closely."
+msgstr "Väikesed failid saatmiseks; lähemal vaatlusel detailid hägustuvad."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Good quality at a moderate size, right for most pictures."
+msgstr "Hea kvaliteet mõõduka suurusega, sobib enamikule piltidele."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Fine detail kept; larger files."
+msgstr "Peened detailid säilivad; suuremad failid."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Hardly any loss; the largest files."
+msgstr "Peaaegu kadudeta; suurimad failid."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Opens everywhere; small files with a slight loss of detail."
+msgstr "Avaneb kõikjal; väikesed failid kerge detailikaoga."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "No loss of detail at all; much larger files."
+msgstr "Detailid ei kao üldse; palju suuremad failid."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is a size, such as "45 MB".
+msgid "About %s a minute"
+msgstr "Umbes %s minutis"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is a size, such as "2.1 MB".
+msgid "About %s a picture"
+msgstr "Umbes %s pildi kohta"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The graphics card does the work, which saves battery"
+msgstr "Tööd teeb graafikakaart, mis säästab akut"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Little work for the processor"
+msgstr "Protsessorile vähe tööd"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The processor does the work: a moderate load"
+msgstr "Tööd teeb protsessor: mõõdukas koormus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The processor does the work: a heavy load that drains the battery faster"
+msgstr "Tööd teeb protsessor: suur koormus, mis tühjendab akut kiiremini"
+
+# Taken from the catalogue of atomos-system-settings, where GNOME's translators translate the same message so.
+msgid "Keyboard Shortcuts"
+msgstr "Kiirklahvid"
+
+# atomos names no translator here: the message itself, as the kit's translation module says, where nobody is named.
+msgid "translator-credits"
+msgstr "translator-credits"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Print version information and exit"
+msgstr "Versiooniandmete printimine ja väljumine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Üldine"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Kiirklahvid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Näita abi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Peamenüü"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Näita eelistusi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Sulge aken"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sulge kaart"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lõpeta"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Preferences"
+msgstr "_Eelistused"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Keyboard Shortcuts"
+msgstr "_Kiirklahvid"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "_Help"
+msgstr "A_bi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Part of the atomos Desktop."
+msgstr "Osa atomos Desktopist."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr "Sellel programmil puudub igasugune garantii. Võid seda jagada ja muuta <a href=\"%1$s\">%2$s</a> tingimustel."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr "Litsents: <a href=\"%1$s\">%2$s</a>. atomos Desktop muutis programmi aastal %3$s ja muudetud versiooni litsents on <a href=\"%4$s\">%5$s</a>."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr "Selle litsentsid ja autorid on nimetatud <a href=\"%s\">autoriõiguse failis</a>."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr "%s autorid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU General Public License, version 2 or later"
+msgstr "GNU General Public License, versioon 2 või uuem"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU General Public License, version 3 or later"
+msgstr "GNU General Public License, versioon 3 või uuem"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU Library General Public License, version 2 or later"
+msgstr "GNU Library General Public License, versioon 2 või uuem"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr "GNU Lesser General Public License, versioon 2.1 või uuem"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr "GNU Lesser General Public License, versioon 3 või uuem"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Apache License, Version 2.0"
+msgstr "Apache License, versioon 2.0"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The manual is not installed"
+msgstr "Juhend pole paigaldatud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The manual could not be opened"
+msgstr "Juhendit polnud võimalik avada"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Operations"
+msgstr "Toimingud"
+
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
+msgid "Cancel"
+msgstr "Loobu"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Finished"
+msgstr "Lõpetatud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Cancelled"
+msgstr "Katkestatud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] "%d toiming on lõppenud"
+msgstr[1] "%d toimingut on lõppenud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Operations are running"
+msgstr "Toimingud on käimas"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] "Toiming on veel käimas"
+msgstr[1] "Toimingud on veel käimas"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] "See võib pärast akna sulgemist jätkuda ja teavitus annab teada, kui see on lõppenud."
+msgstr[1] "Need võivad pärast akna sulgemist jätkuda ja teavitus annab teada, kui need on lõppenud."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Keep Running"
+msgstr "_Jäta käima"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] "_Katkesta toiming"
+msgstr[1] "_Katkesta toimingud"
+
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
+msgid "_Back"
+msgstr "_Tagasi"
+
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
+msgid "Search"
+msgstr "Otsing"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "Location"
+msgstr "Asukoht"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "View Options"
+msgstr "Vaate valikud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Otsi käske"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "No Results Found"
+msgstr "Tulemusi ei leitud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Take pictures and videos"
+msgstr "Pildista ja filmi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_About Camera"
+msgstr "Kaamera _teave"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Start Recording"
+msgstr "Alusta salvestamist"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Stop Recording"
+msgstr "Lõpeta salvestamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Cancel Countdown"
+msgstr "Katkesta pöördloendus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Could not open the last capture"
+msgstr "Viimast jäädvustust polnud võimalik avada"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Copied to clipboard"
+msgstr "Kopeeriti lõikelauale"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Could not open the link"
+msgstr "Linki polnud võimalik avada"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: a QR code that is one of several parts of a message, such as "Part 2 of 3": %1$s is its number, %2$s how many there are.
+msgid "Part %1$s of %2$s"
+msgstr "Osa %1$s/%2$s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The camera is shown"
+msgstr "Kaamera on kuvatud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A video is being recorded"
+msgstr "Videot salvestatakse"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The largest size up to Full HD at a smooth frame rate."
+msgstr "Suurim suurus kuni Full HD-ni sujuva kaadrisagedusega."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The sharpest picture; the largest files."
+msgstr "Teravaim pilt; suurimad failid."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Less sharp than the largest; smaller files."
+msgstr "Vähem terav kui suurim; väiksemad failid."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The fastest rate the size allows, up to 30 frames a second."
+msgstr "Kiireim sagedus, mida suurus lubab, kuni 30 kaadrit sekundis."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The smoothest movement; the largest files."
+msgstr "Sujuvaim liikumine; suurimad failid."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Less smooth movement; smaller files."
+msgstr "Vähem sujuv liikumine; väiksemad failid."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Default Microphone"
+msgstr "Vaikemikrofon"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. TRANSLATORS %s is a frame rate, such as 30 or 29.97
+msgid "%s fps"
+msgstr "%s kaadrit/s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr "%s (pole ühendatud)"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr "„%s“ pole ühendatud: salvestatakse vaikemikrofonist"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Could not take picture"
+msgstr "Pilti polnud võimalik teha"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Could not record video"
+msgstr "Videot polnud võimalik salvestada"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The camera portal failed"
+msgstr "Kaameraportaal ebaõnnestus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The camera portal could not be reached: there is no session bus"
+msgstr "Kaameraportaaliga polnud võimalik ühendust saada: seansisiin puudub"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Camera"
+msgstr "Kaamera"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Picture Mode"
+msgstr "Pildirežiim"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Recording Mode"
+msgstr "Salvestusrežiim"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Take Picture or Start Recording"
+msgstr "Pildista või alusta salvestamist"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Show/Hide Composition Guidelines"
+msgstr "Näita/peida kompositsiooni abijooned"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Gallery"
+msgstr "Galerii"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Open Last Capture"
+msgstr "Ava viimane jäädvustus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "picture;photos;camera;webcam;snapshot;"
+msgstr "pilt;foto;fotod;kaamera;veebikaamera;hetktõmmis;picture;photos;camera;webcam;snapshot;"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Take pictures and videos on your computer, tablet, or phone."
+msgstr "Pildista ja filmi oma arvuti, tahvelarvuti või telefoniga."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Capture mode"
+msgstr "Jäädvustusrežiim"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Whether to take pictures or videos"
+msgstr "Kas teha pilte või videoid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Last Camera Used ID"
+msgstr "Viimati kasutatud kaamera ID"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "An ID representing the last used camera"
+msgstr "ID, mis tähistab viimati kasutatud kaamerat"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Countdown timer"
+msgstr "Pöördloenduse taimer"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The duration of the countdown for taking photos, in seconds"
+msgstr "Pildistamise pöördloenduse kestus sekundites"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Play shutter sound"
+msgstr "Katiku heli esitamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Whether to play a shutter sound when taking pictures"
+msgstr "Kas pildistamisel esitada katiku heli"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Show composition guidelines"
+msgstr "Kompositsiooni abijoonte näitamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Whether to show composition guidelines when using the camera"
+msgstr "Kas kaamera kasutamisel näidata kompositsiooni abijooni"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Mirror the viewfinder"
+msgstr "Pildiotsija peegeldamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
+msgstr "Kas inimese poole suunatud kaamera pilti näidatakse nagu peeglis. Pildid ja videod salvestatakse nii, nagu kaamera neid näeb."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Enable audio recording"
+msgstr "Helisalvestuse lubamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Whether to record audio when recording video"
+msgstr "Kas video salvestamisel salvestada ka heli"
+
+# Taken from the catalogue of atomos-shell, where GNOME's translators translate the same message so.
+msgid "Microphone"
+msgstr "Mikrofon"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr "Heliserveri nimi allikale, kust video heli salvestatakse, ja selle kirjeldus, mida eelistused näitavad, kui see pole ühendatud; tühi nimi tähistab süsteemi vaikemikrofoni."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Picture format"
+msgstr "Pildivorming"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Whether to save pictures as png or jpeg"
+msgstr "Kas salvestada pildid png- või jpeg-vormingus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Picture quality"
+msgstr "Pildikvaliteet"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The quality step a JPEG picture is saved at, or automatic for the recommended one."
+msgstr "Kvaliteediaste, millega JPEG-pilt salvestatakse, või automaatne soovitatava astme jaoks."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Video format"
+msgstr "Videovorming"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The video codec to record in where this computer records and plays it, or automatic for the best one it does."
+msgstr "Videokoodek, millega salvestada, kui see arvuti seda salvestab ja esitab, või automaatne parima toetatu jaoks."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Video quality"
+msgstr "Videokvaliteet"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The quality step a video's picture is recorded at, or automatic for the recommended one."
+msgstr "Kvaliteediaste, millega video pilt salvestatakse, või automaatne soovitatava astme jaoks."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Sound quality"
+msgstr "Helikvaliteet"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The quality step a video's sound is recorded at, or automatic for the recommended one."
+msgstr "Kvaliteediaste, millega video heli salvestatakse, või automaatne soovitatava astme jaoks."

@@ -10,53 +10,68 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgid "General"
-msgstr ""
+msgstr "Općenito"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Font"
-msgstr ""
+msgstr "Slova"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Use _System Default"
-msgstr ""
+msgstr "Koristi _zadana slova sustava"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Custom _Font"
-msgstr ""
+msgstr "_Prilagođena slova"
 
+# Taken from the catalogue of atomos-system-monitor, where GNOME's translators translate the same message so.
 msgid "Behavior"
-msgstr ""
+msgstr "Ponašanje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Unlimited Scrollback"
-msgstr ""
+msgstr "_Neograničena povijest pomicanja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Scrollback Lines"
-msgstr ""
+msgstr "_Redci povijesti pomicanja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Terminal Bell"
-msgstr ""
+msgstr "Zvono terminala"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Control how alerts are indicated"
-msgstr ""
+msgstr "Upravljajte načinom prikaza upozorenja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Play _Sound"
-msgstr ""
+msgstr "Reproduciraj _zvuk"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Visual Effects"
-msgstr ""
+msgstr "_Vizualni efekti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Find text"
-msgstr ""
+msgstr "Pretraži tekst"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Previous Match"
-msgstr ""
+msgstr "Prijašnji pogodak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Next Match"
-msgstr ""
+msgstr "Sljedeći pogodak"
 
 msgid "_Open Link"
 msgstr "_Otvori poveznicu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Link Address"
-msgstr ""
+msgstr "Kopiraj adresu _poveznice"
 
 msgid "_Copy"
 msgstr "_Kopiraj"
@@ -65,7 +80,7 @@ msgid "_Paste"
 msgstr "_Zalijepi"
 
 msgid "_Select All"
-msgstr "_Odaberi sve"
+msgstr "Odaberi _sve"
 
 msgid "Show in _Files"
 msgstr "Prikaži u _Datotekama"
@@ -73,14 +88,17 @@ msgstr "Prikaži u _Datotekama"
 msgid "_New Window"
 msgstr "_Novi prozor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Show All Tabs"
-msgstr ""
+msgstr "Prikaži _sve kartice"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Fullscreen"
-msgstr ""
+msgstr "_Cijeli zaslon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Leave Fullscreen"
-msgstr ""
+msgstr "Napusti cijeli _zaslon"
 
 msgid "Shrink Text"
 msgstr "Smanji tekst"
@@ -94,20 +112,23 @@ msgstr "Uvećaj tekst"
 msgid "Find in Terminal"
 msgstr "Pretraži u terminalu"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgid "Main Menu"
-msgstr ""
+msgstr "Glavni izbornik"
 
 msgid "New Tab"
 msgstr "Nova kartica"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "_Move to New Window"
-msgstr ""
+msgstr "_Premjesti u novi prozor"
 
 msgid "_Close"
 msgstr "_Zatvori"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Tipkovni prečaci"
 
 msgid "translator-credits"
 msgstr ""
@@ -133,13 +154,15 @@ msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Glavni izbornik"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "Otvori osobitosti"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Zatvori prozor"
 
 msgctxt "shortcut window"
 msgid "Close Tab"
@@ -149,112 +172,141 @@ msgctxt "shortcut window"
 msgid "Quit"
 msgstr "Zatvori"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgid "_Preferences"
-msgstr ""
+msgstr "_Osobitosti"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Prečaci tipkovnice"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "_Help"
-msgstr ""
+msgstr "P_riručnik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Dio radnog okruženja atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ovaj program dolazi bez ikakvog jamstva. Smijete ga dijeliti i mijenjati pod uvjetima sljedeće licence: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Licenca: <a href=\"%1$s\">%2$s</a>. Radno okruženje atomos izmijenilo je program %3$s. godine, a izmijenjena inačica licencirana je pod sljedećom licencom: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Licence i autori navedeni su u <a href=\"%s\">datoteci autorskih prava</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autori projekta %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Opća Javna Licenca, inačice 2 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Opća Javna Licenca, inačice 3 ili novija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Opća Javna Licenca za biblioteke, inačice 2 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Manja Opća Javna Licenca, inačice 2.1 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Manja Opća Javna Licenca, inačice 3 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache licenca, inačica 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Priručnik nije instaliran"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Priručnik nije moguće otvoriti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Radnje"
 
+# Taken from the catalogue of atomos-document-scanner, where GNOME's translators translate the same message so.
 msgid "Cancel"
-msgstr ""
+msgstr "Odustani"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Završeno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancelled"
-msgstr ""
+msgstr "Otkazano"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d radnja je završila"
+msgstr[1] "%d radnje su završile"
+msgstr[2] "%d radnji je završilo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Radnje su u tijeku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Radnja je još u tijeku"
+msgstr[1] "Radnje su još u tijeku"
+msgstr[2] "Radnje su još u tijeku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Može nastaviti s radom nakon zatvaranja prozora, a obavijest će javiti kada završi."
+msgstr[1] "Mogu nastaviti s radom nakon zatvaranja prozora, a obavijest će javiti kada završe."
+msgstr[2] "Mogu nastaviti s radom nakon zatvaranja prozora, a obavijest će javiti kada završe."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Nastavi s radom"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Prekini radnju"
+msgstr[1] "_Prekini radnje"
+msgstr[2] "_Prekini radnje"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Natrag"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "Search"
-msgstr ""
+msgstr "Pretraga"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "Location"
-msgstr ""
+msgstr "Lokacija"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "View Options"
-msgstr ""
+msgstr "Mogućnosti prikaza"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Commands"
@@ -271,11 +323,12 @@ msgid "Terminal Emulator"
 msgstr "Emulator terminala"
 
 msgid "_About Console"
-msgstr "_O Konzoli"
+msgstr "O _Konzoli"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %i is the number of the tab, as in "Tab 3".
 msgid "Tab %i"
-msgstr ""
+msgstr "Kartica %i"
 
 #. Translators: <b> </b> marks the text as bold, ensure they are matched please!
 msgid "<b>Read Only</b> — Command exited"
@@ -289,23 +342,29 @@ msgstr "<b>Samo čitanje</b> — Naredba je izašla s kôdom %i"
 msgid "<b>Failed to start</b> — %s"
 msgstr "<b>Neuspjelo pokretanje</b> — %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the address of the link under the pointer.
 msgid ""
 "Ctrl-click to open:\n"
 "%s"
 msgstr ""
+"Ctrl-klik za otvaranje:\n"
+"%s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "toast-message"
 msgid "Couldn't Open Link"
-msgstr ""
+msgstr "Nemoguće otvaranje poveznice"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "toast-message"
 msgid "Couldn't Paste Text"
-msgstr ""
+msgstr "Nemoguće lijepljenje teksta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "toast-message"
 msgid "Couldn't Open Folder"
-msgstr ""
+msgstr "Nemoguće otvaranje mape"
 
 msgid "You are pasting a command that runs as an administrator"
 msgstr "Pokušavate zalijepiti naredbu koja je pokrenuta s administratorskim ovlastima"
@@ -324,33 +383,38 @@ msgstr "_Odustani"
 msgid "Close Window?"
 msgstr "Zatvori prozor?"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A command is still running, closing this window will kill it and may lead to unexpected outcomes"
 msgid_plural "Some commands are still running, closing this window will kill them and may lead to unexpected outcomes"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Naredba je još pokrenuta, zatvaranje ovog prozora prekinut će je i može dovesti do neočekivanih ishoda"
+msgstr[1] "Neke naredbe su još pokrenute, zatvaranje ovog prozora prekinut će ih i može dovesti do neočekivanih ishoda"
+msgstr[2] "Neke naredbe su još pokrenute, zatvaranje ovog prozora prekinut će ih i može dovesti do neočekivanih ishoda"
 
 msgid "Close Tab?"
 msgstr "Zatvori karticu?"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A command is still running, closing this tab will kill it and may lead to unexpected outcomes"
 msgid_plural "Some commands are still running, closing this tab will kill them and may lead to unexpected outcomes"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Naredba je još pokrenuta, zatvaranje ove kartice prekinut će je i može dovesti do neočekivanih ishoda"
+msgstr[1] "Neke naredbe su još pokrenute, zatvaranje ove kartice prekinut će ih i može dovesti do neočekivanih ishoda"
+msgstr[2] "Neke naredbe su još pokrenute, zatvaranje ove kartice prekinut će ih i može dovesti do neočekivanih ishoda"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Process list"
-msgstr ""
+msgstr "Popis procesa"
 
 msgid "C_lose"
 msgstr "Z_atvori"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Font Set"
-msgstr ""
+msgstr "Slova nisu postavljena"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the text's size as a percentage, as in "120%".
 msgid "%s%%"
-msgstr ""
+msgstr "%s%%"
 
 msgid "Set the working directory"
 msgstr "Postavi radni direktorij"
@@ -364,8 +428,9 @@ msgstr "Postavi početni naslov prozora"
 msgid "TITLE"
 msgstr "NASLOV"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open a tab in the window last used"
-msgstr ""
+msgstr "Otvori karticu u zadnje korištenom prozoru"
 
 msgid "Execute the argument to this option inside the terminal"
 msgstr "Izvrši argument za ovu mogućnost unutar terminala"
@@ -373,8 +438,9 @@ msgstr "Izvrši argument za ovu mogućnost unutar terminala"
 msgid "COMMAND"
 msgstr "NAREDBA"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Missing argument for --command"
-msgstr ""
+msgstr "Nedostaje argument za --command"
 
 msgid "Cannot use both --command and positional parameters"
 msgstr "Nemoguće korištenje obojeg --naredbe i položajnog parametra"
@@ -423,9 +489,10 @@ msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Nova kartica"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show All Tabs"
-msgstr ""
+msgstr "Prikaži sve kartice"
 
 msgctxt "shortcut window"
 msgid "Next Tab"
@@ -435,29 +502,35 @@ msgctxt "shortcut window"
 msgid "Previous Tab"
 msgstr "Prijašnja kartica"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move Tab Left"
-msgstr ""
+msgstr "Pomakni karticu ulijevo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move Tab Right"
-msgstr ""
+msgstr "Pomakni karticu udesno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Switch to Tab 1–9"
-msgstr ""
+msgstr "Prebaci na karticu 1–9"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Switch to Tab 10"
-msgstr ""
+msgstr "Prebaci na karticu 10"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Window"
-msgstr ""
+msgstr "Prozor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Fullscreen"
-msgstr ""
+msgstr "Cijeli zaslon"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;"
@@ -473,50 +546,66 @@ msgstr "Otvori u konzoli"
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "Jednostavan korisniku prilagođen emulator terminala za GNOME radno okruženje."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text size"
-msgstr ""
+msgstr "Veličina teksta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
-msgstr ""
+msgstr "Veličina teksta terminala kao faktor veličine slova, u koracima od jedne desetine; dijele je svi prozori i kartice."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Custom font"
-msgstr ""
+msgstr "Prilagođena slova"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A Pango font description, family and size, used where use-system-font is off."
-msgstr ""
+msgstr "Pango opis slova, obitelj i veličina, koji se koristi kada je use-system-font isključen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Use the system's monospace font"
-msgstr ""
+msgstr "Koristi slova jednake širine sustava"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
-msgstr ""
+msgstr "Koristi li terminal slova jednake širine radnog okruženja umjesto custom-font."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unlimited scrollback"
-msgstr ""
+msgstr "Neograničena povijest pomicanja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
-msgstr ""
+msgstr "Zadržava li terminal svaki ispisani redak umjesto scrollback-lines."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scrollback lines"
-msgstr ""
+msgstr "Redci povijesti pomicanja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many lines the terminal keeps above its screen."
-msgstr ""
+msgstr "Koliko redaka terminal zadržava iznad svog zaslona."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Audible bell"
-msgstr ""
+msgstr "Zvučno zvono"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell plays the desktop's alert sound."
-msgstr ""
+msgstr "Reproducira li zvono terminala zvuk upozorenja radnog okruženja."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Visual bell"
-msgstr ""
+msgstr "Vizualno zvono"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell flashes the header bar."
-msgstr ""
+msgstr "Bljeska li zvono terminala trakom zaglavlja."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Software flow control"
-msgstr ""
+msgstr "Programska kontrola toka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
-msgstr ""
+msgstr "Zaustavljaju li i nastavljaju Ctrl+S i Ctrl+Q ispis terminala (XON/XOFF), umjesto da stignu do programa u njemu."

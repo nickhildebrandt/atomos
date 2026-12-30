@@ -10,7 +10,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
+"Plural-Forms: nplurals=3; plural=(n%10==0 || (n%100>=11 && n%100<=19) ? 2 : n%10==1 && n%100!=11 ? 0 : 1);\n"
 "X-Generator: Lokalize 23.08.5\n"
 
 msgid "Settings"
@@ -56,11 +56,13 @@ msgstr "koplietot;koplietošana;šārēt;šārēšana;bluetooth;obex;"
 msgid "Displays"
 msgstr "Displeji"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose how to use connected monitors and projectors"
-msgstr ""
+msgstr "Izvēlēties, kā izmantot pievienotos monitorus un projektorus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
-msgstr ""
+msgstr "Panelis;Projektors;xrandr;Ekrāns;Izšķirtspēja;Atsvaidzināt;Monitors;"
 
 msgid "Sound"
 msgstr "Skaņa"
@@ -122,8 +124,9 @@ msgstr "Par"
 msgid "Hardware details and software versions"
 msgstr "Informācija par aparatūru un programmatūras versijas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
-msgstr ""
+msgstr "ierīce;sistēma;informācija;resursdatora nosaukums;atmiņa;procesors;versija;noklusējuma;lietotne;vēlamā;cd;dvd;usb;audio;video;disks;noņemams;datu nesējs;automātiska palaišana;winver;"
 
 msgid "Battery Level"
 msgstr "Baterijas līmenis"
@@ -194,11 +197,13 @@ msgstr "Jaudīgo režīmu ieslēdza “%s”"
 msgid "Wired"
 msgstr "Vadu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "These networks are part of the system configuration and change with a new version of it."
-msgstr ""
+msgstr "Šie tīkli ir daļa no sistēmas konfigurācijas un mainās līdz ar tās jaunu versiju."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No wired network is configured."
-msgstr ""
+msgstr "Nav konfigurēts neviens vadu tīkls."
 
 msgid "Connected"
 msgstr "Savienots"
@@ -236,11 +241,13 @@ msgstr "P_ar"
 msgid "Software Information"
 msgstr "Informācija par programmatūru"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operating System Name"
-msgstr ""
+msgstr "Operētājsistēmas nosaukums"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operating System Build"
-msgstr ""
+msgstr "Operētājsistēmas būvējums"
 
 msgid "Date &amp; _Time"
 msgstr "Da_tums un laiks"
@@ -248,8 +255,9 @@ msgstr "Da_tums un laiks"
 msgid "Time Z_one"
 msgstr "Laika j_osla"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration"
-msgstr ""
+msgstr "Iestatīts sistēmas konfigurācijā"
 
 msgid "Time _Format"
 msgstr "Laika _formāts"
@@ -271,14 +279,17 @@ msgstr "%e %B %Y, %R"
 msgid "Automatic _Date &amp; Time"
 msgstr "Automātisks _datums un laiks"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kept by the time service, from time servers over NTS"
-msgstr ""
+msgstr "Uztur laika serviss no laika serveriem caur NTS"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Synchronised"
-msgstr ""
+msgstr "Sinhronizēts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not synchronised"
-msgstr ""
+msgstr "Nav sinhronizēts"
 
 msgid "Unknown"
 msgstr "Nezināms"
@@ -286,8 +297,9 @@ msgstr "Nezināms"
 msgid "Input Sources"
 msgstr "Ievades avoti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The keyboard layouts are part of the system configuration."
-msgstr ""
+msgstr "Tastatūras izkārtojumi ir daļa no sistēmas konfigurācijas."
 
 msgid "Output"
 msgstr "Izvade"
@@ -367,50 +379,64 @@ msgstr "Skaļuma līmeņi"
 msgid "No Sound Playing"
 msgstr "Neatskaņo skaņu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The level meter could not start"
-msgstr ""
+msgstr "Līmeņa mērītāju nevarēja palaist"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The speaker test could not start"
-msgstr ""
+msgstr "Skaļruņu testu nevarēja palaist"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Left"
-msgstr ""
+msgstr "Priekšējais kreisais"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Left-of-center"
-msgstr ""
+msgstr "Priekšējais pa kreisi no centra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Center"
-msgstr ""
+msgstr "Priekšējais centrālais"
 
+# Taken from the catalogue of atomos-sound-recorder, where GNOME's translators translate the same message so.
 msgid "Mono"
-msgstr ""
+msgstr "Mono"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Right-of-center"
-msgstr ""
+msgstr "Priekšējais pa labi no centra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Right"
-msgstr ""
+msgstr "Priekšējais labais"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Side Left"
-msgstr ""
+msgstr "Sānu kreisais"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Side Right"
-msgstr ""
+msgstr "Sānu labais"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rear Left"
-msgstr ""
+msgstr "Aizmugurējais kreisais"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rear Center"
-msgstr ""
+msgstr "Aizmugurējais centrālais"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rear Right"
-msgstr ""
+msgstr "Aizmugurējais labais"
 
 msgid "_Name"
 msgstr "_Nosaukums"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
+msgstr "Iestatīts sistēmas konfigurācijā vai organizācijas identitātes servisā"
 
 msgid "No Bluetooth Found"
 msgstr "Bluetooth nav atrasts"
@@ -421,31 +447,38 @@ msgstr "Pievienojiet Bluetooth spraudni"
 msgid "Bluetooth Turned Off"
 msgstr "Bluetooth ir izslēgts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Turn on to connect devices"
-msgstr ""
+msgstr "Ieslēdziet, lai savienotu ierīces"
 
 msgid "Devices"
 msgstr "Ierīces"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Searching for devices…"
-msgstr ""
+msgstr "Meklē ierīces…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Disconnected"
-msgstr ""
+msgstr "Atvienots"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
-msgstr ""
+msgstr "Nav iestatīts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
-msgstr ""
+msgstr "Šis iestatījums vēl nav pieejams."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not answer."
-msgstr ""
+msgstr "Serviss, kuram pieder šis iestatījums, neatbild."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not let this account read it."
-msgstr ""
+msgstr "Serviss, kuram pieder šis iestatījums, neļauj šim kontam to nolasīt."
 
 msgid "Keyboard Shortcuts"
 msgstr "Tastatūras īsinājumtaustiņi"
@@ -472,13 +505,15 @@ msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Galvenā izvēlne"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "Rādīt iestatījumus"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Aizvērt logu"
 
 msgctxt "shortcut window"
 msgid "Close Tab"
@@ -488,8 +523,9 @@ msgctxt "shortcut window"
 msgid "Quit"
 msgstr "Iziet"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Iestatījumi"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Tastatūras īsinājumtaustiņi"
@@ -497,91 +533,113 @@ msgstr "_Tastatūras īsinājumtaustiņi"
 msgid "_Help"
 msgstr "_Palīdzība"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos darbvirsmas daļa."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Šai programmai nav nekādas garantijas. Jūs to varat izplatīt un mainīt saskaņā ar licences <a href=\"%1$s\">%2$s</a> noteikumiem."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Licencēts saskaņā ar licenci <a href=\"%1$s\">%2$s</a>. atomos darbvirsma to izmainīja %3$s. gadā, un izmainītā versija ir licencēta saskaņā ar licenci <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Tās licences un autori ir norādīti <a href=\"%s\">tās autortiesību datnē</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s autori"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Vispārīgā Publiskā Licence 2. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Vispārīgā Publiskā Licence 3. versija vai jaunāka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Bibliotēku Vispārīgā Publiskā Licence 2. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Mazākā Vispārīgā Publiskā Licence 2.1. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Mazākā Vispārīgā Publiskā Licence 3. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache license, 2.0 versija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Rokasgrāmata nav instalēta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Rokasgrāmatu nevarēja atvērt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operācijas"
 
 msgid "Cancel"
 msgstr "Atcelt"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Pabeigts"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Atcelts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d operācija ir beigusies"
+msgstr[1] "%d operācijas ir beigušās"
+msgstr[2] "%d operācijas ir beigušās"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Notiek operācijas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Operācija joprojām notiek"
+msgstr[1] "Operācijas joprojām notiek"
+msgstr[2] "Operācijas joprojām notiek"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Tā var turpināties arī pēc loga aizvēršanas, un paziņojums ziņos, kad tā būs beigusies."
+msgstr[1] "Tās var turpināties arī pēc loga aizvēršanas, un paziņojums ziņos, kad tās būs beigušās."
+msgstr[2] "Tās var turpināties arī pēc loga aizvēršanas, un paziņojums ziņos, kad tās būs beigušās."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Turpināt darbu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Atcelt operāciju"
+msgstr[1] "_Atcelt operācijas"
+msgstr[2] "_Atcelt operācijas"
 
 msgid "_Back"
 msgstr "_Atpakaļ"
@@ -589,8 +647,9 @@ msgstr "_Atpakaļ"
 msgid "Location"
 msgstr "Atrašanās vieta"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "View Options"
-msgstr ""
+msgstr "Skatīt opcijas"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Commands"
@@ -600,8 +659,9 @@ msgstr "Meklēt komandas"
 msgid "No Results Found"
 msgstr "Nav atrastu rezultātu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
-msgstr ""
+msgstr "Konfigurēt sistēmu"
 
 msgid "_About Settings"
 msgstr "P_ar Iestatījumiem"
@@ -615,28 +675,34 @@ msgstr "Meklēt virkni"
 msgid "Panel to display"
 msgstr "Panelis, ko attēlot"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the panel name the command line gave.
 msgid "There is no panel named “%s”."
-msgstr ""
+msgstr "Nav paneļa ar nosaukumu “%s”."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The setting could not be changed"
-msgstr ""
+msgstr "Iestatījumu nevarēja mainīt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Panels"
-msgstr ""
+msgstr "Paneļi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Search"
-msgstr ""
+msgstr "Meklēt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
-msgstr ""
+msgstr "Atgriezties uz iepriekšējo paneli"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
-msgstr ""
+msgstr "Atcelt meklēšanu"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"
@@ -648,5 +714,6 @@ msgstr "“Iestatījumi” ir galvenā sistēmas konfigurēšanas saskarne."
 msgid "The identifier for the last Settings panel to be opened"
 msgstr "Identifikators pēdējam iestatījumu panelim, ko atvērt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
-msgstr ""
+msgstr "Pēdējā atvērtā iestatījumu paneļa identifikators. Neatpazītas vērtības tiks ignorētas un tiks izvēlēts tīkla panelis."

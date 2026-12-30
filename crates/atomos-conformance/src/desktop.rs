@@ -14,11 +14,11 @@
 //!   desktop session's module lays it: the kit, which depends on nothing of
 //!   atomos (decision 0103), and the configuration name the directory each,
 //!   and name the same one.
-//! - **The rulebook's R9.5**: an app ships the languages its `po/LINGUAS`
-//!   names. Where that list names none beside catalogues, the app's port
-//!   document -- the one that begins "The porting specification of
-//!   `<app>`" -- says so and why, in the words of [`SHIPPED_NONE`] followed
-//!   by the reason; and says it only while it is so.
+//! - **The rulebook's R9.5**: every app ships the desktop's languages, the
+//!   one list `atomos_gettext::languages` keeps (D-20261227-2016):
+//!   its `po/LINGUAS`, read by the one reader of the list, names exactly
+//!   them in their order, and its `po/` holds a catalogue of each of them
+//!   and of no other language.
 //! - **The rulebook's R13.4**: a program on GTK -- a crate whose own
 //!   `[dependencies]` name GTK or libadwaita, with a binary's root of
 //!   Cargo's (`src/main.rs`, `src/bin/`) -- makes the kit's writer of GLib's
@@ -37,8 +37,8 @@ use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree, syntax, workspa
 /// The id of [`CONFORMANCE_RULE`] (decision 0279).
 const CONFORMANCE: &str = "R15.3";
 
-/// The id of [`SHIPPED_RULE`] (decision 0279).
-const SHIPPED: &str = "R9.5";
+/// The id of [`LANGUAGES_RULE`] (decision 0279).
+const LANGUAGES: &str = "R9.5";
 
 /// The rulebook's R13.4.
 const INSTALLED: &str = "R13.4";
@@ -100,13 +100,6 @@ const LAID: (&str, &str) = (
     "crates/atomos-config/src/schema/desktop.rs",
     "pub const MANUAL: &str = \"",
 );
-
-/// The words a port document says that its app ships no language with,
-/// followed by why.
-pub(crate) const SHIPPED_NONE: &str = "`po/LINGUAS` names no language:";
-
-/// The port documents.
-const PORTS: &str = "docs/desktop/ports/";
 
 /// The directory a constant of the line beginning `start`, closed by `";`,
 /// names in the file at `path`.
@@ -270,97 +263,92 @@ fn in_po(path: &str, name: impl Fn(&str) -> bool) -> Option<&str> {
     (!file.contains('/') && name(file)).then_some(app.folder)
 }
 
-/// Every app shipping no language whose port document does not say why,
-/// and every port document saying so of an app that ships some.
-fn shipped(tree: &Tree) -> Vec<Finding> {
-    let mut findings = Vec::new();
-    let documents: Vec<(&str, String)> = tree
-        .under(&[PORTS])
-        .filter(|(path, _)| {
-            path.strip_prefix(PORTS)
-                .is_some_and(|name| !name.contains('/') && crate::syntax::has_extension(name, "md"))
-        })
-        .map(|(path, bytes)| (path, String::from_utf8_lossy(bytes).into_owned()))
-        .collect();
+/// An app's `po/` directory, as the tree holds it.
+#[derive(Default)]
+struct Po<'a> {
+    /// Its `LINGUAS`: the path and the text.
+    linguas: Option<(&'a str, String)>,
+    /// Its catalogues: each path and the language its stem names.
+    catalogues: Vec<(&'a str, &'a str)>,
+}
+
+/// Every app's `po/LINGUAS` that names otherwise than the desktop's
+/// languages in their order, or is missing beside catalogues; every
+/// catalogue of a language the desktop does not speak; and every language
+/// of the desktop's an app has no catalogue of.
+fn languages(tree: &Tree) -> Vec<Finding> {
+    let desktop: Vec<&str> = atomos_gettext::languages::catalogued().collect();
+    let mut apps: std::collections::BTreeMap<&str, Po<'_>> = std::collections::BTreeMap::new();
+    for (path, bytes) in tree.under(&["crates/"]) {
+        if let Some(app) = in_po(path, |file| file == "LINGUAS") {
+            apps.entry(app).or_default().linguas =
+                Some((path, String::from_utf8_lossy(bytes).into_owned()));
+        } else if let Some(app) = in_po(path, |file| crate::syntax::has_extension(file, "po")) {
+            let language = path
+                .rsplit('/')
+                .next()
+                .and_then(|file| file.strip_suffix(".po"))
+                .unwrap_or_default();
+            apps.entry(app)
+                .or_default()
+                .catalogues
+                .push((path, language));
+        }
+    }
     let finding = |path: &str, message: String| Finding {
         path: path.to_owned(),
         line: 0,
         column: 0,
-        rule: SHIPPED,
+        rule: LANGUAGES,
         message,
     };
-    for (path, bytes) in tree.under(&["crates/"]) {
-        let Some(app) = in_po(path, |file| file == "LINGUAS") else {
-            continue;
-        };
-        let catalogues = tree
-            .under(&["crates/"])
-            .filter(|(path, _)| {
-                in_po(path, |file| crate::syntax::has_extension(file, "po")) == Some(app)
-            })
-            .count();
-        let languages: usize = String::from_utf8_lossy(bytes)
-            .lines()
-            .map(|line| {
-                line.split('#')
-                    .next()
-                    .unwrap_or_default()
-                    .split_whitespace()
-                    .count()
-            })
-            .sum();
-        let heading = format!("The porting specification of `{app}`");
-        let document = documents.iter().find(|(_, text)| text.contains(&heading));
-        let flat = document.map_or_else(String::new, |(_, text)| {
-            let mut flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            // White space at the end ends the last word too, as it ends
-            // every word inside.
-            flat.extend(
-                text.chars()
-                    .last()
-                    .filter(|last| last.is_whitespace())
-                    .map(|_| ' '),
-            );
-            flat
-        });
-        if languages > 0 {
-            if let Some((path, _)) = document.filter(|_| flat.contains(SHIPPED_NONE)) {
+    let mut findings = Vec::new();
+    for (app, po) in apps {
+        let bless = format!("write it with `cargo xtask bless {app} translations`");
+        match &po.linguas {
+            None => findings.push(finding(
+                po.catalogues.first().map_or(app, |(path, _)| path),
+                format!(
+                    "{app} has catalogues and no po/LINGUAS, the list of the desktop's languages \
+                     it ships: {bless}"
+                ),
+            )),
+            Some((path, text)) => {
+                let listed = atomos_gettext::languages::listed(text);
+                if listed != desktop {
+                    findings.push(finding(
+                        path,
+                        format!(
+                            "names {listed:?}, where every app ships the desktop's languages, \
+                             {desktop:?} (atomos_gettext::languages, D-20261227-2016): {bless}"
+                        ),
+                    ));
+                }
+                for language in desktop.iter().filter(|language| {
+                    !po.catalogues
+                        .iter()
+                        .any(|(_, catalogued)| catalogued == *language)
+                }) {
+                    findings.push(finding(
+                        path,
+                        format!(
+                            "{app} has no catalogue of {language}, a language of the desktop's: \
+                             translate every message into it, po/{language}.po"
+                        ),
+                    ));
+                }
+            }
+        }
+        for (path, language) in &po.catalogues {
+            if !desktop.contains(language) {
                 findings.push(finding(
                     path,
                     format!(
-                        "says its po/LINGUAS names no language, and it names {languages}: take \
-                         the sentence out, {app} ships its languages now"
+                        "is a catalogue of {language:?}, which the desktop does not speak \
+                         (atomos_gettext::languages, D-20261227-2016): delete it"
                     ),
                 ));
             }
-            continue;
-        }
-        if catalogues == 0 {
-            continue;
-        }
-        let said = flat
-            .split(&format!("{SHIPPED_NONE} "))
-            .skip(1)
-            .any(|after| after.starts_with(|character: char| !character.is_whitespace()));
-        match document {
-            None => findings.push(finding(
-                path,
-                format!(
-                    "{app} ships none of its {catalogues} catalogue(s), and no port document \
-                     names it: write its port document (the playbook, step 0.2), and say there \
-                     why no language ships: \"{SHIPPED_NONE} <why>\""
-                ),
-            )),
-            Some((document, _)) if !said => findings.push(finding(
-                path,
-                format!(
-                    "{app} ships none of its {catalogues} catalogue(s), and its port document \
-                     does not say why: bless the translations once each message new in the port \
-                     is listed in po/untranslated.tsv; or say in {document} why none ships: \
-                     \"{SHIPPED_NONE} <why>\""
-                ),
-            )),
-            Some(_) => {}
         }
     }
     findings
@@ -640,92 +628,109 @@ pub(crate) const INSTALLED_RULE: Rule = Rule {
     }],
 };
 
+/// The desktop's languages, as the one list says them, one a line as
+/// blessing writes them: the cases' `LINGUAS`.
+const DESKTOP_LINGUAS: &str = "# SPDX-License-Identifier: GPL-3.0-or-later\n# @generated\n\
+                               de\nfr\nes\npt\npt_BR\nit\nnl\nda\nsv\nnb\nfi\npl\ncs\nhu\nro\n\
+                               sl\nsk\nuk\nel\nbg\nlt\nlv\nhr\net\n";
+
+/// An app's catalogues of every language of the desktop's.
+const DESKTOP_CATALOGUES: [(&str, &str); 24] = [
+    ("crates/atomos-alpha/po/de.po", ""),
+    ("crates/atomos-alpha/po/fr.po", ""),
+    ("crates/atomos-alpha/po/es.po", ""),
+    ("crates/atomos-alpha/po/pt.po", ""),
+    ("crates/atomos-alpha/po/pt_BR.po", ""),
+    ("crates/atomos-alpha/po/it.po", ""),
+    ("crates/atomos-alpha/po/nl.po", ""),
+    ("crates/atomos-alpha/po/da.po", ""),
+    ("crates/atomos-alpha/po/sv.po", ""),
+    ("crates/atomos-alpha/po/nb.po", ""),
+    ("crates/atomos-alpha/po/fi.po", ""),
+    ("crates/atomos-alpha/po/pl.po", ""),
+    ("crates/atomos-alpha/po/cs.po", ""),
+    ("crates/atomos-alpha/po/hu.po", ""),
+    ("crates/atomos-alpha/po/ro.po", ""),
+    ("crates/atomos-alpha/po/sl.po", ""),
+    ("crates/atomos-alpha/po/sk.po", ""),
+    ("crates/atomos-alpha/po/uk.po", ""),
+    ("crates/atomos-alpha/po/el.po", ""),
+    ("crates/atomos-alpha/po/bg.po", ""),
+    ("crates/atomos-alpha/po/lt.po", ""),
+    ("crates/atomos-alpha/po/lv.po", ""),
+    ("crates/atomos-alpha/po/hr.po", ""),
+    ("crates/atomos-alpha/po/et.po", ""),
+];
+
 /// The rulebook's R9.5.
-pub(crate) const SHIPPED_RULE: Rule = Rule {
-    id: SHIPPED,
-    paragraph: SHIPPED,
-    holds: "an app that ships no language of its catalogues says why in its port document, \
-            and only while it is so",
-    // Positive (decision 0279): each app's list of languages matched to
-    // what its port document says of it.
+pub(crate) const LANGUAGES_RULE: Rule = Rule {
+    id: LANGUAGES,
+    paragraph: LANGUAGES,
+    holds: "every app ships exactly the desktop's languages, the one list \
+            atomos_gettext::languages keeps: its po/LINGUAS names them in their order, and its \
+            po/ holds a catalogue of each and of no other language",
+    // Positive (decision 0279): each app's list and catalogues matched to
+    // the desktop's one list.
     class: Class::Positive,
     set: Set::Lint,
     reach: Reach::Tree,
-    places: &["crates/", PORTS],
+    places: &["crates/"],
     reads: Reads::Text,
-    check: shipped,
+    check: languages,
     breakers: &[
         Case {
-            name: "an app shipping none, its document saying so without why; another app whose \
-                   reason Markdown wraps, and a test's fixture list",
+            name: "an app whose list names a language of its own and leaves one of the desktop's \
+                   out, with a catalogue of a language the desktop does not speak and none of \
+                   one it speaks",
             files: &[
                 (
                     "crates/atomos-alpha/po/LINGUAS",
-                    "# SPDX-License-Identifier: GPL-3.0-or-later\n",
+                    "# SPDX-License-Identifier: GPL-3.0-or-later\nde fr ja\n",
                 ),
                 ("crates/atomos-alpha/po/de.po", ""),
-                (
-                    "crates/atomos-beta/po/LINGUAS",
-                    "# SPDX-License-Identifier: GPL-3.0-or-later\n",
-                ),
-                ("crates/atomos-beta/po/de.po", ""),
-                ("crates/atomos-alpha/tests/fixture/po/LINGUAS", ""),
-                ("crates/atomos-alpha/tests/fixture/po/de.po", ""),
-                (
-                    "docs/desktop/ports/alpha.md",
-                    "The porting specification of `atomos-alpha`.\n\n- `po/LINGUAS` names no\n  \
-                     language: every catalogue is older than the port.\n",
-                ),
-                (
-                    "docs/desktop/ports/beta.md",
-                    "The porting specification of `atomos-beta`.\n\n- `po/LINGUAS` names no language:\n",
-                ),
+                ("crates/atomos-alpha/po/ja.po", ""),
             ],
             links: &[],
         },
         Case {
-            name: "a port document saying none ships, beside a list naming one",
-            files: &[
-                ("crates/atomos-alpha/po/LINGUAS", "de\n"),
-                ("crates/atomos-alpha/po/de.po", ""),
-                (
-                    "docs/desktop/ports/alpha.md",
-                    "The porting specification of `atomos-alpha`.\n\n`po/LINGUAS` names no \
-                     language: none is complete.\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "an app shipping none, with no port document",
-            files: &[
-                ("crates/atomos-alpha/po/LINGUAS", "\n"),
-                ("crates/atomos-alpha/po/fr.po", ""),
-                (
-                    "docs/desktop/ports/beta.md",
-                    "The porting specification of `atomos-beta`.\n",
-                ),
-            ],
+            name: "an app with catalogues and no list",
+            files: &[("crates/atomos-alpha/po/de.po", "")],
             links: &[],
         },
     ],
     passers: &[Case {
-        name: "an app shipping its languages, one shipping none saying why, one with no catalogue",
+        name: "an app shipping the desktop's languages, the list read past its comments, and a \
+               test's fixture of other languages",
         files: &[
-            ("crates/atomos-alpha/po/LINGUAS", "# languages\nde fr\n"),
-            ("crates/atomos-alpha/po/de.po", ""),
-            ("crates/atomos-beta/po/LINGUAS", ""),
-            ("crates/atomos-beta/po/de.po", ""),
-            ("crates/atomos-gamma/po/LINGUAS", ""),
-            (
-                "docs/desktop/ports/beta.md",
-                "The porting specification of `atomos-beta`.\n\n- `po/LINGUAS` names no\n  \
-                 language: every catalogue is older than the port.\n",
-            ),
-            (
-                "docs/desktop/ports/alpha.md",
-                "The porting specification of `atomos-alpha`.\n",
-            ),
+            ("crates/atomos-alpha/po/LINGUAS", DESKTOP_LINGUAS),
+            DESKTOP_CATALOGUES[0],
+            DESKTOP_CATALOGUES[1],
+            DESKTOP_CATALOGUES[2],
+            DESKTOP_CATALOGUES[3],
+            DESKTOP_CATALOGUES[4],
+            DESKTOP_CATALOGUES[5],
+            DESKTOP_CATALOGUES[6],
+            DESKTOP_CATALOGUES[7],
+            DESKTOP_CATALOGUES[8],
+            DESKTOP_CATALOGUES[9],
+            DESKTOP_CATALOGUES[10],
+            DESKTOP_CATALOGUES[11],
+            DESKTOP_CATALOGUES[12],
+            DESKTOP_CATALOGUES[13],
+            DESKTOP_CATALOGUES[14],
+            DESKTOP_CATALOGUES[15],
+            DESKTOP_CATALOGUES[16],
+            DESKTOP_CATALOGUES[17],
+            DESKTOP_CATALOGUES[18],
+            DESKTOP_CATALOGUES[19],
+            DESKTOP_CATALOGUES[20],
+            DESKTOP_CATALOGUES[21],
+            DESKTOP_CATALOGUES[22],
+            DESKTOP_CATALOGUES[23],
+            ("crates/atomos-alpha/po/atomos-alpha.pot", ""),
+            ("crates/atomos-alpha/po/untranslated.tsv", ""),
+            ("crates/atomos-alpha/tests/fixture/po/LINGUAS", "eo\n"),
+            ("crates/atomos-alpha/tests/fixture/po/eo.po", ""),
         ],
         links: &[],
     }],
@@ -779,17 +784,17 @@ pub(crate) const WINDOW_STATE_RULE: Rule = Rule {
 
 #[cfg(test)]
 mod tests {
-    use super::{CONFORMANCE_RULE, INSTALLED_RULE, Rule, SHIPPED_RULE, WINDOW_STATE_RULE};
+    use super::{CONFORMANCE_RULE, INSTALLED_RULE, LANGUAGES_RULE, Rule, WINDOW_STATE_RULE};
 
     /// Verifies: REQ-CI-48. Technique: partition. Oracle: specification.
     /// What the rules admit passes: an app on the kit that makes the call,
-    /// one directory of the manual, and a port document whose sentence of
-    /// why runs across its lines to the document's end.
+    /// one directory of the manual, and an app shipping the desktop's
+    /// languages.
     #[test]
-    fn what_the_rules_admit_passes_a_sentence_read_across_its_lines() {
+    fn what_the_rules_admit_passes() {
         for rule in [
             &CONFORMANCE_RULE,
-            &SHIPPED_RULE,
+            &LANGUAGES_RULE,
             &INSTALLED_RULE,
             &WINDOW_STATE_RULE,
         ] {
@@ -847,32 +852,53 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-48. Technique: partition. Oracle: specification
-    /// (the desktop's rulebook, R9.5).
-    /// The app whose document gives no why, the document that says none
-    /// ships of an app that ships one, and the app with no document are each
-    /// named; a reason wrapped over two lines is read as one.
+    /// (the desktop's rulebook, R9.5; D-20261227-2016: the owner's 24
+    /// languages beside the source, written out here, not read from the
+    /// list the rule asks).
+    /// A list naming a language of its own and leaving the desktop's out, a
+    /// catalogue of another language, the desktop's languages without a
+    /// catalogue, and catalogues without a list are each named.
     #[test]
-    fn each_app_whose_document_does_not_say_what_it_ships_is_named() {
-        assert_eq!(
-            said(&SHIPPED_RULE, 0),
-            [
-                "crates/atomos-beta/po/LINGUAS:0:0: atomos-beta ships none of its 1 catalogue(s), \
-              and its port document does not say why: bless the translations once each message \
-              new in the port is listed in po/untranslated.tsv; or say in \
-              docs/desktop/ports/beta.md why none ships: \"`po/LINGUAS` names no language: \
-              <why>\" (R9.5)"
-            ]
-        );
-        assert_eq!(
-            said(&SHIPPED_RULE, 1),
-            [
-                "docs/desktop/ports/alpha.md:0:0: says its po/LINGUAS names no language, and it \
-              names 1: take the sentence out, atomos-alpha ships its languages now (R9.5)"
-            ]
-        );
-        assert!(said(&SHIPPED_RULE, 2)[0].contains(
-            "atomos-alpha ships none of its 1 catalogue(s), and no port document names it"
+    fn each_app_whose_languages_are_not_the_desktop_s_is_named() {
+        let desktop = "[\"de\", \"fr\", \"es\", \"pt\", \"pt_BR\", \"it\", \"nl\", \"da\", \
+                       \"sv\", \"nb\", \"fi\", \"pl\", \"cs\", \"hu\", \"ro\", \"sl\", \
+                       \"sk\", \"uk\", \"el\", \"bg\", \"lt\", \"lv\", \"hr\", \"et\"]";
+        let found = said(&LANGUAGES_RULE, 0);
+        assert_eq!(found.len(), 25, "{found:?}");
+        assert!(found.contains(&format!(
+            "crates/atomos-alpha/po/LINGUAS:0:0: names [\"de\", \"fr\", \"ja\"], where every app \
+             ships the desktop's languages, {desktop} (atomos_gettext::languages, \
+             D-20261227-2016): write it with `cargo xtask bless atomos-alpha translations` (R9.5)"
+        )));
+        assert!(found.contains(
+            &"crates/atomos-alpha/po/ja.po:0:0: is a catalogue of \"ja\", which the desktop does \
+              not speak (atomos_gettext::languages, D-20261227-2016): delete it (R9.5)"
+                .to_owned()
         ));
+        for language in ["fr", "es", "et"] {
+            assert!(
+                found.contains(&format!(
+                    "crates/atomos-alpha/po/LINGUAS:0:0: atomos-alpha has no catalogue of \
+                     {language}, a language of the desktop's: translate every message into it, \
+                     po/{language}.po (R9.5)"
+                )),
+                "{language}: {found:?}"
+            );
+        }
+        assert!(
+            !found
+                .iter()
+                .any(|line| line.contains("no catalogue of de,")),
+            "{found:?}"
+        );
+        assert_eq!(
+            said(&LANGUAGES_RULE, 1),
+            [
+                "crates/atomos-alpha/po/de.po:0:0: atomos-alpha has catalogues and no po/LINGUAS, \
+                 the list of the desktop's languages it ships: write it with `cargo xtask bless \
+                 atomos-alpha translations` (R9.5)"
+            ]
+        );
     }
 
     /// Verifies: REQ-CI-48. Technique: partition. Oracle: specification

@@ -10,38 +10,48 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Change Encoding"
-msgstr ""
+msgstr "Promijeni kôdiranje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search encodings"
-msgstr ""
+msgstr "Pretraži kôdiranja"
 
 msgid "No Results Found"
 msgstr "Nema pronađenih rezultata"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Try a different search"
-msgstr ""
+msgstr "Pokušaj drugačiju pretragu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Menu"
-msgstr ""
+msgstr "Izbornik mape"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Contents"
-msgstr ""
+msgstr "Sadržaj mape"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Could Not Be Read"
-msgstr ""
+msgstr "Mapu nije moguće pročitati"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "Prikaži _skrivene datoteke"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show _Ignored Files"
-msgstr ""
+msgstr "Prikaži _zanemarene datoteke"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Open in Files"
-msgstr ""
+msgstr "_Otvori u Datotekama"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Close Folder"
-msgstr ""
+msgstr "Zatvori _mapu"
 
 msgid "_Open"
 msgstr "_Otvori"
@@ -52,23 +62,28 @@ msgstr ""
 msgid "Document Type"
 msgstr "Vrsta dokumenta"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "Search"
-msgstr ""
+msgstr "Pretraga"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search documents"
-msgstr ""
+msgstr "Pretraži dokumente"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open New Document"
-msgstr ""
+msgstr "Otvori novi dokument"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open Folder"
-msgstr ""
+msgstr "Otvori mapu"
 
 msgid "No Recent Documents"
 msgstr "Nema nedavnih dokumenata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recently Used Documents"
-msgstr ""
+msgstr "Nedavno korišteni dokumenti"
 
 msgid "Could Not Open File"
 msgstr "Nemoguće otvaranje datoteke"
@@ -79,14 +94,17 @@ msgstr "_Pokušaj ponovno"
 msgid "Open As _Administrator"
 msgstr "Otvori kao _administrator"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Invalid Characters Detected"
-msgstr ""
+msgstr "Otkriveni su neispravni znakovi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "There was an encoding conversion error so a fallback character was used."
-msgstr ""
+msgstr "Došlo je do greške pretvorbe kôdiranja pa je korišten zamjenski znak."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Change _Encoding"
-msgstr ""
+msgstr "Promijeni _kôdiranje"
 
 msgid "File Has Changed on Disk"
 msgstr "Datoteka je promijenjena na disku"
@@ -94,14 +112,16 @@ msgstr "Datoteka je promijenjena na disku"
 msgid "The file has been changed by another program."
 msgstr "Datoteka je promijenjena od strane drugog programa."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Your changes were not saved: another program changed the file since you opened or saved it."
-msgstr ""
+msgstr "Promjene nisu spremljene: drugi program promijenio je datoteku nakon što je otvorena ili spremljena."
 
 msgid "_Discard Changes and Reload"
 msgstr "_Odbaci promjene i ponovno učitaj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save a _Copy"
-msgstr ""
+msgstr "Spremi _kopiju"
 
 msgid "Document Restored"
 msgstr "Dokument je obnovljen"
@@ -110,10 +130,11 @@ msgid "Unsaved document has been restored."
 msgstr "Nespremljeni dokument je obnovljen."
 
 msgid "Save _As"
-msgstr "_Spremi kao"
+msgstr "Spr_emi kao"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Close"
-msgstr ""
+msgstr "Zatvori"
 
 msgid "Draft Changes Restored"
 msgstr "Promjene skice su obnovljene"
@@ -127,8 +148,9 @@ msgstr "_Odbaci"
 msgid "_Save"
 msgstr "_Spremi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Loading"
-msgstr ""
+msgstr "Učitavanje"
 
 msgid "Go to Line"
 msgstr "Idi na redak"
@@ -147,68 +169,86 @@ msgstr "Stupac"
 msgid "Appearance"
 msgstr "Izgled"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Custom _Font"
-msgstr ""
+msgstr "Prilagođena _slova"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Display _Line Numbers"
-msgstr ""
+msgstr "Prikaži _brojeve redaka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Highlight Current Line"
-msgstr ""
+msgstr "_Istakni trenutni redak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Display _Overview Map"
-msgstr ""
+msgstr "Prikaži _panel pregleda"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Line Wrap"
-msgstr ""
+msgstr "Prijelom redaka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show _Right Margin"
-msgstr ""
+msgstr "Prikaži _desni rub"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Margin Position"
-msgstr ""
+msgstr "_Položaj ruba"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Wrap Lines Automatically (Alt+W)"
-msgstr ""
+msgstr "_Automatski prelomi retke (Alt+W)"
 
 msgid "Indentation"
 msgstr "Uvlačenje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A_uto Indentation"
-msgstr ""
+msgstr "A_utomatsko uvlačenje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Character"
-msgstr ""
+msgstr "_Znak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Spaces Per _Tab"
-msgstr ""
+msgstr "Razmaka po _tabulatoru"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Spaces Per _Indent"
-msgstr ""
+msgstr "Razmaka po u_vlačenju"
 
 msgid "Behavior"
 msgstr "Ponašanje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Discover Document Settings"
-msgstr ""
+msgstr "_Otkrij postavke dokumenta"
 
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "Primijeni postavke iz modela, podešavanja uređivača ili zadanih postavki jezika"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on _Save"
-msgstr ""
+msgstr "Ukloni završne razmake pri _spremanju"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
-msgstr ""
+msgstr "Uklanja razmake i tabulatore na krajevima redaka; datoteka editorconfig odlučuje za svoje datoteke"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save _Automatically"
-msgstr ""
+msgstr "_Automatski spremi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr ""
+msgstr "Sprema dokumente koji imaju datoteku dvije sekunde nakon svake promjene i kada prozor izgubi fokus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Restore Session"
-msgstr ""
+msgstr "_Obnovi sesiju"
 
 msgid "Return to your previous session when Text Editor is started"
 msgstr "Vrati prijašnju sesiju kada se uređivač teksta pokrene"
@@ -216,26 +256,31 @@ msgstr "Vrati prijašnju sesiju kada se uređivač teksta pokrene"
 msgid "_Clear History"
 msgstr "_Ukloni povijest"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "File Name"
-msgstr ""
+msgstr "Naziv datoteke"
 
 msgid "Location"
 msgstr "Lokacija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open in File Manager"
-msgstr ""
+msgstr "Otvori u upravitelju datoteka"
 
 msgid "_Document Type"
 msgstr "_Vrsta dokumenta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Change Document Type"
-msgstr ""
+msgstr "Promijeni vrstu dokumenta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Encoding"
-msgstr ""
+msgstr "_Kôdiranje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Line Feed"
-msgstr ""
+msgstr "_Završetak retka"
 
 msgid "Statistics"
 msgstr "Statistika"
@@ -252,26 +297,32 @@ msgstr "Znakova (bez razmaka)"
 msgid "All Characters"
 msgstr "Svi znakovi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove"
-msgstr ""
+msgstr "Ukloni"
 
 msgid "Replace"
 msgstr "Zamijeni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Previous Match"
-msgstr ""
+msgstr "Prijašnje podudaranje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Next Match"
-msgstr ""
+msgstr "Sljedeće podudaranje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search & Replace"
-msgstr ""
+msgstr "Pretraži i zamijeni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Options"
-msgstr ""
+msgstr "Mogućnosti pretrage"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Close Search"
-msgstr ""
+msgstr "Zatvori pretragu"
 
 msgid "_Replace"
 msgstr "_Zamijeni"
@@ -279,65 +330,83 @@ msgstr "_Zamijeni"
 msgid "Replace _All"
 msgstr "Zamijeni _sve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Re_gular Expressions"
-msgstr ""
+msgstr "_Regularni izrazi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Case Sensitive"
-msgstr ""
+msgstr "Razlikuj _velika i mala slova"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Match Whole _Word Only"
-msgstr ""
+msgstr "Podudaraj samo _cijele riječi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Clear Entry"
-msgstr ""
+msgstr "Očisti unos"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Modified"
-msgstr ""
+msgstr "Dokument je promijenjen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
-msgstr ""
+msgstr "Prikaži mapu"
 
+# Taken from the catalogue of atomos-console, where GNOME's translators translate the same message so.
 msgid "New Tab"
-msgstr ""
+msgstr "Nova kartica"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Leave Fullscreen"
-msgstr ""
+msgstr "Napusti cijeli zaslon"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgid "Main Menu"
-msgstr ""
+msgstr "Glavni izbornik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Properties"
-msgstr ""
+msgstr "Svojstva dokumenta"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "Folder"
-msgstr ""
+msgstr "Mapa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open a Document"
-msgstr ""
+msgstr "Otvorite dokument"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr ""
+msgstr "Stvorite novi dokument (Ctrl+N) ili otvorite postojeći (Ctrl+O)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Empty File"
-msgstr ""
+msgstr "_Nova prazna datoteka"
 
 msgid "_New Window"
 msgstr "_Novi prozor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "New _Tab"
-msgstr ""
+msgstr "Nova _kartica"
 
+# Taken from the catalogue of atomos-document-scanner, where GNOME's translators translate the same message so.
 msgid "_Discard Changes"
-msgstr ""
+msgstr "O_dbaci promjene"
 
 msgid "_Find/Replace"
-msgstr "_Pretraži/Zamijeni"
+msgstr "Pretraži/_Zamijeni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "P_rint"
-msgstr ""
+msgstr "_Ispiši"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "F_ullscreen"
-msgstr ""
+msgstr "_Cijeli zaslon"
 
 msgid "_Move to New Window"
 msgstr "_Premjesti u novi prozor"
@@ -348,8 +417,9 @@ msgstr "Zatvori _ostale kartice"
 msgid "_Close"
 msgstr "_Zatvori"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Tipkovni prečaci"
 
 msgid "translator-credits"
 msgstr ""
@@ -375,13 +445,15 @@ msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Glavni izbornik"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "Otvori osobitosti"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Zatvori prozor"
 
 msgctxt "shortcut window"
 msgid "Close Tab"
@@ -391,106 +463,133 @@ msgctxt "shortcut window"
 msgid "Quit"
 msgstr "Zatvori"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgid "_Preferences"
-msgstr ""
+msgstr "_Osobitosti"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Prečaci tipkovnice"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "_Help"
-msgstr ""
+msgstr "Prir_učnik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Dio radnog okruženja atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ovaj program dolazi bez ikakvog jamstva. Smijete ga dijeliti i mijenjati pod uvjetima sljedeće licence: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Licenca: <a href=\"%1$s\">%2$s</a>. Radno okruženje atomos izmijenilo je program %3$s. godine, a izmijenjena inačica licencirana je pod sljedećom licencom: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Licence i autori navedeni su u <a href=\"%s\">datoteci autorskih prava</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autori projekta %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Opća Javna Licenca, inačice 2 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Opća Javna Licenca, inačice 3 ili novija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Opća Javna Licenca za biblioteke, inačice 2 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Manja Opća Javna Licenca, inačice 2.1 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Manja Opća Javna Licenca, inačice 3 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache licenca, inačica 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Priručnik nije instaliran"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Priručnik nije moguće otvoriti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Radnje"
 
+# Taken from the catalogue of atomos-document-scanner, where GNOME's translators translate the same message so.
 msgid "Cancel"
-msgstr ""
+msgstr "Odustani"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Završeno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancelled"
-msgstr ""
+msgstr "Otkazano"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d radnja je završila"
+msgstr[1] "%d radnje su završile"
+msgstr[2] "%d radnji je završilo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Radnje su u tijeku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Radnja je još u tijeku"
+msgstr[1] "Radnje su još u tijeku"
+msgstr[2] "Radnje su još u tijeku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Može nastaviti s radom nakon zatvaranja prozora, a obavijest će javiti kada završi."
+msgstr[1] "Mogu nastaviti s radom nakon zatvaranja prozora, a obavijest će javiti kada završe."
+msgstr[2] "Mogu nastaviti s radom nakon zatvaranja prozora, a obavijest će javiti kada završe."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Nastavi s radom"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Prekini radnju"
+msgstr[1] "_Prekini radnje"
+msgstr[2] "_Prekini radnje"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Natrag"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "View Options"
-msgstr ""
+msgstr "Mogućnosti prikaza"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Commands"
@@ -528,15 +627,18 @@ msgstr "Oko jedne godine"
 msgid "An hour ago"
 msgstr "Prije jednog sata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Clear File History?"
-msgstr ""
+msgstr "Ukloniti povijest datoteka?"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could be read only in part and is gone: only the part that was read is saved"
-msgstr ""
+msgstr "Mogao se pročitati samo djelomično i više ne postoji: sprema se samo pročitani dio"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "Nije moguće pokrenuti “%s”"
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -559,17 +661,21 @@ msgstr "Neuspješno spremanje dokumenta"
 msgid "File: %s"
 msgstr "Datoteka: %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Fullscreen"
-msgstr ""
+msgstr "Cijeli zaslon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
-msgstr ""
+msgstr "Ipak istakni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this document’s very long lines"
-msgstr ""
+msgstr "Isticanje je isključeno zbog vrlo dugih redaka ovog dokumenta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
-msgstr ""
+msgstr "Isticanje je isključeno za ovaj veliki dokument"
 
 msgid "Just now"
 msgstr "Upravo sada"
@@ -584,8 +690,9 @@ msgstr "Mac OS Classic (CR)"
 msgid "New Document"
 msgstr "Novi dokument"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Next Page"
-msgstr ""
+msgstr "Sljedeća stranica"
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Otvoreni dokumenti sadrže nespremljene promjene. Promjene koje nisu spremljene bit će trajno izgubljene."
@@ -593,32 +700,39 @@ msgstr "Otvoreni dokumenti sadrže nespremljene promjene. Promjene koje nisu spr
 msgid "Open provided files in a new window"
 msgstr "Otvori navedene datoteke u novom prozoru"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Other Document Types"
-msgstr ""
+msgstr "Ostale vrste dokumenata"
 
 #. Translators: %N is the current page number, %Q is the total
 #. number of pages (ex. Page 2 of 10)
 msgid "Page %N of %Q"
 msgstr "Stranica %N od %Q"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
 msgid "Page %u of %u"
-msgstr ""
+msgstr "Stranica %u od %u"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Plain Text"
-msgstr ""
+msgstr "Običan tekst"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Previous Page"
-msgstr ""
+msgstr "Prijašnja stranica"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print Preview"
-msgstr ""
+msgstr "Pregled ispisa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
-msgstr ""
+msgstr "Postavke ispisa nisu zadržane"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Reset Zoom"
-msgstr ""
+msgstr "Izvorno uvećanje"
 
 msgid "Run a new instance of Text Editor (implies --ignore-session)"
 msgstr "Pokreni novi primjerak Uređivača teksta (podrazumjeva korištenje --ignore-session)"
@@ -630,56 +744,69 @@ msgstr "Spremi promjene u “%s”?"
 msgid "Save Changes?"
 msgstr "Spremi promjene?"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Space"
-msgstr ""
+msgstr "Razmak"
 
 msgid "Standard input was requested multiple times. Ignoring request."
 msgstr "Standardan unos je zatražen više puta. Zanemarujem zahtjev."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Tab"
-msgstr ""
+msgstr "Tabulator"
 
 msgid "Text Editor"
 msgstr "Uređivač teksta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
-msgstr ""
+msgstr "Dokument nije moguće ispisati"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with why the settings could not be written
 msgid "The document was printed, but its print settings could not be kept: %s"
-msgstr ""
+msgstr "Dokument je ispisan, ali njegove postavke ispisa nije moguće zadržati: %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
-msgstr ""
+msgstr "Datoteka ima %s, više od %s koliko Uređivač teksta otvara"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
-msgstr ""
+msgstr "Mapu nije moguće otvoriti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened in Files"
-msgstr ""
+msgstr "Mapu nije moguće otvoriti u Datotekama"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The printing system gave no reason"
-msgstr ""
+msgstr "Sustav ispisa nije naveo razlog"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be saved"
-msgstr ""
+msgstr "Sesiju nije moguće spremiti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
 msgid "The unsaved changes of “%s” could not be kept: %s"
-msgstr ""
+msgstr "Nespremljene promjene dokumenta “%s” nije moguće zadržati: %s"
 
 msgid "There are unsaved documents"
 msgstr "Postoje nespremljeni dokumenti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This action cannot be undone"
-msgstr ""
+msgstr "Ova radnja se ne može poništiti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Today"
-msgstr ""
+msgstr "Danas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
-msgstr ""
+msgstr "Ukloni završne razmake"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
@@ -696,11 +823,13 @@ msgstr "Windows (CR+LF)"
 msgid "Yesterday"
 msgstr "Jučer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Zoom In"
-msgstr ""
+msgstr "Uvećaj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Zoom Out"
-msgstr ""
+msgstr "Umanji"
 
 msgid "Zoom in"
 msgstr "Uvećaj"
@@ -714,34 +843,40 @@ msgstr "[DATOTEKE…]"
 msgid "_Cancel"
 msgstr "_Odustani"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Clear All"
-msgstr ""
+msgstr "_Ukloni sve"
 
 msgid "_Discard All"
 msgstr "_Odbaci sve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_More Actions"
-msgstr ""
+msgstr "_Više radnji"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
-msgstr ""
+msgstr "popis skica je pun; spremite ili odbacite druge nespremljene dokumente"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
 msgid "“%s” could be read only in part and is gone: this is the part that was read"
-msgstr ""
+msgstr "“%s” se mogao pročitati samo djelomično i više ne postoji: ovo je pročitani dio"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
 msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
-msgstr ""
+msgstr "“%s” nije moguće automatski spremiti; automatsko spremanje nastavlja se nakon ručnog spremanja: %s"
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "Otvori dokument"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
+msgstr "Otvori mapu"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -791,9 +926,10 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Dokumenti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Duplicate current or selected lines"
-msgstr ""
+msgstr "Udvostruči trenutni ili odabrani redak"
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -855,9 +991,10 @@ msgctxt "shortcut window"
 msgid "Move to start of previous paragraph"
 msgstr "Pomakni na početak prijašnjeg odlomka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move to tab by its number"
-msgstr ""
+msgstr "Idi u karticu po njezinom broju"
 
 msgctxt "shortcut window"
 msgid "Movements"
@@ -871,17 +1008,19 @@ msgctxt "shortcut window"
 msgid "New window"
 msgstr "Novi prozor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Open document properties"
-msgstr ""
+msgstr "Otvori svojstva dokumenta"
 
 msgctxt "shortcut window"
 msgid "Paste text from clipboard"
 msgstr "Zalijepi sadržaj iz međuspremnika"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Print"
-msgstr ""
+msgstr "Ispiši"
 
 msgctxt "shortcut window"
 msgid "Redo previous command"
@@ -931,17 +1070,19 @@ msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Odabir"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Toggle folder pane"
-msgstr ""
+msgstr "Uklj/Isklj panel mape"
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
 msgstr "Uklj/Isklj prebrisivanje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Toggle text wrapping"
-msgstr ""
+msgstr "Uklj/Isklj prijelom teksta"
 
 msgctxt "shortcut window"
 msgid "Toggle visibility of insertion caret"
@@ -975,14 +1116,16 @@ msgstr "Umanji"
 msgid "write;notepad;"
 msgstr "piši;bilježnica;"
 
+# Taken from the catalogue of atomos-console, where GNOME's translators translate the same message so.
 msgid "New Window"
-msgstr ""
+msgstr "Novi prozor"
 
 msgid "Edit text files"
 msgstr "Uređivanje tekstovnih datoteka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text Editor is a simple text editor focused on a pleasing default experience."
-msgstr ""
+msgstr "Uređivač teksta je jednostavan uređivač teksta usredotočen na ugodno zadano iskustvo."
 
 msgid "Auto Save Delay"
 msgstr "Odgoda automatskog spremanja"
@@ -993,8 +1136,9 @@ msgstr "Odgoda u sekundama za čekanje prije automatskog spremanja skice."
 msgid "Indentation Style"
 msgstr "Izgled uvlačenja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the editor should insert multiple spaces characters instead of tabs."
-msgstr ""
+msgstr "Treba li uređivač umetati više znakova razmaka umjesto tabulatora."
 
 msgid "Auto Indent"
 msgstr "Automatsko uvlačenje"
@@ -1017,14 +1161,16 @@ msgstr "Broj znakova razmaka koji se koristi za uvlačenje ili -1 za korištenje
 msgid "Show Line Numbers"
 msgstr "Prikaži brojeve redaka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether line numbers should be displayed next to each line."
-msgstr ""
+msgstr "Trebaju li se brojevi redaka prikazivati pokraj svakog retka."
 
 msgid "Show Right Margin"
 msgstr "Prikaži desni rub"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a margin line should be displayed on the right of the editor."
-msgstr ""
+msgstr "Treba li se linija ruba prikazivati na desnoj strani uređivača."
 
 msgid "Right Margin Position"
 msgstr "Položaj desnog ruba"
@@ -1047,14 +1193,16 @@ msgstr "Ako je omogućeno, trenutni redak će biti istaknut."
 msgid "Text Wrapping"
 msgstr "Prijelom teksta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether text should be wrapped."
-msgstr ""
+msgstr "Treba li se tekst prelamati."
 
 msgid "Use System Font"
 msgstr "Koristi slova sustava"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the default system monospace font should be used."
-msgstr ""
+msgstr "Trebaju li se koristiti zadana slova stalne širine sustava."
 
 msgid "Custom Font"
 msgstr "Prilagođena slova"
@@ -1065,14 +1213,16 @@ msgstr "Prilagođena slova za korištenje u uređivaču."
 msgid "Discover File Settings"
 msgstr "Otkrij postavke dokumenta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If enabled, then Text Editor will try to discover file settings from modelines, editorconfig, or per-language defaults."
-msgstr ""
+msgstr "Ako je omogućeno, Uređivač teksta pokušat će otkriti postavke datoteke iz modelines, editorconfig ili zadanih postavki jezika."
 
 msgid "Restore session"
 msgstr "Obnovi sesiju"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When Text Editor is running, restore the previous session."
-msgstr ""
+msgstr "Kada se Uređivač teksta pokrene, obnovi prijašnju sesiju."
 
 msgid "Keybindings"
 msgstr "Prečaci tipkovnice"
@@ -1104,32 +1254,42 @@ msgstr "Visinu retka"
 msgid "The line height to use for the selected font."
 msgstr "Visina retka koja se koristi za odabrana slova."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Matching Brackets"
-msgstr ""
+msgstr "Istakni odgovarajuće zagrade"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight matching brackets and braces."
-msgstr ""
+msgstr "Istakni odgovarajuće obične i vitičaste zagrade."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on Save"
-msgstr ""
+msgstr "Ukloni završne razmake pri spremanju"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
-msgstr ""
+msgstr "Uklanjaju li se razmaci i tabulatori na kraju svakog retka pri spremanju dokumenta. Zadano je isključeno jer je tvrdi prijelom retka u Markdownu dva završna razmaka; trim_trailing_whitespace datoteke .editorconfig odlučuje za njezine datoteke."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save Automatically"
-msgstr ""
+msgstr "Automatski spremi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr ""
+msgstr "Sprema li se dokument koji ima datoteku u nju kada se njegova skica zapiše nakon posljednje promjene (auto-save-delay) i kada njegov prozor izgubi fokus. Skice se zadržavaju u svakom slučaju."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Hidden Files"
-msgstr ""
+msgstr "Prikaži skrivene datoteke"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows hidden files."
-msgstr ""
+msgstr "Prikazuje li panel mape skrivene datoteke."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Ignored Files"
-msgstr ""
+msgstr "Prikaži zanemarene datoteke"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows the files that .gitignore files ignore."
-msgstr ""
+msgstr "Prikazuje li panel mape datoteke koje zanemaruju datoteke .gitignore."
