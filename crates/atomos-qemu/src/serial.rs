@@ -143,12 +143,15 @@ impl Log {
                 FileChange::Created(_) | FileChange::Replaced(_) => told.replaced = true,
                 FileChange::Lost => told.lost = true,
                 // A write is read whatever was told; a file renamed away
-                // or removed is held open, read on as long as it grows.
+                // or removed is held open, read on as long as it grows. A
+                // file's watch is told no reads.
                 FileChange::Changed(_)
                 | FileChange::MetadataChanged(_)
                 | FileChange::ChangesDone(_)
                 | FileChange::Moved { .. }
                 | FileChange::Deleted(_)
+                | FileChange::Read(_)
+                | FileChange::Listed
                 | FileChange::Ended => {}
             })
             .map_err(unwatched)?;
