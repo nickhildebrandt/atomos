@@ -243,7 +243,8 @@ fn a_connection_whose_process_ended_before_it_was_taken_is_judged_as_its_user_s(
         place.path(),
     );
     let served = std::thread::spawn(move || {
-        let (connection, _) = listener.accept().expect("a connection");
+        let (connection, _) =
+            std::os::unix::net::UnixListener::accept(&listener).expect("a connection");
         atomos_search_feed::service::serve(
             connection,
             || Ok(Vec::new()),

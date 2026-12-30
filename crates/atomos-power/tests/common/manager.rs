@@ -211,7 +211,7 @@ impl Silent {
             "no connection came within {:?}",
             Timeout::Start.duration()
         );
-        let (connection, _) = self.listener.accept().expect("a connection");
+        let (connection, _) = UnixListener::accept(&self.listener).expect("a connection");
         self.held.push(connection);
         self.held.len()
     }

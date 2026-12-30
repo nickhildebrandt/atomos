@@ -104,7 +104,7 @@ impl Journal for Stream {
         reason = "the journal's text where journald does not take it goes to standard error, which the unit that runs the program reads: the one place a program inside an image speaks (decision 0256, CONTRIBUTING.md §6b)"
     )]
     fn record(&mut self, entry: &Entry<'_>) {
-        std::io::stderr().lock().record(entry);
+        std::io::Stderr::lock(&std::io::stderr()).record(entry);
     }
 }
 
@@ -670,9 +670,8 @@ mod tests {
         let unidentified = line!() + 1;
         super::record(&Entry::unidentified(Priority::Info, "unidentified"));
         {
-            let journal = super::process()
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let journal =
+                Mutex::lock(super::process()).unwrap_or_else(std::sync::PoisonError::into_inner);
             assert_eq!(journal.limiter.said_at(file!(), said), 1);
             assert_eq!(journal.limiter.said_at(file!(), unidentified), 1);
         }
