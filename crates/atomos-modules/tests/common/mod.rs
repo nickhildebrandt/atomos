@@ -1102,8 +1102,73 @@ pub(crate) fn golden_text(case: &str, written: &str) {
     );
 }
 
+/// A file a module lays whole from one function of another crate, below
+/// atomos's header: that crate holds the function's output to its own
+/// tests, so a golden copy here names the function in place of its text
+/// and pins what the module adds, the entry and the header, alone.
+pub(crate) struct TakenWhole {
+    /// Its path in the image, without the leading `/`.
+    pub(crate) path: &'static str,
+    /// The module that lays it, on every image.
+    pub(crate) module: &'static str,
+    /// The function, as the golden copy names it: its path as written in
+    /// [`taken_whole!`], so that the name and the function asserted are one.
+    source: &'static str,
+    /// The function.
+    body: fn() -> String,
+}
+
+/// A [`TakenWhole`] of the file at `$path`, laid by `$module`, from the
+/// function `$body`, written once: the golden copy's name of the function
+/// is the path that gives the function, which only a macro can say.
+macro_rules! taken_whole {
+    ($path:literal, $module:literal, $body:path) => {
+        TakenWhole {
+            path: $path,
+            module: $module,
+            source: concat!(stringify!($body), "()"),
+            body: $body,
+        }
+    };
+}
+
+/// Every file a module lays whole from another crate's function: the
+/// journal module's catalogue of atomos's messages, which is
+/// atomos-journal's (`crates/atomos-modules/src/journal.rs`).
+pub(crate) const TAKEN_WHOLE: [TakenWhole; 1] = [taken_whole!(
+    "usr/lib/systemd/catalog/atomos.catalog",
+    "journal",
+    atomos_journal::message::catalogue
+)];
+
+/// What a golden copy holds of `laid`, the file at `path` that `taken`
+/// says a module lays whole: atomos's header as laid, then one line naming
+/// the function -- once `laid` is asserted to be that header
+/// ([`atomos_composition::header`], its reason the file's first line's) and
+/// then the function's output, byte for byte.
+fn taken_whole(path: &str, laid: &[u8], taken: &TakenWhole) -> String {
+    let reason = laid
+        .split(|byte| *byte == b'\n')
+        .next()
+        .and_then(|line| line.strip_prefix(b"# Written by atomos: "))
+        .and_then(|line| line.strip_suffix(b"."))
+        .and_then(|reason| std::str::from_utf8(reason).ok())
+        .unwrap_or_else(|| panic!("/{path} does not begin with atomos's header"));
+    let header = atomos_composition::header(reason);
+    let whole = format!("{header}{}", (taken.body)());
+    assert!(
+        laid == whole.as_bytes(),
+        "/{path} is not atomos's header and then {} whole:\n{}",
+        taken.source,
+        atomos_testkit::golden::difference(std::path::Path::new(path), whole.as_bytes(), laid)
+    );
+    format!("{header}   body: {}\n", taken.source)
+}
+
 /// One entry as a golden copy holds it: a line saying what it is, then a
-/// file's text, or the size and digest of what is not text.
+/// file's text, or the size and digest of what is not text -- or, for a
+/// file a module lays whole from another crate's function
+/// ([`TAKEN_WHOLE`]), its header and that function's name.
 fn golden_entry(path: &str, entry: &Entry) -> String {
     let what = match &entry.content {
         Content::Directory => "directory".to_owned(),
@@ -1121,7 +1186,9 @@ fn golden_entry(path: &str, entry: &Entry) -> String {
     let Content::File(bytes) = &entry.content else {
         return out;
     };
-    if let Ok(text) = std::str::from_utf8(bytes) {
+    if let Some(taken) = TAKEN_WHOLE.iter().find(|taken| taken.path == path) {
+        out.push_str(&taken_whole(path, bytes, taken));
+    } else if let Ok(text) = std::str::from_utf8(bytes) {
         out.push_str(text);
         if !text.is_empty() && !text.ends_with('\n') {
             out.push_str("\n(no newline at the end)\n");
