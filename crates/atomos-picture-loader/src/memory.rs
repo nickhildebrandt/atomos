@@ -28,8 +28,8 @@
 use std::fs::File;
 use std::io;
 use std::os::unix::fs::FileExt as _;
-use std::os::unix::net::UnixDatagram;
 
+use atomos_confinement::channel::Channel;
 use atomos_picture::protocol::{Message, Refusal};
 
 use crate::Answer;
@@ -41,12 +41,12 @@ use crate::Answer;
 /// # Errors
 ///
 /// What the kernel answered where a message was not sent.
-pub fn handed(channel: &UnixDatagram, answer: &Answer, memory: &File) -> Result<(), io::Error> {
+pub fn handed(channel: &Channel, answer: &Answer, memory: &File) -> Result<(), io::Error> {
     if written(memory, &answer.pixels).is_err() {
         return refused(channel, Refusal::Memory);
     }
-    channel.send(&Message::Metadata(answer.metadata()).bytes())?;
-    channel.send(&Message::Frame(answer.header).bytes())?;
+    channel.send(&Message::Metadata(answer.metadata()).bytes(), &[], true)?;
+    channel.send(&Message::Frame(answer.header).bytes(), &[], true)?;
     Ok(())
 }
 
@@ -55,8 +55,10 @@ pub fn handed(channel: &UnixDatagram, answer: &Answer, memory: &File) -> Result<
 /// # Errors
 ///
 /// What the kernel answered where it was not sent.
-pub fn refused(channel: &UnixDatagram, refusal: Refusal) -> Result<(), io::Error> {
-    channel.send(&Message::Refused(refusal).bytes()).map(|_| ())
+pub fn refused(channel: &Channel, refusal: Refusal) -> Result<(), io::Error> {
+    channel
+        .send(&Message::Refused(refusal).bytes(), &[], true)
+        .map_err(io::Error::from)
 }
 
 /// `pixels` written into `memory` from its start.

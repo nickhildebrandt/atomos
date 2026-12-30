@@ -536,6 +536,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "breaker (decision 0350): the launcher's own test, its start refused by Clippy by the owners row, which this expect holds"
+    )]
     fn a_helper_is_started_with_its_arguments_and_descriptors_and_waited_for() {
         let (mut ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
         // Its environment is the one written, and nothing of the test's: the
@@ -567,6 +571,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the launcher's own tests (decision 0350)"
+    )]
     fn a_helper_still_working_is_waited_for_until_the_deadline_and_then_ended() {
         let arguments = [OsStr::new("60")];
         let mut helper = Helper::start(&program("/bin/sleep", &arguments)).expect("started");
@@ -596,6 +604,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the launcher's own tests (decision 0350)"
+    )]
     fn a_dropped_helper_is_ended_and_left_no_zombie() {
         let arguments = [OsStr::new("60")];
         let helper = Helper::start(&program("/bin/sleep", &arguments)).expect("started");
@@ -612,6 +624,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the launcher's own tests (decision 0350)"
+    )]
     fn a_helper_that_cannot_be_started_is_said() {
         let relative = Helper::start(&program("bin/true", &[]));
         assert!(

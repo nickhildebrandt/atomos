@@ -285,7 +285,7 @@ fn probe(arguments: &[String]) -> ! {
 /// the parent-death signal can.
 #[expect(
     clippy::disallowed_methods,
-    reason = "the test's helper answers its parent on standard output, a channel no person reads (CONTRIBUTING.md §6b)"
+    reason = "the test's helper answers its parent on standard output, a channel no person reads (CONTRIBUTING.md §6b); and starts its own child by the launcher, the confinement's own test (decision 0350)"
 )]
 fn parent(layers: &[String]) -> ! {
     use std::io::BufRead as _;
@@ -690,6 +690,10 @@ struct Probe {
 
 impl Probe {
     /// The probe started.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the confinement's own tests start their probe by the launcher (decision 0350)"
+    )]
     fn start(arguments: &[&str], descriptors: &[(BorrowedFd<'_>, RawFd)]) -> Self {
         let (channel, theirs) = UnixStream::pair().expect("a channel");
         let binary = this_binary();

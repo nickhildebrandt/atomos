@@ -24,28 +24,30 @@ mod common;
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
-use std::io::{Read as _, Write as _};
-use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
-use std::os::unix::net::UnixStream;
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_confinement::channel::{self as framed, Channel, Messages as _};
 use atomos_confinement::launch::{self, Helper, Program};
 use atomos_confinement::layers::{
     self, Confinement, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
 };
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
-use atomos_cryptography::tls::Uninterrupted;
 use atomos_operations::copying::{End, Settings};
 use atomos_operations::journal::{Boot, Outcome, Owner, Record};
 use atomos_operations::journal_store::Journals;
-use atomos_operations::running::{self, LIMITS, Ran, Report, Request};
+use atomos_operations::running::{self, LIMITS, Order, Ran, Report, Reports, Request};
 use atomos_operations::work::{Conflict, Work};
+use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{Mode, OFlags};
+use atomos_syscall::io::{COUNTED, INHERITED_START};
+use atomos_syscall::net::{RecvFlags, recvmsg};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
+use atomos_syscall::time::Timespec;
 use atomos_syscall_process::process::Signal;
 use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::golden::Judged;
@@ -96,8 +98,8 @@ fn main() -> ExitCode {
             a_helper_handed_no_request_or_no_folders_ends_its_work_at_once,
         ),
         Trial::test(
-            "a_panic_says_its_place_alone_and_never_its_message",
-            a_panic_says_its_place_alone_and_never_its_message,
+            "a_panic_ends_the_helper_and_sends_nothing_on_its_channel",
+            a_panic_ends_the_helper_and_sends_nothing_on_its_channel,
         ),
     ];
     atomos_test_harness::main(Threads::Asked, |_| tests)
@@ -121,10 +123,6 @@ fn probe(arguments: &[String]) -> ! {
     let Ok(mut given) = running::given(count) else {
         std::process::exit(90)
     };
-    // As the program lays it.
-    if let Ok(channel) = given.channel.try_clone() {
-        running::hook(channel);
-    }
     let said = match lay(argument(0), &given) {
         Err(error) => Some(format!("layer {}", atomos_error::said(&error))),
         Ok(()) => match argument(1) {
@@ -132,13 +130,18 @@ fn probe(arguments: &[String]) -> ! {
             "ready" => Some("ok".to_owned()),
             "open" => Some(outcome(File::open("/etc/hostname").map(drop))),
             "beneath" => Some(outcome(
-                atomos_syscall::fs::openat(&given.files[1], BENEATH, OFlags::RDONLY, Mode::empty())
-                    .map(drop)
-                    .map_err(std::io::Error::from),
+                atomos_syscall::fs::openat(
+                    &given.further[1],
+                    BENEATH,
+                    OFlags::RDONLY,
+                    Mode::empty(),
+                )
+                .map(drop)
+                .map_err(std::io::Error::from),
             )),
             "write" => Some(outcome(
                 atomos_syscall::fs::openat(
-                    &given.files[1],
+                    &given.further[1],
                     "written",
                     OFlags::WRONLY | OFlags::CREATE,
                     Mode::from_bits_truncate(0o600),
@@ -158,10 +161,11 @@ fn probe(arguments: &[String]) -> ! {
         },
     };
     if let Some(said) = said {
-        let _ = given.channel.write_all(format!("{said}\n").as_bytes());
+        let _ = given.channel.send(said.as_bytes(), &[], true);
     }
+    let mut buffer = [0; 64];
     loop {
-        if matches!(given.channel.read(&mut [0; 1]), Ok(0) | Err(_)) {
+        if matches!(given.channel.frame(&mut buffer, true), Ok(None) | Err(_)) {
             std::process::exit(0);
         }
     }
@@ -176,7 +180,7 @@ fn outcome(done: Result<(), std::io::Error>) -> String {
 }
 
 /// The layers named, laid in their order.
-fn lay(layers: &str, given: &running::Given) -> Result<(), layers::Error> {
+fn lay(layers: &str, given: &atomos_confinement::helper::Given) -> Result<(), layers::Error> {
     match layers {
         "helper" => {
             running::confine(given);
@@ -186,7 +190,7 @@ fn lay(layers: &str, given: &running::Given) -> Result<(), layers::Error> {
             layers::confine(&Confinement {
                 limits: LIMITS,
                 system_calls: &AllowList::traced_run(),
-                beneath: &running::grants(&given.files),
+                beneath: &running::grants(&given.further),
             });
             Ok(())
         }
@@ -199,7 +203,7 @@ fn lay(layers: &str, given: &running::Given) -> Result<(), layers::Error> {
                 forbid_privileges()?;
             }
             if named.contains(&"access") {
-                restrict_access(&running::grants(&given.files))?;
+                restrict_access(&running::grants(&given.further))?;
             }
             if named.contains(&"calls") {
                 restrict_system_calls(&running::system_calls())?;
@@ -219,8 +223,8 @@ fn this_binary() -> PathBuf {
         .unwrap_or_else(|error| panic!("this test's binary: {}", atomos_error::said(&error)))
 }
 
-/// What the probe is handed beside its channel: its journal, and its
-/// folders, the destination first.
+/// What the probe is handed beside its channel and standard error: its
+/// journal, and its folders, the destination first.
 struct Handed {
     journal: File,
     folders: Vec<OwnedFd>,
@@ -229,28 +233,37 @@ struct Handed {
 impl Handed {
     /// The probe started with `arguments` and these descriptors, its
     /// channel `theirs`, by `start`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the probe inherits the test's standard error as its descriptor 2, as every helper inherits its parent's; nothing is written to it here (CONTRIBUTING.md \u{a7}6b)"
+    )]
     fn start<T>(
         &self,
         arguments: &[&str],
-        theirs: &UnixStream,
+        theirs: &OwnedFd,
         start: impl FnOnce(&Program<'_>) -> T,
     ) -> T {
         let count = self.folders.len().to_string();
         let mut all: Vec<&OsStr> = vec![OsStr::new(PROBE)];
         all.extend(arguments.iter().map(OsStr::new));
         all.push(OsStr::new(&count));
-        // Handed and counted as the service hands and counts them
-        // (`running::handing`), its standard streams on the null device.
-        let folders: Vec<BorrowedFd<'_>> = self.folders.iter().map(OwnedFd::as_fd).collect();
-        let null = File::options()
-            .read(true)
-            .write(true)
-            .open("/dev/null")
-            .expect("the null device");
-        let (descriptors, counted) =
-            running::handing(null.as_fd(), theirs.as_fd(), self.journal.as_fd(), &folders);
+        // Handed and counted as the service hands and counts them, by the
+        // one map of every helper (`atomos_confinement::parent`): the
+        // journal its input, its channel, standard error, the folders.
+        let standard_error = std::io::stderr();
+        let mut descriptors: Vec<(BorrowedFd<'_>, RawFd)> = vec![
+            (self.journal.as_fd(), 0),
+            (theirs.as_fd(), 1),
+            (standard_error.as_fd(), 2),
+        ];
+        descriptors.extend(
+            self.folders
+                .iter()
+                .map(OwnedFd::as_fd)
+                .zip(INHERITED_START..),
+        );
         let mut environment = launch::environment();
-        environment.push(counted);
+        environment.push(OsString::from(format!("{COUNTED}={}", self.folders.len())));
         let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
         let binary = this_binary();
         start(&Program {
@@ -288,36 +301,48 @@ fn breakers_place() -> (TempDir, Handed) {
     (place, handed)
 }
 
-/// What the probe said on `channel`, within the strictest timeout:
-/// `None` where it ended without a word.
-fn said_on(channel: &UnixStream, helper: &mut Helper) -> Option<String> {
-    let mut channel = channel.try_clone().expect("a copy");
-    let (sender, receiver) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut line = Vec::new();
-        let mut byte = [0_u8; 1];
-        while matches!(channel.read(&mut byte), Ok(1)) && byte[0] != b'\n' {
-            line.push(byte[0]);
-        }
-        let _ =
-            sender.send((!line.is_empty()).then(|| String::from_utf8_lossy(&line).into_owned()));
-    });
-    let Ok(said) = receiver.recv_timeout(Timeout::Answer.duration()) else {
+/// The next message on `channel`, waited for within the strictest
+/// timeout: `None` where the channel ended first, or failed.
+fn message_on(channel: &Channel, helper: &mut Helper) -> Option<Vec<u8>> {
+    let mut buffer = vec![0; Reports::LONGEST];
+    let mut ready = [PollFd::new(channel, PollFlags::IN)];
+    if !matches!(
+        poll(
+            &mut ready,
+            Some(&Timespec::from(Timeout::Answer.duration()))
+        ),
+        Ok(1)
+    ) {
         let ended = helper.end();
         panic!(
             "the probe said nothing within {:?}: {ended:?}",
             Timeout::Answer.duration()
         )
-    };
-    said
+    }
+    let length = recvmsg(channel, &mut buffer, RecvFlags::DONTWAIT)
+        .ok()?
+        .length;
+    // An empty message is the channel's end.
+    buffer.truncate(length);
+    (length > 0).then_some(buffer)
+}
+
+/// What the probe said on `channel`, within the strictest timeout:
+/// `None` where it ended without a word.
+fn said_on(channel: &Channel, helper: &mut Helper) -> Option<String> {
+    message_on(channel, helper).map(|said| String::from_utf8_lossy(&said).into_owned())
 }
 
 /// The probe run with `arguments` to its end on a breaker's place: what
 /// it said, and how it ended -- ended by the test once it said it, unless
 /// it ended first.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts its probe, this binary as the helper, by the launcher itself with descriptors of its choosing, to break what the one start of a helper never does (decision 0350)"
+)]
 fn run(arguments: &[&str]) -> (Option<String>, ChildStatus) {
     let (_place, handed) = breakers_place();
-    let (channel, theirs) = UnixStream::pair().expect("a channel");
+    let (channel, theirs) = framed::pair().expect("a channel");
     let mut helper = handed
         .start(arguments, &theirs, Helper::start)
         .unwrap_or_else(|error| panic!("the probe: {}", atomos_error::said(&error)));
@@ -337,7 +362,7 @@ struct Reference {
     work: Work,
     resumed: Option<bool>,
     streams: usize,
-    control: Option<u8>,
+    control: Option<Order>,
     end: End,
 }
 
@@ -355,7 +380,7 @@ fn traced_work(
         journal: journals.opened(id).expect("its journal"),
         folders,
     };
-    let (mut channel, theirs) = UnixStream::pair().expect("a channel");
+    let (channel, theirs) = framed::pair().expect("a channel");
     let mut traced = handed
         .start(&["traced", "work"], &theirs, trace::traced)
         .map_err(|error| atomos_error::said(&error))?;
@@ -368,11 +393,13 @@ fn traced_work(
         },
         boot: BOOT,
     };
-    channel.write_all(&request.bytes()).expect("the request");
-    if let Some(byte) = reference.control {
-        channel.write_all(&[byte]).expect("told");
+    channel
+        .send(&Order::Run(request).bytes(), &[], true)
+        .expect("the request");
+    if let Some(order) = reference.control {
+        channel.send(&order.bytes(), &[], true).expect("told");
     }
-    let ran = ran_on(&mut channel);
+    let ran = ran_on(&channel, traced.helper());
     let _ = traced.helper().end();
     let trace = traced
         .finish(Timeout::Answer.duration())
@@ -395,21 +422,13 @@ fn traced_work(
     Ok(after)
 }
 
-/// How the run on `channel` ended, as the helper says it: none where it
-/// closed the channel first.
-fn ran_on(channel: &mut UnixStream) -> Option<Ran> {
-    let mut held = Vec::new();
-    let mut part = [0; 4096];
+/// How the run on `channel` ended, as `helper` says it: none where it
+/// closed the channel first, or said what is no report.
+fn ran_on(channel: &Channel, helper: &mut Helper) -> Option<Ran> {
     loop {
-        while let Ok(Some((report, taken))) = Report::read(&held) {
-            held.drain(..taken);
-            if let Report::Ran(ran) = report {
-                return Some(ran);
-            }
-        }
-        match Uninterrupted::new(&*channel, Timeout::Answer.duration()).read(&mut part) {
-            Ok(0) | Err(_) => return None,
-            Ok(read) => held.extend_from_slice(&part[..read]),
+        match Report::read(&message_on(channel, helper)?).ok()? {
+            Report::Ran(ran) => return Some(ran),
+            Report::Progress(_) => {}
         }
     }
 }
@@ -479,7 +498,7 @@ fn reference(place: &Path, shared: &Path) -> Vec<Reference> {
             copy(std::slice::from_ref(&album), "c", Conflict::Refuse),
             None,
             4,
-            Some(b'c'),
+            Some(Order::Cancel),
             End::Ended(Outcome::Cancelled),
         ),
         reference(
@@ -487,15 +506,22 @@ fn reference(place: &Path, shared: &Path) -> Vec<Reference> {
             copy(std::slice::from_ref(&album), "d", Conflict::Refuse),
             None,
             4,
-            Some(b's'),
+            Some(Order::Stop),
             End::Interrupted,
         ),
         reference(
-            "a copy handed a byte that is none of the service's",
+            "a copy told to run again, which runs once",
             copy(std::slice::from_ref(&album), "x", Conflict::Refuse),
             None,
             4,
-            Some(b'x'),
+            Some(Order::Run(Request {
+                resumed: None,
+                settings: Settings {
+                    streams: std::num::NonZeroUsize::MIN,
+                    barrier: None,
+                },
+                boot: BOOT,
+            })),
             finished(),
         ),
     ]
@@ -558,26 +584,31 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
 }
 
 /// Verifies: REQ-OPS-16. Technique: scenario (the confined helper panics,
-/// its message naming a person's file). Oracle: specification (the
-/// coordinator's ruling of 2026-12-29: a panic's place alone reaches the
-/// service, never its message) -- one record on the channel, its place
-/// this file's, and the message's words nowhere in what came.
-fn a_panic_says_its_place_alone_and_never_its_message() -> Result<(), Failed> {
+/// its message naming a person's file). Oracle: specification
+/// (coretech-r67, the coordinator's ruling of 2026-12-29: the crash
+/// handler is the one crash taker, and a helper has no panic hook of its
+/// own) -- the panic ends the helper by itself, as it ends any program,
+/// and nothing of it comes on the channel: no message, and the message's
+/// words nowhere.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts its probe, this binary as the helper, by the launcher itself with descriptors of its choosing, to break what the one start of a helper never does (decision 0350)"
+)]
+fn a_panic_ends_the_helper_and_sends_nothing_on_its_channel() -> Result<(), Failed> {
     let (_place, handed) = breakers_place();
-    let (channel, theirs) = UnixStream::pair().expect("a channel");
+    let (channel, theirs) = framed::pair().expect("a channel");
     let mut helper = handed
         .start(&["helper", "panic"], &theirs, Helper::start)
         .map_err(|error| atomos_error::said(&error))?;
     drop(theirs);
+    // Every message until the channel ends, as the panic ends the probe.
     let mut came = Vec::new();
-    let mut part = [0; 1024];
-    let mut reading = Uninterrupted::new(&channel, Timeout::Answer.duration());
-    loop {
-        match reading.read(&mut part) {
-            Ok(0) | Err(_) => break,
-            Ok(read) => came.extend_from_slice(&part[..read]),
-        }
+    while let Some(message) = message_on(&channel, &mut helper) {
+        came.extend_from_slice(&message);
     }
+    let ended = helper
+        .wait_within(Timeout::Answer.duration())
+        .map_err(|error| atomos_error::said(&error))?;
     let _ = helper.end();
     if came
         .windows(SECRET.len())
@@ -585,13 +616,10 @@ fn a_panic_says_its_place_alone_and_never_its_message() -> Result<(), Failed> {
     {
         return Err(format!("the panic's message came: {came:02x?}").into());
     }
-    match Report::read(&came) {
-        Ok(Some((Report::Panicked { file, line }, taken)))
-            if taken == came.len() && file.ends_with("tests/confined.rs") && line > 0 =>
-        {
-            Ok(())
-        }
-        other => Err(format!("{other:?}, of {came:02x?}").into()),
+    if came.is_empty() && ended.is_some() {
+        Ok(())
+    } else {
+        Err(format!("ended {ended:?}, and came {came:02x?}").into())
     }
 }
 
@@ -655,9 +683,13 @@ fn the_helper_maps_no_more_than_its_limit_and_without_it_more() -> Result<(), Fa
 /// (no work without a destination, and an end without a request): the
 /// helper's own work where it is handed too little, a channel closed
 /// before a request and a request with no folder to run it on.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts its probe, this binary as the helper, by the launcher itself with descriptors of its choosing, to break what the one start of a helper never does (decision 0350)"
+)]
 fn a_helper_handed_no_request_or_no_folders_ends_its_work_at_once() -> Result<(), Failed> {
     let (_place, handed) = breakers_place();
-    let (channel, theirs) = UnixStream::pair().expect("a channel");
+    let (channel, theirs) = framed::pair().expect("a channel");
     let mut helper = handed
         .start(&["privileges", "work"], &theirs, Helper::start)
         .map_err(|error| atomos_error::said(&error))?;
@@ -671,7 +703,7 @@ fn a_helper_handed_no_request_or_no_folders_ends_its_work_at_once() -> Result<()
         journal: handed.journal,
         folders: Vec::new(),
     };
-    let (mut channel, theirs) = UnixStream::pair().expect("a channel");
+    let (channel, theirs) = framed::pair().expect("a channel");
     let mut helper = none
         .start(&["privileges", "work"], &theirs, Helper::start)
         .map_err(|error| atomos_error::said(&error))?;
@@ -684,8 +716,10 @@ fn a_helper_handed_no_request_or_no_folders_ends_its_work_at_once() -> Result<()
         },
         boot: BOOT,
     };
-    channel.write_all(&request.bytes()).expect("the request");
-    let ran = ran_on(&mut channel);
+    channel
+        .send(&Order::Run(request).bytes(), &[], true)
+        .expect("the request");
+    let ran = ran_on(&channel, &mut helper);
     let _ = helper.end();
     if ran != Some(Ran::Broken("it was handed no destination".to_owned())) {
         return Err(format!("handed no folders: {ran:?}").into());

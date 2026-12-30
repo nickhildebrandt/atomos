@@ -1145,7 +1145,21 @@ components under §15.16 and was to start the input method's front end,
 the desktop shell's components became units of the person's session. It is
 not a way to run a program of the machine's, a shell or another's binary,
 and a second caller is a change to this paragraph and to the check that
-holds it. Which crates may start a
+holds it. Above the launcher, a desktop program starts its helper one way
+([decision 0350](docs/decisions/0350-where-a-function-several-programs-need-lives.md)):
+by `atomos-confinement`'s parent's side, `parent::Started::start`, with
+one map of descriptors -- 0 the helper's input, 1 its end of the one
+framed channel (`channel`, a `SOCK_SEQPACKET` pair whose messages each
+helper's `Messages` type reads and bounds), 2 the parent's standard error,
+3 and on further typed inputs --, one wait over the channel, the helper's
+pidfd and the caller's cancel, one failure type, and the helper ended as
+its value is dropped; the helper takes its side by `helper::main` -- the
+copy's helper, which runs one job and reports as it goes, by
+`helper::given` and `helper::serve` beneath its own threads. The
+launcher's `Helper::start` is a row of the owners table: the parent's side
+calls it, the bus's launcher -- whose broker is its supervised child, no
+helper -- is its one other caller in a product, and a test that starts a
+probe by it says why. Which crates may start a
 helper at all is the direction table's (§5): a crate reaches the launcher
 only by a row that names `atomos-confinement`, and each such row is reviewed as
 the start of programs it allows. A helper confines itself before its work, and
@@ -2499,7 +2513,7 @@ can test.
 | `atomos-bus-launch` | The launcher of atomos's own D-Bus broker (roadmap M22.37): the program that takes the bus's socket from systemd, compiles its policy, starts the broker confined with its end of the controller, judges each connection by its unit before its `Hello` is answered and starts a person's activatable names as the person's units of the system's manager (decision 0228); its work is `atomos-bus`'s `launcher` |
 | `atomos-bus-policy` | The D-Bus bus's policy, one library its two sides share: dbus-daemon's configuration language read by one reader, compiled by one compiler into one typed policy per bus of its kind, and its wire form -- which the bus judges every name owned and every message sent and received by, and the image's build and the modules compile what they ship and write with (decision 0228) |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
-| `atomos-confinement` | The confinement of the atomos Desktop's helpers, of the Network Manager's engines and of the build's program actions: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from; a program action's limits, Landlock domain over the tree and seccomp deny filter |
+| `atomos-confinement` | The confinement of the atomos Desktop's helpers, of the Network Manager's engines and of the build's program actions: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from; a program action's limits, Landlock domain over the tree and seccomp deny filter; and the one start of a desktop program's helper above the launcher (decision 0350): the framed channel, the parent's side -- one map of descriptors, one wait, one failure, the helper ended as its value is dropped, kept per origin and ended on idle -- and the helper's side |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind; and what multicast DNS sent on a link is held to (RFC 6762), which the traffic classification and the reflector ask alike |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
 | `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, the printer asked over IPPS alone through the one HTTPS client, and the printers a DNS-SD browse found |
@@ -4594,8 +4608,14 @@ inherited from the workspace, each by the crate it is:
   2026-12-27).
 - `atomos-confinement` depends on `atomos-syscall` and
   `atomos-syscall-process`, the kernel's interface it starts a helper and
-  lays each layer through, and on `atomos-journal` and `atomos-error`,
-  leaves, to say a layer it could not lay; it has no `unsafe` of its own.
+  lays each layer through, on `atomos-journal` and `atomos-error`,
+  leaves, to say a layer it could not lay, and on `atomos-monotonic`, the
+  clock its one wait for a helper reads, a leaf; it has no `unsafe` of its
+  own. A client crate -- the one way callers reach a helper ([decision
+  0350](docs/decisions/0350-where-a-function-several-programs-need-lives.md)):
+  `atomos-picture`, the Archive Manager's and the Calculator's models,
+  the operations service -- starts its helper by the parent's side,
+  `parent::Started`, never by the launcher.
   `atomos-testd` depends on it for the Landlock ABI a helper needs, which the
   claim that the kernel speaks it holds the kernel to, and starts no helper.
   `atomos-engine` depends on it for the confinement of every program action
