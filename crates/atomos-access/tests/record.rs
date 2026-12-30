@@ -31,28 +31,16 @@ fn record() -> Record {
 }
 
 /// The fields of a native-protocol datagram, as journald stores them:
-/// each a name and its value.
+/// each a name and its value -- the datagram one entry, whole, framed as the
+/// export format frames an entry's fields, read by the journal's one reader
+/// of it.
 fn fields(datagram: &[u8]) -> Vec<(String, Vec<u8>)> {
-    let mut out = Vec::new();
-    let mut rest = datagram;
-    while !rest.is_empty() {
-        let end = rest.iter().position(|byte| *byte == b'\n').expect("a line");
-        let line = &rest[..end];
-        if let Some(equals) = line.iter().position(|byte| *byte == b'=') {
-            out.push((
-                String::from_utf8(line[..equals].to_vec()).expect("a name"),
-                line[equals + 1..].to_vec(),
-            ));
-            rest = &rest[end + 1..];
-        } else {
-            let length = u64::from_le_bytes(rest[end + 1..end + 9].try_into().expect("8 bytes"));
-            let length = usize::try_from(length).expect("a length");
-            let value = rest[end + 9..end + 9 + length].to_vec();
-            out.push((String::from_utf8(line.to_vec()).expect("a name"), value));
-            rest = &rest[end + 9 + length + 1..];
-        }
-    }
-    out
+    atomos_journal_export::native::read(datagram)
+        .unwrap_or_else(|error| panic!("one entry, whole: {}", atomos_error::said(&error)))
+        .fields
+        .into_iter()
+        .map(|field| (String::from_utf8(field.name).expect("a name"), field.value))
+        .collect()
 }
 
 /// The datagrams journald's socket takes when the authority's journal --

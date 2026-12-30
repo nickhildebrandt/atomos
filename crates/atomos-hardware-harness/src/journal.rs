@@ -151,6 +151,7 @@ mod tests {
     use std::os::unix::net::UnixDatagram;
 
     use atomos_journal::{Priority, identity};
+    use atomos_journal_export::Exported;
 
     use super::{HARDWARE_CLAIM, HARDWARE_STEP, entry, message, note, priority, say, step_entry};
     use crate::record::{Measure, Record, Unit, Verdict};
@@ -168,40 +169,20 @@ mod tests {
         }
     }
 
-    /// The fields of a native entry, each a name and its value.
-    fn fields(mut entry: &[u8]) -> Vec<(String, String)> {
-        let mut fields = Vec::new();
-        while !entry.is_empty() {
-            let end = entry
-                .iter()
-                .position(|byte| *byte == b'\n')
-                .expect("a line end");
-            let line = std::str::from_utf8(&entry[..end]).expect("text");
-            if let Some((name, value)) = line.split_once('=') {
-                fields.push((name.to_owned(), value.to_owned()));
-                entry = &entry[end + 1..];
-            } else {
-                let length = u64::from_le_bytes(entry[end + 1..end + 9].try_into().expect("eight"));
-                let length = usize::try_from(length).expect("a length");
-                let value = &entry[end + 9..end + 9 + length];
-                fields.push((
-                    line.to_owned(),
-                    String::from_utf8(value.to_vec()).expect("text"),
-                ));
-                assert_eq!(entry[end + 9 + length], b'\n');
-                entry = &entry[end + 10 + length..];
-            }
-        }
-        fields
+    /// The entry a native datagram holds, as journald reads it: one entry,
+    /// whole, framed as the export format frames an entry's fields, read by
+    /// the journal's one reader of it.
+    fn read_back(datagram: &[u8]) -> Exported {
+        let read = atomos_journal_export::native::read(datagram);
+        read.unwrap_or_else(|error| panic!("one entry, whole: {}", atomos_error::said(&error)))
     }
 
     #[test]
     fn an_entry_carries_the_record_s_fields_and_its_json_whole() {
-        let written = fields(&entry(&record()));
-        let value = |name: &str| {
-            let found = written.iter().find(|(field, _)| field == name);
-            assert!(found.is_some(), "{name} missing from {written:?}");
-            found.map_or_else(String::new, |(_, value)| value.clone())
+        let written = read_back(&entry(&record()));
+        let value = |name| {
+            let field = written.text(name);
+            field.unwrap_or_else(|| panic!("{name}: {written:?}"))
         };
         assert_eq!(
             value("MESSAGE"),
@@ -218,9 +199,9 @@ mod tests {
         );
         assert!(identity::is(
             &identity::Read {
-                id: Some(&id),
-                identifier: Some(&identifier),
-                text: &text,
+                id: Some(id),
+                identifier: Some(identifier),
+                text,
             },
             &HARDWARE_CLAIM
         ));
@@ -244,15 +225,11 @@ mod tests {
     fn a_record_longer_than_a_message_may_be_goes_whole() {
         let mut long = record();
         long.evidence = vec!["slept".repeat(12_000)];
-        let written = fields(&entry(&long));
-        let kept = written
-            .iter()
-            .find(|(name, _)| name == "ATOMOS_RECORD")
-            .map(|(_, value)| value.clone())
-            .expect("the record's field");
+        let written = read_back(&entry(&long));
+        let kept = written.text("ATOMOS_RECORD").expect("the record's field");
         assert!(kept.len() > atomos_journal::entry::LONGEST_VALUE);
         assert_eq!(kept, long.line());
-        let read: atomos_json::Value = atomos_json::from_str(&kept).expect("a record");
+        let read: atomos_json::Value = atomos_json::from_str(kept).expect("a record");
         assert_eq!(read["claim"], "suspend");
     }
 
@@ -289,13 +266,8 @@ mod tests {
             bare.measures.clear();
             bare.verdict = verdict;
             assert_eq!(message(&bare), said);
-            let written = fields(&entry(&bare));
-            assert!(
-                written
-                    .iter()
-                    .any(|(name, value)| name == "ATOMOS_VERDICT" && value == word),
-                "{written:?}"
-            );
+            let written = read_back(&entry(&bare));
+            assert_eq!(written.text("ATOMOS_VERDICT"), Some(word), "{written:?}");
         }
     }
 
@@ -315,29 +287,21 @@ mod tests {
         // A step: its own message, its sentence, said as information.
         note(&socket, "recording").expect("said");
         let length = journal.recv(&mut received).expect("received");
-        let written = fields(&received[..length]);
-        let value = |name: &str| {
-            written
-                .iter()
-                .find(|(field, _)| field == name)
-                .map(|(_, value)| value.clone())
-        };
-        assert_eq!(value("MESSAGE").as_deref(), Some("recording"));
-        assert_eq!(value("MESSAGE_ID"), Some(HARDWARE_STEP.id()));
+        let written = read_back(&received[..length]);
+        let value = |name: &str| written.text(name);
+        assert_eq!(value("MESSAGE"), Some("recording"));
+        assert_eq!(value("MESSAGE_ID"), Some(HARDWARE_STEP.id().as_str()));
         assert_eq!(HARDWARE_STEP.id(), "45442b8452934b0ba8f91088937db3d3");
         assert!(identity::is(
             &identity::Read {
-                id: value("MESSAGE_ID").as_deref(),
-                identifier: value("SYSLOG_IDENTIFIER").as_deref(),
-                text: value("MESSAGE").as_deref().unwrap_or_default(),
+                id: value("MESSAGE_ID"),
+                identifier: value("SYSLOG_IDENTIFIER"),
+                text: value("MESSAGE").unwrap_or_default(),
             },
             &HARDWARE_STEP
         ));
-        assert_eq!(value("PRIORITY").as_deref(), Some("6"));
-        assert_eq!(
-            value("SYSLOG_IDENTIFIER").as_deref(),
-            Some("atomos-hardware-harness")
-        );
+        assert_eq!(value("PRIORITY"), Some("6"));
+        assert_eq!(value("SYSLOG_IDENTIFIER"), Some("atomos-hardware-harness"));
         assert_eq!(&received[..length], step_entry("recording").as_slice());
         assert!(note(&missing, "recording").is_err());
     }

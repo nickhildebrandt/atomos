@@ -991,9 +991,9 @@ fn an_armour_opens_wherever_a_key_s_opening_stands_and_an_age_identity_opens_non
 #[test]
 fn a_journal_cut_short_is_kept_as_read() {
     // Technique: one case of a machine stopped mid-write and started
-    // again. Oracle: `crate::export::entries`, whose own tests hold how
-    // a cut is read: the record keeps the entries as read, each ended by
-    // its empty line.
+    // again. Oracle: `atomos_journal_export::forwarded`, whose own tests
+    // hold how a cut is read: the record keeps the entries as read, each
+    // ended by its empty line.
     let mut export = b"MESSAGE=first\n__MONOTONIC_TIMESTAMP=1\n\nMESSAGE=cut he".to_vec();
     export.extend_from_slice(b"MESSAGE=second\n__MONOTONIC_TIMESTAMP=2\n\n");
     let read = journal_entries(&export);
