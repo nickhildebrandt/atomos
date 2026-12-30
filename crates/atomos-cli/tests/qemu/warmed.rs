@@ -38,7 +38,11 @@
 //! that a security update reaches it (docs/build/cache.md), and nothing
 //! else (rows warm-fetches-*); and what the cache keeps of its steps once
 //! the project is built from the fresh checkout -- the set its records
-//! reach, and nothing beside it (BT-6, rows warm-store-*).
+//! reach, and nothing beside it (BT-6, rows warm-store-*). And at every
+//! first build, each image's components (decision 0279, question 12.4):
+//! no more than its row components-<example>-<machine> holds, so that a
+//! component an image did not have stands only with the reason its change
+//! cites in that row; its bytes are said beside them, never gated.
 
 #![expect(
     clippy::print_stderr,
@@ -562,6 +566,7 @@ fn built_once(at: &Path, example: Example) -> FirstBuild {
     validated.taken(&checkout);
     let said = checkout_built(&checkout, (example, None), &cache);
     every_machine_recorded(example, &checkout, &said);
+    composed_within_the_bound(example.name, &checkout);
     let steps_ran = build_records(&checkout)
         .iter()
         .flat_map(|record| recorded_steps(record))
@@ -641,6 +646,73 @@ fn a_cache_keeping_a_step_no_record_reaches_fails_the_gate() {
     ]
     .concat();
     kept_within_the_bound("office", &shown);
+}
+
+#[test]
+fn an_image_of_a_component_more_than_its_row_fails_the_gate() {
+    // Technique: fault injection, the breaker of the components' count gate
+    // (ci/budgets.tsv, its rows components-*): the office's gateway recorded
+    // as a build records it, its packages those counted and thirty more,
+    // and nothing laid -- a component more than its row's bound. Oracle:
+    // the gate's bound, which a component more passes only with the reason
+    // its change cites in the row (decision 0279, question 12.4), and the
+    // coordinator's ruling of 2026-12-26: the refusal names what came in
+    // and what went out since the count, against the composition counted.
+    let counted = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/components/office-gw01"),
+    )
+    .expect("the composition counted");
+    let config =
+        atomos_config::recommended::alone("gw01.atomos.yaml", "gw01", "").expect("a machine");
+    let held =
+        atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32]).expect("held");
+    let version = "20261226t1200z";
+    let moment = atomos_engine::moment::of_version(version).expect("a version");
+    let package = |name: &str| atomos_engine::manifest::Package {
+        name: name.to_owned(),
+        version: "1".to_owned(),
+        architecture: "amd64".to_owned(),
+        sha256: None,
+        path: None,
+        built_from: None,
+        source: None,
+        built_using: Vec::new(),
+        static_built_using: Vec::new(),
+    };
+    let more = (1..=30).map(|number| format!("came-in-{number:02}"));
+    let record = atomos_engine::manifest::Manifest {
+        packages: counted
+            .lines()
+            .filter_map(|line| line.strip_prefix("package "))
+            .map(str::to_owned)
+            .chain(more)
+            .map(|name| package(&name))
+            .collect(),
+        laid: Vec::new(),
+        ..atomos_engine::manifest::Manifest::of(
+            &config,
+            (moment, version),
+            (b"MZ, the UKI", &held.verity),
+            Vec::new(),
+        )
+    };
+    let at = tempfile::tempdir().expect("a directory");
+    std::fs::write(at.path().join("gw01.manifest.json"), record.json()).expect("a record");
+    let refused = std::panic::catch_unwind(|| composed_within_the_bound("office", at.path()))
+        .expect_err("refused");
+    let said = refused
+        .downcast_ref::<String>()
+        .expect("a refusal said")
+        .clone();
+    assert!(said.contains("beyond the bound"), "{said}");
+    assert!(
+        said.contains("came in: package came-in-01, package came-in-02,"),
+        "{said}"
+    );
+    assert!(
+        said.contains("package came-in-30; went out: laid "),
+        "{said}"
+    );
 }
 
 #[test]
@@ -985,6 +1057,156 @@ fn every_machine_recorded(example: Example, checkout: &Path, said: &str) {
     );
     for machine in &built {
         every_file_beside_the_record_is_the_one_it_names(&checkout.join(machine), machine);
+    }
+}
+
+/// That every machine whose record the build of `example` left in the
+/// checkout at `checkout` is composed of no more components than the bound
+/// of its row components-<example>-<machine> of ci/budgets.tsv (decision
+/// 0279, question 12.4): Debian's packages and what atomos laid itself, as
+/// its record names them ([`composed`]). Its bytes are said beside them,
+/// measured and never gated (the owner, 2026-12-22: every codec ships).
+/// A refusal names what came in and what went out since the count was
+/// taken, against the composition counted then
+/// (`tests/golden/components/<example>-<machine>`, which holds as many as
+/// the row's bound and `ATOMOS_BLESS=1` writes again): so that a component
+/// Debian's archive brought -- a point release, a security update, while
+/// no lock list is committed -- is read off the message.
+fn composed_within_the_bound(example: &str, checkout: &Path) {
+    let records = build_records(checkout);
+    assert!(!records.is_empty(), "{example}: no record of a machine");
+    let made: Vec<(String, Composed)> = records
+        .iter()
+        .map(|record| {
+            let machine = record
+                .file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.strip_suffix(".manifest.json"))
+                .expect("a record's name")
+                .to_owned();
+            (machine, composed(record))
+        })
+        .collect();
+    // Every machine said before a bound is read: the measurement a row is
+    // set by, whole even where a row is missing.
+    for (machine, made) in &made {
+        eprintln!(
+            "{example}/{machine}: {} components -- {} of Debian's packages, {} laid by atomos; \
+             its files {} bytes (said, never gated)",
+            made.names.len(),
+            made.packages,
+            made.names.len() - made.packages,
+            made.bytes
+        );
+    }
+    for (machine, made) in made {
+        let row = format!("components-{example}-{machine}");
+        let bound = crate::common::budgets::bound(&row);
+        let counted_at = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden/components")
+            .join(format!("{example}-{machine}"));
+        // Written by a blessing, and otherwise only read: the list is what
+        // the row was counted of, held to no build -- the gate is the count,
+        // and the list names what came in and went out beyond it.
+        atomos_testkit::golden::held_by(&counted_at, made.names.join("\n") + "\n", |_| {
+            Some(atomos_testkit::golden::Judged::Alike(
+                "the composition counted, read and not compared".to_owned(),
+            ))
+        });
+        let counted: Vec<String> = std::fs::read_to_string(&counted_at)
+            .expect("the composition counted")
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        assert!(
+            u32::try_from(counted.len())
+                .is_ok_and(|count| f64::from(count).total_cmp(&bound).is_eq()),
+            "{}: {} components, and its row {row} holds {bound}: the list and the row are \
+             written together",
+            counted_at.display(),
+            counted.len()
+        );
+        let came: Vec<&str> = made
+            .names
+            .iter()
+            .filter(|name| !counted.contains(name))
+            .map(String::as_str)
+            .collect();
+        let went: Vec<&str> = counted
+            .iter()
+            .filter(|name| !made.names.contains(name))
+            .map(String::as_str)
+            .collect();
+        assert!(
+            u32::try_from(made.names.len()).is_ok_and(|components| f64::from(components) <= bound),
+            "{example}/{machine}: {} components, beyond the bound of {bound} of ci/budgets.tsv's \
+             row {row}; since the count, came in: {}; went out: {}. A component the image did \
+             not have stands with the reason its change cites in the row -- one Debian's archive \
+             brought, with the archive's reason -- and the list is written again with \
+             ATOMOS_BLESS=1",
+            made.names.len(),
+            in_turn(&came),
+            in_turn(&went)
+        );
+    }
+}
+
+/// `names`, as a refusal says them: none, or each in turn.
+fn in_turn(names: &[&str]) -> String {
+    if names.is_empty() {
+        "none".to_owned()
+    } else {
+        names.join(", ")
+    }
+}
+
+/// What a machine's image is made of, as its record names it.
+struct Composed {
+    /// Debian's packages installed in it, by their number.
+    packages: usize,
+    /// Every component, sorted: `package <name>` for each of Debian's
+    /// packages, `laid <name>` for what atomos laid into it itself -- its
+    /// programs, objects and trees.
+    names: Vec<String>,
+    /// The bytes of every file the build wrote of it.
+    bytes: u64,
+}
+
+/// What the record at `record` says its image is made of.
+fn composed(record: &Path) -> Composed {
+    let read: atomos_json::Value =
+        atomos_json::from_str(&std::fs::read_to_string(record).expect("a record"))
+            .expect("the record is JSON");
+    let listed = |field: &str| {
+        read[field]
+            .as_array()
+            .unwrap_or_else(|| panic!("{}: a list of {field}", record.display()))
+            .clone()
+    };
+    let named = |field: &str, kind: &str| -> Vec<String> {
+        listed(field)
+            .iter()
+            .map(|entry| {
+                format!(
+                    "{kind} {}",
+                    entry["name"]
+                        .as_str()
+                        .unwrap_or_else(|| panic!("{}: a name in {field}", record.display()))
+                )
+            })
+            .collect()
+    };
+    let mut components = named("packages", "package");
+    let count = components.len();
+    components.extend(named("laid", "laid"));
+    components.sort();
+    Composed {
+        packages: count,
+        names: components,
+        bytes: listed("outputs")
+            .iter()
+            .map(|output| output["bytes"].as_u64().expect("an output's bytes"))
+            .sum(),
     }
 }
 
