@@ -31,11 +31,17 @@ ever served to a step that would have produced it.
 
 The **epoch is computed, not maintained**: at compile time, from the module's
 own source, every module in the standard library it reaches, the crates
-underneath -- every file each compiles, wherever in the repository it is --
-the workspace's manifest, the toolchain the workspace pins, the features
-cargo turns on in each of those crates in every build that builds the
-module -- unified across one build, so another member's manifest can change
-them -- and the package version (`atomos-epoch`,
+underneath -- every file each one's library compiles, wherever in the
+repository it is: the library's module tree from its root -- `src/lib.rs`, or
+the `path` its manifest's `[lib]` names -- and what it includes, never a
+program's `src/main.rs` or a module only that declares, since nothing that
+links the library compiles them -- the workspace's manifest as far as it can
+change what is compiled (in one spelling, without its `members` and `exclude`,
+the `path` and `version` of an entry of `[workspace.dependencies]` by its
+path, and its lints), the toolchain the workspace pins, the features cargo
+turns on in each of those crates in every build that builds the module --
+unified across one build, so another member's manifest can change them -- and
+the package version (`atomos-epoch`,
 [decision 0159](../decisions/0159-the-dependency-model-s-engine.md)). The
 features are read where running cargo is the job: `cargo xtask features
 regenerate` writes what cargo resolves to
@@ -53,7 +59,16 @@ served an image with the defect the change had just fixed.
 
 Every epoch is a **SHA-256** of all that (decision 0007), not a 64-bit
 hash: an epoch is part of every key a result is kept and shared under, and
-two sources that hashed alike would serve one's result for the other's.
+two sources that hashed alike would serve one's result for the other's. It
+is a key of **parts**, as a recipe's key is: the package version, the code
+of its own crate, each crate beneath, the manifest, the toolchain, the
+lock's registry crates and the resolved features, each a SHA-256 of its
+own. The build's record keeps the parts of every epoch its steps were kept
+under, and a build whose step ran because an epoch moved says which epoch
+and which of its parts -- "the epoch of its module zfs moved: its crate
+`atomos-init` changed", with both digests -- under "Why steps ran", where
+it said "the step changed" before: a person is sent to the crate, not to
+the configuration.
 
 **What a step reads of the project is one tree's digest.** A step that
 copies a project's file or directory is keyed by the content digest of
@@ -94,8 +109,8 @@ reaches: every module of the engine its code goes through, transitively --
 another's type or trait, which whoever reaches the type or the trait runs --
 the crates those
 modules name, and every crate beneath them, from the lock and the manifests,
-with every file each compiles. A list of places kept by hand did this before,
-and the code outgrew it unseen: the resolver read Debian's version order from
+with every file each one's library compiles. A list of places kept by hand
+did this before, and the code outgrew it unseen: the resolver read Debian's version order from
 a module no list named. The build script writes what went into each number
 beside it, in the generated file -- the count of modules each reaches is
 read there, not here. Today all of the engine's kinds of kept results but the

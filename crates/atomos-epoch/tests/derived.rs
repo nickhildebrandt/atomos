@@ -202,7 +202,6 @@ fn a_change_to_what_an_entry_reaches_is_a_new_epoch_and_any_other_change_is_not(
         "crates/b/src/lib.rs",
         "crates/c/src/lib.rs",
         "docs/notes.md",
-        "Cargo.toml",
         "rust-toolchain.toml",
     ] {
         let comment = if Path::new(reached)
@@ -410,27 +409,34 @@ fn what_an_epoch_is_made_of_is_watched_for_the_next_build() {
     // Asked again, of the crates already read and the files already
     // hashed: the same number.
     assert_eq!(epochs.of(&["run"]).expect("worked out again"), run);
-    let watched = epochs.watched();
-    for place in [
+    // Exactly these: what the library trees of `a` and of the crates
+    // beneath `run` are read from, file by file, `a`'s `data/` by its
+    // directory, and the workspace's files -- `d`, which `run` does not
+    // reach, not among them.
+    let expected: BTreeSet<PathBuf> = [
         "Cargo.toml",
         "Cargo.lock",
         "rust-toolchain.toml",
         resolved::PATH,
         "crates/a/Cargo.toml",
+        "crates/b/Cargo.toml",
+        "crates/c/Cargo.toml",
+        "crates/d/Cargo.toml",
         "crates/program/Cargo.toml",
-        "crates/a/src",
+        "crates/a/src/lib.rs",
+        "crates/a/src/other.rs",
+        "crates/a/src/resolve.rs",
+        "crates/a/src/run.rs",
+        "crates/a/src/version.rs",
         "crates/a/data",
-        "crates/b/src",
-        "crates/c/src",
+        "crates/b/src/lib.rs",
+        "crates/c/src/lib.rs",
         "docs/notes.md",
-    ] {
-        assert!(watched.contains(&root.join(place)), "{place}: {watched:?}");
-    }
-    assert!(!watched.contains(&root.join("crates/d/src")), "{watched:?}");
-    assert!(
-        !watched.contains(&root.join("crates/b/src/lib.rs")),
-        "{watched:?}"
-    );
+    ]
+    .iter()
+    .map(|place| root.join(place))
+    .collect();
+    assert_eq!(epochs.watched(), expected);
 }
 
 #[test]
@@ -576,6 +582,68 @@ fn a_varlink_file_named_through_the_namespace_is_followed_and_moves_the_epoch() 
     );
 }
 
+/// Verifies: REQ-BUILD-262. Technique: error guessing -- a module whose
+/// file a build may look for elsewhere than the epoch does: one a
+/// `cfg_attr` gives a path, at its own level or in a `cfg_attr` within it,
+/// one declared in a file `include!` compiles in, and one a macro declares,
+/// by its input or in its body. Oracle: the Reference's `path` attribute and `include!`, under which
+/// rustc looks for neither file beside its declaration. The breaker: an
+/// epoch that read past either would serve a result made of a file it
+/// never read.
+#[test]
+fn a_module_whose_file_a_build_may_look_for_elsewhere_is_refused_and_named() {
+    let directory = workspace();
+    let root = directory.path();
+    let said = |error: &Error| atomos_error::said(error);
+    std::fs::write(
+        root.join("crates/b/src/lib.rs"),
+        "#[cfg_attr(unix, path = \"elsewhere.rs\")]\nmod here;\n",
+    )
+    .expect("written");
+    let refused = run_epoch(root).expect_err("a path a build may set");
+    assert!(
+        said(&refused).contains("lib.rs includes #[cfg_attr ( unix , path = \"elsewhere.rs\" )]"),
+        "{}",
+        said(&refused)
+    );
+    std::fs::write(
+        root.join("crates/b/src/lib.rs"),
+        "include!(\"coded.rs\");\n",
+    )
+    .expect("written");
+    std::fs::write(root.join("crates/b/src/coded.rs"), "mod within;\n").expect("written");
+    let refused = run_epoch(root).expect_err("a module declared in included code");
+    assert!(
+        said(&refused).contains(
+            "coded.rs declares the module within in code `include!` compiles in, whose file \
+             no epoch can find"
+        ),
+        "{}",
+        said(&refused)
+    );
+    // A module a macro declares: by its input, or in its body, whose file
+    // rustc looks for where the macro is invoked; and a `path` a `cfg_attr`
+    // within a `cfg_attr` sets.
+    for (lib, form) in [
+        (
+            "macro_rules! unit { ($m:ident) => { mod $m; }; }\nunit!(codec);\n",
+            "lib.rs includes mod $ m ; declared by a macro",
+        ),
+        (
+            "macro_rules! unit { () => { mod codec; }; }\nunit!();\n",
+            "lib.rs includes mod codec ; declared by a macro",
+        ),
+        (
+            "#[cfg_attr(unix, cfg_attr(target_os = \"linux\", path = \"x.rs\"))]\nmod here;\n",
+            "lib.rs includes #[cfg_attr ( unix , cfg_attr ( target_os = \"linux\" , path = \"x.rs\" ) )]",
+        ),
+    ] {
+        std::fs::write(root.join("crates/b/src/lib.rs"), lib).expect("written");
+        let refused = run_epoch(root).expect_err(form);
+        assert!(said(&refused).contains(form), "{}", said(&refused));
+    }
+}
+
 #[test]
 fn what_no_epoch_can_be_worked_out_of_is_refused_and_named() {
     // Technique: error guessing, one refusal per cause; oracle: each
@@ -659,9 +727,10 @@ fn what_no_epoch_can_be_worked_out_of_is_refused_and_named() {
     std::fs::write(root.join("crates/b/Cargo.toml"), manifest).expect("put back");
 
     std::fs::remove_dir_all(root.join("crates/c/src")).expect("removed");
-    let refused = Crate::read(&root.join("crates/c"), &[], None).expect_err("no source");
+    let refused = Crate::read(&root.join("crates/c"), Path::new("src/lib.rs"), &[], None)
+        .expect_err("no library");
     assert!(
-        said(&refused).contains("crates/c/src cannot be read"),
+        said(&refused).contains("crates/c/src/lib.rs cannot be read"),
         "{}",
         said(&refused)
     );
@@ -740,9 +809,11 @@ fn a_crate_s_modules_are_its_top_level_files_directories_and_inline_modules() {
     for (path, text) in [
         (
             "src/lib.rs",
-            "mod a;\nmod b;\nmod gen { use super::a; }\npub use b::T;\n",
+            "mod a;\nmod b;\nmod gen { use super::a; }\npub use b::T;\n\
+             mod made {\n    include!(\"made.rs\");\n}\n",
         ),
         ("src/a.rs", "use crate::Thing;\n"),
+        ("src/made.rs", "pub fn m() -> super::b::T { super::b::T }\n"),
         ("src/b/mod.rs", "mod c;\npub struct T;\n"),
         (
             "src/b/c.rs",
@@ -756,9 +827,20 @@ fn a_crate_s_modules_are_its_top_level_files_directories_and_inline_modules() {
         std::fs::create_dir_all(path.parent().expect("in a directory")).expect("made");
         std::fs::write(path, text).expect("written");
     }
-    let read = Crate::read(place, &[], None).expect("read");
+    let library = Path::new("src/lib.rs");
+    let read = Crate::read(place, library, &[], None).expect("read");
     let modules: Vec<&String> = read.modules().keys().collect();
-    assert_eq!(modules, ["a", "b", ROOT, "gen"]);
+    assert_eq!(modules, ["a", "b", ROOT, "gen", "made"]);
+    // Code `include!` compiles in an inline module is read as deep as it
+    // stands there: its `super` is the root.
+    assert_eq!(read.modules()["made"].reaches, set(&["b"]));
+    assert!(
+        read.modules()["made"]
+            .files
+            .contains(&place.join("src/made.rs")),
+        "{:?}",
+        read.modules()["made"].files
+    );
     // A path to an item of the root reaches the root, which reaches `b`.
     assert_eq!(read.modules()["a"].reaches, set(&[ROOT]));
     assert_eq!(read.modules()[ROOT].reaches, set(&["b"]));
@@ -781,25 +863,24 @@ fn a_crate_s_modules_are_its_top_level_files_directories_and_inline_modules() {
         set(&["a", "b", ROOT, "gen"])
     );
     assert!(read.names().is_empty());
-    assert_eq!(read.files().len(), 6);
+    assert_eq!(read.files().len(), 7);
 
-    // A crate of a program, `main.rs` its root, whose module implements
-    // something for an item of a root it has not: nothing to reach back.
-    std::fs::remove_file(place.join("src/lib.rs")).expect("removed");
+    // The tree of another root, a program's, read from it alone: `b`,
+    // which only the library declares, is no module of it; a module that
+    // implements something for an item of the root reaches back to it.
     std::fs::write(
         place.join("src/a.rs"),
         "impl crate::Thing for X {}\nimpl crate::Other {}\n",
     )
     .expect("written");
-    let read = Crate::read(place, &[], None).expect("read");
-    assert!(!read.modules().contains_key(ROOT));
-    assert!(read.modules()["a"].reaches.is_empty());
     std::fs::write(place.join("src/main.rs"), "mod a;\nmod g;").expect("written");
     std::fs::write(place.join("src/g.rs"), "use crate::*;").expect("written");
-    let read = Crate::read(place, &[], None).expect("read");
+    let read = Crate::read(place, Path::new("src/main.rs"), &[], None).expect("read");
+    let modules: Vec<&String> = read.modules().keys().collect();
+    assert_eq!(modules, ["a", ROOT, "g"]);
     assert_eq!(read.modules()[ROOT].reaches, set(&["a"]));
     // A glob through the top level reaches every module.
-    assert_eq!(read.modules()["g"].reaches, set(&["a", "b", ROOT, "g"]));
+    assert_eq!(read.modules()["g"].reaches, set(&["a", ROOT, "g"]));
     assert_eq!(
         atomos_epoch::source::normal(Path::new("./a/./b/../c/../../../d")),
         Path::new("../d")
@@ -830,6 +911,18 @@ fn the_checked_in_resolved_features_were_written_from_this_workspace() {
     assert!(roots.contains(&"atomos-cli"), "{roots:?}");
 }
 
+/// `a`'s library with two modules more, `realiser_one` and `realiser_two`,
+/// declared.
+fn declare_realisers(root: &Path) {
+    let library = root.join("crates/a/src/lib.rs");
+    let text = std::fs::read_to_string(&library).expect("there");
+    std::fs::write(
+        library,
+        format!("mod realiser_one;\nmod realiser_two;\n{text}"),
+    )
+    .expect("declared");
+}
+
 /// The epochs of `a`'s modules named `realiser_...`, apart.
 fn realisers(root: &Path) -> Result<std::collections::BTreeMap<String, Derived>, Error> {
     Epochs::read(root, (&root.join("crates/a"), "a"), "0.1.0", None)?.apart("realiser_")
@@ -846,6 +939,7 @@ fn each_kind_s_module_has_an_epoch_of_its_own_that_only_its_reach_moves() {
     let write = |path: &str, text: &str| {
         std::fs::write(root.join(path), text).expect("written");
     };
+    declare_realisers(root);
     write(
         "crates/a/src/realiser_one.rs",
         "use crate::version::compare;\npub fn one() { compare(); }\n",
@@ -898,6 +992,7 @@ fn each_kind_s_module_has_an_epoch_of_its_own_that_only_its_reach_moves() {
 fn a_kind_s_module_that_reaches_another_kind_s_is_refused_naming_both() {
     let directory = workspace();
     let root = directory.path();
+    declare_realisers(root);
     std::fs::write(
         root.join("crates/a/src/realiser_one.rs"),
         "pub fn one() { crate::realiser_two::two(); }\n",
@@ -919,5 +1014,304 @@ fn a_kind_s_module_that_reaches_another_kind_s_is_refused_naming_both() {
         "realiser_one reaches realiser_two, each of which makes another kind of result: a \
          change to one would move the other's epoch, so a module of one kind reaches no module \
          of another (\u{a7}13)"
+    );
+}
+
+/// The parts in which two epochs differ, by their names.
+fn moved_parts(before: &Derived, after: &Derived) -> Vec<String> {
+    after
+        .parts
+        .iter()
+        .filter(|part| !before.parts.contains(part))
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
+/// `b` given a program beside its library -- `main.rs`, and `sys.rs`,
+/// which only the program declares -- and a library tree of four more
+/// files: `x.rs`, which declares `x/y.rs`, which includes a table from
+/// outside the crate; `feat.rs`, declared behind a feature; and `twice.rs`,
+/// declared once for each of two `cfg`s.
+fn with_a_program_beside_b_s_library(root: &Path) {
+    for (path, text) in [
+        (
+            "crates/b/src/lib.rs",
+            "pub fn thing() { c_renamed::y(); }\n\
+             const NOTES: &str = include_str!(\"../../../docs/notes.md\");\n\
+             mod x;\n#[cfg(feature = \"f\")]\nmod feat;\n\
+             #[cfg(unix)]\nmod twice;\n#[cfg(not(unix))]\nmod twice;\n\
+             #[cfg(unix)]\ninclude!(\"table.rs\");\n#[cfg(not(unix))]\ninclude!(\"table.rs\");\n",
+        ),
+        (
+            "crates/b/src/table.rs",
+            "mod coded {\n    const CODED: &str = include_str!(\"../../../docs/coded.txt\");\n}\n",
+        ),
+        ("docs/coded.txt", "coded\n"),
+        (
+            "crates/b/src/main.rs",
+            "mod sys;\nfn main() { b::thing(); sys::go(); }\n",
+        ),
+        ("crates/b/src/sys.rs", "pub fn go() {}\n"),
+        ("crates/b/src/x.rs", "mod y;\n"),
+        (
+            "crates/b/src/x/y.rs",
+            "pub fn y() {}\nconst TABLE: &[u8] = include_bytes!(\"../../../../docs/table.bin\");\n",
+        ),
+        ("crates/b/src/feat.rs", "pub fn f() {}\n"),
+        ("crates/b/src/twice.rs", "pub fn t() {}\n"),
+        ("docs/table.bin", "a table\n"),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("in a directory")).expect("made");
+        std::fs::write(path, text).expect("written");
+    }
+}
+
+/// Verifies: REQ-BUILD-260. Technique: mutation, one edit per file of a
+/// crate beneath -- its program's root, a module only the program
+/// declares, a module the library declares, one nested under it, one
+/// behind a feature, one declared once for each of two `cfg`s, a file one
+/// of them includes, and a file `include!` compiles in as code and the one
+/// that includes in turn. Oracle: rustc's module tree -- what a crate that
+/// links the library compiles is the library's tree and what it includes,
+/// and nothing of the program. The breakers: an epoch that skips a module
+/// the library declares keeps its number under that module's edit, and
+/// this fails; one that reads `src/` whole moves under the program's, and
+/// this fails.
+#[test]
+fn of_a_crate_beneath_an_epoch_takes_in_its_library_s_tree_and_none_of_its_program() {
+    let directory = workspace();
+    let root = directory.path();
+    with_a_program_beside_b_s_library(root);
+    let before = run_epoch(root).expect("worked out");
+    let after = |path: &str| {
+        let path = root.join(path);
+        let was = std::fs::read(&path).expect("there");
+        let mut changed = was.clone();
+        changed.extend_from_slice(b"\n// changed\n");
+        std::fs::write(&path, &changed).expect("changed");
+        let after = run_epoch(root).expect("worked out");
+        std::fs::write(&path, was).expect("put back");
+        after
+    };
+    for program in ["crates/b/src/main.rs", "crates/b/src/sys.rs"] {
+        assert_eq!(after(program).epoch, before.epoch, "{program}");
+    }
+    for library in [
+        "crates/b/src/lib.rs",
+        "crates/b/src/x.rs",
+        "crates/b/src/x/y.rs",
+        "crates/b/src/feat.rs",
+        "crates/b/src/twice.rs",
+        "docs/table.bin",
+        "docs/notes.md",
+        "crates/b/src/table.rs",
+        "docs/coded.txt",
+    ] {
+        let moved = after(library);
+        assert_ne!(moved.epoch, before.epoch, "{library}");
+        // And the epoch says where: the files of `b`, and nothing else.
+        assert_eq!(moved_parts(&before, &moved), ["crate b"], "{library}");
+    }
+    assert_eq!(run_epoch(root).expect("worked out").epoch, before.epoch);
+}
+
+/// Verifies: REQ-BUILD-260. Technique: state
+/// transition -- a module declared and its file not there, then written.
+/// Oracle: rustc, which compiles a module's file where it is declared and
+/// a build turns it on, and needs none where a build does not; the epoch
+/// reads it once it is there, and the build script is told to look.
+#[test]
+fn a_module_declared_without_its_file_is_awaited_and_read_once_it_is_there() {
+    let directory = workspace();
+    let root = directory.path();
+    std::fs::write(
+        root.join("crates/b/src/lib.rs"),
+        "pub fn thing() { c_renamed::y(); }\n\
+         const NOTES: &str = include_str!(\"../../../docs/notes.md\");\n\
+         #[cfg(windows)]\nmod elsewhere { mod absent; }\n",
+    )
+    .expect("written");
+    let mut epochs =
+        Epochs::read(root, (&root.join("crates/a"), "a"), "0.1.0", None).expect("read");
+    let before = epochs.of(&["run"]).expect("worked out");
+    // Where its file would be is no directory yet: the nearest that is.
+    assert!(
+        epochs.watched().contains(&root.join("crates/b/src")),
+        "{:?}",
+        epochs.watched()
+    );
+    std::fs::create_dir_all(root.join("crates/b/src/elsewhere")).expect("made");
+    std::fs::write(root.join("crates/b/src/elsewhere/absent.rs"), "fn a() {}\n").expect("written");
+    let after = run_epoch(root).expect("worked out");
+    assert_eq!(moved_parts(&before, &after), ["crate b"]);
+}
+
+/// The workspace's manifest, `edit` applied to it, the resolved features
+/// written anew from it as the gate holds every commit to; `rows` what
+/// cargo resolves then.
+fn manifest_edited(root: &Path, edit: fn(&str) -> String, rows: &str) {
+    let path = root.join("Cargo.toml");
+    let text = std::fs::read_to_string(&path).expect("there");
+    let edited = edit(&text);
+    assert_ne!(edited, text, "an edit that changes the manifest");
+    std::fs::write(&path, edited).expect("edited");
+    resolve(root, rows);
+}
+
+/// One edit of the workspace's manifest: what it is, and the edit.
+type Edit = (&'static str, fn(&str) -> String);
+
+/// A workspace whose manifest says an edition and a release profile, its
+/// manifest's text and its epoch.
+fn with_a_framed_manifest() -> (tempfile::TempDir, String, Derived) {
+    let directory = workspace();
+    let root = directory.path();
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("there");
+    let full = format!(
+        "{manifest}\n[workspace.package]\nedition = \"2024\"\n\n\
+         [profile.release]\nopt-level = 3\noverflow-checks = false\npanic = \"abort\"\n"
+    );
+    std::fs::write(root.join("Cargo.toml"), &full).expect("written");
+    resolve(root, ROWS);
+    let before = run_epoch(root).expect("worked out");
+    (directory, full, before)
+}
+
+/// Verifies: REQ-BUILD-260. Technique: mutation, one edit of the
+/// workspace's manifest per kind the epoch leaves out -- a member, an entry
+/// by its path and version, a comment -- each from the manifest as it was.
+/// Oracle: Cargo's reference -- what says only which crates there are and
+/// where changes no crate's compiled code. The breaker: an epoch that takes
+/// the manifest whole moves under each.
+#[test]
+fn of_the_workspace_s_manifest_an_epoch_leaves_out_which_crates_there_are_and_where() {
+    let (directory, full, before) = with_a_framed_manifest();
+    let root = directory.path();
+    // A member added, with its entry by its path, and a comment: no part
+    // moves. The lock and what cargo resolves name the member too, as the
+    // gate holds them to.
+    let member = root.join("crates/e");
+    std::fs::create_dir_all(member.join("src")).expect("made");
+    std::fs::write(member.join("Cargo.toml"), "[package]\nname = \"e\"\n").expect("written");
+    std::fs::write(member.join("src/lib.rs"), "pub fn e() {}\n").expect("written");
+    let lock = std::fs::read_to_string(root.join("Cargo.lock")).expect("there");
+    std::fs::write(
+        root.join("Cargo.lock"),
+        format!("{lock}\n[[package]]\nname = \"e\"\nversion = \"0.1.0\"\n"),
+    )
+    .expect("written");
+    let kept: [Edit; 3] = [
+        ("a member", |text| {
+            text.replacen(
+                "\"crates/program\"]",
+                "\"crates/program\", \"crates/e\"]",
+                1,
+            )
+        }),
+        ("an entry by its path and version", |text| {
+            text.replacen(
+                "serde = \"1\"\n",
+                "serde = \"1\"\ne = { path = \"crates/e\", version = \"0.1.0\" }\n",
+                1,
+            )
+        }),
+        ("a comment", |text| {
+            text.replacen(
+                "[workspace]\n",
+                "# the fixture's workspace\n[workspace]  \n",
+                1,
+            )
+        }),
+    ];
+    let rows = ROWS.replacen(
+        "workspace\tunrelated",
+        "workspace\te 0.1.0\t-\nworkspace\tunrelated",
+        1,
+    );
+    for (what, edit) in kept {
+        manifest_edited(root, edit, &rows);
+        assert_eq!(run_epoch(root).expect("worked out"), before, "{what}");
+        std::fs::write(root.join("Cargo.toml"), &full).expect("put back");
+        resolve(root, ROWS);
+    }
+}
+
+/// Verifies: REQ-BUILD-260. Technique: mutation, one edit of the
+/// workspace's manifest per kind the epoch takes in -- a profile's
+/// `opt-level`, `overflow-checks` and `panic`, `[workspace.package]`'s
+/// edition, `resolver`, a registry's entry's features and version, a path
+/// entry's features -- each from the manifest as it was. Oracle: Cargo's
+/// reference -- each changes what a crate compiles to. The breaker: an
+/// epoch that leaves out more keeps its number under one of them.
+#[test]
+fn of_the_workspace_s_manifest_an_epoch_takes_in_what_changes_what_is_compiled() {
+    let (directory, full, before) = with_a_framed_manifest();
+    let root = directory.path();
+    // The manifest's part moves, and only it -- the features written anew
+    // say what cargo resolved before, so that it is the manifest's own text
+    // the epoch takes in.
+    let moved: [Edit; 8] = [
+        ("opt-level", |text| {
+            text.replacen("opt-level = 3", "opt-level = 2", 1)
+        }),
+        ("overflow-checks", |text| {
+            text.replacen("overflow-checks = false", "overflow-checks = true", 1)
+        }),
+        ("panic", |text| {
+            text.replacen("panic = \"abort\"", "panic = \"unwind\"", 1)
+        }),
+        ("edition", |text| {
+            text.replacen("edition = \"2024\"", "edition = \"2021\"", 1)
+        }),
+        ("resolver", |text| {
+            text.replacen("[workspace]\n", "[workspace]\nresolver = \"3\"\n", 1)
+        }),
+        ("a registry's entry's features", |text| {
+            text.replacen(
+                "serde = \"1\"\n",
+                "serde = { version = \"1\", features = [\"derive\"] }\n",
+                1,
+            )
+        }),
+        ("a registry's entry's version", |text| {
+            text.replacen("serde = \"1\"\n", "serde = \"1.1\"\n", 1)
+        }),
+        ("a path entry's features", |text| {
+            text.replacen(
+                "d = { path = \"crates/d\" }",
+                "d = { path = \"crates/d\", features = [\"more\"] }",
+                1,
+            )
+        }),
+    ];
+    for (what, edit) in moved {
+        manifest_edited(root, edit, ROWS);
+        let after = run_epoch(root).expect("worked out");
+        assert_eq!(moved_parts(&before, &after), ["manifest"], "{what}");
+        std::fs::write(root.join("Cargo.toml"), &full).expect("put back");
+        resolve(root, ROWS);
+    }
+}
+
+/// Verifies: REQ-BUILD-260. Technique: error guessing -- a
+/// `[patch.crates-io]` row added to the manifest. Oracle: decision 0159 --
+/// a `[patch]` has no rule that allows it, so the manifest is refused whole
+/// and no build stands on it. The breaker: an epoch that read past it.
+#[test]
+fn a_crate_put_in_place_of_a_registry_s_refuses_the_manifest() {
+    let (directory, full, _) = with_a_framed_manifest();
+    let root = directory.path();
+    std::fs::write(
+        root.join("Cargo.toml"),
+        format!("{full}\n[patch.crates-io]\nserde = {{ path = \"crates/d\" }}\n"),
+    )
+    .expect("written");
+    let refused = run_epoch(root).expect_err("a crate put in place of another");
+    assert!(
+        atomos_error::said(&refused)
+            .contains("a crate put in place of a registry's, which no rule allows"),
+        "{}",
+        atomos_error::said(&refused)
     );
 }
