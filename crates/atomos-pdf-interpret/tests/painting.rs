@@ -6,7 +6,7 @@
 
 mod common;
 
-use atomos_paint::kurbo::Affine;
+use atomos_geometry::Affine;
 use atomos_paint::list::paint::Paint;
 use atomos_paint::list::{Item, Kind, MaskKind, Transfer};
 use atomos_pdf_interpret::Interpretation;
@@ -143,7 +143,7 @@ fn a_coloured_tiling_pattern_is_its_cell_at_its_steps() {
     assert_eq!(pattern.step, (12.0, 14.0));
     assert_eq!(
         pattern.bounds,
-        atomos_paint::kurbo::Rect::new(0.0, 0.0, 10.0, 10.0)
+        atomos_geometry::Rect::new(0.0, 0.0, 10.0, 10.0)
     );
     assert_eq!(
         pattern.transform,
@@ -195,11 +195,11 @@ fn a_shading_painted_within_a_cell_covers_the_cell_and_not_the_page() {
     };
     assert_eq!(
         shaded.bounds(),
-        Some(atomos_paint::kurbo::Rect::new(0.0, 0.0, 10.0, 10.0))
+        Some(atomos_geometry::Rect::new(0.0, 0.0, 10.0, 10.0))
     );
     assert_eq!(
         items[1].bounds(),
-        Some(atomos_paint::kurbo::Rect::new(0.0, 0.0, 200.0, 200.0))
+        Some(atomos_geometry::Rect::new(0.0, 0.0, 200.0, 200.0))
     );
 }
 
@@ -582,7 +582,7 @@ fn a_pattern_paints_its_shading_or_says_why_it_cannot() {
 /// deeper is left out and said once).
 #[test]
 fn lists_nested_past_the_pattern_depth_are_left_out_and_said_once() {
-    let depth = atomos_paint::raster::PATTERN_DEPTH;
+    let depth = atomos_paint::list::PATTERN_DEPTH;
     let mut pdf = Pdf::page(b"/Pattern cs /P scn 0 0 100 100 re f", "");
     let first = 5 + 1;
     let group = pdf.stream(

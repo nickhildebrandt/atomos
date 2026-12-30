@@ -309,6 +309,37 @@ impl Affine {
             y,
         }
     }
+
+    /// The transform as the plane geometry's, `atomos-geometry`'s
+    /// [`atomos_geometry::Affine`], in which a renderer draws a group's
+    /// paths: each coefficient exactly, the translation in device pixels.
+    #[must_use]
+    pub fn geometry(self) -> atomos_geometry::Affine {
+        atomos_geometry::Affine::from_fixed([self.xx, self.yx, self.xy, self.yy, self.x, self.y])
+    }
+
+    /// The plane geometry's transform `affine` in the scene's fixed point,
+    /// each coefficient rounded to its nearest step, a half away from
+    /// nought as the scene rounds its edges; [`Affine::geometry`] taken back
+    /// exactly.
+    ///
+    /// # Errors
+    ///
+    /// [`Fault::TransformUnrepresentable`] where a coefficient is no finite
+    /// number, or lies beyond what its 32 bits of fixed point hold: a
+    /// linear one from -32,768 to just under 32,768, a translation from
+    /// -2^25 to just under 2^25 device pixels.
+    pub fn from_geometry(affine: atomos_geometry::Affine) -> Result<Self, Fault> {
+        let [xx, yx, xy, yy, x, y] = affine.to_fixed().ok_or(Fault::TransformUnrepresentable)?;
+        Ok(Self {
+            xx,
+            yx,
+            xy,
+            yy,
+            x,
+            y,
+        })
+    }
 }
 
 #[cfg(test)]
