@@ -16,10 +16,12 @@
 //! not answered, a certificate served and not trusted, a page answered
 //! otherwise, a name not answered so.
 
+use atomos_uri::Authority;
 use atomos_yaml::Spanned;
 
 use super::{Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Why};
 use crate::error::Location;
+use crate::schema::address::Read;
 use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::{Kind, Test};
 use crate::schema::{Config, at};
@@ -176,8 +178,8 @@ fn port(config: &Config, test: &Test, written: &Spanned<String>) -> Option<Made>
 /// subject alternative names alone (RFC 9525 section 2) -- and, where the
 /// test gives a horizon, valid that long from now at least -- or, turned
 /// round, served and not trusted.
-fn certificate(test: &Test, site: &Spanned<String>) -> Made {
-    let (name, port) = crate::schema::address::site_or_written(&site.value, 443);
+fn certificate(test: &Test, site: &Read<Authority>) -> Made {
+    let (name, port) = crate::schema::address::read_site_or_written(site, 443);
     let (seconds, _) = given(test);
     let mut argv = vec![
         super::reading::TESTD.to_owned(),
