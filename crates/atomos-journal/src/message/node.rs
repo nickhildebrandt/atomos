@@ -2,8 +2,10 @@
 
 //! The messages of the node agent, `atomos-node`: its observer of a
 //! network kept apart (`atomos-node observe-isolation`, roadmap M5.74),
-//! and its observer of the ways out a lease numbers (`atomos-node
-//! observe-overlap`, attack-r7-1).
+//! its observer of the ways out a lease numbers (`atomos-node
+//! observe-overlap`, attack-r7-1), and its watch of a cluster member's
+//! pods' tasks (`atomos-node cluster-tasks`, decision 0152 as amended
+//! 2026-12-28, roadmap M5.271).
 
 use super::Message;
 use super::declaration::messages;
@@ -116,6 +118,54 @@ messages! {
                       it was handed another range.",
         remedy: "Nothing. A lease that numbers the way out into the prefix again \
                  raises the overlap again.",
+        finding: None,
+    };
+
+    /// A pod of a member of a site's cluster reached its bound of tasks
+    /// (decision 0152 as amended 2026-12-28; `atomos_node::pod_tasks`).
+    POD_TASKS_BOUNDED = Message {
+        id: 0x0df9_82d5_03c3_4f99_911f_780a_f2af_6792,
+        name: "pod-tasks-bounded",
+        subject: "A pod reached its bound of tasks",
+        explanation: "A pod of the cluster asked the kernel for a further process \
+                      or thread beyond the most its member's kubelet lets one pod \
+                      hold, and was refused: the program in it that asked saw \
+                      fork(2) or clone(2) fail with EAGAIN. Every pod is bounded at \
+                      a quarter of what the pods' group holds, so that two pods at \
+                      their bounds leave the others half of it, and k3s keeps its \
+                      own. ATOMOS_POD_NAMESPACE and ATOMOS_POD_NAME name the pod, \
+                      ATOMOS_POD_UID is its identifier, ATOMOS_POD_TASKS_MAX its \
+                      bound and ATOMOS_POD_TASKS_REFUSED how often it was refused \
+                      so far. The entry is said for each pod the first time the \
+                      watch finds it refused, and once more with its name where \
+                      the first named it by its identifier alone; a watch started \
+                      again says again each pod refused before.",
+        remedy: "Read the pod's own logs: a program that starts processes or \
+                 threads without end -- a fork bomb, a connection pool without a \
+                 bound, a worker per request -- is held there and goes on \
+                 failing. Bound it in the application, or give the workload \
+                 fewer of them; a member with more memory holds more tasks.",
+        finding: None,
+    };
+
+    /// The watch of a cluster member's pods' tasks ended, and with it the
+    /// saying of [`POD_TASKS_BOUNDED`] until its unit starts it again.
+    POD_TASKS_UNWATCHED = Message {
+        id: 0xad31_8000_4958_43e0_b661_0e8f_2bfb_6f6f,
+        name: "pod-tasks-unwatched",
+        subject: "The pods' tasks are watched no more",
+        explanation: "atomos-node cluster-tasks could not go on watching the \
+                      pods' groups of this member of the cluster, or the names \
+                      of their containers' logs, and ended; the entry says why. \
+                      The bounds of the pods' tasks hold without it -- the \
+                      kernel keeps them -- but a pod that reaches its bound is \
+                      not said in the journal until the watch runs again, which \
+                      its unit starts again by itself.",
+        remedy: "Read why in the entry: a group or a directory that cannot be \
+                 read is the kubelet's or the kernel's, and a watch that ends \
+                 again at once points at the machine's control groups. \
+                 systemctl status atomos-pod-tasks.service says whether it \
+                 runs again.",
         finding: None,
     };
 }
