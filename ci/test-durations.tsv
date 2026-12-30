@@ -719,6 +719,7 @@ crates/atomos-wayland/src/clients/machine/mod.rs	Duration::from_millis(100)	what
 crates/atomos-wayland/src/clients/machine/mod.rs	Duration::from_millis(10 + 20)	what an observation says the machine took once the thread was seen on a second processor: the steal of both since its first sample; the test's subject
 crates/atomos-wayland/src/clients/machine/mod.rs	Duration::from_millis(15 + 30)	what an observation says the machine took once the thread was back on a processor seen before: each processor's steal counted once; the test's subject
 crates/atomos-wayland/src/clients/machine/mod.rs	Duration::from_millis(150)	what an observation whose first sample did not say the thread takes once a later one does: the steal of its processor since the first; the test's subject
+crates/atomos-wayland/src/clients/machine/mod.rs	Duration::from_millis(50)	a processor's steal, read from a handed /proc/stat of the test's after it was rewritten in place and compared with what a sample says; the test's subject
 crates/atomos-wayland/src/clients/machine/processors.rs	Duration::from_millis(10)	a processor's interrupts, read from /proc/stat's ticks of 10 ms; the test's subject
 crates/atomos-wayland/src/clients/machine/processors.rs	Duration::from_millis(20)	a processor's steal, read from a /proc/stat that names the processor twice, the later count kept; the test's subject
 crates/atomos-wayland/src/clients/machine/processors.rs	Duration::from_millis(30)	a processor's steal, read from /proc/stat's ticks of 10 ms; the test's subject
