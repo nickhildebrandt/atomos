@@ -32,6 +32,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::booted::tail;
 use crate::acceptance::building::{around_with, enrolled_firmware, output, signed_test_image};
 use crate::acceptance::slots::days_before;
+use crate::common::utf16;
 
 /// What atomos-init says of the version it was started as, before the
 /// version itself.
@@ -154,15 +155,6 @@ fn laid_twice(at: &Path) -> OneShotDisk {
         older,
         counted,
     }
-}
-
-/// `text` as systemd-boot's variables hold it: UTF-16, little-endian, a
-/// nought after it.
-fn utf16(text: &str) -> Vec<u8> {
-    text.encode_utf16()
-        .chain([0])
-        .flat_map(u16::to_le_bytes)
-        .collect()
 }
 
 /// The names of the UKIs on the ESP of `disk`, the machine stopped: the

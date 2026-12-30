@@ -1182,8 +1182,11 @@ fn root_of(shell: &[u8], hostname: &[u8], modules: &[(String, Vec<u8>)]) -> Vec<
 /// test: a test's part in its initramfs, which the init lays over the root,
 /// and for which it shows the writable layer (STD-STRUCT-27).
 fn image_with_the_shipped_init(parts: &Parts, at: &Path) -> PathBuf {
-    let (mut fs, line, system, written) =
-        the_shipped_init_starting(parts, &root_named(&parts.busybox, PROBE));
+    let (mut fs, line, system, written) = the_shipped_init_lined(
+        &root_named(&parts.busybox, PROBE),
+        initramfs_modules(parts),
+        true,
+    );
     fs.add(
         &format!("{}/etc/a-test-s-part", atomos_image_names::TEST_LAYER),
         0o644,
@@ -1232,11 +1235,29 @@ fn the_shipped_init_starting_with(
     root: &[u8],
     modules: Vec<(String, Vec<u8>)>,
 ) -> (Initramfs, String, Vec<u8>, atomos_image::verity::Written) {
+    the_shipped_init_lined(root, modules, false)
+}
+
+/// [`the_shipped_init_starting_with`], its line, where `fitted`, a test
+/// image's: ending in the words every test image's line ends in
+/// ([`atomos_image_names::TEST_LINE_END`]), under which alone `atomos-init`
+/// lays a test's parts over the root (REQ-BOOT-254).
+fn the_shipped_init_lined(
+    root: &[u8],
+    modules: Vec<(String, Vec<u8>)>,
+    fitted: bool,
+) -> (Initramfs, String, Vec<u8>, atomos_image::verity::Written) {
     let mut fs = Initramfs::new();
     add_the_init(&mut fs);
     add_these_modules(modules, &mut fs);
     let (system, written) = held(root);
-    let line = measured_line(&the_image_s_line(&written));
+    let mut line = measured_line(&the_image_s_line(&written));
+    if fitted {
+        for word in atomos_image_names::TEST_LINE_END {
+            line.push(' ');
+            line.push_str(word);
+        }
+    }
     add_the_line(&mut fs, &line);
     (fs, line, system, written)
 }
