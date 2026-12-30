@@ -44,12 +44,13 @@
 //! Floods over the network and parser bombs are the catalogue's next rows
 //! (roadmap M4.89).
 
+use atomos_layers_generator_interface::WORKLOAD;
+
 use super::layers::{ENDING, MEASURED, bash, judged, none_killed};
 use super::{
     ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in,
     reading,
 };
-use crate::layers::WORKLOAD;
 use crate::schema::Config;
 use crate::schema::journal::DIRTIED;
 

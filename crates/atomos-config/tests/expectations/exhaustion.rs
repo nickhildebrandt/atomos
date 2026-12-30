@@ -618,23 +618,6 @@ const OPEN_FILE_COST: u64 = 2_200;
 /// The most files a service may open, systemd's `HIGH_RLIMIT_NOFILE`.
 const SERVICE_FILES: u64 = 512 << 10;
 
-/// The tasks a workload is bounded at on a machine of `total` bytes whose
-/// slices keep `kept` percent of it: as many processes of
-/// `atomos_config::layers::PROCESS_COST` as half of its throttle holds, one
-/// at the least (decision 0152 §4, as `atomos_init::layers::of` lays it).
-fn workload_tasks(total: u64, kept: u8) -> u64 {
-    (workload_throttle(total, kept)
-        / atomos_config::layers::TASKS_OF_THE_THROTTLE
-        / atomos_config::layers::PROCESS_COST)
-        .max(1)
-}
-
-/// The workload's throttle on a machine of `total` bytes whose slices keep
-/// `kept` percent of it, as decision 0152's rule lays it.
-fn workload_throttle(total: u64, kept: u8) -> u64 {
-    atomos_config::layers::workload_most(total, kept).saturating_sub(total / 20)
-}
-
 /// Verifies: the coordinator's ruling of 2026-12-26 on the thread bomb and
 /// the files' attacker. Technique: worked figures. Oracle: below.
 #[test]
@@ -653,15 +636,16 @@ fn the_effect_s_router_meets_the_tasks_and_the_files_own_bounds_before_its_memor
     // worked on each machine's figures, its `MemTotal` taken a gibibyte
     // short of what it is given for what the firmware and the kernel keep.
     // Oracle: the kernel's `threads-max`, decision 0152's rule
-    // (`workload_most`), the costs measured.
+    // (`atomos_layers_generator_interface::of`), the costs measured.
     use atomos_config::memory::Shares;
     let router = (16_u64 << 30) - (1 << 30);
     let kept = Shares::WITHOUT_SEAT_SESSION.kept();
-    let throttle = workload_throttle(router, kept);
+    let laid = atomos_layers_generator_interface::of(router, kept);
+    let throttle = laid.high;
     assert!(
-        workload_tasks(router, kept) * THREAD_COST < throttle,
+        laid.tasks * THREAD_COST < throttle,
         "{} tasks of {THREAD_COST} bytes past the router's throttle of {throttle}",
-        workload_tasks(router, kept)
+        laid.tasks
     );
     assert!(
         SERVICE_FILES * OPEN_FILE_COST < throttle,
@@ -669,9 +653,9 @@ fn the_effect_s_router_meets_the_tasks_and_the_files_own_bounds_before_its_memor
     );
     let kiosk = 972_488_704;
     let kept = Shares::WITH_SEAT_SESSION.kept();
-    let throttle = workload_throttle(kiosk, kept);
-    assert!(workload_tasks(kiosk, kept) * THREAD_COST < throttle);
-    assert!(SERVICE_FILES * OPEN_FILE_COST > throttle);
+    let laid = atomos_layers_generator_interface::of(kiosk, kept);
+    assert!(laid.tasks * THREAD_COST < laid.high);
+    assert!(SERVICE_FILES * OPEN_FILE_COST > laid.high);
 }
 
 #[test]

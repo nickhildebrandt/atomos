@@ -345,7 +345,7 @@ const ROWS: &[Row] = &[
         id: "layers",
         claims: Claimed::Ids(&["layers:", "exhaustion:"]),
         oracle: Tests(&[
-            "systemd_reads_the_layers_slices_and_the_bounds_atomos_init_lays_over_them",
+            "systemd_reads_the_layers_slices_and_the_bounds_the_generator_lays_over_them",
         ]),
         scenario: Tests(EVERY_IMAGE),
         faults: Tests(BROKEN),

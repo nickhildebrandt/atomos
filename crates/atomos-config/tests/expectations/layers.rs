@@ -40,6 +40,7 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
     let inside = [
         "layers:floor",
         "layers:workload_bounded",
+        "layers:laid_at_every_reload",
         "layers:manager_share",
         "layers:tasks_from_the_start",
         "layers:lower_layers_serve",
@@ -2564,4 +2565,180 @@ fn the_service_manager_s_share_is_claimed_as_the_base_s_and_broken_by_the_defaul
             );
         }
     }
+}
+
+/// Verifies: REQ-BOOT-259. Requirement: decision 0152 §5 as amended
+/// 2026-12-30 -- a reload of systemd's units runs the layers' generator
+/// again, and the slices carry the floor and the bounds it lays in the
+/// generators' directory, as at the start; masked, the generator lays
+/// nothing at the reload, and the claim fails. Technique: equivalence
+/// partitioning -- the generator's drop-ins loaded with the numbers worked
+/// out; either slice's drop-in not loaded; each of the five numbers alone
+/// another; the reload refused -- with the claim's own words after its
+/// prelude run against a stand-in `systemctl` that answers what systemd
+/// would show. Oracle: systemd.generator(7) (a generator runs at every
+/// reload, its first directory `/run/systemd/generator`), and the numbers
+/// of the generator's interface crate's `of` for the machine's memory,
+/// worked out apart from the claim's shell. The breaker is held to its
+/// words here; that it breaks the claim on a machine is the QEMU run's
+/// (the flagship's, which breaks every claim).
+#[test]
+fn the_layers_are_laid_again_at_a_reload_and_a_masked_generator_breaks_it() {
+    let claims = layered("");
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == "layers:laid_at_every_reload")
+        .expect("claimed");
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("{:?}", claim.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "mkdir -p /run/systemd/system-generators && ln -s /dev/null \
+         /run/systemd/system-generators/atomos-layers-generator"
+    );
+    assert_eq!(
+        mends,
+        "rm /run/systemd/system-generators/atomos-layers-generator && systemctl daemon-reload"
+    );
+    let (_, words) = script_in(&claims, "layers:laid_at_every_reload")
+        .split_once(PRELUDE_ENDS)
+        .expect("the claim's words after its prelude");
+    for (partition, changed, said) in [
+        ("laid again", None, None),
+        (
+            "no floor laid",
+            Some((
+                "base.slice",
+                "DropInPaths",
+                "/etc/systemd/system/base.slice.d/10-atomos.conf",
+            )),
+            Some("no floor was laid over base.slice at the reload: it reads "),
+        ),
+        (
+            "no bounds laid",
+            Some(("workload.slice", "DropInPaths", "")),
+            Some("no bounds were laid over workload.slice at the reload: it reads "),
+        ),
+        (
+            "another floor",
+            Some(("base.slice", "MemoryMin", "0")),
+            Some("after the reload the base keeps 0 bytes, not "),
+        ),
+        (
+            "another throttle",
+            Some(("workload.slice", "MemoryHigh", "infinity")),
+            Some("after the reload the workload is throttled at infinity, not "),
+        ),
+        (
+            "another bound",
+            Some(("workload.slice", "MemoryMax", "infinity")),
+            Some("after the reload the workload is stopped at infinity, not "),
+        ),
+        (
+            "another swap",
+            Some(("workload.slice", "MemorySwapMax", "infinity")),
+            Some("after the reload the workload may swap infinity bytes, not "),
+        ),
+        (
+            "another bound of tasks",
+            Some(("workload.slice", "TasksMax", "infinity")),
+            Some("after the reload the workload's tasks are bounded at infinity, not "),
+        ),
+        (
+            "the reload refused",
+            Some(("systemd", "reload", "refused")),
+            Some("systemd did not reload its units"),
+        ),
+    ] {
+        let (held, printed, asked) = reloaded(words, changed);
+        assert_eq!(held, said.is_none(), "{partition}: {printed}");
+        if let Some(said) = said {
+            assert!(printed.starts_with(said), "{partition}: {printed}");
+        }
+        assert_eq!(
+            asked.lines().next(),
+            Some("systemctl daemon-reload"),
+            "{partition}: the reload is asked first"
+        );
+    }
+}
+
+/// What the reload claim's `words` did on a machine of 4 GiB whose image's
+/// slices keep nothing beside, with `systemctl` stood in for: after the
+/// reload, systemd shows the generator's drop-ins loaded with the numbers
+/// of [`atomos_layers_generator_interface::of`] -- but for the one property
+/// of one unit `changed` names, which shows its value instead, or the
+/// reload refused where `changed` names systemd's. Whether the words ended
+/// well, what they printed, and what systemd was asked, a line each.
+fn reloaded(words: &str, changed: Option<(&str, &str, &str)>) -> (bool, String, String) {
+    let total: u64 = 4 << 30;
+    let laid = atomos_layers_generator_interface::of(total, 0);
+    let generated = |slice: &str| format!("/run/systemd/generator/{slice}.d/50-atomos-memory.conf");
+    let shown = [
+        (
+            "base.slice",
+            "DropInPaths",
+            format!(
+                "/etc/systemd/system/base.slice.d/10-atomos.conf {}",
+                generated("base.slice")
+            ),
+        ),
+        ("base.slice", "MemoryMin", laid.floor.to_string()),
+        ("workload.slice", "DropInPaths", generated("workload.slice")),
+        ("workload.slice", "MemoryHigh", laid.high.to_string()),
+        ("workload.slice", "MemoryMax", laid.most.to_string()),
+        ("workload.slice", "MemorySwapMax", laid.swap.to_string()),
+        ("workload.slice", "TasksMax", laid.tasks.to_string()),
+    ];
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    std::fs::write(
+        at.join("meminfo"),
+        format!("MemTotal: {} kB\n", total / 1024),
+    )
+    .expect("the memory");
+    std::fs::create_dir(at.join("units")).expect("the image's units");
+    for (unit, property, value) in &shown {
+        let value = match changed {
+            Some((on, which, instead)) if on == *unit && which == *property => instead,
+            _ => value.as_str(),
+        };
+        std::fs::write(at.join(format!("{unit}.{property}")), value).expect("shown");
+    }
+    if changed.is_some_and(|(on, _, _)| on == "systemd") {
+        std::fs::write(at.join("refused"), "").expect("the reload refused");
+    }
+    atomos_testkit::executable::write(
+        at.join("systemctl"),
+        "#!/bin/sh\n\
+         echo \"systemctl $*\" >> \"$AT/log\"\n\
+         [ \"$1\" = show ] || exec test ! -e \"$AT/refused\"\n\
+         cat \"$AT/$4.${2#--property=}\"\n",
+        0o755,
+    );
+    let words = words
+        .replace("/proc/meminfo", &at.join("meminfo").display().to_string())
+        .replace(
+            "units=/etc/systemd/system;",
+            &format!("units={};", at.join("units").display()),
+        );
+    let ran = atomos_testkit::run::command("bash")
+        .args(["-c", &format!("fail() {{ echo \"$*\"; exit 1; }}; {words}")])
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                at.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .env("AT", at)
+        .output()
+        .expect("bash runs");
+    (
+        ran.status.success(),
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+        std::fs::read_to_string(at.join("log")).expect("systemd was asked"),
+    )
 }

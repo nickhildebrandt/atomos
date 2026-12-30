@@ -1,0 +1,33 @@
+[package]
+name = "atomos-layers-generator-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the layers' generator, the build and the kubelet share (decision 0152): the one arithmetic of the base's floor and the workload's bounds on a machine of its memory, the slices' names, the texts of the drop-ins the build writes and the generator fills in, and the reader of what the image's other slices keep"
+
+[package.metadata.atomos]
+domain = "machine"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said whole, with every cause under it, as a caller says it.
+atomos-error = { workspace = true }
+# The property tests' one configuration (CONTRIBUTING section 7).
+atomos-testkit = { workspace = true }
+# The floor and the bounds held within the memory for any memory and any
+# share kept (CONTRIBUTING section 7).
+proptest = { workspace = true }
+# A test's image, removed when the test ends (CONTRIBUTING 5d rule 31,
+# decision 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

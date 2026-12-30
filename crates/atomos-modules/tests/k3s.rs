@@ -408,7 +408,7 @@ fn the_agent_and_the_configuration_name_one_data_directory_and_one_port() {
         atomos_config::project::PODS_ROOT,
         format!(
             "/{}/{}",
-            atomos_config::layers::WORKLOAD,
+            atomos_layers_generator_interface::WORKLOAD,
             atomos_config::project::K3S_UNIT
         )
     );

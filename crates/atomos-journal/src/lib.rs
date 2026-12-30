@@ -28,8 +28,9 @@
 //! from another thread as it is said through a [`Sending`]. A reader of the
 //! journal finds an entry's message by one function, [`identity`](mod@identity):
 //! by its `MESSAGE_ID`, or by the name a program of atomos's wrote at the
-//! head of its text on a stream. `atomos-init` alone writes the kernel's
-//! log, before journald runs. The crate depends on nothing of this project
+//! head of its text on a stream. What runs before journald -- `atomos-init`,
+//! and atomos's systemd generators -- writes the kernel's log, through its
+//! one writer ([`kernel_log`]). The crate depends on nothing of this project
 //! but atomos-error, atomos-syscall, and atomos-programs, whose table tells
 //! a program of atomos's from a foreign one; besides the entries it writes
 //! only what a service tells systemd: [`notify`], of the same
@@ -56,6 +57,7 @@ pub mod ending;
 pub mod entry;
 pub mod file;
 pub mod identity;
+pub mod kernel_log;
 pub mod limit;
 pub mod message;
 pub mod notify;

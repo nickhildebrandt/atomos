@@ -250,13 +250,13 @@ fn a_seat_session_s_account_holds_what_every_login_together_may() {
 }
 
 /// Requirement: decision 0152 as amended 2026-12-26 (measurement 0412) --
-/// what an image's slices beside the base and the workload keep, as
-/// atomos-init reads it from the image's own drop-ins at every start, is
-/// what the build reckons the workload's declared need against
+/// what an image's slices beside the base and the workload keep, as the
+/// layers' generator reads it from the image's own drop-ins at every start,
+/// is what the build reckons the workload's declared need against
 /// (`atomos_config::memory::Shares::kept`): the logins' protection and the
 /// services' guarantee with a seat session, nothing without one. Technique:
 /// partition, every kind of seat session and none. Oracle: the module's
-/// drop-ins as built, read by atomos-init's one reader.
+/// drop-ins as built, read by the generator's one reader.
 #[test]
 fn what_the_slices_keep_is_what_the_build_reckons_the_workload_s_declared_need_against() {
     use atomos_config::memory::Shares;
@@ -268,7 +268,7 @@ fn what_the_slices_keep_is_what_the_build_reckons_the_workload_s_declared_need_a
         let sandbox = Watching::default();
         let (image, _) = build_in_order(source, &sandbox);
         let root = tempfile::tempdir().expect("a directory of the test's own");
-        for (path, _) in image.under(atomos_config::layers::UNITS) {
+        for (path, _) in image.under(atomos_layers_generator_interface::UNITS) {
             let path = path.trim_start_matches('/');
             let Some(contents) = image.read(&format!("/{path}")) else {
                 continue;
@@ -279,7 +279,8 @@ fn what_the_slices_keep_is_what_the_build_reckons_the_workload_s_declared_need_a
                 .expect("laid out");
         }
         assert_eq!(
-            atomos_init::layers::kept(root.path()).expect("the slices say what they keep"),
+            atomos_layers_generator_interface::kept(root.path())
+                .expect("the slices say what they keep"),
             shares.kept(),
             "{source}"
         );

@@ -1547,13 +1547,13 @@ fn unbounded(bounded: &Bounded<'_>, protected: Option<(&str, Amount)>) -> Option
             Some((setting, Amount::Share(share))) => none_of_it(setting, share),
             Some((setting, Amount::Mebibytes(0))) => Some(format!("{setting}=0M keeps nothing")),
             Some((setting, Amount::Mebibytes(size)))
-                if atomos_config::layers::kept_beside(bounded.unit) =>
+                if atomos_layers_generator_interface::beside(bounded.unit) =>
             {
                 Some(format!(
                     "{setting}={size}M is a size kept by a top-level slice beside the base and \
                      the workload, whose bound leaves room only for a share of the memory \
-                     (decision 0152 as amended 2026-12-26): atomos-init would refuse it at every \
-                     start and lay neither layer's bounds"
+                     (decision 0152 as amended 2026-12-26): the layers' generator would refuse it \
+                     at every start and lay neither layer's bounds"
                 ))
             }
             _ => None,
@@ -1587,15 +1587,15 @@ pub struct Carried<'a> {
     /// (`RuntimeMaxSec=`).
     pub runs_at_most: Option<&'a str>,
     /// The bounds of a slice, each written with no value, which
-    /// `atomos-init` fills in at every start from what the machine has
-    /// (decision 0152): `MemoryMin` of the base's slice, `TasksMax` of the
-    /// workload's. Laid over a slice, the drop-in says nothing else. Empty
-    /// for none.
+    /// `atomos-layers-generator` fills in at every start from what the
+    /// machine has (decision 0152): `MemoryMin` of the base's slice,
+    /// `TasksMax` of the workload's. Laid over a slice, the drop-in says
+    /// nothing else. Empty for none.
     pub bounds: &'a [&'a str],
 }
 
-/// The bounds of a slice a [`Carried`] leaves for `atomos-init` to fill
-/// in, as systemd.resource-control(5) names them.
+/// The bounds of a slice a [`Carried`] leaves for `atomos-layers-generator`
+/// to fill in, as systemd.resource-control(5) names them.
 const SLICE_BOUNDS: [&str; 6] = [
     "MemoryMin",
     "MemoryLow",
@@ -1674,7 +1674,10 @@ pub fn carried(rootfs: &mut Rootfs, carried: &Carried<'_>) -> Result<(), Error> 
             &SystemFile {
                 path: carried.path.to_owned(),
                 contents: text_or_refusal(&drop_in, &what)?,
-                because: format!("a slice's bounds atomos-init fills in, {}", carried.path),
+                because: format!(
+                    "a slice's bounds atomos-layers-generator fills in, {}",
+                    carried.path
+                ),
             },
         );
     }
@@ -2086,8 +2089,9 @@ mod tests {
 
     /// Requirement: decision 0152 §5 -- the bounds of a slice's memory and
     /// tasks are the machine's, so the image carries each setting with its
-    /// value left out, under the slice's section, for `atomos-init` to fill
-    /// in. Technique: one case of three settings, the whole text compared.
+    /// value left out, under the slice's section, for
+    /// `atomos-layers-generator` to fill in. Technique: one case of three
+    /// settings, the whole text compared.
     /// Oracle: systemd.resource-control(5), `[Slice]`, its `Memory*=` and
     /// `TasksMax=`.
     #[test]

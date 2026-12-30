@@ -126,6 +126,11 @@ atomos-kernel-modules = { workspace = true }
 # The key chord a kiosk's `administrator_key` is written as and the longest
 # its `blank_after` may be, in the one form its compositor takes them.
 atomos-kiosk-options = { workspace = true }
+# Decision 0152's one arithmetic of the base's floor and the workload's
+# bounds, the slices' names and the constants the claims work them out by
+# on the machine: the generator's interface crate, so that a build
+# reckons a workload's need by the rule the machine lays.
+atomos-layers-generator-interface = { workspace = true }
 # What multicast DNS sent on a link is held to (RFC 6762), the one
 # judgement the reflector holds what it passes on to as well (decision
 # 0284), which a machine's own multicast DNS is classified by

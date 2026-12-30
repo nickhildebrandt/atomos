@@ -39,6 +39,16 @@ is thawed whichever step failed · **Amended 2026-12-28** (block
 stormqueues, measurement 0491): §3 -- the service manager's scope,
 `init.scope`, at the base's share of a busy processor; §6 -- neither
 `system.slice` at it nor `PrivatePIDs=`; §8 -- `layers:manager_share` ·
+**Amended 2026-12-30** (block slicesizing, archreview-r43 R43-4 and
+r64 R64-11, after the block layersgenerator): §5 -- the floor and the
+workload's bounds are laid by a systemd generator of atomos's own,
+`atomos-layers-generator`, at every start and every reload, not by PID 1,
+which keeps no part of them; their arithmetic is written once, in the
+generator's interface crate, `atomos-layers-generator-interface`, which the
+generator, the build's requirements, the kubelet's reservation and the
+claims' constants read; bounds it cannot lay are said at the kernel's error
+level and the generator fails, which systemd says; §8 --
+`layers:laid_at_every_reload` ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -193,14 +203,15 @@ third of its pace beside a busy workload at equal shares and all of it at
    A share that is a fixed part of the memory is said as systemd's
    percentage, which systemd works out as it loads the slice; a share with
    a least and a most, or made of other shares -- the base's floor, the
-   workload's bounds -- `atomos-init` works out before systemd starts, as
-   below. A service's own guarantee does not grow with the machine and is
+   workload's bounds -- `atomos-layers-generator` works out before systemd
+   loads a unit, as below *(amended 2026-12-30; first `atomos-init`, before
+   systemd started)*. A service's own guarantee does not grow with the machine and is
    a size. Every one of them is written by the unit module's drop-ins, the
    one place a drop-in is written, through the one writer of a unit's file:
    `systemd::bound` for the shares systemd works out (Q-229),
-   `systemd::carried` for the two drop-ins `atomos-init` fills for this
-   decision, each setting with its value left out; and `atomos-init` writes
-   no unit's text of its own. What a
+   `systemd::carried` for the two drop-ins `atomos-layers-generator` fills
+   for this decision, each setting with its value left out; and the
+   generator writes no unit's text of its own. What a
    person's session runs in is logind's, not a layer: a login's processes,
    a desktop session's and a kiosk's among them, run in their session's
    scope under `user.slice` (Q-154), bounded by Q-229's shares and below no
@@ -221,8 +232,8 @@ third of its pace beside a busy workload at equal shares and all of it at
    `base.slice` and `workload.slice`, the greater of its `MemoryMin=` and its
    `MemoryLow=` -- a whole percentage, as the unit module writes them,
    the last drop-in in systemd's order saying each -- all of them added
-   (`atomos_init::layers::kept`), and the workload's bound is the memory less
-   the floor, the room and that (`atomos_init::layers::of`). An image with a
+   (`atomos_layers_generator_interface::kept`), and the workload's bound is the memory
+   less the floor, the room and that (`atomos_layers_generator_interface::of`). An image with a
    seat session keeps 38 %; one without keeps nothing, and its bounds are
    what they were. A share that is no percentage, or shares above the whole,
    leave the layers unlaid and said, which the claims find. The kubelet
@@ -254,13 +265,45 @@ third of its pace beside a busy workload at equal shares and all of it at
    rather than a share of the memory is proposed in measurement 0412, not
    decided.
 
-   The floor and the workload's bounds: how much memory a machine has only
-   the machine knows, so `atomos-init` works the floor, the
-   bound, the throttle and the swap out of `MemTotal`, as it does the ARC's share
-   (decision 0054) and the connection table's (measurement 0097), and lays
-   them over the two slices for that boot under `/run/systemd/system`. The
-   claims work the same numbers out on the machine, and a test runs their
-   arithmetic beside `atomos-init`'s for machines of every size, to the byte.
+   The floor and the workload's bounds *(amended 2026-12-30, block
+   slicesizing)*: how much memory a machine has only the machine knows,
+   so a systemd generator of atomos's own, `atomos-layers-generator`, works
+   the floor, the bound, the throttle, the swap and the tasks out of
+   `MemTotal` as `sysinfo(2)` counts it -- the one reader the ARC's most
+   (decision 0054) and the connection table (measurement 0097) are sized by
+   -- and lays them over the two slices for that boot, at every start and
+   every reload, in the directory systemd hands its generators,
+   `/run/systemd/generator`. Nothing of it has to come before the real
+   init, and a generator is where systemd's own design puts work done
+   before the units load: the ARC's most and the connection table's size
+   left PID 1 for units of their own, and a version on trial's drop-ins for
+   a generator, on 2026-12-23 (docs/boot/atomos-init.md, "What PID 1
+   does"). Bounds it cannot lay -- the memory not said, a text the image
+   carries missing or not filled, a share no share -- are said at the
+   kernel's error level, which the console shows, and the generator exits
+   1, which systemd says too; the slices start without them, and the claims
+   find it: no machine runs without its shares unsaid. A reload empties
+   that directory and runs the generator again over the same image: were a
+   slice's drop-in under `/etc` changed since the start to keep a size, it
+   lays nothing, and the slices stand without the start's bounds until a
+   reload that lays them, said at the error level as at a start (the build
+   writes no such drop-in, and nothing of atomos does at run time). Laid
+   among the generators' drop-ins, below `/etc` and `/run/systemd/system`,
+   the two are read before any drop-in of a later name there -- as the
+   claims' breakers are -- and one of their own name under `/etc` would
+   take their place; the build writes none. The arithmetic is
+   written once, in the generator's interface crate,
+   `atomos-layers-generator-interface`: the generator, the build's
+   requirements, the kubelet's reservation and the claims' constants read
+   it, and none of them links PID 1 or the generator's program for it
+   (CONTRIBUTING §5d rule 4). The claims work the same numbers out on the
+   machine with the shell's arithmetic, as their oracle, and a test runs
+   that arithmetic beside the generator's for machines of every size, to
+   the byte. Until 2026-12-30 `atomos-init` worked them out of
+   `/proc/meminfo` and laid them under `/run/systemd/system` before systemd
+   started, "as it does the ARC's share and the connection table's" -- both
+   of which had left PID 1 on 2026-12-23; the placement was the
+   builder's (the status line above), and moved with them.
 6. **What a measurement did not show to help is not taken**
    ([measurement 0140](../measurements/0140-what-protects-the-base.md)): no
    control of a group's IO -- ZFS writes from its own threads, so none acts
@@ -312,6 +355,8 @@ third of its pace beside a busy workload at equal shares and all of it at
    version's causes from the machine's. The order above stands whole, and
    the early key's halt with it, but for the measured state's 69.)*
 8. **Claims on every image**: `layers:floor`, `layers:workload_bounded`,
+   `layers:laid_at_every_reload` (amended 2026-12-30: the generator lays
+   them again at every reload, which empties its directory),
    `layers:manager_share` (amended 2026-12-28, measurement 0491) and
    `layers:tasks_from_the_start` (L2), and `layers:lower_layers_serve` (L3) -- the workload frozen, killed
    and stopped, with a stand-in of the claim's own so that an empty workload

@@ -146,7 +146,7 @@ impl Shares {
     /// (decision 0152 as amended 2026-12-26): for each slice the greater of
     /// what is guaranteed it and what is protected for it -- the logins'
     /// protection and the services' guarantee -- as
-    /// `atomos_init::layers::kept` reads them from the drop-ins the memory
+    /// `atomos_layers_generator_interface::kept` reads them from the drop-ins the memory
     /// module writes, which a test of the modules holds it to.
     #[must_use]
     pub const fn kept(self) -> u8 {

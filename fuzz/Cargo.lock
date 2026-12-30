@@ -513,6 +513,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-layers-generator-interface",
  "atomos-mdns",
  "atomos-mounts",
  "atomos-namespace",
@@ -1172,6 +1173,7 @@ dependencies = [
  "atomos-kiosk-options",
  "atomos-kms",
  "atomos-kubernetes",
+ "atomos-layers-generator-interface",
  "atomos-ledger",
  "atomos-location",
  "atomos-login",
@@ -1732,6 +1734,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-layers-generator-interface"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ledger"
 version = "0.1.0"
 dependencies = [
@@ -1996,8 +2005,8 @@ dependencies = [
  "atomos-error",
  "atomos-http-agent",
  "atomos-https",
- "atomos-init",
  "atomos-journal",
+ "atomos-layers-generator-interface",
  "atomos-metrics",
  "atomos-namespace",
  "atomos-netlink",

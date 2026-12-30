@@ -18,7 +18,10 @@ requires its authorities, laid once when the vault is open, no restart
 waits for anything, and no start of the machine waits for k3s
 ([below](#how-a-member-starts)); the trial's admission started by the
 fallback's reason, not its success, amended 2026-12-28 by the block
-`earlydoneupdate` (roadmap M9.103, in the amendment of 2026-12-26 below)
+`earlydoneupdate` (roadmap M9.103, in the amendment of 2026-12-26 below);
+the slices' bounds laid by `atomos-layers-generator`, not `atomos-init`,
+and their arithmetic read from its interface crate, amended 2026-12-30 by
+the block slicesizing (decision 0152 as amended that day)
 · **Built on:** `feat/k3s-cluster`
 (roadmap M5.1) · **Amends:** [0047](0047-k3s-and-the-cluster-stack.md)
 (Traefik not run until the cluster's images are built) · **Measurement:**
@@ -549,8 +552,8 @@ journal, the clock, the firewall or -- on a router member -- the routing.
 - **The unit's own bounds** *(amended 2026-12-23, and 2026-12-26 with
   the slice)*: none of its own -- the workload's slice it stands in says
   the weight on the processors (`CPUWeight=100`, the base's ten times it
-  under decision 0152) and, laid by `atomos-init` at every start, its
-  memory's bounds and its tasks, as many processes as half of its
+  under decision 0152) and, laid by the layers' generator at every start
+  (`atomos-init` until 0152's amendment of 2026-12-30), its memory's bounds and its tasks, as many processes as half of its
   throttle holds (decision 0152 §4, amended 2026-12-26); k3s is held to
   its measured share, 836 MiB (measurement 0136, amended 2026-12-25), by
   the requirements and `k3s:memory`, which reads its subgroup's peak, the
@@ -562,11 +565,11 @@ journal, the clock, the firewall or -- on a router member -- the routing.
   `atomos-node cluster-join` from `/proc` (`atomos_node::kubelet`):
   `system-reserved` the memory that is not the workload's, less what the
   kubelet keeps free, which it counts apart -- the machine's less the
-  `MemoryMax=` `atomos-init` lays over the workload's slice, worked out by the same code (`atomos_init::layers::of`; amended
+  `MemoryMax=` the layers' generator lays over the workload's slice, worked out by the same code (`atomos_layers_generator_interface::of`, `atomos_init::layers::of` until 2026-12-30; amended
   2026-12-23, so that what the kubelet gives the pods and k3s together is
   what the slice they share holds; the slice's own throttle and bound hold
   them, the kubelet bounds the pods' group a twentieth above, and its
-  eviction threshold is of the whole machine's free memory) -- and the kernel's tasks less the workload's slice's (`atomos_init::layers::of`; amended 2026-12-26, first a fifth of them); `kube-reserved` k3s's own measured memory, the same
+  eviction threshold is of the whole machine's free memory) -- and the kernel's tasks less the workload's slice's (`atomos_layers_generator_interface::of`; amended 2026-12-26, first a fifth of them); `kube-reserved` k3s's own measured memory, the same
   on every machine; `eviction-hard` a twentieth of the memory, never less
   than the kubelet's own 100 MiB, beside its own thresholds of the disks.
   The kubelet bounds the pods' group to what is left
@@ -663,8 +666,8 @@ journal, the clock, the firewall or -- on a router member -- the routing.
   0152's slices land with this one. k3s's unit names no layer, so the unit
   builder places it in the workload (`Slice=workload.slice`, 0152 §2); the
   workload's slice says its weight and its share of the tasks, and
-  `atomos-init` lays its bounds and the base's floor at every start (0152
-  §5). The names are `atomos_config::layers`'s alone, and the kubelet's
+  the layers' generator lays its bounds and the base's floor at every
+  start (0152 §5, amended 2026-12-30). The names are `atomos_layers_generator_interface`'s alone, and the kubelet's
   share of the tasks is held to the slice's by a test. k3s's own
   `MemoryHigh=` of its measured 1 GiB, which the branch wrote on the unit,
   is gone with the one rule that sizes memory by slice: k3s is held to

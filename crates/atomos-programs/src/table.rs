@@ -538,6 +538,25 @@ pub const KEYRING: Program = Program {
     opens_beneath: false,
 };
 
+/// `atomos-layers-generator`, built by `crates/atomos-layers-generator`.
+pub const LAYERS_GENERATOR: Program = Program {
+    name: "atomos-layers-generator",
+    package: "atomos-layers-generator",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-layers-generator",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    reach: Reach::Carried,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+};
+
 /// `atomos-location`, built by `crates/atomos-location`.
 pub const LOCATION: Program = Program {
     name: "atomos-location",
@@ -1195,6 +1214,7 @@ pub const PROGRAMS: &[Program] = &[
     INIT,
     INSTANCE_LISTENER,
     KEYRING,
+    LAYERS_GENERATOR,
     LOCATION,
     LOGIN,
     NETWORK_MANAGER,

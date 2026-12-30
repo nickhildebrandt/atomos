@@ -301,6 +301,10 @@ atomos-jsonpath = { path = "../crates/atomos-jsonpath" }
 # module's `.modinfo` (`read_modinfo`), read by the one reader the build and
 # PID 1 share (roadmap M15.71).
 atomos-kernel-modules = { path = "../crates/atomos-kernel-modules" }
+# The layers' drop-ins as their generator reads them at every start: what a
+# slice beside the base and the workload keeps, and the texts it fills in
+# (`fill_layers_drop_in`, decision 0152).
+atomos-layers-generator-interface = { path = "../crates/atomos-layers-generator-interface" }
 # A call to the login daemon, as the greeter and a lock screen send it
 # (`read_login_call`).
 atomos-login = { path = "../crates/atomos-login" }
@@ -1153,6 +1157,10 @@ path = "targets/read_installation.rs"
 [[bin]]
 name = "read_disk_holding"
 path = "targets/read_disk_holding.rs"
+
+[[bin]]
+name = "fill_layers_drop_in"
+path = "targets/fill_layers_drop_in.rs"
 
 [[bin]]
 name = "read_mountinfo"

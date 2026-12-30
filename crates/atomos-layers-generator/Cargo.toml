@@ -1,0 +1,49 @@
+[package]
+name = "atomos-layers-generator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The systemd generator that lays the base's floor of memory and the workload's bounds of memory and of tasks over the two slices at every start and every reload, worked out of the machine's memory (decision 0152)"
+
+[package.metadata.atomos]
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+domain = "machine"
+role = "service"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+atomos-error = { workspace = true }
+# The priority a line is said at, and the one writer of the kernel's log,
+# where systemd's generators say what they did.
+atomos-journal = { workspace = true }
+# Decision 0152's one arithmetic, the slices' names, the texts the image
+# carries and the reader of what the other slices keep, which the build
+# and the kubelet read too: the generator's interface crate.
+atomos-layers-generator-interface = { workspace = true }
+# The memory the kernel counts, by sysinfo(2): the one reader of it, which
+# the ARC's most and the connection table are sized by too.
+atomos-syscall = { workspace = true }
+# The kernel's answer where it does not say the memory.
+atomos-syscall-process = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What the program is linked against (tests/linked.rs, decision 0039), and
+# the program run as systemd runs it (tests/program.rs).
+atomos-testkit = { workspace = true }
+# A test's directory, removed when the test ends (CONTRIBUTING 5d rule 31,
+# decision 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

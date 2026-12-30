@@ -1,10 +1,12 @@
+== /etc/systemd/system-generators/atomos-layers-generator  link to /usr/lib/atomos/atomos-layers-generator, 0777, 0:0
 == /etc/systemd/system/base.slice  file, 0644, 0:0
 # Written by atomos: the base's slice, which keeps its floor (0152).
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The base every layer above stands on: storage, network, keys, the agent
 # Its floor of memory (MemoryMin=) is this machine's, laid over it by
-# atomos-init at every start: base.slice.d/50-atomos-memory.conf in /run.
+# atomos-layers-generator at every start: base.slice.d/50-atomos-memory.conf
+# in /run/systemd/generator.
 
 [Slice]
 # Ten times the workload's share of a busy processor: a base service
@@ -25,27 +27,28 @@ CPUWeight=1000
 [Unit]
 Description=Everything above the base, bounded below it
 # Its bounds of memory (MemoryHigh=, MemoryMax=, MemorySwapMax=) and
-# of tasks (TasksMax=) are this machine's, laid over it by atomos-init
-# at every start: workload.slice.d/50-atomos-memory.conf in /run.
+# of tasks (TasksMax=) are this machine's, laid over it by
+# atomos-layers-generator at every start:
+# workload.slice.d/50-atomos-memory.conf in /run/systemd/generator.
 
 [Slice]
 CPUWeight=100
 == /usr/lib/atomos/layers/base-memory.conf  file, 0644, 0:0
-# Written by atomos: a slice's bounds atomos-init fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
 # Changes here are replaced on the next build; change the configuration instead.
-# Laid over the base's slice by atomos-init at this start, its number
-# this machine's: an eighth of its memory, within the floor's least and
-# its most (decision 0152).
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
 [Slice]
 MemoryMin=
 == /usr/lib/atomos/layers/workload-memory.conf  file, 0644, 0:0
-# Written by atomos: a slice's bounds atomos-init fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
 # Changes here are replaced on the next build; change the configuration instead.
-# Laid over the workload's slice by atomos-init at this start, its
-# numbers this machine's: its memory less the base's floor and the room
-# kept, stopped there and throttled a twentieth below it, and an eighth
-# of it swapped at the most, and as many tasks as processes of a fork
-# bomb half of its throttle holds (decision 0152).
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
 [Slice]
 MemoryHigh=
 MemoryMax=

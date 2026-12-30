@@ -101,7 +101,10 @@ identity or fields, from its one `say` (rule 27):
   takes the entries as their text: what a test read before, it reads
   unchanged.
 - **Exceptions, by reason.** `atomos-init` writes the kernel's log
-  (`/dev/kmsg`): it runs before journald. A helper that confines itself
+  (`/dev/kmsg`): it runs before journald; and so do atomos's systemd
+  generators, which run before it too (**amended 2026-12-30**, block
+  slicesizing: `atomos-trial-generator` and `atomos-layers-generator`), each
+  through the one writer of that log, `atomos_journal::kernel_log`. A helper that confines itself
   (decision 0139) writes text: its list of calls holds no socket's. A
   program whose unit hands its standard error to the console as well
   (`journal+console`) on every machine -- the keyring, whose vault that

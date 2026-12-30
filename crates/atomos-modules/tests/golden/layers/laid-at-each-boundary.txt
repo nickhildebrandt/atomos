@@ -1,0 +1,378 @@
+== MemTotal 268435456, kept 0%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=67108864
+== MemTotal 268435456, kept 0%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=87241524
+MemoryMax=100663296
+MemorySwapMax=33554432
+TasksMax=152
+== MemTotal 536870912, kept 0%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=134217728
+== MemTotal 536870912, kept 0%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=174483047
+MemoryMax=201326592
+MemorySwapMax=67108864
+TasksMax=304
+== MemTotal 1073741824, kept 0%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=134217728
+== MemTotal 1073741824, kept 0%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=483183821
+MemoryMax=536870912
+MemorySwapMax=134217728
+TasksMax=842
+== MemTotal 972488704, kept 0%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=134217728
+== MemTotal 972488704, kept 0%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=424963277
+MemoryMax=473587712
+MemorySwapMax=121561088
+TasksMax=741
+== MemTotal 4294967296, kept 0%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=536870912
+== MemTotal 4294967296, kept 0%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=1932735284
+MemoryMax=2147483648
+MemorySwapMax=536870912
+TasksMax=3370
+== MemTotal 8589934592, kept 0%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=1073741824
+== MemTotal 8589934592, kept 0%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=4939212391
+MemoryMax=5368709120
+MemorySwapMax=1073741824
+TasksMax=8613
+== MemTotal 17179869184, kept 0%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=1073741824
+== MemTotal 17179869184, kept 0%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=12025908429
+MemoryMax=12884901888
+MemorySwapMax=2147483648
+TasksMax=20971
+== MemTotal 21474836480, kept 0%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=1073741824
+== MemTotal 21474836480, kept 0%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=15569256448
+MemoryMax=16642998272
+MemorySwapMax=2684354560
+TasksMax=27150
+== MemTotal 274877906944, kept 0%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=1073741824
+== MemTotal 274877906944, kept 0%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=211956636058
+MemoryMax=225700531405
+MemorySwapMax=34359738368
+TasksMax=369623
+== MemTotal 268435456, kept 38%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=67108864
+== MemTotal 268435456, kept 38%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=0
+MemoryMax=0
+MemorySwapMax=33554432
+TasksMax=1
+== MemTotal 536870912, kept 38%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=134217728
+== MemTotal 536870912, kept 38%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=0
+MemoryMax=0
+MemorySwapMax=67108864
+TasksMax=1
+== MemTotal 1073741824, kept 38%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=134217728
+== MemTotal 1073741824, kept 38%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=75161928
+MemoryMax=128849019
+MemorySwapMax=134217728
+TasksMax=131
+== MemTotal 972488704, kept 38%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=134217728
+== MemTotal 972488704, kept 38%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=55417570
+MemoryMax=104042005
+MemorySwapMax=121561088
+TasksMax=96
+== MemTotal 4294967296, kept 38%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=536870912
+== MemTotal 4294967296, kept 38%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=300647712
+MemoryMax=515396076
+MemorySwapMax=536870912
+TasksMax=524
+== MemTotal 8589934592, kept 38%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=1073741824
+== MemTotal 8589934592, kept 38%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=1675037247
+MemoryMax=2104533976
+MemorySwapMax=1073741824
+TasksMax=2921
+== MemTotal 17179869184, kept 38%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=1073741824
+== MemTotal 17179869184, kept 38%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=5497558140
+MemoryMax=6356551599
+MemorySwapMax=2147483648
+TasksMax=9586
+== MemTotal 21474836480, kept 38%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=1073741824
+== MemTotal 21474836480, kept 38%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=7408818586
+MemoryMax=8482560410
+MemorySwapMax=2684354560
+TasksMax=12919
+== MemTotal 274877906944, kept 38%: /run/systemd/generator/base.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the base's slice by atomos-layers-generator at every start,
+# its number this machine's: an eighth of its memory, within the floor's
+# least and its most (decision 0152).
+[Slice]
+MemoryMin=1073741824
+== MemTotal 274877906944, kept 38%: /run/systemd/generator/workload.slice.d/50-atomos-memory.conf
+# Written by atomos: a slice's bounds atomos-layers-generator fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Changes here are replaced on the next build; change the configuration instead.
+# Laid over the workload's slice by atomos-layers-generator at every
+# start, its numbers this machine's: its memory less the base's floor
+# and the room kept, stopped there and throttled a twentieth below it,
+# and an eighth of it swapped at the most, and as many tasks as
+# processes of a fork bomb half of its throttle holds (decision 0152).
+[Slice]
+MemoryHigh=107503031420
+MemoryMax=121246926767
+MemorySwapMax=34359738368
+TasksMax=187470
