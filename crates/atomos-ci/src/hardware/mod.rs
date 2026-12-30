@@ -1178,7 +1178,7 @@ fn renderer_of(remote: &Remote, boot: &str) -> String {
     )
     .map_or_else(
         |_| record::UNKNOWN.to_owned(),
-        |said| record::renderer(&text(&said)),
+        |said| record::renderer(&said),
     )
 }
 

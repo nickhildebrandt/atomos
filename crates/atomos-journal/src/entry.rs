@@ -402,36 +402,22 @@ mod tests {
 
     const UNIT: FieldName = FieldName::new("UNIT");
 
-    /// The fields of a native datagram, read back as journald reads them.
+    /// The fields of a native datagram, read back as journald reads them:
+    /// one entry, whole, framed as the export format frames an entry's
+    /// fields, by the crate's one reader of it.
     fn fields(datagram: &[u8]) -> Vec<(String, Vec<u8>)> {
-        let mut fields = Vec::new();
-        let mut rest = datagram;
-        while !rest.is_empty() {
-            let end = rest
-                .iter()
-                .position(|byte| *byte == b'\n')
-                .unwrap_or_else(|| panic!("a field ends with a newline"));
-            let head = &rest[..end];
-            if let Some(equals) = head.iter().position(|byte| *byte == b'=') {
-                fields.push((
-                    String::from_utf8_lossy(&head[..equals]).into_owned(),
-                    head[equals + 1..].to_vec(),
-                ));
-                rest = &rest[end + 1..];
-            } else {
-                let length = u64::from_le_bytes(
-                    rest[end + 1..end + 9]
-                        .try_into()
-                        .unwrap_or_else(|_| panic!("eight bytes of length")),
-                );
-                let length = usize::try_from(length).unwrap_or_else(|_| panic!("a length"));
-                let value = rest[end + 9..end + 9 + length].to_vec();
-                assert_eq!(rest[end + 9 + length], b'\n');
-                fields.push((String::from_utf8_lossy(head).into_owned(), value));
-                rest = &rest[end + 10 + length..];
-            }
-        }
-        fields
+        let read = atomos_journal_export::native::read(datagram);
+        let entry = read.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        entry
+            .fields
+            .into_iter()
+            .map(|field| {
+                (
+                    String::from_utf8_lossy(&field.name).into_owned(),
+                    field.value,
+                )
+            })
+            .collect()
     }
 
     fn value<'a>(fields: &'a [(String, Vec<u8>)], name: &str) -> Option<&'a [u8]> {
