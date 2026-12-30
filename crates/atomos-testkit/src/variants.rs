@@ -276,7 +276,7 @@ impl Draft {
                 // them -- "proprietary: false; project: <name>" -- by the framing itself
                 // rather than the finding's code, as the name is each variant's own.
                 let facts = format!("proprietary: false; project: {name}");
-                let digest = hex::encode(atomos_cryptography::digest::framed(
+                let digest = atomos_hexadecimal::encode(atomos_cryptography::digest::framed(
                     "atomos finding facts",
                     &[b"proprietary-left-out", b"", facts.as_bytes()],
                 ));

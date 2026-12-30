@@ -23,7 +23,7 @@
 )]
 fn a_program_that_only_digests_needs_no_libssl() {
     assert_eq!(
-        hex::encode(atomos_openssl::sha::sha256(b"abc")),
+        atomos_hexadecimal::encode(atomos_openssl::sha::sha256(b"abc")),
         "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
     );
     let image = std::fs::read("/proc/self/exe").expect("the test program's own image");

@@ -48,6 +48,8 @@ atomos-catalogue = { workspace = true }
 # (§12f), and its key, held as secrets are (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# A file's identity in the cursor, as hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The coding each request is sent in, named by the one table of HTTP's
 # content codings, as the settings say it (roadmap M7.72).
 atomos-http = { workspace = true }
@@ -106,8 +108,6 @@ atomos-varlink = { workspace = true }
 atomos-vault = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-# A file's identity in the cursor, as hexadecimal (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

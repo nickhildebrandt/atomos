@@ -181,9 +181,9 @@ fn generations_held(port: u16, root: &Path) -> BTreeMap<String, Option<u32>> {
         .iter()
         .flat_map(|file| {
             (0..=GENERATIONS).map(move |number| {
-                let digest = hex::encode(atomos_cryptography::digest::content(&generation(
-                    file, number,
-                )));
+                let digest = atomos_hexadecimal::encode(atomos_cryptography::digest::content(
+                    &generation(file, number),
+                ));
                 (digest, ((*file).to_owned(), number))
             })
         })

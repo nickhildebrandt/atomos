@@ -669,7 +669,7 @@ fn scalar(value: &str) -> String {
 /// The SHA-256 of `bytes`, as the pins write it.
 #[must_use]
 pub fn sha256(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::content(bytes))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// The protocols `pins` names, each read from its XML in `protocols` and

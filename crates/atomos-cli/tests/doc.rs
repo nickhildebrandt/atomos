@@ -277,7 +277,7 @@ fn a_part_whose_source_is_absent_is_not_in_the_model_and_nothing_names_its_absen
     assert_eq!(bills[0]["components"], components(&bill));
     assert_eq!(
         bills[0]["sha512"],
-        hex::encode(atomos_cryptography::digest::content_sha512(
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content_sha512(
             &std::fs::read(&bill).expect("the bill")
         ))
     );

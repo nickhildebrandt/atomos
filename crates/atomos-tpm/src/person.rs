@@ -457,7 +457,7 @@ pub fn record_name(naming: &Key, uid: u32) -> Result<String, Error> {
     let named: [u8; mac::LENGTH] = key
         .sign(format!("{NAMED}{uid}").as_bytes())
         .map_err(|why| Error::Underived(why.to_string()))?;
-    Ok(hex::encode(named))
+    Ok(atomos_hexadecimal::encode(named))
 }
 
 /// `naming`, the machine's naming key -- made once, by [`new_key`] --,
@@ -525,8 +525,8 @@ fn held(loaded: &ObjectPublic) -> Result<(), Error> {
     if loaded.policy != policy() {
         return Err(Error::NotAPersonsKey(format!(
             "its object's policy is {}, not TPM2_PolicyAuthValue's {}",
-            hex::encode(&loaded.policy),
-            hex::encode(policy())
+            atomos_hexadecimal::encode(&loaded.policy),
+            atomos_hexadecimal::encode(policy())
         )));
     }
     Ok(())
@@ -620,7 +620,7 @@ mod tests {
     #[test]
     fn the_object_is_bound_to_its_authorization_value_under_dictionary_attack_protection() {
         assert_eq!(
-            hex::encode(policy()),
+            atomos_hexadecimal::encode(policy()),
             "8fcd2169ab92694e0c633f1ab772842b8241bbc20288981fc7ac1eddc1fddb0e"
         );
         assert_eq!(ATTRIBUTES, 0x0000_0092);
@@ -769,14 +769,14 @@ mod tests {
         let derived = SecretBox::new(Box::new([7; KEY]));
         let key = wrapping(&derived, &[9; KEY]).expect("derived");
         assert_eq!(
-            hex::encode(key.expose_secret()),
+            atomos_hexadecimal::encode(key.expose_secret()),
             "38510e022f3d29484f673c938c1cb0d870781537055e9a4d7885df079d054825"
         );
         // The object's authorization value: the same derivation of the
         // password's key alone under its own label, `info:'atomos person
         // record authorisation'` and `hexkey:` the 32 bytes of 0x07.
         assert_eq!(
-            hex::encode(authorisation(&derived).expect("derived").expose_secret()),
+            atomos_hexadecimal::encode(authorisation(&derived).expect("derived").expose_secret()),
             "706c96bd55a54173caa7ce0068c206a86750507b83a80813583b1d769552ade5"
         );
         // A secret of another length is no record's, refused before
@@ -800,11 +800,11 @@ mod tests {
         let keys = keys(&SecretBox::new(Box::new([5; KEY]))).expect("derived");
         let (store, home) = (keys.store.expose_secret(), keys.home.expose_secret());
         assert_eq!(
-            hex::encode(store),
+            atomos_hexadecimal::encode(store),
             "dd71c2ab626e1045045bc13e0d52704eedd408c0d60bc9eff35753ffb8a4acba"
         );
         assert_eq!(
-            hex::encode(home),
+            atomos_hexadecimal::encode(home),
             "0abe1ddf9f2ec8225fb261d833bdcbbc6ac5f25d46911eec4e8c53be0fe189c6"
         );
         assert_ne!(store, home);

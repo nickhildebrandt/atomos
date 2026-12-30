@@ -26,13 +26,13 @@ thiserror = { workspace = true }
 atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The digest SOURCE names, its bytes made hexadecimal the one way (§5d rule
+# 28).
+atomos-hexadecimal = { workspace = true }
 # The one writer of a test's ELF files, and the one way a test starts a
 # program, `readelf` and the loader among them, which the oracles hold the
 # reader to (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }
-# The digest SOURCE names, its bytes made hexadecimal the one way (§5d rule
-# 28).
-hex = { workspace = true }
 # What the reader reads of what the writer wrote, over any names and bytes
 # (§7).
 proptest = { workspace = true }

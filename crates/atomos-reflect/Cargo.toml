@@ -52,12 +52,12 @@ thiserror = { workspace = true }
 # A datagram waited for within a bound, a signal never ending the wait
 # (§5d rule 38).
 atomos-cryptography = { workspace = true }
+# The datagrams the isolation oracle (tests/within.rs) hands its fixture and
+# reads back, as hexadecimal text.
+atomos-hexadecimal = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039), and
 # how long a test waits (§5d rule 35).
 atomos-testkit = { workspace = true }
-# The datagrams the isolation oracle (tests/within.rs) hands its fixture and
-# reads back, as hexadecimal text.
-hex = { workspace = true }
 # The readers held to any input, and the filter to the allowed set (§7);
 # the afl targets are fuzz/targets/read_reflect_table.rs,
 # read_ssdp_message.rs, reflect_mdns.rs and reflect_ssdp.rs.

@@ -280,7 +280,7 @@ fn the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them() {
     let field = |name: &str| -> Vec<u8> {
         let line = signer_line(said, &format!("SIGNER attest {name} "));
         let value = line.rsplit(' ').next().unwrap_or_default();
-        hex::decode(value).unwrap_or_else(|why| panic!("{name}: {why}\n{line}"))
+        atomos_hexadecimal::decode(value).unwrap_or_else(|why| panic!("{name}: {why}\n{line}"))
     };
     let area = Public::read_sized(&area(said, "attesting"))
         .unwrap_or_else(|why| panic!("the key's public area: {why}"));
@@ -321,8 +321,8 @@ fn the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them() {
         "systemd's log names no measurement into PCR 11"
     );
     assert_eq!(
-        hex::encode(eleven),
-        hex::encode(read(11)),
+        atomos_hexadecimal::encode(eleven),
+        atomos_hexadecimal::encode(read(11)),
         "PCR 11 replayed of the stub's events and systemd's {measurements} measurements is not \
          the one the TPM read"
     );
@@ -337,8 +337,8 @@ fn the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them() {
     eprintln!(
         "signer: the attestation key on {curve:?} quoted PCR 7 {} and 11 {}, {measurements} of \
          systemd's measurements in it",
-        hex::encode(seven),
-        hex::encode(eleven)
+        atomos_hexadecimal::encode(seven),
+        atomos_hexadecimal::encode(eleven)
     );
 }
 
@@ -387,7 +387,7 @@ fn no_key_of_the_signer_s_can_leave_the_tpm_and_one_made_to_is_refused_at_load()
 fn area(said: &str, mode: &str) -> Vec<u8> {
     let line = signer_line(said, &format!("SIGNER {mode} area "));
     let value = line.rsplit(' ').next().unwrap_or_default();
-    hex::decode(value).unwrap_or_else(|why| panic!("{mode}'s area: {why}\n{line}"))
+    atomos_hexadecimal::decode(value).unwrap_or_else(|why| panic!("{mode}'s area: {why}\n{line}"))
 }
 
 /// `pcr` of the SHA-256 bank from `from` on, extended by every measurement
@@ -422,7 +422,7 @@ fn measured_on(from: [u8; 32], pcr: u64, measures: &[u8]) -> ([u8; 32], usize) {
             })
             .and_then(|digest| digest.get("digest"))
             .and_then(Value::as_str)
-            .and_then(|digest| hex::decode(digest).ok())
+            .and_then(|digest| atomos_hexadecimal::decode_either_case::<Vec<u8>>(digest).ok())
             .and_then(|digest| <[u8; 32]>::try_from(digest).ok())
             .unwrap_or_else(|| {
                 panic!("a measurement into PCR {pcr} of no SHA-256 digest: {record:?}")
@@ -453,7 +453,10 @@ fn in_parts(said: &str, name: &str) -> Vec<u8> {
             .split_once(' ')
             .unwrap_or_else(|| panic!("a part of {name} unnumbered: {line}"));
         assert_eq!(part, expected.to_string(), "{name}' parts out of order");
-        log.extend(hex::decode(bytes).unwrap_or_else(|why| panic!("{name} {part}: {why}")));
+        log.extend(
+            atomos_hexadecimal::decode::<Vec<u8>>(bytes)
+                .unwrap_or_else(|why| panic!("{name} {part}: {why}")),
+        );
     }
     assert_eq!(log.len(), length, "{name} said in part");
     log

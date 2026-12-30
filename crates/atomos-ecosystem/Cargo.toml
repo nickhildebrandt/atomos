@@ -32,14 +32,14 @@ atomos-cargo = { workspace = true }
 # A hash as npm's lock writes it, Subresource Integrity's base64, read by
 # the policy's one reader of base64 (decision 0074).
 atomos-cryptography = { workspace = true }
+# A pin's hash in hexadecimal, as a digest and npm's cache name it, by the
+# workspace's one writer of it (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # package-lock.json is JSON, read by the workspace's one reader of JSON.
 atomos-json = { workspace = true }
 # An entry's address read by the one reader of URI references (RFC 3986),
 # its scheme and its authority judged on top.
 atomos-uri = { workspace = true }
-# A pin's hash in hexadecimal, as a digest and npm's cache name it, by the
-# workspace's one writer of it (decision 0053).
-hex = { workspace = true }
 # The lock's entries read into typed records, every other field left
 # unread.
 serde = { features = ["derive"], workspace = true }

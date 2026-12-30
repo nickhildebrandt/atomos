@@ -30,11 +30,11 @@ atomos-budget = { workspace = true }
 atomos-cryptography = { workspace = true }
 # DNS's one reader of its wire format (decision 0271).
 atomos-dns = { workspace = true }
-# HTTP/1's one reader, its observer's reading (decisions 0336, 0395).
-atomos-http = { workspace = true }
 # A certificate's serial and JA4's hashes written as hexadecimal by the one
 # place (decision 0053).
-hex = { workspace = true }
+atomos-hexadecimal = { workspace = true }
+# HTTP/1's one reader, its observer's reading (decisions 0336, 0395).
+atomos-http = { workspace = true }
 # Every refusal an error of the one form (section 5d rule 22).
 thiserror = { workspace = true }
 

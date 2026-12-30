@@ -195,7 +195,7 @@ fn fast_patterns(readings: &[(String, Reading)]) -> String {
             let sid = read.rule.sid;
             match &read.rule.fast_pattern {
                 Some(fast) => {
-                    let hex = hex::encode(&fast.pattern);
+                    let hex = atomos_hexadecimal::encode(&fast.pattern);
                     let _ = writeln!(
                         out,
                         "{sid}\t{}\t{}\t{}\t{hex}",
@@ -305,7 +305,8 @@ fn every_enabled_rule_is_et_open_s_bsd_licensed() {
 #[test]
 fn the_vendored_archive_is_the_pinned_one() {
     assert_eq!(et_open::PIN.declared(&et_open::pin()), Ok(()));
-    let digest = hex::encode(atomos_cryptography::digest::content(&et_open::archive()));
+    let digest =
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(&et_open::archive()));
     assert_eq!(digest, et_open::pinned("sha256"));
 }
 

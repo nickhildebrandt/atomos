@@ -22,6 +22,9 @@ atomos-cryptography = { workspace = true }
 # A refusal of the cryptography library said whole, its causes with it
 # (section 5d rule 39).
 atomos-error = { workspace = true }
+# An Extended XMP's GUID and an XMP identifier written as hexadecimal by
+# the one place for it (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # A PNG's chunks, walked by the one reader of its framing (decision 0251).
 atomos-png = { workspace = true }
 # The one place type of every text format's refusal, the line and column
@@ -30,9 +33,6 @@ atomos-text-location = { workspace = true }
 # An XMP packet's RDF/XML, read by atomos's one XML reader with its
 # namespaces open (decision 0315 point 3).
 atomos-xml = { workspace = true }
-# An Extended XMP's GUID and an XMP identifier written as hexadecimal by
-# the one place for it (decision 0053).
-hex = { workspace = true }
 # A moment's date held to the proleptic Gregorian calendar by atomos's one
 # calendar (decision 0107).
 jiff = { workspace = true }

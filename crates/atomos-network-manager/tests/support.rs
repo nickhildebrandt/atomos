@@ -55,7 +55,7 @@ fn expected(byte: u8, what: &str, value: &str) -> String {
     let mac: [u8; 32] = key
         .sign(&[what.as_bytes(), &[0], value.as_bytes()].concat())
         .expect("a MAC");
-    format!("{what}-{}", hex::encode(&mac[..8]))
+    format!("{what}-{}", atomos_hexadecimal::encode(&mac[..8]))
 }
 
 /// The server's part of a test's document.
@@ -517,7 +517,7 @@ proptest! {
             prop_assert!(written.contains(&said), "{said}");
             prop_assert!(written.contains(&element), "{element}");
         }
-        prop_assert!(!written.contains(&hex::encode(snapshot_key(one))));
+        prop_assert!(!written.contains(&atomos_hexadecimal::encode(snapshot_key(one))));
         let second = document(&model, served_part(), Some(&pseudonyms(two)), BOUND).expect("a document");
         prop_assert!(json_text(&second) != written);
         prop_assert_eq!(unnamed(&json_text(&second)), unnamed(&written));

@@ -1161,7 +1161,7 @@ fn the_token_names_the_hash_of_the_servers_authority_and_a_fresh_password() {
         atomos_cryptography::digest::Shared::K3sJoinToken,
         made.servers().as_bytes(),
     );
-    assert_eq!(hash, hex::encode(digest));
+    assert_eq!(hash, atomos_hexadecimal::encode(digest));
     assert_eq!(password.len(), 2 * TOKEN_BYTES);
     assert!(
         password

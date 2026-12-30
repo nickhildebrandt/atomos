@@ -48,7 +48,7 @@ pub(crate) struct Extension {
 /// their MD5 (Part 3, section 1.1.3.1).
 fn guid_of(bytes: &[u8]) -> Result<String, Error> {
     let digest = Checksum::Md5.of(bytes).map_err(Error::Digest)?;
-    Ok(hex::encode_upper(digest))
+    Ok(atomos_hexadecimal::encode_upper(digest))
 }
 
 /// `packet` split for a container whose standard packet is at most `limit`

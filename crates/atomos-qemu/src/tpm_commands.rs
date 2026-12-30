@@ -131,8 +131,8 @@ pub fn exchanges(log: &str) -> Result<Vec<Exchange>, Error> {
         } else {
             let (_, bytes) = message.as_mut().ok_or_else(unformed)?;
             for byte in named.split_whitespace() {
-                let [read] = <[u8; 1]>::try_from(hex::decode(byte).map_err(|_| unformed())?)
-                    .map_err(|_| unformed())?;
+                let [read]: [u8; 1] =
+                    atomos_hexadecimal::decode_either_case(byte).map_err(|_| unformed())?;
                 bytes.push(read);
             }
         }
@@ -301,7 +301,7 @@ mod tests {
         for row in bytes.chunks(16) {
             text.push(' ');
             for byte in row {
-                text.push_str(&hex::encode_upper([*byte]));
+                text.push_str(&atomos_hexadecimal::encode_upper([*byte]));
                 text.push(' ');
             }
             text.push('\n');

@@ -157,7 +157,7 @@ fn attesting(
         other => return Err(format!("no attestation key made: {other:?}")),
     };
     std::fs::write(kept, &key).map_err(|why| format!("{} not written: {why}", kept.display()))?;
-    lines.push(format!("area {}", hex::encode(area)));
+    lines.push(format!("area {}", atomos_hexadecimal::encode(area)));
     Ok(())
 }
 
@@ -197,9 +197,15 @@ fn attest(
         } => (attested, signature),
         other => return Err(format!("not quoted: {other:?}")),
     };
-    lines.push(format!("qualifying {}", hex::encode(qualifying)));
-    lines.push(format!("attested {}", hex::encode(attested)));
-    lines.push(format!("signature {}", hex::encode(signature)));
+    lines.push(format!(
+        "qualifying {}",
+        atomos_hexadecimal::encode(qualifying)
+    ));
+    lines.push(format!("attested {}", atomos_hexadecimal::encode(attested)));
+    lines.push(format!(
+        "signature {}",
+        atomos_hexadecimal::encode(signature)
+    ));
     let measured =
         |path: &str| read(Path::new(path)).map_err(|why| format!("{path} not read: {why}"));
     in_parts("events", &measured(EVENTS)?, lines);
@@ -219,7 +225,10 @@ fn attest(
 fn in_parts(name: &str, bytes: &[u8], lines: &mut Vec<String>) {
     lines.push(format!("{name}-length {}", bytes.len()));
     for (part, bytes) in bytes.chunks(PART).enumerate() {
-        lines.push(format!("{name} {part} {}", hex::encode(bytes)));
+        lines.push(format!(
+            "{name} {part} {}",
+            atomos_hexadecimal::encode(bytes)
+        ));
     }
 }
 
@@ -239,7 +248,10 @@ fn early(
     };
     std::fs::write(kept, &key).map_err(|why| format!("{} not written: {why}", kept.display()))?;
     lines.push(format!("created: {:?}", public.curve));
-    lines.push(format!("area {}", hex::encode(public_area(&key)?)));
+    lines.push(format!(
+        "area {}",
+        atomos_hexadecimal::encode(public_area(&key)?)
+    ));
     let request = Request::SignBootStart {
         kept: key,
         start: start.clone(),
@@ -290,7 +302,12 @@ fn late(
 fn public_area(kept: &[u8]) -> Result<&[u8], String> {
     kept.split_first_chunk::<2>()
         .and_then(|(length, _)| kept.get(..2 + usize::from(u16::from_be_bytes(*length))))
-        .ok_or_else(|| format!("the kept key has no public area: {}", hex::encode(kept)))
+        .ok_or_else(|| {
+            format!(
+                "the kept key has no public area: {}",
+                atomos_hexadecimal::encode(kept)
+            )
+        })
 }
 
 /// The two keys `tpm2_create` wrote in `directory` ([`EXPORTED`]), each
@@ -360,9 +377,8 @@ fn answered(
 /// The start of the boot `boot` names, as systemd says it (`%b`).
 fn this_boot(boot: Option<&str>) -> Result<BootStart, String> {
     let boot = boot.ok_or_else(|| format!("no boot handed on in {}", atomos_signer::BOOT))?;
-    let bytes = hex::decode(boot.replace('-', ""))
+    let bytes = atomos_hexadecimal::decode_either_case::<[u8; 16]>(boot.replace('-', ""))
         .ok()
-        .and_then(|bytes| <[u8; 16]>::try_from(bytes).ok())
         .ok_or_else(|| format!("{boot:?} is no boot's identifier"))?;
     Ok(BootStart {
         boot: bytes,
@@ -402,14 +418,14 @@ mod tests {
     fn public() -> KeyPublic {
         KeyPublic {
             curve: Curve::P256,
-            spki: hex::decode(SPKI).expect("hexadecimal"),
+            spki: atomos_hexadecimal::decode_either_case::<Vec<u8>>(SPKI).expect("hexadecimal"),
             name: vec![0, 11],
         }
     }
 
     /// Its signature of [`BOOT`]'s start.
     fn signature() -> Vec<u8> {
-        hex::decode(SIGNATURE).expect("hexadecimal")
+        atomos_hexadecimal::decode_either_case::<Vec<u8>>(SIGNATURE).expect("hexadecimal")
     }
 
     /// What a signer of the test's was asked, in order.

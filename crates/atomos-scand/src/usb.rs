@@ -216,7 +216,7 @@ pub fn scanners(listed: &[attached::Attached]) -> Vec<Attached> {
                 name
             };
             Some(Attached {
-                id: format!("usb:{}", hex::encode(&digest[..16])),
+                id: format!("usb:{}", atomos_hexadecimal::encode(&digest[..16])),
                 name: crate::found::printable(&name),
                 port: device.port.clone(),
                 bus: device.bus,

@@ -78,7 +78,7 @@ impl Fixture {
         let machine = Machine::new(
             atomos_cryptography::tpm::Device::Emulator { port: tpm.port() },
             at("root"),
-            Some(hex::encode(BOOT)),
+            Some(atomos_hexadecimal::encode(BOOT)),
         );
         Self::serving(directory, Some(tpm), None, admissions, machine)
     }
@@ -99,7 +99,7 @@ impl Fixture {
         let machine = Machine::new(
             atomos_cryptography::tpm::Device::Emulator { port: at.port() },
             root,
-            Some(hex::encode(BOOT)),
+            Some(atomos_hexadecimal::encode(BOOT)),
         );
         Self::serving(directory, None, Some(refusing), admissions, machine)
     }

@@ -42,6 +42,9 @@ atomos-cryptography = { features = ["tpm"], workspace = true }
 atomos-dns = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The running boot named in hexadecimal, as journalctl names it (§5d rule
+# 28: the one place for bytes as hexadecimal).
+atomos-hexadecimal = { workspace = true }
 # A line for the journal (§5d rule 27), and the journal's files read for
 # the retention (decision 0295): each file's newest entry and the steerer's
 # records found through its hash tables.
@@ -86,9 +89,6 @@ atomos-version = { workspace = true }
 # The file the build writes, read as every file of atomos is (decision
 # 0126).
 atomos-yaml = { workspace = true }
-# The running boot named in hexadecimal, as journalctl names it (§5d rule
-# 28: the one place for bytes as hexadecimal).
-hex = { workspace = true }
 # A moment of the clock said as RFC 3339 writes it, in UTC: the raise to
 # the time saved, in the steerer's journal line.
 jiff = { workspace = true }

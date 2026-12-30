@@ -38,7 +38,7 @@ fn messages(kind: &str) -> Vec<(String, Message)> {
                 ["call", "answer", "signal"].contains(&recorded),
                 "a line of another kind: {line}"
             );
-            let bytes = hex::decode(bytes).expect("hexadecimal");
+            let bytes = atomos_hexadecimal::decode::<Vec<u8>>(bytes).expect("hexadecimal");
             let message =
                 Message::read(&bytes).unwrap_or_else(|error| panic!("{name}: {}", said(&error)));
             (recorded == kind).then(|| (name.to_owned(), message))
@@ -128,8 +128,8 @@ fn held<A: std::fmt::Debug>(
     );
     let serial = NonZeroU32::MIN;
     assert_eq!(
-        hex::encode(body_bytes(&ours.encode(serial).expect("written"))),
-        hex::encode(body_bytes(&sd_bus.encode(serial).expect("written"))),
+        atomos_hexadecimal::encode(body_bytes(&ours.encode(serial).expect("written"))),
+        atomos_hexadecimal::encode(body_bytes(&sd_bus.encode(serial).expect("written"))),
         "{name}: its body's bytes"
     );
     let (_, reading) = call.into_parts();

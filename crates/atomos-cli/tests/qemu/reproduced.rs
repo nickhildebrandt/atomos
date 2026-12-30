@@ -46,7 +46,7 @@ const HELD: &str = include_str!("../fixtures/held-state/releases.json");
 fn held_by_the_lock_list(project: &std::path::Path) -> String {
     let releases: Vec<atomos_engine::upstream::ReleaseFile> =
         atomos_json::from_str(HELD).expect("release files");
-    let state = hex::encode(atomos_engine::upstream::state_of(&releases));
+    let state = atomos_hexadecimal::encode(atomos_engine::upstream::state_of(&releases));
     std::fs::write(
         project.join("atomos.project.lock"),
         atomos_engine::lock::Lock::of(releases, Vec::new()).text(),

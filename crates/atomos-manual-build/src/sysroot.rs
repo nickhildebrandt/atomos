@@ -354,7 +354,7 @@ pub(crate) fn pin(
             "pinned {} {} under {}: {} paths",
             pin.component,
             pin.version,
-            hex::encode(pin.step_address),
+            atomos_hexadecimal::encode(pin.step_address),
             pin.entries.len()
         ));
     }
@@ -399,7 +399,7 @@ fn said(component: &Component<'_>, made: &Kept, output: &Output) {
         component.name,
         component.release,
         made.origin(),
-        hex::encode(made.address)
+        atomos_hexadecimal::encode(made.address)
     ));
 }
 

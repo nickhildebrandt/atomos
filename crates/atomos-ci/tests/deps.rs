@@ -675,13 +675,13 @@ fn the_real_cargo_deny_refuses_tracing_but_beneath_the_manual_s_toolchain() {
     );
 }
 
-/// Verifies: REQ-DEP-296. Technique: equivalence partitioning over the
-/// fenced doubles -- ciborium, fenced to the crates that depended on it at
-/// 791a8dd49cb, and hex, to its direct dependents of 2026-12-30 -- and over
-/// who depends on each: a member outside the fence, and atomos-cbor, inside
-/// both (ciborium's one user, as a development dependency, and one of
-/// hex's). Oracle: specification (the coordinator's rulings of 2026-12-30:
-/// on coretech-r72, L72-1 part 2, and on hex at 15:58 and 17:40), judged
+/// Verifies: REQ-DEP-296. Technique: equivalence partitioning over who
+/// depends on a fenced double -- ciborium, fenced to the crates that
+/// depended on it at 791a8dd49cb: a member outside the fence, and
+/// atomos-cbor, inside it (ciborium's one user, as a development
+/// dependency). hex's fence left with hex (smallcrates3, M3.236). Oracle:
+/// specification (the coordinator's rulings of 2026-12-30 on coretech-r72,
+/// L72-1 part 2), judged
 /// by the pinned cargo-deny over the repository's own deny.toml, whose
 /// refusal says the owner table's row of the fence.
 #[test]
@@ -689,69 +689,68 @@ fn the_real_cargo_deny_fences_a_double_to_the_crates_it_stood_with() {
     let cargo = Program::new(toolchain_cargo());
     let (table, unread) = atomos_conformance::owners::read(include_str!("../../../ci/owners.tsv"));
     assert_eq!(unread, []);
-    for (double, version) in [("ciborium", "0.2.2"), ("hex", "0.4.3")] {
-        let fence = table
-            .rows
-            .iter()
-            .find(|row| row.kind == atomos_conformance::owners::Kind::Crate && row.item == double)
-            .expect("the owner table fences the double");
-        assert!(
-            fence.owners.iter().any(|owner| owner == "atomos-cbor")
-                && !fence.owners.iter().any(|owner| owner == "atomos-helper"),
-            "{double}: {:?}",
-            fence.owners
+    let (double, version) = ("ciborium", "0.2.2");
+    let fence = table
+        .rows
+        .iter()
+        .find(|row| row.kind == atomos_conformance::owners::Kind::Crate && row.item == double)
+        .expect("the owner table fences the double");
+    assert!(
+        fence.owners.iter().any(|owner| owner == "atomos-cbor")
+            && !fence.owners.iter().any(|owner| owner == "atomos-helper"),
+        "{double}: {:?}",
+        fence.owners
+    );
+    let dependency = format!("{double} = {{ path = \"../../stand-ins/{double}\" }}");
+    for (case, helper, cbor, refused) in [
+        ("a member outside the fence", dependency.as_str(), "", true),
+        ("a crate inside it", "", dependency.as_str(), false),
+    ] {
+        let repository = Repository::standing_in("", "", "", helper, false);
+        repository.write(
+            &format!("stand-ins/{double}/Cargo.toml"),
+            &format!(
+                "[package]\nname = \"{double}\"\nversion = \"{version}\"\nedition = \"2024\"\n\
+                 license = \"Apache-2.0\"\npublish = false\n"
+            ),
         );
-        let dependency = format!("{double} = {{ path = \"../../stand-ins/{double}\" }}");
-        for (case, helper, cbor, refused) in [
-            ("a member outside the fence", dependency.as_str(), "", true),
-            ("a crate inside it", "", dependency.as_str(), false),
-        ] {
-            let repository = Repository::standing_in("", "", "", helper, false);
-            repository.write(
-                &format!("stand-ins/{double}/Cargo.toml"),
-                &format!(
-                    "[package]\nname = \"{double}\"\nversion = \"{version}\"\nedition = \"2024\"\n\
-                     license = \"Apache-2.0\"\npublish = false\n"
-                ),
+        repository.write(&format!("stand-ins/{double}/src/lib.rs"), "");
+        repository.write(
+            "crates/atomos-cbor/Cargo.toml",
+            &member(
+                "atomos-cbor",
+                "foundation",
+                "The CBOR.",
+                &format!("\n[dev-dependencies]\n{cbor}\n"),
+            ),
+        );
+        repository.write("crates/atomos-cbor/src/lib.rs", "");
+        repository.lock(".");
+        repository.git(&["add", "-A"]);
+        let deny = judged(&repository, |root, log| {
+            deps::deny(root, &cargo, log, false, false)
+        });
+        if refused {
+            assert_eq!(
+                deny.failed,
+                [format!(
+                    "cargo deny: error[banned]: crate '{double} = {version}' is explicitly banned"
+                )],
+                "{double}, {case}: {}",
+                deny.log
             );
-            repository.write(&format!("stand-ins/{double}/src/lib.rs"), "");
-            repository.write(
-                "crates/atomos-cbor/Cargo.toml",
-                &member(
-                    "atomos-cbor",
-                    "foundation",
-                    "The CBOR.",
-                    &format!("\n[dev-dependencies]\n{cbor}\n"),
-                ),
+            assert!(
+                deny.log.contains(&fence.reason),
+                "{double}, {case}: {}",
+                deny.log
             );
-            repository.write("crates/atomos-cbor/src/lib.rs", "");
-            repository.lock(".");
-            repository.git(&["add", "-A"]);
-            let deny = judged(&repository, |root, log| {
-                deps::deny(root, &cargo, log, false, false)
-            });
-            if refused {
-                assert_eq!(
-                    deny.failed,
-                    [format!(
-                        "cargo deny: error[banned]: crate '{double} = {version}' is explicitly banned"
-                    )],
-                    "{double}, {case}: {}",
-                    deny.log
-                );
-                assert!(
-                    deny.log.contains(&fence.reason),
-                    "{double}, {case}: {}",
-                    deny.log
-                );
-            } else {
-                assert_eq!(
-                    deny.outcome,
-                    Outcome::Passed,
-                    "{double}, {case}: {}",
-                    deny.log
-                );
-            }
+        } else {
+            assert_eq!(
+                deny.outcome,
+                Outcome::Passed,
+                "{double}, {case}: {}",
+                deny.log
+            );
         }
     }
 }

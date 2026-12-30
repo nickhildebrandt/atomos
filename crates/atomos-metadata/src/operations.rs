@@ -383,7 +383,7 @@ fn identifier(prefix: &str) -> Result<String, Error> {
     let mut bytes = atomos_cryptography::random::public_array::<16>().map_err(Error::Random)?;
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let hex = hex::encode(bytes);
+    let hex = atomos_hexadecimal::encode(bytes);
     Ok(format!(
         "{prefix}{}-{}-{}-{}-{}",
         &hex[..8],

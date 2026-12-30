@@ -432,7 +432,7 @@ mod tests {
             .derived_under(KEY_WRAPPING_LABEL, "the test's")
             .expect("derived");
         assert_eq!(
-            hex::encode(derived.expose_secret()),
+            atomos_hexadecimal::encode(derived.expose_secret()),
             "c2a1400cf90915fb15c143c16ac8e045fecadb408c092e19b11a550962a47c61"
         );
         let opened = atomos_cryptography::seal::unseal(&derived, &sealed, KEY_MAGIC.as_bytes())

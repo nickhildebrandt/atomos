@@ -142,7 +142,7 @@ impl Cause {
     /// The words the ledger writes it with, after `broken`.
     fn written(&self) -> String {
         match self {
-            Self::Unread { ledger } => format!("unread {}", hex::encode(ledger)),
+            Self::Unread { ledger } => format!("unread {}", atomos_hexadecimal::encode(ledger)),
             Self::Anchor => "anchor".to_owned(),
             Self::Clock => "clock".to_owned(),
         }
@@ -268,7 +268,7 @@ impl Acted {
             self.class.word(),
             self.actor,
             self.weight,
-            hex::encode(self.statement),
+            atomos_hexadecimal::encode(self.statement),
             self.outcome.word()
         );
         match &self.outcome {
@@ -619,7 +619,7 @@ impl Ledger {
         for entry in &self.entries {
             let _ = writeln!(text, "{}", entry.leaf());
         }
-        let sum = hex::encode(atomos_cryptography::digest::content(text.as_bytes()));
+        let sum = atomos_hexadecimal::encode(atomos_cryptography::digest::content(text.as_bytes()));
         let _ = writeln!(text, "{SUMMED} {sum}");
         text
     }
@@ -647,7 +647,7 @@ impl Ledger {
         if sum
             != format!(
                 "{SUMMED} {}",
-                hex::encode(atomos_cryptography::digest::content(summed.as_bytes()))
+                atomos_hexadecimal::encode(atomos_cryptography::digest::content(summed.as_bytes()))
             )
         {
             return Err(Error::Sum);
@@ -684,7 +684,7 @@ fn entry(index: u64, leaf: &[u8]) -> Option<Entry> {
         ("act", fields) => Record::Act(acted(fields)?),
         ("carried", fields) => Record::Carried(acted(fields)?),
         ("broken", &["unread", ledger]) => Record::Broken(Cause::Unread {
-            ledger: names::digest(ledger)?,
+            ledger: atomos_hexadecimal::decode(ledger).ok()?,
         }),
         ("broken", &["anchor"]) => Record::Broken(Cause::Anchor),
         ("broken", &["clock"]) => Record::Broken(Cause::Clock),
@@ -739,7 +739,7 @@ fn acted(fields: &[&str]) -> Option<Acted> {
         actor: names::is_token(actor).then(|| actor.to_owned())?,
         weight: count(weight)?,
         objects,
-        statement: names::digest(statement)?,
+        statement: atomos_hexadecimal::decode(statement).ok()?,
         outcome,
     })
 }
@@ -976,7 +976,7 @@ mod tests {
             empty,
             format!(
                 "{FIRST_LINE}\n{SUMMED} {}\n",
-                hex::encode(atomos_cryptography::digest::content(
+                atomos_hexadecimal::encode(atomos_cryptography::digest::content(
                     format!("{FIRST_LINE}\n").as_bytes()
                 ))
             )
@@ -999,7 +999,8 @@ mod tests {
         }
         // A line summed again that is no entry.
         let summed = |body: String| {
-            let sum = hex::encode(atomos_cryptography::digest::content(body.as_bytes()));
+            let sum =
+                atomos_hexadecimal::encode(atomos_cryptography::digest::content(body.as_bytes()));
             format!("{body}{SUMMED} {sum}\n")
         };
         let body = text.rsplit_once(SUMMED).expect("summed").0.to_owned();

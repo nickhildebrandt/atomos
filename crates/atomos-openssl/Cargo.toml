@@ -66,13 +66,13 @@ atomos-elf = { workspace = true }
 # An error said whole, its causes with it, in a test's report (CONTRIBUTING
 # section 5d rule 39).
 atomos-error = { workspace = true }
+# The known answers of rust-openssl's own tests, written in hexadecimal.
+atomos-hexadecimal = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7) -- the test program
 # run again for a constructor's first call and for an aborting reference
 # count.
 atomos-testkit = { workspace = true }
-# The known answers of rust-openssl's own tests, written in hexadecimal.
-hex = { workspace = true }
 # Property tests over the decoders and conversions the binding wraps --
 # DER and PEM read from arbitrary bytes, numbers and encodings round-tripped
 # (§7: every parser boundary).

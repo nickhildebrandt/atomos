@@ -133,7 +133,7 @@ fn signed(body: &[u8]) -> (Vec<u8>, Reach) {
         else {
             return (written, Reach::Partway);
         };
-        let hash = hex::encode(digest::standard(
+        let hash = atomos_hexadecimal::encode(digest::standard(
             digest::Standard::AwsSignatureV4,
             &body[data..data_end],
         ));
@@ -202,7 +202,7 @@ fn trailer_signed(
         .iter()
         .map(|(name, value)| format!("{name}:{value}\n"))
         .collect();
-    let hash = hex::encode(digest::standard(
+    let hash = atomos_hexadecimal::encode(digest::standard(
         digest::Standard::AwsSignatureV4,
         canonical.as_bytes(),
     ));

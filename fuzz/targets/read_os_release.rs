@@ -28,7 +28,7 @@ fn exercise(data: &[u8]) {
         written.push_str(&format!("{VERSION}={version}\n"));
     }
     if let Some(declaration) = &stated.declaration {
-        let digest = hex::encode(declaration);
+        let digest = atomos_hexadecimal::encode(declaration);
         assert_eq!(digest.len(), 64, "{digest}");
         written.push_str(&format!("{}={digest}\n", atomos_brake::declaration::FIELD));
     }

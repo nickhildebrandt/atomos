@@ -29,6 +29,8 @@ atomos-budget = { workspace = true }
 atomos-colour = { workspace = true }
 # The second string of a revision's `/ID`, a digest of what it holds.
 atomos-cryptography = { workspace = true }
+# A string written in hexadecimal (section 7.3.4.3).
+atomos-hexadecimal = { workspace = true }
 # The one reader of PDF, by which every save is proven.
 atomos-pdf-syntax = { workspace = true }
 # The one way a file's content is replaced, synced before it is named.
@@ -36,8 +38,6 @@ atomos-syscall-process = { workspace = true }
 # The text of a PDF/A file's XMP metadata escaped by the one XML escaping,
 # and each of its characters one XML can hold.
 atomos-xml = { workspace = true }
-# A string written in hexadecimal (section 7.3.4.3).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -81,7 +81,7 @@ fn read_bill(path: &Path) -> Result<collect::Bill, Error> {
         .with_context(|| format!("{}: no bill of materials", path.display()))?;
     Ok(collect::Bill {
         file: path.display().to_string(),
-        sha512: hex::encode(atomos_cryptography::digest::content_sha512(&bytes)),
+        sha512: atomos_hexadecimal::encode(atomos_cryptography::digest::content_sha512(&bytes)),
         document,
     })
 }

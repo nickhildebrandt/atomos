@@ -245,7 +245,7 @@ impl Report {
             self.project,
             self.machine,
             self.version,
-            hex::encode(self.root_hash),
+            atomos_hexadecimal::encode(self.root_hash),
             self.boot.word(),
         );
         let _ = writeln!(

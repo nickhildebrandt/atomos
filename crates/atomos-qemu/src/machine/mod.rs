@@ -883,7 +883,11 @@ impl FromStr for HardwareAddress {
 
 impl std::fmt::Display for HardwareAddress {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let pairs: Vec<String> = self.0.iter().map(|octet| hex::encode([*octet])).collect();
+        let pairs: Vec<String> = self
+            .0
+            .iter()
+            .map(|octet| atomos_hexadecimal::encode([*octet]))
+            .collect();
         formatter.write_str(&pairs.join(":"))
     }
 }

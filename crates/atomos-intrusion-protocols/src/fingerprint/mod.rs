@@ -113,7 +113,7 @@ fn truncated(text: &str) -> String {
     if text.is_empty() {
         return "000000000000".to_owned();
     }
-    hex::encode(&digest::shared(digest::Shared::Ja4, text.as_bytes())[..6])
+    atomos_hexadecimal::encode(&digest::shared(digest::Shared::Ja4, text.as_bytes())[..6])
 }
 
 /// JA4's two characters of the first protocol a client offers by ALPN:

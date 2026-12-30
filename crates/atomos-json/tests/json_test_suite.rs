@@ -283,7 +283,7 @@ fn the_suite_is_the_one_pinned() {
             None => fs::read(format!("{SUITE}/{name}")).unwrap(),
         };
         assert_eq!(
-            hex::encode(atomos_cryptography::digest::content(&bytes)),
+            atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes)),
             hash,
             "{name} is not the file pinned"
         );

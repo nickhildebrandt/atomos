@@ -123,7 +123,7 @@ impl PolicyKey {
                 why: format!(
                     "its exponent is 0x{}; every TPM loads the exponent {EXPONENT}, and not \
                      every TPM another",
-                    hex::encode(&exponent)
+                    atomos_hexadecimal::encode(&exponent)
                 ),
             });
         }

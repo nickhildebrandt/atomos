@@ -65,7 +65,7 @@ pub const ASIDE: &str = "EFI/ATOMOS/brake.unread";
 pub fn aside(head: &[u8]) -> String {
     format!(
         "{ASIDE}/{}",
-        hex::encode(atomos_cryptography::digest::content(head))
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(head))
     )
 }
 

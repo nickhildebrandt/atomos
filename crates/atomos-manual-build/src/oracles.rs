@@ -232,7 +232,7 @@ impl Own {
             ),
             Self::Written(path, contents) => format!(
                 "{path}\t{}\n",
-                hex::encode(atomos_cryptography::digest::content(contents))
+                atomos_hexadecimal::encode(atomos_cryptography::digest::content(contents))
             ),
         }
     }
@@ -575,7 +575,9 @@ fn named(text: &str, own: &[Own]) -> String {
         atomos_config::accounts::GROUP,
         atomos_config::accounts::PACKAGED,
     ];
-    hex::encode(&atomos_cryptography::digest::content(tables.concat().as_bytes())[..8])
+    atomos_hexadecimal::encode(
+        &atomos_cryptography::digest::content(tables.concat().as_bytes())[..8],
+    )
 }
 
 /// The accounts and the groups the packages named `pinned` make, by
@@ -1115,7 +1117,7 @@ pub(crate) mod tests {
         .concat();
         assert_eq!(
             laid,
-            into.path().join(hex::encode(
+            into.path().join(atomos_hexadecimal::encode(
                 &atomos_cryptography::digest::content(&tables)[..8]
             ))
         );
@@ -1655,7 +1657,8 @@ pub(crate) mod tests {
                 .expect("written");
         }
         let bytes = writer.finish().expect("finished").into_inner();
-        let sha256 = hex::encode(atomos_cryptography::digest::content(&bytes)).leak();
+        let sha256 =
+            atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes)).leak();
         let wanted = atomos_modulekit::download::Wanted {
             name: "a-face",
             template: "https://faces.example/AFace-v1.zip",
@@ -1675,7 +1678,7 @@ pub(crate) mod tests {
         // nor laid. Technique: partition. Oracle: specification (decision
         // 0077; roadmap M22.462; the coordinator's ruling of 2026-12-30).
         assert_eq!(
-            hex::encode(atomos_cryptography::digest::content(FACE)),
+            atomos_hexadecimal::encode(atomos_cryptography::digest::content(FACE)),
             FACE_SHA256
         );
         let (zip, wanted) = released(FACE);

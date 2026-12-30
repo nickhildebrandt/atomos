@@ -325,7 +325,7 @@ mod tests {
     fn the_production_root_is_firefox_s() {
         let root = Root::mozilla_production().expect("the root carried reads");
         assert_eq!(
-            hex::encode(root.fingerprint().expect("its DER")),
+            atomos_hexadecimal::encode(root.fingerprint().expect("its DER")),
             "c8a80e9afaef4e219b6fb5d7a71d0f101223bac5001ac28f9b0d43dc59a106db"
         );
         assert_eq!(

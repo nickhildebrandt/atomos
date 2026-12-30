@@ -256,7 +256,7 @@ impl Machine {
             .ok_or(Refusal::Unbooted {
                 variable: atomos_signer::BOOT,
             })?;
-        let asked = hex::encode(start.boot);
+        let asked = atomos_hexadecimal::encode(start.boot);
         if running != asked {
             return Err(Refusal::AnotherBoot { asked, running });
         }

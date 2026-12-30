@@ -713,7 +713,7 @@ pub(crate) mod tests {
         let key = PKey::hmac(key).expect("an HMAC key");
         let mut signer = Signer::new(digest, &key).expect("a signer");
         signer.update(data).expect("fed");
-        hex::encode(signer.sign_to_vec().expect("a MAC"))
+        atomos_hexadecimal::encode(signer.sign_to_vec().expect("a MAC"))
     }
 
     /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
@@ -1057,7 +1057,9 @@ pub(crate) mod tests {
         // Appendix A.2.6, SHA-384, message "sample": r and s, in DER.
         let group = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
         let mut context = BigNumContext::new().expect("a context");
-        let scalar = BigNum::from_slice(&hex::decode(RFC_6979_X).expect("hex")).expect("x");
+        let scalar =
+            BigNum::from_slice(&atomos_hexadecimal::decode::<Vec<u8>>(RFC_6979_X).expect("hex"))
+                .expect("x");
         let mut point = EcPoint::new(&group).expect("a point");
         point
             .mul_generator(&group, &scalar, &mut context)
@@ -1065,7 +1067,7 @@ pub(crate) mod tests {
         let written = point
             .to_bytes(&group, PointConversionForm::UNCOMPRESSED, &mut context)
             .expect("written");
-        assert_eq!(hex::encode(written), RFC_6979_U);
+        assert_eq!(atomos_hexadecimal::encode(written), RFC_6979_U);
         let key = PKey::private_key_from_ec_scalar(&group, &scalar).expect("the key");
         let mut signer = Signer::new(MessageDigest::sha384(), &key).expect("a signer");
         signer
@@ -1073,7 +1075,7 @@ pub(crate) mod tests {
             .expect("deterministic");
         let signature = signer.sign_oneshot_to_vec(b"sample").expect("signed");
         assert_eq!(
-            hex::encode(&signature),
+            atomos_hexadecimal::encode(&signature),
             "3066023100\
              94edbb92a5ecb8aad4736e56c691916b3f88140666ce9fa73d64c4ea95ad133c\
              81a648152e44acf96e36dd1e80fabe46\
@@ -1082,9 +1084,12 @@ pub(crate) mod tests {
              a329c145786e679e7b82c71a38628ac8"
         );
         // The public key alone, read from the point's bytes, verifies it.
-        let point =
-            EcPoint::from_bytes(&group, &hex::decode(RFC_6979_U).expect("hex"), &mut context)
-                .expect("on the curve");
+        let point = EcPoint::from_bytes(
+            &group,
+            &atomos_hexadecimal::decode::<Vec<u8>>(RFC_6979_U).expect("hex"),
+            &mut context,
+        )
+        .expect("on the curve");
         let public = PKey::public_key_from_ec_point(&group, &point).expect("the key");
         let mut verifier = Verifier::new(MessageDigest::sha384(), &public).expect("a verifier");
         assert!(

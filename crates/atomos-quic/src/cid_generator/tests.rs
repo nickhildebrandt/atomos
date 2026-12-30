@@ -89,7 +89,8 @@ fn a_thousand_ids_drawn_are_a_thousand_different_ids() {
 #[test]
 fn an_id_of_eight_bytes_and_their_hmac_computed_apart_is_taken() {
     let generator = generator(1);
-    let mac = hex::decode("6f8cce5a5100dd4695a0793114b572cb").expect("hexadecimal");
+    let mac = atomos_hexadecimal::decode::<Vec<u8>>("6f8cce5a5100dd4695a0793114b572cb")
+        .expect("hexadecimal");
     let nonce: Vec<u8> = (0..8).collect();
     let taken = ConnectionId::new(&[&nonce[..], &mac[..8]].concat());
     assert_eq!(generator.validate(&taken), Ok(()));

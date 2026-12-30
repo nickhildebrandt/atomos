@@ -78,6 +78,10 @@ atomos-frametrace = { workspace = true }
 # reader of them the installer judges a machine by (decision 0407): the
 # NVIDIA cards whose sleep the `undriven-graphics` claim asks.
 atomos-hardware = { workspace = true }
+# A capture's identifiers written as hexadecimal, as programs write them,
+# and a boot's id read from the hexadecimal the kernel writes it in (§5d
+# rule 28).
+atomos-hexadecimal = { workspace = true }
 # The signature lists of the `db` the boot authority is judged against, by
 # their one reader (§5d rule 28), and the one arithmetic of a TPM's
 # policies, which a build signs by and the claim `unlock-policy` holds the
@@ -139,10 +143,6 @@ atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# A capture's identifiers written as hexadecimal, as programs write them,
-# and a boot's id read from the hexadecimal the kernel writes it in (§5d
-# rule 28).
-hex = { workspace = true }
 # The privacy check's search of a capture for each of the machine's
 # identifiers.
 memchr = { workspace = true }

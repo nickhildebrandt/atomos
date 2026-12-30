@@ -54,6 +54,8 @@ atomos-debian = { workspace = true }
 atomos-engine = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A digest written as hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The codings a feed is taken in, named by the one table of HTTP's
 # content codings: gzip, which the scan keeps packed.
 atomos-http = { workspace = true }
@@ -75,8 +77,6 @@ atomos-security-documents = { workspace = true }
 # A crate's registry address read by the one reader of URI references (RFC
 # 3986), crates.io's known by every spelling of it.
 atomos-uri = { workspace = true }
-# A digest written as hexadecimal (decision 0053).
-hex = { workspace = true }
 # The moment a feed's content is of, as each publisher writes it: RFC 3339
 # at any offset and to any fraction of a second, and HTTP's date.
 jiff = { workspace = true }

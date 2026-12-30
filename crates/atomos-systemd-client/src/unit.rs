@@ -75,7 +75,7 @@ fn escaped(label: &[u8]) -> String {
             escaped.push(char::from(byte));
         } else {
             escaped.push('_');
-            escaped.push_str(&hex::encode([byte]));
+            escaped.push_str(&atomos_hexadecimal::encode([byte]));
         }
     }
     escaped

@@ -282,7 +282,7 @@ pub fn fresh_machine_id(mut random: [u8; 16]) -> String {
     random[6] = (random[6] & 0x0F) | 0x40;
     random[8] = (random[8] & 0x3F) | 0x80;
     // In lower case, as `machine-id(5)` writes one.
-    hex::encode(random)
+    atomos_hexadecimal::encode(random)
 }
 
 /// Whether a device, by its modalias, is one the ESP can be behind: what
@@ -958,9 +958,9 @@ mod tests {
             // Written the way the specification writes one: the first three
             // groups as numbers, which a GPT stores backwards.
             let number = |range: std::ops::Range<usize>| {
-                hex::encode(bytes[range].iter().rev().copied().collect::<Vec<u8>>())
+                atomos_hexadecimal::encode(bytes[range].iter().rev().copied().collect::<Vec<u8>>())
             };
-            let rest = hex::encode(&bytes[8..]);
+            let rest = atomos_hexadecimal::encode(&bytes[8..]);
             let text = format!(
                 "{}-{}-{}-{}-{}",
                 number(0..4),

@@ -21,7 +21,7 @@ use atomos_oci::digest::Digest;
 fn digest(bytes: &[u8]) -> String {
     format!(
         "sha256:{}",
-        hex::encode(atomos_cryptography::digest::content(bytes))
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
     )
 }
 

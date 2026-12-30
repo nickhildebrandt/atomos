@@ -141,8 +141,8 @@ pub enum Error {
     #[error(
         "the NV index at {handle:#010x} is named {}, not {}: it was defined by another, or of \
          other attributes or another policy, and nothing is asked of it",
-        hex::encode(found),
-        hex::encode(expected)
+        atomos_hexadecimal::encode(found),
+        atomos_hexadecimal::encode(expected)
     )]
     Renamed {
         /// The handle.

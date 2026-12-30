@@ -230,7 +230,7 @@ mod tests {
         assert_eq!(checkpoint.origin, "example.com/behind-the-sofa");
         assert_eq!(checkpoint.size, 20_852_163);
         assert_eq!(
-            hex::encode(checkpoint.root),
+            atomos_hexadecimal::encode(checkpoint.root),
             "0ac5186a91863e8e1d90c808014aa89bf5da8e3ee1d9f07630f0378f68f1ab62"
         );
         assert_eq!(checkpoint.anchored, None);

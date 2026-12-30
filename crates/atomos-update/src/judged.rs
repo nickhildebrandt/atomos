@@ -523,7 +523,11 @@ mod tests {
         let written = signed(&manifest("20261213t1200z"), &key);
         // A part's hash changed on the way: the signature is over the one
         // that was signed.
-        let changed = written.replacen(&hex::encode([7; 32]), &hex::encode([8; 32]), 1);
+        let changed = written.replacen(
+            &atomos_hexadecimal::encode([7; 32]),
+            &atomos_hexadecimal::encode([8; 32]),
+            1,
+        );
         assert_ne!(changed, written);
         let refused = judged(
             &changed,

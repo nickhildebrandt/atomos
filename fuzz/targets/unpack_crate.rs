@@ -131,7 +131,7 @@ fn exercise(data: &[u8]) {
     } else {
         framed(input)
     };
-    let checksum = hex::encode(atomos_cryptography::digest::content(&bytes));
+    let checksum = atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes));
     let other = if checksum == "0".repeat(64) { "1" } else { "0" }.repeat(64);
     assert!(
         matches!(

@@ -684,6 +684,10 @@ crate	libgit2-sys	-	-	no Git library in atomos's own code: its history is atomos
 # interface by its recipe).
 crate	sha1dc	-	-	a SHA-1 beside OpenSSL's, the one library for hashes (§4, decision 0068)
 crate	zlib-rs	-	-	a zlib compiled into a program beside the one shared libz.so.1 every program maps (decision 0300, decision 0068)
+# The codec of hexadecimal atomos replaced (decision 0053, amended
+# 2026-12-27): hex, unmaintained since 2021, whose place
+# atomos-hexadecimal took; mdBook's renderer alone still brings it.
+crate	hex	mdbook-html	-	bytes written and read as hexadecimal are atomos-hexadecimal's, the one codec: hex is mdBook's renderer's alone (decision 0053)
 # One crate a single crate wraps (decision 0156, amended 2026-12-22):
 # zeroize, whose volatile writes atomos-secret's box is built on. No other
 # crate can depend on it, so none can hold a secret in zeroize's own
@@ -835,15 +839,6 @@ crate	pq-src	-	-	libpq is reached through atomos's own binding and Diesel's conn
 # coretech-r72, L72-1 part 2). A user that leaves shortens its row in the
 # same commit.
 crate	ciborium	atomos-cbor	-	a second CBOR implementation beside atomos-cbor, the reference its differential test holds the reader to, until owntestparts (M0.554) takes it out (Q-715, D-20261226-2249)
-# hex, the double of decision 0053's one hexadecimal codec, is fenced to
-# the crates that depend on it directly today, 2026-12-30: six took it in
-# after 791a8dd49cb (atomos-intrusion-protocols, atomos-ci,
-# atomos-conformance, atomos-desktop-testkit, atomos-project-ledger and
-# atomos-statement), and the fence holds the set of its users from here
-# (the coordinator's rulings of 2026-12-30 15:58 and 17:40). It only
-# forbids, and grants nothing. smallcrates3 (M3.236) ends it, moving every
-# user onto atomos-hexadecimal, and takes this row out with hex.
-crate	hex	atomos-attestation,atomos-base-line,atomos-brake,atomos-bus,atomos-cache,atomos-cbor,atomos-ccitt,atomos-ci,atomos-cli,atomos-code-coverage,atomos-compliance,atomos-composition,atomos-compositor,atomos-config,atomos-conformance,atomos-console-host,atomos-cryptography,atomos-cyclonedx,atomos-dbus,atomos-desktop-testkit,atomos-device-signer,atomos-document-scanner-model,atomos-ecosystem,atomos-elf,atomos-engine,atomos-feeds,atomos-font,atomos-fuzz,atomos-grafana,atomos-hardware,atomos-hardware-harness,atomos-identity,atomos-image,atomos-ingress,atomos-ingress-definition,atomos-init,atomos-installer,atomos-intrusion-protocols,atomos-intrusion-rules,atomos-journal,atomos-json,atomos-jsonpath,atomos-kms,atomos-ledger,atomos-location,atomos-machine-ledger,atomos-manual-build,atomos-migrate-simulator,atomos-modules,atomos-network-manager,atomos-node,atomos-oci,atomos-openraster,atomos-openssl,atomos-password-policy,atomos-pdf-font,atomos-pdf-lab,atomos-pdf-syntax,atomos-permissions,atomos-printd,atomos-project-ledger,atomos-qemu,atomos-quic,atomos-recipe,atomos-reflect,atomos-register,atomos-release-index,atomos-report-oracles,atomos-rollout,atomos-s3,atomos-s3-generator,atomos-scan,atomos-scand,atomos-security-documents,atomos-settings,atomos-setup,atomos-statement,atomos-sysroot,atomos-systemd-client,atomos-terminal-text,atomos-testd,atomos-test-image,atomos-testkit,atomos-test-world,atomos-time,atomos-tpm,atomos-tpm-model,atomos-trusted-list,atomos-update,atomos-update-interface,atomos-vault,atomos-wayland,atomos-wayland-scanner,atomos-yaml,atomos-yaml-edit,mdbook-html	-	a double beside the hexadecimal atomos writes itself, held to the crates that use it today until smallcrates3 (M3.236) moves them onto atomos-hexadecimal and takes it out (Q-715, D-20261226-2249)
 # Decision 0343: one crate, atomos-statistics, holds every estimator a
 # measurement is judged by -- the quantile by Hyndman and Fan's eighth
 # definition, the spread, the comparison of two versions, the sequential

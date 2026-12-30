@@ -592,7 +592,7 @@ fn hash1<'a>(files: impl Iterator<Item = (&'a [u8], &'a [u8; 32])>) -> [u8; 32] 
         atomos_cryptography::digest::Standard::GoModuleHash,
     );
     for (name, hash) in files {
-        summary.update(hex::encode(hash).as_bytes());
+        summary.update(atomos_hexadecimal::encode(hash).as_bytes());
         summary.update(b"  ");
         summary.update(name);
         summary.update(b"\n");

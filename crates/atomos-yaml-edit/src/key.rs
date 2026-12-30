@@ -152,7 +152,7 @@ impl JournalKey {
             NUMBERED.fetch_add(1, Ordering::Relaxed)
         );
         let sealed = self.sealed(&[NAME, number.as_bytes()].concat())?;
-        Ok(format!("{number}-{}", hex::encode(sealed)))
+        Ok(format!("{number}-{}", atomos_hexadecimal::encode(sealed)))
     }
 
     /// Whether `id`, the name of a write as a name beside a file carries
@@ -164,9 +164,8 @@ impl JournalKey {
         else {
             return false;
         };
-        let mut seal = [0; SEALED];
-        hex::decode_to_slice(sealed, &mut seal).is_ok()
-            && self.opens(&seal, &[NAME, number.as_bytes()].concat())
+        atomos_hexadecimal::decode::<[u8; SEALED]>(sealed)
+            .is_ok_and(|seal| self.opens(&seal, &[NAME, number.as_bytes()].concat()))
     }
 }
 
@@ -687,7 +686,7 @@ mod tests {
         let digest = atomos_cryptography::digest::content(&bytes(&key));
         std::fs::write(
             state.join(format!("made.{}", std::process::id())),
-            hex::encode(digest),
+            atomos_hexadecimal::encode(digest),
         )
         .expect("written");
     }
@@ -727,7 +726,7 @@ mod tests {
             .read()
             .expect("read")
             .expect("made");
-        let digest = hex::encode(atomos_cryptography::digest::content(&bytes(&key)));
+        let digest = atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes(&key)));
         let made: Vec<String> = names(state.path())
             .iter()
             .filter(|name| name.starts_with("made."))

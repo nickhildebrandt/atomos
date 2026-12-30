@@ -45,7 +45,7 @@ fn cargo_lock(packages: &[&str]) -> Vec<u8> {
 fn locked_crate(name: &str, version: &str, byte: u8) -> String {
     format!(
         "name = {name:?}\nversion = {version:?}\nsource = {CRATES_IO:?}\nchecksum = \"{}\"\n",
-        hex::encode([byte; 32])
+        atomos_hexadecimal::encode([byte; 32])
     )
 }
 
@@ -280,7 +280,7 @@ fn gzipped(bytes: &[u8]) -> Vec<u8> {
 
 /// The SHA-256 of `bytes`, as a lock writes a checksum.
 fn checksum_of(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::content(bytes))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// The crate `a 1.0.0` whose `.crate` is `bytes`, held to their own

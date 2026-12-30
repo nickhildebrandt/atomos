@@ -586,7 +586,7 @@ pub fn overview(ledger: &Ledger, limits: &Limits, now: &Reading) -> String {
         decided.push((&acted.statement, acted.class));
         let what = format!(
             "{} {} by {}, {}{}",
-            hex::encode(acted.statement),
+            atomos_hexadecimal::encode(acted.statement),
             acted.class,
             acted.actor,
             acted.weight,

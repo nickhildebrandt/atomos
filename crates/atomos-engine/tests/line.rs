@@ -437,7 +437,7 @@ fn the_release_and_a_persons_build_differ_only_in_where_results_come_from() {
             Unmade::Store(atomos_modulekit::module::Error::Unserved { key, .. }) => {
                 assert_eq!(
                     key,
-                    hex::encode(released[&Item::Toolchain].under),
+                    atomos_hexadecimal::encode(released[&Item::Toolchain].under),
                     "named by its key"
                 );
             }

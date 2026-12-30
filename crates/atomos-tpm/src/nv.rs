@@ -273,8 +273,8 @@ pub fn proven_written(
             match tpm.pcrs(&[7]).map(|now| now.first().copied()) {
                 Ok(Some(now)) if now != *pcr_7 => Err(Error::SecureBootChanged {
                     index: NvIndex::Proven,
-                    held: hex::encode(pcr_7),
-                    now: hex::encode(now),
+                    held: atomos_hexadecimal::encode(pcr_7),
+                    now: atomos_hexadecimal::encode(now),
                 }),
                 // PCR 7 as it was, or unread: the TPM's refusal is the cause.
                 _ => Err(Error::Tpm(binding::Error::PolicyRefused(refused))),

@@ -939,7 +939,7 @@ mod tests {
         let mut client = connected(driven);
         let peer = *driven.sockets.keys().last().expect("connected");
         let uid = atomos_syscall::process::getuid().as_raw();
-        let hex = hex::encode(uid.to_string());
+        let hex = atomos_hexadecimal::encode(uid.to_string());
         client
             .write_all(format!("\0AUTH EXTERNAL {hex}\r\nBEGIN\r\n").as_bytes())
             .expect("authenticated");
@@ -1325,7 +1325,7 @@ mod tests {
         driven.connect(OwnedFd::from(bus), &mut Unjudging(unjudging));
         let held = *driven.sockets.keys().last().expect("connected");
         let uid = atomos_syscall::process::getuid().as_raw();
-        let hex = hex::encode(uid.to_string());
+        let hex = atomos_hexadecimal::encode(uid.to_string());
         client
             .write_all(format!("\0AUTH EXTERNAL {hex}\r\nBEGIN\r\n").as_bytes())
             .expect("authenticated");
