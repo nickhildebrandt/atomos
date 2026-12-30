@@ -10,7 +10,10 @@ coordinator's ruling of 2026-12-27 (archreview-r88, R88-5); items 6 and 7
 as the coordinator ruled on 2026-12-28 (D-20261228-0255, on the review
 coretech-r38 of 0379 beside this record); the owner's questions cr-2
 (item 3), cr-3 (item 5) and cr-4 (item 4) open; M4.268 built
-2026-12-28 (B1); the blocks after it not built ·
+2026-12-28 (B1); the fetcher's code of items 3 and 4 built 2026-12-29
+(B4), its collections withheld until Mozilla states its terms, its unit
+and the image's floor not built; item 4 amended 2026-12-29 (two
+directories, each its one writer); the other blocks not built ·
 **Paragraphs:** §4, §5d, §11, §11e, §12, §12f ·
 **Builds on:**
 [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
@@ -170,6 +173,39 @@ longest issuer's name was 272 bytes, the longest serial 21.
    and read it in the layout the measurement in this record's Context
    chose. Nothing is asked over the network while a connection is
    verified.
+
+   **Amended 2026-12-29** (the coordinator's ruling C on the review of
+   04-revocationfetch, finding 10): the list and the register's table of
+   standing lie in two directories, each written by its one writer -- the
+   list in `/var/lib/atomos/revocation` by the list's fetcher, the table
+   in a directory of its own by the register's writer -- so that the
+   fetcher, which reads the public web, can neither replace nor plant the
+   table, and the register's writer not the list. Every program's reader
+   watches both directories (04-revocationcheck).
+
+   As built (B4, 2026-12-29; the coordinator's rulings A, B and C on its
+   review): the fetcher is a row of the one form every program's data
+   takes (record [0428](0428-a-program-s-data-fetched-by-the-router-and-compiled-on-the-machine.md)),
+   not a second fetch path: `atomos-feeds data revocation`, Mozilla's two
+   collections two rows of the catalogue of the kind of signed changesets,
+   asked of the project's router where a run is given one (`--from`,
+   `ROUTED_DATA`) and of Mozilla where not, through the one conditional
+   fetch, kept as served in the program's set of
+   `/var/lib/atomos-feeds/data/revocation`, swapped whole, and the list
+   written to `/var/lib/atomos/revocation/list`. A run asks only where a
+   publication is due -- the newest changeset held 12 hours old and
+   nothing asked within the hour, or nothing asked within 12 hours -- each
+   by a conditional request; what the set holds is verified again as it
+   is read, held to the list's and the floor's moments, so that a set put
+   back older is not taken. Both rows are withheld (record 0428 point 2):
+   Mozilla states no terms for the collections' data, and a project's
+   router passes them on; the question whether it may, and under which
+   terms, is put to Mozilla in the owner's note (cr-2), and until Mozilla
+   answers in writing no machine asks them. The fetcher's unit, its
+   confinement, its claims, its metrics and status and its state's place
+   on the pool are the program-data module's (04-programdata, after
+   M15.79's executor); the image's floor is 04-revocationfloor's; a
+   router's serving is 06-edge's route.
 
 5. **One check for every program.** `atomos_cryptography::tls` asks the
    list in OpenSSL's verify callback for every chain it verifies -- every

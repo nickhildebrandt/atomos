@@ -272,7 +272,7 @@ entered by the block that adds it.
 | [0367](../decisions/0367-the-settings-a-program-is-handed.md) | - | in force | REQ-SETTINGLINES-1, REQ-SETTINGLINES-2, REQ-SETTINGLINES-3, REQ-SETTINGLINES-4, REQ-SETTINGLINES-5, REQ-SETTINGLINES-6, REQ-SETTINGLINES-7 |
 | [0368](../decisions/0368-one-cms-atomos-cryptography-cms.md) | - | in force | REQ-SIGN-195, REQ-SIGN-196, REQ-SIGN-197, REQ-SIGN-198, REQ-SIGN-199 |
 | [0388](../decisions/0388-atomos-identity-s-directory-model.md) | - | in force | REQ-BUILD-716, REQ-IDENTITY-312, REQ-IDENTITY-313, REQ-IDENTITY-314, REQ-IDENTITY-315, REQ-IDENTITY-316, REQ-IDENTITY-317, REQ-IDENTITY-318, REQ-IDENTITY-319, REQ-IDENTITY-320, REQ-IDENTITY-321 |
-| [0415](../decisions/0415-one-revocation-list-on-every-machine-and-one-check-for-every-program.md) | - | in force | REQ-REVOCATION-8, REQ-REVOCATION-9, REQ-REVOCATION-10, REQ-REVOCATION-11, REQ-REVOCATION-12, REQ-REVOCATION-13, REQ-REVOCATION-14 |
+| [0415](../decisions/0415-one-revocation-list-on-every-machine-and-one-check-for-every-program.md) | amended 2026-12-29 | in force | REQ-REVOCATION-8, REQ-REVOCATION-9, REQ-REVOCATION-10, REQ-REVOCATION-11, REQ-REVOCATION-12, REQ-REVOCATION-13, REQ-REVOCATION-14, REQ-REVOCATION-15, REQ-REVOCATION-16, REQ-REVOCATION-17, REQ-REVOCATION-18, REQ-REVOCATION-19 |
 | [0363](../decisions/0363-the-scheduled-pppoe-renewal-s-moment.md) | - | in force | REQ-NET-801, REQ-NET-802, REQ-NET-806 |
 | [0431](../decisions/0431-an-application-s-copies-follow-its-load.md) | - | in force | REQ-APPOBS-12, REQ-CLUSTER-319, REQ-CLUSTER-320, REQ-CONFIG-710, REQ-CONFIG-711 |
 | [0412](../decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md) | - | in force | REQ-CI-6109 |

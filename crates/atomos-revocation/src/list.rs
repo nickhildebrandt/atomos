@@ -36,6 +36,21 @@ use crate::bytes::Cursor;
 use crate::crlite::Layout;
 use crate::{Certificate, Leaf, Moment, Unread};
 
+/// Where the machine keeps its revocation list: the directory whose
+/// events tell a program of a new one, which the list's writer alone
+/// writes (decision 0415 item 4, amended 2026-12-29). The register's table
+/// of standing lies in a directory of its own, which its own writer alone
+/// writes, so that neither writer can replace the other's file.
+pub const DIRECTORY: &str = "/var/lib/atomos/revocation";
+
+/// The machine's list, as the fetcher writes it: written, synced and
+/// renamed into place.
+pub const PATH: &str = "/var/lib/atomos/revocation/list";
+
+/// The image's list, verified when the image was built: the floor a
+/// machine starts from, read where it is newer than [`PATH`].
+pub const FLOOR: &str = "/usr/share/atomos/revocation/list";
+
 /// The format's name, its first line.
 const NAME: &[u8] = b"atomos-revocation-list\n";
 

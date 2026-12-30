@@ -94,6 +94,17 @@ impl Root {
         Certificate::read_pem(MOZILLA_PRODUCTION).map(Self)
     }
 
+    /// The root that `pem`, one certificate in PEM, is: where the signer
+    /// held to is another than Mozilla's production signers -- a test
+    /// world's own, whose fetcher is held to the root its signer chains to.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where OpenSSL reads no certificate in `pem`.
+    pub fn read_pem(pem: &[u8]) -> Result<Self, Refused> {
+        Certificate::read_pem(pem).map(Self)
+    }
+
     /// The SHA-256 of its DER: how Firefox and this crate's tests name it.
     ///
     /// # Errors
@@ -321,6 +332,31 @@ mod tests {
             Some("root-ca-production-amo")
         );
         assert!(root.0.signed_itself().expect("checked"));
+    }
+
+    /// Verifies: REQ-SIGN-222. Technique: partition. Oracle: specification.
+    /// A root given in PEM is the certificate it holds -- Firefox's test
+    /// root, which its test signers chain to -- and PEM of no certificate
+    /// is refused.
+    #[test]
+    fn a_root_given_is_the_certificate_its_pem_holds() {
+        let pem = fixture("xpcshellTestRoot.pem");
+        let root = Root::read_pem(&pem).expect("a root");
+        assert_eq!(
+            root.fingerprint().expect("its DER"),
+            firefox_root().fingerprint().expect("its DER")
+        );
+        let (document, signature) = document();
+        verify(
+            &document,
+            &signature,
+            &firefox_chain("onecrl_ee"),
+            ONECRL,
+            &root,
+            AT,
+        )
+        .expect("Firefox's test document, signed under its test root");
+        assert!(Root::read_pem(b"no certificate").is_err());
     }
 
     /// Verifies: REQ-SIGN-222. Technique: differential. Oracle: reference.

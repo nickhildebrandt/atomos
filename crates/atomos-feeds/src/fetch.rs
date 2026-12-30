@@ -148,7 +148,8 @@ pub struct Asked<'a> {
 
 /// What the server at `asked`'s address answers asked by `client`, which
 /// reaches its host, whether the version `before` changed, at `now` (RFC
-/// 9110, 13.1).
+/// 9110, 13.1): [`got`], its bytes read as text -- unpacked first where
+/// `asked` is packed.
 ///
 /// # Errors
 ///
@@ -161,15 +162,83 @@ pub fn answered(
     before: Option<&Kept>,
     now: u64,
 ) -> Result<Answer, Error> {
-    let refused = |why: String| Error {
-        address: asked.address.clone(),
-        why: if asked.key.is_empty() {
-            why
-        } else {
-            why.replace(asked.key, "<key>")
+    let refused = |why: String| asked.refused(why);
+    Ok(match got(client, asked, before, (now, HEAVIEST))? {
+        Got::Bytes {
+            bytes,
+            tag,
+            modified,
+        } => Answer::Version {
+            text: if asked.packed {
+                unpacked(&bytes).map_err(|why| refused(why.to_string()))?
+            } else {
+                String::from_utf8(bytes)
+                    .map_err(|_| refused("the server sent no UTF-8 text".to_owned()))?
+            },
+            tag,
+            modified,
         },
-        reached: true,
-    };
+        Got::Unchanged(known) => Answer::Unchanged(known),
+        Got::Absent => Answer::Absent,
+        Got::Waiting(until) => Answer::Waiting(until),
+    })
+}
+
+impl Asked<'_> {
+    /// The fetch refused for `why`, the secret taken out of it: a server
+    /// that answered.
+    fn refused(&self, why: String) -> Error {
+        Error {
+            address: self.address.clone(),
+            why: if self.key.is_empty() {
+                why
+            } else {
+                why.replace(self.key, "<key>")
+            },
+            reached: true,
+        }
+    }
+}
+
+/// What a server answered, its bytes as they came.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Got {
+    /// A version, with what to ask whether it changed with next time.
+    Bytes {
+        /// Its bytes.
+        bytes: Vec<u8>,
+        /// Its entity tag, where the server gave a printable one.
+        tag: Option<String>,
+        /// Its date, where the server gave a printable one.
+        modified: Option<String>,
+    },
+    /// The version kept, which the server says is its own still.
+    Unchanged(Kept),
+    /// Nothing at the address (404).
+    Absent,
+    /// The server asks to be left alone until this moment, in seconds
+    /// since 1970.
+    Waiting(u64),
+}
+
+/// What the server at `asked`'s address answers asked by `client`, which
+/// reaches its host, whether the version `before` changed, at `now`, of
+/// `most` bytes at the most (RFC 9110, 13.1): the one conditional fetch
+/// every file atomos-feeds takes is asked by -- a feed, a program's list,
+/// a signed changeset and the files it names -- and the one place a
+/// server's wish to be left alone is heard.
+///
+/// # Errors
+///
+/// [`Error`] where the server cannot be asked, answers anything but a
+/// version, 304, 404, 429 or 503, or sends more than `most` bytes.
+pub fn got(
+    client: &atomos_https::Client,
+    asked: &Asked<'_>,
+    before: Option<&Kept>,
+    (now, most): (u64, u64),
+) -> Result<Got, Error> {
+    let refused = |why: String| asked.refused(why);
     // An error before any answer is the way's, never the publisher's.
     let unreached = |error: atomos_http_agent::Failure| Error {
         reached: false,
@@ -185,7 +254,7 @@ pub fn answered(
         }
     }
     let answer = request
-        .call(atomos_http_agent::Bound::new(HEAVIEST, WHOLE))
+        .call(atomos_http_agent::Bound::new(most, WHOLE))
         .map_err(unreached)?;
     let said = |header: &str| answer.header(header).map(str::to_owned);
     match answer.status() {
@@ -194,30 +263,24 @@ pub fn answered(
                 kept::validator(said("etag").as_deref()),
                 kept::validator(said("last-modified").as_deref()),
             );
-            let body = answer
+            let bytes = answer
                 .read()
                 .map_err(|why| refused(atomos_error::said(&why)))?;
-            let text = if asked.packed {
-                unpacked(&body).map_err(|why| refused(why.to_string()))?
-            } else {
-                String::from_utf8(body)
-                    .map_err(|_| refused("the server sent no UTF-8 text".to_owned()))?
-            };
-            Ok(Answer::Version {
-                text,
+            Ok(Got::Bytes {
+                bytes,
                 tag,
                 modified,
             })
         }
         304 => match before.filter(|before| before.entries > 0) {
-            Some(before) => Ok(Answer::Unchanged(before.clone())),
+            Some(before) => Ok(Got::Unchanged(before.clone())),
             None => Err(refused(
                 "the server answered 304, unchanged, and nothing was kept to compare with"
                     .to_owned(),
             )),
         },
-        404 => Ok(Answer::Absent),
-        429 | 503 => Ok(Answer::Waiting(until(said("retry-after"), now))),
+        404 => Ok(Got::Absent),
+        429 | 503 => Ok(Got::Waiting(until(said("retry-after"), now))),
         status => Err(refused(format!("the server answered {status}"))),
     }
 }

@@ -976,6 +976,7 @@ dependencies = [
  "atomos-metrics",
  "atomos-namespace",
  "atomos-netlink",
+ "atomos-revocation",
  "atomos-secret",
  "atomos-setting-lines",
  "atomos-syscall",
