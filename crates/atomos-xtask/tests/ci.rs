@@ -11,6 +11,8 @@
 //! `ATOMOS_BLESS=1 cargo test -p atomos-xtask --test ci` writes the golden
 //! plan under `tests/golden/plan/` again.
 
+#[path = "ci/character_database.rs"]
+mod character_database;
 mod common;
 mod conformant_fixture;
 mod deps_fixture;
@@ -248,6 +250,10 @@ impl Fixture {
             ("ci/revision.py", &format!("{TOLD}{REVISION}")),
             ("ci/tools.tsv", tools),
             ("ci/budgets.tsv", budgets("900").as_str()),
+            (
+                "crates/atomos-config/src/schema/mod.rs",
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! The schema.\n",
+            ),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
             // The records the rules read (§8), each at its least.
             ("CONTRIBUTING.md", "# Contributing\n"),
@@ -317,27 +323,7 @@ impl Fixture {
         ] {
             fixture.write(path, text);
         }
-        // A character database of no line, and the width table it makes.
-        let database = atomos_conformance::character_database::FILES.map(|file| {
-            let header = if file == "emoji-data.txt" {
-                "# emoji-data.txt\n# Version: 18.0\n".to_owned()
-            } else {
-                format!("# {}-18.0.0.txt\n", file.trim_end_matches(".txt"))
-            };
-            fixture.write(
-                &format!(
-                    "{}{file}",
-                    atomos_conformance::character_database::DIRECTORY
-                ),
-                &header,
-            );
-            header
-        });
-        let table = atomos_conformance::character_database::generated(
-            database.each_ref().map(String::as_str),
-        )
-        .expect("a table");
-        fixture.write(atomos_conformance::character_database::TABLE, &table);
+        fixture.character_database();
         let said = Run::new("date")
             .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
             .output()

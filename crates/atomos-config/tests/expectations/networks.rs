@@ -1306,7 +1306,7 @@ fn a_network_that_hands_addresses_out_is_claimed_a_zone_of_its_own_under_its_nam
 fn on_two_networks(cluster: bool) -> atomos_config::schema::Config {
     let (block, pool) = if cluster {
         (
-            "    cluster:\n      machines: [node1]\n      network: lab\n",
+            "    cluster:\n      machines: [node1]\n      advertised_on: lab\n",
             "pools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
              encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
              pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the \

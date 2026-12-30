@@ -37,6 +37,7 @@ use serde::Deserialize;
 use super::units::named;
 use super::{at, once, one_line};
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// One role.
 #[derive(Debug, Clone, Deserialize)]
@@ -49,6 +50,37 @@ pub struct Role {
     /// What the role is for, for whoever assigns it: one line.
     #[serde(default)]
     pub description: Option<Spanned<String>>,
+}
+
+impl Described for Role {
+    const BLOCK: &'static Block = {
+        let (name, description) = match None::<&Self> {
+            Some(Self { name, description }) => (Some(name), Some(description)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Role",
+            help: "One role.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused("nothing names the role otherwise"),
+                    "What the role is called, in the project's file and in every assignment of \
+                        it.",
+                ),
+                Field::of(
+                    description,
+                    "description",
+                    Kind::Fact,
+                    Absence::Nothing("none: the role is known by its name alone"),
+                    "What the role is for, for whoever assigns it: one line.",
+                ),
+            ],
+        }
+    };
 }
 
 /// Check the project's roles on their own terms: each named by the one

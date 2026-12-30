@@ -29,6 +29,7 @@ use serde::Deserialize;
 use super::{Project, refused};
 use crate::error::Error;
 use crate::schema::at;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 use crate::warnings::{self, Warning};
 
 /// Whom to reach in an emergency: by the duty they hold, never by a
@@ -47,6 +48,47 @@ pub struct EmergencyContact {
     /// administrator's `mail` is written.
     #[serde(default)]
     pub mail: Option<Spanned<String>>,
+}
+
+impl Described for EmergencyContact {
+    const BLOCK: &'static Block = {
+        let (duty, phone, mail) = match None::<&Self> {
+            Some(Self { duty, phone, mail }) => (Some(duty), Some(phone), Some(mail)),
+            None => (None, None, None),
+        };
+        &Block {
+            name: "EmergencyContact",
+            help: "Whom to reach in an emergency: by the duty they hold, never by a person's name \
+                -- with a telephone number, a mailbox or both.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    duty,
+                    "duty",
+                    Kind::Identity,
+                    Absence::Refused("the duty whoever is reached holds, on one line"),
+                    "The duty whoever is reached holds -- `IT service desk`, `Network operations \
+                        on call` -- on one line.",
+                ),
+                Field::of(
+                    phone,
+                    "phone",
+                    Kind::Fact,
+                    Absence::Nothing("no telephone number: the duty is reached by its mailbox"),
+                    "A telephone number that reaches whoever holds the duty, as ITU-T E.164 \
+                        writes it: `+` and its digits, `+49 30 1234567`.",
+                ),
+                Field::of(
+                    mail,
+                    "mail",
+                    Kind::Fact,
+                    Absence::Nothing("no mailbox: the duty is reached by its telephone number"),
+                    "A mailbox that reaches whoever holds the duty, a plain address as an \
+                        administrator's `mail` is written.",
+                ),
+            ],
+        }
+    };
 }
 
 /// The most characters an organisation, a title or a duty may have: the
