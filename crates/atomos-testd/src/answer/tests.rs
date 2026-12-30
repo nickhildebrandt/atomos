@@ -253,11 +253,13 @@ fn an_owner_is_judged_by_its_number_or_the_name_the_database_gives_it() {
     );
     assert_eq!(
         judged(Some(passwd), "root"),
-        Answer::Failed("/srv/www is owned by \"www-data\"".to_owned())
+        Answer::Failed("/srv/www is owned by \"www-data\", not \"root\"".to_owned())
     );
     assert_eq!(
         judged(Some("root:x:0:0:root:/root:/bin/sh\n"), "www-data"),
-        Answer::Failed("/srv/www is owned by 33, which /etc/passwd does not name".to_owned())
+        Answer::Failed(
+            "/srv/www is owned by 33, not \"www-data\": /etc/passwd does not name 33".to_owned()
+        )
     );
     assert_eq!(
         judged(None, "www-data"),
@@ -952,7 +954,8 @@ fn a_mode_that_is_not_the_one_claimed_says_the_one_it_is() {
     let Answer::Failed(why) = about(&claim("file-mode", &[&path, "644"])) else {
         panic!("it is not 644");
     };
-    assert!(why.ends_with("640"), "{why}");
+    // The path, what it is and what was wanted: a departure said whole.
+    assert_eq!(why, format!("{} is 640, not 644", &*path), "{why}");
 }
 
 #[test]
@@ -968,6 +971,8 @@ fn an_owner_is_looked_up_where_the_names_are() {
         why.contains("owned by") || why.contains("does not name"),
         "{why}"
     );
+    // And the owner that was wanted, beside the one found.
+    assert!(why.contains(", not \"definitely_not_a_user\""), "{why}");
 }
 
 #[test]

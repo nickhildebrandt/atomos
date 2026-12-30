@@ -242,13 +242,21 @@ const ALARMS_STORE: &str = "~/.local/state/atomos-clocks/alarms";
 /// hexadecimal digits.
 const KEPT_TIMER: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f9";
 
+/// The claims of `ada`'s home on the machine of
+/// [`a_desktop_whose_home_is_a_dataset`], each by its name.
+const HER_HOME_CLAIMS: [&str; 3] = [
+    "storage:owner/home/ada",
+    "storage:group/home/ada",
+    "storage:mode/home/ada",
+];
+
 /// `ada`'s home on the machine of [`a_desktop_whose_home_is_a_dataset`]
-/// is hers, as the image makes a home a dataset holds at every start
-/// ([`atomos_config::schema::storage::HOMES_OWNED`]): the dataset's top,
-/// root's as ZFS made it at the machine's first start, given to her before
-/// her session. Held four ways. Its claim, `storage:home/home/ada`, held
-/// in the boot's round its daemon `said`, as its transcript holds it: hers,
-/// `0700`. The units of her session that keep their own there
+/// is hers, as the image makes a dataset's top that is a home at every
+/// start ([`atomos_config::schema::storage::HOMES_MADE`]): the dataset's
+/// top, root's as ZFS made it at the machine's first start, given to her
+/// before her session. Held four ways. Its claims ([`HER_HOME_CLAIMS`]), held in the
+/// boot's round its daemon `said`, as its transcript holds it: hers, her
+/// group's, `0700`. The units of her session that keep their own there
 /// ([`HOME_KEEPERS`]) have started -- each
 /// `active`, or started and ended with success where it ends by itself
 /// once idle -- within an answer's bound, and the Secret Service's store
@@ -259,18 +267,20 @@ const KEPT_TIMER: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f9";
 /// her own unit, which ran as her and succeeded over the dataset's home
 /// (D-20261226-1659). And a breaker: the top given back to
 /// root and opened, as a filesystem made by root leaves it, is read so by
-/// the claim's own question, and the image's rule, applied as the start
+/// the claims' own question, and the image's rule, applied as the start
 /// applies it, gives it back to her, and she writes in it again.
 pub(crate) fn her_home_is_hers(said: &Transcript, port: u16, (key, root): (&Path, &Path)) {
-    assert!(
-        said.lines()
-            .any(|line| line.starts_with("TESTD ok storage:home/home/ada ")),
-        "her home's claim did not hold: {}",
-        said.lines()
-            .filter(|line| line.contains("storage:home"))
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
+    for claim in HER_HOME_CLAIMS {
+        assert!(
+            said.lines()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} did not hold: {}",
+            said.lines()
+                .filter(|line| line.contains("/home/ada"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+    }
     let properties = "-p Id -p ActiveState -p Result -p ExecMainStartTimestampMonotonic";
     let script = format!(
         "systemctl --user show {properties} {}",
@@ -342,7 +352,7 @@ pub(crate) fn her_home_is_hers(said: &Transcript, port: u16, (key, root): (&Path
         root,
         &format!(
             "systemd-tmpfiles --create {}",
-            atomos_config::schema::storage::HOMES_OWNED
+            atomos_config::schema::storage::HOMES_MADE
         ),
     );
     assert_eq!(as_root(port, root, asked).trim(), "ada:ada 700");
