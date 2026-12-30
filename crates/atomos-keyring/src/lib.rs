@@ -37,13 +37,14 @@ pub const PROCESSES: &str = "/proc";
 /// (decision 0074 as amended 2026-12-23). The program's own test holds it
 /// to them, and the keyring module's oracle asks Debian which package
 /// carries each.
-pub const LINKED: [&str; 7] = [
+pub const LINKED: [&str; 8] = [
     "libc.so.6",
     "libcrypto.so.3",
     "libgcc_s.so.1",
     "libssl.so.3",
     "libtss2-esys.so.0",
     "libtss2-mu.so.0",
+    "libtss2-rc.so.0",
     "libtss2-tctildr.so.0",
 ];
 

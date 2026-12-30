@@ -25,7 +25,7 @@ use atomos_journal::message::test_setup::{
 };
 use atomos_journal::{Priority, Recording};
 use atomos_secret::{Buffer, SecretBox};
-use atomos_test_setup::{Failure, run};
+use atomos_test_setup::{Failure, nv_read, run};
 use atomos_testkit::tpm::{
     Emulator, Interposed, PARENTS, PolicyKey as PolicyKeyFile, TPM_CC_NV_WRITE,
 };
@@ -669,6 +669,38 @@ fn what_keeps_it_from_installing_is_refused_by_its_kind() {
         ),
         "{refused:?}"
     );
+}
+
+/// Verifies: REQ-TPM-22. Technique: partition -- the counter and the record
+/// as the lay wrote them, a handle the TPM holds no index at, and words
+/// that are no handle. Oracle: specification -- each index's data area
+/// eight bytes, big-endian (decision 0094), the count the lay was given:
+/// what `atomos-test-setup nv read` writes out is the TPM's own bytes,
+/// which the claims of the minimum read beside atomos's reading of them.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn an_index_s_bytes_are_read_out_as_the_tpm_holds_them() {
+    let directory = atomos_testkit::shallow::directory("test-setup-read").expect("a directory");
+    let tpm = machine(directory.path());
+    let device = Device::Emulator { port: tpm.port() };
+    let laid = run(
+        device,
+        &["nv".to_owned(), "347".to_owned()],
+        &mut Recording::default(),
+    );
+    assert!(laid.is_ok(), "{laid:?}");
+    for index in [NvIndex::Minimum, NvIndex::Proven] {
+        let read = nv_read(device, &format!("{:#x}", index.handle())).expect("read");
+        assert_eq!(read, 347_u64.to_be_bytes(), "{index}");
+    }
+    assert!(matches!(
+        nv_read(device, "0x01500fff"),
+        Err(Failure::NoIndex(0x0150_0fff))
+    ));
+    assert!(matches!(
+        nv_read(device, "01a70001"),
+        Err(Failure::Handle(_))
+    ));
 }
 
 /// Verifies: REQ-TPM-22, REQ-TPM-23. Technique: state transition -- no

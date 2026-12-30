@@ -166,8 +166,10 @@ atomos-conformance = { path = "../crates/atomos-conformance" }
 # turns on (`fuzzing-only`, C-CRYPTO-3); TLS's client and server, each
 # handshaking with a peer that is the input (`connect_tls`, `accept_tls`);
 # and the root Mozilla's content signatures are verified to
-# (`read_remote_settings_changeset`).
-atomos-cryptography = { path = "../crates/atomos-cryptography", features = ["harness"] }
+# (`read_remote_settings_changeset`); and a kept TPM key's halves held to
+# what they say before a TPM loads them, through atomos's own binding of
+# the TPM Software Stack (`read_tpm_key`, decision 0422).
+atomos-cryptography = { path = "../crates/atomos-cryptography", features = ["harness", "tpm"] }
 # A JSON schema as the checker of a bill of materials reads it, and a
 # document held to CycloneDX's schema (`read_json_schema`, decision 0119).
 atomos-cyclonedx = { path = "../crates/atomos-cyclonedx" }
