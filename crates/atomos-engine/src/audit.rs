@@ -246,6 +246,31 @@
 //! it for every such unit it writes; this is where every unit is held to
 //! it, whoever wrote it.
 //!
+//! **State set again at every start** (D-20261226-1659, D-20261226-1701).
+//! `systemd-tmpfiles` applies every line of a `tmpfiles.d` file at every
+//! start: on a place in memory that is how the place comes to be, and on a
+//! place that outlives the start -- a dataset, a filesystem of `mounts`, the
+//! ESP -- it puts back an owner or a mode a person changed, and makes a
+//! place again that was deleted or lost with its dataset, without a word:
+//! the repair of a departure atomos never makes by itself
+//! (D-20261223-0423-2). Every file systemd reads is read, by its grammar
+//! ([`crate::tmpfiles`]), and every command whose program is directly one
+//! that changes a place's state of a service a package brings that runs
+//! -- enabled by a link of the machine's or of the packages' own, with the
+//! packages' drop-ins -- or of a person's `services:`; atomos's own units
+//! are its modules' decisions, held by their tests. A line, of its kind
+//! but `C` and the recursive `Z`, `A`, `T`, `H` and `K`, acts at its path's
+//! own mount: systemd's cleaning and removal skip every other one. A line or a
+//! command that reaches a persistent place of the machine is refused,
+//! naming the file, the line and the place, unless the closed list
+//! [`atomos_config::repairs::RepairDebt`] still names it -- or it is a
+//! person's own, `files:` or `services:`, which the build says. A security
+//! invariant of class S (decision 0279): a package's file is not written
+//! through atomos's one writer, which writes a line for a place in memory
+//! alone. Which places are persistent is the configuration's, so the build
+//! asks it with them
+//! ([`crate::tmpfiles::set_again::nothing_set_again_at_start`]).
+//!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached. What is the person's own -- a
 //! package the project alone adds -- is told instead, as the journal's
@@ -264,6 +289,7 @@ use atomos_debian::status;
 use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
 
 use crate::plan::Plan;
+use crate::tmpfiles;
 use crate::units::{Input, Loaded, Manager, Output, SHIPPED, WRITTEN, services, services_of};
 
 /// Whether a file holds a private key in a text form keys are kept in, by
@@ -708,6 +734,45 @@ pub enum Carries {
         path: String,
         /// What it carries: its mode's bits, or its capabilities.
         raises: String,
+    },
+
+    /// A line or a command that sets a persistent place's state again at
+    /// every start.
+    #[error(
+        "{file:?} in the finished image{at} sets the state of {place}, {what}, again at every \
+         start: {said}. A place that outlives a start is given its state once, by what makes it \
+         -- the build, Setup, the act that makes the pool, the dataset or the home -- and a \
+         departure from it is said, never put right (D-20261226-1659, D-20261226-1701, \
+         D-20261223-0423-2): a line of tmpfiles.d is written for a place in memory alone. Leave \
+         out what brings it, or have the owner name it on the closed list \
+         atomos_config::repairs::RepairDebt, with the brief that removes it",
+        at = line.map_or_default(|line| format!(", at line {line},"))
+    )]
+    SetAgain {
+        /// The `tmpfiles.d` file or the unit, absolute.
+        file: String,
+        /// The line's number, where it is a `tmpfiles.d` file's.
+        line: Option<usize>,
+        /// What it says.
+        said: String,
+        /// The persistent place it reaches.
+        place: String,
+        /// What the place is.
+        what: String,
+    },
+
+    /// A `tmpfiles.d` file whose line does not read as `systemd-tmpfiles`
+    /// reads it.
+    #[error(
+        "{file:?} in the finished image is a tmpfiles.d file systemd-tmpfiles reads at every \
+         start, and its {why}: what is not read cannot be judged, so it is not taken for a line \
+         that sets nothing. Mend the line, or leave out what brings it"
+    )]
+    UnreadTmpfiles {
+        /// The file, absolute.
+        file: String,
+        /// The line, and why.
+        why: tmpfiles::Refused,
     },
 
     /// A bus's service file no bus starts a service by.
