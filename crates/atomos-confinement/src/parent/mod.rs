@@ -520,6 +520,32 @@ impl Started {
     }
 
     /// The helper's next message, as [`Started::receive`] reads it, or
+    /// none where `deadline` came first -- the helper left as it is, never
+    /// ended for the time: for a helper's first word, which its start
+    /// delays as long as a loaded machine keeps it from a processor, no
+    /// fault of the helper's, and which a helper started again would only
+    /// be late with again (measurement 0554).
+    ///
+    /// # Errors
+    ///
+    /// As [`Started::receive`]'s but [`Failure::Deadline`] and
+    /// [`Failure::Cancelled`], the helper ended.
+    pub fn awaited<'b, M: Messages, B>(
+        &mut self,
+        buffer: &'b mut Vec<u8>,
+        deadline: &Deadline,
+    ) -> Result<Option<Received<M::Message<'b>>>, Failure<B>>
+    where
+        B: std::error::Error + From<M::Malformed>,
+    {
+        buffer.resize(M::LONGEST, 0);
+        let Some(frame) = self.frame_by(buffer.as_mut_slice(), deadline)? else {
+            return Ok(None);
+        };
+        self.read::<M, B>(frame, buffer).map(Some)
+    }
+
+    /// The helper's next message, as [`Started::receive`] reads it, or
     /// the caller's `wake`, which leaves the helper as it is: for a helper
     /// that runs one long request and says how far it is as it goes, and a
     /// caller that has to hand on what comes meanwhile.
@@ -596,6 +622,45 @@ impl Started {
                         source: channel::Error::Kernel(errno),
                     };
                     return Err(self.ended_for(failure));
+                }
+            }
+        }
+    }
+
+    /// The next frame, waited for by `deadline`: none where it came first,
+    /// the helper left as it is; the helper ended where none comes.
+    fn frame_by<B: std::error::Error>(
+        &mut self,
+        buffer: &mut [u8],
+        deadline: &Deadline,
+    ) -> Result<Option<Frame>, Failure<B>> {
+        let helper = self.name;
+        loop {
+            match self.channel.frame(buffer, false) {
+                Ok(Some(frame)) => return Ok(Some(frame)),
+                Ok(None) => return Err(self.closed()),
+                Err(Errno::AGAIN) => {}
+                Err(errno) => {
+                    let source = channel::Error::Kernel(errno);
+                    return Err(self.ended_for(Failure::Channel { helper, source }));
+                }
+            }
+            let waited = {
+                let channel = self.channel.as_fd();
+                let pidfd = self.helper.pidfd();
+                let mut looking = |left: Option<Duration>| {
+                    look::<Infallible>(channel, PollFlags::IN, pidfd, None, None, left)
+                };
+                waited(&Monotonic, deadline.at, &mut looking)
+            };
+            match waited {
+                // No cancel is watched, nor a wake: the channel's, read.
+                Ok(Some(Ready::Channel | Ready::Cancelled | Ready::Woken(_))) => {}
+                Ok(Some(Ready::Ended)) => return Err(self.closed()),
+                Ok(None) => return Ok(None),
+                Err(errno) => {
+                    let source = channel::Error::Kernel(errno);
+                    return Err(self.ended_for(Failure::Channel { helper, source }));
                 }
             }
         }
@@ -809,7 +874,8 @@ fn environment(further: usize) -> Vec<OsString> {
 /// origin's request, so that one a file took over reads no other origin's
 /// after it (decision 0350, "Lifetime"). One that ended unasked -- the
 /// kernel's out-of-memory killer, a crash -- is replaced at the next
-/// request, which its end costs nothing.
+/// request, which its end costs nothing. One that does not idle yet
+/// ([`Held::idles`]: still starting) is kept whatever the time.
 #[derive(Debug)]
 pub struct Kept<O, H = Started> {
     /// How long it is kept unasked.
@@ -823,6 +889,14 @@ pub trait Held {
     /// Whether it has ended by itself since it was last asked, found
     /// without waiting.
     fn ended(&mut self) -> bool;
+
+    /// Whether its idle time counts: for every helper but one its client
+    /// keeps while it starts, whatever the time -- a start a loaded
+    /// machine delays is no idleness, and one started again would only be
+    /// as late (measurement 0554) --, judged idle once it is ready.
+    fn idles(&self) -> bool {
+        true
+    }
 }
 
 impl Held for Started {
@@ -840,7 +914,8 @@ impl<O: PartialEq, H: Held> Kept<O, H> {
     }
 
     /// The helper kept for `origin`, asked `now`: the one held where it is
-    /// of `origin`, was asked within its idle time and has not ended; else
+    /// of `origin`, was asked within its idle time -- or does not idle
+    /// ([`Held::idles`]) -- and has not ended; else
     /// that one ended and another started by `start`.
     ///
     /// # Errors
@@ -853,8 +928,8 @@ impl<O: PartialEq, H: Held> Kept<O, H> {
         start: impl FnOnce() -> Result<H, F>,
     ) -> Result<&mut H, F> {
         let idle = self.idle;
-        let kept = self.held.take().filter(|(held, _, asked)| {
-            *held == origin && now.saturating_duration_since(*asked) < idle
+        let kept = self.held.take().filter(|(held, helper, asked)| {
+            *held == origin && (!helper.idles() || now.saturating_duration_since(*asked) < idle)
         });
         let kept = kept.and_then(|(held, mut helper, asked)| {
             (!helper.ended()).then_some((held, helper, asked))
@@ -876,11 +951,13 @@ impl<O: PartialEq, H: Held> Kept<O, H> {
     }
 
     /// When the helper kept, if any, is ended unasked: never where its
-    /// idle time reaches past the clock's end.
+    /// idle time reaches past the clock's end, nor while it does not idle
+    /// ([`Held::idles`]).
     #[must_use]
     pub fn idle_until(&self) -> Option<Instant> {
         self.held
             .as_ref()
+            .filter(|(_, helper, _)| helper.idles())
             .and_then(|(_, _, asked)| asked.checked_add(self.idle))
     }
 

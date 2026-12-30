@@ -9,8 +9,8 @@
 //!
 //! It is handed its channel as descriptor 1 and the Calculator's standard
 //! error as 2. Before it reads a question it takes its channel, while a
-//! descriptor may still be copied, and confines itself; then it answers
-//! each question until the Calculator ends it.
+//! descriptor may still be copied, and confines itself; then it says it is
+//! ready and answers each question until the Calculator ends it.
 
 #![forbid(unsafe_code)]
 

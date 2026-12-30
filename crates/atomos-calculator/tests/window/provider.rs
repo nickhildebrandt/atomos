@@ -10,9 +10,11 @@
 //! The helper is this binary, linked under the helper's name: its `main`
 //! is the answers helper's -- its channel taken, confined, at work -- as
 //! `atomos-calculator-answers`'s, from that crate's library; linked under
-//! `silent`, it reads every question and answers none. One engine, two
-//! callers: the window's tests hold the engine to its tables, and these
-//! hold the provider to what the helper answers.
+//! `silent`, it says it is ready, reads every question and answers none;
+//! linked under `starting`, it never says it is ready -- a start that
+//! does not end. One engine, two callers: the window's tests hold the
+//! engine to its tables, and these hold the provider to what the helper
+//! answers.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -20,8 +22,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
-use atomos_calculator::search_provider::{self, Answers, OBJECT, WAIT};
+use atomos_calculator::search_provider::{self, Answers, OBJECT};
 use atomos_calculator::settings::{SCHEMA, View};
+use atomos_calculator_model::answers::WAIT;
 use atomos_calculator_model::answers::answer::Answer;
 use atomos_calculator_model::answers::answerer::Failure;
 use atomos_confinement::parent::Failure as Helped;
@@ -37,12 +40,21 @@ use crate::{on, registered, said, window};
 /// The name this binary is linked under to be the answers helper.
 const HELPER: &str = "atomos-calculator-answers";
 
-/// The name this binary is linked under to be a helper that answers
-/// nothing.
+/// The name this binary is linked under to be a helper that says it is
+/// ready and answers nothing.
 const SILENT: &str = "silent";
 
-/// The shell's deadline for a provider's answer (decision 0262 point 6).
-const DEADLINE: Duration = Duration::from_secs(1);
+/// The name this binary is linked under to be a helper that never says it
+/// is ready.
+const STARTING: &str = "starting";
+
+/// The shell's deadline for a provider's answer (decision 0262 point 6),
+/// as the shell's model holds it.
+fn deadline() -> Duration {
+    Duration::from_millis(u64::from(
+        atomos_shell_model::provided::DEADLINE_MILLISECONDS,
+    ))
+}
 
 /// The tests of the search provider.
 pub(crate) fn provider_tests() -> Vec<Test> {
@@ -56,7 +68,7 @@ pub(crate) fn provider_tests() -> Vec<Test> {
             unanswered,
         ),
         Test::new(
-            "a_query_that_waited_behind_others_is_given_what_is_left_of_its_wait",
+            "queries_that_waited_behind_a_hung_helper_are_asked_only_within_the_shell_s_deadline",
             queued,
         ),
         Test::new(
@@ -75,7 +87,8 @@ pub(crate) fn provider_tests() -> Vec<Test> {
 }
 
 /// This process as a helper where it was started under a helper's name:
-/// the answers helper, or one that answers nothing; it never returns then.
+/// the answers helper, one that answers nothing, or one that never says it
+/// is ready; it never returns then.
 pub(crate) fn helper_by_name() {
     let named = std::env::current_exe().ok().and_then(|path| {
         path.file_name()
@@ -83,12 +96,24 @@ pub(crate) fn helper_by_name() {
     });
     match named.as_deref() {
         Some(HELPER) => atomos_calculator_answers::main(),
-        // Every question left unread and unanswered, until its parent ends
-        // it, as it ends every helper.
-        Some(SILENT) => loop {
-            std::thread::park();
-        },
+        // Ready, then every question left unread and unanswered, until its
+        // parent ends it, as it ends every helper.
+        Some(SILENT) => {
+            if let Ok(given) = atomos_confinement::helper::given(&[]) {
+                let _ = atomos_calculator_answers::ready(&given.channel);
+            }
+            parked()
+        }
+        Some(STARTING) => parked(),
         _ => {}
+    }
+}
+
+/// Nothing read or answered, until its parent ends it, as it ends every
+/// helper.
+fn parked() -> ! {
+    loop {
+        std::thread::park();
     }
 }
 
@@ -115,16 +140,20 @@ fn linked(name: &str) -> PathBuf {
 
 /// A provider of the Calculator's application on a connection of the
 /// test's own, its answers from the helper `program`, each waited for
-/// `wait` at most; the connection, its name on the bus, and the
-/// registration.
-fn served_by(program: &Path, wait: Duration) -> (Shell, String, gio::RegistrationId) {
+/// `wait` once the helper can answer and shown `shown` after its query
+/// came; the connection, its name on the bus, and the registration.
+fn served_by(
+    program: &Path,
+    wait: Duration,
+    shown: Duration,
+) -> (Shell, String, gio::RegistrationId) {
     let own = Shell::connected().unwrap_or_else(|error| panic!("{}", said(&error)));
     let application = registered();
     let path = program.to_string_lossy().into_owned();
     let registration = search_provider::register(
         own.connection(),
         &application,
-        Answers::of(&path, '.', wait),
+        Answers::of(&path, '.', wait, shown),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let name = own.connection().unique_name().map_or_else(
@@ -140,19 +169,22 @@ fn served_by(program: &Path, wait: Duration) -> (Shell, String, gio::Registratio
 /// definitions' exact factors: an inch is 2.54 cm; GNOME Calculator's
 /// search answering one result, the expression).
 ///
-/// What the helper answers is judged here, not how soon: the front is
-/// given the category of a program the test starts ([`Timeout::Start`],
-/// §5d rule 35) as its wait, an end that fails the test, as the shell's
+/// What the helper answers is judged here, not how soon: the front waits
+/// for an answer by the category of an answer ([`Timeout::Answer`], §5d
+/// rule 35) and takes the shell's deadline for that of a program the test
+/// starts ([`Timeout::Start`]), ends that fail the test, as the shell's
 /// side waits for each call by its category. The first question starts
 /// the helper -- this test binary, GTK's libraries and all, executed under
-/// the helper's name and confined -- and its start counts against that
-/// question's wait: with the front's [`WAIT`], 102 of 200 copies beside
-/// three busy loops a processor failed at the first question, and none at
-/// a later one, which the running helper answers (chancereds4,
-/// 2026-12-28). The front's wait is judged where it is the subject, by a
-/// helper that never answers: [`unanswered`] and [`queued`].
+/// the helper's name and confined --, whose start the front counts in no
+/// question's wait: it waits from the helper's word that it is ready
+/// (measurement 0554). The front's own bounds are judged where they are
+/// the subject: [`unanswered`] and [`queued`].
 fn results() {
-    let (own, name, registration) = served_by(&linked(HELPER), Timeout::Start.duration());
+    let (own, name, registration) = served_by(
+        &linked(HELPER),
+        Timeout::Answer.duration(),
+        Timeout::Start.duration(),
+    );
     let shell = Shell::connected().unwrap_or_else(|error| panic!("{}", said(&error)));
     let found = |terms: &[&str]| {
         shell
@@ -218,21 +250,24 @@ fn results() {
 }
 
 /// Verifies: R21.6 (a hung provider and an absent one held to the shell's
-/// deadline). Technique: state transition (a helper that reads and never
-/// answers; one that is not there). Oracle: specification (decision 0262
-/// point 6: a provider past its second shows nothing; M22.154). The
-/// provider answers, empty, once its own wait has run out: that wait is
-/// held under the shell's second here, never the wall clock.
+/// deadline). Technique: state transition (a helper that says it is ready,
+/// reads and never answers; one that never says it is ready; one that is
+/// not there). Oracle: specification (decision 0262 point 6: a provider
+/// past its second shows nothing; M22.154). The provider answers, empty,
+/// once its own wait has run out, or once a helper still starting could no
+/// longer answer within the shell's second: those bounds are held under
+/// the shell's second here, never the wall clock.
 fn unanswered() {
     assert!(
-        WAIT < DEADLINE,
+        WAIT < search_provider::shown() && search_provider::shown() < deadline(),
         "the provider waits past the shell's deadline"
     );
     for program in [
         linked(SILENT),
+        linked(STARTING),
         PathBuf::from("/nonexistent/atomos-calculator-answers"),
     ] {
-        let (own, name, registration) = served_by(&program, WAIT);
+        let (own, name, registration) = served_by(&program, WAIT, search_provider::shown());
         let shell = Shell::connected().unwrap_or_else(|error| panic!("{}", said(&error)));
         let found = shell
             .results(&name, OBJECT, &["2", "+", "2"])
@@ -313,21 +348,31 @@ fn started_for_a_search() {
 type Replied = Option<Result<Answer, Failure>>;
 
 /// Verifies: R21.6 (a hung provider held to the shell's deadline).
-/// Technique: state transition (queries that come together, while a
-/// helper that never answers holds the first). Oracle: specification
-/// (decision 0262 point 6; M22.52's "the front answers the section empty
-/// within the deadline"): each query's wait runs from when it came, so a
-/// query that waited behind the first is given only what is left of its
-/// wait, or none and is not asked -- its cause read from the answer, never
-/// from the wall clock.
+/// Technique: state transition (queries of one call, while helpers that
+/// say they are ready and never answer hold them in turn). Oracle:
+/// specification (decision 0262 point 6; M22.52's "the front answers the
+/// section empty within the deadline"): each query asked is given the
+/// front's wait from when its helper could answer, and ended there; one is
+/// asked only where that wait still ends within what the front shows
+/// ([`search_provider::shown`], three waits), so of four that came
+/// together at most the first two are asked -- the second's helper starts
+/// after the first's wait, and the third's after the second's, past its
+/// time to be asked -- and once one is not asked, none after it is. Each
+/// cause is read from the answer, never from the wall clock.
 fn queued() {
-    let answers = Rc::new(Answers::of(&linked(SILENT).to_string_lossy(), '.', WAIT));
+    let answers = Rc::new(Answers::of(
+        &linked(SILENT).to_string_lossy(),
+        '.',
+        WAIT,
+        search_provider::shown(),
+    ));
     let replies: Rc<RefCell<Vec<(usize, Replied)>>> = Rc::default();
     let expressions = ["1+1", "2+2", "3+3", "4+4"];
+    let came = std::time::Instant::now();
     for (index, expression) in expressions.into_iter().enumerate() {
         let (answers, replies) = (answers.clone(), replies.clone());
         glib::MainContext::default().spawn_local(async move {
-            let reply = answers.asked(expression).await;
+            let reply = answers.asked(expression, came).await;
             replies.borrow_mut().push((index, reply));
         });
     }
@@ -336,25 +381,32 @@ fn queued() {
     });
     let mut replies = replies.take();
     replies.sort_by_key(|(index, _)| *index);
-    for (index, reply) in &replies {
-        match (index, reply) {
-            // The first is asked at once and given its whole wait.
-            (0, Some(Err(Failure::Helper(Helped::Deadline { within, .. })))) => {
-                assert!(*within <= WAIT, "{replies:?}");
+    let causes: Vec<&str> = replies
+        .iter()
+        .map(|(_, reply)| match reply {
+            // Asked, and given at most the front's wait once its helper
+            // could answer.
+            Some(Err(Failure::Helper(Helped::Deadline { within, .. }))) if *within <= WAIT => {
+                "asked"
             }
-            // Each after it came while the first was asked: what is left
-            // of its wait, less than half of it, or nothing and unasked.
-            (1.., Some(Err(Failure::Helper(Helped::Deadline { within, .. })))) => {
-                assert!(*within < WAIT / 2, "{replies:?}");
-            }
-            (1.., Some(Err(Failure::Late))) => {}
-            _ => panic!("{replies:?}"),
-        }
-    }
+            // Not asked: its helper was not ready while an answer's wait
+            // could still end within what is shown -- or ready, and the
+            // thread kept from a processor past the query's wait before it
+            // could ask.
+            Some(Err(Failure::Starting | Failure::Late)) => "unasked",
+            _ => "neither",
+        })
+        .collect();
+    // At most the first two asked, and every one after them unasked.
+    let asked = causes.iter().take_while(|cause| **cause == "asked").count();
+    assert!(
+        asked <= 2 && causes.iter().skip(asked).all(|cause| *cause == "unasked"),
+        "{replies:?}"
+    );
     // An assignment is not asked at all.
     assert!(
         glib::MainContext::default()
-            .block_on(answers.asked("pi=3"))
+            .block_on(answers.asked("pi=3", std::time::Instant::now()))
             .is_none()
     );
 }
@@ -376,7 +428,12 @@ fn opened_by_the_search() {
     let registration = search_provider::register(
         own.connection(),
         &application,
-        Answers::of("/nonexistent/atomos-calculator-answers", '.', WAIT),
+        Answers::of(
+            "/nonexistent/atomos-calculator-answers",
+            '.',
+            WAIT,
+            search_provider::shown(),
+        ),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let name = own.connection().unique_name().map_or_else(
