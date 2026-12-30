@@ -736,6 +736,23 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
     let (table, origins, mut findings) = expanded(tree, table);
     let table = &table;
     let renames = renames(tree);
+    let macros = lifted::Macros::of(tree, &renames);
+    // The macros whose own tokens lift each kind's lint: a file that may
+    // invoke one is read for it, though it lift nothing itself.
+    let lifting: BTreeMap<Kind, Vec<&str>> = [Kind::Method, Kind::Type]
+        .into_iter()
+        .map(|kind| {
+            let lint = kind.lint().unwrap_or_default();
+            (kind, macros.lifting(lint).collect())
+        })
+        .collect();
+    let invokes = |bytes: &[u8], kind: Kind| {
+        lifting.get(&kind).is_some_and(|names| {
+            names
+                .iter()
+                .any(|name| syntax::holds(bytes, name.as_bytes()))
+        })
+    };
     // Each lint's granted files, and the row that first grants each.
     let mut granted: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
     for row in &table.rows {
@@ -807,14 +824,14 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
                 ),
             });
         }
-        if lifts_methods {
-            let covered = lifted::covered(tree, path, bytes, table, Kind::Method, &renames);
+        let known = (&renames, &macros);
+        if lifts_methods || invokes(bytes, Kind::Method) {
+            let covered = lifted::covered(tree, path, bytes, table, Kind::Method, known);
             findings.extend(covered.findings);
             reached.insert(path, covered.named);
         }
-        if lifts_types {
-            findings
-                .extend(lifted::covered(tree, path, bytes, table, Kind::Type, &renames).findings);
+        if lifts_types || invokes(bytes, Kind::Type) {
+            findings.extend(lifted::covered(tree, path, bytes, table, Kind::Type, known).findings);
         }
     }
     findings.extend(unlifted(tree, &granted, &named, &origins));
@@ -1156,7 +1173,7 @@ const SUPERVISOR_STARTS: &str = "use atomos_syscall::spawn::pidfd_spawn as start
 
 /// The launcher starting a shell, by `Command::new` and by `libc::system`,
 /// inside the lift that grants it `pidfd_spawn`.
-const LAUNCHER_SHELL: &str = "use atomos_syscall::spawn;\n\n#[expect(clippy::disallowed_methods, reason = \"the one primitive\")]\nfn started_here() {\n    let _ = spawn::pidfd_spawn();\n    let _ = std::process::Command::new(\"/bin/sh\");\n    let _ = unsafe { libc::system(c\"true\".as_ptr()) };\n}\n";
+const LAUNCHER_SHELL: &str = "use atomos_syscall::spawn;\n\n#[expect(clippy::disallowed_methods, reason = \"the one primitive\")]\nfn started_here() {\n    let _ = spawn::pidfd_spawn();\n    let _ = std::process::Command::new(\"/bin/sh\");\n    let _ = unsafe { libc::system(std::ptr::null()) };\n}\n";
 
 /// The supervisor starting a shell inside its lift: `Command::new` under
 /// another name, `libc::system` by a glob inside a macro's tokens.
@@ -1241,6 +1258,28 @@ const TYPES_WORKER_FILE: &str = "#[expect(clippy::disallowed_types, reason = \"t
 
 /// The module granted `gtk4::Stack` naming its stack alone.
 const TYPES_ALPHA_OWN: &str = "//! The window's subclass.\n\n#![expect(clippy::disallowed_types, reason = \"the template's stack\")]\n\npub struct Window {\n    pub(super) stack: TemplateChild<gtk::Stack>,\n}\n";
+
+/// A program's start and a shell granted to two files of a crate, and a
+/// pause to a third.
+const MACROS_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs,crates/atomos-alpha/src/shell.rs\teverywhere\tone way to start a program\nmethod\tlibc::system\tcrates/atomos-alpha/src/run.rs,crates/atomos-alpha/src/shell.rs\twhere-depended\ta shell\nmethod\tstd::thread::sleep\tcrates/atomos-alpha/src/wait.rs\teverywhere\ta pause waits for an event\n";
+
+/// What [`MACROS_TABLE`] generates in `clippy.toml`.
+const MACROS_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"std::process::Command::new\", reason = \"one way to start a program\" },\n    { path = \"libc::system\", reason = \"a shell\", allow-invalid = true },\n    { path = \"std::thread::sleep\", reason = \"a pause waits for an event\" },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
+
+/// The file granted the start and the shell: a macro of its own makes
+/// both, which it invokes where it lifts the lint and re-exports.
+const MACROS_RUN: &str = "macro_rules! shell {\n    ($command:expr) => {\n        (std::process::Command::new(\"/bin/sh\"), unsafe { libc::system($command) })\n    };\n}\npub(crate) use shell;\n\n#[expect(clippy::disallowed_methods, reason = \"the one way\")]\nfn run() {\n    let _ = shell!(std::ptr::null());\n}\n";
+
+/// The other file granted them: it invokes the macro of the first by its
+/// path, where it lifts the lint.
+const MACROS_SHELL: &str = "#[expect(clippy::disallowed_methods, reason = \"a shell\")]\nfn shell() {\n    let _ = crate::run::shell!(std::ptr::null());\n}\n";
+
+/// The file granted the pause, pausing where it lifts the lint.
+const MACROS_WAIT: &str = "#[expect(clippy::disallowed_methods, reason = \"a pause\")]\nfn settled() {\n    std::thread::sleep(std::time::Duration::from_millis(1));\n}\n";
+
+/// It invokes the first file's macro inside its lift of the pause: the
+/// start and the shell run in it, which nothing grants it.
+const MACROS_WAIT_SHELL: &str = "use crate::run::shell;\n\n#[expect(clippy::disallowed_methods, reason = \"a pause\")]\nfn settled() {\n    std::thread::sleep(std::time::Duration::from_millis(1));\n    let _ = shell!(std::ptr::null());\n}\n";
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
@@ -1521,6 +1560,19 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a start and a shell in a macro of a file granted them, invoked where another \
+                   file lifts the lint for a pause",
+            files: &[
+                (TABLE, MACROS_TABLE),
+                (CLIPPY, MACROS_CLIPPY),
+                (DENY, TYPES_DENY),
+                ("crates/atomos-alpha/src/run.rs", MACROS_RUN),
+                ("crates/atomos-alpha/src/shell.rs", MACROS_SHELL),
+                ("crates/atomos-alpha/src/wait.rs", MACROS_WAIT_SHELL),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a program the tester's machine starts that is none of its three",
             files: &[
                 (TABLE, STARTING_TABLE),
@@ -1685,6 +1737,19 @@ pub(crate) const RULE: Rule = Rule {
                     "[build]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n",
                 ),
                 (THIS_FILE, "const VARIABLE: &str = \"CLIPPY_CONF_DIR\";\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a start and a shell in a macro of a file granted them, invoked where another \
+                   file granted them lifts the lint",
+            files: &[
+                (TABLE, MACROS_TABLE),
+                (CLIPPY, MACROS_CLIPPY),
+                (DENY, TYPES_DENY),
+                ("crates/atomos-alpha/src/run.rs", MACROS_RUN),
+                ("crates/atomos-alpha/src/shell.rs", MACROS_SHELL),
+                ("crates/atomos-alpha/src/wait.rs", MACROS_WAIT),
             ],
             links: &[],
         },
