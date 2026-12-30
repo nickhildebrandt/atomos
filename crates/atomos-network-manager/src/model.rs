@@ -850,7 +850,8 @@ fn held_on(observed: &Observed, index: Option<u32>) -> Vec<Prefix> {
 
 /// What `reconciler`'s departures say another changed of the link `name`
 /// or on it: the link's own state, its addresses, the routes by it, its
-/// settings and offloads.
+/// settings and offloads, a bridge's filtering, a port's flags and the
+/// VLANs of a port or of a bridge's own.
 fn departures_of(reconciler: &Reconciler, name: &str) -> Vec<String> {
     reconciler
         .departures()
@@ -862,6 +863,9 @@ fn departures_of(reconciler: &Reconciler, name: &str) -> Vec<String> {
             Planned::Route(route) => route.link.word() == name,
             Planned::Setting(setting) => setting.link.word() == name,
             Planned::Offload(offload) => offload.link.word() == name,
+            Planned::Filtering(filtering) => filtering.bridge.word() == name,
+            Planned::Port(port) => port.link.word() == name,
+            Planned::Vlans(vlans) => vlans.link.word() == name,
             Planned::Rule(_) | Planned::Country(_) | Planned::Radio(_) => false,
         })
         .map(ToString::to_string)

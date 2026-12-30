@@ -3675,6 +3675,318 @@ The greeter asked for the session of the person it authenticated, and systemd di
 
 What to do: Read the entries of systemd and of the person's session unit about it, mend what they name, and log in again.
 
+-- af9a94989c4d4cc38561ca1736697c4f
+Subject: The Network Manager wrote to the kernel
+Defined-By: atomos
+
+The reconciler made one write the kernel took, in the phase the entry's field ATOMOS_PHASE names (create, protect, address, up, route; down and withdraw as what is on a link goes), about the link ATOMOS_LINK names where it is about one, on the network ATOMOS_NETWORK names where the link carries one, in the pass of the model's generation ATOMOS_GENERATION that ATOMOS_CAUSE started -- start, outside (a change of the kernel's), retry, verdict (an engine's, ATOMOS_ENGINE naming it, or a caller's, ATOMOS_UID naming it), request or profile (of the caller ATOMOS_UID names), expiry: a link made, set or brought up, an address, route or rule added or taken away, a bridge's filtering or link-local learning, a port's flags or VLANs, an offload, the regulatory domain or the radios' soft block. The entry's text says the write. A write made again because what it wrote was taken back is not said again: network-manager-written-again says how often, once.
+
+What to do: Nothing: the kernel is brought towards the network plan.
+
+-- ec4daa2213144bcf88fdbd0920a9f304
+Subject: The Network Manager made a write again and again
+Defined-By: atomos
+
+The reconciler made a write it had made before again, because what it wrote was taken back -- by another, or by the kernel, which did not hold it -- and the write has held for a minute since it was last made. The entry's text says the write and how often it was made again; its fields are those of the last time, as network-manager-written has them. Each time it was made again is said once, here, not once each.
+
+What to do: Where it was made again often, find who takes it back: another program writing the same link, or a driver that does not keep the setting.
+
+-- 7aa9d7a1e0c94785955f924e0cbac9b7
+Subject: The kernel refused a write of the Network Manager
+Defined-By: atomos
+
+The kernel refused a write the reconciler asked of it, with its reason. Every later write about the same link is left for the rest of the pass -- above all its going up: a link whose protection, membership or address could not be written is never brought up. The pass does not converge, and is made again after a second, doubling to a minute.
+
+What to do: Read the kernel's reason. A refusal that lasts is a kernel or a driver that cannot hold what the plan asks: report it with the entry.
+
+-- b2995ccf7ad84def8960fb3ecddfb33b
+Subject: Another's object stands where the network plan has one
+Defined-By: atomos
+
+The kernel holds, under the key of an object the plan intends, one the Network Manager did not make: a link of another kind under a declared name, a route or rule of another protocol, an address at another length, or an address another node holds too. It is left as it is, never made again or taken over.
+
+What to do: Find who made it, and take it away by hand if it is not wanted; the reconciler then writes the plan's.
+
+-- 3287971b356e4128959437e8d1d3df0f
+Subject: The Network Manager waits for a link
+Defined-By: atomos
+
+Something the plan intends cannot be written yet, as the link it is on or in is not there as intended -- a master, a parent, a link not yet up. It is written as soon as the link is. The entry names what waits and for which link (ATOMOS_LINK).
+
+What to do: Nothing, unless the wait lasts: then read why its link is not there.
+
+-- b87a89d53be843db8289c4fc2f5f8111
+Subject: Something of the network plan is not there to write
+Defined-By: atomos
+
+What the plan intends is on a card the hardware has not brought, or by a session's link its engine makes: it is not there to be written, and holds back neither convergence nor readiness.
+
+What to do: Nothing, unless the card or the session should be there.
+
+-- 1db789519a2344c393a52ee484c210d9
+Subject: The kernel cannot hold something as the network plan has it
+Defined-By: atomos
+
+The kernel cannot hold an object as planned and is not written for it again: an offload a driver cannot change or keeps, a country the regulatory core has not taken, a radio's soft block a driver refused, or no country named at all. Said once as it begins; it keeps nothing from being ready.
+
+What to do: Read the entry: a driver's limit is the hardware's; a country is the configuration's to name.
+
+-- 28315e42f1e94ff08e8f605c498c29c9
+Subject: The kernel now holds what it could not
+Defined-By: atomos
+
+What the Network Manager said the kernel could not hold as planned is held now, or no longer planned: the regulatory core took a country after the pass that asked, or the plan changed.
+
+What to do: Nothing.
+
+-- 8dcd6e09921c4cc19b6070c16a9e569f
+Subject: Another changed the network by hand
+Defined-By: atomos
+
+An object the kernel held as planned was changed since by another -- an administrator's change by hand, which is allowed: a link's state, an address, a route, a rule, a setting, an offload, a bridge's filtering, a port's flags or VLANs. It is said once as it begins, with what it is to be and what it is, and left as it is until the service or the machine starts again, which writes the plan whole (the owner's decision D-20261223-0659-5). What departs with it and what waits for it is named in the same entry.
+
+What to do: Where the change was not meant, restart the Network Manager, or the machine: the plan is written again.
+
+-- 5465e7ae86e04c3e88ccd8163e3f77f7
+Subject: A change by hand to the network ended
+Defined-By: atomos
+
+A departure from the plan ended: the kernel holds the object as planned again by another's hand, the plan no longer holds it, or the kernel object it was on is gone and what takes its place is written as planned. The entry says which.
+
+What to do: Nothing.
+
+-- d5873b1813a745f1ac0208cccb8367ea
+Subject: A card of the network plan is not there
+Defined-By: atomos
+
+The hardware has not brought a card the plan names, judged by what the hardware enumerated: absent, or not there yet -- a controller whose driver has made no link yet, or the card under a name udev has not given it yet, said at notice. Where an absent card carries a network the machine serves, the entry is critical: its clients have no network. Otherwise it is a notice. It is said again where its judgement changes. It holds back neither convergence nor readiness, and the card is made as the plan says the moment udev tells it came.
+
+What to do: Check the card and its cable; where the machine's hardware changed, the configuration's sockets are to be bound again.
+
+-- f726983fa7d84c68b04a832486281423
+Subject: A card of the network plan came
+Defined-By: atomos
+
+A card the Network Manager said was not there came, and is made as the plan says.
+
+What to do: Nothing.
+
+-- d2a82804a91f4371bff3aa814a3b7fb1
+Subject: The Network Manager could not read the kernel
+Defined-By: atomos
+
+A look at the kernel's links, addresses, routes, rules, bridge VLANs or devices failed, or an answer could not be read; nothing was written on it. The look is made again after a second, doubling to a minute; the entry counts the answers that could not be read since the start.
+
+What to do: A look that keeps failing is a fault of the kernel or of the version: report it with the entry.
+
+-- 35cf950c14984761bee739dd81dca740
+Subject: The Network Manager stopped keeping the network
+Defined-By: atomos
+
+What the service waits on -- the kernel's announcements, its sockets -- cannot be waited for any more, and the service ends with an error: the network stays as the kernel holds it, and systemd starts the service again by its unit.
+
+What to do: Read the cause; a service that ends again and again is a fault to report.
+
+-- dab3bd82b4274af9bd4d027e0375e0f5
+Subject: A way out keeps the kernel's congestion control
+Defined-By: atomos
+
+The ways out's default routes are to name the congestion control the plan's ways out use, and the kernel's list of congestion controls cannot be read or does not hold it: the default routes keep the kernel's default.
+
+What to do: Nothing to do on the machine; a kernel of the image that lacks the module is a fault of the version.
+
+-- b354adf686e047afb406cc28c6fdeb65
+Subject: The network plan cannot be read
+Defined-By: atomos
+
+The network plan the image carries cannot be read, or does not hold together; the service ends and writes nothing.
+
+What to do: A plan the build wrote that does not read is a fault of the version: report it, and fall back to the version before.
+
+-- b618fbcd5bcd4324b9e157205df42181
+Subject: The Network Manager cannot draw a new lineage
+Defined-By: atomos
+
+A new lineage of the model -- the line its generations are numbered on, which subscribers read a break by -- cannot be drawn from the system's randomness. Where one was to follow another, the one numbered after it is taken, which subscribers read as a break all the same; at the start, the service ends.
+
+What to do: A system that gives no randomness is a fault to report.
+
+-- a814507828664d3796e77795daf14ee4
+Subject: The Network Manager took up its model across a restart
+Defined-By: atomos
+
+The model kept in systemd's file-descriptor store across a restart of the service was taken up at the generation and lineage the entry names: no lease, enforcement element or joined profile was lost.
+
+What to do: Nothing.
+
+-- 232b63d40a2f4adc98e16f6c1fd1828f
+Subject: A model kept across a restart was refused
+Defined-By: atomos
+
+Of the models kept across the restart, one was refused or none could be taken up; where one was taken up beside a refused one, it goes on under a new lineage, so that subscribers read the break. The entry says why.
+
+What to do: Nothing on the machine; a model this program wrote that it refuses is a fault to report.
+
+-- f3b4b9cf61e94c06b1a0db714dc4ed43
+Subject: The Network Manager's model could not be kept for a restart
+Defined-By: atomos
+
+The model of the generation the entry names could not be handed to systemd's file-descriptor store: a restart would take up the one kept before. The model goes on under a new lineage, so that subscribers read a break rather than trust what a restart would not keep.
+
+What to do: Read the cause; the store's limit is the unit's.
+
+-- 06b6ad49c29741339820ddf505ccbf86
+Subject: The Network Manager cannot reach the kernel
+Defined-By: atomos
+
+A netlink socket the service needs -- route netlink, the device families, udev's events -- cannot be made; the service ends and writes nothing.
+
+What to do: A unit or a kernel that refuses the sockets is a fault of the version: report it.
+
+-- 9630ca0f17b34838922c346df7105021
+Subject: Accounts the Network Manager grants scopes share a uid
+Defined-By: atomos
+
+Accounts the Network Manager's scope table names share one uid, so no caller of that uid can be told apart: none of them is granted its scope over the Varlink interface.
+
+What to do: Give each account its own uid.
+
+-- e4892b436da3480d8ffd2cd3d2a3fc5f
+Subject: The Network Manager's Varlink socket cannot be bound
+Defined-By: atomos
+
+The socket the model is served on cannot be bound; the service ends.
+
+What to do: Read the cause; a runtime directory the unit does not make is a fault of the version.
+
+-- 5e3f6cd66d8b4a2aa90fd90a882f5af4
+Subject: The firewall's policy table is not loaded
+Defined-By: atomos
+
+The Network Manager writes the network only once the firewall's policy table is loaded in its namespace, and it is not: no link is brought up unprotected, and the service ends.
+
+What to do: Read why the firewall's unit did not load its tables; the network comes up once it does.
+
+-- 56569a407a1e4698a2a5da0938a5f396
+Subject: The persons' network profiles cannot be read
+Defined-By: atomos
+
+The directory of the persons' network profiles in the Network Manager's kept place cannot be read, and none is taken: the persons join their networks anew.
+
+What to do: Read the cause; the place is the service's alone.
+
+-- b5c98e0a076c45d6b3f4fe78a76cf7aa
+Subject: A person's network profile is not taken
+Defined-By: atomos
+
+A profile's file does not read, or the profile it holds touches what the plan declares: it is not taken, and the person joins its network anew.
+
+What to do: Nothing; the person makes the profile again.
+
+-- 28a4ae01cbd348f0a4c047900edae935
+Subject: A person's network profile cannot be kept
+Defined-By: atomos
+
+A profile a person made or changed is held, but cannot be written to the Network Manager's kept place: it lives in memory until the service stops.
+
+What to do: Read the cause: a full or read-only place loses the persons' profiles at the next start.
+
+-- 6d5bfd64b94c446fac829f0cac106ec0
+Subject: A checkpoint open as the service stopped was rolled back
+Defined-By: atomos
+
+A checkpoint of the persons' profiles was open as the service stopped; at the start it is rolled back: the links are joined as before it, the profiles as their directory keeps them.
+
+What to do: Nothing; the person makes the change again and confirms it.
+
+-- 7e57ba0df27e423abd3cf1125e105d57
+Subject: The persons' network profiles changed
+Defined-By: atomos
+
+What the persons' layer came to: a checkpoint confirmed or rolled back, a card that has a carrier joined by itself with its profile, a card gone and what was joined on it left.
+
+What to do: Nothing.
+
+-- adc26ce9ab564b0e8795d2665bde353b
+Subject: The firewall's writer has not acknowledged a generation
+Defined-By: atomos
+
+The firewall's writer did not acknowledge the generation of enforcement the Network Manager waits for within its wait. Where the transaction tightens, nothing is loosened and nothing new goes up until it does, and the wait doubles; where it loosens, the firewall stays tighter than intended.
+
+What to do: Read why the firewall's writer does not answer.
+
+-- 281a9f228a8048a195ffb8e2411a1535
+Subject: A link's engine ended
+Defined-By: atomos
+
+The engine of a link -- its DHCP client, its LLDP listener -- ended or broke its interface, the link ATOMOS_LINK and the network on it ATOMOS_NETWORK; another is started after waits that grow from a second to a minute, and what it told is taken back until it tells again.
+
+What to do: Nothing, unless it ends again and again: then report it with the entry.
+
+-- 760631f45d474416a8f6e74fbec7ea7d
+Subject: A link's engine serves again
+Defined-By: atomos
+
+A link's engine that ended was started again and answers: the engine of the link ATOMOS_LINK, on the network ATOMOS_NETWORK.
+
+What to do: Nothing.
+
+-- 5ee6cac4056244329d524fe73289c987
+Subject: A message of udev's of the cards cannot be read
+Defined-By: atomos
+
+A message of udev's about the network cards, from root, could not be read; the links are read again in its place, so nothing is missed. Said once a kind of refusal.
+
+What to do: Nothing, unless it repeats: a udev of the image that writes what the reader refuses is a fault of the version.
+
+-- 31eea003541a45f0acb2514779e48e79
+Subject: What the hardware enumerated cannot be read
+Defined-By: atomos
+
+A card of the plan is not there, and what the hardware enumerated -- its buses' network controllers and their drivers -- could not be read, so each card not there is judged absent (network-manager-card-missing) rather than coming.
+
+What to do: Nothing, unless it repeats: the Network Manager's view of the buses is a fault of the version.
+
+-- 4dba0003304a4f758a9c9e433c4e443c
+Subject: A call to the Network Manager was refused
+Defined-By: atomos
+
+A call over the Network Manager's Varlink interface that asks no answer was refused, with why: it does not read, or asks what its caller's scope does not grant.
+
+What to do: Nothing, unless the caller is one of the machine's own: then report it.
+
+-- 7bc5da2235c3403b9549747473cbd837
+Subject: A connection to the Network Manager was refused
+Defined-By: atomos
+
+A connection to the Network Manager's Varlink socket was refused: its caller could not be named, or holds as many connections as an account may.
+
+What to do: Nothing, unless the caller is one of the machine's own.
+
+-- 2fb7a0faec06438f8416f7c8108e40d2
+Subject: A connection to the Network Manager was ended
+Defined-By: atomos
+
+The Network Manager ended a caller's connection, with why: it asked past what it may, or broke the protocol.
+
+What to do: Nothing, unless the caller is one of the machine's own.
+
+-- cbc63cf4f99b4bc697c2450dc35c0e0d
+Subject: The Network Manager's Wi-Fi driver could not do what it was asked
+Defined-By: atomos
+
+The Network Manager's driver of `wpa_supplicant` could not do what the service asked of a wireless card, or what the card's station told could not be taken; the entry says which.
+
+What to do: Read the cause; a station that does not answer is restarted by its unit.
+
+-- 04e8c896aa4d44f68db71795db2f5063
+Subject: The Network Manager was started wrongly or cannot start
+Defined-By: atomos
+
+The program was started with words none of its units starts it with, and ends; or what systemd handed it at its start cannot be taken, and it starts without the model a restart kept. The entry says which.
+
+What to do: Where a unit of the image started it so, the units and the program disagree: a fault of the version to report.
+
 -- ddde7bb8294af65ab4d6ee38578b1b48
 Subject: A device reaches this machine directly on a network kept apart
 Defined-By: atomos

@@ -16,6 +16,9 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
+use atomos_journal::message::network_manager::{
+    NETWORK_MANAGER_ENGINE_ENDED, NETWORK_MANAGER_ENGINE_SERVES,
+};
 use atomos_json::{Map, Value, json};
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{KernelKind, KernelLink, Observed};
@@ -111,11 +114,13 @@ fn sent(engines: &mut Engines, engine: &mut Connection, bytes: &[u8], now: Insta
     engines.read(now)
 }
 
-/// The warning `heard` said, its one line.
+/// The warning `heard` said, its one line, about the engine of `lan_a`.
 fn warned(heard: &Heard) -> &str {
     assert_eq!(heard.said.len(), 1, "{heard:?}");
-    let (priority, words) = &heard.said[0];
+    let ((priority, message, words), link) = &heard.said[0];
     assert_eq!(*priority, Priority::Warning, "{words}");
+    assert_eq!(*message, &NETWORK_MANAGER_ENGINE_ENDED, "{words}");
+    assert_eq!(*link, name("lan_a"), "{words}");
     words
 }
 
@@ -285,8 +290,12 @@ fn an_engine_that_ends_again_is_started_after_waits_that_double_to_their_bound()
     assert_eq!(
         serves.said,
         [(
-            Priority::Notice,
-            "the engine of lan_a serves again".to_owned()
+            (
+                Priority::Notice,
+                &NETWORK_MANAGER_ENGINE_SERVES,
+                "the engine of lan_a serves again".to_owned()
+            ),
+            name("lan_a")
         )]
     );
     assert_eq!(

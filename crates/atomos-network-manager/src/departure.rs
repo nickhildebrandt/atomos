@@ -6,7 +6,8 @@
 //!
 //! **Written until held, then only said.** Each object of the plan -- a
 //! link, an address, a route, a rule, a link's IPv4 setting and offload,
-//! the regulatory domain, a kind of radio's soft block ([`Planned`]) -- is
+//! the regulatory domain, a kind of radio's soft block, a bridge's
+//! filtering by VLAN, a bridge's port's flags and VLANs ([`Planned`]) -- is
 //! written until the kernel holds it as planned; the reconciler then
 //! records the kernel object it is held on ([`Incarnation`]). From then on,
 //! in this run of the service and on that kernel object, a difference is
@@ -50,13 +51,13 @@ use std::fmt;
 use std::net::IpAddr;
 
 use atomos_catalogue::Severity;
-use atomos_netlink::route::{Congestion, KernelKind};
-use atomos_network_plan::{Country, InterfaceName};
+use atomos_netlink::route::{Congestion, KernelKind, VlanMembership};
+use atomos_network_plan::{Country, InterfaceName, Vlans};
 use atomos_status::{Deviation, Subject, SubjectKind, Timestamp, Value};
 
 use crate::intended::{
-    Intended, IntendedAddress, IntendedLink, IntendedOffload, IntendedRadio, IntendedRoute,
-    IntendedRule, IntendedSetting,
+    Intended, IntendedAddress, IntendedFiltering, IntendedLink, IntendedOffload, IntendedPort,
+    IntendedRadio, IntendedRoute, IntendedRule, IntendedSetting, IntendedVlans,
 };
 use crate::kernel::Controlled;
 use crate::wifi::rfkill;
@@ -90,6 +91,12 @@ pub enum Planned {
     Country(Country),
     /// The soft block of every radio of a kind.
     Radio(IntendedRadio),
+    /// A bridge's filtering by VLAN.
+    Filtering(IntendedFiltering),
+    /// A bridge's port's flags.
+    Port(IntendedPort),
+    /// The VLANs of a bridge's port, or of the bridge itself.
+    Vlans(IntendedVlans),
 }
 
 impl fmt::Display for Planned {
@@ -148,6 +155,24 @@ impl fmt::Display for Planned {
                 }
             }
             Self::Radio(radio) => write!(formatter, "the soft block of the {} radios", radio.kind),
+            Self::Filtering(filtering) => write!(
+                formatter,
+                "the VLAN filtering and link-local learning of the bridge {}",
+                filtering.bridge
+            ),
+            Self::Port(port) => write!(
+                formatter,
+                "the flags of the port {} of the bridge {}",
+                port.link, port.bridge
+            ),
+            Self::Vlans(vlans) if vlans.own() => {
+                write!(formatter, "the own VLANs of the bridge {}", vlans.bridge)
+            }
+            Self::Vlans(vlans) => write!(
+                formatter,
+                "the VLANs of the port {} of the bridge {}",
+                vlans.link, vlans.bridge
+            ),
         }
     }
 }
@@ -312,6 +337,18 @@ pub enum Departure {
         /// its words for an intersection or none.
         found: String,
     },
+    /// A bridge's options or its port's flags to be as planned, and some of
+    /// them otherwise: each that differs, by `ip link`'s or `bridge link`'s
+    /// word, as it is to be and as it is.
+    Flags(Vec<(&'static str, String, String)>),
+    /// A port's -- or a bridge's own -- VLANs to be these, and others: as
+    /// the kernel has them.
+    Vlans {
+        /// The VLANs it is to be a member of.
+        wanted: Vlans,
+        /// The VLANs it is a member of, by id.
+        found: BTreeMap<u16, VlanMembership>,
+    },
 }
 
 impl Departure {
@@ -338,6 +375,12 @@ impl Departure {
             Self::Setting { wanted, .. } => wanted.to_string(),
             Self::Switched { on } => switched(*on).to_owned(),
             Self::Country { wanted, .. } => format!("{wanted}'s"),
+            Self::Flags(flags) => flags
+                .iter()
+                .map(|(word, wanted, _)| format!("{word} {wanted}"))
+                .collect::<Vec<_>>()
+                .join(", "),
+            Self::Vlans { wanted, .. } => wanted.to_string(),
         }
     }
 
@@ -374,8 +417,35 @@ impl Departure {
             Self::Setting { found, .. } => found.to_string(),
             Self::Switched { on } => switched(!*on).to_owned(),
             Self::Country { found, .. } => found.clone(),
+            Self::Flags(flags) => flags
+                .iter()
+                .map(|(word, _, found)| format!("{word} {found}"))
+                .collect::<Vec<_>>()
+                .join(", "),
+            Self::Vlans { found, .. } => table(found),
         })
     }
+}
+
+/// A link's VLANs as the kernel has them, in words: each as the plan
+/// would say it -- untagged as its port VLAN, or tagged -- and any other
+/// membership by what it is.
+fn table(found: &BTreeMap<u16, VlanMembership>) -> String {
+    if found.is_empty() {
+        return "no VLAN".to_owned();
+    }
+    found
+        .iter()
+        .map(
+            |(id, membership)| match (membership.pvid, membership.untagged) {
+                (true, true) => format!("{id} untagged"),
+                (false, false) => format!("{id} tagged"),
+                (true, false) => format!("{id} its port VLAN, leaving it tagged"),
+                (false, true) => format!("{id} leaving it untagged, not its port VLAN"),
+            },
+        )
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// A link in `master`, or in none, in words.
@@ -549,7 +619,10 @@ impl Planned {
             | Self::Setting(_)
             | Self::Offload(_)
             | Self::Country(_)
-            | Self::Radio(_) => None,
+            | Self::Radio(_)
+            | Self::Filtering(_)
+            | Self::Port(_)
+            | Self::Vlans(_) => None,
         }
     }
 
@@ -564,6 +637,9 @@ impl Planned {
         let offloads = intended.offloads.iter().cloned().map(Self::Offload);
         let country = intended.country.map(Self::Country);
         let radios = intended.radios.iter().cloned().map(Self::Radio);
+        let filtering = intended.filtering.iter().cloned().map(Self::Filtering);
+        let ports = intended.ports.iter().cloned().map(Self::Port);
+        let vlans = intended.vlans.iter().cloned().map(Self::Vlans);
         links
             .chain(addresses)
             .chain(routes)
@@ -572,6 +648,9 @@ impl Planned {
             .chain(offloads)
             .chain(country)
             .chain(radios)
+            .chain(filtering)
+            .chain(ports)
+            .chain(vlans)
             .collect()
     }
 }

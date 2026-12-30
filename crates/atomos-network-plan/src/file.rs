@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_ip_address::Family;
 
+use crate::bridge::{PortFlag, Vlans};
 use crate::entities::{Addressing, Link, LinkKind, Plan};
 use crate::names::InterfaceName;
 
@@ -93,6 +94,7 @@ pub fn read(input: &[u8]) -> Result<Plan, Error> {
 fn held_together(plan: &Plan) -> Result<(), Error> {
     let links = links(plan)?;
     lowers(plan, &links)?;
+    bridges(plan, &links)?;
     networks(plan, &links)?;
     addresses(plan, &links)?;
     routes(plan, &links)?;
@@ -239,6 +241,85 @@ fn lowers(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), Er
     // A link found again beneath itself is a cycle -- among them a link
     // in the bridge or bond it is on, which the kernel refuses (EBUSY).
     crate::stack::no_link_below_itself(plan)
+}
+
+/// Each bridge's VLANs and ports as the kernel takes them: a port of the
+/// bridge, set once; VLANs only where the bridge filters by them, each
+/// once and the untagged one not tagged as well; a port that learns
+/// sources as locked locked, and learning (`br_setport` refuses either
+/// without the other).
+fn bridges(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), Error> {
+    for bridge in &plan.links {
+        let LinkKind::Bridge {
+            vlan_filtering,
+            vlans,
+            ports,
+            ..
+        } = &bridge.kind
+        else {
+            continue;
+        };
+        tables(
+            &format!("the bridge {}", bridge.name),
+            vlans,
+            *vlan_filtering,
+        )?;
+        let mut set = BTreeSet::new();
+        for port in ports {
+            let what = || format!("the port {} of the bridge {}", port.link, bridge.name);
+            let found = links.get(&port.link).ok_or_else(|| Error::Undeclared {
+                what: format!("the bridge {}", bridge.name),
+                name: port.link.to_string(),
+            })?;
+            if found.master.as_ref() != Some(&bridge.name) {
+                return Err(Error::Mismatched {
+                    what: format!("the bridge {}", bridge.name),
+                    name: port.link.to_string(),
+                    found: "a link that is not its member",
+                    wanted: "a member of the bridge, whose master it is",
+                });
+            }
+            if !set.insert(&port.link) {
+                return Err(Error::Twice { what: what() });
+            }
+            tables(&what(), &port.vlans, *vlan_filtering)?;
+            if port.on.contains(&PortFlag::Mab)
+                && !(port.on.contains(&PortFlag::Locked) && port.on.contains(&PortFlag::Learning))
+            {
+                return Err(Error::Unbounded {
+                    what: what(),
+                    why: "a port that learns sources as locked (mab) is locked, and learns",
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The VLANs of `what`, as a bridge that filters by them -- or, where it
+/// does not (`filtering`), none -- takes them.
+fn tables(what: &str, vlans: &Vlans, filtering: bool) -> Result<(), Error> {
+    if !filtering && !vlans.is_empty() {
+        return Err(Error::Unbounded {
+            what: what.to_owned(),
+            why: "a bridge that does not filter by VLAN keeps no VLANs of a port",
+        });
+    }
+    let mut seen = BTreeSet::new();
+    for id in &vlans.tagged {
+        if Some(*id) == vlans.untagged {
+            return Err(Error::Unbounded {
+                what: what.to_owned(),
+                why: "a VLAN is untagged or tagged on a port, never both",
+            });
+        }
+        if !seen.insert(id) {
+            return Err(Error::Twice {
+                what: format!("the VLAN {} of {what}", id.number()),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Each network once, on a link of the plan -- or, a session, on its own.

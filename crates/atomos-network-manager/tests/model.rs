@@ -447,6 +447,7 @@ fn a_link_the_plan_does_not_declare_is_foreign_and_said_as_the_kernel_says_it() 
             "docker0",
             KernelKind::Bridge {
                 vlan_filtering: None,
+                link_local_learning: None,
             },
             "bridge",
         ),

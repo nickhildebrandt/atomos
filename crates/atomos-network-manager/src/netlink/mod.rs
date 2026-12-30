@@ -35,13 +35,13 @@ pub mod generic;
 pub mod netfilter;
 mod request;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_netlink::route::{KernelKind, Observed};
+use atomos_netlink::route::{KernelKind, Observed, PortVlans, port_vlans};
 use atomos_netlink::{
     Announcement, Answer, Explanation, Heard, Interrupted, NetlinkDeserializable,
     NetlinkSerializable, Overrun, Requests,
@@ -609,6 +609,36 @@ pub fn radios(mut observed: Observed, devices: &Path) -> Observed {
     observed
 }
 
+/// The VLANs of every bridge's port and of every bridge itself that the
+/// bridge family's dump `messages` says, read whole, each link once: a
+/// port's VLANs that do not read are no answer at all (decision 0121),
+/// never fewer of them. A port whose driver answers the dump itself
+/// (`ndo_bridge_getlink`: ixgbe, i40e, ice, mlx5) is said twice, by its
+/// bridge and by its driver, whose message carries no VLAN: the VLANs a
+/// message of the link says are its, whichever comes first, and a message
+/// that says none adds nothing to them.
+///
+/// # Errors
+///
+/// [`Error::Undecodable`] where a port's VLANs do not read.
+pub fn vlans_in(messages: &[RouteNetlinkMessage]) -> Result<Vec<PortVlans>, Error> {
+    let mut vlans: BTreeMap<u32, PortVlans> = BTreeMap::new();
+    for message in messages {
+        if let RouteNetlinkMessage::NewLink(message) = message
+            && let Some(port) = port_vlans(message).map_err(|_| Error::Undecodable)?
+        {
+            let held = vlans.entry(port.index).or_insert_with(|| PortVlans {
+                index: port.index,
+                vlans: BTreeMap::new(),
+            });
+            if held.vlans.is_empty() {
+                held.vlans = port.vlans;
+            }
+        }
+    }
+    Ok(vlans.into_values().collect())
+}
+
 impl Kernel for Rtnetlink {
     fn observe(&mut self) -> Result<Observed, Error> {
         let links = self
@@ -623,12 +653,14 @@ impl Kernel for Rtnetlink {
         let rules = self
             .socket
             .dump(&RouteNetlinkMessage::GetRule(RuleMessage::default()))?;
-        Ok(radios(
-            atomos_netlink::route::observed(
-                links.iter().chain(&addresses).chain(&routes).chain(&rules),
-            ),
-            &self.devices,
-        ))
+        let bridged = self
+            .socket
+            .dumped(&atomos_netlink::route::bridge_vlans(), "the bridges' VLANs")?;
+        let mut observed = atomos_netlink::route::observed(
+            links.iter().chain(&addresses).chain(&routes).chain(&rules),
+        );
+        observed.vlans = vlans_in(&bridged)?;
+        Ok(radios(observed, &self.devices))
     }
 
     fn devices(&mut self, _: &Observed) -> Result<Devices, Error> {
@@ -661,11 +693,84 @@ mod tests {
 
     use atomos_netlink::{Explanation, Requests};
     use netlink_packet_core::NetlinkMessage;
+    use netlink_packet_route::AddressFamily;
     use netlink_packet_route::RouteNetlinkMessage;
     use netlink_packet_route::address::AddressMessage;
-    use netlink_packet_route::link::{LinkFlags, LinkMessage};
+    use netlink_packet_route::link::{
+        AfSpecBridge, BridgeVlanInfo, BridgeVlanInfoFlags, LinkAttribute, LinkFlags, LinkMessage,
+    };
 
-    use super::{Error, GROUPS, Socket, downs_in, group, unanswered};
+    use super::{Error, GROUPS, Socket, downs_in, group, unanswered, vlans_in};
+
+    /// A message of the bridge family's dump of the port of `index`, with
+    /// `infos`.
+    fn bridged(index: u32, infos: &[(BridgeVlanInfoFlags, u16)]) -> RouteNetlinkMessage {
+        let mut message = LinkMessage::default();
+        message.header.interface_family = AddressFamily::Bridge;
+        message.header.index = index;
+        message.attributes.push(LinkAttribute::AfSpecBridge(
+            infos
+                .iter()
+                .map(|(flags, vid)| {
+                    AfSpecBridge::VlanInfo(BridgeVlanInfo {
+                        flags: *flags,
+                        vid: *vid,
+                    })
+                })
+                .collect(),
+        ));
+        RouteNetlinkMessage::NewLink(message)
+    }
+
+    /// Verifies: REQ-NET-850. Technique: partition. Oracle: specification
+    /// (decision 0121: read whole or refused).
+    /// The bridge family's dump read port by port; one port's VLANs that do
+    /// not read -- a range that never closes -- make the whole answer
+    /// unreadable, never a port read as fewer VLANs.
+    #[test]
+    fn the_bridges_vlans_are_read_whole_or_not_at_all() {
+        let read = vlans_in(&[
+            bridged(4, &[(BridgeVlanInfoFlags::empty(), 30)]),
+            bridged(
+                5,
+                &[(
+                    BridgeVlanInfoFlags::Pvid | BridgeVlanInfoFlags::Untagged,
+                    30,
+                )],
+            ),
+            RouteNetlinkMessage::NewAddress(AddressMessage::default()),
+        ])
+        .expect("read");
+        assert_eq!(
+            read.iter().map(|port| port.index).collect::<Vec<_>>(),
+            [4, 5]
+        );
+        assert!(matches!(
+            vlans_in(&[
+                bridged(4, &[(BridgeVlanInfoFlags::empty(), 30)]),
+                bridged(5, &[(BridgeVlanInfoFlags::RangeBegin, 30)]),
+            ]),
+            Err(Error::Undecodable)
+        ));
+    }
+
+    /// Verifies: REQ-NET-850. Technique: partition. Oracle: specification
+    /// (the kernel's `rtnl_bridge_getlink`: a port whose driver has its own
+    /// `ndo_bridge_getlink` is said by its bridge and again by its driver,
+    /// with no VLAN).
+    /// A port said twice is one port, carrying the VLANs one of its messages
+    /// says, whichever of the two comes first.
+    #[test]
+    fn a_port_its_driver_says_again_without_vlans_is_one_port_with_its_vlans() {
+        let carrying = || bridged(4, &[(BridgeVlanInfoFlags::empty(), 30)]);
+        let empty = || bridged(4, &[]);
+        for messages in [[carrying(), empty()], [empty(), carrying()]] {
+            let read = vlans_in(&messages).expect("read");
+            assert_eq!(read.len(), 1, "{read:?}");
+            assert_eq!(read[0].index, 4);
+            assert_eq!(read[0].vlans.keys().copied().collect::<Vec<_>>(), [30]);
+        }
+    }
 
     /// `messages` framed as the kernel frames announcements, one after
     /// another in one datagram.

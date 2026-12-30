@@ -14,19 +14,22 @@
 //! ([`Object`]); the walk decides what is held, departs, waits or is
 //! written, for every kind alike.
 
+use std::collections::BTreeSet;
+
 use atomos_ip_address::Family;
 use atomos_netlink::route::{
-    KernelAddress, KernelLink, KernelRoute, KernelRule, Observed, ObservedRule, UNICAST,
+    BridgePort, KernelAddress, KernelKind, KernelLink, KernelRoute, KernelRule, Observed,
+    ObservedRule, UNICAST,
 };
 use atomos_network_plan::{Country, InterfaceName};
 
 use super::{Conflict, Finding, Phase, Round, subject};
 use crate::departure::{Departure, Planned};
 use crate::intended::{
-    Intended, IntendedAddress, IntendedOffload, IntendedRadio, IntendedRoute, IntendedRule,
-    IntendedSetting,
+    Intended, IntendedAddress, IntendedFiltering, IntendedOffload, IntendedPort, IntendedRadio,
+    IntendedRoute, IntendedRule, IntendedSetting, IntendedVlans,
 };
-use crate::kernel::{Action, PROTOCOL};
+use crate::kernel::{Action, PROTOCOL, flagged};
 use crate::wifi::rfkill;
 
 /// Where an object of the plan is written.
@@ -101,6 +104,14 @@ pub(super) trait Object {
     /// where it is on one: none for one on a link the walk did not place
     /// it on, which is never looked at.
     fn made(wanted: &Self::Wanted, link: Option<&KernelLink>) -> Option<(Phase, Action)>;
+
+    /// The bond or bridge an object on `link` is held under: where it
+    /// changes, the object is another, written as new -- a port's flags
+    /// and VLANs are its bridge's, which the kernel resets as it joins
+    /// another. None for an object of the link alone.
+    fn master(_link: &KernelLink) -> Option<u32> {
+        None
+    }
 }
 
 /// A kind of object the reconciler makes in the kernel and takes away
@@ -809,4 +820,280 @@ impl Object for Radios {
 /// The write of the soft block of every radio of `kind`.
 const fn switched(kind: rfkill::Kind, blocked: bool) -> (Phase, Action) {
     (Phase::Configure, Action::Radios { kind, blocked })
+}
+
+/// The link of `name`, where usable and a member of the bridge `bridge`
+/// as the kernel has it: what exists only on a member -- a port's flags
+/// and VLANs (research section 4.9, T3 (c)) -- waits for the membership
+/// as the link does, and the link's own wait says it.
+fn member_or_passed<'a>(
+    round: &Round<'a>,
+    name: &InterfaceName,
+    bridge: &InterfaceName,
+) -> Place<'a> {
+    let master = round.usable(bridge).map(|bridge| bridge.index);
+    match round.usable(name) {
+        Some(link) if master.is_some() && link.master == master => Place::On(link),
+        _ => Place::Passed,
+    }
+}
+
+/// Each bridge's options -- its filtering by VLAN, its learning of
+/// link-local sources --, written before its ports are up (research
+/// section 4.9, T3 (a)) in one write: a bridge made by another is set as
+/// the plan has it, never made again.
+pub(super) struct Filtering;
+
+impl Object for Filtering {
+    type Wanted = IntendedFiltering;
+    type Found = ();
+
+    fn wanted(intended: &Intended) -> &[IntendedFiltering] {
+        &intended.filtering
+    }
+
+    fn planned(wanted: &IntendedFiltering) -> Planned {
+        Planned::Filtering(wanted.clone())
+    }
+
+    fn on(wanted: &IntendedFiltering) -> Option<&InterfaceName> {
+        Some(&wanted.bridge)
+    }
+
+    fn place<'a>(round: &mut Round<'a>, _: &Intended, wanted: &IntendedFiltering) -> Place<'a> {
+        usable_or_passed(round, &wanted.bridge)
+    }
+
+    fn look(_: &Round<'_>, wanted: &IntendedFiltering, link: Option<&KernelLink>) -> Look<()> {
+        // A bridge the kernel says no filtering of has none to set.
+        let Some((link, filtering, learning)) = link.and_then(|link| match link.kind {
+            KernelKind::Bridge {
+                vlan_filtering: Some(filtering),
+                link_local_learning,
+            } => Some((link, filtering, link_local_learning)),
+            _ => None,
+        }) else {
+            return Look::Vacant;
+        };
+        let switched = |on: bool| if on { "on" } else { "off" }.to_owned();
+        // Each option that differs, by `ip link`'s word, as it is to be and
+        // as it is; a kernel that says nothing of link-local learning has
+        // none to compare.
+        let differing: Vec<(&'static str, String, String)> = [
+            ("vlan_filtering", wanted.vlan_filtering, Some(filtering)),
+            (
+                "no_linklocal_learn",
+                !wanted.link_local_learning,
+                learning.map(|learning| !learning),
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(word, wanted, found)| {
+            let found = found?;
+            (found != wanted).then(|| (word, switched(wanted), switched(found)))
+        })
+        .collect();
+        if differing.is_empty() {
+            Look::Exact(None)
+        } else {
+            Look::Differs {
+                departure: Departure::Flags(differing),
+                writes: Self::made(wanted, Some(link)).into_iter().collect(),
+                found: None,
+            }
+        }
+    }
+
+    fn made(wanted: &IntendedFiltering, link: Option<&KernelLink>) -> Option<(Phase, Action)> {
+        Some((
+            Phase::Configure,
+            Action::Filter {
+                bridge: subject(link?),
+                vlan_filtering: wanted.vlan_filtering,
+                link_local_learning: wanted.link_local_learning,
+            },
+        ))
+    }
+}
+
+/// Each bridge's port's flags, written once it is the bridge's member and
+/// before it is up (research section 4.9, T3 (c)), all of them in one
+/// write: the plan's are every flag a port has. Its spanning-tree state is
+/// none of them: mstpd's alone (decision 0085).
+pub(super) struct Ports;
+
+impl Object for Ports {
+    type Wanted = IntendedPort;
+    type Found = ();
+
+    fn wanted(intended: &Intended) -> &[IntendedPort] {
+        &intended.ports
+    }
+
+    fn master(link: &KernelLink) -> Option<u32> {
+        link.master
+    }
+
+    fn planned(wanted: &IntendedPort) -> Planned {
+        Planned::Port(wanted.clone())
+    }
+
+    fn on(wanted: &IntendedPort) -> Option<&InterfaceName> {
+        Some(&wanted.link)
+    }
+
+    fn place<'a>(round: &mut Round<'a>, _: &Intended, wanted: &IntendedPort) -> Place<'a> {
+        member_or_passed(round, &wanted.link, &wanted.bridge)
+    }
+
+    fn look(_: &Round<'_>, wanted: &IntendedPort, link: Option<&KernelLink>) -> Look<()> {
+        let Some((link, found)) = link.and_then(|link| Some((link, link.port?))) else {
+            return Look::Vacant;
+        };
+        // Each flag the kernel says: one it does not say, of a kernel that
+        // does not know it, has nothing to compare.
+        let flags = wanted.flags();
+        let (wanted_words, found_words) = (
+            flagged(&differing(&flags, &found)),
+            flagged(&differing(&found, &flags)),
+        );
+        if wanted_words.is_empty() {
+            return Look::Exact(None);
+        }
+        Look::Differs {
+            departure: Departure::Flags(
+                wanted_words
+                    .into_iter()
+                    .zip(found_words)
+                    .map(|((word, wanted), (_, found))| (word, wanted, found))
+                    .collect(),
+            ),
+            writes: Self::made(wanted, Some(link)).into_iter().collect(),
+            found: None,
+        }
+    }
+
+    fn made(wanted: &IntendedPort, link: Option<&KernelLink>) -> Option<(Phase, Action)> {
+        Some((
+            Phase::Port,
+            Action::Flag {
+                link: subject(link?),
+                flags: wanted.flags(),
+            },
+        ))
+    }
+}
+
+/// The flags of `one` that the kernel says of `other` too and that differ:
+/// `one`'s values of them.
+fn differing(one: &BridgePort, other: &BridgePort) -> BridgePort {
+    fn apart<T: PartialEq + Copy>(one: Option<T>, other: Option<T>) -> Option<T> {
+        one.zip(other)
+            .filter(|(one, other)| one != other)
+            .map(|(one, _)| one)
+    }
+    BridgePort {
+        learning: apart(one.learning, other.learning),
+        unicast_flood: apart(one.unicast_flood, other.unicast_flood),
+        multicast_flood: apart(one.multicast_flood, other.multicast_flood),
+        broadcast_flood: apart(one.broadcast_flood, other.broadcast_flood),
+        isolated: apart(one.isolated, other.isolated),
+        locked: apart(one.locked, other.locked),
+        mab: apart(one.mab, other.mab),
+        neighbour_suppression: apart(one.neighbour_suppression, other.neighbour_suppression),
+        multicast_groups_most: apart(one.multicast_groups_most, other.multicast_groups_most),
+        fast_leave: apart(one.fast_leave, other.fast_leave),
+    }
+}
+
+/// The VLANs of each port of a bridge that filters by them, once it is the
+/// bridge's member and before it is up, and the bridge's own (research
+/// section 4.9, T3 (c)): those the plan says alone, each as it says -- the
+/// others taken away first, the tighter step before the looser.
+pub(super) struct Tables;
+
+impl Tables {
+    /// How the kernel has `wanted`'s VLANs on `link`: as planned, or apart
+    /// -- the VLANs it has beyond them taken away first, the table then
+    /// written whole.
+    fn compared(round: &Round<'_>, wanted: &IntendedVlans, link: &KernelLink) -> Look<()> {
+        let found = round.observed.vlans_of(link.index);
+        let table = wanted.table();
+        if found == table {
+            return Look::Exact(None);
+        }
+        let extra: BTreeSet<u16> = found
+            .keys()
+            .filter(|vid| !table.contains_key(vid))
+            .copied()
+            .collect();
+        let taken = (!extra.is_empty()).then(|| {
+            (
+                Phase::Port,
+                Action::Unvlan {
+                    link: subject(link),
+                    vids: extra,
+                    own: wanted.own(),
+                },
+            )
+        });
+        Look::Differs {
+            departure: Departure::Vlans {
+                wanted: wanted.vlans.clone(),
+                found,
+            },
+            writes: taken
+                .into_iter()
+                .chain(Self::made(wanted, Some(link)))
+                .collect(),
+            found: None,
+        }
+    }
+}
+
+impl Object for Tables {
+    type Wanted = IntendedVlans;
+    type Found = ();
+
+    fn wanted(intended: &Intended) -> &[IntendedVlans] {
+        &intended.vlans
+    }
+
+    fn master(link: &KernelLink) -> Option<u32> {
+        link.master
+    }
+
+    fn planned(wanted: &IntendedVlans) -> Planned {
+        Planned::Vlans(wanted.clone())
+    }
+
+    fn on(wanted: &IntendedVlans) -> Option<&InterfaceName> {
+        Some(&wanted.link)
+    }
+
+    fn place<'a>(round: &mut Round<'a>, _: &Intended, wanted: &IntendedVlans) -> Place<'a> {
+        if wanted.own() {
+            usable_or_passed(round, &wanted.bridge)
+        } else {
+            member_or_passed(round, &wanted.link, &wanted.bridge)
+        }
+    }
+
+    fn look(round: &Round<'_>, wanted: &IntendedVlans, link: Option<&KernelLink>) -> Look<()> {
+        link.map_or(Look::Vacant, |link| Self::compared(round, wanted, link))
+    }
+
+    /// Every VLAN of the table in one write: a membership the kernel holds
+    /// as said already is made so again, which changes nothing.
+    fn made(wanted: &IntendedVlans, link: Option<&KernelLink>) -> Option<(Phase, Action)> {
+        let vlans = wanted.table();
+        (!vlans.is_empty()).then_some((
+            Phase::Port,
+            Action::Vlans {
+                link: subject(link?),
+                vlans,
+                own: wanted.own(),
+            },
+        ))
+    }
 }
