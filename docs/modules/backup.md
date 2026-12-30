@@ -728,12 +728,14 @@ witness is snapshotted. Root writes a witness into `/srv`, the pool is
 snapshotted by its own unit and pulled, and what a restore is, is read beside
 it -- the witness, the snapshots and bookmarks of the live and the replaced
 datasets, the journal of the start before -- never from what its programs
-say:
+say alone. Where the restore order's own steps are judged, what their units
+said in the start before stands beside systemd's records of their jobs, and
+the next start says the order is in place (REQ-OBSERVE-391):
 - `a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_confirmation_destroys_what_was_kept_aside`:
   the witness changed and snapshotted again, `atomos restore --at` the moment
   the hub holds, and the next image published by `atomos publish`. Its first
-  start fetches and checks, and only then -- as systemd says each start job
-  ended -- restarts, once; its second puts the backup in place: the witness
+  start fetches and checks, as its fetch and its check say and as systemd
+  says each start job ended, and only then restarts, once; its second puts the backup in place: the witness
   as the backup took it, the live dataset another than the one that took the
   change and holding the backup's snapshot by the GUID it was taken with,
   none of the change's, the dataset that took the change kept below

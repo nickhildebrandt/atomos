@@ -751,6 +751,7 @@ fn sets(build: &mut Build<'_>) -> Result<(), Error> {
             wants: &[],
             part_of: &[],
             start_before: &[],
+            stop: &[],
             reloaded: &[&[SYSTEMCTL, "--no-block", "restart", &restart]],
         },
     )
