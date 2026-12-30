@@ -74,7 +74,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-gettext`, `atomos-image-names`, `atomos-intake`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-terminal-text`, `atomos-test-world`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-uri`; `hex`, `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
 | `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-checksum`, amendment of 2026-12-26); a manifest and the lock moved to `atomos-cargo-workspace` (amendment of 2026-12-28) | `atomos-checksum`, `atomos-json`, `atomos-tsv`; `thiserror` |
 | `atomos-cargo-workspace` | a manifest, the lock and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28); the origin a manifest declares (amendment of 2026-12-30), its repository's URL read by the one reader of URI references | `atomos-cargo`, `atomos-uri`; `thiserror`, `toml` |
-| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-cargo-workspace`, `atomos-error`, `atomos-lexical-path`, `atomos-roadmap`, `atomos-tree-digest`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`, `atomos-xml`; `hex`, `jiff`, `memchr`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
+| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-cargo-workspace`, `atomos-error`, `atomos-lexical-path`, `atomos-manual-pictures`, `atomos-roadmap`, `atomos-tree-digest`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`, `atomos-xml`; `hex`, `jiff`, `memchr`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
 | `atomos-debian` | Debian's own formats, read once: dpkg's status among them, which the host's tools are read from ([decision 0273](0273-debian-s-formats-read-once.md)) | `thiserror` |
 | `atomos-diff` | the difference of two sequences and the unified format of two texts' ([decision 0387](0387-one-difference-of-sequences-atomos-diff.md)), by whose longest common subsequence a fold's merge matches each side's rows to the base's | nothing |
 | `atomos-directories` | a person's directories, read once: the XDG Base Directory places and the user directories of `user-dirs.dirs` (amendment of 2026-12-27; roadmap M22.621) | `thiserror` |
@@ -101,6 +101,8 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-openssl` | the one binding to OpenSSL, rust-openssl adopted, beneath `atomos-cryptography` alone ([decision 0261](0261-atomos-openssl-the-one-openssl-boundary.md)) | `atomos-secret`; `bitflags`, `libc`, `thiserror` |
 | `atomos-secret` | the box every secret `atomos-cryptography` makes, takes or hands back is held in, wiped when dropped, in secret memory | `atomos-syscall-process`; `thiserror`, `zeroize` |
 | `atomos-roadmap` | the one reader of the roadmap, by whose rows the repository's rules end a list's debt and date its grants | `jiff` |
+| `atomos-manual-pictures` | the manual's pictures as `manual/pictures.yaml` lists them and `manual/pictures.lock` pins them, read by one definition, by which C-PICTURES-1 holds each source's bytes to its pin (amendment of 2026-12-30, block picturerule) | `atomos-cryptography`, `atomos-yaml`; `hex`, `serde`, `thiserror` |
+| `atomos-yaml` | atomos's own YAML reader ([decision 0126](0126-atomos-yaml.md)), by which `atomos-manual-pictures` reads the list of the manual's pictures | `atomos-text-location`; `serde`, `thiserror` |
 | `atomos-unit-file` | systemd's unit files read and written once, by whose reader the hardening rules find a unit's sections in a string of the product's code (amendment of 2026-12-28, roadmap M3.340) | `atomos-text-location`; `thiserror` |
 | `atomos-xml` | the one XML reader, by which the repository's rules read the XML files they hold, the settings' and the search's | `atomos-text-location`; `memchr`, `thiserror` |
 | `atomos-concordance` | what an image carries and the one concordance of images ([decision 0318](0318-one-build-for-every-image.md)): a run's images entered into its directory, read back, by which the verdict over a stage's parts holds every part's images to one build of what they share (amendment of 2026-12-29) | `atomos-error`, `atomos-json`; `serde`, `thiserror` |
@@ -180,6 +182,14 @@ linked in -- the line, the list and the links held to each other. The
 first `cargo xtask` on a new machine compiles 86 crates where it compiled
 100, in 75 s and 77 s where it took 82 s and 89 s (a cold build of the
 tooling profile on a build VM, two rounds each).
+
+*Amended 2026-12-30 (block picturerule; the coordinator's ask of
+2026-12-30):* the repository's rules hold each picture of the manual to
+the bytes its words were read against (C-PICTURES-1), and read the list
+and the lock by `atomos-manual-pictures`, their one definition, which the
+manual's build writes the lock by: a leaf on `atomos-cryptography`, whose
+SHA-256 the driver links already, and `atomos-yaml`, atomos's own YAML
+reader, which no C library is beneath.
 
 **The driver links nothing of the product**, so that a change of the
 product leaves it compiled: after any edit of the engine, stage 1 starts
