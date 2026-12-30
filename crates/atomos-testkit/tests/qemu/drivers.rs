@@ -99,7 +99,7 @@ pub(super) const FOR_THE_ESP: [&str; 4] = [
 /// ([`FOR_THE_SHARE`]), as a measured image's initramfs carries them for its
 /// `atomos-init`.
 pub(super) fn initramfs_modules(parts: &Parts) -> Vec<(String, Vec<u8>)> {
-    match atomos_testkit::measured::measurement() {
+    match atomos_qemu::share::measurement() {
         Some(_) => drivers_of(
             parts,
             &[&FOR_THE_INITRAMFS[..], &FOR_THE_SHARE[..]].concat(),
@@ -199,7 +199,7 @@ pub(super) fn module_info(compressed: &[u8]) -> Modinfo {
 pub(super) fn measured_script(parts: &Parts, fs: &mut Initramfs, line: &str) -> String {
     use atomos_engine::measured;
 
-    if atomos_testkit::measured::measurement().is_none() {
+    if atomos_qemu::share::measurement().is_none() {
         return line.to_owned();
     }
     let files: BTreeMap<String, String> = drivers_of(parts, &FOR_THE_SHARE)
@@ -287,7 +287,7 @@ fn first_program(busybox: &str, modules: &[&str]) -> String {
 /// ([`atomos_init::measurement::VARIABLE`]), which the measured
 /// `atomos-init` mounts and counts into.
 pub(super) fn measured_line(line: &str) -> String {
-    match atomos_testkit::measured::measurement() {
+    match atomos_qemu::share::measurement() {
         Some(_) => format!("{line} {}", atomos_init::measurement::VARIABLE),
         None => line.to_owned(),
     }

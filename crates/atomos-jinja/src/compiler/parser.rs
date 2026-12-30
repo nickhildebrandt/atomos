@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Follows `minijinja`: `minijinja/src/compiler/parser.rs`; changed: a chain of
-//! operators, filters or lookups bounded before anything walks the tree.
+//! operators, filters or lookups bounded before anything walks the tree, and
+//! methods where it had macros.
 //!
 //! The parser: tokens to the syntax tree of `ast`, by recursive descent, one
 //! function a level of precedence.
@@ -23,7 +24,6 @@ use crate::compiler::ast::{self, Folder, Spanned};
 use crate::compiler::lexer::Lexer;
 use crate::compiler::tokens::{Span, Token};
 use crate::error::{Error, ErrorKind, defect};
-use crate::macros::ok;
 use crate::value::Value;
 
 const MAX_RECURSION: usize = 150;
@@ -54,63 +54,8 @@ fn make_const(value: Value, span: Span) -> ast::Expr<'static> {
     ast::Expr::Const(Spanned::new(ast::Const { value }, span))
 }
 
-fn syntax_error(message: Cow<'static, str>) -> Error {
+fn syntax_error(message: impl Into<Cow<'static, str>>) -> Error {
     Error::new(ErrorKind::SyntaxError, message)
-}
-
-macro_rules! syntax_error {
-    ($message:expr) => {{
-        return Err(syntax_error(Cow::Borrowed($message)));
-    }};
-    ($message:expr, $($tt:tt)*) => {{
-        return Err(syntax_error(Cow::Owned(format!($message, $($tt)*))));
-    }};
-}
-
-macro_rules! expect_token {
-    ($parser:expr, $expectation:expr) => {{
-        match ok!($parser.stream.next()) {
-            Some(rv) => rv,
-            None => return Err(unexpected_eof($expectation)),
-        }
-    }};
-    ($parser:expr, $match:pat, $expectation:expr) => {{
-        match ok!($parser.stream.next()) {
-            Some((token @ $match, span)) => (token, span),
-            Some((token, _)) => return Err(unexpected(token, $expectation)),
-            None => return Err(unexpected_eof($expectation)),
-        }
-    }};
-    ($parser:expr, $match:pat => $target:expr, $expectation:expr) => {{
-        match ok!($parser.stream.next()) {
-            Some(($match, span)) => ($target, span),
-            Some((token, _)) => return Err(unexpected(token, $expectation)),
-            None => return Err(unexpected_eof($expectation)),
-        }
-    }};
-}
-
-macro_rules! matches_token {
-    ($p:expr, $match:pat) => {
-        match $p.stream.current() {
-            Err(error) => return Err(error),
-            Ok(Some(($match, _))) => true,
-            _ => false,
-        }
-    };
-}
-
-macro_rules! skip_token {
-    ($p:expr, $match:pat) => {
-        match $p.stream.current() {
-            Err(error) => return Err(error),
-            Ok(Some(($match, _))) => {
-                let _ = $p.stream.next();
-                true
-            }
-            _ => false,
-        }
-    };
 }
 
 enum SetParseResult<'a> {
@@ -206,65 +151,6 @@ struct Parser<'a> {
     folder: Folder,
 }
 
-macro_rules! binop {
-    ($func:ident, $next:ident, { $($tok:tt)* }) => {
-        fn $func(&mut self) -> Result<ast::Expr<'a>, Error> {
-            let span = self.stream.current_span();
-            let mut left = ok!(self.$next());
-            let mut links = 0;
-            loop {
-                let op = match ok!(self.stream.current()) {
-                    $($tok)*
-                    _ => break,
-                };
-                ok!(self.stream.next());
-                ok!(self.link(&mut links));
-                let right = ok!(self.$next());
-                left = self.folder.fold(Spanned::new(
-                    ast::BinOp { op, left, right, },
-                    self.stream.expand_span(span),
-                ));
-            }
-            self.expression_depth -= links;
-            Ok(left)
-        }
-    };
-}
-
-macro_rules! unaryop {
-    ($func:ident, $next:ident, { $($tok:tt)* }) => {
-        fn $func(&mut self) -> Result<ast::Expr<'a>, Error> {
-            let span = self.stream.current_span();
-            let op = match ok!(self.stream.current()) {
-                $($tok)*
-                _ => return self.$next()
-            };
-            ok!(self.stream.next());
-            let expr = ok!(with_recursion_guard!(self, self.$func()));
-            Ok(self.folder.fold(Spanned::new(
-                ast::UnaryOp { op, expr },
-                self.stream.expand_span(span),
-            )))
-        }
-    };
-}
-
-macro_rules! with_recursion_guard {
-    ($parser:expr, $expr:expr) => {{
-        $parser.depth += 1;
-        $parser.expression_depth += 1;
-        if $parser.depth > MAX_RECURSION || $parser.expression_depth > MAX_EXPRESSION_DEPTH {
-            return Err(syntax_error(Cow::Borrowed(
-                "template exceeds maximum recursion limits",
-            )));
-        }
-        let rv = $expr;
-        $parser.depth -= 1;
-        $parser.expression_depth -= 1;
-        rv
-    }};
-}
-
 impl<'a> Parser<'a> {
     /// A parser at the start of the template `source`.
     pub(crate) fn new(source: &'a str, filename: &'a str) -> Parser<'a> {
@@ -305,13 +191,13 @@ impl<'a> Parser<'a> {
     /// walks it that deep.
     fn parse_if_else(&mut self) -> Result<ast::Expr<'a>, Error> {
         let mut span = self.stream.last_span();
-        let mut expr = ok!(self.parse_or());
+        let mut expr = self.parse_or()?;
         let mut links = 0;
-        while skip_token!(self, Token::Ident("if")) {
-            ok!(self.link(&mut links));
-            let test = ok!(self.parse_or());
-            let otherwise = if skip_token!(self, Token::Ident("else")) {
-                Some(ok!(self.parse_if_else()))
+        while self.skip(|token| matches!(token, Token::Ident("if")))? {
+            self.link(&mut links)?;
+            let test = self.parse_or()?;
+            let otherwise = if self.skip(|token| matches!(token, Token::Ident("else")))? {
+                Some(self.parse_if_else()?)
             } else {
                 None
             };
@@ -329,22 +215,67 @@ impl<'a> Parser<'a> {
         Ok(expr)
     }
 
-    binop!(parse_or, parse_and, {
-        Some((Token::Ident("or"), _)) => ast::BinOpKind::ScOr,
-    });
-    binop!(parse_and, parse_not, {
-        Some((Token::Ident("and"), _)) => ast::BinOpKind::ScAnd,
-    });
-    unaryop!(parse_not, parse_compare, {
-        Some((Token::Ident("not"), _)) => ast::UnaryOpKind::Not,
-    });
+    /// A chain of one level's binary operators, left to right: `next`'s
+    /// expression, then each operator `operator` names followed by `next`'s
+    /// expression again. Each operator is a link of the chain, counted
+    /// against the bound of links.
+    #[inline]
+    fn binary_chain(
+        &mut self,
+        next: impl Fn(&mut Self) -> Result<ast::Expr<'a>, Error>,
+        operator: impl Fn(&Token<'a>) -> Option<ast::BinOpKind>,
+    ) -> Result<ast::Expr<'a>, Error> {
+        let span = self.stream.current_span();
+        let mut left = next(self)?;
+        let mut links = 0;
+        while let Some(op) = self.peek()?.and_then(&operator) {
+            self.stream.next()?;
+            self.link(&mut links)?;
+            let right = next(self)?;
+            left = self.folder.fold(Spanned::new(
+                ast::BinOp { op, left, right },
+                self.stream.expand_span(span),
+            ));
+        }
+        self.expression_depth -= links;
+        Ok(left)
+    }
+
+    fn parse_or(&mut self) -> Result<ast::Expr<'a>, Error> {
+        self.binary_chain(Self::parse_and, |token| {
+            matches!(token, Token::Ident("or")).then_some(ast::BinOpKind::ScOr)
+        })
+    }
+
+    fn parse_and(&mut self) -> Result<ast::Expr<'a>, Error> {
+        self.binary_chain(Self::parse_not, |token| {
+            matches!(token, Token::Ident("and")).then_some(ast::BinOpKind::ScAnd)
+        })
+    }
+
+    /// `not` and what it negates, itself a `not` or a comparison.
+    fn parse_not(&mut self) -> Result<ast::Expr<'a>, Error> {
+        let span = self.stream.current_span();
+        if !matches!(self.peek()?, Some(Token::Ident("not"))) {
+            return self.parse_compare();
+        }
+        self.stream.next()?;
+        let expr = self.nested(Self::parse_not)?;
+        Ok(self.folder.fold(Spanned::new(
+            ast::UnaryOp {
+                op: ast::UnaryOpKind::Not,
+                expr,
+            },
+            self.stream.expand_span(span),
+        )))
+    }
 
     fn parse_compare(&mut self) -> Result<ast::Expr<'a>, Error> {
         let span = self.stream.last_span();
-        let expr = ok!(self.parse_math1());
+        let expr = self.parse_math1()?;
         let mut ops = Vec::new();
         loop {
-            let op = match ok!(self.stream.current()) {
+            let op = match self.stream.current()? {
                 Some((Token::Eq, _)) => ast::CompareOpKind::Eq,
                 Some((Token::Ne, _)) => ast::CompareOpKind::Ne,
                 Some((Token::Lt, _)) => ast::CompareOpKind::Lt,
@@ -353,18 +284,18 @@ impl<'a> Parser<'a> {
                 Some((Token::Gte, _)) => ast::CompareOpKind::Gte,
                 Some((Token::Ident("in"), _)) => ast::CompareOpKind::In,
                 Some((Token::Ident("not"), _)) => {
-                    ok!(self.stream.next());
-                    expect_token!(self, Token::Ident("in"), "in");
+                    self.stream.next()?;
+                    self.expect(|token| matches!(token, Token::Ident("in")), "in")?;
                     ast::CompareOpKind::NotIn
                 }
                 _ => break,
             };
             if !matches!(op, ast::CompareOpKind::NotIn) {
-                ok!(self.stream.next());
+                self.stream.next()?;
             }
             ops.push(ast::CompareOp {
                 op,
-                expr: ok!(self.parse_math1()),
+                expr: self.parse_math1()?,
             });
         }
 
@@ -409,38 +340,52 @@ impl<'a> Parser<'a> {
         })
     }
 
-    binop!(parse_math1, parse_concat, {
-        Some((Token::Plus, _)) => ast::BinOpKind::Add,
-        Some((Token::Minus, _)) => ast::BinOpKind::Sub,
-    });
-    binop!(parse_concat, parse_math2, {
-        Some((Token::Tilde, _)) => ast::BinOpKind::Concat,
-    });
-    binop!(parse_math2, parse_pow, {
-        Some((Token::Mul, _)) => ast::BinOpKind::Mul,
-        Some((Token::Div, _)) => ast::BinOpKind::Div,
-        Some((Token::FloorDiv, _)) => ast::BinOpKind::FloorDiv,
-        Some((Token::Mod, _)) => ast::BinOpKind::Rem,
-    });
-    binop!(parse_pow, parse_unary, {
-        Some((Token::Pow, _)) => ast::BinOpKind::Pow,
-    });
+    fn parse_math1(&mut self) -> Result<ast::Expr<'a>, Error> {
+        self.binary_chain(Self::parse_concat, |token| match token {
+            Token::Plus => Some(ast::BinOpKind::Add),
+            Token::Minus => Some(ast::BinOpKind::Sub),
+            _ => None,
+        })
+    }
+
+    fn parse_concat(&mut self) -> Result<ast::Expr<'a>, Error> {
+        self.binary_chain(Self::parse_math2, |token| {
+            matches!(token, Token::Tilde).then_some(ast::BinOpKind::Concat)
+        })
+    }
+
+    fn parse_math2(&mut self) -> Result<ast::Expr<'a>, Error> {
+        self.binary_chain(Self::parse_pow, |token| match token {
+            Token::Mul => Some(ast::BinOpKind::Mul),
+            Token::Div => Some(ast::BinOpKind::Div),
+            Token::FloorDiv => Some(ast::BinOpKind::FloorDiv),
+            Token::Mod => Some(ast::BinOpKind::Rem),
+            _ => None,
+        })
+    }
+
+    fn parse_pow(&mut self) -> Result<ast::Expr<'a>, Error> {
+        self.binary_chain(Self::parse_unary, |token| {
+            matches!(token, Token::Pow).then_some(ast::BinOpKind::Pow)
+        })
+    }
+
     /// A sign and what it applies to, as Jinja2's `parse_unary` reads it:
     /// the sign binds looser than a lookup, a call or a subscript -- `-x.y`
     /// is `-(x.y)` -- and tighter than a filter, a test or any operator --
     /// `-x|abs` is `(-x)|abs`, `-2 ** 2` is `(-2) ** 2`.
     fn parse_unary_only(&mut self) -> Result<ast::Expr<'a>, Error> {
         let span = self.stream.current_span();
-        let op = match ok!(self.stream.current()) {
+        let op = match self.stream.current()? {
             Some((Token::Minus, _)) => ast::UnaryOpKind::Neg,
             Some((Token::Plus, _)) => ast::UnaryOpKind::Pos,
             _ => {
-                let primary = ok!(self.parse_primary());
+                let primary = self.parse_primary()?;
                 return self.parse_postfix(primary, span);
             }
         };
-        ok!(self.stream.next());
-        let expr = ok!(with_recursion_guard!(self, self.parse_unary_only()));
+        self.stream.next()?;
+        let expr = self.nested(Self::parse_unary_only)?;
         Ok(self.folder.fold(Spanned::new(
             ast::UnaryOp { op, expr },
             self.stream.expand_span(span),
@@ -448,7 +393,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_unary(&mut self) -> Result<ast::Expr<'a>, Error> {
-        let expr = ok!(self.parse_unary_only());
+        let expr = self.parse_unary_only()?;
         self.parse_filter_expr(expr)
     }
 
@@ -461,11 +406,11 @@ impl<'a> Parser<'a> {
         let mut links = 0;
         loop {
             let next_span = self.stream.current_span();
-            match ok!(self.stream.current()) {
+            match self.stream.current()? {
                 Some((Token::Dot, _)) => {
-                    ok!(self.link(&mut links));
-                    ok!(self.stream.next());
-                    match ok!(self.stream.next()) {
+                    self.link(&mut links)?;
+                    self.stream.next()?;
+                    match self.stream.next()? {
                         Some((Token::Ident(name), _)) => {
                             if matches!(expr, ast::Expr::Var(ref var) if var.id == "loop")
                                 && !matches!(name, "previtem" | "nextitem")
@@ -500,19 +445,19 @@ impl<'a> Parser<'a> {
                     }
                 }
                 Some((Token::BracketOpen, _)) => {
-                    ok!(self.link(&mut links));
-                    ok!(self.stream.next());
+                    self.link(&mut links)?;
+                    self.stream.next()?;
 
                     // An item where no colon follows the first expression; a
                     // slice, whose every part may be left out, where one does.
-                    let start = if matches_token!(self, Token::Colon) {
+                    let start = if matches!(self.peek()?, Some(Token::Colon)) {
                         None
                     } else {
-                        Some(ok!(self.parse_expr()))
+                        Some(self.parse_expr()?)
                     };
                     match start {
-                        Some(subscript_expr) if !matches_token!(self, Token::Colon) => {
-                            expect_token!(self, Token::BracketClose, "`]`");
+                        Some(subscript_expr) if !matches!(self.peek()?, Some(Token::Colon)) => {
+                            self.expect(|token| matches!(token, Token::BracketClose), "`]`")?;
                             expr = ast::Expr::GetItem(Spanned::new(
                                 ast::GetItem {
                                     expr,
@@ -522,18 +467,18 @@ impl<'a> Parser<'a> {
                             ));
                         }
                         start => {
-                            ok!(self.stream.next());
+                            self.stream.next()?;
                             let mut end = None;
                             let mut step = None;
-                            if !matches_token!(self, Token::BracketClose | Token::Colon) {
-                                end = Some(ok!(self.parse_expr()));
+                            if !matches!(self.peek()?, Some(Token::BracketClose | Token::Colon)) {
+                                end = Some(self.parse_expr()?);
                             }
-                            if skip_token!(self, Token::Colon)
-                                && !matches_token!(self, Token::BracketClose)
+                            if self.skip(|token| matches!(token, Token::Colon))?
+                                && !matches!(self.peek()?, Some(Token::BracketClose))
                             {
-                                step = Some(ok!(self.parse_expr()));
+                                step = Some(self.parse_expr()?);
                             }
-                            expect_token!(self, Token::BracketClose, "`]`");
+                            self.expect(|token| matches!(token, Token::BracketClose), "`]`")?;
                             expr = ast::Expr::Slice(Spanned::new(
                                 ast::Slice {
                                     expr,
@@ -547,8 +492,8 @@ impl<'a> Parser<'a> {
                     }
                 }
                 Some((Token::ParenOpen, _)) => {
-                    ok!(self.link(&mut links));
-                    let args = ok!(self.parse_args());
+                    self.link(&mut links)?;
+                    let args = self.parse_args()?;
                     expr = ast::Expr::Call(Spanned::new(
                         ast::Call { expr, args },
                         self.stream.expand_span(span),
@@ -563,13 +508,13 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_filter_test_name(&mut self) -> Result<(&'a str, Span), Error> {
-        let (first_segment, span) = expect_token!(self, Token::Ident(name) => name, "identifier");
+        let (first_segment, span) = self.expect_identifier()?;
         let start_offset = span.start_offset as usize;
         let mut end_offset = span.end_offset as usize;
         let mut is_dotted = false;
 
-        while skip_token!(self, Token::Dot) {
-            let (_, segment_span) = expect_token!(self, Token::Ident(name) => name, "identifier");
+        while self.skip(|token| matches!(token, Token::Dot))? {
+            let (_, segment_span) = self.expect_identifier()?;
             end_offset = segment_span.end_offset as usize;
             is_dotted = true;
         }
@@ -588,13 +533,13 @@ impl<'a> Parser<'a> {
         let mut expr = expr;
         let mut links = 0;
         loop {
-            match ok!(self.stream.current()) {
+            match self.stream.current()? {
                 Some((Token::Pipe, _)) => {
-                    ok!(self.stream.next());
-                    ok!(self.link(&mut links));
-                    let (name, span) = ok!(self.parse_filter_test_name());
-                    let args = if matches_token!(self, Token::ParenOpen) {
-                        ok!(self.parse_args())
+                    self.stream.next()?;
+                    self.link(&mut links)?;
+                    let (name, span) = self.parse_filter_test_name()?;
+                    let args = if matches!(self.peek()?, Some(Token::ParenOpen)) {
+                        self.parse_args()?
                     } else {
                         Vec::new()
                     };
@@ -608,30 +553,34 @@ impl<'a> Parser<'a> {
                     ));
                 }
                 Some((Token::Ident("is"), _)) => {
-                    ok!(self.stream.next());
-                    ok!(self.link(&mut links));
-                    let negated = skip_token!(self, Token::Ident("not"));
-                    let (name, span) = ok!(self.parse_filter_test_name());
+                    self.stream.next()?;
+                    self.link(&mut links)?;
+                    let negated = self.skip(|token| matches!(token, Token::Ident("not")))?;
+                    let (name, span) = self.parse_filter_test_name()?;
                     // An argument without brackets is a primary and its
                     // lookups, as Jinja2's `parse_test` takes it: never a
                     // sign, which there is the binary operator after the
                     // test (`x is divisibleby -3` is `(x is divisibleby) -
                     // 3`).
-                    let args = if matches_token!(self, Token::ParenOpen) {
-                        ok!(self.parse_args())
-                    } else if matches_token!(
-                        self,
-                        Token::Ident(_)
-                            | Token::Str(_)
-                            | Token::String(_)
-                            | Token::Int(_)
-                            | Token::Int128(_)
-                            | Token::Float(_)
-                            | Token::BracketOpen
-                            | Token::BraceOpen
-                    ) && !matches_token!(self, Token::Ident("and" | "or" | "else" | "is"))
-                    {
-                        vec![ast::CallArg::Pos(ok!(self.parse_unary_only()))]
+                    let args = if matches!(self.peek()?, Some(Token::ParenOpen)) {
+                        self.parse_args()?
+                    } else if matches!(
+                        self.peek()?,
+                        Some(
+                            Token::Ident(_)
+                                | Token::Str(_)
+                                | Token::String(_)
+                                | Token::Int(_)
+                                | Token::Int128(_)
+                                | Token::Float(_)
+                                | Token::BracketOpen
+                                | Token::BraceOpen
+                        )
+                    ) && !matches!(
+                        self.peek()?,
+                        Some(Token::Ident("and" | "or" | "else" | "is"))
+                    ) {
+                        vec![ast::CallArg::Pos(self.parse_unary_only()?)]
                     } else {
                         Vec::new()
                     };
@@ -656,6 +605,80 @@ impl<'a> Parser<'a> {
         Ok(expr)
     }
 
+    /// The current token, not taken: what the parser decides by.
+    #[inline]
+    fn peek(&mut self) -> Result<Option<&Token<'a>>, Error> {
+        self.stream
+            .current()
+            .map(|current| current.map(|(token, _)| token))
+    }
+
+    /// Whether the current token is one `wanted` admits, taken where it is.
+    /// A pattern each caller writes, not a token compared: the comparison
+    /// of two tokens is a call, and the parser asks this of nearly every
+    /// token (measurement 0517).
+    #[inline]
+    fn skip(&mut self, wanted: impl FnOnce(&Token<'a>) -> bool) -> Result<bool, Error> {
+        if !self.peek()?.is_some_and(wanted) {
+            return Ok(false);
+        }
+        self.stream.next()?;
+        Ok(true)
+    }
+
+    /// The next token, taken, which must be one `wanted` admits, a pattern
+    /// as for [`skip`](Self::skip): `expected` says what was wanted where
+    /// it is another or none.
+    #[inline]
+    fn expect(
+        &mut self,
+        wanted: impl FnOnce(&Token<'a>) -> bool,
+        expected: &str,
+    ) -> Result<(), Error> {
+        match self.stream.next() {
+            Ok(Some((token, _))) if wanted(&token) => Ok(()),
+            Ok(Some((token, _))) => Err(unexpected(token, expected)),
+            Ok(None) => Err(unexpected_eof(expected)),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The next token, taken, whichever it is: `expected` says what was
+    /// wanted where the template ends.
+    #[inline]
+    fn expect_any(&mut self, expected: &str) -> Result<(Token<'a>, Span), Error> {
+        self.stream
+            .next()
+            .and_then(|next| next.ok_or_else(|| unexpected_eof(expected)))
+    }
+
+    /// The next token, taken, which must be a name: the name and its span.
+    #[inline]
+    fn expect_identifier(&mut self) -> Result<(&'a str, Span), Error> {
+        match self.stream.next() {
+            Ok(Some((Token::Ident(name), span))) => Ok((name, span)),
+            Ok(Some((token, _))) => Err(unexpected(token, "identifier")),
+            Ok(None) => Err(unexpected_eof("identifier")),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// What `read` reads, one level deeper in brackets or statements: held
+    /// to their bound and to the bound of an expression's depth, before a
+    /// stack that overflows.
+    #[inline]
+    fn nested<T>(&mut self, read: impl FnOnce(&mut Self) -> Result<T, Error>) -> Result<T, Error> {
+        self.depth += 1;
+        self.expression_depth += 1;
+        if self.depth > MAX_RECURSION || self.expression_depth > MAX_EXPRESSION_DEPTH {
+            return Err(syntax_error("template exceeds maximum recursion limits"));
+        }
+        let read = read(self);
+        self.depth -= 1;
+        self.expression_depth -= 1;
+        read
+    }
+
     /// One more link in a chain -- an operator, a filter, a test, a lookup
     /// -- which nests the expression one deeper, as brackets do: held to the
     /// same limit, which everything that walks the expression later needs.
@@ -663,9 +686,7 @@ impl<'a> Parser<'a> {
         *links += 1;
         self.expression_depth += 1;
         if self.expression_depth > MAX_EXPRESSION_DEPTH {
-            return Err(syntax_error(Cow::Borrowed(
-                "template exceeds maximum recursion limits",
-            )));
+            return Err(syntax_error("template exceeds maximum recursion limits"));
         }
         Ok(())
     }
@@ -684,34 +705,35 @@ impl<'a> Parser<'a> {
         let mut has_kwargs = false;
         let mut has_splat = false;
         let mut has_kwargs_splat = false;
-        let out_of_order =
-            || syntax_error(Cow::Borrowed("invalid syntax for function call expression"));
+        let out_of_order = || syntax_error("invalid syntax for function call expression");
 
-        expect_token!(self, Token::ParenOpen, "`(`");
+        self.expect(|token| matches!(token, Token::ParenOpen), "`(`")?;
         loop {
-            if skip_token!(self, Token::ParenClose) {
+            if self.skip(|token| matches!(token, Token::ParenClose))? {
                 break;
             }
             if !args.is_empty() {
-                expect_token!(self, Token::Comma, "`,`");
-                if skip_token!(self, Token::ParenClose) {
+                self.expect(|token| matches!(token, Token::Comma), "`,`")?;
+                if self.skip(|token| matches!(token, Token::ParenClose))? {
                     break;
                 }
             }
 
-            let arg_type = if skip_token!(self, Token::Pow) {
+            let arg_type = if self.skip(|token| matches!(token, Token::Pow))? {
                 ArgType::KwargsSplat
-            } else if skip_token!(self, Token::Mul) {
+            } else if self.skip(|token| matches!(token, Token::Mul))? {
                 ArgType::Splat
             } else {
                 ArgType::Regular
             };
 
-            let expr = ok!(self.parse_expr());
+            let expr = self.parse_expr()?;
 
             match arg_type {
                 ArgType::Regular => match expr {
-                    ast::Expr::Var(ref var) if skip_token!(self, Token::Assign) => {
+                    ast::Expr::Var(ref var)
+                        if self.skip(|token| matches!(token, Token::Assign))? =>
+                    {
                         if has_kwargs_splat {
                             return Err(out_of_order());
                         }
@@ -719,7 +741,7 @@ impl<'a> Parser<'a> {
                             first_span = Some(var.span());
                         }
                         has_kwargs = true;
-                        args.push(ast::CallArg::Kwarg(var.id, ok!(self.parse_expr())));
+                        args.push(ast::CallArg::Kwarg(var.id, self.parse_expr()?));
                     }
                     _ if has_kwargs || has_splat || has_kwargs_splat => {
                         return Err(out_of_order());
@@ -742,7 +764,7 @@ impl<'a> Parser<'a> {
             // in parts because the opcodes can only express 2**16 as argument
             // count.
             if args.len() > MAX_CALL_ARGS {
-                syntax_error!("Too many arguments in function call")
+                return Err(syntax_error("Too many arguments in function call"));
             }
         }
 
@@ -750,26 +772,20 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_primary(&mut self) -> Result<ast::Expr<'a>, Error> {
-        with_recursion_guard!(self, self.parse_primary_impl())
+        self.nested(Self::parse_primary_impl)
     }
 
     fn parse_primary_impl(&mut self) -> Result<ast::Expr<'a>, Error> {
-        let (token, span) = expect_token!(self, "expression");
-        macro_rules! const_val {
-            ($expr:expr) => {
-                make_const(Value::from($expr), self.stream.expand_span(span))
-            };
-        }
-
-        match token {
-            Token::Ident("true" | "True") => Ok(const_val!(true)),
-            Token::Ident("false" | "False") => Ok(const_val!(false)),
-            Token::Ident("none" | "None") => Ok(const_val!(())),
+        let (token, span) = self.expect_any("expression")?;
+        let value = match token {
+            Token::Ident("true" | "True") => Value::from(true),
+            Token::Ident("false" | "False") => Value::from(false),
+            Token::Ident("none" | "None") => Value::from(()),
             Token::Ident(name) => {
                 if name == "loop" {
                     self.loop_named += 1;
                 }
-                Ok(ast::Expr::Var(Spanned::new(ast::Var { id: name }, span)))
+                return Ok(ast::Expr::Var(Spanned::new(ast::Var { id: name }, span)));
             }
             Token::Str(val)
                 if !matches!(
@@ -777,33 +793,35 @@ impl<'a> Parser<'a> {
                     Ok(Some((Token::Str(_) | Token::String(_), _)))
                 ) =>
             {
-                Ok(const_val!(val))
+                Value::from(val)
             }
-            Token::Str(first) => Ok(const_val!(ok!(self.adjacent_strings(first)))),
-            Token::String(first) => Ok(const_val!(ok!(self.adjacent_strings(&first)))),
-            Token::Int(val) => Ok(const_val!(val)),
-            Token::Int128(val) => Ok(const_val!(*val)),
-            Token::Float(val) => Ok(const_val!(val)),
-            Token::ParenOpen => self.parse_tuple_or_expression(span),
-            Token::BracketOpen => self.parse_list_expr(span),
-            Token::BraceOpen => self.parse_map_expr(span),
-            token => syntax_error!("unexpected {}", token),
-        }
+            Token::Str(first) => Value::from(self.adjacent_strings(first)?),
+            Token::String(first) => Value::from(self.adjacent_strings(&first)?),
+            Token::Int(val) => Value::from(val),
+            Token::Int128(val) => Value::from(*val),
+            Token::Float(val) => Value::from(val),
+            Token::ParenOpen => return self.parse_tuple_or_expression(span),
+            Token::BracketOpen => return self.parse_list_expr(span),
+            Token::BraceOpen => return self.parse_map_expr(span),
+            token => return Err(syntax_error(format!("unexpected {token}"))),
+        };
+        // The constant's span reaches over every string joined to it.
+        Ok(make_const(value, self.stream.expand_span(span)))
     }
 
     fn parse_list_expr(&mut self, span: Span) -> Result<ast::Expr<'a>, Error> {
         let mut items = Vec::with_capacity(4);
         loop {
-            if skip_token!(self, Token::BracketClose) {
+            if self.skip(|token| matches!(token, Token::BracketClose))? {
                 break;
             }
             if !items.is_empty() {
-                expect_token!(self, Token::Comma, "`,`");
-                if skip_token!(self, Token::BracketClose) {
+                self.expect(|token| matches!(token, Token::Comma), "`,`")?;
+                if self.skip(|token| matches!(token, Token::BracketClose))? {
                     break;
                 }
             }
-            items.push(ok!(self.parse_expr()));
+            items.push(self.parse_expr()?);
         }
         Ok(self.folder.fold(Spanned::new(
             ast::List { items },
@@ -815,18 +833,18 @@ impl<'a> Parser<'a> {
         let mut keys = Vec::with_capacity(4);
         let mut values = Vec::with_capacity(4);
         loop {
-            if skip_token!(self, Token::BraceClose) {
+            if self.skip(|token| matches!(token, Token::BraceClose))? {
                 break;
             }
             if !keys.is_empty() {
-                expect_token!(self, Token::Comma, "`,`");
-                if skip_token!(self, Token::BraceClose) {
+                self.expect(|token| matches!(token, Token::Comma), "`,`")?;
+                if self.skip(|token| matches!(token, Token::BraceClose))? {
                     break;
                 }
             }
-            keys.push(ok!(self.parse_expr()));
-            expect_token!(self, Token::Colon, "`:`");
-            values.push(ok!(self.parse_expr()));
+            keys.push(self.parse_expr()?);
+            self.expect(|token| matches!(token, Token::Colon), "`:`")?;
+            values.push(self.parse_expr()?);
         }
         Ok(self.folder.fold(Spanned::new(
             ast::Map { keys, values },
@@ -839,12 +857,12 @@ impl<'a> Parser<'a> {
     fn adjacent_strings(&mut self, first: &str) -> Result<String, Error> {
         let mut joined = first.to_owned();
         loop {
-            match ok!(self.stream.current()) {
+            match self.stream.current()? {
                 Some((Token::Str(s), _)) => joined.push_str(s),
                 Some((Token::String(s), _)) => joined.push_str(s),
                 _ => break,
             }
-            ok!(self.stream.next());
+            self.stream.next()?;
         }
         Ok(joined)
     }
@@ -853,37 +871,37 @@ impl<'a> Parser<'a> {
         // There are no tuples: `(a, b)` is a list. Jinja2's tuple prints in
         // parentheses and is never equal to a list; here it is one -- the
         // engine's one known difference in kind, which decision 0030 records.
-        if skip_token!(self, Token::ParenClose) {
+        if self.skip(|token| matches!(token, Token::ParenClose))? {
             return Ok(self.folder.fold(Spanned::new(
                 ast::List { items: vec![] },
                 self.stream.expand_span(span),
             )));
         }
-        let mut expr = ok!(self.parse_expr());
-        if matches_token!(self, Token::Comma) {
+        let mut expr = self.parse_expr()?;
+        if matches!(self.peek()?, Some(Token::Comma)) {
             let mut items = vec![expr];
             loop {
-                if skip_token!(self, Token::ParenClose) {
+                if self.skip(|token| matches!(token, Token::ParenClose))? {
                     break;
                 }
-                expect_token!(self, Token::Comma, "`,`");
-                if skip_token!(self, Token::ParenClose) {
+                self.expect(|token| matches!(token, Token::Comma), "`,`")?;
+                if self.skip(|token| matches!(token, Token::ParenClose))? {
                     break;
                 }
-                items.push(ok!(self.parse_expr()));
+                items.push(self.parse_expr()?);
             }
             expr = self.folder.fold(Spanned::new(
                 ast::List { items },
                 self.stream.expand_span(span),
             ));
         } else {
-            expect_token!(self, Token::ParenClose, "`)`");
+            self.expect(|token| matches!(token, Token::ParenClose), "`)`")?;
         }
         Ok(expr)
     }
 
     fn parse_expr(&mut self) -> Result<ast::Expr<'a>, Error> {
-        with_recursion_guard!(self, self.parse_if_else())
+        self.nested(Self::parse_if_else)
     }
 
     fn parse_expr_noif(&mut self) -> Result<ast::Expr<'a>, Error> {
@@ -891,47 +909,64 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_stmt(&mut self) -> Result<ast::Stmt<'a>, Error> {
-        with_recursion_guard!(self, self.parse_stmt_unprotected())
+        self.nested(Self::parse_stmt_unprotected)
     }
 
     fn parse_stmt_unprotected(&mut self) -> Result<ast::Stmt<'a>, Error> {
-        let (token, span) = expect_token!(self, "block keyword");
-
-        macro_rules! respan {
-            ($expr:expr) => {
-                Spanned::new($expr, self.stream.expand_span(span))
-            };
-        }
-
+        let (token, span) = self.expect_any("block keyword")?;
         let ident = match token {
             Token::Ident(ident) => ident,
-            token => syntax_error!("unknown {}, expected statement", token),
+            token => return Err(syntax_error(format!("unknown {token}, expected statement"))),
         };
-
+        // Each statement spans from its keyword to the end of what it read.
         Ok(match ident {
-            "for" => ast::Stmt::ForLoop(respan!(ok!(self.parse_for_stmt()))),
-            "if" => ast::Stmt::IfCond(respan!(ok!(self.parse_if_cond()))),
-            "with" => ast::Stmt::WithBlock(respan!(ok!(self.parse_with_block()))),
-            "set" => match ok!(self.parse_set()) {
-                SetParseResult::Set(rv) => ast::Stmt::Set(respan!(rv)),
-                SetParseResult::SetBlock(rv) => ast::Stmt::SetBlock(respan!(rv)),
+            "for" => {
+                let read = self.parse_for_stmt()?;
+                ast::Stmt::ForLoop(Spanned::new(read, self.stream.expand_span(span)))
+            }
+            "if" => {
+                let read = self.parse_if_cond()?;
+                ast::Stmt::IfCond(Spanned::new(read, self.stream.expand_span(span)))
+            }
+            "with" => {
+                let read = self.parse_with_block()?;
+                ast::Stmt::WithBlock(Spanned::new(read, self.stream.expand_span(span)))
+            }
+            "set" => match self.parse_set()? {
+                SetParseResult::Set(read) => {
+                    ast::Stmt::Set(Spanned::new(read, self.stream.expand_span(span)))
+                }
+                SetParseResult::SetBlock(read) => {
+                    ast::Stmt::SetBlock(Spanned::new(read, self.stream.expand_span(span)))
+                }
             },
-            "autoescape" => ast::Stmt::AutoEscape(respan!(ok!(self.parse_auto_escape()))),
-            "filter" => ast::Stmt::FilterBlock(respan!(ok!(self.parse_filter_block()))),
-            "do" => ast::Stmt::Do(respan!(ok!(self.parse_do()))),
-            name => syntax_error!("unknown statement {}", name),
+            "autoescape" => {
+                let read = self.parse_auto_escape()?;
+                ast::Stmt::AutoEscape(Spanned::new(read, self.stream.expand_span(span)))
+            }
+            "filter" => {
+                let read = self.parse_filter_block()?;
+                ast::Stmt::FilterBlock(Spanned::new(read, self.stream.expand_span(span)))
+            }
+            "do" => {
+                let read = self.parse_do()?;
+                ast::Stmt::Do(Spanned::new(read, self.stream.expand_span(span)))
+            }
+            name => return Err(syntax_error(format!("unknown statement {name}"))),
         })
     }
 
     fn parse_assign_name(&mut self, dotted: bool) -> Result<ast::Settable<'a>, Error> {
-        let (id, span) = expect_token!(self, Token::Ident(name) => name, "identifier");
+        let (id, span) = self.expect_identifier()?;
         if RESERVED_NAMES.contains(&id) {
-            syntax_error!("cannot assign to reserved variable name {}", id);
+            return Err(syntax_error(format!(
+                "cannot assign to reserved variable name {id}"
+            )));
         }
         let mut rv = ast::Settable::Name(ast::Spanned::new(ast::Var { id }, span));
         if dotted {
-            while skip_token!(self, Token::Dot) {
-                let (attr, span) = expect_token!(self, Token::Ident(name) => name, "identifier");
+            while self.skip(|token| matches!(token, Token::Dot))? {
+                let (attr, span) = self.expect_identifier()?;
                 rv = ast::Settable::Attribute(ast::Spanned::new(
                     ast::GetAttr {
                         expr: rv.into_expr(),
@@ -951,25 +986,25 @@ impl<'a> Parser<'a> {
 
         loop {
             if !items.is_empty() {
-                expect_token!(self, Token::Comma, "`,`");
+                self.expect(|token| matches!(token, Token::Comma), "`,`")?;
             }
-            if matches_token!(
-                self,
-                Token::ParenClose | Token::VariableEnd | Token::BlockEnd | Token::Ident("in")
+            if matches!(
+                self.peek()?,
+                Some(Token::ParenClose | Token::VariableEnd | Token::BlockEnd | Token::Ident("in"))
             ) {
                 break;
             }
-            items.push(if skip_token!(self, Token::ParenOpen) {
+            items.push(if self.skip(|token| matches!(token, Token::ParenOpen))? {
                 // Bounded as an expression's brackets are: a target in tens of
                 // thousands of them ran the parser out of stack (found by
                 // fuzzing).
-                let rv = ok!(with_recursion_guard!(self, self.parse_assignment(dotted)));
-                expect_token!(self, Token::ParenClose, "`)`");
+                let rv = self.nested(|parser| parser.parse_assignment(dotted))?;
+                self.expect(|token| matches!(token, Token::ParenClose), "`)`")?;
                 rv
             } else {
-                ast::Target::One(ok!(self.parse_assign_name(dotted)))
+                ast::Target::One(self.parse_assign_name(dotted)?)
             });
-            if matches_token!(self, Token::Comma) {
+            if matches!(self.peek()?, Some(Token::Comma)) {
                 is_tuple = true;
             } else {
                 break;
@@ -990,30 +1025,30 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_for_stmt(&mut self) -> Result<ast::ForLoop<'a>, Error> {
-        let target = ok!(self.parse_assignment(false));
-        expect_token!(self, Token::Ident("in"), "in");
-        let iter = ok!(self.parse_expr_noif());
-        let filter_expr = if skip_token!(self, Token::Ident("if")) {
-            Some(ok!(self.parse_expr()))
+        let target = self.parse_assignment(false)?;
+        self.expect(|token| matches!(token, Token::Ident("in")), "in")?;
+        let iter = self.parse_expr_noif()?;
+        let filter_expr = if self.skip(|token| matches!(token, Token::Ident("if")))? {
+            Some(self.parse_expr()?)
         } else {
             None
         };
-        let recursive = skip_token!(self, Token::Ident("recursive"));
-        expect_token!(self, Token::BlockEnd, "end of block");
+        let recursive = self.skip(|token| matches!(token, Token::Ident("recursive")))?;
+        self.expect(|token| matches!(token, Token::BlockEnd), "end of block")?;
         let (named_before, asked_before) = (self.loop_named, self.loop_asked_plainly);
-        let body = ok!(self.subparse(&|tok| matches!(tok, Token::Ident("endfor" | "else"))));
+        let body = self.subparse(&|tok| matches!(tok, Token::Ident("endfor" | "else")))?;
         // A `loop` in a loop nested inside counts for this one too: more
         // kept than needed, never less.
         let named = self.loop_named - named_before;
         let uses_loop = named != 0;
         let uses_adjacent = named != self.loop_asked_plainly - asked_before;
-        let else_body = if skip_token!(self, Token::Ident("else")) {
-            expect_token!(self, Token::BlockEnd, "end of block");
-            ok!(self.subparse(&|tok| matches!(tok, Token::Ident("endfor"))))
+        let else_body = if self.skip(|token| matches!(token, Token::Ident("else")))? {
+            self.expect(|token| matches!(token, Token::BlockEnd), "end of block")?;
+            self.subparse(&|tok| matches!(tok, Token::Ident("endfor")))?
         } else {
             Vec::new()
         };
-        ok!(self.stream.next());
+        self.stream.next()?;
         Ok(ast::ForLoop {
             target,
             iter,
@@ -1033,17 +1068,17 @@ impl<'a> Parser<'a> {
     fn parse_if_cond(&mut self) -> Result<ast::IfCond<'a>, Error> {
         let mut branches = Vec::new();
         loop {
-            let test = ok!(self.parse_expr_noif());
-            expect_token!(self, Token::BlockEnd, "end of block");
+            let test = self.parse_expr_noif()?;
+            self.expect(|token| matches!(token, Token::BlockEnd), "end of block")?;
             let body =
-                ok!(self.subparse(&|tok| matches!(tok, Token::Ident("endif" | "else" | "elif"))));
+                self.subparse(&|tok| matches!(tok, Token::Ident("endif" | "else" | "elif")))?;
             branches.push((test, body));
-            match ok!(self.stream.next()) {
+            match self.stream.next()? {
                 Some((Token::Ident("elif"), _)) => {}
                 Some((Token::Ident("else"), _)) => {
-                    expect_token!(self, Token::BlockEnd, "end of block");
-                    let else_body = ok!(self.subparse(&|tok| matches!(tok, Token::Ident("endif"))));
-                    ok!(self.stream.next());
+                    self.expect(|token| matches!(token, Token::BlockEnd), "end of block")?;
+                    let else_body = self.subparse(&|tok| matches!(tok, Token::Ident("endif")))?;
+                    self.stream.next()?;
                     return Ok(ast::IfCond {
                         branches,
                         else_body,
@@ -1062,54 +1097,60 @@ impl<'a> Parser<'a> {
     fn parse_with_block(&mut self) -> Result<ast::WithBlock<'a>, Error> {
         let mut assignments = Vec::with_capacity(2);
 
-        while !matches_token!(self, Token::BlockEnd) {
+        while !matches!(self.peek()?, Some(Token::BlockEnd)) {
             if !assignments.is_empty() {
-                expect_token!(self, Token::Comma, "comma");
+                self.expect(|token| matches!(token, Token::Comma), "comma")?;
             }
             // A name, or names to unpack into: `{% with a, b = pair %}`.
-            let target = ok!(self.parse_assignment(false));
-            expect_token!(self, Token::Assign, "assignment operator");
-            let expr = ok!(self.parse_expr());
+            let target = self.parse_assignment(false)?;
+            self.expect(
+                |token| matches!(token, Token::Assign),
+                "assignment operator",
+            )?;
+            let expr = self.parse_expr()?;
             assignments.push((target, expr));
         }
 
-        expect_token!(self, Token::BlockEnd, "end of block");
-        let body = ok!(self.subparse(&|tok| matches!(tok, Token::Ident("endwith"))));
-        ok!(self.stream.next());
+        self.expect(|token| matches!(token, Token::BlockEnd), "end of block")?;
+        let body = self.subparse(&|tok| matches!(tok, Token::Ident("endwith")))?;
+        self.stream.next()?;
         Ok(ast::WithBlock { assignments, body })
     }
 
     fn parse_set(&mut self) -> Result<SetParseResult<'a>, Error> {
-        let target = ok!(self.parse_assignment(true));
+        let target = self.parse_assignment(true)?;
 
-        if matches_token!(self, Token::BlockEnd | Token::Pipe) {
-            let filter = if skip_token!(self, Token::Pipe) {
-                Some(ok!(self.parse_filter_chain()))
+        if matches!(self.peek()?, Some(Token::BlockEnd | Token::Pipe)) {
+            let filter = if self.skip(|token| matches!(token, Token::Pipe))? {
+                Some(self.parse_filter_chain()?)
             } else {
                 None
             };
-            expect_token!(self, Token::BlockEnd, "end of block");
-            let body = ok!(self.subparse(&|tok| matches!(tok, Token::Ident("endset"))));
-            ok!(self.stream.next());
+            self.expect(|token| matches!(token, Token::BlockEnd), "end of block")?;
+            let body = self.subparse(&|tok| matches!(tok, Token::Ident("endset")))?;
+            self.stream.next()?;
             Ok(SetParseResult::SetBlock(ast::SetBlock {
                 target,
                 filter,
                 body,
             }))
         } else {
-            expect_token!(self, Token::Assign, "assignment operator");
+            self.expect(
+                |token| matches!(token, Token::Assign),
+                "assignment operator",
+            )?;
 
             // Parse RHS - single expression or comma-separated tuple
-            let expr = ok!(self.parse_expr());
-            let expr = if skip_token!(self, Token::Comma) {
+            let expr = self.parse_expr()?;
+            let expr = if self.skip(|token| matches!(token, Token::Comma))? {
                 let span = self.stream.current_span();
                 let mut items = vec![expr];
                 loop {
-                    if matches_token!(self, Token::BlockEnd) {
+                    if matches!(self.peek()?, Some(Token::BlockEnd)) {
                         break;
                     }
-                    items.push(ok!(self.parse_expr()));
-                    if !skip_token!(self, Token::Comma) {
+                    items.push(self.parse_expr()?);
+                    if !self.skip(|token| matches!(token, Token::Comma))? {
                         break;
                     }
                 }
@@ -1126,23 +1167,23 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_auto_escape(&mut self) -> Result<ast::AutoEscape<'a>, Error> {
-        let enabled = ok!(self.parse_expr());
-        expect_token!(self, Token::BlockEnd, "end of block");
-        let body = ok!(self.subparse(&|tok| matches!(tok, Token::Ident("endautoescape"))));
-        ok!(self.stream.next());
+        let enabled = self.parse_expr()?;
+        self.expect(|token| matches!(token, Token::BlockEnd), "end of block")?;
+        let body = self.subparse(&|tok| matches!(tok, Token::Ident("endautoescape")))?;
+        self.stream.next()?;
         Ok(ast::AutoEscape { enabled, body })
     }
 
     fn parse_filter_chain(&mut self) -> Result<ast::Expr<'a>, Error> {
         let mut filter = None;
 
-        while !matches_token!(self, Token::BlockEnd) {
+        while !matches!(self.peek()?, Some(Token::BlockEnd)) {
             if filter.is_some() {
-                expect_token!(self, Token::Pipe, "`|`");
+                self.expect(|token| matches!(token, Token::Pipe), "`|`")?;
             }
-            let (name, span) = ok!(self.parse_filter_test_name());
-            let args = if matches_token!(self, Token::ParenOpen) {
-                ok!(self.parse_args())
+            let (name, span) = self.parse_filter_test_name()?;
+            let args = if matches!(self.peek()?, Some(Token::ParenOpen)) {
+                self.parse_args()?
             } else {
                 Vec::new()
             };
@@ -1156,20 +1197,20 @@ impl<'a> Parser<'a> {
             )));
         }
 
-        filter.ok_or_else(|| syntax_error(Cow::Borrowed("expected a filter")))
+        filter.ok_or_else(|| syntax_error("expected a filter"))
     }
 
     fn parse_filter_block(&mut self) -> Result<ast::FilterBlock<'a>, Error> {
-        let filter = ok!(self.parse_filter_chain());
-        expect_token!(self, Token::BlockEnd, "end of block");
-        let body = ok!(self.subparse(&|tok| matches!(tok, Token::Ident("endfilter"))));
-        ok!(self.stream.next());
+        let filter = self.parse_filter_chain()?;
+        self.expect(|token| matches!(token, Token::BlockEnd), "end of block")?;
+        let body = self.subparse(&|tok| matches!(tok, Token::Ident("endfilter")))?;
+        self.stream.next()?;
         Ok(ast::FilterBlock { filter, body })
     }
 
     fn parse_do(&mut self) -> Result<ast::Do<'a>, Error> {
         Ok(ast::Do {
-            expr: ok!(self.parse_expr()),
+            expr: self.parse_expr()?,
         })
     }
 
@@ -1178,28 +1219,31 @@ impl<'a> Parser<'a> {
         end_check: &dyn Fn(&Token) -> bool,
     ) -> Result<Vec<ast::Stmt<'a>>, Error> {
         let mut rv = Vec::with_capacity(16);
-        while let Some((token, span)) = ok!(self.stream.next()) {
+        while let Some((token, span)) = self.stream.next()? {
             match token {
                 Token::TemplateData(raw) => {
                     rv.push(ast::Stmt::EmitRaw(Spanned::new(ast::EmitRaw { raw }, span)));
                 }
                 Token::VariableStart => {
-                    let expr = ok!(self.parse_expr());
+                    let expr = self.parse_expr()?;
                     rv.push(ast::Stmt::EmitExpr(Spanned::new(
                         ast::EmitExpr { expr },
                         self.stream.expand_span(span),
                     )));
-                    expect_token!(self, Token::VariableEnd, "end of variable block");
+                    self.expect(
+                        |token| matches!(token, Token::VariableEnd),
+                        "end of variable block",
+                    )?;
                 }
                 Token::BlockStart => {
-                    let Some((tok, _span)) = ok!(self.stream.current()) else {
-                        syntax_error!("unexpected end of input, expected keyword")
+                    let Some((tok, _span)) = self.stream.current()? else {
+                        return Err(syntax_error("unexpected end of input, expected keyword"));
                     };
                     if end_check(tok) {
                         return Ok(rv);
                     }
-                    rv.push(ok!(self.parse_stmt()));
-                    expect_token!(self, Token::BlockEnd, "end of block");
+                    rv.push(self.parse_stmt()?);
+                    self.expect(|token| matches!(token, Token::BlockEnd), "end of block")?;
                 }
                 // Outside a tag the lexer makes only text and the tokens
                 // that open a tag: a body read from inside one is the

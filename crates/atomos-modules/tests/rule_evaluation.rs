@@ -28,7 +28,7 @@ use std::fmt::Write as _;
 
 use atomos_ruleset::evaluation::{Assumption, Evaluation, Fate, Included, Load};
 use atomos_ruleset::rules::{self, Field, Interval, families, protocols, states};
-use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE, Space, destination};
+use atomos_ruleset::space::{Atoms, Boundaries, Dimension, NO_INTERFACE, Space, destination};
 use atomos_syscall_process::random::Seeded;
 
 /// The rules an input or forward chain draws from: a counter before each
@@ -92,6 +92,21 @@ const PROXIES: &[(&[&str], bool)] = &[
         true,
     ),
     (&["tcp window 0 counter drop", PROXY, "counter"], true),
+    // A window written, then read: a bare `ack` of none announces one byte
+    // after the first rule, so that the second, which reads none, no longer
+    // drops it.
+    (
+        &[
+            "tcp window 0 tcp window set 1 counter",
+            "tcp window 0 counter drop",
+            PROXY,
+            "counter",
+        ],
+        true,
+    ),
+    // A write's own test: what is no TCP segment leaves the rule at its
+    // write, so that a datagram and an echo go on past the drop.
+    (&["tcp window set 1 counter drop", PROXY, "counter"], true),
 ];
 
 /// Each state of the set filled at run time, `s`, the oracle loads.
@@ -421,14 +436,10 @@ fn number(address: &str) -> u128 {
 }
 
 /// Every fate the evaluation gives `packet` in the world `elements`: the
-/// outcomes whose classes hold it and whose paths assumed of `s` what the
-/// world holds.
-fn evaluated(
-    evaluation: &Evaluation,
-    outcomes: &[atomos_ruleset::evaluation::Outcome],
-    packet: &Packet,
-    elements: &[&str],
-) -> BTreeSet<Concrete> {
+/// packet evaluated as a class of its own -- so that what a rule writes on
+/// its way, its window, is the evaluation's to follow -- and of its
+/// outcomes those whose paths assumed of `s` what the world holds.
+fn evaluated(evaluation: &Evaluation, packet: &Packet, elements: &[&str]) -> BTreeSet<Concrete> {
     let space: &Space = evaluation.space();
     let local = packet.target != "8.8.8.8";
     let point = |dimension, value: u128| {
@@ -499,13 +510,14 @@ fn evaluated(
         };
         elements.contains(&value)
     };
-    outcomes
+    let class = atoms
+        .into_iter()
+        .fold(space.everything(), |class, (dimension, atom)| {
+            class.narrowed(dimension, &Atoms::only(space.size(dimension), atom))
+        });
+    evaluation
+        .arriving(&class, Load::Within)
         .iter()
-        .filter(|outcome| {
-            atoms
-                .iter()
-                .all(|(dimension, atom)| outcome.class.atoms(*dimension).contains(*atom))
-        })
         .filter(|outcome| {
             outcome
                 .trail
@@ -689,14 +701,12 @@ fn the_kernel_decides_every_packet_where_the_evaluation_says() {
         .chain([22, 53].map(|port| (Dimension::DestinationPort, Interval::of(port))))
         .collect(),
     };
-    let evaluations: Vec<(Evaluation, Vec<atomos_ruleset::evaluation::Outcome>)> = texts
+    let evaluations: Vec<Evaluation> = texts
         .iter()
         .map(|text| {
             let ruleset = rules::read(text).expect("the family reads");
-            let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &boundaries)
-                .expect("the family is modelled");
-            let outcomes = evaluation.arriving(&evaluation.space().everything(), Load::Within);
-            (evaluation, outcomes)
+            Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &boundaries)
+                .expect("the family is modelled")
         })
         .collect();
     let mut compared = 0;
@@ -707,9 +717,8 @@ fn the_kernel_decides_every_packet_where_the_evaluation_says() {
         let text = &texts[*index];
         let packet = &packets(*index >= plain.len())[*number];
         let local = packet.target != "8.8.8.8";
-        let (evaluation, outcomes) = &evaluations[*index];
         let kernel = kernel(text, local, before, after);
-        let found = evaluated(evaluation, outcomes, packet, WORLDS[*world]);
+        let found = evaluated(&evaluations[*index], packet, WORLDS[*world]);
         assert_eq!(
             found,
             BTreeSet::from([kernel]),
@@ -889,9 +898,8 @@ fn the_kernel_matches_an_interface_s_pattern_where_the_evaluation_says() {
         let ruleset = rules::read(text).expect("the patterns read");
         let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &boundaries)
             .expect("the patterns are modelled");
-        let outcomes = evaluation.arriving(&evaluation.space().everything(), Load::Within);
         let kernel = kernel(text, true, before, after);
-        let found = evaluated(&evaluation, &outcomes, packet, &[]);
+        let found = evaluated(&evaluation, packet, &[]);
         assert_eq!(
             found,
             BTreeSet::from([kernel]),

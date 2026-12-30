@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follows `quinn-proto`: `src/congestion/cubic.rs`; the window's arithmetic
-//! saturating, the recovery's start asked by one method, `into_any` and the
-//! metrics gone.
+//! Follows `quinn-proto`: `src/congestion/cubic.rs`,
+//! `src/connection/pacing.rs`; the window's arithmetic saturating, the
+//! recovery's start asked by one method, `into_any` and the metrics gone,
+//! and the pacing set here, the bounds of a burst taken from the pacer.
 //!
 //! CUBIC, the congestion controller of RFC 9438: the window grows as a
 //! cubic function of the time since the last congestion event, with a
 //! region where it grows as Reno would, and shrinks by 0.7 on a loss.
 
 use std::cmp;
+use std::num::NonZeroU64;
 use std::sync::Arc;
 
-use super::{BASE_DATAGRAM_SIZE, Controller, ControllerFactory};
+use super::{BASE_DATAGRAM_SIZE, Controller, ControllerFactory, Event, NANOS_PER_SECOND, Pacing};
 use crate::connection::RttEstimator;
 use crate::{Duration, Instant};
 
@@ -62,8 +64,7 @@ impl State {
 
 /// The congestion controller of RFC 9438, as TCP widely runs it.
 #[derive(Debug, Clone)]
-pub struct Cubic {
-    config: Arc<CubicConfig>,
+pub(crate) struct Cubic {
     /// The number of bytes that may be in flight.
     window: u64,
     /// The slow start threshold in bytes: below it the controller is in slow
@@ -79,12 +80,11 @@ pub struct Cubic {
 impl Cubic {
     /// A controller of `config` for a path of `current_mtu`.
     #[must_use]
-    pub fn new(config: Arc<CubicConfig>, _now: Instant, current_mtu: u16) -> Self {
+    pub(crate) fn new(config: &CubicConfig, _now: Instant, current_mtu: u16) -> Self {
         Self {
             window: config.initial_window,
             ssthresh: u64::MAX,
             recovery_start_time: None,
-            config,
             state: State::default(),
             current_mtu: u64::from(current_mtu),
         }
@@ -100,9 +100,9 @@ impl Cubic {
         self.recovery_start_time
             .is_some_and(|recovery_start_time| sent <= recovery_start_time)
     }
-}
 
-impl Controller for Cubic {
+    /// The acknowledgement at `now` of `bytes` sent at `sent`, the
+    /// connection `app_limited` or not before it, on a path of `rtt`.
     fn on_ack(
         &mut self,
         now: Instant,
@@ -168,13 +168,9 @@ impl Controller for Cubic {
         }
     }
 
-    fn on_congestion_event(
-        &mut self,
-        now: Instant,
-        sent: Instant,
-        is_persistent_congestion: bool,
-        _lost_bytes: u64,
-    ) {
+    /// A congestion event at `now`, of a packet sent at `sent`: a loss or
+    /// an ECN mark, which reduces the window once per recovery period.
+    fn on_congestion(&mut self, now: Instant, sent: Instant) {
         if self.sent_before_recovery(sent) {
             return;
         }
@@ -196,20 +192,50 @@ impl Controller for Cubic {
         self.state.k = self.state.cubic_k(self.current_mtu);
 
         self.state.cwnd_inc = bytes_of(float(self.state.cwnd_inc) * BETA_CUBIC);
+    }
 
-        if is_persistent_congestion {
-            self.recovery_start_time = None;
-            self.state.w_max = float(self.window);
+    /// Persistent congestion (RFC 9002 section 7.6.2): the window falls to
+    /// its minimum and recovery ends, whether or not a recovery period
+    /// held back the loss's own reduction (RFC 9002 appendix A.10).
+    fn on_persistent_congestion(&mut self) {
+        self.recovery_start_time = None;
+        self.state.w_max = float(self.window);
 
-            // A timeout lowers ssthresh by beta_cubic (RFC 9438 section 4.8).
-            self.ssthresh = cmp::max(
-                bytes_of(float(self.window) * BETA_CUBIC),
-                self.minimum_window(),
+        // A timeout lowers ssthresh by beta_cubic (RFC 9438 section 4.8).
+        self.ssthresh = cmp::max(
+            bytes_of(float(self.window) * BETA_CUBIC),
+            self.minimum_window(),
+        );
+
+        self.state.cwnd_inc = 0;
+
+        self.window = self.minimum_window();
+    }
+}
+
+impl Controller for Cubic {
+    /// An ECN mark and losses first, each a congestion event, then the
+    /// acknowledgements: RFC 9002 appendix A.7's order, so that a packet
+    /// acknowledged with a loss and sent before it does not grow the window
+    /// the loss just reduced.
+    fn on_congestion_event(&mut self, event: &Event<'_>) {
+        if let Some(sent) = event.ecn_marked {
+            self.on_congestion(event.now, sent);
+        }
+        if let Some(sent) = event.latest_lost_sent() {
+            self.on_congestion(event.now, sent);
+        }
+        if event.persistent_congestion {
+            self.on_persistent_congestion();
+        }
+        for acked in event.acked {
+            self.on_ack(
+                event.now,
+                acked.time_sent,
+                acked.size.into(),
+                event.app_limited,
+                event.rtt,
             );
-
-            self.state.cwnd_inc = 0;
-
-            self.window = self.minimum_window();
         }
     }
 
@@ -222,12 +248,34 @@ impl Controller for Cubic {
         self.window
     }
 
-    fn clone_box(&self) -> Box<dyn Controller> {
-        Box::new(self.clone())
+    /// The window spread over a round trip a little faster than it is
+    /// acknowledged, by RFC 9002 section 7.7's `N` of 1.25, so that the
+    /// pacer never holds back what the window allows; in bursts of what
+    /// the window lets leave in 2 ms, at least 10 datagrams and at most
+    /// 256. A path whose round trip measured nothing is not paced.
+    fn pacing(&self, rtt: &RttEstimator) -> Option<Pacing> {
+        let rtt = rtt.get().as_nanos();
+        if rtt == 0 {
+            return None;
+        }
+        let window = u128::from(self.window);
+        let rate = u64::try_from(window * 5 * NANOS_PER_SECOND / (4 * rtt)).unwrap_or(u64::MAX);
+        let quantum = u64::try_from(window * BURST_INTERVAL_NANOS / rtt)
+            .unwrap_or(u64::MAX)
+            .clamp(
+                MIN_BURST_SIZE * self.current_mtu,
+                MAX_BURST_SIZE * self.current_mtu,
+            );
+        Some(Pacing {
+            // A window spread over more than its bytes in seconds still
+            // leaves, a byte a second.
+            rate: NonZeroU64::new(rate).unwrap_or(NonZeroU64::MIN),
+            quantum,
+        })
     }
 
-    fn initial_window(&self) -> u64 {
-        self.config.initial_window
+    fn clone_box(&self) -> Box<dyn Controller> {
+        Box::new(self.clone())
     }
 }
 
@@ -251,9 +299,22 @@ fn bytes_of(value: f64) -> u64 {
     value as u64
 }
 
+/// The burst interval, 2 ms, as timers of a framework may be precise to
+/// 1 ms; the pacer refills a burst in four fifths of it. Pacing in the
+/// kernel would suit a longer one.
+const BURST_INTERVAL_NANOS: u128 = 2_000_000;
+
+/// The smallest burst, in datagrams: some use of segmentation offload, and
+/// no slower handshake.
+const MIN_BURST_SIZE: u64 = 10;
+
+/// The largest burst, in datagrams: making 256 packets took 1 ms in a
+/// benchmark, so larger bursts gain nothing.
+const MAX_BURST_SIZE: u64 = 256;
+
 /// The configuration of the [`Cubic`] congestion controller.
 #[derive(Debug, Clone)]
-pub struct CubicConfig {
+pub(crate) struct CubicConfig {
     /// The number of bytes that may be in flight at the start: RFC 9002
     /// section 7.2's `min(10 * max_datagram_size, max(2 *
     /// max_datagram_size, 14720))`.
@@ -270,7 +331,7 @@ impl Default for CubicConfig {
 
 impl ControllerFactory for CubicConfig {
     fn build(self: Arc<Self>, now: Instant, current_mtu: u16) -> Box<dyn Controller> {
-        Box::new(Cubic::new(self, now, current_mtu))
+        Box::new(Cubic::new(&self, now, current_mtu))
     }
 }
 
