@@ -540,7 +540,7 @@ pub enum Command {
     Plan(Asked),
     /// The most the run may take, by its jobs' own deadlines -- each job
     /// run to its deadline, one after another, with the runs again it may
-    /// take ([`bound_of`]) -- said in seconds and not run: what a gate
+    /// take (`bound_of`) -- said in seconds and not run: what a gate
     /// bounds the run by from outside (`--bound`).
     Bound(Asked),
     /// The stages and their tiers.
