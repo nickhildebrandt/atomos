@@ -123,6 +123,7 @@ mod settings;
 mod shipped;
 pub mod specification;
 mod starters;
+mod structure;
 pub mod surfaces;
 pub mod syntax;
 pub mod target_gates;
@@ -153,6 +154,7 @@ pub use change::{
 };
 pub use day::Day;
 pub use markers::holds_a_marker;
+pub use structure::settled;
 pub use unsafety::exception_crates;
 
 /// The files a commit holds, by their paths from the repository's root,
@@ -658,6 +660,13 @@ pub const RULES: &[Rule] = &[
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
     domains::DECLARED,
+    structure::tree::NAMED,
+    structure::folder::ENTRIES,
+    structure::lints::INHERITED,
+    structure::names::PROGRAMS_NAMED,
+    structure::names::FILES_NAMED,
+    structure::modules::IDENTIFIED,
+    structure::direction::PERMITTED,
     origin::RULE,
     profile::RULE,
     form::MANIFESTS,
@@ -752,6 +761,87 @@ const _: () = {
         panic!("{}", the_id_of_two_rules);
     }
 };
+
+/// A rule written and asserted against its breakers and passers, which no
+/// stage runs yet: the tree meets it once the roadmap row it names has
+/// landed, and that row's commit moves it into [`RULES`]. A check that does
+/// not run is a debt (decision 0279 §5), as a skip the owner's list admits
+/// is: its last day, its roadmap row and the owner's grant it stands by
+/// are typed here (Q-R33-1) and written into `ci/structure-debts.tsv`, a
+/// list of `ci/skips-allowed.tsv`'s kind that the lists' rules hold against
+/// its base (C-LISTS-1, C-LISTS-2); its stage lists it beside the rules it
+/// runs, so that no rule waits unseen.
+#[derive(Debug, Clone, Copy)]
+pub struct Pending {
+    /// The rule.
+    pub rule: Rule,
+    /// The roadmap row whose commit makes the tree meet it, and switches it
+    /// on: `M3.82`.
+    pub row: &'static str,
+    /// Its last day, `YYYY-MM-DD`.
+    pub until: &'static str,
+    /// The owner's grant it stands by, a settled question, `Q-<n>`: what a
+    /// rule added to the list's waiting ones, a later day or another
+    /// roadmap row needs against the list's base.
+    pub granted: Option<&'static str>,
+    /// Why the tree cannot meet it before, as a sentence.
+    pub why: &'static str,
+}
+
+impl Pending {
+    /// The one form its stage lists it by: `C-TREE-2: not run until M3.82
+    /// switches it on`.
+    #[must_use]
+    pub fn skipped(&self) -> String {
+        format!(
+            "{}: not run until {} switches it on",
+            self.rule.id, self.row
+        )
+    }
+}
+
+/// Every rule that waits for its row, in the order of the rows.
+pub const PENDING: &[Pending] = &[
+    structure::tree::PLACED,
+    structure::tree::GLOBBED,
+    structure::folder::COMPONENT_ENTRIES,
+    structure::unit::SEPARATE,
+    structure::suite::ONE_TARGET,
+    structure::suite::TARGET_FORM,
+];
+
+/// A breach of a rule the tree still holds, admitted by the rule until the
+/// roadmap row that mends it lands: decision 0279 §5's debt -- the subject
+/// its identity (as amended 2026-12-22), its last day, its roadmap row and
+/// the owner's grant it stands by, typed here (Q-R33-1) and written into
+/// `ci/structure-debts.tsv`, the list the lists' rules hold against its
+/// base (C-LISTS-1, C-LISTS-2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Debt {
+    /// What breaches the rule: the path a finding of it names, or an edge,
+    /// `<from> -> <to>`.
+    pub subject: &'static str,
+    /// Why it is admitted, as a sentence.
+    pub why: &'static str,
+    /// The roadmap row that mends it: `M3.80`.
+    pub row: &'static str,
+    /// Its last day, `YYYY-MM-DD`.
+    pub until: &'static str,
+    /// The owner's grant it stands by, a settled question, `Q-<n>`: what
+    /// a debt added to the list, a later day or another roadmap row needs
+    /// against the list's base; none for a debt the rule came with.
+    pub granted: Option<&'static str>,
+}
+
+/// Every debt of a rule that runs, each with its rule's id.
+pub const DEBTS: &[(&str, &[Debt])] = &[
+    (structure::folder::ENTRIES.id, structure::folder::DEBTS),
+    (structure::modules::IDENTIFIED.id, structure::modules::DEBTS),
+    (
+        structure::direction::PERMITTED.id,
+        structure::direction::DEBTS,
+    ),
+];
 
 /// The rules of `set`, in the order of [`RULES`].
 #[must_use]
@@ -1116,10 +1206,265 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        CHANGE_RULES, Case, Class, Finding, RULES, Reach, Reads, Rule, Scope, Set, Tree, flat,
-        owners, syntax,
+        CHANGE_RULES, Case, Class, DEBTS, Finding, PENDING, RULES, Reach, Reads, Rule, Scope, Set,
+        Tree, flat, owners, syntax,
     };
     use crate::syntax::Ending;
+
+    /// The failure each breaker of the repository's structure rules is
+    /// written to cause (CONTRIBUTING §5d, "The tree" and "A crate's
+    /// folder"), as `manifests`' test of the deps rules asserts them: the
+    /// rule's id, the breaker's name and words of what it is found for.
+    pub(crate) const STRUCTURE_EXPECTED: &[(&str, &str, &str)] = &[
+        (
+            "C-TREE-1",
+            "a folder named for another package",
+            "atomos-gamma is in crates/atomos-beta: a crate's folder is named as its package",
+        ),
+        (
+            "C-CRATES-6",
+            "a README beside the manifest",
+            "README.md stands in atomos-alpha's folder",
+        ),
+        (
+            "C-CRATES-6",
+            "a crate's catalogues in a crate of no component",
+            "po stands in atomos-alpha's folder",
+        ),
+        (
+            "C-CRATES-6",
+            "a README in a component's program",
+            "README.md stands in atomos-dial's folder, which holds ATTRIBUTION.md, Cargo.toml, build.rs, data, src, tests alone, and a generated binding's inputs bindings.h, bindings.list, generate -- and po, a component's catalogues, until the move",
+        ),
+        (
+            "C-CRATES-6",
+            "a crate with no root",
+            "atomos-alpha has neither src/lib.rs nor src/main.rs",
+        ),
+        (
+            "C-CRATES-6",
+            "a second program under src/bin",
+            "src/bin/tool.rs is in src/",
+        ),
+        (
+            "C-CRATES-6",
+            "proptest's own folder of kept cases, which no test reads",
+            "proptest-regressions stands in atomos-alpha's folder",
+        ),
+        (
+            "C-CRATES-6",
+            "the sources a crate left when its manifest went",
+            "crates/atomos-old lies under crates/ in no crate's folder",
+        ),
+        (
+            "C-CRATES-6",
+            "a file beside the crates' folders",
+            "crates/README.md lies under crates/ in no crate's folder",
+        ),
+        (
+            "C-CRATES-6",
+            "a folder of no crate beside a crate of the moved tree",
+            "crates/foundation/notes lies under crates/ in no crate's folder",
+        ),
+        (
+            "C-CRATES-6",
+            "a link in a crate's folder",
+            "crates/atomos-alpha/README.md is a symbolic link",
+        ),
+        (
+            "C-LINTS-2",
+            "a crate with no [lints]",
+            "atomos-alpha's [lints] is not workspace = true alone",
+        ),
+        (
+            "C-LINTS-2",
+            "a crate that sets a lint of its own",
+            "atomos-alpha's [lints] is not workspace = true alone",
+        ),
+        (
+            "C-NAMES-5",
+            "a program named otherwise than its crate",
+            "atomos-alpha declares the program alpha: a program is named as its crate",
+        ),
+        (
+            "C-NAMES-6",
+            "a module's file in camel case",
+            "Reading.rs is no snake_case name",
+        ),
+        (
+            "C-NAMES-6",
+            "a test target's file in kebab case",
+            "read-all.rs is no snake_case name",
+        ),
+        (
+            "C-NAMES-6",
+            "a module's file with a dot in its name",
+            "reading.v2.rs is no snake_case name",
+        ),
+        (
+            "C-MODULES-3",
+            "a module in a file its identifier does not name",
+            "the module system-file is src/systemfiles.rs",
+        ),
+        (
+            "C-MODULES-3",
+            "a module in a folder its identifier does not name",
+            "the module kernel is src/linux/mod.rs",
+        ),
+        (
+            "C-MODULES-3",
+            "a source of the modules that is no Rust",
+            "is no Rust the rule can read",
+        ),
+        (
+            "C-CRATES-8",
+            "the build reaching the machine",
+            "atomos-builder (build) reaches atomos-init (machine)",
+        ),
+        (
+            "C-CRATES-8",
+            "the build reaching the machine by a renamed dependency of a target",
+            "atomos-builder (build) reaches atomos-init (machine)",
+        ),
+        (
+            "C-CRATES-8",
+            "the foundation reaching the machine by a dependency the workspace renames",
+            "foundation reaches only its own domain",
+        ),
+        (
+            "C-CRATES-8",
+            "an edge upward: the machine reaching the plane's control",
+            "atomos-init (machine) reaches atomos-controller (plane/control)",
+        ),
+        (
+            "C-CRATES-8",
+            "a cycle between two domains",
+            "atomos-alpha (foundation) reaches atomos-builder (build)",
+        ),
+        (
+            "C-CRATES-8",
+            "a leaf of the foundation gaining a dependency of the network",
+            "atomos-alpha (foundation) reaches atomos-dns (network)",
+        ),
+        (
+            "C-CRATES-8",
+            "a build linking what a decision refuses: the harness, the revision by a normal \
+             dependency and the login daemon's binding of Linux-PAM",
+            "atomos-probe depends on atomos-testkit (a normal dependency), which a decision \
+             refuses whatever the domains permit: the harness is in no build",
+        ),
+        (
+            "C-CRATES-8",
+            "the Archive Manager's engine linking the reader of an archive",
+            "atomos-archive-manager-model depends on atomos-archive-read (a normal dependency), \
+             which a decision refuses whatever the domains permit: the engine parses no archive",
+        ),
+        (
+            "C-TREE-2",
+            "a crate in the flat tree",
+            "atomos-alpha is in crates/atomos-alpha, not in its domain's folder crates/foundation/atomos-alpha",
+        ),
+        (
+            "C-TREE-3",
+            "the members listed by hand",
+            "[workspace] members lists 2 entries",
+        ),
+        (
+            "C-CRATES-7",
+            "a program's catalogues in its own folder",
+            "po stands in atomos-dial's folder",
+        ),
+        (
+            "C-CRATES-7",
+            "a program's data in its own folder",
+            "data stands in atomos-dial's folder",
+        ),
+        (
+            "C-CRATES-7",
+            "a model's catalogues in its own folder",
+            "po stands in atomos-dial-model's folder: a component's crate holds Cargo.toml, build.rs, src, tests, and data, as its model",
+        ),
+        (
+            "C-CRATES-7",
+            "a notes file in the component's folder",
+            "NOTES.md stands in the component's folder crates/desktop/apps/dial",
+        ),
+        (
+            "C-TESTCODE-20",
+            "a test module written inline",
+            "src/lib.rs holds a test module written inline",
+        ),
+        (
+            "C-TESTCODE-20",
+            "a runtime's test in a module's file",
+            "src/reading.rs holds a test function",
+        ),
+        (
+            "C-TESTCODE-20",
+            "a property block in a program's root",
+            "src/main.rs holds a proptest! block",
+        ),
+        (
+            "C-TESTCODE-20",
+            "a leaf module's tests in a folder of its name",
+            "src/reading/tests.rs has no src/reading/mod.rs to declare it",
+        ),
+        (
+            "C-TESTCODE-20",
+            "a program's root with unit tests",
+            "src/tests.rs has no src/lib.rs to declare it",
+        ),
+        (
+            "C-TESTCODE-20",
+            "a tests.rs its module does not declare",
+            "src/tests.rs is declared by no #[cfg(test)] mod tests; of src/lib.rs",
+        ),
+        (
+            "C-TESTCODE-20",
+            "a source that is no Rust",
+            "is no Rust the rule can read",
+        ),
+        (
+            "C-TESTCODE-21",
+            "a second program with no reason",
+            "has the integration-test program more beside its suite",
+        ),
+        (
+            "C-TESTCODE-21",
+            "a second program declared without a reason",
+            "has the integration-test program more beside its suite",
+        ),
+        (
+            "C-TESTCODE-21",
+            "a second program whose comment names no reason",
+            "has the integration-test program more beside its suite",
+        ),
+        (
+            "C-TESTCODE-22",
+            "a program's modules in a folder found by #[path]",
+            "1 module(s) found by #[path], the first #[path = \"window/rows.rs\"]",
+        ),
+        (
+            "C-TESTCODE-22",
+            "the helpers found by #[path] from a program of one file",
+            "1 module(s) found by #[path], the first #[path = \"../common/mod.rs\"]",
+        ),
+        (
+            "C-TESTCODE-22",
+            "a #[path] that names no file",
+            "1 module(s) found by #[path], the first #[path = \"\"]",
+        ),
+        (
+            "C-TESTCODE-22",
+            "a folder of a program's modules without its main.rs",
+            "tests/window is no program of tests/",
+        ),
+        (
+            "C-TESTCODE-22",
+            "a file of tests/ that is no program",
+            "tests/notes.txt is no program of tests/",
+        ),
+    ];
 
     /// The ids of the rules `set` holds, in their order.
     fn ids(set: Set) -> Vec<&'static str> {
@@ -1276,6 +1621,13 @@ mod tests {
                 "C-DEPS-2",
                 "C-MANIFEST-1",
                 "C-CRATES-3",
+                "C-TREE-1",
+                "C-CRATES-6",
+                "C-LINTS-2",
+                "C-NAMES-5",
+                "C-NAMES-6",
+                "C-MODULES-3",
+                "C-CRATES-8",
                 "C-ORIGIN-1",
                 "C-PROFILE-1",
                 "C-CRYPTO-1",
@@ -1303,7 +1655,12 @@ mod tests {
     /// each of its breakers and passes each of its passers.
     #[test]
     fn every_rule_has_a_breaker_it_finds_and_a_passer_it_passes() {
-        for rule in RULES {
+        // The rules that wait for their row are asserted as those that run:
+        // a row switches on a rule that can fail.
+        for rule in RULES
+            .iter()
+            .chain(PENDING.iter().map(|pending| &pending.rule))
+        {
             assert!(!rule.breakers.is_empty(), "{}: no breaker", rule.id);
             assert!(!rule.passers.is_empty(), "{}: no passer", rule.id);
             assert!(!rule.places.is_empty(), "{}: reads nothing", rule.id);
@@ -1349,6 +1706,47 @@ mod tests {
                     rule.id,
                     passer.name
                 );
+            }
+        }
+    }
+
+    /// Verifies: REQ-CI-595. Technique: exhaustive. Oracle: specification.
+    /// A rule that waits names the row that switches it on and says why, and
+    /// runs in no stage: no rule both runs and waits, and its skip names it.
+    #[test]
+    fn a_waiting_rule_names_its_row_and_runs_in_no_stage() {
+        assert!(!PENDING.is_empty());
+        for pending in PENDING {
+            assert!(pending.row.starts_with('M'), "{}", pending.rule.id);
+            assert!(!pending.why.is_empty(), "{}", pending.rule.id);
+            assert!(
+                RULES.iter().all(|rule| rule.id != pending.rule.id),
+                "{} both runs and waits",
+                pending.rule.id
+            );
+        }
+        assert_eq!(
+            PENDING[0].skipped(),
+            "C-TREE-2: not run until M3.82 switches it on"
+        );
+    }
+
+    /// Verifies: REQ-CI-594. Technique: exhaustive. Oracle: specification.
+    /// A debt belongs to a rule that runs, names its subject and its row,
+    /// and says why; no subject is owed twice to one rule.
+    #[test]
+    fn a_debt_belongs_to_a_rule_that_runs_and_names_its_row() {
+        for (id, debts) in DEBTS {
+            assert!(RULES.iter().any(|rule| rule.id == *id), "{id} does not run");
+            let mut subjects = BTreeSet::new();
+            for debt in *debts {
+                assert!(
+                    subjects.insert(debt.subject),
+                    "{id}: {} twice",
+                    debt.subject
+                );
+                assert!(debt.row.starts_with('M'), "{id}: {debt:?}");
+                assert!(!debt.why.is_empty(), "{id}: {debt:?}");
             }
         }
     }

@@ -61,7 +61,7 @@ const PLACES: [&str; 16] = [
     "../../crates/atomos-base-line/data/recipes",
     "../../crates/atomos-base-line/data/toolchain.yaml",
     "../../crates/atomos-cli/data",
-    "../../crates/atomos-s3/model/pins.yaml",
+    "../../crates/atomos-s3/data/model/pins.yaml",
     "../../crates/atomos-testkit/data",
     "../../crates/atomos-wayland-protocols/protocols/pins.yaml",
     "../../docs/listings",

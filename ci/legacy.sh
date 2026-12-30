@@ -6007,7 +6007,7 @@ stage_effect() {
     local tested package profile directory
     local -A by_profile=()
     if ! tested="$(release_tested_programs "$REPO_ROOT")"; then
-        fail "L3-L4 tests: the programs a machine's test runs could not be read from crates/atomos-programs/programs.tsv"
+        fail "L3-L4 tests: the programs a machine's test runs could not be read from crates/atomos-programs/data/programs.tsv"
         return
     fi
     while read -r package profile _; do
