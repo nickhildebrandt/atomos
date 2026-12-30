@@ -8,6 +8,7 @@
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use atomos_config::error::Error;
@@ -1602,4 +1603,118 @@ fn a_collection_is_one_its_url_names_with_its_credentials_and_one_kind_an_entry(
             "{threats}: {says:?} not in {invalid}"
         );
     }
+}
+
+/// Verifies: decision 0089. Technique: partition, differential -- over
+/// every configuration there is (each example, the reference, the
+/// acceptance tests' fixtures, the manual's listings and the modules'
+/// pages) and two built beside them, by whether the machine is protected,
+/// its resolver refuses by a feed, its firewall drops by one, a service is
+/// narrowed to countries and the project's collection is fetched, each
+/// part met. Oracle: the derivation -- what
+/// [`of`] and [`fetched`] derive, the names never refused with it.
+///
+/// A question of whether there is a protection, which feeds it refuses
+/// by, what the fetcher fetches, which collection with them and whether
+/// the firewall's sets are filled is answered as the whole derivation
+/// answers it. That none of them derives the names never refused is held
+/// by the count of `validate-instructions-reference` (`ci/budgets.tsv`,
+/// measurement 0557), which a question answered by the derivation again
+/// goes past.
+#[test]
+fn each_question_of_the_feeds_is_answered_as_the_whole_derivation_answers_it() {
+    use atomos_config::threats::{
+        feeds, fetched, fetched_collection, fetches, fills_sets, protected, resolved,
+    };
+    // Whether a machine -- protected, its resolver refusing by a feed, its
+    // firewall dropping by one, a service narrowed -- is of a part.
+    type Of = fn((bool, bool, bool, bool)) -> bool;
+    // Beside them, the two parts no configuration there is meets: a
+    // resolver that asks upstream and whose project takes no feed, and a
+    // router between two networks of its own, with no way out, whose
+    // resolver asks nobody.
+    let unfed = gw_of(&club_project("threats: []\n"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let dropping = machine(
+        "name: club\ndomain: club.example.org\nthreats:\n  - feed: feodo\n  - feed: drop\nsites:\n  \
+         - name: here\n    timezone: UTC\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
+         vlan: 10\n  - name: lab\n    range: 192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: \
+         gw\n    instances: one\n",
+        "gw",
+        "networks:\n  - network: lan\n    role: provider\n  - network: lab\n    role: \
+         provider\nvault:\n  unlock: passphrase\nfirewall:\n  routes:\n    - from: lan\n      to: \
+         lab\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut met = BTreeSet::new();
+    let mut collected = false;
+    for (name, config) in common::configurations().into_iter().chain([
+        ("a resolver whose project takes no feed".to_owned(), unfed),
+        (
+            "a router that asks no resolver upstream".to_owned(),
+            dropping,
+        ),
+    ]) {
+        let protection = of(&config);
+        let whole = fetched(&config);
+        assert_eq!(protected(&config), protection.is_some(), "{name}");
+        assert_eq!(
+            resolved(&config),
+            protection.map_or_else(Vec::new, |protection| protection.feeds),
+            "{name}"
+        );
+        assert_eq!(fetches(&config), whole.is_some(), "{name}");
+        assert_eq!(
+            feeds(&config),
+            whole
+                .as_ref()
+                .map_or_else(Vec::new, |whole| whole.feeds.clone()),
+            "{name}"
+        );
+        assert_eq!(
+            fetched_collection(&config, &feeds(&config)),
+            whole.as_ref().and_then(|whole| whole.collection.clone()),
+            "{name}"
+        );
+        collected |= whole
+            .as_ref()
+            .is_some_and(|whole| whole.collection.is_some());
+        let filled = whole
+            .as_ref()
+            .is_some_and(|whole| !whole.blocked.is_empty() || !whole.countries.is_empty());
+        assert_eq!(fills_sets(&config), filled, "{name}");
+        met.insert((
+            protected(&config),
+            !resolved(&config).is_empty(),
+            whole
+                .as_ref()
+                .is_some_and(|whole| !whole.blocked.is_empty()),
+            whole
+                .as_ref()
+                .is_some_and(|whole| !whole.countries.is_empty()),
+        ));
+    }
+    // Each part: fetching nothing, protected with no feed or not at all;
+    // the resolver's feeds alone; the firewall's alone; both; and a
+    // service's countries.
+    let parts: [Of; 6] = [
+        |(upstream, resolving, blocking, narrowing)| {
+            !upstream && !resolving && !blocking && !narrowing
+        },
+        |(upstream, resolving, blocking, narrowing)| {
+            upstream && !resolving && !blocking && !narrowing
+        },
+        |(_, resolving, blocking, _)| resolving && !blocking,
+        |(_, resolving, blocking, _)| !resolving && blocking,
+        |(_, resolving, blocking, _)| resolving && blocking,
+        |(_, _, _, narrowing)| narrowing,
+    ];
+    for (index, part) in parts.iter().enumerate() {
+        assert!(
+            met.iter().any(|seen| part(*seen)),
+            "no configuration meets part {index}: {met:?}"
+        );
+    }
+    // And one whose fetcher fetches the project's collection.
+    assert!(collected, "no configuration fetches a collection");
 }
