@@ -292,192 +292,395 @@ demands.
 
 ## §3 `unsafe` and the no-C policy
 
-Every crate except `atomos-syscall` (with `atomos-syscall-process` beneath
-it and `atomos-pam` beside it), `atomos-graphics`, `atomos-textdomain`, `atomos-multiprecision`,
-`atomos-giac`, `atomos-openssl`, `atomos-media-codec` and `atomos-zfs` carries
-`#![forbid(unsafe_code)]` at the crate root (C-UNSAFE-1).
+Every crate carries `#![forbid(unsafe_code)]` at the crate root but the
+binding crates, the crates of the table of binding crates below (C-UNSAFE-1).
+`unsafe` is written only in a binding crate's `raw` module, and nowhere
+else in the workspace -- not "mainly there": only there. Whether a crate is
+a binding crate is the coordinator's to grant, only where nothing else
+does the work, well enclosed, tested and reasoned (the owner,
+D-20261227-1526-33), and a binding crate exists only for a C library --
+the C library itself among them.
 
-They are the **eight** exceptions, each because it holds a clearly delimited
-module that cannot do its job without `unsafe`, each under an identifier of
-its own that stays when another is granted or withdrawn (SC, GR, TD, MP,
-GI, OS, MC, ZF -- the prefixes of their preconditions, SC's Linux-PAM binding's
-PAM):
+### Binding a C library
 
-- `atomos-syscall`, its `raw` module (`src/raw/`): every system call atomos
-  makes beyond the standard library's -- PID 1's `finit_module`, `mount`,
-  `MS_MOVE`, `chroot` and `execv` among them -- each a function that makes
-  one call through the C library and nothing else, but the spawn of
-  `raw/spawn.rs`, which builds the C library's file actions and attributes
-  by the calls that make them before the one that starts the child, each
-  object destroyed on every path (SC-13, [decision
+The owner, 2026-12-27 19:53 (D-20261227-1953-5; [decision
+0422](docs/decisions/0422-one-standard-for-binding-a-c-library.md)):
+**every binding to a C library atomos uses is written by atomos, by one
+standard for form, place and checks.** A binding is the one place a
+library is called from: its declarations, generated; its owning types,
+generated; the calls, the callbacks and what a library hands back, checked
+in `raw`; and a safe layer shaped like the library, which one crate of
+atomos's own turns into atomos's concept.
+
+**The table of binding crates** is `atomos-conformance`'s `bindings`
+module (`atomos_conformance::bindings`), and the table below shows it:
+the `unsafe` stage reads its crates, their roots and their `raw` modules
+from it, and the sanitizers stage its selection, so that the list is
+written once; the module's test holds the table below to it, row by row
+-- its crates in order, their prefixes, how each is declared and whether
+its C side runs instrumented -- and the columns it does not hold
+(release, dependents, where the library runs) are this section's prose. A crate is a row before it holds
+`unsafe`; a row goes with its crate. Each row's last column says whether
+the library's C side runs instrumented under AddressSanitizer when the
+sanitizers stage runs the crate's tests (M0.135), and where it does not,
+why: a new binding names its row's value.
+
+| Crate | Library | Release | Prefix | Its dependents | Where the library runs | Declared | Its C side under AddressSanitizer |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `atomos-syscall` | glibc: every system call beyond the standard library's; `vsnprintf` | Debian 13's glibc 2.41 | SC | every crate that makes a system call, PID 1 among them | in every program | the `libc` crate; `vsnprintf` a generated row (`src/raw/ffi.rs`) | glibc is not instrumented: AddressSanitizer's interceptors stand in for it |
+| `atomos-syscall-process` | glibc: a process's own calls, secret memory | Debian 13's glibc 2.41 | SC | every crate that names a process's own calls, the CI's driver among them; `atomos-syscall` and `atomos-secret` above it | in every program | the `libc` crate | glibc is not instrumented: AddressSanitizer's interceptors stand in for it |
+| `atomos-pam` | Linux-PAM | 1.7, Debian 13's package | PAM | `atomos-login` | in the login daemon | generated, from the build host's package; the crate leaves with 41-pamexit1 | not yet: Debian's uninstrumented build |
+| `atomos-graphics` | Mesa: EGL, OpenGL ES, GBM | Debian 13's Mesa | GR | `atomos-compositor`, and the interface library's renderer (D-20261226-1651) | in the compositor and every program that draws | by hand, until 02-graphicsbinding | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
+| `atomos-textdomain` | glibc: libintl and the locale's items | Debian 13's glibc 2.41 | TD | `atomos-desktop-kit`, `atomos-clocks-alarms` | in its program | by hand, until 06-declarationsproof makes them generator rows over glibc's headers | glibc is not instrumented: AddressSanitizer's interceptors stand in for it |
+| `atomos-multiprecision` | GNU GMP, MPFR, MPC | Debian 13's packages | MP | `atomos-calculator-model` | in its program | by hand, until 03-multiprecisionbinding | not yet: Debian's uninstrumented builds until 04-bindingsysroot builds them instrumented |
+| `atomos-giac` | Giac, its C entry point `caseval` | Debian 13's package | GI | the Calculator's helper; `atomos-calculator-model`'s tests | in the Calculator's helper process alone | by hand, until 03-giacbinding | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
+| `atomos-openssl` | OpenSSL: libssl, libcrypto | 3.5, Debian 13's package | OS | `atomos-cryptography` | in every program that speaks TLS (decision 0422 section 6) | generated, from the build host's package until 04-bindingsysroot | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
+| `atomos-zfs` | OpenZFS: libzfs, `libzfs_core`, libnvpair | 2.4.5, the project's sysroot | ZF | `atomos-pools` | in `atomos-pools` | generated, from the sysroot | not yet: the sysroot's build, uninstrumented until 04-bindingsysroot |
+
+A tool that does not ship is no binding crate and no row of the table:
+`atomos-manual-build`'s graph, mdBook's, whose `psm` and `stacker`
+compile assembly, is granted beside it ([decision
+0437](docs/decisions/0437-tools-that-are-not-shipped-may-use-what-large-projects-use.md),
+D-20261227-1953-7); nothing of it reaches an image. `atomos-media-codec`,
+FFmpeg's binding (MC), is not a crate yet: the brief 02-mediacodec makes
+it and adds its row.
+
+What each row holds beyond the table:
+
+- **`atomos-syscall`** (`src/raw/`): every system call atomos makes beyond
+  the standard library's -- PID 1's `finit_module`, `mount`, `MS_MOVE`,
+  `chroot` and `execv` among them -- each a function that makes one call
+  through the C library and nothing else, but the spawn of `raw/spawn.rs`,
+  which builds the C library's file actions and attributes by the calls
+  that make them before the one that starts the child, each object
+  destroyed on every path (SC-13, [decision
   0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)),
-  each `SAFETY:` comment
-  naming the preconditions (SC-1 to SC-21) it relies on. The crate is
-  rustix adopted: taken in, restructured, trimmed to what atomos calls, on
-  its libc backend alone, and watched upstream (the owner's decision A-2 of
-  2026-12-18; [decision 0125](docs/decisions/0125-atomos-syscall.md)). Every
-  other crate makes its system calls through its safe functions, PID 1's
-  among them.
-
-  The exception **moved in part, and did not grow**: a process's own calls
-  -- the error number, its signals, the process groups and children it
-  ends and waits for, the orphans it reaps, its mask, its terminal -- are
-  in `atomos-syscall-process`, beneath `atomos-syscall`, its `raw` module
-  (`src/raw/`) and SAFETY comments moved unchanged; a caller names its
-  items there (§5d rule 11). The reason is that a commit may hold code
-  that does not build ([decision 0059](docs/decisions/0059-the-test-strategy.md)),
-  and the commit-msg hook builds the CI's driver from the tree it commits:
-  the driver needs these calls and must build while `atomos-syscall` does
-  not ([decision 0200](docs/decisions/0200-the-ci-in-rust.md)). The same
-  calls and the same `unsafe`, in one more place: a test of the crate holds
-  the count of `unsafe` sites under both `raw` modules to the count before
-  the move, and names each one the move added. The calls a file's
-  replacement and a name's move make -- `openat`, `mkdirat`, `linkat`,
-  `unlinkat`, `renameat2`, `fstatfs`, `syncfs`, `getrandom` -- moved the
-  same way on 2026-12-24, so that the CI's driver replaces and moves as
-  every program does (§5d rule 52); `atomos-syscall`'s own functions of
-  those names hand them on. It grew once, by the owner's decision
-  D-20261224-1434-23 ([decision
+  each `SAFETY:` comment naming the preconditions (SC-1 to SC-22) it
+  relies on.
+  The crate is rustix adopted: taken in, restructured, trimmed to what
+  atomos calls, on its libc backend alone, and watched upstream (the
+  owner's decision A-2 of 2026-12-18; [decision
+  0125](docs/decisions/0125-atomos-syscall.md)). Every other crate makes
+  its system calls through its safe functions, PID 1's among them. The
+  `libc` crate is the one foreign declarations crate atomos keeps (the
+  owner, D-20261227-1953), under this crate and the next; a glibc function
+  it lacks is a generated row of this crate's binding, never a hand
+  declaration -- the first, `vsnprintf`, which the bindings' log handlers
+  format a library's message with (decision 0422 section 5.5).
+- **`atomos-syscall-process`** (`src/raw/`), beneath `atomos-syscall`: a
+  process's own calls -- the error number, its signals, the process groups
+  and children it ends and waits for, the orphans it reaps, its mask, its
+  terminal -- moved there with their `SAFETY:` comments unchanged, so that
+  the commit-msg hook can build the CI's driver from a tree where
+  `atomos-syscall` does not build ([decision
+  0059](docs/decisions/0059-the-test-strategy.md), [decision
+  0200](docs/decisions/0200-the-ci-in-rust.md)); a caller names its items
+  there (§5d rule 11). A test of the crate holds the count of `unsafe`
+  sites under both `raw` modules to the count before the move and names
+  each one the move added. The calls of a file's replacement and a name's
+  move -- `openat`, `mkdirat`, `linkat`, `unlinkat`, `renameat2`,
+  `fstatfs`, `syncfs`, `getrandom` -- moved the same way on 2026-12-24
+  (§5d rule 52); `atomos-syscall`'s own functions of those names hand them
+  on. It grew once, by the owner's decision D-20261224-1434-23 ([decision
   0156](docs/decisions/0156-simplification-audit-first-measured-cuts.md),
   its amendment of 2026-12-27): secret memory -- `memfd_secret(2)`, the
   guarded region it is mapped in, its pages made, and a part's slice lent
-  to read and to write (that crate's SC-17, SC-18) -- in
-  `atomos-syscall-process`'s `raw/memory.rs`, the one crate beneath both
-  `atomos-syscall` and `atomos-secret`, which holds every secret through it
-  and stays `#![forbid(unsafe_code)]`; the page size moved there with it.
-
-  It moved out a second time, and grew by no call: Linux-PAM, the login
-  daemon's binding (desktop-quality DQ-12), is `atomos-pam`, its `raw`
-  module (`src/raw/`) under the preconditions PAM-1 to PAM-6, beside
-  `atomos-syscall` rather than in it, so that the login daemon alone
-  links libpam ([decision 0039](docs/decisions/0039-linked-against-debian.md),
-  roadmap M4.131): every crate on `atomos-syscall`, PID 1 among them, asked
-  for the library when it was linked while the binding was part of it.
-  Its declarations are generated as `atomos-openssl`'s are, from
-  Linux-PAM's headers by `cargo xtask binding`; the conversation PAM calls
-  back is the one function that makes more than one call. Only
-  `atomos-login` depends on it (§5's direction table), and the count of
-  `unsafe` sites above counts its `raw` module with the other two, naming
-  the one site more its generated declarations write: the conversation
-  function's type, which bindgen writes `unsafe extern "C" fn` -- the type
-  of the callback Linux-PAM calls, no call of ours.
-- `atomos-graphics`, its `raw` module (`src/raw.rs`): the one place atomos
-  talks to Mesa -- EGL, GLES and GBM -- which the atomos Desktop's
-  compositor draws through (the owner, 2026-12-18; decision 0113). Each of
-  its functions makes one foreign call and nothing else, and each `SAFETY:`
-  comment names the preconditions (GR-1 to GR-20) it relies on.
-- `atomos-textdomain`, its `raw` module (`src/raw.rs`): the C library's
+  to read and to write (SC-17, SC-18) -- in `raw/memory.rs`, the one crate
+  beneath both `atomos-syscall` and `atomos-secret`, which holds every
+  secret through it and stays `#![forbid(unsafe_code)]`; the page size
+  moved there with it.
+- **`atomos-pam`** (`src/raw/`, PAM-1 to PAM-6): Linux-PAM, the login
+  daemon's binding (desktop-quality DQ-12), beside `atomos-syscall` rather
+  than in it, so that the login daemon alone links libpam ([decision
+  0039](docs/decisions/0039-linked-against-debian.md), roadmap M4.131).
+  The conversation PAM calls back is the one function that makes more than
+  one call; the count of `unsafe` sites above counts its `raw` module with
+  the other two, naming the one site more its generated declarations
+  write: the conversation function's type. Linux-PAM leaves atomos
+  (D-20261227-1044, 41-pamexit1), and the crate with it.
+- **`atomos-graphics`** (`src/raw.rs`, GR-1 to GR-20): the one place
+  atomos talks to Mesa (the owner, 2026-12-18; [decision
+  0113](docs/decisions/0113-the-graphics-exception-crate.md)), which the
+  compositor and every program that draws reach it through
+  (D-20261226-1651). Each of its functions makes one foreign call and
+  nothing else.
+- **`atomos-textdomain`** (`src/raw.rs`, TD-1 to TD-6): the C library's
   `bindtextdomain(3)` and `bind_textdomain_codeset(3)`, which bind an app
   of the atomos Desktop's message domain to its catalogues and to UTF-8
   (the owner, 2026-12-20; decision 0120), in place of the `gettext-rs`
   crate; and the locale's radix, digit group separator and first weekday,
-  read as GNOME reads them with `nl_langinfo` -- `RADIXCHAR`, `THOUSEP`,
-  `_NL_TIME_WEEK_1STDAY` and `_NL_TIME_FIRST_WEEKDAY` -- in place of six
-  scrapings of other programs' texts ([decision
+  read as GNOME reads them -- `RADIXCHAR`, `THOUSEP`,
+  `_NL_TIME_WEEK_1STDAY` and `_NL_TIME_FIRST_WEEKDAY` ([decision
   0331](docs/decisions/0331-the-desktop-s-one-system-clock-and-the-locale-s-conventions.md)):
-  one reading, `newlocale(3)` into an object of its own, `nl_langinfo_l(3)`
-  for each item and `freelocale(3)`, so that the process's locale is
-  neither read nor set. The owner granted `nl_langinfo` for `RADIXCHAR`,
-  `THOUSEP` and `_NL_TIME_FIRST_WEEKDAY` (2026-12-22, D-20261222-2056-13,
-  item 14.2 (a)), and beside it `newlocale(3)`, `nl_langinfo_l(3)`,
-  `freelocale(3)` and the week's first day, `_NL_TIME_WEEK_1STDAY`, and
-  nothing else (2026-12-24, D-20261224-0545-3): one safe type owns the
-  locale object, made by `newlocale` and freed on its drop; no
-  `setlocale(3)` and no `uselocale(3)` anywhere; and a test reads two
-  languages from two threads at once. Each binding function makes one call, and each
-  `SAFETY:` comment names the preconditions (TD-1 to TD-6) it relies on.
-- `atomos-multiprecision`, its `raw` module (`src/raw.rs`): the one place
-  atomos talks to Debian's GNU GMP, MPFR and MPC, which the Calculator
-  counts with (the owner, 2026-12-20; decision 0131). It declares the
-  libraries' structures and functions by hand, links them and never builds
-  them; each of its functions makes the foreign calls of one operation --
-  one, or a few whose precondition is theirs together -- and each
-  `SAFETY:` comment names the preconditions (MP-1 to MP-10) it relies on.
-  The crate is rug and gmp-mpfr-sys adopted and, like `atomos-syscall`,
-  watched upstream ([decision 0125](docs/decisions/0125-atomos-syscall.md);
-  its manifest's `[package.metadata.atomos.origin]`, §5d rule 47).
-- `atomos-giac`, its `raw` module (`src/raw.rs`): the one call atomos makes
-  into Debian's Giac, the computer algebra the Calculator's algebra is
-  computed by (the owner, 2026-12-20, Q-601; decision 0204). It declares
-  Giac's one C entry point, `caseval`, by hand and compiles no C++; its one
-  function calls it under one lock, and each `SAFETY:` comment names the
-  preconditions (GI-1 to GI-6) it relies on -- among them that Giac's own
-  watchdog, measured to corrupt the process, is never armed. Giac runs in
-  a helper process of the Calculator's alone, never in the program's.
-  **Amended 2026-12-24** (block moveprepare, roadmap M3.81; the
-  coordinator's ruling C1 of 2026-12-23): the crate is
+  one reading, `newlocale(3)` into an object of its own,
+  `nl_langinfo_l(3)` for each item and `freelocale(3)`, so that the
+  process's locale is neither read nor set. The owner granted
+  `nl_langinfo` for `RADIXCHAR`, `THOUSEP` and `_NL_TIME_FIRST_WEEKDAY`
+  (2026-12-22, D-20261222-2056-13, item 14.2 (a)), and beside it
+  `newlocale(3)`, `nl_langinfo_l(3)`, `freelocale(3)` and
+  `_NL_TIME_WEEK_1STDAY`, and nothing else (2026-12-24, D-20261224-0545-3):
+  one safe type owns the locale object, made by `newlocale` and freed on
+  its drop; no `setlocale(3)` and no `uselocale(3)` anywhere; and a test
+  reads two languages from two threads at once. Each binding function
+  makes one call.
+- **`atomos-multiprecision`** (`src/raw.rs`, MP-1 to MP-10): the one place
+  atomos talks to GMP, MPFR and MPC, which the Calculator counts with (the
+  owner, 2026-12-20; decision 0131). It links the libraries and never
+  builds them; each of its functions makes the foreign calls of one
+  operation -- one, or a few whose precondition is theirs together. The
+  crate is rug and gmp-mpfr-sys adopted and watched upstream (decision
+  0125; its manifest's `[package.metadata.atomos.origin]`, §5d rule 47).
+- **`atomos-giac`** (`src/raw.rs`, GI-1 to GI-6): the one call atomos makes
+  into Giac, the computer algebra the Calculator's algebra is computed by
+  (the owner, 2026-12-20, Q-601; decision 0204), through its one C entry
+  point, `caseval`; it compiles no C++, its one function calls it under one
+  lock, and Giac's own watchdog, measured to corrupt the process, is never
+  armed. Giac runs in a helper process of the Calculator's alone, never in
+  the program's. **Amended 2026-12-24** (block moveprepare, roadmap M3.81;
+  the coordinator's ruling C1 of 2026-12-23): the crate is
   `atomos-calculator-giac` from the repository's move (roadmap M3.82), as
-  its manifest's `renamed` declares, and this exception is that crate's.
-- `atomos-zfs`, its `raw` module (`src/raw/`): the one place atomos talks
+  its manifest's `renamed` declares, and its row is that crate's.
+- **`atomos-openssl`** (`src/raw/`, OS-1 to OS-n, defined in `raw/mod.rs`):
+  the one place atomos talks to OpenSSL 3.5's libssl and libcrypto
+  (atomos's own build of the official release after the owner's exit from
+  Debian, 2026-12-23 02:06), which every hash, key, signature, cipher,
+  certificate and TLS connection of atomos's own goes through (§4). The
+  crate is rust-openssl adopted (the owner, 2026-12-22; [decision
+  0261](docs/decisions/0261-atomos-openssl-the-one-openssl-boundary.md)):
+  its safe layer trimmed to what atomos calls and to OpenSSL 3.5, and its
+  declarations generated, both under `raw/`, as the ownership of OpenSSL's
+  objects and the calls that hand them over cannot be split apart;
+  `atomos-cryptography` alone depends on it (§4), and it is watched
+  upstream as `atomos-syscall` is. Its `raw/` also holds the callback
+  table of OpenSSL's interface for the QUIC stacks of others
+  (`SSL_set_quic_tls_cbs` and its siblings) in `raw/quic/`: `extern "C"`
+  callbacks that take the session's own context, contain every panic
+  through `atomos_foreign::contain` before it can unwind into OpenSSL, and
+  hand each call to safe code that `atomos-cryptography`'s QUIC provider
+  drives (OS-2 to OS-9; the owner, 2026-12-24, D-20261224-1337: the link
+  attestation, roadmap M4.189). Its hand-written `raw/header_macros.rs`
+  is the header probe's first rows.
+- **`atomos-zfs`** (`src/raw/`, ZF-1 to ZF-10): the one place atomos talks
   to OpenZFS's libzfs, `libzfs_core` and libnvpair, which every act on a
   pool and a dataset goes through (the owner, 2026-12-22, evening item
-  6.1; [decision 0054](docs/decisions/0054-zfs-the-one-filesystem.md)).
-  Its declarations are generated by bindgen from the pinned release's
-  headers (`ffi.rs`, beside the module, by `cargo xtask binding`, which
-  the `deps` stage holds it to), never written by hand; each function of `mod.rs` makes one
-  foreign call in one `unsafe` block, and each `SAFETY:` comment names the
-  preconditions (ZF-1 to ZF-12) it relies on, each pinned by a test that
-  cites it. A name-value list crosses only packed, read and written by the
-  model crate `atomos-zfs-model`, which forbids `unsafe` and is fuzzed, so
-  that no `unsafe` walks a C structure. What is insecure is not in the
-  binding at all: no forced import or receive, no rollback, no channel
-  program, no key read from a file, no batch of snapshots destroyed as one.
+  6.1; [decision 0054](docs/decisions/0054-zfs-the-one-filesystem.md)). It
+  is the standard's form already: generated from the pinned release's
+  headers in the project's sysroot, linked by its build script alone. Each
+  function of `mod.rs` makes one foreign call in one `unsafe` block, and
+  each `SAFETY:` comment names the preconditions (ZF-1 to ZF-12) it relies
+  on, each pinned by a test that cites it. A
+  name-value list crosses only packed, read and written by the model crate
+  `atomos-zfs-model`, which forbids `unsafe` and is fuzzed, so that no
+  `unsafe` walks a C structure. What is insecure is not in the binding at
+  all: no forced import or receive, no rollback, no channel program, no
+  key read from a file, no batch of snapshots destroyed as one.
+- **`atomos-media-codec`** (to come, MC; [decision
+  0399](docs/decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)):
+  the one place atomos talks to FFmpeg -- libavcodec, libavformat,
+  libavutil and libswresample of atomos's own build, dav1d behind
+  libavcodec, and for the converter and the video thumbnails libswscale
+  and libavfilter with their named filters -- linked in an image only by
+  atomos Media's confined worker, `atomos-media-host`, and the same program
+  linked to the `_pool` build, and on the build VMs by test code (the test
+  kit's corpus generator and the metadata engine's decoding oracle; the
+  owner, 2026-12-26 22:40 and 22:50, D-20261226-2240 and -2250, in the
+  coordinator's ruling D-20261226-2311). Its `unsafe` is in five
+  submodules of `raw` -- `ffi` (refusing a libavcodec major other than the
+  pinned one), `io`, `frame`, `pool`, `hardware` -- and, by decision 0422,
+  the generated `handles.rs` and the hand `macros.rs`, both inside `raw`;
+  a submodule beyond these goes to the coordinator before it is built.
 
-- `atomos-openssl`, its `raw` module (`src/raw/`): the one place atomos
-  talks to OpenSSL 3.5's libssl and libcrypto (Debian 13's today, atomos's
-  own build of the official release after the owner's exit from Debian,
-  2026-12-23 02:06), which every hash, key, signature, cipher, certificate
-  and TLS connection of atomos's own goes through (§4). The crate is rust-openssl adopted (the owner, 2026-12-22;
-  [decision 0261](docs/decisions/0261-atomos-openssl-the-one-openssl-boundary.md)):
-  its safe layer trimmed to what atomos calls and to OpenSSL 3.5, and the
-  bindings bindgen made from OpenSSL's headers, for a listed set of
-  symbols (`bindings.list`), by `cargo xtask binding` alone -- the one
-  generator of every C library's binding, `atomos-ci`'s `binding`; the
-  `deps` stage writes them again and fails a file that differs by a byte -- both
-  under `raw/`, as the ownership of
-  OpenSSL's objects and the calls that hand them over cannot be split
-  apart. Each `SAFETY:` comment names the preconditions (OS-1 to OS-n,
-  defined in `raw/mod.rs`) it relies on. `atomos-cryptography` alone
-  depends on it (§4), and it is watched upstream as `atomos-syscall` is.
-  Its `raw/` module also holds the callback table of OpenSSL's interface
-  for the QUIC stacks of others (`SSL_set_quic_tls_cbs` and its siblings,
-  OpenSSL 3.5), in `raw/quic/`: `extern "C"` callbacks that take the
-  session's own context, contain every panic before it can unwind into
-  OpenSSL, and hand each call to safe code that `atomos-cryptography`'s
-  QUIC provider drives; each `SAFETY:` comment names its preconditions
-  (OS-2 to OS-9) and a test pins each (the owner, 2026-12-24,
-  D-20261224-1337: the link attestation, roadmap M4.189). The
-  exception did not grow in kind: the same module, the same library.
+A further binding crate is argued on its own, never a widening of a row:
+a row of the table, a row of the generator's table where it is generated,
+and a row of the direction table (§5), each in the block that makes it.
 
-- `atomos-media-codec`, its `raw` module (`src/raw/`), in exactly five
-  submodules: the one place atomos talks to FFmpeg -- libavcodec,
-  libavformat, libavutil and libswresample of atomos's own build, dav1d
-  behind libavcodec, and for the converter and the video thumbnails
-  libswscale and libavfilter with their named filters. In an image only
-  atomos Media's confined worker links it, `atomos-media-host` and the
-  same program linked to the `_pool` build; on the build VMs test code
-  may too, the test kit's corpus generator and the metadata engine's
-  decoding oracle (the owner, 2026-12-26 22:40 and 22:50, D-20261226-2240
-  and -2250, with his rule for C libraries, D-20261222-2036, in the
-  coordinator's ruling of 23:11, D-20261226-2311; [decision
-  0399](docs/decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)).
-  `raw/ffi` holds the declarations, with their layout tests, that
-  `cargo xtask binding` generates from the headers of atomos's build for
-  the symbols its `bindings.list` names and the `deps` stage writes
-  again; `raw/ffi` refuses a libavcodec major other than the pinned one;
-  `raw/io` the read, write and seek callbacks over a descriptor the
-  caller owns; `raw/frame` a frame's planes as bounded slices borrowed
-  from the frame; `raw/pool` `get_buffer2` into the caller's shared
-  memory; `raw/hardware` a VA-API device from a render node's descriptor
-  and a frame's DRM PRIME descriptor read into a description it owns.
-  Each `SAFETY:` comment names the preconditions (MC-1 to MC-n) it relies
-  on. A submodule beyond the five goes to the coordinator before it is
-  built.
-  The crate is the brief 02-mediacodec's; until it lands, the `unsafe`
-  stage below holds the seven exceptions that exist, and the block that
-  makes the crate adds its module to the stage.
+**The fixed form of a binding** (decision 0422 sections 1 to 5):
 
-A further exception is argued on its own, never a widening of these eight.
+1. **One crate per library, or per family whose headers share types**
+   (OpenSSL's libssl and libcrypto; FFmpeg's libav*; tpm2-tss's esys, mu
+   and tctildr; GMP, MPFR and MPC; libburn with libisofs, which declares
+   libburn's `struct burn_source`), named for what it binds
+   (`atomos-libinput`, `atomos-xkbcommon`, `atomos-zstd`, `atomos-tss2`,
+   `atomos-libpq`; the names given before decision 0422 stay). Two crates
+   never bind headers that share a type; a family that shares none is a
+   crate a library. No separate `-sys` crate: the manifest's `links` key
+   gives the one link point a `-sys` crate exists for. A binding crate is
+   depended on only by the crates the direction table names for it,
+   normally the one that makes atomos's concept of it (§5).
+2. **No foreign binding crate.** No `-sys` crate of any C or C++ library,
+   and no wrapper of one, is a dependency of a member. `libc` is the C
+   library's, and stays. A binding's C base types are `core::ffi`'s; it
+   names `libc` only where its library's header takes a glibc type
+   (`FILE`, `time_t`, `pid_t`). The foreign crates on the locks today --
+   `input` with `input-sys`, `udev` with `libudev-sys`, `xkbcommon`,
+   `tss-esapi` with its family, `zstd` with `zstd-safe` and `zstd-sys`,
+   `liblzma-sys`, `libz-sys`, `bzip2-sys` -- are rows of the debt list,
+   each with the block that replaces it (01-xkbcommonbinding,
+   01-libinputbinding, 01-compressionports, 09-compressionbinding,
+   10-tssbinding); the gtk-rs and gstreamer-rs families leave with their
+   exits (decisions 0393 and 0399).
+3. **`raw` is the only module with `unsafe`, and pointers never leave
+   it.** It holds `ffi.rs`, the generated declarations, private to `raw`;
+   `handles.rs`, the generated owning and borrowed types; `macros.rs`,
+   where the header has what bindgen cannot declare; and the functions
+   that make the foreign calls, each one call or the calls of one
+   operation whose precondition is theirs together, and the callbacks. No
+   item outside `raw` -- a field, a parameter, a return type -- holds a raw
+   pointer, a `NonNull`, an `ffi` type or a C integer that stands for a
+   handle. The safe layer is shaped like the library; atomos's policy is
+   its dependent's.
+4. **Declarations are generated, never written**, by `cargo xtask binding
+   [<crate>...]` (`atomos-ci`'s `binding`, the one generator; decision 0261
+   as amended 2026-12-24): the pinned bindgen over the crate's `bindings.h`
+   for exactly the symbols of its `bindings.list`, into `src/raw/ffi.rs`,
+   checked in, which the `deps` stage's job `deps/binding` writes again and
+   fails a byte of difference. The headers are a component's of the
+   project's sysroot (`Source::Sysroot`, its release and pin named in the
+   file's header), and until a library is one, the build host's package's
+   (`Source::Package`, an intermediate form 04-bindingsysroot ends, each
+   such row on the debt list). Every binding is generated with the same
+   options -- `--rust-edition 2024`, `--rust-target`, the list as the
+   allowlist, `--merge-extern-blocks`, `--sort-semantically`,
+   `--no-doc-comments`, `--disable-header-comment`, `--use-core` (C types
+   from `core::ffi`) and `--generate-cstr` (a C string macro is a
+   `&CStr`) -- with layout assertions kept; a Rust `enum` in bindgen's
+   output is refused, a C enumeration being constants of its type, so that
+   a value outside it is no undefined behaviour; and `va_list` is written
+   `core::ffi::VaList<'_>`, stable since Rust 1.99.0. A line of
+   `bindings.list` is a symbol, or a symbol and one word:
+   `<symbol> safe <precondition id>` writes a function `safe fn` in the
+   `unsafe extern` block, only one that takes and answers no pointer,
+   callback, handle or descriptor, takes no variadic argument and touches
+   no state;
+   `<symbol> newtype` makes a handle integer's typedef a new type
+   (`--new-type-alias`), an `ffi` type by its path; `<symbol> fallback`
+   reads an object-like macro bindgen's own evaluator cannot through clang
+   (`--clang-macro-fallback`). What bindgen cannot declare -- a
+   function-like macro, a `static inline` function -- is written in
+   `raw/macros.rs` and held by the header probe; no C is compiled for a
+   binding, and bindgen's `--wrap-static-fns` is not used.
+5. **Linked by the build script alone**: `links = "<library>"` in the
+   manifest, so that cargo refuses a second crate that links it, and
+   `build.rs` calling `atomos_sysroot::link`; dynamically, one copy;
+   `ffi.rs` carries no link attribute (a package's row links by the link
+   attributes of its `generate/safety.txt` until 04-bindingsysroot). No
+   build script compiles or looks for foreign code. No `dlopen`, no
+   `libloading`, no weak symbol. Entry points a library's API hands out by
+   name (`eglGetProcAddress`) are one generated table of typed optional
+   function pointers, resolved once, a missing one an error naming its
+   extension; modules a library loads itself are named in its recipe and
+   shipped with it. The binding names the release it is generated from,
+   and its first call is the library's own version function where it has
+   one, refusing an older release.
+6. **Every C object is a generated handle.** `handles.list`, beside
+   `bindings.list`, says per C object, a line each,
+   `<C type> <kind> <release function> <reference> <threads> <precondition>`;
+   the generator writes `src/raw/handles.rs` from it, which the `deps` job
+   holds byte for byte as it holds `ffi.rs`: an owning type that frees the
+   object once, in `Drop`, by the release function, and a borrowed form
+   whose lifetime is its owner's. Three kinds, and no fourth: `object`,
+   freed by a function of one argument; `child:<parent C type>`, released
+   through its parent, its owner holding the parent's owner, so that no
+   child outlives its parent; `value:<init function>`, storage the caller
+   owns and the library initialises and clears, kept in a `Box` and
+   initialised in place, so that its address never changes after the
+   library has seen it, by an init function that answers nothing, of a
+   type the declarations do not hold opaque. The reference column names
+   the library's reference function, from which the owner is `Clone`, or
+   `-`; `Clone` asserts its answer -- the object it was given where it
+   answers a pointer, and where it answers an integer, its success flag,
+   the value the line writes after it, `<function>=<value>`. The threads
+   column is `-`, `Send` or `Send+Sync`; anything but `-` names a
+   precondition id that cites the library's documentation or its source
+   at the pinned release, and the generator writes the `unsafe impl` under
+   a `SAFETY:` line naming it. A clone sent to another thread while its
+   owner stays is one object used from two threads, so a reference
+   function stands only on a `-` or a `Send+Sync` line, never a `Send`
+   one; on `Send+Sync` it is written `atomic:<function>`, a count the
+   library makes atomic, which the precondition cites, since clones on two
+   threads count at once; and a child that goes to another thread has a
+   `Send+Sync` parent. The generator refuses each other form. Ownership
+   verbs are read in the library's own words (`get0` lends, `get1` and
+   `set0` hand over); a pointer that may be null is `Option<NonNull<T>>`;
+   a descriptor lent is `BorrowedFd<'_>`, one handed over an `OwnedFd`.
+7. **No unwinding crosses the border.** Every callback is `extern "C"` and
+   its body one call of `atomos_foreign::contain`, which catches a panic,
+   returns the value the binding gives for failure and keeps the panic in
+   a `Caught` the binding resumes once the foreign call has returned (where
+   the callback ran in a release in `Drop`, after the release, unless the
+   thread is already panicking). A `Caught` is a slot behind a lock that
+   keeps the first panic, `Send` and `Sync` because a library object's
+   own slot asks both (OpenSSL's extra data); the lock is taken only
+   where a callback panicked. `atomos-foreign` is a crate of its own
+   with `#![forbid(unsafe_code)]`, the safe kit every binding shares:
+   `contain`, `Failure` -- a foreign call's failure, its call's name, the
+   library's code and its text, which every return checked in `raw`
+   becomes -- and the C strings, a `&str` made a `CString` with an interior
+   NUL refused as an error and a `&CStr` read as UTF-8 or refused. No C
+   status crosses out of `raw`. User data handed to a library is a box the
+   owning handle frees after the library has let it go. A C++ library is
+   bound only through a C entry point that lets no exception out, proven by
+   a test that makes it throw; a library that longjmps over its caller is
+   not bound. A log handler takes the library's `va_list` as
+   `core::ffi::VaList` and formats it by `atomos-syscall`'s `vsnprintf`,
+   into the journal through atomos's diagnostics, never to standard error.
+
+**Where a library runs** (decision 0422 section 6): a library that reads
+input from an untrusted source runs only in a process that holds nothing
+that input could take -- Chromium's rule of two: untrusted input, an unsafe
+language, privilege, never all three. FFmpeg runs in atomos Media's
+confined worker, Giac in the Calculator's helper, the archive decoders in
+the confined reader. Three named exceptions, each as every comparable
+system runs it: libinput in the compositor, Mesa in the compositor and in
+every program that draws, and OpenSSL in every program that speaks TLS,
+bounded by each program's confinement (§12) and the narrow API of
+`atomos-cryptography`. A fourth is argued in decision 0422.
+
+**What every binding is tested by** (decision 0422 section 7): bindgen's
+layout assertions; **the header probe** -- every hand item, a structure
+(its size, alignment and each field's offset), a constant (its value) or a
+macro or inline function (its result over the inputs its line gives), is a
+line of the crate's `probe.list`, from which the binding job writes a C
+probe including the headers of the release atomos ships (the sysroot's
+component; until then the package row's, as the generator reads them) and
+a Rust test printing the same from the Rust side; the test compiles the C
+with clang at test time, runs both and compares them line by line, and a
+difference names the item and the header's line. No C ships: the probe is
+a test's oracle, which "What the ban is about" below allows a test. Then every
+precondition pinned (below); a known-answer test of every safe entry
+point; each handle's thread verdict by a compile-time test with a
+`compile_fail` twin for `!Send`; the sanitizers stage (M0.135) over every
+binding crate's tests, its selection read from the table, run by every
+binding block before it is handed over, with each bound library linked as
+an instrumented build once 04-bindingsysroot makes them (until then the
+table's last column says the gap); allocation failure through the
+library's allocator hook, where it has one; a fuzz target for every entry
+point that hands the library bytes from outside; and `bindings.list` a
+subset of what the library exports. Miri is not used: it needs a nightly
+toolchain (§2) and cannot run a foreign call.
+
+**When atomos writes the function instead** (decision 0422 section 8): a
+library is bound when it carries knowledge atomos would not match at a
+bearable cost, or another component of the image needs it anyway
+(D-20261226-2153); it is replaced by Rust when its use is bounded, the
+library itself serves as the oracle, and a Rust implementation meets its
+speed and completeness, measured -- or when the owner decides so.
+
+**How it is held** (decision 0422 section 9): the workspace's lints at
+`deny` in `[workspace.lints]` -- `unsafe_op_in_unsafe_fn`,
+`improper_ctypes`, `improper_ctypes_definitions`, and Clippy's
+`undocumented_unsafe_blocks`, `multiple_unsafe_ops_per_block`,
+`missing_safety_doc`, `macro_metavars_in_unsafe`, `borrow_as_ptr`,
+`ptr_as_ptr`, `ptr_cast_constness`, `ref_as_ptr`, `as_ptr_cast_mut` and
+`cast_ptr_alignment` --, with no exception; Clippy's
+`unnecessary_safety_comment` is not among them, since it calls needless the
+`SAFETY:` comment C-UNSAFE-1 asks above an `unsafe extern` block and an
+`unsafe trait`, and reads one in a string literal; the `deps` job `deps/binding`; the `unsafe`
+stage below; and the eight rules of decision 0422 section 9, which
+02-bindingchecks builds in `atomos-conformance`, with one debt list of the
+crates that do not hold them yet, every row still on `Source::Package` and
+every foreign binding crate still on a lock, each with its carrier and its
+last day, which only shrinks.
 
 **The one test-only exception** (LW): atomos-wayland's differential test
 binds libwayland-server in one module of its test tree,
@@ -490,23 +693,20 @@ a shipped crate: the library is loaded with `dlopen(3)` from Debian's
 holds the library's handle and another the display; each `SAFETY:`
 comment names the preconditions LW-1 to LW-5 the module defines, each
 held by a test of its crate; and it ran under AddressSanitizer once. The
-`unsafe` stage lists it apart from the seven (C-UNSAFE-1's test-only
-list), its crate's root still forbidding the lint, and C-UNSAFE-2 reads it
+`unsafe` stage lists it apart from the binding crates of the table
+(C-UNSAFE-1's test-only list), its crate's root still forbidding the lint, and C-UNSAFE-2 reads it
 as it reads a `raw` module.
 
-Each carries `#![deny(unsafe_code)]` instead, and exactly one
-`#[allow(unsafe_code)]`, on its module (`raw/mod.rs` for a module of
-files), with a comment stating why.
-`forbid` is deliberately not liftable from inside the crate by any `#[allow]` —
-that is its whole purpose — so a crate cannot carry `forbid` and contain the
-module at the same time. The strength that `forbid` would have given is supplied
-by the check instead, which is why that check is not optional. See
-[Q-004](docs/QUESTIONS.md).
 
-In those exceptions' modules:
+**In a binding crate.** Each carries `#![deny(unsafe_code)]` at its root
+instead of `forbid`, and exactly one `#[allow(unsafe_code)]`, on its `raw`
+module (`raw/mod.rs` for a module of files), with a comment stating why.
+`forbid` is deliberately not liftable from inside the crate by any
+`#[allow]` -- that is its whole purpose -- so a crate cannot carry `forbid`
+and contain the module at the same time. The strength that `forbid` would
+have given is supplied by the check instead, which is why that check is not
+optional. See [Q-004](docs/QUESTIONS.md). In the `raw` modules:
 
-- They are the only places in the entire workspace with `unsafe`. Not "the
-  main places" — the only ones.
 - Every individual `unsafe` block carries a safety justification in the source:
   which precondition holds, why it holds, and what happens if it is violated.
   A comment that restates the call is not a justification.
@@ -514,26 +714,28 @@ In those exceptions' modules:
   is "the file descriptor is open and points to a kernel module", there is a
   test that fails when it is not. (C-UNSAFE-2) The module's documentation
   defines each precondition once, an item `- **SC-2** ...` of an id that is
-  its crate's own; every `// SAFETY:` comment names at least one of its
-  crate's, and none it does not define; and every precondition is held by a
-  `#[test]` function of its crate whose documentation says so in a
-  paragraph of its own, `Verifies: SC-2` -- the one line by which every test
-  says what it proves (decision 0259, in flight) -- and that is not ignored;
-  a precondition no running test can hold yet is a row of
-  `ci/unpinned-preconditions.tsv`, a list of exceptions: its crate, its id,
-  the decision or question it stands on, its last day and its roadmap row,
-  which the lists' rule holds (C-LISTS-1). A SAFETY comment reaches a test through the precondition
-  it names: a test deleted, or renamed away from its `Verifies:`, leaves its
-  precondition found. The conformance rule `C-UNSAFE-2` holds all three in
-  stage 1 ([decision 0286](docs/decisions/0286-source-form-named-errors-and-tested-preconditions.md)).
+  its crate's own, its prefix the table's; every `// SAFETY:` comment names
+  at least one of its crate's, and none it does not define; and every
+  precondition is held by a `#[test]` function of its crate whose
+  documentation says so in a paragraph of its own, `Verifies: SC-2` -- the
+  one line by which every test says what it proves (decision 0259, in
+  flight) -- and that is not ignored; a precondition no running test can
+  hold yet is a row of `ci/unpinned-preconditions.tsv`, a list of
+  exceptions: its crate, its id, the decision or question it stands on, its
+  last day and its roadmap row, which the lists' rule holds (C-LISTS-1); a
+  new binding has none. A SAFETY comment reaches a test through the
+  precondition it names: a test deleted, or renamed away from its
+  `Verifies:`, leaves its precondition found. The conformance rule
+  `C-UNSAFE-2` holds all three in stage 1 ([decision
+  0286](docs/decisions/0286-source-form-named-errors-and-tested-preconditions.md)).
 
 ### A binding names what it binds
 
 **Every public item of a binding crate names the foreign interface it
 reaches, and its documentation opens with that interface's normative
 reference** (learned from rustix, which `atomos-syscall` adopts). A
-binding crate is a crate of the eight exceptions above,
-`atomos-syscall-process` among them, or a binding a build generates.
+binding crate is a crate of the table of binding crates above,
+`atomos-syscall-process` among them.
 
 - **The name.** An item that reaches one foreign function carries that
   function's name: as its own, or, where its name differs, as
@@ -567,10 +769,13 @@ with M4.77's specification of the crate (06-syscallspec).
 ### C libraries may be linked. External commands may not be called.
 
 **Linking an established C library is permitted** — the C standard library,
-libzstd, and their kind — including through a `*-sys` crate, a `build.rs`, or a
-`cc` build step. Where a mature C implementation represents decades of work we
-would not match, reimplementing it in Rust is not a goal worth its cost. This is
-a reasoned exception, not a grudging one.
+libzstd, and their kind — through a binding of atomos's own, in the form
+"Binding a C library" above gives every binding, and never through a
+foreign `*-sys` crate or a build script that compiles or looks for foreign
+code ([decision 0422](docs/decisions/0422-one-standard-for-binding-a-c-library.md)).
+Where a mature C implementation represents decades of work we would not
+match, reimplementing it in Rust is not a goal worth its cost. This is a
+reasoned exception, not a grudging one.
 
 **Invoking an external command is forbidden.** No shelling out, no subprocess
 call to a system binary on any build path. **Everything the tool does, it does
@@ -603,8 +808,10 @@ copy to keep — no library compiled from a crate's bundled sources, no static
 program carrying a C library of its own. It follows that:
 
 - **No `vendored`, `bundled` or `static` feature, and no build script that
-  compiles a C library.** A `*-sys` crate is used the way that asks
-  `pkg-config` for Debian's library.
+  compiles a C library.** A library is linked by its binding crate's build
+  script alone, from the project's sysroot, or by its binding's link
+  attributes while its row reads a build host's package (§3, "Binding a C
+  library"; decision 0422).
 - **Every program is built for the GNU target**, against the Debian release
   the image is. `atomos-init` runs before the root file system is there, so
   the initramfs carries the image's own dynamic loader and C library beside
@@ -627,12 +834,13 @@ transition: each stays only until its recipe replaces it (block
 
 | Library | Built from | Reached through |
 | --- | --- | --- |
-| The C library (glibc), Linux-PAM | Debian's, a transition until its recipe (01-corelibs) | `atomos-syscall` |
+| The C library (glibc) | Debian's, a transition until its recipe (01-corelibs) | `atomos-syscall` and `atomos-syscall-process`, through the `libc` crate and their generated rows |
+| Linux-PAM | Debian's, until it leaves (41-pamexit1) | `atomos-pam`, `atomos-login`'s alone |
 | Mesa: EGL, GLES, GBM | Debian's, a transition until its recipe (01-corelibs) | `atomos-graphics` |
 | GNU GMP, MPFR, MPC | Debian's, a transition until its recipe (01-corelibs) | `atomos-multiprecision` |
 | Giac | Debian's, a transition until its recipe (01-corelibs) | `atomos-giac` |
-| OpenSSL's libcrypto and libssl | Debian's, a transition until its recipe (01-corelibs) | the `openssl` crate, `atomos-https`, `atomos-cryptography` |
-| libzstd, liblzma, zlib, jemalloc | Debian's, a transition until its recipe (01-corelibs) | their `*-sys` crates |
+| OpenSSL's libcrypto and libssl | Debian's, a transition until its recipe (01-corelibs) | `atomos-openssl`, under `atomos-cryptography` alone |
+| libzstd, liblzma, zlib, jemalloc | Debian's, a transition until its recipe (01-corelibs) | their foreign `*-sys` crates, rows of the debt list until the bindings of atomos's own replace them (09-compressionbinding and its kin; §3, "Binding a C library") |
 | OpenZFS's libzfs, `libzfs_core`, libnvpair | atomos, from the pinned release 2.4.5 (`atomos_zfs_model::pin`) by the build facility's recipe, into the project's sysroot and the image's `atomos-openzfs` | `atomos-zfs` |
 
 OpenZFS's programs ship beside its libraries, as the `zfs` module's package
@@ -668,12 +876,18 @@ library linked dynamically, one copy of it, nothing bundled. Its source
 changes: **every program in an image links atomos's own build of the
 library, made from its project's official release, for the base line the
 image is**, and atomos's patch versions of that line reach every program
-the one way they reach every component. A `*-sys` crate asks `pkg-config`
-for the base line's library; every program is built against the base's SDK
-(roadmap M24.8); none carries a copy of a library the base line builds.
-**zlib and bzip2 are their Rust ports**, zlib-rs and libbz2-rs, for Rust
-crates and, through their C ABI, for the C programs of the base: one
-implementation at one version each (M24.18). `atomos` on the person's own
+the one way they reach every component. A binding generates its
+declarations from the base line's library (§3, "Binding a C library");
+every program is built against the base's SDK (roadmap M24.8); none
+carries a copy of a library the base line builds. **zlib and bzip2 are
+their Rust ports**, zlib-rs and libbz2-rs, built by the recipes as the one
+shared library each, `libz.so.1` and `libbz2.so.1.0`, through their C ABI:
+atomos's Rust programs take them through that shared library, by a binding
+of atomos's own, as the C programs of the base do, and never compile a
+port in -- a Rust program carrying a port while the C programs map the
+shared library would be the second copy D-20261223-2358 rules out (decision
+0300's plan of 2026-12-24, form A; corrected 2026-12-29 by decision 0422):
+one implementation at one version each (M24.18). `atomos` on the person's own
 computer links that computer's libraries (Debian 13's for its package,
 [decision 0069](docs/decisions/0069-a-debian-package-for-debian-13.md)).
 Until stages B3 and B4 of roadmap M24 build the libraries, the images link
@@ -968,13 +1182,15 @@ file of `atomos-environment` a row of `ci/owners.tsv` for the exec it
 lifts (M3.202), the privileged service's file the `§3 starters` rule's
 one file beside `shell.rs` (M3.201). A test starts a program only
 through the test kit (§7).
-The `unsafe` stage verifies that
-`#![forbid(unsafe_code)]` is present in every crate root except the seven
-exceptions' nine crates; that each of them carries `#![deny(unsafe_code)]`;
-that exactly nine hard-coded module paths carry `#[allow(unsafe_code)]`, one
-in each, and the test-only module its own; that `unsafe` appears nowhere but
-under those nine modules and the test-only one; and that
-every `unsafe` block is immediately preceded by a `// SAFETY:` comment.
+The `unsafe` stage reads the binding crates, their roots and their `raw`
+modules from the table of binding crates (`atomos_conformance::bindings`,
+§3), never from a list of its own, and verifies that
+`#![forbid(unsafe_code)]` is present in every other crate root; that each
+binding crate's root carries `#![deny(unsafe_code)]`; that its `raw`
+module, and nothing else, carries `#[allow(unsafe_code)]`, once, and the
+test-only module (LW, above) its own; that `unsafe` appears nowhere but
+under those modules and the test-only one; and that every `unsafe` block
+is immediately preceded by a `// SAFETY:` comment.
 
 ### Nothing makeshift ships
 
@@ -993,9 +1209,11 @@ The criterion is: **maintained, widely used, proven → take it. Otherwise build
 it yourself.**
 
 A dependency is accepted when it is actively maintained, broadly deployed, and
-carries a licence whose source is open (§11). A C component is no longer disqualifying (§3), but
-it does raise the bar: a `*-sys` crate is a second build system and a second
-source of platform surprises, so the library behind it has to be worth that. A dead, exotic, or only-half-fitting
+carries a licence whose source is open (§11). A C library is no longer
+disqualifying, but it does raise the bar: it is bound only in the one form
+of §3 ("Binding a C library"), a binding crate of atomos's own with its
+`unsafe` and its row of the table, never a foreign `*-sys` crate, so the
+library has to be worth that. A dead, exotic, or only-half-fitting
 library is worse than our own code: it becomes our problem the first time it
 breaks, without any of the ownership.
 
@@ -2077,6 +2295,7 @@ can test.
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser, a settings schema by the one XML reader -- each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, the sysroot pinned and laid from the build facility's results, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
+| `atomos-foreign` | What every binding of a C library shares, in safe Rust alone (decision 0422 section 5): a callback's body contained, its panic kept and resumed once the foreign call has returned, a foreign call's failure named by its call, the library's code and its text, and a text handed to C or read from it, refused where C's string and Rust's cannot be one |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs, TLS and the certificates someone else issued, with the signatures verified by their keys (decision 0321), every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, in memory the kernel itself does not map, wiped when it goes and never printed, and the one reader of a credential systemd hands a service or a key of its length, opened through no link and judged by its descriptor -- a leaf on atomos-syscall-process's secret memory and its openat(2), and no OpenSSL, which every crate reaches, PID 1 among them |
 | `atomos-kiosk-options` | What a kiosk's configuration hands its compositor, in the one form both take: the administrator's key chord -- modifiers held and a function key pressed with them -- read and written, and the longest the screen may stay lit before it blanks |
@@ -11170,7 +11389,7 @@ than after a QEMU boot, and the tiers that run each:
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt: in the commit tier over the packages the change touched since its newest ancestor on `develop`, where the tree has a staged or changed file; every package where the tree is clean -- HEAD as it stands, a commit judged: a train's, a landing's tip -- and where the change touches the toolchain's pin, the workspace's manifest, a configuration of rustfmt's out of every package or the job's own code (`atomos_ci::touched`); every package in the other tiers | commit, feature, release |
 | `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/formats.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), every type the configuration's reader reads from text reached from a file a person writes, each field read by its type and destructured by its type's description, bound by its name and given to a `Field::of`, `_` only where serde skips it (C-SCHEMA-1, §11c), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every budget a row of `ci/budgets.tsv` in its form, on its measurement record, its instrument and breaker in the crates, every scenario of the bench with its shift (C-BUDGETS-1, §5d rule 45); every program an image carries carried with every program whose interface its code asks, or waiting for it by name (C-SHIPPING-1, §5 shipping); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5) and its guard in every build (C-PROCESSOR-2, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), the kit's writer of GLib's messages first in every program on GTK (R13.4), no app's settings keeping its window's size (R23.13), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once and a test's body written once (C-TESTCODE-3 and C-TESTCODE-19, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one (C-ORACLES-2, §7), every absolute budget a row of `ci/budgets.tsv` the judgement measures, scoped to its test, and every such row a budget's test, and every other test that reads processor time a row of `ci/processor-time-tests.tsv` by its kind (C-BUDGETS-3, §5d rule 45); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), every outermost reader of `ci/outermost-readers.tsv` fed raw by a fuzz target that calls it, or a debt, and every driver in a row (C-FUZZ-2, §7 outermost readers), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), every claim the protection matrix names a cell's one the claims' derivation makes, so that a cell without its claim fails here (C-PROTECTION-1, M5.69), a helper two places need written once (C-HELPERS-1 and C-HELPERS-3 to C-HELPERS-5, §5d rules 8, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes, a program's `opens_beneath` among it (C-HARDENING-1 to C-HARDENING-4, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), every literal duration of a test a pause or its subject on `ci/test-durations.tsv`, never a timeout (C-TEST-35, §5d rule 35), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit (C-JOURNAL-1, §12d), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); no port a test writes bound on the network its binary shares (C-PORTS-1, §5d rule 37 written ports); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
-| `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
+| `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of a binding crate held by a running test (C-UNSAFE-2), the binding crates read from the table of binding crates (§3), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; the test programs' line tables and their compression, C-PROFILE-1, §2; and §4's three fences around the cryptography crate, C-CRYPTO-1, C-CRYPTO-2 and C-CRYPTO-3; and what atomos's Rust names of an upstream adopted in part, C-ADOPTED-1, §5d rule 47), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); what a release ships linking neither the cache epochs' crate nor a reading of TOML (C-CRATES-4, §5); the CI's driver linking what decision 0200's table lists for it, and nothing beside (C-CRATES-5, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`, in the commit tier over the crates the change touched since `develop` as the `format` stage judges its packages, every crate where it touches the workspace's manifest, `ci/tools.tsv` or the job's own code, and the fuzz targets always; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the links of the code's documentation comments (C-DOCS-8), every module's page and every runbook's sections (C-DOCS-3) and a module's cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), its runtime entries raised once with unique identifiers (C-WARNINGS-2) and each whole (C-WARNINGS-3), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
@@ -15631,9 +15850,13 @@ granted again, the eleventh and the nineteenth are granted and not
 built yet, the twelfth is built and leaves with atomos Setup (M8.24),
 and the fifth narrowed to dpkg when apt left:
 
-1. **The `raw` modules of `atomos-syscall`, `atomos-graphics`,
-   `atomos-textdomain`, `atomos-multiprecision`, `atomos-giac`,
-   `atomos-openssl` and `atomos-media-codec` may use `unsafe`** (§3; SC the owner's
+1. **The `raw` module of a binding crate may use `unsafe`**: the rule is
+   §3's "Binding a C library" ([decision
+   0422](docs/decisions/0422-one-standard-for-binding-a-c-library.md)), and
+   the crates are the rows of its table of binding crates
+   (`atomos_conformance::bindings`), which the `unsafe` stage reads; a row
+   is the coordinator's to grant (D-20261227-1526-33) and is never written
+   here as a list. The rows' grants, by their prefixes (SC the owner's
    decision A-2 of 2026-12-18, decision 0125, in place of atomos-init's own
    syscall module, part of it moved beneath it into `atomos-syscall-process`
    by decision 0200 with nothing added but the calls named there, and its
@@ -15644,9 +15867,11 @@ and the fifth narrowed to dpkg when apt left:
    `nl_langinfo` on 2026-12-22 (D-20261222-2056-13, item 14.2 (a)) and to
    `newlocale(3)`, `nl_langinfo_l(3)`, `freelocale(3)` and the item
    `_NL_TIME_WEEK_1STDAY` on 2026-12-24 (D-20261224-0545-3; §3, decision
-   0331); OS the owner's of 2026-12-22, decision 0261; MC the owner's of
-   2026-12-26 under his rule for C libraries, in the coordinator's ruling,
-   decision 0399).
+   0331); OS the owner's of 2026-12-22, decision 0261; ZF the owner's of
+   2026-12-22, evening item 6.1, decision 0054; MC, for the crate to come,
+   the owner's of 2026-12-26 under his rule for C libraries, in the
+   coordinator's ruling, decision 0399; and every binding in the one form
+   the owner asked for on 2026-12-27, D-20261227-1953-5, decision 0422).
 2. **Withdrawn 2026-12-20** with the live installer image (reconciliation
    R-39). The live installer system logged in automatically without a
    password and ran the TUI as the payload of PID 1, because the live system

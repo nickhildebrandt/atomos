@@ -30,10 +30,32 @@ of the seven kinds, by three triggers, and publishes its items; and
 D-20261225-0414-8, whose record this is -- adopted code tested in full, a
 foreign project's own suite never run; and 2026-12-28 (roadmap M3.341): the
 work item says where a change lands, and a crates.io upstream is read on
-its branch too · **Supersedes:**
+its branch too; and 2026-12-29 by
+[0422](0422-one-standard-for-binding-a-c-library.md): a hand declaration's
+oracle is the header probe, and glibc's `vsnprintf` a generated row ·
+**Supersedes:**
 [0090](0090-socket2-for-a-socket-bound-to-its-device.md) (`socket2` leaves
 the workspace, atomos-syscall binding a socket to its device, roadmap
 M21.7)
+
+> **Amended 2026-12-29** by
+> [decision 0422](0422-one-standard-for-binding-a-c-library.md) (the
+> owner's D-20261227-1953-5; block bindingstandard, roadmap M0.620),
+> section 5. The C library stays bound by the `libc` crate, the one foreign
+> declarations crate atomos keeps (D-20261227-1953), under this crate and
+> `atomos-syscall-process`, both rows of the table of binding crates
+> (`atomos_conformance::bindings`). A glibc function `libc` does not
+> declare is a row of this crate's generated binding over glibc's headers
+> (`src/raw/ffi.rs`, `cargo xtask binding atomos-syscall`), never a hand
+> declaration: the first is `vsnprintf`, taking its list as
+> `core::ffi::VaList`, which the bindings' log handlers format a library's
+> message with, exposed as one `unsafe fn` over a `&CStr` format. The
+> oracle of what is still declared by hand here -- a constant or a
+> structure handed to the kernel -- is the header probe (0422 section
+> 7.2), compiled against the headers with clang at test time;
+> `linux-raw-sys` stays the tests' second oracle until
+> 06-declarationsproof moves the kernel's rows onto the probe and
+> 03-owntestparts takes it out.
 
 ## Context
 
