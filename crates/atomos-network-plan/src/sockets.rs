@@ -6,6 +6,8 @@
 //! bonds and networks and the settings file's are held to these one rules,
 //! so that a socket one of them takes the other takes too.
 
+use std::fmt;
+
 use atomos_hardware_address::HardwareAddress;
 
 /// What a socket is written as, for a refusal that names the form.
@@ -45,6 +47,71 @@ pub fn is_socket(value: &str) -> bool {
     HardwareAddress::read_lower_case(value).is_ok() || is_pci_path(value)
 }
 
+/// A socket as a machine's settings name it, read once where they are
+/// read: a card by its hardware address, a PCI slot, or neither -- a
+/// bond's name -- as [`is_socket`] tells them, so that every later check
+/// takes what was read rather than the text again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Socket {
+    /// The text, as the settings write it.
+    written: String,
+    /// The card's hardware address, where it names a card by it.
+    card: Option<HardwareAddress>,
+    /// Whether it names the PCI slot a card is in.
+    slot: bool,
+}
+
+impl Socket {
+    /// `written`, read.
+    #[must_use]
+    pub fn read(written: String) -> Self {
+        let card = HardwareAddress::read_lower_case(&written).ok();
+        let slot = card.is_none() && is_pci_path(&written);
+        Self {
+            written,
+            card,
+            slot,
+        }
+    }
+
+    /// The text, as the settings write it.
+    #[must_use]
+    pub fn written(&self) -> &str {
+        &self.written
+    }
+
+    /// The card's hardware address, where it names a card by it.
+    #[must_use]
+    pub fn card(&self) -> Option<HardwareAddress> {
+        self.card
+    }
+
+    /// Whether it names a socket rather than a bond: [`is_socket`] of its
+    /// text.
+    #[must_use]
+    pub fn is_socket(&self) -> bool {
+        self.card.is_some() || self.slot
+    }
+}
+
+impl From<&str> for Socket {
+    fn from(written: &str) -> Self {
+        Self::read(written.to_owned())
+    }
+}
+
+impl From<String> for Socket {
+    fn from(written: String) -> Self {
+        Self::read(written)
+    }
+}
+
+impl fmt::Display for Socket {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.written)
+    }
+}
+
 /// Exactly `digits` hex digits, in lower case, as the kernel writes them.
 fn lower_hex(text: &str, digits: usize) -> bool {
     text.len() == digits
@@ -55,7 +122,7 @@ fn lower_hex(text: &str, digits: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_pci_path, is_socket};
+    use super::{Socket, is_pci_path, is_socket};
 
     /// Verifies: Q-119, REQ-NET-826. Technique: partition, boundary. Oracle:
     /// specification -- the kernel's `%pM` (six pairs, lower case) and
@@ -103,6 +170,28 @@ mod tests {
         }
         for neither in ["enp3s0", "trunk", "a4:bb:6d:00:1f", "pci-0000:03:00.8"] {
             assert!(!is_socket(neither), "{neither}");
+        }
+    }
+
+    /// Verifies: Q-119, REQ-NET-826. Technique: partition, each kind of
+    /// socket and what is none. Oracle: [`is_socket`], which a socket read
+    /// once tells alike.
+    #[test]
+    fn a_socket_read_once_is_what_its_text_is() {
+        for (written, card, socket) in [
+            ("a4:bb:6d:00:1f:01", true, true),
+            ("pci-0000:03:00.0", false, true),
+            ("A4:BB:6D:00:1F:01", false, false),
+            ("pci-0000:03:00.8", false, false),
+            ("trunk", false, false),
+            ("", false, false),
+        ] {
+            let read = Socket::from(written);
+            assert_eq!(read.written(), written);
+            assert_eq!(read.to_string(), written);
+            assert_eq!(read.card().is_some(), card, "{written}");
+            assert_eq!(read.is_socket(), socket, "{written}");
+            assert_eq!(read.is_socket(), is_socket(written), "{written}");
         }
     }
 }
