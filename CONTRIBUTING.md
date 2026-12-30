@@ -11509,7 +11509,16 @@ beside the script's checks since CI-5c (M0.86).
 on): a rule of `atomos-conformance` over the tree the index holds, or a job
 of `atomos-ci`, with its breakers -- never a function of `ci/legacy.sh` or a
 script of `ci/`. A check of the script is changed there only to mend it,
-until its slice ports it.
+until its slice ports it. **The script only shrinks** (C-LEGACY-1, class
+B, stage 1; the coordinator's ruling of 2026-12-30): judged commit by
+commit against the tree before it, as every rule over a change is, no
+commit raises `ci/legacy.sh`'s count of lines or of its `check_*`
+functions -- a stage that must grow is ported into the driver first. The
+count is read off the tree before each step, so no figure is kept for it,
+and the script's removal is where it ends. It holds the commits made
+since it was laid: one whose tree before holds no rule
+(`crates/atomos-conformance/src/legacy.rs`) is older than the ruling and
+judged by nothing.
 
 **One reading of the tree, and stage 1 reads what changed** (roadmap
 M0.213, step 4). A run of the rules lexes each Rust file once and builds
