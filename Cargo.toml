@@ -338,7 +338,7 @@ members = [
     "crates/atomos-concordance",
     "crates/atomos-operations",
     "crates/atomos-aosh",
-    "crates/atomos-aosh-color",
+    "crates/atomos-aosh-colour",
     "crates/atomos-aosh-common",
     "crates/atomos-aosh-fallback",
     "crates/atomos-aosh-feature-flags",
@@ -917,7 +917,7 @@ atomos-unit-file = { path = "crates/atomos-unit-file", version = "0.1.0" }
 atomos-concordance = { path = "crates/atomos-concordance", version = "0.1.0" }
 atomos-pipewire = { path = "crates/atomos-pipewire", version = "0.1.0" }
 
-atomos-aosh-color = { path = "crates/atomos-aosh-color", version = "0.1.0" }
+atomos-aosh-colour = { path = "crates/atomos-aosh-colour", version = "0.1.0" }
 atomos-aosh-common = { path = "crates/atomos-aosh-common", version = "0.1.0" }
 atomos-aosh-fallback = { path = "crates/atomos-aosh-fallback", version = "0.1.0" }
 atomos-aosh-feature-flags = { path = "crates/atomos-aosh-feature-flags", version = "0.1.0" }

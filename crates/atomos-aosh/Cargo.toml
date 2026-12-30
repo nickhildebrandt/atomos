@@ -27,7 +27,7 @@ path = "src/bin/aosh.rs"
 
 [dependencies]
 # Its colours.
-atomos-aosh-color = { workspace = true }
+atomos-aosh-colour = { workspace = true }
 # The language's escapes and the process-wide flags.
 atomos-aosh-common = { workspace = true }
 # A character's width and comparison without case.

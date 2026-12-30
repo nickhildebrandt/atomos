@@ -1,14 +1,30 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/wcstringutil/src/lib.rs`; the Cygwin
-//! executable suffix's stripping cut.
+//! executable suffix's stripping cut, its items documented and named by
+//! atomos's rules, its `expect` and `unwrap` made constructions that cannot
+//! fail, `#[inline(always)]` made `#[inline]`, and its tests named as the
+//! sentences they prove, their macros functions.
 //!
 //! Helper functions for working with wcstring.
+//!
+//! ```
+//! use atomos_aosh_wcstringutil::{ContainType, join_strings, split_string_tok, string_fuzzy_match_string};
+//! use atomos_aosh_widestring::L;
+//!
+//! let words = split_string_tok(L!(" fish  shell "), L!(" "), None);
+//! assert_eq!(join_strings(&words, '-'), "fish-shell");
+//! let found = string_fuzzy_match_string(L!("sh"), L!("fish"), false);
+//! assert_eq!(found.map(|found| found.typ), Some(ContainType::Substr));
+//! ```
+
+#![forbid(unsafe_code)]
 
 use atomos_aosh_fallback::{fish_wcwidth, lowercase, lowercase_rev, wcscasecmp, wcscasecmp_fuzzy};
-use atomos_aosh_widestring::{ELLIPSIS_CHAR, prelude::*};
+use atomos_aosh_widestring::{ELLIPSIS_CHAR, L, WExt as _, WString, wstr};
 
 /// Return the number of newlines in a string.
+#[must_use]
 pub fn count_newlines(s: &wstr) -> usize {
     // This is a performance-sensitive function.
     // The native filter().count() produces sub-optimal codegen because of overflow checks,
@@ -22,16 +38,22 @@ pub fn count_newlines(s: &wstr) -> usize {
     count
 }
 
-#[derive(PartialEq)]
+/// How one sequence of characters begins another, as [`is_prefix`] answers.
+#[derive(Debug, PartialEq)]
 pub enum IsPrefix {
+    /// The first sequence is a proper prefix of the second: shorter, and its beginning.
     Prefix,
+    /// The two sequences are equal.
     Equal,
 }
+
+/// Whether the characters of `lhs` begin those of `rhs`: `Equal` where they are the same,
+/// `Prefix` where `lhs` ends first, and `None` where they differ or `rhs` ends first.
 pub fn is_prefix(
     mut lhs: impl Iterator<Item = char>,
     mut rhs: impl Iterator<Item = char>,
 ) -> Option<IsPrefix> {
-    use IsPrefix::*;
+    use IsPrefix::{Equal, Prefix};
     loop {
         match (lhs.next(), rhs.next()) {
             (None, None) => return Some(Equal),
@@ -47,12 +69,16 @@ pub fn is_prefix(
 }
 
 /// Test if a string prefixes another without regard to case. Returns true if a is a prefix of b.
+#[must_use]
 pub fn string_prefixes_string_case_insensitive(proposed_prefix: &wstr, value: &wstr) -> bool {
     let proposed_prefix = lowercase(proposed_prefix.chars());
     let value = lowercase(value.chars());
     is_prefix(proposed_prefix, value).is_some()
 }
 
+/// [`string_prefixes_string_case_insensitive`] where `icase`, [`string_prefixes_string`]
+/// otherwise.
+#[must_use]
 pub fn string_prefixes_string_maybe_case_insensitive(
     icase: bool,
     proposed_prefix: &wstr,
@@ -65,7 +91,8 @@ pub fn string_prefixes_string_maybe_case_insensitive(
     })(proposed_prefix, value)
 }
 
-/// Test if a string is a suffix of another.
+/// Test if a string is a suffix of another without regard to case.
+#[must_use]
 pub fn string_suffixes_string_case_insensitive(proposed_suffix: &wstr, value: &wstr) -> bool {
     let proposed_suffix = lowercase_rev(proposed_suffix.chars());
     let value = lowercase_rev(value.chars());
@@ -73,17 +100,20 @@ pub fn string_suffixes_string_case_insensitive(proposed_suffix: &wstr, value: &w
 }
 
 /// Test if a string prefixes another. Returns true if a is a prefix of b.
+#[must_use]
 pub fn string_prefixes_string(proposed_prefix: &wstr, value: &wstr) -> bool {
     value.as_slice().starts_with(proposed_prefix.as_slice())
 }
 
 /// Test if a string is a suffix of another.
+#[must_use]
 pub fn string_suffixes_string(proposed_suffix: &wstr, value: &wstr) -> bool {
     value.as_slice().ends_with(proposed_suffix.as_slice())
 }
 
 /// Test if a string matches a subsequence of another.
 /// Note subsequence is not substring: "foo" is a subsequence of "follow" for example.
+#[must_use]
 pub fn subsequence_in_string(needle: &wstr, haystack: &wstr) -> bool {
     // Impossible if needle is larger than haystack.
     if needle.len() > haystack.len() {
@@ -107,11 +137,18 @@ pub fn subsequence_in_string(needle: &wstr, haystack: &wstr) -> bool {
     needle_it.peek().is_none()
 }
 
-/// Case-insensitive string search, modeled after std::string::find().
-/// \param fuzzy indicates this is being used for fuzzy matching and case insensitivity is
+/// The character fuzzy matching compares in place of `c`: `-` for `_`, so
+/// that the two are equal (fish-shell issue 3584), and `c` itself otherwise.
+fn fuzzy_canonicalise(c: char) -> char {
+    if c == '_' { '-' } else { c }
+}
+
+/// Case-insensitive string search, modelled after C++'s `std::string::find()`.
+/// `fuzzy` indicates this is being used for fuzzy matching and case insensitivity is
 /// expanded to include symbolic characters (fish-shell issue 3584).
 /// Return the offset of the first case-insensitive matching instance of `needle` within
-/// `haystack`, or `string::npos()` if no results were found.
+/// `haystack`, or `None` if no results were found.
+#[must_use]
 pub fn ifind(haystack: &wstr, needle: &wstr, fuzzy: bool /* = false */) -> Option<usize> {
     if needle.is_empty() {
         return Some(0);
@@ -120,16 +157,11 @@ pub fn ifind(haystack: &wstr, needle: &wstr, fuzzy: bool /* = false */) -> Optio
         .as_char_slice()
         .windows(needle.len())
         .position(|window| {
-            // In fuzzy matching treat treat `-` and `_` as equal (fish-shell issue 3584).
-            fn fuzzy_canonicalize(c: char) -> char {
-                if c == '_' { '-' } else { c }
-            }
-
             wcscasecmp_fuzzy(
                 wstr::from_char_slice(window),
                 needle,
                 if fuzzy {
-                    fuzzy_canonicalize
+                    fuzzy_canonicalise
                 } else {
                     std::convert::identity
                 },
@@ -138,10 +170,10 @@ pub fn ifind(haystack: &wstr, needle: &wstr, fuzzy: bool /* = false */) -> Optio
         })
 }
 
-// The ways one string can contain another.
-//
-// Note that the order of entries below affects the sort order of completions.
-#[derive(Copy, Clone, Debug, PartialEq)]
+/// The ways one string can contain another.
+///
+/// Note that the order of entries below affects the sort order of completions.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ContainType {
     /// Exact match
     Exact,
@@ -153,10 +185,10 @@ pub enum ContainType {
     Subseq,
 }
 
-// The case-folding required for the match.
-//
-// Note that the order of entries below affects the sort order of completions.
-#[derive(Copy, Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+/// The case-folding required for the match.
+///
+/// Note that the order of entries below affects the sort order of completions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CaseSensitivity {
     /// Exact match: `foobar` only matches `foobar`
     Sensitive,
@@ -167,14 +199,20 @@ pub enum CaseSensitivity {
 }
 
 /// A lightweight value-type describing how closely a string fuzzy-matches another string.
-#[derive(Copy, Clone, Debug, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StringFuzzyMatch {
+    /// Whether the match begins after a separator of the candidate rather than at its start,
+    /// which ranks it after every match that does not.
     pub from_separator: bool,
+    /// How the string is contained in the other.
     pub typ: ContainType,
+    /// The case-folding the match needed.
     pub case_fold: CaseSensitivity,
 }
 
 impl StringFuzzyMatch {
+    /// A match of the kind `typ` with the case-folding `case_fold`, not from a separator.
+    #[must_use]
     pub fn new(typ: ContainType, case_fold: CaseSensitivity) -> Self {
         Self {
             from_separator: false,
@@ -182,24 +220,28 @@ impl StringFuzzyMatch {
             case_fold,
         }
     }
-    // Helper to return an exact match.
-    #[inline(always)]
+    /// Helper to return an exact match, of the same case.
+    #[inline]
+    #[must_use]
     pub fn exact_match() -> Self {
         Self::new(ContainType::Exact, CaseSensitivity::Sensitive)
     }
     /// Return whether this is a samecase exact match.
-    #[inline(always)]
+    #[inline]
+    #[must_use]
     pub fn is_samecase_exact(&self) -> bool {
         self.typ == ContainType::Exact && self.case_fold == CaseSensitivity::Sensitive
     }
     /// Return if we are exact or prefix match.
-    #[inline(always)]
+    #[inline]
+    #[must_use]
     pub fn is_exact_or_prefix(&self) -> bool {
         matches!(self.typ, ContainType::Exact | ContainType::Prefix)
     }
-    // Return if our match requires a full replacement, i.e. is not a strict extension of our
-    // existing string. This is false only if our case matches and our type is prefix or exact.
-    #[inline(always)]
+    /// Return if our match requires a full replacement, i.e. is not a strict extension of our
+    /// existing string. This is false only if our case matches and our type is prefix or exact.
+    #[inline]
+    #[must_use]
     pub fn requires_full_replacement(&self) -> bool {
         if self.case_fold != CaseSensitivity::Sensitive {
             return true;
@@ -208,8 +250,9 @@ impl StringFuzzyMatch {
     }
 
     /// Try creating a fuzzy match for `string` against `match_against`.
-    /// `string` is something like "foo" and `match_against` is like "FooBar".
+    /// `string` is something like `foo` and `match_against` is like `FooBar`.
     /// If `anchor_start` is set, then only exact and prefix matches are permitted.
+    #[must_use]
     pub fn try_create(
         string: &wstr,
         match_against: &wstr,
@@ -217,9 +260,9 @@ impl StringFuzzyMatch {
     ) -> Option<StringFuzzyMatch> {
         // Helper to lazily compute if case insensitive matches should use icase or smartcase.
         // Use icase if the input contains any uppercase characters, smartcase otherwise.
-        #[inline(always)]
+        #[inline]
         fn get_case_fold(s: &wstr) -> CaseSensitivity {
-            if s.chars().any(|c| c.is_uppercase()) {
+            if s.chars().any(char::is_uppercase) {
                 CaseSensitivity::Insensitive
             } else {
                 CaseSensitivity::Smart
@@ -300,6 +343,10 @@ impl StringFuzzyMatch {
         None
     }
 
+    /// The match's rank among a candidate's matches, smaller for a better one: a match not from
+    /// a separator before one from a separator, then by its kind (exact and prefix alike), then
+    /// by its case-folding (smart case as same case).
+    #[must_use]
     pub fn rank(&self) -> u32 {
         // Combine our type and our case fold into a single number, such that better matches are
         // smaller. Treat 'exact' types the same as 'prefix' types; this is because we do not
@@ -317,13 +364,14 @@ impl StringFuzzyMatch {
         };
 
         // Separator dominates type dominates fold.
-        ((self.from_separator as u32) << 4)
+        (u32::from(self.from_separator) << 4)
             + ((effective_type as u32) << 2)
             + (effective_case as u32)
     }
 }
 
-/// Cover over string_fuzzy_match_t::try_create().
+/// Cover over [`StringFuzzyMatch::try_create`].
+#[must_use]
 pub fn string_fuzzy_match_string(
     string: &wstr,
     match_against: &wstr,
@@ -337,8 +385,13 @@ pub fn string_fuzzy_match_string(
 /// `seps` may contain the NUL character.
 /// Do not output more than `max_results` results. If we are to output exactly that much,
 /// the last output is the remainder of the input, including leading delimiters,
-/// except for the first. This is historical behavior.
-/// Example: split_string_tok(" a  b   c ", " ", 3) -> {"a", "b", "  c  "}
+/// except for the first. This is historical behaviour.
+/// Example: `split_string_tok(" a  b   c ", " ", 3)` -> `{"a", "b", "  c  "}`
+///
+/// # Panics
+///
+/// Only on a broken invariant of its own: more results than `max_results`.
+#[must_use]
 pub fn split_string_tok<'val>(
     val: &'val wstr,
     seps: &wstr,
@@ -351,13 +404,11 @@ pub fn split_string_tok<'val>(
     let max_results = max_results.unwrap_or(usize::MAX);
     while pos < end && out.len() + 1 < max_results {
         // Skip leading seps.
-        match val[pos..].iter().position(|c| !seps.contains(*c)) {
-            Some(p) => pos += p,
-            None => {
-                pos = end;
-                break;
-            }
-        }
+        let Some(skipped) = val[pos..].iter().position(|c| !seps.contains(*c)) else {
+            pos = end;
+            break;
+        };
+        pos += skipped;
 
         // Find next sep.
         let next_sep = val[pos..]
@@ -394,6 +445,8 @@ pub fn join_strings<S: AsRef<wstr>>(strs: &[S], sep: char) -> WString {
     result
 }
 
+/// Whether a text reads as true: it begins with `Y`, `T`, `y`, `t` or `1`.
+#[must_use]
 pub fn bool_from_string(x: &wstr) -> bool {
     matches!(x.chars().next(), Some('Y' | 'T' | 'y' | 't' | '1'))
 }
@@ -404,6 +457,7 @@ pub fn bool_from_string(x: &wstr) -> bool {
 /// If the iterators are backward, this returns reversed strings, in reversed order!
 /// If the needle is empty, split on individual elements (characters).
 /// Max output entries will be max + 1 (after max splits)
+#[must_use]
 pub fn split_about<'haystack>(
     haystack: &'haystack wstr,
     needle: &wstr,
@@ -445,7 +499,9 @@ pub fn split_about<'haystack>(
     output
 }
 
+/// The string cut to `max_len` characters, its last one the ellipsis where it was longer.
 // TODO: This should work on render width rather than the number of codepoints.
+#[must_use]
 pub fn truncate(input: &wstr, max_len: usize) -> WString {
     if input.len() <= max_len {
         return input.to_owned();
@@ -457,27 +513,28 @@ pub fn truncate(input: &wstr, max_len: usize) -> WString {
 
 fn trim_indices(input: &wstr, any_of: Option<&wstr>) -> std::ops::Range<usize> {
     let any_of = any_of.unwrap_or(L!("\t\x0B \r\n"));
-    let result = input;
-    let Some(suffix) = result.chars().rposition(|c| !any_of.contains(c)) else {
+    let Some(prefix) = input.chars().position(|c| !any_of.contains(c)) else {
         return 0..0;
     };
-    let prefix = result
+    // The character kept first is kept last where no later one is.
+    let suffix = input
         .chars()
-        .position(|c| !any_of.contains(c))
-        .expect("Should have one non-trimmed character");
+        .rposition(|c| !any_of.contains(c))
+        .unwrap_or(prefix);
     prefix..(suffix + 1)
 }
 
-// Remove leading and trailing characters in `any_of` from the string.
-// By default, trim whitespace.
+/// Remove leading and trailing characters in `any_of` from the string.
+/// By default, trim whitespace.
+#[must_use]
 pub fn trim<'a>(input: &'a wstr, any_of: Option<&wstr>) -> &'a wstr {
     let range = trim_indices(input, any_of);
     &input[range]
 }
 
-// Remove leading and trailing characters in `any_of` from the string.
-// By default, trim whitespace.
-// This trims in-place.
+/// Remove leading and trailing characters in `any_of` from the string.
+/// By default, trim whitespace.
+/// This trims in-place.
 pub fn trim_in_place(input: &mut WString, any_of: Option<&wstr>) {
     let range = trim_indices(input, any_of);
     input.truncate(range.end);
@@ -485,17 +542,23 @@ pub fn trim_in_place(input: &mut WString, any_of: Option<&wstr>) {
 }
 
 /// Return the number of escaping backslashes before a character.
-/// `idx` may be "one past the end."
-pub fn count_preceding_backslashes(text: &wstr, idx: usize) -> usize {
-    assert!(idx <= text.len(), "Out of bounds");
+/// `index` may be "one past the end."
+///
+/// # Panics
+///
+/// Where `index` lies beyond one past the end of `text`.
+#[must_use]
+pub fn count_preceding_backslashes(text: &wstr, index: usize) -> usize {
+    assert!(index <= text.len(), "Out of bounds");
     text.chars()
-        .take(idx)
+        .take(index)
         .rev()
         .take_while(|&c| c == '\\')
         .count()
 }
 
 /// Support for iterating over a newline-separated string.
+#[derive(Debug)]
 pub struct LineIterator<'a> {
     // The string we're iterating.
     coll: &'a [u8],
@@ -505,6 +568,8 @@ pub struct LineIterator<'a> {
 }
 
 impl<'a> LineIterator<'a> {
+    /// An iterator over the lines of `coll`, each without its newline.
+    #[must_use]
     pub fn new(coll: &'a [u8]) -> Self {
         Self { coll, current: 0 }
     }
@@ -532,193 +597,242 @@ impl<'a> Iterator for LineIterator<'a> {
     }
 }
 
-/// Like fish_wcwidth, but returns 0 for characters with no real width instead of none.
+/// Like [`fish_wcwidth`], but returns 0 for characters with no real width instead of none,
+/// and -1 for a backspace, which takes a column back. A width beyond `isize` (set through
+/// `$fish_ambiguous_width`) reads as its bound.
+#[must_use]
 pub fn fish_wcwidth_visible(c: char) -> isize {
     if c == '\x08' {
         return -1;
     }
-    fish_wcwidth(c).unwrap_or_default().try_into().unwrap()
+    isize::try_from(fish_wcwidth(c).unwrap_or_default()).unwrap_or(isize::MAX)
 }
-
 #[cfg(test)]
 mod tests {
+    use atomos_aosh_widestring::{L, wstr};
+
     use super::{
-        CaseSensitivity, ContainType, LineIterator, count_newlines, ifind, join_strings,
+        CaseSensitivity, ContainType, IsPrefix, LineIterator, StringFuzzyMatch, count_newlines,
+        count_preceding_backslashes, fish_wcwidth_visible, ifind, is_prefix, join_strings,
         split_string_tok, string_fuzzy_match_string, string_prefixes_string_case_insensitive,
         string_suffixes_string_case_insensitive, trim, trim_in_place,
     };
-    use atomos_aosh_widestring::prelude::*;
 
-    #[test]
-    fn test_string_prefixes_string_case_insensitive() {
-        macro_rules! validate {
-            ($prefix:literal, $s:literal, $expected:expr) => {
-                assert_eq!(
-                    string_prefixes_string_case_insensitive(L!($prefix), L!($s)),
-                    $expected
-                );
-            };
-        }
-        validate!("i", "i_", true);
-        validate!("İ", "i\u{307}_", true);
-        validate!("i\u{307}", "İ", true); // prefix is longer
-        validate!("i", "İ", true);
-        validate!("gs", "gs_", true);
-        validate!("gs_", "gs", false);
-        assert_eq!("İn".to_lowercase().as_str(), "i\u{307}n");
-        validate!("echo in", "echo İnstall", false);
+    /// Asserts whether `prefix` begins `text` without regard to case.
+    fn validate_prefix(prefix: &wstr, text: &wstr, expected: bool) {
+        assert_eq!(
+            string_prefixes_string_case_insensitive(prefix, text),
+            expected,
+            "{prefix} of {text}"
+        );
     }
 
-    #[test]
-    fn test_string_suffixes_string_case_insensitive() {
-        macro_rules! validate {
-            ($suffix:literal, $s:literal, $expected:expr) => {
-                assert_eq!(
-                    string_suffixes_string_case_insensitive(L!($suffix), L!($s)),
-                    $expected
-                );
-            };
-        }
-        validate!("i", "_i", true);
-        validate!("i\u{307}", "İ", true);
-        validate!("İ", "i\u{307}", true); // suffix is longer
-        validate!("İ", "_İ", true);
-        validate!("i", "_İ", false);
-        validate!("gs", "_gs", true);
-        validate!("_gs ", "gs", false);
+    /// Asserts whether `suffix` ends `text` without regard to case.
+    fn validate_suffix(suffix: &wstr, text: &wstr, expected: bool) {
+        assert_eq!(
+            string_suffixes_string_case_insensitive(suffix, text),
+            expected,
+            "{suffix} of {text}"
+        );
     }
 
-    #[test]
-    fn test_ifind() {
-        macro_rules! validate {
-            ($haystack:expr, $needle:expr, $expected:expr) => {
-                assert_eq!(ifind(L!($haystack), L!($needle), false), $expected);
-            };
-        }
-        validate!("alpha", "alpha", Some(0));
-        validate!("alphab", "alpha", Some(0));
-        validate!("alpha", "balpha", None);
-        validate!("balpha", "alpha", Some(1));
-        validate!("alphab", "balpha", None);
-        validate!("balpha", "lPh", Some(2));
-        validate!("balpha", "Plh", None);
-        validate!("echo Ö", "ö", Some(5));
+    /// Asserts where `needle` is found in `haystack` without regard to case, fuzzily where
+    /// `fuzzy`.
+    fn validate_find(haystack: &wstr, needle: &wstr, fuzzy: bool, expected: Option<usize>) {
+        assert_eq!(
+            ifind(haystack, needle, fuzzy),
+            expected,
+            "{needle} in {haystack}"
+        );
     }
 
-    #[test]
-    fn test_ifind_fuzzy() {
-        macro_rules! validate {
-            ($haystack:expr, $needle:expr, $expected:expr) => {
-                assert_eq!(ifind(L!($haystack), L!($needle), true), $expected);
-            };
-        }
-        validate!("alpha", "alpha", Some(0));
-        validate!("alphab", "alpha", Some(0));
-        validate!("alpha-b", "alpha_b", Some(0));
-        validate!("alpha-_", "alpha_-", Some(0));
-        validate!("alpha-b", "alpha b", None);
+    /// Asserts the kind and the case-folding of the fuzzy match of `needle` in `haystack`, or
+    /// that there is none.
+    fn validate_fuzzy(
+        needle: &wstr,
+        haystack: &wstr,
+        expected: Option<(ContainType, CaseSensitivity)>,
+    ) {
+        let found = string_fuzzy_match_string(needle, haystack, false);
+        assert_eq!(
+            found.map(|found| (found.typ, found.case_fold)),
+            expected,
+            "{needle} in {haystack}"
+        );
     }
 
+    /// Asserts the fields `split_string_tok` cuts `val` into by `seps`, at most `max_len`.
+    fn validate_split(val: &wstr, seps: &wstr, max_len: Option<usize>, expected: &[&str]) {
+        assert_eq!(split_string_tok(val, seps, max_len), expected, "{val}");
+    }
+
+    /// Asserts that `trim` and `trim_in_place` leave `expected` of `input`.
+    fn validate_trim(input: &wstr, any_of: Option<&wstr>, expected: &wstr) {
+        assert_eq!(trim(input, any_of), expected);
+
+        let mut trimmed = input.to_owned();
+        trim_in_place(&mut trimmed, any_of);
+        assert_eq!(trimmed, expected);
+    }
+
+    /// Verifies: REQ-SHELL-53. Technique: partition, boundary. Oracle: specification.
+    ///
+    /// A case-insensitive prefix compares full lowercase mappings: the dotted capital I
+    /// (U+0130) and `i` with the combining dot above (U+0307) prefix each other, and a prefix
+    /// longer than its text is none.
     #[test]
-    fn test_fuzzy_match() {
-        // Check that a string fuzzy match has the expected type and case folding.
-        macro_rules! validate {
-            ($needle:expr, $haystack:expr, $contain_type:expr, $case_fold:expr) => {
-                let m = string_fuzzy_match_string(L!($needle), L!($haystack), false).unwrap();
-                assert_eq!(m.typ, $contain_type);
-                assert_eq!(m.case_fold, $case_fold);
-            };
-            ($needle:expr, $haystack:expr, None) => {
-                assert_eq!(
-                    string_fuzzy_match_string(L!($needle), L!($haystack), false),
-                    None,
-                );
-            };
-        }
-        validate!("", "", ContainType::Exact, CaseSensitivity::Sensitive);
-        validate!(
-            "alpha",
-            "alpha",
-            ContainType::Exact,
-            CaseSensitivity::Sensitive
-        );
-        validate!(
-            "alp",
-            "alpha",
-            ContainType::Prefix,
-            CaseSensitivity::Sensitive
-        );
-        validate!("alpha", "AlPhA", ContainType::Exact, CaseSensitivity::Smart);
-        validate!(
-            "alpha",
-            "AlPhA!",
-            ContainType::Prefix,
-            CaseSensitivity::Smart
-        );
-        validate!(
-            "ALPHA",
-            "alpha!",
-            ContainType::Prefix,
-            CaseSensitivity::Insensitive
-        );
-        validate!(
-            "ALPHA!",
-            "alPhA!",
-            ContainType::Exact,
-            CaseSensitivity::Insensitive
-        );
-        validate!(
-            "alPh",
-            "ALPHA!",
-            ContainType::Prefix,
-            CaseSensitivity::Insensitive
-        );
-        validate!(
-            "LPH",
-            "ALPHA!",
-            ContainType::Substr,
-            CaseSensitivity::Sensitive
-        );
-        validate!("lph", "AlPhA!", ContainType::Substr, CaseSensitivity::Smart);
-        validate!(
-            "lPh",
-            "ALPHA!",
-            ContainType::Substr,
-            CaseSensitivity::Insensitive
-        );
-        validate!(
-            "AA",
-            "ALPHA!",
-            ContainType::Subseq,
-            CaseSensitivity::Sensitive
-        );
+    fn a_case_insensitive_prefix_compares_full_lowercase_mappings() {
+        validate_prefix(L!("i"), L!("i_"), true);
+        validate_prefix(L!("\u{130}"), L!("i\u{307}_"), true);
+        validate_prefix(L!("i\u{307}"), L!("\u{130}"), true); // prefix is longer
+        validate_prefix(L!("i"), L!("\u{130}"), true);
+        validate_prefix(L!("gs"), L!("gs_"), true);
+        validate_prefix(L!("gs_"), L!("gs"), false);
+        assert_eq!("\u{130}n".to_lowercase().as_str(), "i\u{307}n");
+        validate_prefix(L!("echo in"), L!("echo \u{130}nstall"), false);
+    }
+
+    /// Verifies: REQ-SHELL-457. Technique: partition, boundary. Oracle: specification.
+    ///
+    /// A case-insensitive suffix compares full lowercase mappings from the end: the dotted
+    /// capital I (U+0130) ends with the combining dot above (U+0307), not with `i`.
+    #[test]
+    fn a_case_insensitive_suffix_compares_full_lowercase_mappings() {
+        validate_suffix(L!("i"), L!("_i"), true);
+        validate_suffix(L!("i\u{307}"), L!("\u{130}"), true);
+        validate_suffix(L!("\u{130}"), L!("i\u{307}"), true); // suffix is longer
+        validate_suffix(L!("\u{130}"), L!("_\u{130}"), true);
+        validate_suffix(L!("i"), L!("_\u{130}"), false);
+        validate_suffix(L!("gs"), L!("_gs"), true);
+        validate_suffix(L!("_gs "), L!("gs"), false);
+    }
+
+    /// Verifies: REQ-SHELL-457. Technique: partition. Oracle: specification.
+    ///
+    /// A case-insensitive search finds the first place the needle occurs without regard to
+    /// case, and none where it does not occur in order.
+    #[test]
+    fn a_case_insensitive_search_finds_the_first_occurrence() {
+        validate_find(L!("alpha"), L!("alpha"), false, Some(0));
+        validate_find(L!("alphab"), L!("alpha"), false, Some(0));
+        validate_find(L!("alpha"), L!("balpha"), false, None);
+        validate_find(L!("balpha"), L!("alpha"), false, Some(1));
+        validate_find(L!("alphab"), L!("balpha"), false, None);
+        validate_find(L!("balpha"), L!("lPh"), false, Some(2));
+        validate_find(L!("balpha"), L!("Plh"), false, None);
+        // O with diaeresis (U+00D6) found by its lowercase (U+00F6).
+        validate_find(L!("echo \u{d6}"), L!("\u{f6}"), false, Some(5));
+        validate_find(L!("alpha"), L!(""), false, Some(0));
+    }
+
+    /// Verifies: REQ-SHELL-53. Technique: partition. Oracle: specification.
+    ///
+    /// A fuzzy search takes `-` and `_` as one character (fish-shell issue 3584), but no other
+    /// two characters.
+    #[test]
+    fn a_fuzzy_search_takes_dash_and_underscore_as_one() {
+        validate_find(L!("alpha"), L!("alpha"), true, Some(0));
+        validate_find(L!("alphab"), L!("alpha"), true, Some(0));
+        validate_find(L!("alpha-b"), L!("alpha_b"), true, Some(0));
+        validate_find(L!("alpha-_"), L!("alpha_-"), true, Some(0));
+        validate_find(L!("alpha-b"), L!("alpha b"), true, None);
+    }
+
+    /// Verifies: REQ-SHELL-53. Technique: decision-table. Oracle: specification.
+    ///
+    /// A fuzzy match names its kind -- exact, prefix, substring or subsequence -- and the
+    /// case-folding it needed -- same case, smart case for a lowercase needle, insensitive for
+    /// one with capitals; a subsequence is found in the same case only.
+    #[test]
+    fn a_fuzzy_match_names_its_kind_and_its_case_folding() {
+        use CaseSensitivity::{Insensitive, Sensitive, Smart};
+        use ContainType::{Exact, Prefix, Subseq, Substr};
+
+        validate_fuzzy(L!(""), L!(""), Some((Exact, Sensitive)));
+        validate_fuzzy(L!("alpha"), L!("alpha"), Some((Exact, Sensitive)));
+        validate_fuzzy(L!("alp"), L!("alpha"), Some((Prefix, Sensitive)));
+        validate_fuzzy(L!("alpha"), L!("AlPhA"), Some((Exact, Smart)));
+        validate_fuzzy(L!("alpha"), L!("AlPhA!"), Some((Prefix, Smart)));
+        validate_fuzzy(L!("ALPHA"), L!("alpha!"), Some((Prefix, Insensitive)));
+        validate_fuzzy(L!("ALPHA!"), L!("alPhA!"), Some((Exact, Insensitive)));
+        validate_fuzzy(L!("alPh"), L!("ALPHA!"), Some((Prefix, Insensitive)));
+        validate_fuzzy(L!("LPH"), L!("ALPHA!"), Some((Substr, Sensitive)));
+        validate_fuzzy(L!("lph"), L!("AlPhA!"), Some((Substr, Smart)));
+        validate_fuzzy(L!("lPh"), L!("ALPHA!"), Some((Substr, Insensitive)));
+        validate_fuzzy(L!("AA"), L!("ALPHA!"), Some((Subseq, Sensitive)));
         // no subseq icase
-        validate!("lh", "ALPHA!", None);
-        validate!("BB", "ALPHA!", None);
+        validate_fuzzy(L!("lh"), L!("ALPHA!"), None);
+        validate_fuzzy(L!("BB"), L!("ALPHA!"), None);
+        assert_eq!(
+            string_fuzzy_match_string(L!("al"), L!("lalpha"), true),
+            None,
+            "an anchored match is exact or a prefix"
+        );
     }
 
+    /// Verifies: REQ-SHELL-53. Technique: decision-table. Oracle: specification.
+    ///
+    /// Matches rank by kind -- exact and prefix alike, then substring, then subsequence -- and
+    /// within a kind by case, smart case as same case (fish-shell issue 3978) before
+    /// insensitive; a match from a separator ranks after every other.
     #[test]
-    fn test_split_string_tok() {
-        macro_rules! validate {
-            ($val:expr, $seps:expr, $max_len:expr, $expected:expr) => {
-                assert_eq!(split_string_tok(L!($val), L!($seps), $max_len), $expected,);
-            };
-        }
-        validate!(" hello \t   world", " \t\n", None, vec!["hello", "world"]);
-        validate!(" stuff ", " ", Some(0), vec![] as Vec<&wstr>);
-        validate!(" stuff ", " ", Some(1), vec![" stuff "]);
-        validate!(
-            " hello \t   world  andstuff ",
-            " \t\n",
+    fn better_matches_rank_lower() {
+        use CaseSensitivity::{Insensitive, Sensitive, Smart};
+        use ContainType::{Exact, Prefix, Subseq, Substr};
+
+        let rank = |typ, case_fold| StringFuzzyMatch::new(typ, case_fold).rank();
+        assert_eq!(rank(Exact, Sensitive), rank(Prefix, Sensitive));
+        assert_eq!(rank(Prefix, Smart), rank(Prefix, Sensitive));
+        assert!(rank(Prefix, Sensitive) < rank(Prefix, Insensitive));
+        assert!(rank(Prefix, Insensitive) < rank(Substr, Sensitive));
+        assert!(rank(Substr, Insensitive) < rank(Subseq, Sensitive));
+
+        let mut from_separator = StringFuzzyMatch::exact_match();
+        from_separator.from_separator = true;
+        assert!(rank(Subseq, Insensitive) < from_separator.rank());
+        assert!(StringFuzzyMatch::exact_match().is_samecase_exact());
+        assert!(!StringFuzzyMatch::exact_match().requires_full_replacement());
+        assert!(StringFuzzyMatch::new(Prefix, Smart).requires_full_replacement());
+        assert!(StringFuzzyMatch::new(Substr, Sensitive).requires_full_replacement());
+    }
+
+    /// Verifies: REQ-SHELL-457. Technique: boundary. Oracle: specification.
+    ///
+    /// Splitting by runs of separators gives the fields between them, at most the count
+    /// asked, the last of them the rest of the text but its first separator; a NUL may be a
+    /// separator.
+    #[test]
+    fn splitting_by_separator_runs_keeps_the_rest_in_the_last_field() {
+        validate_split(
+            L!(" hello \t   world"),
+            L!(" \t\n"),
+            None,
+            &["hello", "world"],
+        );
+        validate_split(L!(" stuff "), L!(" "), Some(0), &[]);
+        validate_split(L!(" stuff "), L!(" "), Some(1), &[" stuff "]);
+        validate_split(
+            L!(" hello \t   world  andstuff "),
+            L!(" \t\n"),
             Some(3),
-            vec!["hello", "world", " andstuff "]
+            &["hello", "world", " andstuff "],
         );
         // NUL chars are OK.
-        validate!("hello \x00  world", " \0", None, vec!["hello", "world"]);
+        validate_split(
+            L!("hello \x00  world"),
+            L!(" \0"),
+            None,
+            &["hello", "world"],
+        );
+        validate_split(L!("   "), L!(" "), None, &[]);
     }
 
+    /// Verifies: REQ-SHELL-457. Technique: boundary. Oracle: specification.
+    ///
+    /// Joining puts the separator between each two strings and nowhere else, nothing for no
+    /// strings.
     #[test]
-    fn test_join_strings() {
+    fn joining_puts_the_separator_between_each_two_strings() {
         let empty: &[&wstr] = &[];
         assert_eq!(join_strings(empty, '/'), "");
         assert_eq!(join_strings(&[] as &[&wstr], '/'), "");
@@ -729,11 +843,16 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SHELL-457. Technique: boundary. Oracle: specification.
+    ///
+    /// The lines of a text are the stretches between its newlines, an empty one between two
+    /// newlines kept, none after the last newline.
     #[test]
-    fn test_line_iterator() {
+    fn lines_are_the_stretches_between_newlines() {
         let text = b"Alpha\nBeta\nGamma\n\nDelta\n";
         let mut lines = vec![];
         let iter = LineIterator::new(text);
+        assert!(format!("{iter:?}").starts_with("LineIterator"));
         for line in iter {
             lines.push(line);
         }
@@ -747,10 +866,15 @@ mod tests {
                 &b"Delta"[..]
             ]
         );
+        assert_eq!(LineIterator::new(b"one").collect::<Vec<_>>(), [&b"one"[..]]);
+        assert_eq!(LineIterator::new(b"").count(), 0);
     }
 
+    /// Verifies: REQ-SHELL-457. Technique: boundary. Oracle: specification.
+    ///
+    /// Each newline counts once, and a text without one counts none.
     #[test]
-    fn test_count_newlines() {
+    fn each_newline_counts_once() {
         assert_eq!(count_newlines(L!("")), 0);
         assert_eq!(count_newlines(L!("foo")), 0);
         assert_eq!(count_newlines(L!("foo\nbar")), 1);
@@ -759,19 +883,55 @@ mod tests {
         assert_eq!(count_newlines(L!("\n\n")), 2);
     }
 
+    /// Verifies: REQ-SHELL-457. Technique: boundary. Oracle: specification.
+    ///
+    /// Trimming removes the characters given, whitespace by default, from both ends and
+    /// nothing between; a text of nothing else becomes empty.
     #[test]
-    fn test_trim() {
-        fn test_trim(input: &wstr, any_of: Option<&wstr>, expect: &wstr) {
-            assert_eq!(trim(input, any_of), expect);
+    fn trimming_removes_the_given_characters_from_both_ends() {
+        validate_trim(L!("foo"), None, L!("foo"));
+        validate_trim(L!("fooff"), Some(L!("f")), L!("oo"));
+        validate_trim(L!("  foo  "), None, L!("foo"));
+        validate_trim(L!(""), None, L!(""));
+        validate_trim(L!("  \n\n\n"), None, L!(""));
+        validate_trim(L!(" a b "), None, L!("a b"));
+        validate_trim(L!("\tx"), None, L!("x"));
+    }
 
-            let mut s = input.to_owned();
-            trim_in_place(&mut s, any_of);
-            assert_eq!(s, expect);
-        }
-        test_trim(L!("foo"), None, L!("foo"));
-        test_trim(L!("fooff"), Some(L!("f")), L!("oo"));
-        test_trim(L!("  foo  "), None, L!("foo"));
-        test_trim(L!(""), None, L!(""));
-        test_trim(L!("  \n\n\n"), None, L!(""));
+    /// Verifies: REQ-SHELL-457. Technique: boundary. Oracle: specification.
+    ///
+    /// The backslashes before a place are counted back to the first other character, one past
+    /// the end included.
+    #[test]
+    fn the_backslashes_before_a_place_are_counted_back() {
+        let text = L!("a\\\\b\\");
+        assert_eq!(count_preceding_backslashes(text, 0), 0);
+        assert_eq!(count_preceding_backslashes(text, 3), 2);
+        assert_eq!(count_preceding_backslashes(text, 4), 0);
+        assert_eq!(count_preceding_backslashes(text, 5), 1);
+    }
+
+    /// Verifies: REQ-SHELL-145. Technique: partition. Oracle: specification.
+    ///
+    /// A character's visible width is its width on a terminal, none for one without a defined
+    /// width, and one column back for a backspace.
+    #[test]
+    fn a_backspace_takes_a_column_back_and_a_control_none() {
+        assert_eq!(fish_wcwidth_visible('a'), 1);
+        assert_eq!(fish_wcwidth_visible('\u{4e00}'), 2);
+        assert_eq!(fish_wcwidth_visible('\x07'), 0);
+        assert_eq!(fish_wcwidth_visible('\x08'), -1);
+    }
+
+    /// Verifies: REQ-SHELL-457. Technique: partition. Oracle: specification.
+    ///
+    /// One sequence is equal to another, a proper prefix of it, or neither.
+    #[test]
+    fn a_sequence_is_equal_to_another_its_prefix_or_neither() {
+        let chars = |text: &'static str| text.chars();
+        assert_eq!(is_prefix(chars("ab"), chars("ab")), Some(IsPrefix::Equal));
+        assert_eq!(is_prefix(chars("a"), chars("ab")), Some(IsPrefix::Prefix));
+        assert_eq!(is_prefix(chars("ab"), chars("a")), None);
+        assert_eq!(is_prefix(chars("b"), chars("ab")), None);
     }
 }

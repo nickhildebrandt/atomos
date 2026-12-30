@@ -110,7 +110,7 @@ dependencies = [
 name = "atomos-aosh"
 version = "0.1.0"
 dependencies = [
- "atomos-aosh-color",
+ "atomos-aosh-colour",
  "atomos-aosh-common",
  "atomos-aosh-fallback",
  "atomos-aosh-feature-flags",
@@ -132,7 +132,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-aosh-color"
+name = "atomos-aosh-colour"
 version = "0.1.0"
 dependencies = [
  "atomos-aosh-common",
@@ -144,9 +144,11 @@ name = "atomos-aosh-common"
 version = "0.1.0"
 dependencies = [
  "atomos-aosh-feature-flags",
+ "atomos-aosh-util",
  "atomos-aosh-widestring",
  "libc",
  "nix",
+ "thiserror",
 ]
 
 [[package]]
@@ -177,6 +179,7 @@ name = "atomos-aosh-printf"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "thiserror",
  "unicode-segmentation",
  "unicode-width",
  "widestring",
@@ -232,6 +235,7 @@ version = "0.1.0"
 name = "atomos-aosh-widestring"
 version = "0.1.0"
 dependencies = [
+ "atomos-aosh-util",
  "libc",
  "unicode-width",
  "widestring",
