@@ -96,7 +96,7 @@ fn the_internal_ca_s_profile_says_its_algorithm_by_its_key_s_kind() {
     for (profile, said) in [
         (&P384, "ECDSA P-384 with SHA-384"),
         (&ED25519, "Ed25519"),
-        (&RSA, "RSA, PKCS #1 v1.5 with SHA-256"),
+        (&RSA, "RSA-4096, PKCS#1 v1.5 over SHA-256"),
     ] {
         assert_eq!(Profile::Certificates(profile).primary(), said);
     }

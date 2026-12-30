@@ -67,7 +67,8 @@ use atomos_openssl::ssl::{
 use atomos_openssl::x509::X509;
 
 use super::{Asked, Client, NO_SITE_READ, Offered, alpn_list, server};
-use crate::key::{Kind, PrivateKey};
+use crate::key::PrivateKey;
+use crate::policy::keys::KeyKind;
 use crate::policy::{Named, Peer};
 
 /// What a step of a [`Session`] came to.
@@ -187,7 +188,7 @@ impl Acceptor {
     /// certificate or the server, or a protocol's name is empty or longer
     /// than 255 bytes.
     pub fn self_certified(name: &str, protocols: &[&[u8]]) -> Result<Self, Error> {
-        let key = PrivateKey::generate(Kind::EcdsaP384).map_err(|why| Error::Unmade { why })?;
+        let key = PrivateKey::made(KeyKind::TestServer).map_err(|why| Error::Unmade { why })?;
         let own = server::certified(name, &key).map_err(|why| Error::Unmade { why })?;
         let acceptor =
             server::acceptor(&own.x509, &key.key, Peer::Visitor(None)).map_err(unmade)?;
@@ -490,7 +491,8 @@ mod tests {
     use atomos_openssl::ssl;
 
     use super::{Acceptor, Error, Session, Step, Want, stepped};
-    use crate::key::{Kind, PrivateKey};
+    use crate::key::PrivateKey;
+    use crate::policy::keys::KeyKind;
     use crate::tls::{Client, server};
 
     /// A server's session from `acceptor` and a client's from `client` to
@@ -604,7 +606,7 @@ mod tests {
 
     #[test]
     fn a_server_presents_the_certificate_and_key_it_is_handed_with_the_chain_above() {
-        let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+        let key = PrivateKey::made(KeyKind::TestServer).expect("a key");
         let own = server::certified("presented.test", &key).expect("a certificate");
         let pem = own.x509.to_pem().expect("its PEM");
         let key = key
