@@ -141,7 +141,8 @@ pub struct Payload<'a> {
 /// of its own ([`crate::pcr::measured`]).
 #[derive(Debug)]
 pub struct Profile<'a> {
-    /// What its `.profile` says: `ID=` and `TITLE=` lines.
+    /// What its `.profile` says: `ID=` and `TITLE=` lines, and nothing
+    /// else ([`Error::ProfileSays`]).
     pub metadata: &'a [u8],
     /// The sections it carries in place of the base's.
     pub sections: &'a [Payload<'a>],
@@ -218,6 +219,23 @@ pub enum Error {
          given whole, its .profile and the sections it carries in place of the base's"
     )]
     Misplaced,
+
+    /// A profile's `.profile` says more than its `ID=` and `TITLE=`: the keys
+    /// systemd's stub acts on beyond them change what a start trusts -- from
+    /// release 263 a `TOFU=` token has it trust unsigned add-ons on first use
+    /// (src/boot/tofu.c@v263) -- and no profile of atomos's asks for any.
+    #[error(
+        "uki: profile {profile}'s .profile says {key}, and a profile says its ID= and TITLE= \
+         alone -- systemd's stub acts on more, a TOFU= token from release 263 trusting unsigned \
+         add-ons on first use"
+    )]
+    ProfileSays {
+        /// The profile, counted from nought in the order given.
+        profile: usize,
+        /// The key of the line that says more, as far as its `=`, or the
+        /// whole line where it has none.
+        key: String,
+    },
 
     /// A profile asked of an image that does not carry it.
     #[error(
@@ -731,6 +749,34 @@ fn given_once(
     Ok(())
 }
 
+/// Each profile's `.profile` its `ID=` and `TITLE=` lines alone
+/// ([`Error::ProfileSays`]), beside lines that say nothing -- empty, or a
+/// comment, as the environment file's form the stub reads it in has them:
+/// what a profile may say is named, so that no key the stub acts on beyond
+/// them -- `TOFU=` among them -- is ever written.
+fn said_alone(profiles: &[Profile<'_>]) -> Result<(), Error> {
+    for (profile, given) in profiles.iter().enumerate() {
+        for line in given.metadata.split(|byte| *byte == b'\n') {
+            if line.is_empty()
+                || line.starts_with(b"#")
+                || line.starts_with(b"ID=")
+                || line.starts_with(b"TITLE=")
+            {
+                continue;
+            }
+            let key = line
+                .iter()
+                .position(|byte| *byte == b'=')
+                .map_or(line, |at| &line[..=at]);
+            return Err(Error::ProfileSays {
+                profile,
+                key: String::from_utf8_lossy(key).into_owned(),
+            });
+        }
+    }
+    Ok(())
+}
+
 /// [`open`], with the size limit as an argument.
 fn open_within<'a>(
     stub: &[u8],
@@ -738,6 +784,7 @@ fn open_within<'a>(
     limit: u64,
 ) -> Result<(Vec<u8>, Open<'a>), Error> {
     given_once(payloads, last, profiles)?;
+    said_alone(profiles)?;
     declared_within(stub, payloads, profiles, limit)?;
 
     let pe = Pe::parse(stub)?;
