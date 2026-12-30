@@ -459,52 +459,10 @@ pub const MODULES: &[&str] = &["squashfs", "overlay"];
 /// needs (decision 0061, roadmap M15.71).
 pub const MODULE_DIRECTORY: &str = "/modules";
 
-/// A table of the kernel's modules `atomos-init` reads below a module
-/// directory -- [`MODULE_DIRECTORY`] in the initramfs, or the image's own --
-/// by the file `depmod` writes it to. Every reader of a table names it by
-/// this, and [`read_in_the_initramfs`] lists [`ModuleTable::ALL`], so that a
-/// table read is one the image's own archive is held to lay (REQ-BOOT-255).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ModuleTable {
-    /// `modules.dep`: each module's place and what it needs loaded first.
-    Dependencies,
-    /// `modules.softdep`: what a module asks loaded beside it.
-    SoftDependencies,
-    /// `modules.alias`: the devices each module drives.
-    Aliases,
-    /// `modules.builtin`: the modules built into the kernel.
-    Builtin,
-    /// `modules.builtin.alias`: the devices the built-in modules drive.
-    BuiltinAliases,
-}
-
-impl ModuleTable {
-    /// Every table, each once.
-    pub const ALL: [Self; 5] = [
-        Self::Dependencies,
-        Self::SoftDependencies,
-        Self::Aliases,
-        Self::Builtin,
-        Self::BuiltinAliases,
-    ];
-
-    /// The table's file in a module directory, as `depmod` names it.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        use atomos_kernel_modules::{aliases, builtin, dependencies, soft};
-        match self {
-            Self::Dependencies => dependencies::FILE,
-            Self::SoftDependencies => soft::SOFTDEP_FILE,
-            Self::Aliases => aliases::FILE,
-            Self::Builtin => builtin::FILE,
-            Self::BuiltinAliases => aliases::BUILTIN_FILE,
-        }
-    }
-}
-
 /// Every file `atomos-init` reads from the initramfs, by the names its
 /// readers read them by (REQ-BOOT-255): the image's own command line,
-/// which the kernel's is held to ([`read`]), and every [`ModuleTable`] of
+/// which the kernel's is held to ([`read`]), and every
+/// [`atomos_kernel_modules::ModuleTable`] of
 /// [`MODULE_DIRECTORY`] -- `modules.dep`, `modules.softdep` and
 /// `modules.alias`, which the tree it loads by is read from, and
 /// `modules.builtin` and `modules.builtin.alias`, which the search for the
@@ -517,7 +475,10 @@ impl ModuleTable {
 #[must_use]
 pub fn read_in_the_initramfs() -> Vec<String> {
     std::iter::once(atomos_image_names::COMMAND_LINE.to_owned())
-        .chain(ModuleTable::ALL.map(|table| format!("{MODULE_DIRECTORY}/{}", table.word())))
+        .chain(
+            atomos_kernel_modules::ModuleTable::ALL
+                .map(|table| format!("{MODULE_DIRECTORY}/{}", table.word())),
+        )
         .collect()
 }
 
@@ -1276,12 +1237,14 @@ mod tests {
     /// compiler holds whole, so that a table added is a variant here first.
     /// Oracle: `depmod`'s files (`man 5 modules.dep`, the kernel's
     /// `scripts/depmod.sh`): each table is the file `depmod` names it, every
-    /// one is in [`super::ModuleTable::ALL`] once, and every one is a file
+    /// one is in [`atomos_kernel_modules::ModuleTable::ALL`] once, and every one is a file
     /// `atomos-init` reads from the initramfs, which the image's own archive
     /// is held to lay.
     #[test]
     fn every_module_table_a_reader_names_is_one_the_initramfs_is_held_to() {
-        use super::{MODULE_DIRECTORY, ModuleTable, read_in_the_initramfs};
+        use atomos_kernel_modules::ModuleTable;
+
+        use super::{MODULE_DIRECTORY, read_in_the_initramfs};
         let place = |table: ModuleTable| match table {
             ModuleTable::Dependencies => (0, "modules.dep"),
             ModuleTable::SoftDependencies => (1, "modules.softdep"),
