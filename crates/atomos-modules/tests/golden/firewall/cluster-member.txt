@@ -8,7 +8,7 @@ nf_conntrack
 flush ruleset
 
 table inet atomos {
-	# On lab: connections from one member, counted per new connection at 600/minute burst 200 packets.
+	# On lab: connections from one member, counted per connection, once its handshake completed: 600/minute burst 200 packets.
 	set cluster.tcp2379.lab {
 		type ipv4_addr
 		size 65535
@@ -44,7 +44,29 @@ table inet atomos {
 		gc-interval 1m
 	}
 
-	# On lab: connections from one member, counted per new connection at 600/minute burst 200 packets.
+	# On lab: handshakes begun from one address, counted per SYN: 68/second burst 1024 packets.
+	set cluster.tcp2379.lab.begun {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The same over IPv6, counted per address, the network's clients sharing one /64.
+	set cluster.tcp2379.lab.6.begun {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The handshakes begun past them, each an attack in an address's name.
+	counter forged.cluster.tcp2379.lab {
+	}
+
+	# On lab: connections from one member, counted per connection, once its handshake completed: 600/minute burst 200 packets.
 	set cluster.tcp2380.lab {
 		type ipv4_addr
 		size 65535
@@ -80,7 +102,29 @@ table inet atomos {
 		gc-interval 1m
 	}
 
-	# On lab: connections from one member, counted per new connection at 600/minute burst 200 packets.
+	# On lab: handshakes begun from one address, counted per SYN: 68/second burst 1024 packets.
+	set cluster.tcp2380.lab.begun {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The same over IPv6, counted per address, the network's clients sharing one /64.
+	set cluster.tcp2380.lab.6.begun {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The handshakes begun past them, each an attack in an address's name.
+	counter forged.cluster.tcp2380.lab {
+	}
+
+	# On lab: connections from one member, counted per connection, once its handshake completed: 600/minute burst 200 packets.
 	set cluster.tcp6443.lab {
 		type ipv4_addr
 		size 65535
@@ -116,7 +160,29 @@ table inet atomos {
 		gc-interval 1m
 	}
 
-	# On lab: connections from one member, counted per new connection at 600/minute burst 200 packets.
+	# On lab: handshakes begun from one address, counted per SYN: 68/second burst 1024 packets.
+	set cluster.tcp6443.lab.begun {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The same over IPv6, counted per address, the network's clients sharing one /64.
+	set cluster.tcp6443.lab.6.begun {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The handshakes begun past them, each an attack in an address's name.
+	counter forged.cluster.tcp6443.lab {
+	}
+
+	# On lab: connections from one member, counted per connection, once its handshake completed: 600/minute burst 200 packets.
 	set cluster.tcp10250.lab {
 		type ipv4_addr
 		size 65535
@@ -152,7 +218,29 @@ table inet atomos {
 		gc-interval 1m
 	}
 
-	# On lab: flows started from one member, counted per new connection at 600/minute burst 200 packets.
+	# On lab: handshakes begun from one address, counted per SYN: 68/second burst 1024 packets.
+	set cluster.tcp10250.lab.begun {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The same over IPv6, counted per address, the network's clients sharing one /64.
+	set cluster.tcp10250.lab.6.begun {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# The handshakes begun past them, each an attack in an address's name.
+	counter forged.cluster.tcp10250.lab {
+	}
+
+	# On lab: flows started from one member, counted per flow, at its first packet: 600/minute burst 200 packets.
 	set cluster.udp51820.lab {
 		type ipv4_addr
 		size 65535
@@ -263,14 +351,34 @@ table inet atomos {
 		# reached at all is decided below. A ceiling one machine can exhaust
 		# would take the service away from everybody else, so each is counted
 		# per client (§12).
-		iifname "lab" tcp dport 2379 ct state new update @cluster.tcp2379.lab { ip saddr limit rate over 600/minute burst 200 packets } drop	# connections from one member
-		iifname "lab" tcp dport 2379 ct state new update @cluster.tcp2379.lab.6 { ip6 saddr limit rate over 600/minute burst 200 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
-		iifname "lab" tcp dport 2380 ct state new update @cluster.tcp2380.lab { ip saddr limit rate over 600/minute burst 200 packets } drop	# connections from one member
-		iifname "lab" tcp dport 2380 ct state new update @cluster.tcp2380.lab.6 { ip6 saddr limit rate over 600/minute burst 200 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
-		iifname "lab" tcp dport 6443 ct state new update @cluster.tcp6443.lab { ip saddr limit rate over 600/minute burst 200 packets } drop	# connections from one member
-		iifname "lab" tcp dport 6443 ct state new update @cluster.tcp6443.lab.6 { ip6 saddr limit rate over 600/minute burst 200 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
-		iifname "lab" tcp dport 10250 ct state new update @cluster.tcp10250.lab { ip saddr limit rate over 600/minute burst 200 packets } drop	# connections from one member
-		iifname "lab" tcp dport 10250 ct state new update @cluster.tcp10250.lab.6 { ip6 saddr limit rate over 600/minute burst 200 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
+		iifname "lab" tcp dport 2379 ct state new update @cluster.tcp2379.lab.begun { ip saddr limit rate over 68/second burst 1024 packets } ct mark set ct mark | 0x20000000	# handshakes begun from one address, which the connection table holds until they complete
+		iifname "lab" tcp dport 2379 ct state new update @cluster.tcp2379.lab.6.begun { ip6 saddr limit rate over 68/second burst 1024 packets } ct mark set ct mark | 0x20000000	# the same over IPv6, per address, the network's clients sharing one /64
+		iifname "lab" tcp dport 2379 ct mark & 0x20000000 == 0x20000000 limit rate 10/second burst 20 packets log prefix "atomos-forged lab tcp/2379: " level warn	# past them: an attack in the address's name, said with it
+		iifname "lab" tcp dport 2379 ct mark & 0x20000000 == 0x20000000 counter name "forged.cluster.tcp2379.lab" drop	# and counted
+		iifname "lab" tcp dport 2379 ct mark & 0x80000000 == 0x80000000 drop	# connections from one member: the rest of a connection refused
+		iifname "lab" tcp dport 2379 meta nfproto ipv4 ct state established ct direction original ct expiration > 2m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000 update @cluster.tcp2379.lab { ip saddr limit rate over 600/minute burst 200 packets } ct mark set ct mark | 0x80000000 reject with tcp reset	# connections from one member
+		iifname "lab" tcp dport 2379 meta nfproto ipv6 ct state established ct direction original ct expiration > 2m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000 update @cluster.tcp2379.lab.6 { ip6 saddr limit rate over 600/minute burst 200 packets } ct mark set ct mark | 0x80000000 reject with tcp reset	# the same over IPv6, per address, the network's clients sharing one /64
+		iifname "lab" tcp dport 2380 ct state new update @cluster.tcp2380.lab.begun { ip saddr limit rate over 68/second burst 1024 packets } ct mark set ct mark | 0x20000000	# handshakes begun from one address, which the connection table holds until they complete
+		iifname "lab" tcp dport 2380 ct state new update @cluster.tcp2380.lab.6.begun { ip6 saddr limit rate over 68/second burst 1024 packets } ct mark set ct mark | 0x20000000	# the same over IPv6, per address, the network's clients sharing one /64
+		iifname "lab" tcp dport 2380 ct mark & 0x20000000 == 0x20000000 limit rate 10/second burst 20 packets log prefix "atomos-forged lab tcp/2380: " level warn	# past them: an attack in the address's name, said with it
+		iifname "lab" tcp dport 2380 ct mark & 0x20000000 == 0x20000000 counter name "forged.cluster.tcp2380.lab" drop	# and counted
+		iifname "lab" tcp dport 2380 ct mark & 0x80000000 == 0x80000000 drop	# connections from one member: the rest of a connection refused
+		iifname "lab" tcp dport 2380 meta nfproto ipv4 ct state established ct direction original ct expiration > 2m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000 update @cluster.tcp2380.lab { ip saddr limit rate over 600/minute burst 200 packets } ct mark set ct mark | 0x80000000 reject with tcp reset	# connections from one member
+		iifname "lab" tcp dport 2380 meta nfproto ipv6 ct state established ct direction original ct expiration > 2m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000 update @cluster.tcp2380.lab.6 { ip6 saddr limit rate over 600/minute burst 200 packets } ct mark set ct mark | 0x80000000 reject with tcp reset	# the same over IPv6, per address, the network's clients sharing one /64
+		iifname "lab" tcp dport 6443 ct state new update @cluster.tcp6443.lab.begun { ip saddr limit rate over 68/second burst 1024 packets } ct mark set ct mark | 0x20000000	# handshakes begun from one address, which the connection table holds until they complete
+		iifname "lab" tcp dport 6443 ct state new update @cluster.tcp6443.lab.6.begun { ip6 saddr limit rate over 68/second burst 1024 packets } ct mark set ct mark | 0x20000000	# the same over IPv6, per address, the network's clients sharing one /64
+		iifname "lab" tcp dport 6443 ct mark & 0x20000000 == 0x20000000 limit rate 10/second burst 20 packets log prefix "atomos-forged lab tcp/6443: " level warn	# past them: an attack in the address's name, said with it
+		iifname "lab" tcp dport 6443 ct mark & 0x20000000 == 0x20000000 counter name "forged.cluster.tcp6443.lab" drop	# and counted
+		iifname "lab" tcp dport 6443 ct mark & 0x80000000 == 0x80000000 drop	# connections from one member: the rest of a connection refused
+		iifname "lab" tcp dport 6443 meta nfproto ipv4 ct state established ct direction original ct expiration > 2m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000 update @cluster.tcp6443.lab { ip saddr limit rate over 600/minute burst 200 packets } ct mark set ct mark | 0x80000000 reject with tcp reset	# connections from one member
+		iifname "lab" tcp dport 6443 meta nfproto ipv6 ct state established ct direction original ct expiration > 2m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000 update @cluster.tcp6443.lab.6 { ip6 saddr limit rate over 600/minute burst 200 packets } ct mark set ct mark | 0x80000000 reject with tcp reset	# the same over IPv6, per address, the network's clients sharing one /64
+		iifname "lab" tcp dport 10250 ct state new update @cluster.tcp10250.lab.begun { ip saddr limit rate over 68/second burst 1024 packets } ct mark set ct mark | 0x20000000	# handshakes begun from one address, which the connection table holds until they complete
+		iifname "lab" tcp dport 10250 ct state new update @cluster.tcp10250.lab.6.begun { ip6 saddr limit rate over 68/second burst 1024 packets } ct mark set ct mark | 0x20000000	# the same over IPv6, per address, the network's clients sharing one /64
+		iifname "lab" tcp dport 10250 ct mark & 0x20000000 == 0x20000000 limit rate 10/second burst 20 packets log prefix "atomos-forged lab tcp/10250: " level warn	# past them: an attack in the address's name, said with it
+		iifname "lab" tcp dport 10250 ct mark & 0x20000000 == 0x20000000 counter name "forged.cluster.tcp10250.lab" drop	# and counted
+		iifname "lab" tcp dport 10250 ct mark & 0x80000000 == 0x80000000 drop	# connections from one member: the rest of a connection refused
+		iifname "lab" tcp dport 10250 meta nfproto ipv4 ct state established ct direction original ct expiration > 2m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000 update @cluster.tcp10250.lab { ip saddr limit rate over 600/minute burst 200 packets } ct mark set ct mark | 0x80000000 reject with tcp reset	# connections from one member
+		iifname "lab" tcp dport 10250 meta nfproto ipv6 ct state established ct direction original ct expiration > 2m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000 update @cluster.tcp10250.lab.6 { ip6 saddr limit rate over 600/minute burst 200 packets } ct mark set ct mark | 0x80000000 reject with tcp reset	# the same over IPv6, per address, the network's clients sharing one /64
 		iifname "lab" udp dport 51820 ct state new update @cluster.udp51820.lab { ip saddr limit rate over 600/minute burst 200 packets } drop	# flows started from one member
 		iifname "lab" udp dport 51820 ct state new update @cluster.udp51820.lab.6 { ip6 saddr limit rate over 600/minute burst 200 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
 

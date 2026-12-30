@@ -177,10 +177,10 @@ What is opened, and from where. Nothing else is:
 | The resolver | `udp/53`, `tcp/53` | each `provider` network | 200 a second, a burst of 100, by address | every packet |
 | DHCP | `udp/67` | each `provider` network with a `dhcp` block | 60 a minute, a burst of 5, **by hardware address** | every packet |
 | The clock | `udp/123` | each `provider` network | 60 a minute, a burst of 8, by address | every packet |
-| SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, a burst of 5, by address | new connections |
-| The keys of the clock | `tcp/4460` | each `provider` network, where the machine serves NTS | 30 a minute, a burst of 5, by address | new connections |
-| A WireGuard access | `udp/<port>`, 51820 unless written | the exposed network | 60 a second, a burst of 256, by address | handshakes begun |
-| A router pair's DHCP failover | `tcp/8001` | each network the pair hands addresses out on -- provided, with `dhcp` -- **from the partner's own address there alone** | 120 a minute, a burst of 30, by address | new connections |
+| SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, a burst of 5, by address | connections, once their handshake completed |
+| The keys of the clock | `tcp/4460` | each `provider` network, where the machine serves NTS | 30 a minute, a burst of 5, by address | connections, once their handshake completed |
+| A WireGuard access | `udp/<port>`, 51820 unless written | the exposed network | 60 a second, a burst of 256, by address | handshakes begun by an address WireGuard has not answered; answered to one it has |
+| A router pair's DHCP failover | `tcp/8001` | each network the pair hands addresses out on -- provided, with `dhcp` -- **from the partner's own address there alone** | 120 a minute, a burst of 30, by address | connections, once their handshake completed |
 | The reflector of multicast DNS and SSDP | `udp/5353`, `udp/1900`; `udp/61900`, the answers to its searches | each network that takes part in a reflected pair ([reflect](reflect.md)); the search port on each one whose announcements are reflected | 100 a second, a burst of 100, by address | every packet |
 
 Why each number is what it is, as the module records it:
@@ -217,6 +217,54 @@ Why each number is what it is, as the module records it:
   (`ratelimiter.c`, 20 a second, 5 at once) stays behind it, counting while
   handshakes queue; a source without the server's public key cannot make a
   handshake's first MAC and is dropped unanswered.
+- **On what an address proved** (attack-r9-1, REQ-FIREWALL-210,
+  REQ-FIREWALL-223): a source address is whatever a packet's sender writes,
+  and a count of the first packet that claims it is spent by whoever claims
+  it -- a storm of forged initiations in a peer's name silenced the peer in
+  ten runs of ten, forty forged SYNs kept a client out of SSH. So a TCP
+  connection is counted once, at its first packet the connection tracker
+  calls established in the direction it began, whose sender answered the
+  SYN-ACK at the address it claims -- and which moved the tracker's entry
+  on past the answered handshake's minute (`ct expiration > 1m`): the
+  tracker calls a packet established whatever it acknowledges once the
+  SYN-ACK went back, and moves the entry on only for a segment within its
+  window, 66,001 numbers of 2^32 (Linux 6.12, measured) -- to an
+  established connection's days, or to a closing one's two minutes where
+  the segment carries the request and the FIN at once, as a client of one
+  request sends it, which a count of more than two minutes let past every
+  ceiling (25 of 25 such connections to SSH answered over a burst of five,
+  measured on the limits oracle); within
+  the ceiling the tracker's entry is marked counted (`ct mark` bit
+  `0x40000000`), and over it the connection is refused with a reset and
+  marked refused (`0x80000000`), the rest of it dropped. The reset closes
+  the tracker's entry within ten seconds; a drop alone would leave it
+  established, five days, and a client completing handshakes over its
+  ceiling would fill the table (review 1 of attack-r9-1). The clock's key
+  exchange's burst of ten is sized for the eight connections its audit
+  opens at once. Beside the connections, the handshakes each address
+  begins are counted at the SYN (`<set>.begun`, 68 a second and 1,024 at
+  once, the SYN proxy's threshold of one opening of the least table; 8,192
+  at once at the backup's endpoint and the DHCP failover, which name one
+  partner and which the SYN proxy never answers): a guard of the
+  connection table, which keeps an entry for each until it completes, never
+  met by a client. A SYN past it is an attack in the address's name, never
+  the address's fault: marked (`0x20000000`), said in the kernel's log
+  (`atomos-forged <network> tcp/<port>: `, with the address, ten a second
+  at most), counted (`counter forged.<set>`) and dropped. That is the
+  residue, said openly: a forger past the guard keeps the address from
+  beginning new connections there -- the hub's or the partner's among
+  them -- while the forging lasts; those that stand are untouched. Its
+  lasting form answers such SYNs with the SYN proxy instead, once the
+  kernel's proxy defects reported are mended (roadmap M4.310). Where the SYN proxy hands a checked
+  handshake on, the loopback's count marks it counted, and its packets on
+  the wire count nothing more. A WireGuard port records, in the output
+  chain, each address it sends a handshake response or an initiation of its
+  own to (`<set>.answered`, kept a week), and counts its responses per
+  address (`<set>.answers`), at the port's ceiling; what arrives from an
+  answered address -- or from a link's other end at its fixed address, a
+  constant set from the ruleset's load -- is counted there instead of on
+  arrival. What remains is said in the manual's [rate limits and
+  floods](../../manual/src/concepts/rate-limits-and-floods.md#counted-on-what-an-address-has-proven).
 - **A router pair's DHCP failover** ([kea](kea.md#a-router-pair),
   [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)):
   the partner's Kea keeps a connection open for each of its threads that
@@ -909,6 +957,7 @@ prober asks a pair it stands on both of.
 | `firewall:bogons/<network>` | L4 | On a network the internet reaches into at a written address it routes to, a handshake from 192.0.2.66 to the first proxied port is refused, where the prober's own is answered ([`bogon-refused`](../boot/testd.md#the-file-it-reads)). Broken by the `@bogons` rules taken out |
 | `firewall:resolver_walled` | L4 | On a machine that runs its own resolver and has a way out, the wall's counted drop stands in `output`, and its counter `clear.unbound`, which counts the resolver's own questions alone, does not grow while the resolver is asked a name beneath each zone it holds and a name of the world's; a rule or counter missing fails it. Read as it stands: nothing is told the resolver, started again or flushed (D-20261224-1421). Broken by the wall's counted drop taken out |
 | `firewall:limit/<network>/<protocol>/<port>` | L2 | `nft list ruleset` on the machine holds each opening's limit per source, at the ceiling the opening carries, as nft lists it back |
+| `firewall:proven/<network>/<protocol>/<port>` | L4 | A sender's ceiling is spent by nothing sent in its name (attack-r9-1): on each network's SSH opening, SYNs from the prober's own address it never completes, far past the ceiling, keep its own client out no more; at each `WireGuard` port the prober stands as a device of, handshake initiations no key made, from the device's own address once the machine has answered it, keep the device's handshake anew out no more ([`proven`](../boot/testd.md#the-file-it-reads)). Broken by the count line the ruleset had before -- each SYN counted, or each initiation from an answered address -- put first in the input chain at the opening's set; mended by the table put back |
 | `firewall:ceiling/concurrent`, `firewall:ceiling/new` | L2 | `nft list ruleset` on the machine holds every client's ceilings, the same for each |
 | `firewall:ceiling/<network>/concurrent`, `firewall:ceiling/<network>/new` | L2 | And a network's own, for each it says, of its line in the project file |
 

@@ -45,18 +45,26 @@ struct Packet {
     /// for one no process's socket sent -- an arriving packet, or the
     /// kernel's own.
     owner: Option<&'static str>,
+    /// The bits of its connection's mark the rules on its way set so far:
+    /// none as it begins.
+    marked: u32,
 }
 
-/// What the world was asked on one packet's way, and answered: whether a
-/// set filled at run time holds a value, whether the limit or meter of
-/// the rule at a line is over -- or, for a set's update without a meter,
-/// whether the set is full -- and whether what the packet carries is the
-/// value the rule at a line compares it with.
+/// What the world was asked on one packet's way, and answered: whether the
+/// set filled at run time of a place among the table's sets holds a value,
+/// whether the limit or meter of the rule at a line is over -- or, for a
+/// set's update without a meter, whether the set is full -- whether what
+/// the packet carries is the value the rule at a line compares it with,
+/// whether the time its connection has left is as the rule at a line
+/// compares it, and whether earlier packets of its connection left a bit of
+/// its mark set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Question {
-    Listed(u128),
+    Listed(usize, u128),
     Over(usize),
     Carried(usize),
+    Expiring(usize),
+    Marked(u32),
 }
 
 impl Packet {
@@ -108,7 +116,7 @@ impl Packet {
 type World = BTreeMap<Question, bool>;
 
 /// Where and how a packet's way ended: 0 accepted, 1 dropped, 2 taken by
-/// the SYN proxy; the table, chain and rule.
+/// the SYN proxy, 3 refused with a reset; the table, chain and rule.
 type Concrete = (u8, Option<(usize, usize, Option<usize>)>);
 
 const A: &str = "a";
@@ -150,6 +158,7 @@ fn packets() -> Vec<Packet> {
                                                 reverse_path,
                                                 fragment,
                                                 owner: None,
+                                                marked: 0,
                                             });
                                         }
                                     }
@@ -166,7 +175,10 @@ fn packets() -> Vec<Packet> {
 
 /// The rules a generated chain draws from: every kind of test, statement
 /// and verdict the evaluation models, the run-time set `s`, the fixed set
-/// `k`, the meters' sets `m` and `n` and the named limit `l`.
+/// `k`, the meters' sets `m` and `n`, the named limit `l`, the set `w` the
+/// output hook alone writes, the connection's mark -- its bit 0x1 set
+/// unconditionally, 0x2 before a limit and after a meter, 0x4 past a limit
+/// alone -- and the time the connection has left.
 const RULES: &[&str] = &[
     "iifname \"a\" accept",
     "iifname != \"b\" tcp dport 22 accept",
@@ -201,6 +213,18 @@ const RULES: &[&str] = &[
     "@th,0,8 7 accept",
     "tcp window 0 drop",
     "tcp window != { 1-599, 601-65535 } accept",
+    "ct mark & 0x1 == 0x1 drop",
+    "ct mark set ct mark | 0x1",
+    "ct mark & 0x3 == 0x2 accept",
+    "ct state new ct mark set ct mark | 0x2 limit rate over 10/second ct mark set ct mark | 0x4 drop",
+    "ct mark & 0x4 == 0x4 reject with tcp reset",
+    "tcp dport 22 reject with tcp reset",
+    "meta l4proto { tcp, udp } th dport 53 ct mark set ct mark | 0x1 reject with tcp reset",
+    "ip saddr @w drop",
+    "ip saddr != @w accept",
+    "ct mark & 0x2 == 0x0 update @m { ip saddr limit rate over 1/second } ct mark set ct mark | 0x2",
+    "ct state established ct expiration > 2m ct mark & 0x1 == 0x0 accept",
+    "ct expiration <= 30s drop",
 ];
 
 /// The rules a chain before the connection tracker draws from: no
@@ -222,7 +246,8 @@ const EARLY: &[&str] = &[
 /// early chain and the input and forward chains, each with the rules
 /// `early`, `input` and `forward` pick -- the forward chain's from those
 /// but the SYN proxy, which only the input hook has -- and the policies
-/// `policies` says.
+/// `policies` says; and an output chain that writes `w`, which no
+/// arriving packet meets.
 fn ruleset(early: &[usize], input: &[usize], forward: &[usize], policies: (bool, bool)) -> String {
     let crossing: Vec<&str> = RULES
         .iter()
@@ -241,12 +266,15 @@ fn ruleset(early: &[usize], input: &[usize], forward: &[usize], policies: (bool,
          \tset k {{\n\t\ttype ipv4_addr\n\t\tflags constant, interval\n\t\telements = {{ 10.0.0.1, 10.0.0.9 }}\n\t}}\n\
          \tset m {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags dynamic\n\t}}\n\
          \tset n {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags dynamic,timeout\n\t\ttimeout 10m\n\t}}\n\
+         \tset w {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags dynamic\n\t}}\n\
          \tlimit l {{\n\t\trate over 5/second\n\t}}\n\
          \tchain fragments {{\n\t\ttype filter hook prerouting priority -450; policy accept;\n\
          \t\tip frag-off & 0x3fff != 0 fib daddr type local drop\n\t}}\n\
          \tchain early {{\n\t\ttype filter hook prerouting priority raw; policy accept;\n{}\t}}\n\
          \tchain input {{\n\t\ttype filter hook input priority filter; policy {};\n{}\t}}\n\
-         \tchain forward {{\n\t\ttype filter hook forward priority filter; policy {};\n{}\t}}\n}}\n",
+         \tchain forward {{\n\t\ttype filter hook forward priority filter; policy {};\n{}\t}}\n\
+         \tchain sent {{\n\t\ttype filter hook output priority filter; policy accept;\n\
+         \t\tudp sport 51820 update @w {{ ip daddr }}\n\t}}\n}}\n",
         written(early, EARLY),
         policy(policies.0),
         written(input, RULES),
@@ -311,26 +339,7 @@ fn holds(
             field,
             negated,
             set,
-        } => {
-            let value = packet.value(*field).expect("a set of addresses");
-            let declared = ruleset.tables[0]
-                .sets
-                .iter()
-                .find(|declared| &declared.name == set)
-                .expect("declared");
-            // A constant set holds what the ruleset gives it, and nothing
-            // changes it; any other is the world's to fill.
-            let held = if declared.constant {
-                declared
-                    .elements
-                    .iter()
-                    .flatten()
-                    .any(|interval| interval.first <= value && value <= interval.last)
-            } else {
-                asked(world, load, Question::Listed(value))?
-            };
-            held != *negated
-        }
+        } => listed(ruleset, set, packet.value(*field), (world, load))? != *negated,
         Match::Flags {
             mask,
             value,
@@ -380,7 +389,106 @@ fn holds(
         // The packets of the domain carry no content: what they carry is
         // the world's to say, under either load.
         Match::Carried { .. } => asked(world, load, Question::Carried(line))?,
+        // What a connection has left is the tracker's to say, under either
+        // load; a packet of no connection has none to read.
+        Match::Expiration { .. } => {
+            tracked(packet.state) && asked(world, load, Question::Expiring(line))?
+        }
+        Match::ConnectionMark { mask, value } => {
+            marked(ruleset, (*mask, *value), packet, (world, load))?
+        }
     })
+}
+
+/// Whether the set `set` holds `value`, a packet's address, in `world`.
+fn listed(
+    ruleset: &Ruleset,
+    set: &str,
+    value: Option<u128>,
+    (world, load): (&World, Load),
+) -> Result<bool, Unanswered> {
+    let value = value.expect("a set of addresses");
+    let (place, declared) = ruleset.tables[0]
+        .sets
+        .iter()
+        .enumerate()
+        .find(|(_, declared)| declared.name == set)
+        .expect("declared");
+    // A constant set holds what the ruleset gives it, and nothing changes
+    // it; any other is the world's to fill.
+    if declared.constant {
+        return Ok(declared
+            .elements
+            .iter()
+            .flatten()
+            .any(|interval| interval.first <= value && value <= interval.last));
+    }
+    asked(world, load, Question::Listed(place, value))
+}
+
+/// Whether a packet in `state` has a connection the tracker follows, whose
+/// mark the kernel reads: not an invalid one, nor an untracked one.
+fn tracked(state: u128) -> bool {
+    [states::NEW, states::ESTABLISHED, states::RELATED].contains(&state)
+}
+
+/// The bits of a connection's mark earlier packets may have left set under
+/// `load`: those a statement of the ruleset sets -- under [`Load::Within`],
+/// one that no limit or meter going over stands before in its rule, which
+/// no packet within the limits passes. No program but the ruleset writes a
+/// connection's mark.
+fn left_set(ruleset: &Ruleset, load: Load) -> u32 {
+    let table = &ruleset.tables[0];
+    let mut bits = 0;
+    for rule in table.chains.iter().flat_map(|chain| &chain.rules) {
+        for term in &rule.terms {
+            let over = match term {
+                Term::Match(Match::Limit { over }) => *over,
+                Term::Match(Match::Update { meter, .. }) => {
+                    matches!(meter, Some(Meter::RateOver | Meter::CountOver))
+                }
+                Term::Match(Match::NamedLimit(name)) => table
+                    .limits
+                    .iter()
+                    .any(|limit| &limit.name == name && limit.over),
+                Term::Statement(Statement::ConnectionMark(set)) => {
+                    bits |= set;
+                    false
+                }
+                _ => false,
+            };
+            if over && load == Load::Within {
+                break;
+            }
+        }
+    }
+    bits
+}
+
+/// Whether the connection's mark of `packet` under `mask` is `value` in
+/// `world`: never for a packet of no connection; each bit set where a rule
+/// on its way set it, else as earlier packets left it.
+fn marked(
+    ruleset: &Ruleset,
+    (mask, value): (u32, u32),
+    packet: &Packet,
+    (world, load): (&World, Load),
+) -> Result<bool, Unanswered> {
+    if !tracked(packet.state) {
+        return Ok(false);
+    }
+    let left = left_set(ruleset, load);
+    for bit in (0..32)
+        .map(|shift| 1_u32 << shift)
+        .filter(|bit| mask & bit != 0)
+    {
+        let set = packet.marked & bit != 0
+            || (left & bit != 0 && asked(world, load, Question::Marked(bit))?);
+        if set != (value & bit != 0) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// What becomes of `packet` in `world`: the interpreter.
@@ -414,6 +522,14 @@ fn interpreted(
             let chain = &table.chains[*index];
             let mut verdict = None;
             'rules: for (number, rule) in chain.rules.iter().enumerate() {
+                // nftables makes a reset's rule TCP's alone, before any of
+                // its statements: another packet goes on as if it were not
+                // there.
+                if rule.terms.contains(&Term::Verdict(Verdict::Reset))
+                    && packet.protocol != protocols::TCP
+                {
+                    continue 'rules;
+                }
                 for term in &rule.terms {
                     match term {
                         Term::Match(test) => {
@@ -426,6 +542,13 @@ fn interpreted(
                             if !map.iter().any(|(name, _)| name == packet.input) {
                                 continue 'rules;
                             }
+                        }
+                        // A packet of no connection has no mark to read.
+                        Term::Statement(Statement::ConnectionMark(bits)) => {
+                            if !tracked(packet.state) {
+                                continue 'rules;
+                            }
+                            packet.marked |= bits;
                         }
                         Term::Statement(_) => {}
                         // What the SYN proxy does not take goes on.
@@ -442,6 +565,9 @@ fn interpreted(
                 Some((Verdict::Drop, number)) => return Ok((1, Some((0, *index, Some(number))))),
                 Some((Verdict::Synproxy, number)) => {
                     return Ok((2, Some((0, *index, Some(number)))));
+                }
+                Some((Verdict::Reset, number)) => {
+                    return Ok((3, Some((0, *index, Some(number)))));
                 }
                 None => {
                     if chain.base.map(|base| base.policy) == Some(Policy::Drop) {
@@ -546,6 +672,7 @@ fn symbolic(
             Fate::Accepted => (0, None),
             Fate::Dropped(place) => (1, Some((place.table, place.chain, place.rule))),
             Fate::Proxied(place) => (2, Some((place.table, place.chain, place.rule))),
+            Fate::Reset(place) => (3, Some((place.table, place.chain, place.rule))),
         })
         .collect()
 }
@@ -649,6 +776,66 @@ fn a_set_asked_again_on_one_path_answers_as_it_did() {
     for input in [[2, 3], [3, 2], [2, 2], [3, 3]] {
         agree(&ruleset(&[], &input, &[], (false, true))).expect("agrees");
     }
+    // The set the output hook alone writes, asked so on an arriving
+    // packet's way, beside the other.
+    assert_eq!(RULES[40], "ip saddr @w drop");
+    assert_eq!(RULES[41], "ip saddr != @w accept");
+    for input in [[40, 41], [41, 40], [2, 41], [40, 3]] {
+        agree(&ruleset(&[], &input, &[], (false, true))).expect("agrees");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: state transition, the connection's
+/// mark set and asked again on one path, set past a limit alone, and a
+/// reset of TCP beside what goes on. Oracle: specification (the
+/// interpreter: a bit a rule set reads set after it, one earlier packets
+/// left reads alike at every test, one set past a limit alone is clear
+/// below the limits).
+#[test]
+fn a_connection_s_mark_set_on_a_path_is_read_so_after_it() {
+    assert_eq!(RULES[34], "ct mark set ct mark | 0x1");
+    for input in [
+        vec![34, 33],
+        vec![33, 34, 33],
+        vec![35, 34, 35, 33],
+        vec![36, 37, 42, 35],
+        vec![39, 33, 38],
+    ] {
+        agree(&ruleset(&[], &input, &input, (false, true))).expect("agrees");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: mutation of the oracle's input, a
+/// reset gone from after its rule's statement, a reset made a drop, a test
+/// of the mark moved to another bit, a bit set before a limit in place of
+/// past it. Oracle: the comparison itself, which must tell each apart.
+#[test]
+fn the_comparison_tells_a_ruleset_of_marks_and_resets_from_its_mutants() {
+    let original = ruleset(&[], &[36, 37, 39, 33, 38, 40, 5], &[], (false, false));
+    for (from, to) in [
+        // The reset gone: its statement done for UDP too.
+        (
+            "meta l4proto { tcp, udp } th dport 53 ct mark set ct mark | 0x1 reject with tcp reset",
+            "meta l4proto { tcp, udp } th dport 53 ct mark set ct mark | 0x1",
+        ),
+        ("tcp dport 22 reject with tcp reset", "tcp dport 22 drop"),
+        // The test moved to a bit set past a limit alone: never set below
+        // the limits. (Turning the value of a bit earlier packets may have
+        // left set changes no fate: both answers are followed.)
+        ("ct mark & 0x1 == 0x1 drop", "ct mark & 0x4 == 0x4 drop"),
+        (
+            "limit rate over 10/second ct mark set ct mark | 0x4 drop",
+            "ct mark set ct mark | 0x4 limit rate over 10/second drop",
+        ),
+    ] {
+        let mutant = original.replace(from, to);
+        assert_ne!(mutant, original, "{from}");
+        assert!(
+            differing(&original, &mutant).is_some(),
+            "no packet tells apart\n{original}\nfrom\n{mutant}"
+        );
+    }
+    assert_eq!(differing(&original, &original), None);
 }
 
 /// Verifies: REQ-FIREWALL-2. Technique: mutation of the oracle's input,
@@ -682,7 +869,8 @@ fn the_comparison_tells_a_ruleset_from_its_mutants() {
 /// The rules the output hook's chain of a ruleset of what the machine sends
 /// draws from: the owner of the socket, by itself, negated and in a set,
 /// beside the way out, the destination, the port and the connection, a
-/// set filled at run time and the fixed one, a limit and a statement alone.
+/// set filled at run time and the fixed one, a limit and a statement alone,
+/// the connection's mark and a reset.
 const SENT: &[&str] = &[
     "meta skuid \"u\" accept",
     "meta skuid != \"u\" drop",
@@ -699,6 +887,9 @@ const SENT: &[&str] = &[
     "ip daddr @k drop",
     "meta skuid \"v\" log prefix \"seen \" level warn",
     "meta skuid != { \"u\", \"v\" } accept",
+    "ct state new ct mark set ct mark | 0x1",
+    "ct mark & 0x1 == 0x1 reject with tcp reset",
+    "ct mark & 0x3 == 0x0 accept",
 ];
 
 /// The rules the output hook's chain before the connection tracker draws
@@ -775,6 +966,7 @@ fn sent_packets() -> Vec<Packet> {
                                 reverse_path: 0,
                                 fragment: false,
                                 owner,
+                                marked: 0,
                             });
                         }
                     }

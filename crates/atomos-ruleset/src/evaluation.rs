@@ -13,8 +13,9 @@
 //!
 //! Every rule splits the class it meets into what its tests hold for and
 //! what they do not, so that what comes out is a set of classes, each with
-//! one fate: accepted, dropped at a rule or a policy, or taken by the SYN
-//! proxy. What the build cannot know is never guessed:
+//! one fate: accepted, dropped at a rule or a policy, taken by the SYN
+//! proxy, or refused with a reset. What the build cannot know is never
+//! guessed:
 //!
 //! - **A set filled at run time may hold anything.** A set is filled by the
 //!   ruleset alone where it is declared `flags constant` -- which the kernel
@@ -24,10 +25,25 @@
 //!   given or not, may or may not hold
 //!   a packet's address, and both ways are followed -- each path keeping
 //!   what it assumed, so that the same set asked again of the same address
-//!   answers the same.
+//!   answers the same. A set only the output hook's rules write is such a
+//!   set on an arriving packet's way, which never meets that hook.
 //! - **A limit or a meter may be over or not**, under [`Load::Any`]; under
 //!   [`Load::Within`], every sender stays within every limit and every
 //!   set has room: what a property that holds "below the ceilings" asks.
+//! - **A connection's mark holds what earlier packets of it left there.**
+//!   Each bit some statement of the ruleset sets (`ct mark set ct mark |
+//!   <bits>`) may be set or clear as a packet's way meets it, each bit
+//!   apart, and both ways are followed -- each path keeping what it
+//!   assumed, and what its own statements set; every other bit is clear.
+//!   Under [`Load::Within`], a bit set only by statements that stand in
+//!   their rule after a test no sender within the limits meets -- a limit
+//!   or a meter going over -- is clear too. This rests on **no program of
+//!   the image writing a connection's mark**: the ruleset's statements are
+//!   the only writers, and a connection the tracker makes as another's
+//!   expected one takes that one's mark.
+//! - **What a connection has left before the tracker forgets it** (`ct
+//!   expiration`) is the tracker's to say as packets come: a test of it is
+//!   followed both ways, under either load.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -148,6 +164,9 @@ pub enum Fate {
     Dropped(Place),
     /// Taken by the SYN proxy, which answers it itself.
     Proxied(Place),
+    /// Refused with a reset: dropped, and its sender answered with a TCP
+    /// reset (`reject with tcp reset`).
+    Reset(Place),
 }
 
 /// What a path assumed of what the build cannot know.
@@ -180,6 +199,23 @@ pub enum Assumption {
         /// Whether it was.
         matched: bool,
     },
+    /// That the time the connection had left before the tracker forgets
+    /// it, tested by the rule at `line`, was as the rule compares it, or
+    /// was not.
+    Expiring {
+        /// The rule's line.
+        line: usize,
+        /// Whether it was.
+        matched: bool,
+    },
+    /// That the connection's mark had the bit `bit` set, or clear, as the
+    /// packet's way met it: what earlier packets of the connection left.
+    Marked {
+        /// The bit, of the mark's 32.
+        bit: u32,
+        /// Whether it was set.
+        set: bool,
+    },
 }
 
 /// A class with the fate it met, and the path's trail.
@@ -202,6 +238,9 @@ pub struct Trail {
     /// The rules that accepted it, in the order of the chains it met; a
     /// chain whose policy let it through adds none.
     pub accepted_by: Vec<Place>,
+    /// The bits of the connection's mark the path's own statements set,
+    /// which every later test on it reads set.
+    pub marked: u32,
 }
 
 /// A ruleset made ready to evaluate: its tables, with what they include,
@@ -213,6 +252,13 @@ pub struct Evaluation {
     /// their elements.
     fixed: BTreeMap<(usize, String), Vec<Interval>>,
     space: Space,
+    /// The bits of a connection's mark some statement of the ruleset sets:
+    /// every other bit is clear on every connection.
+    marking: u32,
+    /// Those of them some statement sets that no test before it in its rule
+    /// keeps from every sender within the limits: under [`Load::Within`],
+    /// every other bit is clear on every connection.
+    marking_within: u32,
     prerouting: Vec<(usize, usize)>,
     input: Vec<(usize, usize)>,
     forward: Vec<(usize, usize)>,
@@ -292,6 +338,8 @@ impl Evaluation {
         let mut evaluation = Self {
             fixed: BTreeMap::new(),
             space: Space::new(&Boundaries::default()),
+            marking: 0,
+            marking_within: 0,
             prerouting: Vec::new(),
             input: Vec::new(),
             forward: Vec::new(),
@@ -301,6 +349,7 @@ impl Evaluation {
         };
         evaluation.hooked()?;
         evaluation.checked(&filled)?;
+        (evaluation.marking, evaluation.marking_within) = evaluation.marks();
         let mut cut = boundaries.clone();
         evaluation.literals(&mut cut);
         evaluation.space = Space::new(&cut);
@@ -335,6 +384,7 @@ impl Evaluation {
             Fate::Accepted => ("accepted", outcome.trail.accepted_by.last()),
             Fate::Dropped(place) => ("dropped", Some(place)),
             Fate::Proxied(place) => ("taken by the SYN proxy", Some(place)),
+            Fate::Reset(place) => ("refused with a reset", Some(place)),
         };
         let by = match place {
             None => By::Policies,
@@ -390,8 +440,48 @@ impl Evaluation {
                     if *matched { "is" } else { "is not" },
                     self.text_at(*line)
                 ),
+                Assumption::Expiring { line, matched } => format!(
+                    "the time the connection has left {} as `{}` compares it",
+                    if *matched { "is" } else { "is not" },
+                    self.text_at(*line)
+                ),
+                Assumption::Marked { bit, set } => format!(
+                    "the connection's mark, as earlier packets left it, has the bit {bit:#010x} {}",
+                    if *set { "set" } else { "clear" }
+                ),
             })
             .collect()
+    }
+
+    /// The bits of a connection's mark the ruleset's statements set: under
+    /// [`Load::Any`], and under [`Load::Within`] -- those a statement sets
+    /// that no test before it in its rule keeps from every sender within
+    /// the limits.
+    fn marks(&self) -> (u32, u32) {
+        let (mut any, mut within) = (0, 0);
+        for (table, declared) in self.tables.iter().enumerate() {
+            for rule in declared.chains.iter().flat_map(|chain| &chain.rules) {
+                let mut reached_within = true;
+                for term in &rule.terms {
+                    match term {
+                        Term::Match(test) => {
+                            reached_within &= !matches!(
+                                self.decided(table, rule.line, test, Load::Within),
+                                Decided::Never
+                            );
+                        }
+                        Term::Statement(Statement::ConnectionMark(bits)) => {
+                            any |= bits;
+                            if reached_within {
+                                within |= bits;
+                            }
+                        }
+                        Term::Statement(_) | Term::Verdict(_) => {}
+                    }
+                }
+            }
+        }
+        (any, within)
     }
 
     /// The text of the rule at `line`.
@@ -443,29 +533,27 @@ impl Evaluation {
     fn checked(&mut self, filled: &BTreeSet<String>) -> Result<(), Unmodelled> {
         let mut fixed = BTreeMap::new();
         for (table, declared) in self.tables.iter().enumerate() {
-            let written: BTreeSet<&str> = declared
-                .chains
-                .iter()
-                .flat_map(|chain| &chain.rules)
-                .flat_map(|rule| &rule.terms)
-                .filter_map(|term| match term {
-                    Term::Match(Match::Update { set, .. }) => Some(set.as_str()),
-                    _ => None,
-                })
-                .collect();
-            // What the output hook's rules write: a set the machine's own
-            // packet may be put in on its way, and asked of again after.
-            let written_sending: BTreeSet<&str> = declared
-                .chains
-                .iter()
-                .filter(|chain| chain.base.is_some_and(|base| base.hook == Hook::Output))
-                .flat_map(|chain| &chain.rules)
-                .flat_map(|rule| &rule.terms)
-                .filter_map(|term| match term {
-                    Term::Match(Match::Update { set, .. }) => Some(set.as_str()),
-                    _ => None,
-                })
-                .collect();
+            // What the output hook's rules write, `sending` -- a set the
+            // machine's own packet may be put in on its way, and asked of
+            // again after -- or every other rule: on an arriving packet's
+            // way.
+            let writes = |sending: bool| -> BTreeSet<&str> {
+                declared
+                    .chains
+                    .iter()
+                    .filter(|chain| {
+                        chain.base.is_some_and(|base| base.hook == Hook::Output) == sending
+                    })
+                    .flat_map(|chain| &chain.rules)
+                    .flat_map(|rule| &rule.terms)
+                    .filter_map(|term| match term {
+                        Term::Match(Match::Update { set, .. }) => Some(set.as_str()),
+                        _ => None,
+                    })
+                    .collect()
+            };
+            let written_sending = writes(true);
+            let written_arriving = writes(false);
             for chain in &declared.chains {
                 if let Some(base) = chain.base
                     && base.policy == Policy::Drop
@@ -480,7 +568,7 @@ impl Evaluation {
                     for term in &rule.terms {
                         checked_term(
                             declared,
-                            (&written, &written_sending),
+                            (&written_sending, &written_arriving),
                             rule.line,
                             term,
                             chain.base,
@@ -491,7 +579,8 @@ impl Evaluation {
             for set in &declared.sets {
                 if set.constant
                     && !filled.contains(&set.name)
-                    && !written.contains(set.name.as_str())
+                    && !written_sending.contains(set.name.as_str())
+                    && !written_arriving.contains(set.name.as_str())
                 {
                     fixed.insert(
                         (table, set.name.clone()),
@@ -534,8 +623,10 @@ impl Evaluation {
                     cut_at(*field, &Values::Intervals(elements.clone()), cut);
                 }
             }
-            // The flags are a TCP header's, which the SYN proxy reads too.
-            Term::Match(Match::Flags { .. }) | Term::Verdict(Verdict::Synproxy) => {
+            // The flags are a TCP header's, which the SYN proxy reads too; a
+            // reset answers TCP alone.
+            Term::Match(Match::Flags { .. })
+            | Term::Verdict(Verdict::Synproxy | Verdict::Reset) => {
                 cut.intervals
                     .push((Dimension::Protocol, Interval::of(protocols::TCP)));
             }
@@ -786,8 +877,8 @@ impl Evaluation {
     }
 
     /// One path through one rule: what goes on to the next rule into
-    /// `next`, what the rule accepts into `accepted`, and what it drops or
-    /// the SYN proxy takes into `outcomes`.
+    /// `next`, what the rule accepts into `accepted`, and what it drops,
+    /// refuses with a reset or the SYN proxy takes into `outcomes`.
     fn rule_on(
         &self,
         table: usize,
@@ -797,6 +888,26 @@ impl Evaluation {
         place: &Place,
         (next, accepted, outcomes): (&mut Vec<Path>, &mut Vec<Path>, &mut Vec<Outcome>),
     ) {
+        // nftables makes a reset's rule TCP's alone, by a test of the
+        // protocol the kernel meets before any statement of the rule: a
+        // packet of another goes on to the next rule as if the rule were
+        // not there (the kernel's oracle, `tests/rule_evaluation.rs`).
+        let path = if rule.terms.contains(&Term::Verdict(Verdict::Reset)) {
+            let tcp = self.points(Dimension::Protocol, &[protocols::TCP], false);
+            let (class, trail) = path;
+            next.extend(
+                class
+                    .without(&tcp)
+                    .into_iter()
+                    .map(|rest| (rest, trail.clone())),
+            );
+            let Some(on) = class.and(&tcp) else {
+                return;
+            };
+            (on, trail)
+        } else {
+            path
+        };
         let mut matching = vec![path];
         for term in &rule.terms {
             let mut still = Vec::new();
@@ -825,22 +936,18 @@ impl Evaluation {
                         fate: Fate::Dropped(place.clone()),
                         trail: assumed,
                     }),
-                    Term::Verdict(Verdict::Synproxy) => {
-                        let taken = self.proxied();
-                        let proxied = class.and(&taken).map(|both| Outcome {
-                            class: both,
-                            fate: Fate::Proxied(place.clone()),
-                            trail: assumed.clone(),
-                        });
-                        outcomes.extend(proxied);
-                        // What it does not take goes on to the next rule.
-                        next.extend(
-                            class
-                                .without(&taken)
-                                .into_iter()
-                                .map(|rest| (rest, assumed.clone())),
-                        );
-                    }
+                    Term::Verdict(Verdict::Synproxy) => taken(
+                        (&class, assumed),
+                        &self.proxied(),
+                        Fate::Proxied(place.clone()),
+                        (next, outcomes),
+                    ),
+                    // TCP alone reaches it.
+                    Term::Verdict(Verdict::Reset) => outcomes.push(Outcome {
+                        class,
+                        fate: Fate::Reset(place.clone()),
+                        trail: assumed,
+                    }),
                 }
             }
             matching = still;
@@ -878,6 +985,17 @@ impl Evaluation {
         for class in left {
             fails.push((class, assumed.clone()));
         }
+        if let Match::ConnectionMark { mask, value } = test {
+            for class in inside {
+                self.marked(
+                    (*mask, *value),
+                    (class, assumed.clone()),
+                    load,
+                    (holds, fails),
+                );
+            }
+            return;
+        }
         let decided = self.decided(table, line, test, load);
         for class in inside {
             match &decided {
@@ -905,7 +1023,10 @@ impl Evaluation {
                     });
                     let holding = match question {
                         Assumption::Listed { held, .. } => *held,
-                        Assumption::Loaded { .. } | Assumption::Carried { .. } => true,
+                        Assumption::Loaded { .. }
+                        | Assumption::Carried { .. }
+                        | Assumption::Expiring { .. }
+                        | Assumption::Marked { .. } => true,
                     };
                     match known {
                         Some(listed) if listed == holding => holds.push((class, assumed.clone())),
@@ -921,6 +1042,69 @@ impl Evaluation {
                 }
             }
         }
+    }
+
+    /// A test of the connection's mark on a path whose packets have a
+    /// connection: where every bit of `mask` is as `value` has it, into
+    /// `holds`, and where one is not, into `fails`. A bit the path's own
+    /// statements set is set; one it assumed is as it assumed; one no
+    /// statement sets under `load` is clear; any other is asked, bit by bit,
+    /// both answers followed.
+    fn marked(
+        &self,
+        (mask, value): (u32, u32),
+        (class, mut trail): Path,
+        load: Load,
+        (holds, fails): (&mut Vec<Path>, &mut Vec<Path>),
+    ) {
+        let marking = match load {
+            Load::Any => self.marking,
+            Load::Within => self.marking_within,
+        };
+        for bit in (0..32)
+            .map(|shift| 1_u32 << shift)
+            .filter(|bit| mask & bit != 0)
+        {
+            let wanted = value & bit != 0;
+            let known = if trail.marked & bit != 0 {
+                Some(true)
+            } else if marking & bit == 0 {
+                Some(false)
+            } else {
+                trail
+                    .assumed
+                    .iter()
+                    .find_map(|assumption| match assumption {
+                        Assumption::Marked { bit: of, set } if *of == bit => Some(*set),
+                        _ => None,
+                    })
+            };
+            match known {
+                Some(set) if set == wanted => {}
+                Some(_) => {
+                    fails.push((class, trail));
+                    return;
+                }
+                None => {
+                    let question = Assumption::Marked { bit, set: wanted };
+                    let mut other = trail.clone();
+                    other.assumed.push(answered(&question, false));
+                    fails.push((class.clone(), other));
+                    trail.assumed.push(answered(&question, true));
+                }
+            }
+        }
+        holds.push((class, trail));
+    }
+
+    /// The class of every packet of a connection the tracker follows: new,
+    /// established or related -- not invalid, and not untracked.
+    fn tracked(&self) -> Class {
+        self.points(
+            Dimension::State,
+            &[states::NEW, states::ESTABLISHED, states::RELATED],
+            false,
+        )
     }
 
     /// The class the SYN proxy takes: TCP segments of the [`PROXIED`]
@@ -1027,6 +1211,9 @@ impl Evaluation {
             }
             Match::Update { key, .. } => vec![self.implied(everything, *key)],
             Match::Limit { .. } | Match::NamedLimit(_) | Match::Carried { .. } => vec![everything],
+            // A packet of no connection has no mark and no time left: the
+            // kernel ends the rule.
+            Match::ConnectionMark { .. } | Match::Expiration { .. } => vec![self.tracked()],
         }
     }
 
@@ -1143,6 +1330,12 @@ impl Evaluation {
                 line,
                 matched: true,
             }),
+            // What a connection has left is the tracker's to say as packets
+            // come, and no load's: under either, both answers are followed.
+            Match::Expiration { .. } => Decided::Asked(Assumption::Expiring {
+                line,
+                matched: true,
+            }),
             _ => Decided::Always,
         }
     }
@@ -1189,6 +1382,22 @@ impl Evaluation {
                     next.push((rest, assumed));
                 }
             }
+            Statement::ConnectionMark(bits) => {
+                let tracked = self.tracked();
+                // A packet of no connection has no mark to read: the kernel
+                // ends the rule there.
+                next.extend(
+                    class
+                        .without(&tracked)
+                        .into_iter()
+                        .map(|rest| (rest, assumed.clone())),
+                );
+                if let Some(on) = class.and(&tracked) {
+                    let mut trail = assumed;
+                    trail.marked |= bits;
+                    still.push((on, trail));
+                }
+            }
             Statement::Counter
             | Statement::Log
             | Statement::Timeout(_)
@@ -1201,7 +1410,8 @@ impl Evaluation {
 /// Where a class's fate was decided: its fate, and what decided it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Decision {
-    /// `accepted`, `dropped` or `taken by the SYN proxy`.
+    /// `accepted`, `dropped`, `taken by the SYN proxy` or `refused with a
+    /// reset`.
     pub fate: &'static str,
     /// What decided it.
     pub by: By,
@@ -1328,7 +1538,38 @@ fn answered(question: &Assumption, answer: bool) -> Assumption {
             line: *line,
             matched: answer,
         },
+        Assumption::Expiring { line, .. } => Assumption::Expiring {
+            line: *line,
+            matched: answer,
+        },
+        Assumption::Marked { bit, set } => Assumption::Marked {
+            bit: *bit,
+            // `set` says which answer makes the test hold.
+            set: *set == answer,
+        },
     }
+}
+
+/// A path at a verdict that takes the packets of `taking` alone: those meet
+/// `fate`, into `outcomes`, and the rest go on to the next rule, into
+/// `next`.
+fn taken(
+    (class, trail): (&Class, Trail),
+    taking: &Class,
+    fate: Fate,
+    (next, outcomes): (&mut Vec<Path>, &mut Vec<Outcome>),
+) {
+    next.extend(
+        class
+            .without(taking)
+            .into_iter()
+            .map(|rest| (rest, trail.clone())),
+    );
+    outcomes.extend(class.and(taking).map(|both| Outcome {
+        class: both,
+        fate,
+        trail,
+    }));
 }
 
 /// Whether a rule changes nothing whatever it matches: no verdict and no
@@ -1364,14 +1605,14 @@ fn may_drop(base: Base) -> bool {
     base.kind != ChainKind::Nat
 }
 
-/// One term checked against `table`, whose rules write the sets `written`
-/// -- `written_sending` those of the output hook's -- and where its chain
-/// hangs, `base` ([`staged`]): the sets and limits it names declared, a set
-/// looked up none of the rules on its packets' way writes, a source's kind
-/// the evaluation models.
+/// One term checked against `table`, whose output hook's rules write the
+/// sets `written_sending` and whose other rules `written_arriving`, and
+/// where its chain hangs, `base` ([`staged`]): the sets and limits it names
+/// declared, a set looked up none of the rules on its packets' way writes, a
+/// source's kind the evaluation models.
 fn checked_term(
     table: &Table,
-    (written, written_sending): (&BTreeSet<&str>, &BTreeSet<&str>),
+    (written_sending, written_arriving): (&BTreeSet<&str>, &BTreeSet<&str>),
     line: usize,
     term: &Term,
     base: Option<Base>,
@@ -1407,17 +1648,27 @@ fn checked_term(
             // what the machine sends meets no chain but the output and
             // postrouting hooks': a lookup on the output hook, of what the
             // input chain learnt, is asked of a set no rule on its way
-            // writes -- unless a rule of the output hook writes it.
-            let sending = base.is_some_and(|base| base.hook == Hook::Output);
-            if sending && written_sending.contains(set.as_str()) {
-                return Err(construct(
+            // writes -- unless a rule of the output hook writes it; one on
+            // an arriving packet's way, of what the output chain learnt,
+            // likewise -- unless a rule of a hook it meets writes it, or,
+            // on the postrouting hook, which what the machine sends meets
+            // after the output hook, a rule of that.
+            let set = set.as_str();
+            let refusal = match base.map(|base| base.hook) {
+                Some(Hook::Output) => written_sending.contains(set).then_some(
                     "a set looked up on the output hook that a rule of the output hook writes",
-                ));
-            }
-            if !sending && written.contains(set.as_str()) {
-                return Err(construct(
-                    "a set looked up on an arriving packet's way that a rule of its table writes",
-                ));
+                ),
+                _ if written_arriving.contains(set) => Some(
+                    "a set looked up on an arriving packet's way that a rule of a hook an \
+                     arriving packet meets writes",
+                ),
+                Some(Hook::Postrouting) if written_sending.contains(set) => Some(
+                    "a set looked up on the postrouting hook that a rule of the output hook writes",
+                ),
+                _ => None,
+            };
+            if let Some(what) = refusal {
+                return Err(construct(what));
             }
         }
         Term::Match(Match::Update { set, .. }) => {
@@ -1444,13 +1695,15 @@ fn checked_term(
 
 /// Whether `term` may stand in a chain hung at `base`, and why not: what it
 /// reads there to read -- a connection's field only after the connection
-/// tracker, on the prerouting hook as on the output hook, a fragment's
+/// tracker, on the prerouting hook as on the output hook -- its mark and
+/// its time left among them --, a fragment's
 /// offset only before the kernel reassembles fragments and a transport
 /// header only after, the outgoing interface only after the routing
 /// decision, the routing table asked of the interface a packet came in on
 /// or of the way back to its source only where a packet comes in --
 /// `notrack` only before the tracker, a drop only where the evaluation
-/// follows every packet, and the SYN proxy only on the input hook.
+/// follows every packet, the SYN proxy only on the input hook, and a reset
+/// only on the input, forward and output hooks.
 fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled> {
     let refused = |what: &str| {
         Err(Unmodelled::Construct {
@@ -1478,7 +1731,14 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
             term,
             Term::Match(Match::Flags { .. }) | Term::Verdict(Verdict::Synproxy)
         );
-    if before_the_tracker && fields.iter().any(|field| reads_the_connection(*field)) {
+    let reads_the_tracker = matches!(
+        term,
+        Term::Match(Match::ConnectionMark { .. } | Match::Expiration { .. })
+            | Term::Statement(Statement::ConnectionMark(_))
+    );
+    if before_the_tracker
+        && (reads_the_tracker || fields.iter().any(|field| reads_the_connection(*field)))
+    {
         return refused("a connection's field read before the connection tracker");
     }
     // At the reassembly's own priority, the order is the kernel's to choose:
@@ -1516,6 +1776,19 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
                 .is_none_or(|base| base.hook != Hook::Input || base.kind != ChainKind::Filter) =>
         {
             refused("the SYN proxy outside a filter chain of the input hook")
+        }
+        // A reset is followed on the input, forward and output hooks, after
+        // the routing decision, where the evaluation knows its way; neither
+        // where the kernel would route the reset before it, nor in a chain
+        // the kernel runs for a connection's first packet alone.
+        Term::Verdict(Verdict::Reset)
+            if base.is_none_or(|base| {
+                !may_drop(base) || !matches!(base.hook, Hook::Input | Hook::Forward | Hook::Output)
+            }) =>
+        {
+            refused(
+                "a reset outside the input, forward and output hooks, or in a chain of type nat",
+            )
         }
         _ => Ok(()),
     }

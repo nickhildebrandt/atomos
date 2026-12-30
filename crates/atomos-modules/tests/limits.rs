@@ -15,7 +15,7 @@
 mod common;
 
 use atomos_config::openings::{
-    Counting, ECHO, Limit, Of, Opening, Source, kinds, openings, table_markdown,
+    Counting, ECHO, HANDSHAKES_BEGUN, Limit, Of, Opening, Source, kinds, openings, table_markdown,
 };
 use atomos_config::schema::firewall::Protocol;
 
@@ -56,12 +56,13 @@ const GATEWAY: &str = "networks:\n  - network: uplink\n  - network: vpn\n    rol
 enum Partition {
     /// Datagrams from one address, each counted.
     Datagrams,
-    /// Connections begun from one address, each counted by its first packet.
+    /// Connections from one address, each counted once its handshake
+    /// completed.
     Connections,
     /// Requests from one hardware address, before the client has an address.
     Hardware,
-    /// `WireGuard` handshakes begun from one address, the tunnel's data
-    /// uncounted.
+    /// `WireGuard` handshakes with one address, begun unanswered or
+    /// answered, the tunnel's data uncounted.
     Handshakes,
 }
 
@@ -69,8 +70,8 @@ enum Partition {
 const fn partition(limit: &Limit, protocol: Protocol) -> Partition {
     match (limit.by, limit.counting, protocol) {
         (Source::Hardware, ..) => Partition::Hardware,
-        (Source::Address, Counting::HandshakeBegun, _) => Partition::Handshakes,
-        (Source::Address, Counting::NewConnection, Protocol::Tcp) => Partition::Connections,
+        (Source::Address, Counting::HandshakeBegunOrAnswered, _) => Partition::Handshakes,
+        (Source::Address, Counting::CompletedConnection, Protocol::Tcp) => Partition::Connections,
         (Source::Address, _, _) => Partition::Datagrams,
     }
 }
@@ -126,19 +127,33 @@ fn every_opening_s_rule_carries_the_limit_the_opening_does() {
                 Source::Address => "ip saddr",
                 Source::Hardware => "ether saddr",
             };
-            let new = match opening.limit().counting {
-                Counting::EveryPacket => "",
-                Counting::NewConnection => " ct state new",
+            let (new, refused) = match opening.limit().counting {
+                Counting::EveryPacket => ("", " drop"),
+                // Its first packet after the handshake, not yet counted,
+                // marked counted; over the ceiling marked refused and reset.
+                Counting::CompletedConnection => (
+                    " meta nfproto ipv4 ct state established ct direction original ct expiration \
+                     > 1m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000",
+                    " ct mark set ct mark | 0x80000000 reject with tcp reset",
+                ),
                 // The first 32 bits of the datagram's payload: message type
-                // 1 and three reserved zeros (the protocol's section 5.4.2).
-                Counting::HandshakeBegun => " @th,64,32 0x1000000",
+                // 1 and three reserved zeros (the protocol's section 5.4.2),
+                // from an address WireGuard has not answered.
+                Counting::HandshakeBegunOrAnswered => {
+                    (" @th,64,32 0x1000000 ip saddr != @", " drop")
+                }
+                // A flow of the pods' tunnel at its first packet.
+                Counting::NewFlow => (" ct state new", " drop"),
             };
             let rule = format!(
-                "{} dport {}{new} update @",
+                "{} dport {}{new}",
                 opening.protocol().word(),
                 opening.port()
             );
-            let limit = format!("{{ {key} limit rate over {} }} drop", opening.limit().nft());
+            let limit = format!(
+                "{{ {key} limit rate over {} }}{refused}",
+                opening.limit().nft()
+            );
             assert!(
                 written
                     .lines()
@@ -171,7 +186,7 @@ fn a_tunnel_s_handshakes_are_counted_by_the_ruleset_and_its_data_is_not() {
         .collect();
     assert!(!tunnels.is_empty(), "{written}");
     for tunnel in tunnels {
-        assert_eq!(tunnel.limit().counting, Counting::HandshakeBegun);
+        assert_eq!(tunnel.limit().counting, Counting::HandshakeBegunOrAnswered);
         let port = format!("udp dport {}", tunnel.port());
         let limited: Vec<&str> = written
             .lines()
@@ -182,11 +197,34 @@ fn a_tunnel_s_handshakes_are_counted_by_the_ruleset_and_its_data_is_not() {
         assert_eq!(limited.len(), 2, "{written}");
         for line in limited {
             assert!(
-                line.contains(&format!("{port} @th,64,32 0x1000000 update @"))
+                line.contains(&format!("{port} @th,64,32 0x1000000 ip"))
+                    && line.contains("saddr != @wireguard.vpn")
                     && line.contains("limit rate over 60/second burst 256 packets"),
                 "{line}"
             );
         }
+        // What WireGuard answers is counted per address it goes to, and
+        // the address recorded as answered; its own initiations record it
+        // too, its cookie replies never (attack-r9-1).
+        let sport = format!("udp sport {}", tunnel.port());
+        for (answers, set) in [
+            (
+                "@th,64,32 0x2000000",
+                "@wireguard.vpn.answers { ip daddr limit rate over 60/second burst 256 packets } drop",
+            ),
+            (
+                "@th,64,32 0x2000000",
+                "@wireguard.vpn.answered { ip daddr }",
+            ),
+            (
+                "@th,64,32 0x1000000",
+                "@wireguard.vpn.answered { ip daddr }",
+            ),
+        ] {
+            let rule = format!("{sport} {answers} update {set}");
+            assert!(written.contains(&rule), "{rule}:\n{written}");
+        }
+
         assert!(
             written
                 .lines()
@@ -249,9 +287,10 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
     // Each `firewall:limit` claim a machine is held to, asked as the prober
     // asks it -- of `nft list ruleset`, nft's own listing of the ruleset the
     // image loads, never of the file written. Technique: a metamorphic
-    // triple per claim, held, broken by its own breaker, mended (oracle:
-    // nft(8)'s listing, which spells a burst and a payload match its own
-    // way).
+    // triple per claim, held, broken by its own breaker, mended; and a
+    // `WireGuard` port's claim asked of the ruleset without the count of
+    // what `WireGuard` answers, which fails (oracle: nft(8)'s listing,
+    // which spells a burst and a payload match its own way).
     for (config, written) in [built_router(), built_gateway()] {
         let claims: Vec<_> = atomos_config::expectations::derive(&config)
             .into_iter()
@@ -271,6 +310,7 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
             .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a file of the test's own");
         std::fs::write(file.path(), &written).expect("a writable temporary directory");
+        let (uncounted, tunnelled) = uncounted(&config, &written);
         // nftables is the image's, Debian's pinned, laid over the
         // machine's (decision 0077).
         let mut script = format!(
@@ -284,6 +324,7 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
                 single_quoted(command)
             )
         };
+        let mut uncounted_asked = String::new();
         for claim in &claims {
             let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
                 panic!("{} is a command's: {:?}", claim.id, claim.check);
@@ -301,7 +342,12 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
             script.push_str(&asked(&claim.id, "broken", command));
             script.push_str(&asked(&claim.id, "mending", mends));
             script.push_str(&asked(&claim.id, "mended", command));
+            if tunnelled.contains(&claim.id) {
+                uncounted_asked.push_str(&asked(&claim.id, "uncounted", command));
+            }
         }
+        script.push_str("nft -f \"$2\"\n");
+        script.push_str(&uncounted_asked);
         let ran = atomos_testkit::run::command("timeout")
             .args([
                 "120",
@@ -315,6 +361,7 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
                 "sh",
             ])
             .arg(file.path())
+            .arg(uncounted.path())
             .output()
             .expect("timeout and unshare are installed");
         let said = format!(
@@ -335,9 +382,57 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
                 ]
                 .map(|(step, verdict)| format!("{} {step} {verdict}", claim.id))
             })
+            .chain(
+                claims
+                    .iter()
+                    .filter(|claim| tunnelled.contains(&claim.id))
+                    .map(|claim| format!("{} uncounted failed", claim.id)),
+            )
             .collect();
         assert_eq!(said.lines().collect::<Vec<_>>(), expected, "{said}");
     }
+}
+
+/// The ruleset `written` of `config` without the count of what `WireGuard`
+/// answers, in a file of the test's own, and the claims of `config`'s
+/// `WireGuard` ports, which fail on it (review 1 of attack-r9-1, finding
+/// 3): every answered peer would then be without a ceiling.
+fn uncounted(
+    config: &atomos_config::schema::Config,
+    written: &str,
+) -> (tempfile::NamedTempFile, Vec<String>) {
+    let file = tempfile::Builder::new()
+        .suffix(".conf")
+        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a file of the test's own");
+    std::fs::write(
+        file.path(),
+        mutated(written, |line| {
+            if line.contains(".answers { ip") && line.contains(" update @") {
+                return Vec::new();
+            }
+            vec![line.to_owned()]
+        }),
+    )
+    .expect("a writable temporary directory");
+    let tunnelled = openings(config)
+        .iter()
+        .filter(|opening| opening.limit().counting == Counting::HandshakeBegunOrAnswered)
+        .map(|opening| {
+            format!(
+                "firewall:limit/{}/{}/{}",
+                opening.network(),
+                opening.protocol().word(),
+                opening.port()
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        tunnelled.is_empty(),
+        !written.contains(".answers {"),
+        "a WireGuard port's claim asked without its answers' count:\n{tunnelled:?}"
+    );
+    (file, tunnelled)
 }
 
 /// One line of the oracle's: `<kind>/<port> <side> sent: <n> in <s>
@@ -357,6 +452,17 @@ fn said_of(said: &str, opening: &str, side: &str) -> (u32, f64, u32) {
         ),
         _ => panic!("{line:?} is not what the oracle says"),
     }
+}
+
+/// What the oracle says of a TCP line's `side`: the entries the machine's
+/// connection table holds established of its connections, while the side
+/// holds every one it was not greeted on.
+fn established_of(said: &str, opening: &str, side: &str) -> u32 {
+    said.lines()
+        .find_map(|line| line.strip_prefix(&format!("{opening} {side} established: ")))
+        .unwrap_or_else(|| panic!("nothing said of {opening}'s table from {side}:\n{said}"))
+        .parse()
+        .expect("a count")
 }
 
 /// What the oracle says of `floods` against `ruleset`, loaded where the
@@ -403,20 +509,30 @@ fn asked_of_the_oracle(
     )
 }
 
-/// The oracle's lines for `openings`, and an echo where `echoed`: each
-/// flooded from `a` with three times its burst, twenty more where the burst
-/// is small, and asked by `b` its burst -- with the limit each is held to.
+/// The oracle's lines for `openings` -- a TCP opening's twice, its
+/// connections ending their handshakes with an acknowledgement and with
+/// the request and the FIN in one segment --, and an echo where `echoed`:
+/// each flooded from `a` with three times its burst, twenty more where the
+/// burst is small, and asked by `b` its burst -- with the limit each is
+/// held to.
 fn floods(openings: &[Opening], echoed: bool) -> Vec<(String, String, Limit)> {
     let mut out: Vec<(String, String, Limit)> = openings
         .iter()
-        .map(|opening| {
-            let kind = match partition(opening.limit(), opening.protocol()) {
-                Partition::Datagrams => "udp",
-                Partition::Connections => "tcp",
-                Partition::Hardware => "dhcp",
-                Partition::Handshakes => "wireguard",
+        .flat_map(|opening| {
+            let kinds: &[&str] = match partition(opening.limit(), opening.protocol()) {
+                Partition::Datagrams => &["udp"],
+                // A connection counted once whatever ends its handshake: an
+                // acknowledgement, or the request and the FIN in one
+                // segment, which leaves the tracker's entry a closing
+                // connection's time (the coordinator's condition on
+                // attack-r9-1, 2026-12-30).
+                Partition::Connections => &["tcp", "finned"],
+                Partition::Hardware => &["dhcp"],
+                Partition::Handshakes => &["wireguard"],
             };
-            (kind, opening.port(), *opening.limit())
+            kinds
+                .iter()
+                .map(move |kind| (*kind, opening.port(), *opening.limit()))
         })
         .chain(echoed.then_some(("echo", 0, ECHO)))
         .map(|(kind, port, limit)| {
@@ -476,10 +592,14 @@ fn a_source_flooding_an_opening_is_dropped_above_its_ceiling_and_another_is_answ
     // everybody else" -- and a tunnel's handshake begun beside a flood of
     // them, its data never counted. Technique: boundary of the token bucket
     // per opening, and a metamorphic pair: the same flood against the
-    // ruleset without its limits lets everything through (oracle: the
-    // bucket's arithmetic, burst + rate x time, and WireGuard's own
-    // handshake between namespaces of the test's own).
+    // ruleset without its limits lets everything through; and a breaker,
+    // a connection over its ceiling dropped instead of reset, which the
+    // machine's connection table tells apart (oracle: the bucket's
+    // arithmetic, burst + rate x time, WireGuard's own handshake between
+    // namespaces of the test's own, and the kernel's table as ctnetlink
+    // lists it).
     let (router, written) = built_router();
+    let router_rules = written.clone();
     let (gateway, tunnelling) = built_gateway();
     let tunnels: Vec<Opening> = flooded_openings(&router, &gateway)
         .into_iter()
@@ -494,7 +614,18 @@ fn a_source_flooding_an_opening_is_dropped_above_its_ceiling_and_another_is_answ
         (tunnelling, uplink.as_str(), floods(&tunnels, false)),
     ] {
         let lines = flood_lines(&floods);
-        let said = asked_of_the_oracle(&ruleset, network, &lines, &[]);
+        // A source's ceiling is its opening's, whatever ends its
+        // connections: the finned floods are asked of a machine of their
+        // own, so that neither line of a port spends the other's.
+        let (finned, rest): (Vec<_>, Vec<_>) = floods
+            .iter()
+            .cloned()
+            .partition(|(opening, _, _)| opening.starts_with("finned/"));
+        let said: String = [rest, finned]
+            .iter()
+            .filter(|part| !part.is_empty())
+            .map(|part| asked_of_the_oracle(&ruleset, network, &flood_lines(part), &[]))
+            .collect();
         held_to_their_ceilings(&said, &floods);
 
         // The same floods, the limits taken out: each goes through whole,
@@ -508,6 +639,34 @@ fn a_source_flooding_an_opening_is_dropped_above_its_ceiling_and_another_is_answ
                 "{opening}: {answered} of {sent} through with no limit written:\n{unlimited}"
             );
         }
+    }
+    refused_kept_told_apart(&router, &router_rules);
+}
+
+/// The breaker of a connection's refusal, told apart by the machine's
+/// connection table: a connection over its ceiling dropped instead of
+/// reset leaves its entry established, which the tracker keeps five days,
+/// so that a flood of them fills the table (decision 2 of review 1 of
+/// attack-r9-1).
+fn refused_kept_told_apart(router: &atomos_config::schema::Config, written: &str) {
+    let dropped = written.replace(
+        " ct mark set ct mark | 0x80000000 reject with tcp reset",
+        " ct mark set ct mark | 0x80000000 drop",
+    );
+    assert_ne!(dropped, written);
+    let connections: Vec<_> = floods(&openings(router), false)
+        .into_iter()
+        .filter(|(opening, _, _)| opening.starts_with("tcp/"))
+        .collect();
+    let said = asked_of_the_oracle(&dropped, "private", &flood_lines(&connections), &[]);
+    for (opening, _, limit) in &connections {
+        let (sent, took, answered) = said_of(&said, opening, "a");
+        let established = established_of(&said, opening, "a");
+        assert!(
+            f64::from(established) > ceiling(limit, took) - f64::from(answered),
+            "{opening}: {established} of a's {sent} connections left established with those \
+             over the ceiling dropped, {answered} greeted:\n{said}"
+        );
     }
 }
 
@@ -537,6 +696,17 @@ fn held_to_their_ceilings(said: &str, floods: &[(String, String, Limit)]) {
             limit.rate,
             limit.per.word()
         );
+        if opening.starts_with("tcp/") {
+            // Of the connections let through, those a was not greeted on
+            // and holds; of those refused, none (decision 2 of review 1
+            // of attack-r9-1).
+            let established = established_of(said, opening, "a");
+            assert!(
+                f64::from(established) <= ceiling(limit, took) - f64::from(answered),
+                "{opening}: {established} of a's {sent} connections left established in the \
+                 machine's table, {answered} of them greeted:\n{said}"
+            );
+        }
         let (asked, _, answered) = said_of(said, opening, "b");
         assert_eq!(
             answered, asked,
@@ -621,4 +791,353 @@ fn a_source_flooding_an_opening_is_counted_once_its_namespaces_are_there_whateve
         &[("PATH", path.to_str().expect("a PATH in UTF-8"))],
     );
     held_to_their_ceilings(&said, &floods);
+}
+
+/// What the oracle says, with `FORGED` set, of `floods` against `ruleset`
+/// loaded where the machine is on `network`: what a forger sending in
+/// `b`'s name did to `b` (flood.sh).
+fn forged_of_the_oracle(
+    ruleset: &str,
+    network: &str,
+    floods: &[(String, String, Limit)],
+) -> String {
+    asked_of_the_oracle(ruleset, network, &flood_lines(floods), &[("FORGED", "1")])
+}
+
+/// The floods of `openings` a forger sends in another's name: each TCP
+/// opening's connections and each `WireGuard` port's handshakes -- every
+/// opening whose sender can prove its address.
+fn provable(openings: &[Opening]) -> Vec<(String, String, Limit)> {
+    floods(openings, false)
+        .into_iter()
+        .filter(|(opening, _, _)| opening.starts_with("tcp/") || opening.starts_with("wireguard/"))
+        .collect()
+}
+
+/// What the oracle `said` of `b` under a forger's floods in its name: each
+/// connection b asked answered, though `a` began three times b's burst of
+/// them as b first, none of which `a` saw answered; b's tunnel's handshake
+/// completed in the middle of a storm of initiations sent as b, once
+/// WireGuard had answered b; and b's valid initiations past the port's
+/// ceiling answered up to that ceiling and no further. The first verdict
+/// that does not hold, `None` where all do.
+fn proven_unspent(said: &str, floods: &[(String, String, Limit)]) -> Option<String> {
+    for (opening, _, limit) in floods {
+        if opening.starts_with("tcp/") {
+            let (forged, _, seen) = said_of(said, opening, "a");
+            let (asked, _, answered) = said_of(said, opening, "b");
+            if seen != 0 || answered != asked {
+                return Some(format!(
+                    "{opening}: b answered {answered} of {asked} after {forged} begun in its name, \
+                     {seen} of them seen answered by the forger"
+                ));
+            }
+            continue;
+        }
+        let verdict = |what: &str| {
+            said.lines()
+                .find_map(|line| line.strip_prefix(&format!("{opening} b {what}: ")))
+                .unwrap_or("unsaid")
+                .to_owned()
+        };
+        if verdict("answered") != "completed" {
+            return Some(format!(
+                "{opening}: b's first handshake: {}",
+                verdict("answered")
+            ));
+        }
+        if verdict("handshake") != "completed" {
+            return Some(format!(
+                "{opening}: b's handshake while initiations were sent in its name: {}",
+                verdict("handshake")
+            ));
+        }
+        let (sent, took, answered) = said_of(said, opening, "keys");
+        if f64::from(sent) <= ceiling(limit, took)
+            || answered < limit.burst.get()
+            || f64::from(answered) > ceiling(limit, took)
+        {
+            return Some(format!(
+                "{opening}: {answered} of b's {sent} valid initiations answered in {took} s, \
+                 against a burst of {} and {} a {}",
+                limit.burst,
+                limit.rate,
+                limit.per.word()
+            ));
+        }
+    }
+    None
+}
+
+/// The ruleset `written` with each line `edit` gives in its place: none to
+/// take it out, several to add beside it.
+fn mutated(written: &str, edit: impl Fn(&str) -> Vec<String>) -> String {
+    written
+        .lines()
+        .flat_map(edit)
+        .flat_map(|line| [line, "\n".to_owned()])
+        .collect()
+}
+
+#[test]
+#[ignore = "an oracle: needs the pinned nft, ip, wg and python3, and nsenter and unshare, and the mechanism stage runs it"]
+fn a_sender_s_ceiling_is_spent_by_nothing_sent_in_its_name_and_holds_it_on_what_it_proved() {
+    // Verifies: STD-SEC-53, REQ-FIREWALL-210, REQ-FIREWALL-223
+    // Class: P.
+    // §12 and Q-036, a ceiling per client, not per address claimed
+    // (attack-r9-1). Technique: the class partition "a sends with b's
+    // address" for every opening whose sender can prove its address --
+    // each TCP opening of the router and the gateway's WireGuard port --
+    // beside "b, answered, sends valid initiations past its ceiling" and
+    // "a begins more handshakes as b than the guard lets one address
+    // begin", and five mutant rulesets, each a breaker a partition tells
+    // apart (oracle: TCP's handshake, whose SYN-ACK goes to the address's
+    // holder, the guard's token bucket, and WireGuard's own answers between
+    // namespaces of the test's own).
+    let (router, written) = built_router();
+    let (gateway, tunnelling) = built_gateway();
+    let connections = provable(&openings(&router));
+    let tunnels: Vec<Opening> = openings(&gateway)
+        .into_iter()
+        .filter(|opening| matches!(opening.of(), Of::WireGuard(_)))
+        .collect();
+    let uplink = tunnels
+        .first()
+        .map(|tunnel| tunnel.network().to_owned())
+        .expect("the gateway is reached by a tunnel");
+    let handshakes = provable(&tunnels);
+    assert!(
+        connections
+            .iter()
+            .any(|(opening, _, _)| opening == "tcp/22")
+            && handshakes.len() == 1,
+        "{connections:?} {handshakes:?}"
+    );
+    for (ruleset, network, floods) in [
+        (&written, "private", &connections),
+        (&tunnelling, uplink.as_str(), &handshakes),
+    ] {
+        let said = forged_of_the_oracle(ruleset, network, floods);
+        assert_eq!(proven_unspent(&said, floods), None, "{said}");
+    }
+    tunnel_breakers_told_apart(&tunnelling, &uplink, &tunnels, &handshakes);
+    syn_count_told_apart(&written, &connections);
+    guard_told_apart(&written, &openings(&router));
+}
+
+/// The oracle's guard line for the TCP opening of `openings` whose ceiling
+/// lets one client the most connections at once -- so that b's new
+/// connections are many beside what the guard refills while b asks --
+/// with what the opening's guard lets one address begin at once: `a`
+/// begins twice that at once in b's name and three thousand more over three
+/// seconds; b asks all its ceiling lets it but the one it holds.
+fn guarded(openings: &[Opening]) -> ((String, String, Limit), u32) {
+    let opening = openings
+        .iter()
+        .filter(|opening| partition(opening.limit(), opening.protocol()) == Partition::Connections)
+        .max_by_key(|opening| opening.limit().burst)
+        .expect("an opening of TCP");
+    let (port, limit, at_once) = (
+        opening.port(),
+        *opening.limit(),
+        opening.handshakes_begun_at_once(),
+    );
+    (
+        (
+            format!("guard/{port}"),
+            format!(
+                "guard {port} {} {} {}",
+                2 * at_once + 3000,
+                limit.burst.get() - 1,
+                2 * at_once
+            ),
+            limit,
+        ),
+        at_once,
+    )
+}
+
+/// What the oracle `said` of the guard line `opening`, whose guard lets one
+/// address begin `at_once` handshakes at once and [`HANDSHAKES_BEGUN`] a
+/// second more: b's connection that stood before kept; b's new connections
+/// refused but for what the guard refilled while b asked them, and two for
+/// the rounding of the kernel's token bucket; and every handshake begun in
+/// b's name past the guard counted -- all of them but what the guard let
+/// through, no more than they and b's own. The first verdict that does not
+/// hold, `None` where all do.
+fn past_the_guard(said: &str, opening: &str, at_once: u32) -> Option<String> {
+    let standing = said
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("{opening} b standing: ")))
+        .unwrap_or("unsaid");
+    if standing != "kept" {
+        return Some(format!(
+            "{opening}: b's connection that stood before: {standing}"
+        ));
+    }
+    let refilled = |took: f64| {
+        let rate = u32::try_from(HANDSHAKES_BEGUN).expect("a rate a second");
+        (f64::from(rate) * took).ceil() + 2.0
+    };
+    let (asked, took, answered) = said_of(said, opening, "b");
+    if f64::from(asked) <= refilled(took) || f64::from(answered) > refilled(took) {
+        return Some(format!(
+            "{opening}: b's new connections answered {answered} of {asked} in {took} s, while \
+             handshakes were begun in its name past the guard"
+        ));
+    }
+    let line = said
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("{opening} a sent: ")))
+        .unwrap_or_else(|| panic!("nothing said of {opening}'s storm:\n{said}"));
+    let (sent, took) = match line.split_whitespace().collect::<Vec<_>>().as_slice() {
+        [sent, "in", took] => (
+            sent.parse::<u32>().expect("a count"),
+            took.parse::<f64>().expect("seconds"),
+        ),
+        _ => panic!("{line:?} is not what the oracle says"),
+    };
+    let forged: u32 = said
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("{opening} forged: ")))
+        .unwrap_or_else(|| panic!("nothing said of {opening}'s counter:\n{said}"))
+        .parse()
+        .expect("a count");
+    if f64::from(forged) < f64::from(sent) - f64::from(at_once) - refilled(took)
+        || forged > sent + asked
+    {
+        return Some(format!(
+            "{opening}: {forged} counted past the guard of {sent} begun in b's name in {took} s"
+        ));
+    }
+    None
+}
+
+/// The partition "a begins more handshakes in b's name than the guard
+/// lets one address begin" on the router's ruleset `written`, of its
+/// `openings` (decision 1 of review 1 of attack-r9-1): what is then refused
+/// is exactly b's new connections, b's standing one untouched, each SYN
+/// past the guard counted -- and its breaker, the guard taken out, under
+/// which b's new connections are answered.
+fn guard_told_apart(written: &str, openings: &[Opening]) {
+    let (line, at_once) = guarded(openings);
+    let floods = [line];
+    let said = forged_of_the_oracle(written, "private", &floods);
+    assert_eq!(past_the_guard(&said, &floods[0].0, at_once), None, "{said}");
+
+    let unguarded = mutated(written, |line| {
+        if line.contains(".begun { ") {
+            return Vec::new();
+        }
+        vec![line.to_owned()]
+    });
+    assert_ne!(unguarded, written);
+    let said = forged_of_the_oracle(&unguarded, "private", &floods);
+    let found = past_the_guard(&said, &floods[0].0, at_once);
+    assert!(
+        found
+            .as_deref()
+            .is_some_and(|found| found.contains("b's new connections answered")),
+        "{found:?}\n{said}"
+    );
+}
+
+/// The oracle's breakers of a `WireGuard` port's count, each told apart by
+/// the partitions of a sender's ceiling spent by nothing sent in its name,
+/// on the gateway's ruleset `tunnelling`, whose port is on `uplink`.
+fn tunnel_breakers_told_apart(
+    tunnelling: &str,
+    uplink: &str,
+    tunnels: &[Opening],
+    handshakes: &[(String, String, Limit)],
+) {
+    // Breakers. The count of what arrives without the answered asked
+    // first: b's storm in its name silences it.
+    let unexempted = mutated(tunnelling, |line| {
+        let cut = line
+            .split(" ip saddr != @wireguard.vpn.answered")
+            .collect::<String>();
+        vec![
+            cut.split(" ip6 saddr != @wireguard.vpn.6.answered")
+                .collect(),
+        ]
+    });
+    assert_ne!(unexempted, tunnelling);
+    let said = forged_of_the_oracle(&unexempted, uplink, handshakes);
+    let found = proven_unspent(&said, handshakes);
+    assert!(
+        found
+            .as_deref()
+            .is_some_and(|found| found.contains("while initiations were sent in its name: none")),
+        "{found:?}\n{said}"
+    );
+
+    // The answered recorded on what arrives instead of on WireGuard's
+    // answers: a's own flood exempts itself, past its ceiling.
+    let on_arrival = mutated(tunnelling, |line| {
+        if line.contains("update @wireguard.vpn.answered { ip daddr }")
+            || line.contains("update @wireguard.vpn.6.answered { ip6 daddr }")
+        {
+            return Vec::new();
+        }
+        if let Some((guard, _)) = line.split_once(" ip saddr != @wireguard.vpn.answered") {
+            return vec![
+                format!("{guard} update @wireguard.vpn.answered {{ ip saddr }}"),
+                line.to_owned(),
+            ];
+        }
+        vec![line.to_owned()]
+    });
+    let lines = flood_lines(&floods(tunnels, false));
+    let said = asked_of_the_oracle(&on_arrival, uplink, &lines, &[]);
+    let (opening, _, limit) = &floods(tunnels, false)[0];
+    let (sent, took, answered) = said_of(&said, opening, "a");
+    assert!(
+        f64::from(answered) > ceiling(limit, took),
+        "{opening}: {answered} of {sent} through with the answered filled from what arrives:\n{said}"
+    );
+
+    // WireGuard's answers uncounted: b's valid initiations past its
+    // ceiling are answered past it.
+    // The rules that count them taken out, their sets left declared.
+    let uncounted = mutated(tunnelling, |line| {
+        if line.contains(" update @wireguard.vpn.answers {")
+            || line.contains(" update @wireguard.vpn.6.answers {")
+        {
+            return Vec::new();
+        }
+        vec![line.to_owned()]
+    });
+    assert_ne!(uncounted, tunnelling);
+    let said = forged_of_the_oracle(&uncounted, uplink, handshakes);
+    let found = proven_unspent(&said, handshakes);
+    assert!(
+        found
+            .as_deref()
+            .is_some_and(|found| found.contains("valid initiations answered")),
+        "{found:?}\n{said}"
+    );
+}
+
+/// The oracle's breaker of a TCP opening's count on the router's ruleset
+/// `written`, told apart by the partition "a sends with b's address".
+fn syn_count_told_apart(written: &str, connections: &[(String, String, Limit)]) {
+    // A connection counted at its SYN, as before: the forger's SYNs in
+    // b's name spend b's ceiling.
+    let at_the_syn = mutated(written, |line| {
+        vec![line.replace(
+            " ct state established ct direction original ct expiration > 1m ct mark & \
+                 0x40000000 == 0x00000000",
+            " ct state new",
+        )]
+    });
+    assert_ne!(at_the_syn, written);
+    let said = forged_of_the_oracle(&at_the_syn, "private", connections);
+    let found = proven_unspent(&said, connections);
+    assert!(
+        found
+            .as_deref()
+            .is_some_and(|found| found.contains("b answered")),
+        "{found:?}\n{said}"
+    );
 }

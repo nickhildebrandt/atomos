@@ -469,3 +469,170 @@ fn a_ruleset_the_evaluation_does_not_model_is_not_proved() {
     );
     assert_eq!(Property::Isolation.to_string(), "V1, the isolation matrix");
 }
+
+/// The firewall's rules for SSH on private (decision 0309, amended
+/// 2026-12-29 and 2026-12-30): a new connection's address counted, of
+/// either family, its guard's bit set past its meter alone; the guard's bit
+/// logged and dropped; the refused bit dropped; and an established
+/// connection's first packet after its handshake, while its counted bit is
+/// clear, marked counted, its client's count taken, and past its ceiling
+/// the refused bit set and the packet refused with a reset, of either
+/// family.
+const GUARDED: [&str; 7] = [
+    "iifname \"private\" tcp dport 22 ct state new update @ssh.private.begun { ip saddr limit \
+     rate over 68/second burst 1024 packets } ct mark set ct mark | 0x20000000",
+    "iifname \"private\" tcp dport 22 ct state new update @ssh.private.6.begun { ip6 saddr and \
+     ffff:ffff:ffff:ffff:: limit rate over 68/second burst 1024 packets } ct mark set ct mark | \
+     0x20000000",
+    "iifname \"private\" tcp dport 22 ct mark & 0x20000000 == 0x20000000 limit rate 10/second \
+     burst 20 packets log prefix \"atomos-forged private tcp/22: \" level warn",
+    GUARD,
+    REFUSED,
+    "iifname \"private\" tcp dport 22 meta nfproto ipv4 ct state established ct direction \
+     original ct expiration > 1m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | \
+     0x40000000 update @ssh.private { ip saddr limit rate over 30/minute burst 5 packets } ct \
+     mark set ct mark | 0x80000000 reject with tcp reset",
+    "iifname \"private\" tcp dport 22 meta nfproto ipv6 ct state established ct direction \
+     original ct expiration > 1m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | \
+     0x40000000 update @ssh.private.6 { ip6 saddr and ffff:ffff:ffff:ffff:: limit rate over \
+     30/minute burst 5 packets } ct mark set ct mark | 0x80000000 reject with tcp reset",
+];
+
+/// The guard's drop of a connection whose mark has its bit set.
+const GUARD: &str = "iifname \"private\" tcp dport 22 ct mark & 0x20000000 == 0x20000000 counter \
+                     name \"forged.ssh.private\" drop";
+
+/// The drop of a connection whose mark has the refused bit set.
+const REFUSED: &str = "iifname \"private\" tcp dport 22 ct mark & 0x80000000 == 0x80000000 drop";
+
+/// The router with [`GUARDED`] before its input chain's answers, and the
+/// sets and the counter they name.
+fn counted() -> String {
+    let set = |name: &str, kind: &str| {
+        format!("\tset {name} {{ type {kind}; size 65535; flags dynamic,timeout; timeout 1m; }}\n")
+    };
+    let rules: String = GUARDED
+        .iter()
+        .flat_map(|rule| ["\t\t", *rule, "\n"])
+        .collect();
+    router(EXEMPT, "drop", &[OUT])
+        .replace(
+            "\tset blocked { type ipv4_addr; flags interval; }\n",
+            &format!(
+                "\tset blocked {{ type ipv4_addr; flags interval; }}\n{}{}{}{}\
+                 \tcounter forged.ssh.private {{ }}\n",
+                set("ssh.private", "ipv4_addr"),
+                set("ssh.private.6", "ipv6_addr"),
+                set("ssh.private.begun", "ipv4_addr"),
+                set("ssh.private.6.begun", "ipv6_addr"),
+            ),
+        )
+        .replace(
+            "\t\tiif \"lo\" accept\n",
+            &format!("\t\tiif \"lo\" accept\n{rules}"),
+        )
+}
+
+/// The line of `text` that holds `rule` alone.
+fn line_of(text: &str, rule: &str) -> usize {
+    1 + text
+        .lines()
+        .position(|line| line.trim() == rule)
+        .unwrap_or_else(|| panic!("{rule}\n{text}"))
+}
+
+/// Verifies: REQ-FIREWALL-4. Technique: state-transition, the firewall's
+/// guard and count of a way in under either load. Oracle: specification (V2
+/// below the limits: a bit statements set past a meter going over alone is
+/// clear on every connection; above them, the guard drops, the refused bit
+/// drops and the ceiling refuses with a reset).
+#[test]
+fn the_firewall_s_guard_and_count_keep_the_way_in_and_act_above_the_limits_alone() {
+    use atomos_ruleset::evaluation::{Evaluation, Fate, Load};
+    let text = counted();
+    proved(&text, &intent(out())).expect("proved below the limits");
+    let ruleset = rules::read(&text).expect("reads");
+    let evaluation = Evaluation::new(&ruleset, &[], &atomos_ruleset::space::Boundaries::default())
+        .expect("modelled");
+    let decided = |load, line: usize, reset: bool| {
+        evaluation
+            .arriving(&evaluation.space().everything(), load)
+            .iter()
+            .any(|outcome| {
+                let fate = if reset {
+                    matches!(&outcome.fate, Fate::Reset(_))
+                } else {
+                    matches!(&outcome.fate, Fate::Dropped(_))
+                };
+                fate && evaluation.decision(outcome).line() == Some(line)
+            })
+    };
+    for (rule, reset) in [(GUARD, false), (REFUSED, false), (GUARDED[5], true)] {
+        let line = line_of(&text, rule);
+        assert!(decided(Load::Any, line, reset), "{rule}");
+        assert!(!decided(Load::Within, line, reset), "{rule}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-4. Technique: mutation, the guard's bit set on
+/// every new connection, its meter taken away. Oracle: specification (V2:
+/// a bit a statement within the limits sets is set where the path sets it,
+/// and read so later in the chain).
+#[test]
+fn the_guard_s_bit_set_without_its_meter_is_refuted() {
+    let mutant = counted().replace(
+        "update @ssh.private.begun { ip saddr limit rate over 68/second burst 1024 packets } ",
+        "",
+    );
+    assert_ne!(mutant, counted());
+    let found = findings(&mutant, &intent(out()));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].property, Property::WayIn);
+    assert_eq!(
+        found[0].what,
+        "its first packet of ssh on private is not accepted"
+    );
+    assert_eq!(
+        found[0].decided,
+        format!(
+            "dropped at line {} of the ruleset (`{GUARD}`)",
+            line_of(&mutant, GUARD)
+        )
+    );
+    assert_eq!(found[0].assumed, Vec::<String>::new());
+}
+
+/// Verifies: REQ-FIREWALL-4. Technique: mutation, the refused bit of the
+/// connection's mark set before the client's meter rather than past it.
+/// Oracle: specification (V2 below the limits: a bit a statement sets
+/// unconditionally may be set on a connection that comes back).
+#[test]
+fn the_refused_bit_set_before_its_meter_is_refuted() {
+    let mutant = counted().replacen(
+        "0x40000000 update @ssh.private {",
+        "0x40000000 ct mark set ct mark | 0x80000000 update @ssh.private {",
+        1,
+    );
+    assert_ne!(mutant, counted());
+    let found = findings(&mutant, &intent(out()));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].property, Property::WayIn);
+    assert_eq!(
+        found[0].what,
+        "its first packet of ssh on private is not accepted"
+    );
+    assert_eq!(
+        found[0].decided,
+        format!(
+            "dropped at line {} of the ruleset (`{REFUSED}`)",
+            line_of(&mutant, REFUSED)
+        )
+    );
+    assert_eq!(
+        found[0].assumed,
+        vec![
+            "the connection's mark, as earlier packets left it, has the bit 0x80000000 set"
+                .to_owned()
+        ]
+    );
+}

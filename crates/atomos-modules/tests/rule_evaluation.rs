@@ -16,7 +16,12 @@
 //! The oracle shares nothing with the evaluation but the ruleset's text:
 //! the kernel evaluates the packet, and the counters say where it ended.
 //! Through rulesets of the SYN proxy it sends a bare `ack` and a bare `rst`
-//! besides, which the proxy takes and passes on. What it cannot send -- a
+//! besides, which the proxy takes and passes on. Rules of the connection's
+//! mark -- its test and its statement -- and of a reset are among the
+//! family's (decision 0309, amended 2026-12-29), each packet the first of
+//! a connection of its own, whose mark is clear as it arrives; and
+//! rulesets of their own hold that a reset's rule is TCP's alone: a packet
+//! of another protocol meets none of its statements and goes on. What it cannot send -- a
 //! fragment, a packet with no route back, a limit run over -- the
 //! exhaustive comparison with an interpreter covers (`atomos-ruleset`,
 //! `tests/evaluation.rs`).
@@ -51,6 +56,11 @@ const RULES: &[&str] = &[
     "iifname \"x\" udp dport 22 counter drop",
     "ip saddr @k counter accept",
     "iifname . meta l4proto { \"x\" . udp, \"a\" . tcp } counter drop",
+    "ct mark set ct mark | 0x1 counter",
+    "ct mark & 0x1 == 0x1 counter drop",
+    "ct mark & 0x3 == 0x0 udp dport 53 counter accept",
+    "tcp dport 22 counter reject with tcp reset",
+    "meta l4proto tcp ct mark & 0x1 == 0x0 counter reject with tcp reset",
 ];
 
 /// The rules the chain before the connection tracker draws from.
@@ -91,6 +101,32 @@ const PROXIES: &[(&[&str], bool)] = &[
         true,
     ),
     (&["tcp window 0 counter drop", PROXY, "counter"], true),
+];
+
+/// The input chains of the rulesets of a reset beside the connection's
+/// mark, each ending in a counter alone that a packet no rule decided
+/// moves, and their policies: a statement before a reset, which a packet
+/// the reset does not take never meets, going on to the next rule as if
+/// the rule were not there; and a reset of what a bit set on the packet's
+/// own way says.
+const RESETS: &[(&[&str], bool)] = &[
+    (
+        &[
+            "ct mark set ct mark | 0x2 counter reject with tcp reset",
+            "ct mark & 0x2 == 0x2 counter drop",
+            "counter",
+        ],
+        true,
+    ),
+    (
+        &[
+            "ct mark & 0x1 == 0x0 ct mark set ct mark | 0x1 counter",
+            "ct mark & 0x3 == 0x1 tcp dport 22 counter reject with tcp reset",
+            "ct mark & 0x1 == 0x1 counter accept",
+            "counter",
+        ],
+        false,
+    ),
 ];
 
 /// Each state of the set filled at run time, `s`, the oracle loads.
@@ -237,9 +273,10 @@ fn family() -> Vec<String> {
     all
 }
 
-/// The rulesets of the SYN proxy, [`PROXIES`].
-fn proxies() -> Vec<String> {
-    PROXIES
+/// The rulesets of input chains of their own and their policies,
+/// [`PROXIES`]' or [`RESETS`]'.
+fn inputs(chains: &[(&[&str], bool)]) -> Vec<String> {
+    chains
         .iter()
         .map(|(input, accept)| ruleset_of(&[], input, &[], (*accept, true)))
         .collect()
@@ -277,10 +314,12 @@ fn script(files: &[(std::path::PathBuf, bool)]) -> String {
          for side in \"$W\" \"$C\" \"$O\"; do echo 'table inet w { chain i { type filter hook \
          input priority 0; policy drop; }; }' | $side nft -f -; done\n\
          SEND='import socket, sys, time\n\
-         target, port, tcp = sys.argv[1], int(sys.argv[2]), sys.argv[3] == \"tcp\"\n\
-         if tcp:\n    s = socket.socket(); s.setblocking(False); s.connect_ex((target, port))\n\
-         else:\n    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b\"x\", \
-         (target, port))\n\
+         target, port, tcp, own = sys.argv[1], int(sys.argv[2]), sys.argv[3] == \"tcp\", \
+         int(sys.argv[4])\n\
+         if tcp:\n    s = socket.socket(); s.bind((\"\", own)); s.setblocking(False); \
+         s.connect_ex((target, port))\n\
+         else:\n    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind((\"\", own)); \
+         s.sendto(b\"x\", (target, port))\n\
          time.sleep(0.05); s.close()'\n\
          RAW='import socket, struct, sys\n\
          source, target, port, flags, window = sys.argv[1], sys.argv[2], int(sys.argv[3]), \
@@ -303,6 +342,10 @@ fn script(files: &[(std::path::PathBuf, bool)]) -> String {
          s.sendto(head, (target, 0))'\n",
     );
     let mut echoes = 0_u16;
+    // Each connect and datagram from a port of its own, below the ports the
+    // kernel chooses itself: a connection the tracker saw before would keep
+    // the mark an earlier ruleset's rules set on it.
+    let mut own = 20_000_u16;
     for (index, (file, bare)) in files.iter().enumerate() {
         for (world, elements) in WORLDS.iter().enumerate() {
             let _ = writeln!(out, "nft -f {}", file.display());
@@ -322,8 +365,9 @@ fn script(files: &[(std::path::PathBuf, bool)]) -> String {
                     echoes += 1;
                     format!("\"$ECHO\" {} {echoes}", packet.target)
                 } else if packet.flags == 2 || packet.protocol == protocols::UDP {
+                    own += 1;
                     format!(
-                        "\"$SEND\" {} {} {}",
+                        "\"$SEND\" {} {} {} {own}",
                         packet.target,
                         packet.port,
                         if packet.protocol == protocols::TCP {
@@ -369,8 +413,8 @@ fn counts(listing: &str) -> Vec<Vec<u64>> {
 /// Where the kernel ended the packet between the listings `before` and
 /// `after` of `text`'s table: the chains it met in order, the rules of each
 /// whose counters moved taken in turn -- a drop deciding, an accept ending
-/// the chain, the SYN proxy taking the packet where no counter after it
-/// moved and a statement alone going on -- or the chain's policy.
+/// the chain, the SYN proxy and a reset taking the packet where no counter
+/// after it moved and a statement alone going on -- or the chain's policy.
 fn kernel(text: &str, local: bool, before: &[Vec<u64>], after: &[Vec<u64>]) -> Concrete {
     let ruleset = rules::read(text).expect("the family reads");
     let chains = &ruleset.tables[0].chains;
@@ -395,6 +439,9 @@ fn kernel(text: &str, local: bool, before: &[Vec<u64>], after: &[Vec<u64>]) -> C
             if written.contains("synproxy") && position + 1 == met.len() {
                 return (2, Some((0, chain, Some(*rule))));
             }
+            if written.ends_with("reject with tcp reset") && position + 1 == met.len() {
+                return (3, Some((0, chain, Some(*rule))));
+            }
         }
         if !accepted
             && chains[chain].base.map(|base| base.policy)
@@ -407,7 +454,7 @@ fn kernel(text: &str, local: bool, before: &[Vec<u64>], after: &[Vec<u64>]) -> C
 }
 
 /// Where and how a packet's way ended: 0 accepted, 1 dropped, 2 taken by
-/// the SYN proxy; the table, chain and rule.
+/// the SYN proxy, 3 refused with a reset; the table, chain and rule.
 type Concrete = (u8, Option<(usize, usize, Option<usize>)>);
 
 /// One listing of the table: its ruleset, the state of its set, the packet
@@ -423,7 +470,8 @@ fn number(address: &str) -> u128 {
 
 /// Every fate the evaluation gives `packet` in the world `elements`: the
 /// outcomes whose classes hold it and whose paths assumed of `s` what the
-/// world holds.
+/// world holds, and of its connection's mark that no earlier packet set a
+/// bit of it -- the packet is its connection's first.
 fn evaluated(
     evaluation: &Evaluation,
     outcomes: &[atomos_ruleset::evaluation::Outcome],
@@ -516,15 +564,24 @@ fn evaluated(
                     Assumption::Listed {
                         field, held: holds, ..
                     } => held(field) == *holds,
-                    Assumption::Loaded { .. } | Assumption::Carried { .. } => false,
+                    Assumption::Marked { set, .. } => !*set,
+                    Assumption::Loaded { .. }
+                    | Assumption::Carried { .. }
+                    | Assumption::Expiring { .. } => false,
                 })
         })
-        .map(|outcome| match &outcome.fate {
-            Fate::Accepted => (0, None),
-            Fate::Dropped(place) => (1, Some((place.table, place.chain, place.rule))),
-            Fate::Proxied(place) => (2, Some((place.table, place.chain, place.rule))),
-        })
+        .map(|outcome| concrete(&outcome.fate))
         .collect()
+}
+
+/// A fate as the kernel's counters say it.
+fn concrete(fate: &Fate) -> Concrete {
+    match fate {
+        Fate::Accepted => (0, None),
+        Fate::Dropped(place) => (1, Some((place.table, place.chain, place.rule))),
+        Fate::Proxied(place) => (2, Some((place.table, place.chain, place.rule))),
+        Fate::Reset(place) => (3, Some((place.table, place.chain, place.rule))),
+    }
 }
 
 /// What the kernel's listings say once `script` sent every packet through
@@ -659,8 +716,8 @@ fn listed(said: &str) -> Vec<Listing> {
 
 /// Verifies: REQ-FIREWALL-2. Technique: differential testing against the
 /// kernel, every packet of the domain through every ruleset of the family
-/// in every state of its set. Oracle: the kernel's nftables, its rules'
-/// counters read.
+/// -- the connection's mark and a reset among its rules -- in every state
+/// of its set. Oracle: the kernel's nftables, its rules' counters read.
 #[test]
 #[ignore = "an oracle: needs Debian's nft and ip pinned, unshare, nsenter, timeout, sleep and python3, and the mechanism stage runs it"]
 fn the_kernel_decides_every_packet_where_the_evaluation_says() {
@@ -668,8 +725,8 @@ fn the_kernel_decides_every_packet_where_the_evaluation_says() {
         namespaced(DECIDING);
         return;
     }
-    let plain = family();
-    let texts: Vec<String> = plain.iter().cloned().chain(proxies()).collect();
+    let plain: Vec<String> = family().into_iter().chain(inputs(RESETS)).collect();
+    let texts: Vec<String> = plain.iter().cloned().chain(inputs(PROXIES)).collect();
     let said = sent(&texts, plain.len(), script);
     let listings = listed(&said);
     let boundaries = Boundaries {
@@ -1232,14 +1289,13 @@ fn evaluated_sent(
                     Assumption::Listed { held: holds, .. } => {
                         elements.contains(&packet.target) == *holds
                     }
-                    Assumption::Loaded { .. } | Assumption::Carried { .. } => false,
+                    Assumption::Loaded { .. }
+                    | Assumption::Carried { .. }
+                    | Assumption::Expiring { .. }
+                    | Assumption::Marked { .. } => false,
                 })
         })
-        .map(|outcome| match &outcome.fate {
-            Fate::Accepted => (0, None),
-            Fate::Dropped(place) => (1, Some((place.table, place.chain, place.rule))),
-            Fate::Proxied(place) => (2, Some((place.table, place.chain, place.rule))),
-        })
+        .map(|outcome| concrete(&outcome.fate))
         .collect()
 }
 

@@ -462,6 +462,7 @@ fn closing() -> atomos_modulekit::step::Step {
         .with("browse_answers", "")
         .with("walled", "")
         .with("walled_counted", "")
+        .with("answered", "")
 }
 
 #[test]
@@ -1449,11 +1450,14 @@ fn a_wireguard_access_is_reached_from_the_public_network_alone() {
     }
     // Its guard counts what a datagram carries, a handshake's initiation
     // (message type 1, three reserved zeros): an untracked datagram is no
-    // new connection, and the tunnel's data is never counted.
+    // new connection, and the tunnel's data is never counted. From an
+    // address WireGuard has not answered; one it has is counted on the
+    // answers (attack-r9-1).
     assert!(
         baseline.contains(
-            "iifname \"external\" udp dport 51821 @th,64,32 0x1000000 update @wireguard.vpn { ip \
-             saddr limit rate over 60/second burst 256 packets } drop"
+            "iifname \"external\" udp dport 51821 @th,64,32 0x1000000 ip saddr != \
+             @wireguard.vpn.answered update @wireguard.vpn { ip saddr limit rate over 60/second \
+             burst 256 packets } drop"
         ),
         "{baseline}"
     );
@@ -1470,6 +1474,72 @@ fn a_wireguard_access_is_reached_from_the_public_network_alone() {
         baseline.contains("iifname \"vpn\" udp dport 53 "),
         "{baseline}"
     );
+}
+
+#[test]
+fn a_wireguard_port_counts_an_answered_sender_on_what_it_answers() {
+    // Verifies: REQ-FIREWALL-210, STD-SEC-53
+    // attack-r9-1: a sender WireGuard has answered is counted on the
+    // answers, never on what anybody sends in its name; one never answered
+    // on what it sends. Technique: equivalence classes of the access's
+    // rules, by family and by what WireGuard sends. Oracle: the protocol's
+    // message types (whitepaper section 5.4: 1 an initiation, 2 a
+    // response), and the access's one peer.
+    let baseline = tunnelled().rules();
+    for rule in [
+        // The answers, counted per address they go to and dropped over
+        // the port's own ceiling; then the address recorded as answered,
+        // as it is by an initiation of WireGuard's own.
+        "\t\tudp sport 51821 @th,64,32 0x2000000 update @wireguard.vpn.answers { ip daddr limit \
+         rate over 60/second burst 256 packets } drop\t# handshakes with one address, answered\n",
+        "\t\tudp sport 51821 @th,64,32 0x2000000 update @wireguard.vpn.answered { ip daddr }\n",
+        "\t\tudp sport 51821 @th,64,32 0x1000000 update @wireguard.vpn.answered { ip daddr }\n",
+        "\t\tudp sport 51821 @th,64,32 0x2000000 update @wireguard.vpn.6.answers { ip6 daddr and \
+         ffff:ffff:ffff:ffff:: limit rate over 60/second burst 256 packets } drop\t# the same \
+         over IPv6, per /64, the least a sender has\n",
+        "\t\tudp sport 51821 @th,64,32 0x1000000 update @wireguard.vpn.6.answered { ip6 daddr }\n",
+        // And over IPv6, what arrives from an address it has not answered.
+        "udp dport 51821 @th,64,32 0x1000000 ip6 saddr != @wireguard.vpn.6.answered update \
+         @wireguard.vpn.6 { ip6 saddr and ffff:ffff:ffff:ffff:: limit rate over 60/second burst \
+         256 packets } drop",
+        // Sized for its one peer at 64 addresses, kept a week.
+        "\tset wireguard.vpn.answered {\n\t\ttype ipv4_addr\n\t\tsize 64\n\t\tflags \
+         dynamic,timeout\n\t\ttimeout 7d\n",
+        "\tset wireguard.vpn.6.answers {\n\t\ttype ipv6_addr\n\t\tsize 64\n\t\tflags \
+         dynamic,timeout\n\t\ttimeout 10m\n",
+    ] {
+        assert!(baseline.contains(rule), "{rule:?} is missing:\n{baseline}");
+    }
+    // In the output chain, which what WireGuard sends passes.
+    let output = baseline
+        .find("type filter hook output priority filter;")
+        .expect("the output chain");
+    let answers = baseline
+        .find("update @wireguard.vpn.answers")
+        .expect("the answers counted");
+    assert!(output < answers, "{baseline}");
+}
+
+#[test]
+fn a_link_s_other_end_at_a_fixed_address_is_answered_from_the_start() {
+    // Verifies: REQ-FIREWALL-210
+    // attack-r9-1, Q-274: the address a link's other end is reached at,
+    // where it is fixed, is counted on what WireGuard answers it from the
+    // ruleset's load -- a constant set, which no program changes -- and
+    // an end reached by its domain alone is answered once WireGuard has.
+    // Technique: equivalence classes, an end at a fixed address and one at
+    // a name. Oracle: the project, Hamburg's uplink at 198.51.100.20.
+    let berlin = rules(&common::built_assembled(common::linked_router()).image);
+    for rule in [
+        "\tset link.ber-ham.fixed {\n\t\ttype ipv4_addr\n\t\tflags constant\n\t\telements = { \
+         198.51.100.20 }\n\t}\n",
+        "iifname \"uplink-ber\" udp dport 64505 @th,64,32 0x1000000 ip saddr != \
+         @link.ber-ham.answered ip saddr != @link.ber-ham.fixed update @link.ber-ham { ip saddr \
+         limit rate over 60/second burst 256 packets } drop",
+        "udp sport 64505 @th,64,32 0x1000000 update @link.ber-ham.answered { ip daddr }",
+    ] {
+        assert!(berlin.contains(rule), "{rule:?} is missing:\n{berlin}");
+    }
 }
 
 #[test]
@@ -1550,9 +1620,9 @@ fn every_service_this_machine_offers_has_a_ceiling() {
 
     for rule in [
         "iifname \"private\" udp dport 53 update @served.dns.private { ip saddr limit rate over 200/second burst 100 packets } drop",
-        // Over TCP by new conversation, as every TCP ceiling: a question is
-        // a handshake and several packets.
-        "iifname \"private\" tcp dport 53 ct state new update @served.dns_tcp.private { ip saddr limit rate over 200/second burst 100 packets } drop",
+        // Over TCP by connection, once its handshake completed, as every TCP
+        // ceiling: a question is a handshake and several packets.
+        "iifname \"private\" tcp dport 53 meta nfproto ipv4 ct state established ct direction original ct expiration > 1m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000 update @served.dns_tcp.private { ip saddr limit rate over 200/second burst 100 packets } ct mark set ct mark | 0x80000000 reject with tcp reset",
         "iifname \"private\" udp dport 123 update @served.ntp.private { ip saddr limit rate over 60/minute burst 8 packets } drop",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
@@ -1681,11 +1751,15 @@ fn the_receiver_s_ipv6_senders_are_counted_by_their_64_on_a_network_of_the_proje
     assert_eq!(config.pushed_from(), ["private"]);
     let baseline = rules(&common::build_config(&config, &Recording::default()));
     for guard in [
-        "iifname \"private\" tcp dport 7443 ct state new update @receive.private { ip saddr \
-         limit rate over 30/minute burst 5 packets } drop",
-        "iifname \"private\" tcp dport 7443 ct state new update @receive.private.6 { ip6 saddr \
-         and ffff:ffff:ffff:ffff:: limit rate over 30/minute burst 5 packets } drop\t# the same \
-         over IPv6, per /64, as one host may take any number of addresses of it",
+        "iifname \"private\" tcp dport 7443 meta nfproto ipv4 ct state established ct direction \
+         original ct expiration > 1m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | \
+         0x40000000 update @receive.private { ip saddr limit rate over 30/minute burst 5 packets } \
+         ct mark set ct mark | 0x80000000 reject with tcp reset",
+        "iifname \"private\" tcp dport 7443 meta nfproto ipv6 ct state established ct direction \
+         original ct expiration > 1m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | \
+         0x40000000 update @receive.private.6 { ip6 saddr and ffff:ffff:ffff:ffff:: limit rate \
+         over 30/minute burst 5 packets } ct mark set ct mark | 0x80000000 reject with tcp \
+         reset\t# the same over IPv6, per /64, as one host may take any number of addresses of it",
     ] {
         assert!(baseline.contains(guard), "{guard}:\n{baseline}");
     }
@@ -1728,6 +1802,7 @@ fn a_ceiling_is_counted_before_the_state_check_like_the_others() {
 
 #[test]
 fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
+    // Verifies: REQ-FIREWALL-223, STD-SEC-53
     let baseline = serving(
         140,
         false,
@@ -1740,7 +1815,55 @@ fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
     // TCP: what a flood looks like is connections, and counting packets would
     // put a ceiling on a transfer somebody wanted.
     assert!(
-        baseline.contains("tcp dport 22 ct state new update @ssh.private"),
+        baseline.contains(
+            "tcp dport 22 meta nfproto ipv4 ct state established ct direction original ct \
+             expiration > 1m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000 \
+             update @ssh.private"
+        ),
+        "{baseline}"
+    );
+    // Over the ceiling refused whole (review 1 of attack-r9-1, decision
+    // 2): the packet answered with a reset, which closes the tracker's
+    // entry, and every later packet of the connection dropped first --
+    // never only dropped, which would leave the entry an established
+    // connection's days.
+    let refused = "iifname \"private\" tcp dport 22 ct mark & 0x80000000 == 0x80000000 drop";
+    let counted = "iifname \"private\" tcp dport 22 meta nfproto ipv4 ct state established";
+    assert!(
+        baseline
+            .find(refused)
+            .zip(baseline.find(counted))
+            .is_some_and(|(refused, counted)| refused < counted)
+            && baseline.contains(
+                "update @ssh.private { ip saddr limit rate over 30/minute burst 5 packets } ct mark \
+                 set ct mark | 0x80000000 reject with tcp reset\t#"
+            ),
+        "{baseline}"
+    );
+    // And beside the connections, the handshakes each address begins, a
+    // guard of the connection table that no client meets (attack-r9-1):
+    // counted at the SYN, before the connection, in sets of their own; a
+    // SYN past it marked, said with its address and counted, then dropped.
+    let begun = "iifname \"private\" tcp dport 22 ct state new update @ssh.private.begun { ip \
+                 saddr limit rate over 68/second burst 1024 packets } ct mark set ct mark | \
+                 0x20000000\t#";
+    let said = "iifname \"private\" tcp dport 22 ct mark & 0x20000000 == 0x20000000 limit rate \
+                10/second burst 20 packets log prefix \"atomos-forged private tcp/22: \" level warn";
+    let dropped = "iifname \"private\" tcp dport 22 ct mark & 0x20000000 == 0x20000000 counter \
+                   name \"forged.ssh.private\" drop";
+    let positions: Vec<usize> = [begun, said, dropped, refused]
+        .iter()
+        .map(|rule| baseline.find(rule).unwrap_or(usize::MAX))
+        .collect();
+    assert!(
+        positions.windows(2).all(|pair| pair[0] < pair[1]) && positions[3] != usize::MAX,
+        "{positions:?}\n{baseline}"
+    );
+    assert!(
+        baseline.contains("tcp dport 22 ct state new update @ssh.private.6.begun { ip6 saddr")
+            && baseline.contains("\tset ssh.private.begun {\n\t\ttype ipv4_addr\n")
+            && baseline.contains("\tset ssh.private.6.begun {\n\t\ttype ipv6_addr\n")
+            && baseline.contains("\tcounter forged.ssh.private {\n\t}\n"),
         "{baseline}"
     );
     // UDP: a packet is a request, and there is no connection to count.

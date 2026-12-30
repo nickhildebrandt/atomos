@@ -332,7 +332,7 @@ entered by the block that adds it.
 | Q-041 | amended 2026-12-20 | in force in part; superseded in part by Q-519 | REQ-BOOT-6, REQ-IMAGE-131, REQ-PERIPHERAL-61, REQ-PERIPHERAL-62 |
 | Q-042 | - | in force | REQ-BUILD-327, REQ-BUILD-328, REQ-CLI-147, REQ-RELEASE-10 |
 | Q-043 | - | in force | REQ-MODULE-69, REQ-TEST-219, REQ-TEST-220 |
-| Q-036 | - | in force | REQ-CONFIG-287, REQ-FIREWALL-26, REQ-FIREWALL-27, REQ-MODULE-5, REQ-MODULE-6 |
+| Q-036 | - | in force | REQ-CONFIG-287, REQ-FIREWALL-26, REQ-FIREWALL-27, REQ-FIREWALL-223, REQ-MODULE-5, REQ-MODULE-6 |
 | Q-037 | - | in force | REQ-FIREWALL-19, REQ-TEST-221 |
 | Q-034 | amended by Q-404 | in force in part; superseded in part by Q-404 | REQ-CONFIG-504, REQ-INSTALL-1, REQ-INSTALL-33, REQ-NET-415, REQ-NET-747, REQ-VM-8 |
 | Q-038 | - | in force | REQ-CONFIG-285, REQ-CONFIG-286, REQ-NET-413, REQ-NET-416, REQ-VAULT-17, REQ-VAULT-129 |

@@ -73,6 +73,11 @@ const BITTEN: &[&str] = &[
     "reflect:one_way/dmz/private",
     "reflect:ssdp/dmz/private",
     "reflect:rate/dmz",
+    // A sender's ceiling spent by nothing sent in its name (attack-r9-1):
+    // SYNs from the prober's own address it never completes keep its SSH
+    // client out no more -- broken by the count line before, each SYN
+    // counted.
+    "firewall:proven/private/tcp/22",
 ];
 
 /// The gateway's clock served over NTS on each network it runs (R18-25 c),

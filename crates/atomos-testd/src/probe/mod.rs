@@ -38,6 +38,7 @@ pub(crate) mod lookup;
 pub(crate) mod pages;
 mod ports;
 pub(crate) mod ppp;
+pub(crate) mod proven;
 mod provider;
 pub(crate) mod reflect;
 mod ssh;
@@ -769,6 +770,18 @@ impl Prober {
             }
             ("answered-afar", [network, port]) => {
                 self.answered_afar(network, port, (&run, source_port(SystemTime::now())))
+            }
+            // What anybody may send in the prober's own name, past a
+            // sender's ceiling, while its honest client connects -- or the
+            // device it stands as makes its handshake anew.
+            ("proven", [network, port]) => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the lead of a device's handshake into what is sent in its \
+                              name, handed in so that its tests run without one"
+                )]
+                let pause = &std::thread::sleep;
+                self.proven(network, port, (&run, (&tunnels::handshaken, &pause)))
             }
             // A client kept apart reaching the machine, as Windows and macOS
             // take a neighbour's answer (Q-492).
@@ -1959,6 +1972,7 @@ mod tests {
                 None,
             ),
             (claim("dhcp-flood-withstood", &["office", "made-up"]), None),
+            (claim("proven", &["office", "tcp/22"]), None),
         ];
         for (claim, asker) in &claims {
             assert_eq!(super::asker(claim), *asker, "{}", claim.id);
@@ -1974,7 +1988,7 @@ mod tests {
                 askers: vec![vec![4], vec![1, 3], vec![0], vec![9, 10]],
                 names: vec![vec![18], vec![19], vec![20]],
                 flooded: BTreeSet::from([("office", Flood::MadeUp)]),
-                rest: vec![2, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 21],
+                rest: vec![2, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 21, 22],
             }
         );
         for afresh in [false, true] {

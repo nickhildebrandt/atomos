@@ -369,9 +369,9 @@ fn each_port_of_a_service_is_opened_from_its_network_alone_with_a_ceiling_per_cl
         .replace("speaks: [tcp/7000]", "speaks: [tcp/7000, udp/7001]");
     let rules = common::built_on(UNPRIVILEGED.0, &both).text("/etc/nftables.conf");
     for line in [
-        "\t# On home: connections from one client, counted per new connection at 300/second \
-         burst 50 packets.\n\tset service.echo.tcp7000.home {\n",
-        "\t# On home: packets from one client, counted per packet at 300/second burst 50 \
+        "\t# On home: connections from one client, counted per connection, once its \
+         handshake completed: 300/second burst 50 packets.\n\tset service.echo.tcp7000.home {\n",
+        "\t# On home: packets from one client, counted per packet: 300/second burst 50 \
          packets.\n\tset service.echo.udp7001.home {\n",
         "service echo (unlisted), which this file asked for",
     ] {

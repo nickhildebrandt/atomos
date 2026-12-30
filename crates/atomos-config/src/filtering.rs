@@ -135,6 +135,14 @@ pub const FLOOD_SHARE: u64 = 16;
 /// its SYN-ACK again over 31 seconds.
 pub const HANDSHAKE_SECONDS: u64 = 120;
 
+/// How long the tracker keeps the entry of a handshake whose SYN-ACK went
+/// back and that nobody completed, in seconds:
+/// `nf_conntrack_tcp_timeout_syn_recv`, one minute, refreshed while the
+/// server sends its SYN-ACK again -- the longest an entry lives whose
+/// packets in the direction the connection began the tracker calls
+/// established before a segment within its window moved it on.
+pub const HANDSHAKE_ANSWERED_SECONDS: u64 = 60;
+
 /// The segment size the SYN proxy announces, which it has to announce
 /// before it knows the path: 1,380 bytes, what a path through a `WireGuard`
 /// tunnel of its default MTU, 1,420, holds -- the narrowest path a client
@@ -224,8 +232,9 @@ pub fn handshake_limits(entries: u64, limits: &[String]) -> String {
 /// failover or a cluster's ports, each accepted from one address alone
 /// (Q-454, decisions 0128 and 0148).
 /// There a SYN forged from any other is dropped before the tracker confirms
-/// an entry of it, and one forged from that address is held to its sender's
-/// ceiling, so that no flood fills the table; a proxy would answer every
+/// an entry of it, and one forged from that address is held to the
+/// handshakes its sender may begin ([`crate::openings::HANDSHAKES_BEGUN`]),
+/// so that no flood fills the table; a proxy would answer every
 /// forger's SYN with a cookie that no rule after it lets through.
 #[must_use]
 pub fn is_proxied(config: &Config, opening: &Opening) -> bool {

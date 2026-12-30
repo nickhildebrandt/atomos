@@ -145,19 +145,24 @@ fn a_public_port_counts_only_the_senders_that_answered_the_cookie() {
     let proxied = written.find("synproxy mss").expect("the proxy's rule");
     let counted = written
         .find(
-            "iif lo tcp dport 8080 ct state new fib saddr type != local update \
-             @service.page.tcp8080.uplink { ip saddr limit rate over 300/second burst 50 packets } \
-             drop",
+            "iif lo tcp dport 8080 meta nfproto ipv4 ct state new fib saddr type != local ct mark \
+             set ct mark | 0x40000000 update @service.page.tcp8080.uplink { ip saddr limit rate \
+             over 300/second burst 50 packets } drop",
         )
         .unwrap_or_else(|| panic!("counted on the loopback:\n{written}"));
     // The input chain's, the last; the early chain has one of its own.
     let accepted = written.rfind("\t\tiif lo accept").expect("the loopback");
     assert!(proxied < counted && counted < accepted, "{written}");
     // And on the wire, what comes below the threshold, counted as on any
-    // network the internet reaches into.
+    // network the internet reaches into -- once, at its first packet after
+    // the handshake: a connection the proxy handed on is marked counted on
+    // the loopback, and its packets on the wire, of the same entry, count
+    // nothing more (attack-r9-1).
     assert!(
         written.contains(
-            "iifname \"uplink\" tcp dport 8080 ct state new update @service.page.tcp8080.uplink"
+            "iifname \"uplink\" tcp dport 8080 meta nfproto ipv4 ct state established ct \
+             direction original ct expiration > 1m ct mark & 0x40000000 == 0x00000000 ct mark set \
+             ct mark | 0x40000000 update @service.page.tcp8080.uplink"
         ),
         "{written}"
     );
@@ -574,6 +579,7 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
         "walled",
         "walled_counted",
         "pods",
+        "answered",
     ] {
         step = step.with(slot, "");
     }
