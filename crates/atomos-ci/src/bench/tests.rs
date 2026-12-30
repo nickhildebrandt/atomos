@@ -7,10 +7,60 @@
 
 #![cfg(test)]
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::time::Duration;
 
-use super::{Asked, Command, Error, Misused, drawn, read};
+use atomos_arguments::{Asked as Read, Environment, Refusal, Why};
+use atomos_output::Output;
+
+use super::{Asked, Error, Misused, Task, drawn, task_of};
+use crate::task::grammar::PROGRAM;
+
+/// `words` after `cargo xtask`, as its tree reads them and the bench runs
+/// them, said on `output`, a count's instructions counted by `valgrind`:
+/// the status, the usage status for a refusal of the tree's.
+pub(in crate::bench) fn ran_with(words: &[String], output: &Output, valgrind: &Path) -> ExitCode {
+    let words: Vec<OsString> = words.iter().map(OsString::from).collect();
+    match atomos_arguments::read(&PROGRAM, &words, &Environment::default()) {
+        Ok(Read::Run(invocation)) => super::run_with(&invocation, output, valgrind)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        Ok(Read::Help(_) | Read::Version) => ExitCode::SUCCESS,
+        Err(error) => ExitCode::from(error.status),
+    }
+}
+
+/// [`ran_with`], a count's instructions counted by Valgrind where the
+/// hosts' tools install it.
+pub(in crate::bench) fn ran(words: &[String], output: &Output) -> ExitCode {
+    ran_with(words, output, Path::new(super::instructions::VALGRIND))
+}
+
+/// What `line`'s words after `cargo xtask` come to: the bench's task, its
+/// own refusal, or the tree's.
+fn read(line: &str) -> Result<Result<Task, Misused>, Refusal> {
+    let words: Vec<OsString> = line.split_whitespace().map(OsString::from).collect();
+    match atomos_arguments::read(&PROGRAM, &words, &Environment::default()) {
+        Ok(Read::Run(invocation)) => Ok(task_of(&invocation)),
+        Ok(other) => panic!("{line}: {other:?}"),
+        Err(error) => {
+            assert_eq!(error.status, 3, "{line}");
+            Err(error.refusal)
+        }
+    }
+}
+
+/// What `scenario verify` with `line`'s words after it comes to: the
+/// comparison asked, the bench's own refusal, or the tree's.
+fn measured(line: &str) -> Result<Result<Asked, Misused>, Refusal> {
+    read(&format!("scenario verify {line}")).map(|task| {
+        task.map(|task| match task {
+            Task::Run(asked) => asked,
+            other => panic!("{line}: {other:?}"),
+        })
+    })
+}
 
 /// A run's passphrase is 39 decimal digits, two runs' are two, and a
 /// draw the kernel refused is said with its answer beneath.
@@ -189,6 +239,8 @@ fn benched_counting(asked: &Asked, count: u64) -> (u8, impl Fn(&str) -> String +
         .iter()
         .flat_map(|base| ["--base".to_owned(), base.clone()]);
     let arguments: Vec<String> = [
+        "scenario",
+        "verify",
         "--before",
         &asked.before.display().to_string(),
         "--candidate",
@@ -217,7 +269,7 @@ fn benched_counting(asked: &Asked, count: u64) -> (u8, impl Fn(&str) -> String +
     // What the bench says, kept: the test reads what it wrote and said.
     let (output, kept) = atomos_output::Output::kept(false);
     (
-        status(super::main_with(&arguments, &output, &valgrind)),
+        status(ran_with(&arguments, &output, &valgrind)),
         move |name: &str| std::fs::read_to_string(into.join(name)).unwrap_or_default(),
         kept.status(),
     )
@@ -1559,11 +1611,9 @@ fn every_place_is_made_whole_against_the_bench_s_own_directory() {
     // Technique: partition, a place relative and one empty. Oracle:
     // the bench's rule -- every run starts in its project's directory,
     // where a relative place would name another, the machine's
-    // consoles among them -- and USAGE: a place that is empty names
-    // nothing.
-    let words =
-        |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
-    let Ok(Command::Run(relative)) = read(&words("--before b --candidate ./c --into i/j")) else {
+    // consoles among them -- and the tree's: a place that is empty names
+    // nothing, and is refused before the bench reads it.
+    let Ok(Ok(relative)) = measured("--before b --candidate ./c --into i/j") else {
         panic!("a run");
     };
     let here = std::env::current_dir().expect("the test's directory");
@@ -1572,36 +1622,52 @@ fn every_place_is_made_whole_against_the_bench_s_own_directory() {
         [here.join("b"), here.join("c"), here.join("i/j")]
     );
     assert_eq!(
-        read(&["--into".to_owned(), String::new()]),
-        Err(Misused::Unvalued("--into".to_owned()))
+        read("build synthetic --scale 1 --into s"),
+        Ok(Ok(Task::Synthetic {
+            scale: 1,
+            into: here.join("s")
+        }))
+    );
+    assert_eq!(
+        read(&format!(
+            "budget verify {} --candidate c --into i",
+            super::instructions::ROW
+        )),
+        Ok(Ok(Task::Count {
+            checkout: here.join("c"),
+            into: here.join("i")
+        }))
+    );
+    assert!(
+        matches!(
+            measured("--before b --candidate c --into="),
+            Err(Refusal::InvalidArgument { ref of, .. }) if of == "--into"
+        ),
+        "{:?}",
+        measured("--before b --candidate c --into=")
     );
 }
 
 #[test]
 fn the_synthetic_project_is_written_where_asked_and_never_over_a_directory() {
     // Technique: example-based, and a boundary: the directory there
-    // already. Oracle: USAGE -- a directory not there yet -- and the
-    // CI's statuses, 0 written, 1 refused.
+    // already. Oracle: the help of build synthetic -- a directory not
+    // there yet -- and the CI's statuses, 0 written, 1 refused.
     let root = tempfile::tempdir().expect("a directory");
     let into = root.path().join("synthetic");
     let asked = [
-        "--synthetic".to_owned(),
+        "build".to_owned(),
+        "synthetic".to_owned(),
+        "--scale".to_owned(),
         "1".to_owned(),
         "--into".to_owned(),
         into.display().to_string(),
     ];
     // What the bench says, kept: the test reads what it wrote.
     let (output, _kept) = atomos_output::Output::kept(false);
-    assert_eq!(
-        super::main(&asked, &output),
-        std::process::ExitCode::SUCCESS
-    );
+    assert_eq!(ran(&asked, &output), ExitCode::SUCCESS);
     assert!(into.join("atomos.project.yaml").is_file());
-    assert_eq!(
-        super::main(&asked, &output),
-        std::process::ExitCode::FAILURE,
-        "written over"
-    );
+    assert_eq!(ran(&asked, &output), ExitCode::FAILURE, "written over");
 }
 
 #[test]
@@ -1648,87 +1714,207 @@ fn a_scenario_measured_without_its_row_of_the_candidate_s_table_is_refused() {
     );
 }
 
+/// Verifies: REQ-ARG-6, the trees of `cargo xtask build synthetic` and
+/// `budget verify` (decision 0285). Technique: boundary values of the
+/// scale, 0, 1 to 64 and 65, and partition of the rows and the inputs
+/// beside them. Oracle: specification -- a scale from 1 to 64, --into
+/// beside it; each row measured over its own input, named by its flag,
+/// --rounds the synthetic project's alone.
 #[test]
-fn the_synthetic_project_and_the_count_are_asked_by_their_directory_alone() {
-    // Technique: boundary values of the scale, 0, 1 to 64 and 65, and
-    // equivalence classes of the options beside it and beside the count
-    // of validate's instructions. Oracle: USAGE -- a scale from 1 to 64,
-    // --into alone beside it and beside --count-validate.
-    let words =
-        |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
+fn the_synthetic_project_and_the_count_are_asked_by_their_row_and_their_input() {
+    let synthetic = super::synthetic::ROW;
+    let count = super::instructions::ROW;
     assert_eq!(
-        read(&words("--synthetic 8 --into /s")),
-        Ok(Command::Synthetic {
+        read("build synthetic --scale 8 --into /s"),
+        Ok(Ok(Task::Synthetic {
             scale: 8,
             into: PathBuf::from("/s")
-        })
+        }))
     );
+    for scale in [0, 65] {
+        assert_eq!(
+            read(&format!("build synthetic --scale {scale} --into /s")),
+            Ok(Err(Misused::Scale(scale))),
+            "{scale}"
+        );
+    }
     assert_eq!(
-        read(&words("--synthetic 0 --into /s")),
-        Err(Misused::Scale("0".into()))
+        read("build synthetic --scale 1"),
+        Err(Refusal::Missing(vec!["--into".to_owned()]))
     );
+    assert!(matches!(
+        read("build synthetic --scale 1 --into /s --before /b"),
+        Err(Refusal::Scan(_))
+    ));
     assert_eq!(
-        read(&words("--synthetic 65 --into /s")),
-        Err(Misused::Scale("65".into()))
-    );
-    assert_eq!(read(&words("--synthetic 1")), Err(Misused::Synthetic));
-    assert_eq!(
-        read(&words("--measure-synthetic /a --into /m --rounds 8")),
-        Ok(Command::Measure {
+        read(&format!(
+            "budget verify {synthetic} --atomos /a --into /m --rounds 8"
+        )),
+        Ok(Ok(Task::Measure {
             atomos: PathBuf::from("/a"),
             into: PathBuf::from("/m"),
             rounds: 8
-        })
-    );
-    for refused in [
-        "--measure-synthetic /a",
-        "--measure-synthetic /a --into /m --synthetic 1",
-        "--measure-synthetic /a --into /m --candidate /c",
-    ] {
-        assert_eq!(read(&words(refused)), Err(Misused::Synthetic), "{refused}");
-    }
-    assert_eq!(
-        read(&words("--synthetic 1 --into /s --before /b")),
-        Err(Misused::Synthetic)
+        }))
     );
     assert_eq!(
-        read(&words("--count-validate /c --into /i")),
-        Ok(Command::Count {
+        read(&format!("budget verify {synthetic} --atomos /a --into /m")),
+        Ok(Ok(Task::Measure {
+            atomos: PathBuf::from("/a"),
+            into: PathBuf::from("/m"),
+            rounds: 6
+        })),
+        "six rounds a scale where none are named"
+    );
+    assert_eq!(
+        read(&format!(
+            "budget verify {synthetic} --atomos /a --into /m --rounds 7"
+        )),
+        Ok(Err(Misused::Count {
+            option: "--rounds".to_owned(),
+            value: 7
+        }))
+    );
+    assert_eq!(
+        read(&format!("budget verify {count} --candidate /c --into /i")),
+        Ok(Ok(Task::Count {
             checkout: PathBuf::from("/c"),
             into: PathBuf::from("/i")
-        })
+        }))
     );
-    for refused in [
-        "--count-validate /c",
-        "--count-validate /c --into /i --before /b",
-        "--count-validate /c --into /i --synthetic 1",
-        "--count-validate /c --into /i --measure-synthetic /a",
+}
+
+/// Verifies: REQ-ARG-6, the tree of `budget verify` (decision 0285).
+/// Technique: partition of the refusals and of the misuses the tree cannot
+/// say -- an input missing, two, one of the other row's, a row of none.
+/// Oracle: specification -- each row measured over its own input, named by
+/// its flag, --rounds the synthetic project's alone.
+#[test]
+fn a_budget_row_without_its_input_or_with_another_s_is_refused_or_said() {
+    let synthetic = super::synthetic::ROW;
+    let count = super::instructions::ROW;
+    for (line, refusal) in [
+        (
+            format!("budget verify {synthetic} --atomos /a"),
+            Refusal::Missing(vec!["--into".to_owned()]),
+        ),
+        (
+            format!("budget verify {count} --candidate /c"),
+            Refusal::Missing(vec!["--into".to_owned()]),
+        ),
+        (
+            format!("budget verify {count} --into /i"),
+            Refusal::Missing(vec!["--candidate".to_owned(), "--atomos".to_owned()]),
+        ),
+        (
+            format!("budget verify {synthetic} --atomos /a --into /m --candidate /c"),
+            Refusal::Conflict("--candidate".to_owned(), "--atomos".to_owned()),
+        ),
+        (
+            format!("budget verify {count} --candidate /c --into /i --rounds 8"),
+            Refusal::Requires("--rounds".to_owned(), "--atomos".to_owned()),
+        ),
+        (
+            "budget verify --candidate /c --into /i".to_owned(),
+            Refusal::MissingOperand("ROW"),
+        ),
     ] {
-        assert_eq!(read(&words(refused)), Err(Misused::Counted), "{refused}");
+        assert_eq!(read(&line), Err(refusal), "{line}");
+    }
+    assert!(matches!(
+        read("budget verify bench-lobby-cold --candidate /c --into /i"),
+        Err(Refusal::InvalidArgument {
+            why: Why::Choices { .. },
+            ..
+        })
+    ));
+    for (line, row, flag) in [
+        (
+            format!("budget verify {count} --atomos /a --into /i"),
+            count,
+            "--candidate",
+        ),
+        (
+            format!("budget verify {synthetic} --candidate /c --into /i"),
+            synthetic,
+            "--atomos",
+        ),
+    ] {
+        assert!(
+            matches!(
+                read(&line),
+                Ok(Err(Misused::Unfed { row: unfed, flag: ref named, .. }))
+                    if unfed == row && named == flag
+            ),
+            "{line}"
+        );
     }
 }
 
+/// Verifies: M3.221 (review of 2026-12-27, finding 1). Technique: error
+/// guessing -- a directory that is no path, handed past the reader.
+/// Oracle: specification (a misreading is the program's fault, handed
+/// to the one dispatch that says it).
 #[test]
-fn the_command_line_reads_as_its_usage_says() {
-    // Technique: equivalence classes of the grammar, and boundary
-    // values of the counts, odd and even. Oracle: USAGE -- an even
-    // count from 6 to 50, the release before's commit.
-    let words =
-        |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
-    assert_eq!(read(&words("--list")), Ok(Command::List));
-    assert_eq!(read(&words("help")), Ok(Command::Help));
-    let Ok(Command::Run(asked)) = read(&words(
-        "--before /b --candidate /c --into /i --rounds 50 --warm-rounds 6 --scenario office-cold \
-         --base abc",
+fn a_misread_word_of_the_bench_goes_to_the_one_dispatch() {
+    let words: Vec<OsString> = [
+        "scenario",
+        "verify",
+        "--before",
+        "/b",
+        "--candidate",
+        "/c",
+        "--into",
+        "/i",
+    ]
+    .iter()
+    .map(OsString::from)
+    .collect();
+    let Ok(Read::Run(mut invocation)) =
+        atomos_arguments::read(&PROGRAM, &words, &Environment::default())
+    else {
+        panic!("{words:?} is a run");
+    };
+    let into = invocation
+        .given
+        .iter_mut()
+        .find(|given| given.flag.long == Some("into"))
+        .expect("--into given");
+    // A path is never empty: the reader refuses one.
+    into.argument = Some(OsString::new());
+    let (output, _kept) = atomos_output::Output::kept(false);
+    let ran = super::run(&invocation, &output);
+    assert!(
+        matches!(ran, Err(crate::task::Misread::Unreadable { .. })),
+        "{ran:?}"
+    );
+}
+
+/// Verifies: REQ-ARG-6, the tree of `cargo xtask scenario verify`
+/// (decision 0285). Technique: equivalence classes of the grammar (every
+/// flag given, each left to its default), and boundary values of the
+/// room. Oracle: specification -- the room in whole gibibytes from 0 to
+/// 1024, the release before's commit, the defaults its help says.
+#[test]
+fn the_command_line_reads_as_its_help_says() {
+    let named = "--before /b --candidate /c --into /i";
+    let Ok(Ok(asked)) = measured(&format!(
+        "{named} --rounds 50 --warm-rounds 6 --scenario office-cold --scenario lobby-t \
+         --base abc"
     )) else {
         panic!("a run");
     };
     assert_eq!((asked.rounds, asked.warm_rounds), (50, 6));
-    assert_eq!(asked.scenarios, ["office-cold"]);
+    assert_eq!(
+        asked.scenarios,
+        ["office-cold", "lobby-test"],
+        "a prefix of one name is that name"
+    );
     assert_eq!(asked.before, Path::new("/b"));
+    assert_eq!(asked.candidate, Path::new("/c"));
+    assert_eq!(asked.into, Path::new("/i"));
     assert_eq!(asked.deadline, super::DEADLINE);
     assert_eq!(asked.base.as_deref(), Some("abc"));
-    let Ok(Command::Run(defaults)) = read(&words("--before /b --candidate /c --into /i")) else {
+    let Ok(Ok(defaults)) = measured(named) else {
         panic!("a run");
     };
     assert_eq!(
@@ -1736,6 +1922,7 @@ fn the_command_line_reads_as_its_usage_says() {
         (6, 12, None),
         "even counts, each version first as often"
     );
+    assert!(defaults.scenarios.is_empty(), "every scenario");
     assert_eq!(
         defaults.seed_room,
         6 << 30,
@@ -1744,46 +1931,30 @@ fn the_command_line_reads_as_its_usage_says() {
 
     // The room a seed is counted as: whole gibibytes, 0 to 1024.
     for (given, room) in [("0", 0), ("1024", 1024_u64 << 30)] {
-        let Ok(Command::Run(asked)) = read(&words(&format!(
-            "--before /b --candidate /c --into /i --seed-room {given}"
-        ))) else {
+        let Ok(Ok(asked)) = measured(&format!("{named} --seed-room {given}")) else {
             panic!("a run");
         };
         assert_eq!(asked.seed_room, room, "{given}");
     }
-    for given in ["1025", "-1", "1.5", "six"] {
-        assert_eq!(
-            read(&words(&format!("--seed-room {given}"))),
-            Err(Misused::Room(given.to_owned())),
+    assert_eq!(
+        measured(&format!("{named} --seed-room 1025")),
+        Ok(Err(Misused::Room(1025)))
+    );
+    for given in ["-1", "1.5", "six"] {
+        assert!(
+            matches!(
+                measured(&format!("{named} --seed-room {given}")),
+                Err(Refusal::InvalidArgument { ref of, .. }) if of == "--seed-room"
+            ),
             "{given}"
         );
     }
-    assert_eq!(
-        read(&words("--before /b --candidate /c --into /i --accepted /l")),
-        Err(Misused::Option("--accepted".to_owned())),
+    assert!(
+        matches!(
+            measured(&format!("{named} --accepted /l")),
+            Err(Refusal::Scan(_))
+        ),
         "the table of budgets is the candidate's own: no list is named"
-    );
-    assert_eq!(read(&words("--before /b")), Err(Misused::Unnamed));
-    assert_eq!(
-        read(&words("--before")),
-        Err(Misused::Unvalued("--before".to_owned()))
-    );
-    assert_eq!(
-        read(&words("--fast")),
-        Err(Misused::Option("--fast".to_owned()))
-    );
-    for count in ["4", "5", "7", "49", "51", "52", "0", "five"] {
-        assert!(
-            matches!(
-                read(&words(&format!("--rounds {count}"))),
-                Err(Misused::Count { .. })
-            ),
-            "{count}"
-        );
-    }
-    assert_eq!(
-        read(&words("--scenario nowhere")),
-        Err(Misused::Scenario("nowhere".to_owned()))
     );
     let listed = super::listed();
     assert_eq!(
@@ -1809,24 +1980,112 @@ fn the_command_line_reads_as_its_usage_says() {
     assert!(listed.contains(" --locked "), "{listed}");
 }
 
+/// Verifies: REQ-ARG-6, the relations and checks of `cargo xtask
+/// scenario verify`'s tree (decision 0285). Technique: partition (a
+/// refusal of each kind, the tree's and the bench's), boundary values of
+/// the counts, odd and even. Oracle: specification -- the flags required,
+/// an even count from 6 to 50, the scenarios by their names.
 #[test]
-fn the_command_answers_its_usage_and_its_list_and_refuses_what_it_does_not_read() {
-    // Technique: one case of each command, through the bench's entry.
-    // Oracle: USAGE's statuses -- 0 for help and the list, each answered
-    // on what would be standard output, 3 for a usage error, said on
-    // what would be standard error.
+fn a_command_line_the_bench_does_not_take_is_refused() {
+    let named = "--before /b --candidate /c --into /i";
+    for (line, missing) in [
+        ("--candidate /c --into /i", "--before"),
+        ("--before /b --into /i", "--candidate"),
+        ("--before /b --candidate /c", "--into"),
+    ] {
+        assert_eq!(
+            measured(line),
+            Err(Refusal::Missing(vec![missing.to_owned()])),
+            "{line}"
+        );
+    }
+    assert!(matches!(measured("--before"), Err(Refusal::Scan(_))));
+    assert!(matches!(measured("--fast"), Err(Refusal::Scan(_))));
+    assert!(matches!(
+        measured(&format!("{named} extra")),
+        Err(Refusal::ExtraOperand(_))
+    ));
+    for count in [4, 5, 7, 49, 51, 52, 0] {
+        assert_eq!(
+            measured(&format!("{named} --rounds {count}")),
+            Ok(Err(Misused::Count {
+                option: "--rounds".to_owned(),
+                value: count
+            })),
+            "{count}"
+        );
+    }
+    assert!(matches!(
+        measured(&format!("{named} --warm-rounds five")),
+        Err(Refusal::InvalidArgument { .. })
+    ));
+    for scenario in ["nowhere", "office"] {
+        assert!(
+            matches!(
+                measured(&format!("{named} --scenario {scenario}")),
+                Err(Refusal::InvalidArgument {
+                    why: Why::Choices { .. },
+                    ..
+                })
+            ),
+            "{scenario}: none, or more than one by a prefix"
+        );
+    }
+}
+
+/// Verifies: REQ-ARG-4 (the choice of `--scenario` is the bench's
+/// scenarios). Technique: exhaustive. Oracle: specification (the names
+/// [`super::scenario::ALL`] holds, each read through the command).
+#[test]
+fn the_scenarios_named_are_the_benchs() {
+    for scenario in super::scenario::ALL {
+        let Ok(Ok(asked)) = measured(&format!(
+            "--before a --candidate b --into c --scenario {}",
+            scenario.name
+        )) else {
+            panic!("{}: a run", scenario.name);
+        };
+        assert_eq!(asked.scenarios, [scenario.name], "{}", scenario.name);
+    }
+    assert!(matches!(
+        measured("--before a --candidate b --into c --scenario kiosk-cold"),
+        Err(Refusal::InvalidArgument { ref of, .. }) if of == "--scenario"
+    ));
+}
+
+/// Verifies: REQ-ARG-6. Technique: one case of each command, through the
+/// bench's entry. Oracle: the statuses -- 0 for the list and the help,
+/// the list answered on what would be standard output, 3 for a usage
+/// error, the bench's own said on what would be standard error with the
+/// command it refuses.
+#[test]
+fn the_command_answers_its_list_and_refuses_what_it_does_not_read() {
     let (output, kept) = atomos_output::Output::kept(false);
-    let asked = |word: &str| status(super::main(&[word.to_owned()], &output));
-    assert_eq!(asked("help"), 0);
-    assert_eq!(kept.answered(), super::USAGE);
-    assert_eq!(asked("--list"), 0);
+    let asked = |line: &str| {
+        let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
+        status(ran(&words, &output))
+    };
+    assert_eq!(asked("scenario list"), 0);
+    assert_eq!(kept.answered(), super::listed());
+    assert_eq!(asked("scenario verify --help"), 0);
+    assert_eq!(asked("budget verify --help"), 0);
+    assert_eq!(asked("scenario verify --fast"), 3);
     assert_eq!(
-        kept.answered(),
-        format!("{}{}", super::USAGE, super::listed())
+        asked("scenario verify --before /b --candidate /c --into /i --rounds 7"),
+        3
     );
-    assert_eq!(asked("--fast"), 3);
     assert!(
-        kept.status().starts_with("error: unknown option: --fast\n"),
+        kept.status().starts_with(
+            "error: cargo xtask scenario verify: --rounds takes an even count from 6 to 50, \
+             not 7\n"
+        ),
+        "{}",
+        kept.status()
+    );
+    assert_eq!(asked("build synthetic --scale 65 --into /s"), 3);
+    assert!(
+        kept.status()
+            .contains("cargo xtask build synthetic: --scale takes a scale from 1 to 64, not 65"),
         "{}",
         kept.status()
     );

@@ -10,7 +10,7 @@
 //! this answers to the journal through atomos's diagnostics.
 //!
 //! The declaration is generated from glibc's `<stdio.h>` (`raw::ffi`,
-//! `cargo xtask binding atomos-syscall`), its `va_list` Rust's
+//! `cargo xtask build binding atomos-syscall`), its `va_list` Rust's
 //! [`VaList`], stable since Rust 1.99.0. A binding's `raw` module calls
 //! [`vsnprintf`] under a precondition of its own crate's, which says that
 //! the library hands its handler a format and the arguments its

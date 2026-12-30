@@ -5,7 +5,7 @@
 # notice in it. A page shows one by its id with the picture directive
 # (manual/STYLE.md); the build reads the source where the test keeps it.
 # When a source changes, read its words against it again, then run
-# `cargo xtask manual pin`.
+# `cargo xtask manual update`.
 
 pictures:
   - id: desktop-arranged

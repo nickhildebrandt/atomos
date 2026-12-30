@@ -371,6 +371,7 @@ name = "atomos-ci"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-arguments",
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-checksum",
@@ -402,6 +403,7 @@ dependencies = [
  "atomos-toolchain-file",
  "atomos-tsv",
  "atomos-uri",
+ "atomos-version",
  "jiff",
  "jobserver",
  "serde",
@@ -612,6 +614,7 @@ dependencies = [
 name = "atomos-conformance"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-ecmascript-pattern",
@@ -2820,6 +2823,7 @@ dependencies = [
 name = "atomos-programs"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-namespace",
 ]
 

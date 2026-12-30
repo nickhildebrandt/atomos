@@ -65,7 +65,7 @@ const KIOSK_PROGRAM: &str = "atomos-kiosk-program.service";
 const GTK_WINDOW: &str = "/usr/bin/zenity, --text-info, --filename=/etc/os-release";
 
 /// Where the harness's program is put on the machine: a memory file system,
-/// emptied at every boot, as `cargo xtask hardware` puts it on the laptop.
+/// emptied at every boot, as `cargo xtask machine verify` puts it on the laptop.
 const PROGRAM: &str = "/run/atomos-hardware-harness/atomos-hardware-harness";
 
 /// The longest a GTK program is waited for to make its gesture objects,

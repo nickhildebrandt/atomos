@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A coverage run's profiles settled before they are reported, as
-//! `cargo xtask conservation <run>`, which the coverage stage starts: each
+//! `cargo xtask __conservation <run>`, which the coverage stage starts: each
 //! process's counts of a function it never left set aside, and a profile
 //! its process's end tore set apart (CONTRIBUTING.md §7; measurements 0180
 //! and 0243; decision 0139's amendment of 2026-12-23).
@@ -1344,7 +1344,7 @@ mod tests {
         let (output, kept) = atomos_output::Output::kept(false);
         let task = |words: &[&str]| {
             crate::task::dispatch(
-                ["xtask", "conservation"]
+                ["cargo xtask", "__conservation"]
                     .into_iter()
                     .chain(words.iter().copied())
                     .map(OsString::from)
@@ -1355,7 +1355,7 @@ mod tests {
         assert_eq!(task(&[]), ExitCode::from(crate::task::USAGE));
         assert!(
             kept.status()
-                .starts_with("error: conservation takes a coverage run's directory\n"),
+                .starts_with("cargo xtask: missing run operand\n"),
             "{}",
             kept.status()
         );

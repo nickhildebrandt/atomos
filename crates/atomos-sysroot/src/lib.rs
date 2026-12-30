@@ -29,7 +29,7 @@
 //! - **Pinned:** each component's pin ([`pin`]) names every file it lays by
 //!   its mode and SHA-256, every link, and the step key the facility built
 //!   it under. The pins are this crate's own data, `data/<component>.pin`,
-//!   written by `cargo xtask sysroot pin` from a build of the facility, and
+//!   written by `cargo xtask sysroot update` from a build of the facility, and
 //!   reviewed as every change of what atomos links is.
 //! - **Checked:** a build script that links a library of the sysroot calls
 //!   [`link`], which holds the sysroot to the pin of every component, byte
@@ -37,12 +37,12 @@
 //!   the build with one sentence naming [`SETUP`], the command that lays it.
 //!   The program `atomos-sysroot-check`, a crate of its own on this one,
 //!   says the same of the sysroot before anything compiles ([`verified`]):
-//!   what `cargo xtask sysroot check`, `cargo xtask setup --check` and the
+//!   what `cargo xtask validate sysroot`, `cargo xtask doctor` and the
 //!   CI's driver run, at the cost of compiling the two crates alone. Asked
 //!   [`ANSWER`], it also answers, where the sysroot is its pins, each
 //!   component's release and the SHA-256 of its pin ([`identified`]), which
 //!   a binding generated from a component's headers names (`cargo xtask
-//!   binding`).
+//!   build binding`).
 //! - **Laid:** `cargo xtask setup` -- and with it every run of the CI's
 //!   driver and every release build, before they compile -- lays a sysroot
 //!   that is not its pins: each component that is not is built by the

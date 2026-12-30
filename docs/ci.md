@@ -1,7 +1,8 @@
 # The CI
 
 atomos's continuous integration is one program of the workspace's own,
-`cargo xtask ci` ([decision 0200](decisions/0200-the-ci-in-rust.md)). It
+`cargo xtask`, its three stages the verbs `validate`, `test` and `publish`
+([decision 0200](decisions/0200-the-ci-in-rust.md)). It
 runs on any Debian 13 machine set up as [Building atomos](building.md#3-the-host)
 says, the same way on a developer's machine and on a build VM: there is
 no hosted CI, and no check lives anywhere but here
@@ -12,50 +13,50 @@ can be trusted; §10 is the rule.
 ## The commands
 
 ```sh
-cargo xtask setup --check        # what this machine lacks of ci/tools.tsv
+cargo xtask doctor               # what this machine lacks of ci/tools.tsv
 cargo xtask setup                # ... installed; sudo only for what needs root
 cargo xtask setup --for package  # ... only what the stages named need
-cargo xtask first-answer         # a change's first answer: its crates checked, their tests the nearest first
-cargo xtask ci                   # stage 1, the commit tier
-cargo xtask ci --tier feature    # stage 2, a finished block
-cargo xtask ci --tier release    # stage 3, everything
-cargo xtask ci clippy docbuild   # those stages alone
-cargo xtask ci --plan --tier feature   # what a run would do, nothing started
-cargo xtask ci --bound --tier feature  # the seconds its jobs' deadlines add up to
-cargo xtask ci --list            # the stages and the tiers that run each
-cargo xtask ci --part 1/2 effect # part 1 of 2 of the effect stage, on one machine
-cargo xtask parts verdict <run> <run>  # the one exit code over every part's run
-cargo xtask ci land-verdict <tree> <onto> <run>...  # whether the runs prove the tree for the landing's tier
-cargo xtask judge --replay <history> <tier>   # the judge of times over a history
-cargo xtask coverage <exports> <host|machines>  # a coverage run's exports judged against the lists
-cargo xtask job lint/rules       # a job of the driver's own, as a run starts it
-cargo xtask judge <history> <tier> <records> <phases>   # a run's times judged, the phase that grew named
-cargo xtask claims counted <records> <ran>   # the claims a run's machine tests judged, by kind
-cargo xtask fold rows docs/QUESTIONS.md        # a conflicted index merged row by row
-cargo xtask fold check --onto HEAD~1 <commit>  # the stack after a block's commit was picked
-cargo xtask fold check --base develop HEAD     # a pin's translations held to its base's
-cargo xtask bless atomos-calculator translations   # a test's goldens written, and listed
-cargo xtask generate             # every file ci/generated.tsv names written again by its command
-cargo xtask generate --check wayland   # one generator's files compared, nothing written
-cargo xtask generate --settled   # every generator run twice: the second run writes nothing, or fails naming what it wrote
-cargo xtask ci coverage --write-gaps   # ci/coverage-gaps.tsv written from what was measured
-cargo xtask binding atomos-pam  # a C library's binding written again from its headers; every one where none is named
-cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the deadline of each name on standard input
-cargo xtask deadlines --replay <history>...  # stage histories replayed against the deadlines of the jobs
-cargo xtask stage-one <history>...  # stage 1's processor figure over the runs kept since its bound stepped
-cargo xtask keep <history> <tier> <tree> <seconds> <result> <name>  # a run the shell script timed, kept as a row of the history
-cargo xtask suites list          # every test in its suite and the stages that run it
-cargo xtask suites network atomos-modules  # a suite's targets, as the stages run them
-cargo xtask release build --environment changed main <builds>  # a rebuild, listed and attested
-cargo xtask release compare <first> <second>  # two builds of a commit compared byte for byte
-cargo xtask conservation <run>                # a coverage run's profiles settled: a function a process never left set aside, a torn profile set apart
-cargo xtask shares <shares> <run>             # the machines' records read off their shares
-cargo xtask bench --before <checkout> --candidate <checkout> --into <dir>
+cargo xtask test --first         # a change's first answer: its crates checked, their tests the nearest first
+cargo xtask validate             # stage 1, the commit tier
+cargo xtask test                 # stage 2, a finished block
+cargo xtask publish              # stage 3, everything
+cargo xtask test --bound         # the seconds its jobs' deadlines add up to
+cargo xtask test clippy docbuild # those stages alone
+cargo xtask test --dry-run       # what a run would do, nothing started
+cargo xtask stage list           # the stages and the tiers that run each
+cargo xtask publish --part 1/2 effect  # part 1 of 2 of the effect stage, on one machine
+cargo xtask run verify RUN RUN   # the one exit code over every part's run
+cargo xtask landing verify --tree TREE --onto COMMIT RUN...  # whether the runs prove the tree for the landing's tier
+cargo xtask history verify --tier release HISTORY   # the judge of times over a history
+cargo xtask __coverage EXPORTS host  # a coverage run's exports judged against the lists
+cargo xtask __job lint/rules     # a job of the driver's own, as a run starts it
+cargo xtask validate times --history HISTORY --tier release --records PATH --phases FILE   # a run's times judged, the phase that grew named
+cargo xtask __claims counted RECORDS 40   # the claims a run's machine tests judged, by kind
+cargo xtask fold merge --kind rows docs/QUESTIONS.md   # a conflicted index merged row by row
+cargo xtask validate fold --onto HEAD~1 COMMIT  # the stack after a block's commit was picked
+cargo xtask validate fold --base develop HEAD  # a pin's translations held to its base's
+cargo xtask build golden --package atomos-calculator --test translations   # a test's goldens written, and listed
+cargo xtask build generated      # every file ci/generated.tsv names written again by its command
+cargo xtask validate generated wayland   # one generator's files compared, nothing written
+cargo xtask build generated --settled   # every generator run twice: the second run writes nothing, or fails naming what it wrote
+cargo xtask build coverage-gaps  # ci/coverage-gaps.tsv written from what was measured
+cargo xtask build binding atomos-pam  # a C library's binding written again from its headers; every one where none is named
+cargo xtask __deadlines --history HISTORY --tier release --floor 60 --unmeasured 600 --counted ok  # the deadline of each name on standard input
+cargo xtask deadline verify HISTORY...  # stage histories replayed against the deadlines of the jobs
+cargo xtask history show HISTORY...  # stage 1's processor figure over the runs kept since its bound stepped
+cargo xtask history add HISTORY --tier feature --tree TREE --elapsed 12.3 --result ok --name build  # a run the shell script timed, kept as a row of the history
+cargo xtask suite list           # every test in its suite and the stages that run it
+cargo xtask __suites network atomos-modules  # a suite's targets, as the stages run them
+cargo xtask build release --environment changed --into BUILDS main  # a rebuild, listed and attested
+cargo xtask release verify FROM TO       # two builds of a commit compared byte for byte
+cargo xtask __conservation RUN                # a coverage run's profiles settled: a function a process never left set aside, a torn profile set apart
+cargo xtask __shares SHARES RUN               # the machines' records read off their shares
+cargo xtask scenario verify --before CHECKOUT --candidate CHECKOUT --into DIRECTORY
                                  # builds and tests measured, two versions in turn
-cargo xtask restructure plan                  # the move into the domain folders: its map and checks
-cargo xtask restructure apply --into <dir>    # ... written into a new tree, the checkout left as it is
-cargo xtask restructure compare <before> <after> [V5] [V6] [V11]  # two checkouts' metadata, tests and programs compared
-cargo xtask restructure carry <branch> --onto <move>  # a branch begun before the move carried over it
+cargo xtask layout show          # the move into the domain folders: its map and checks
+cargo xtask build layout --into DIRECTORY  # ... written into a new tree, the checkout left as it is
+cargo xtask validate layout --before BEFORE --after AFTER  # two checkouts' metadata, tests and programs compared
+cargo xtask build branch --branch BRANCH --onto MOVE  # a branch begun before the move carried over it
 ```
 
 `--strict` makes a skipped stage a failure. The exit code says the outcome,
@@ -65,21 +66,21 @@ was classified by its run (a test in quarantine failing sometimes), 4
 something was skipped -- whatever else the run holds, a skip outranks a
 classified failure --, 1 a stage failed or the machine lacks a tool, 3 a
 usage error, `128 + n` the run ended by signal `n`. A stage of the shell
-script, and a job of the driver's own run as `cargo xtask job <id>`, still
+script, and a job of the driver's own run as `cargo xtask __job <id>`, still
 tell the driver their skips by their own exit 2 and the file
 `ATOMOS_CI_SKIPS`, between the driver and the job alone: no run of the
 driver exits 2 for a skip.
 
 ## The first answer
 
-`cargo xtask first-answer` gives a change its first answer in a minute or
+`cargo xtask test --first` gives a change its first answer in a minute or
 a few, where stage 2 takes most of an hour -- measured on ten blocks
 (roadmap M0.557), the first red under 75 s where a dozen crates are
 affected and in 1.5 to 4 minutes where some 260 are, and all green in a
 fifth to three fifths of stage 2's affected job's time: the work of a block
-runs **edit, `cargo check -p <crate>`, `cargo xtask first-answer`, stage 1,
+runs **edit, `cargo check -p <crate>`, `cargo xtask test --first`, stage 1,
 stage 2, hand over**, on a person's machine as on a build VM
-(`vm-run.sh <tree> -- cargo xtask first-answer`). It is no stage and no
+(`vm-run.sh <tree> -- cargo xtask test --first`). It is no stage and no
 tier: a selection of what stage 2's affected tests run, in the order that
 answers first, which judges nothing otherwise than stage 2, holds no rule,
 list or table, and lands nothing (decision 0059's three stages stand as
@@ -116,20 +117,22 @@ they are).
    broken told from flaky, a test the quarantine holds failing nothing but
    said -- and each red test said with the command that repeats it on the
    machine that ran it,
-   `cargo xtask rerun <run> <test> [--program <kind>/<name>]`: the run is
-   kept under `target/ci/<run>/` as every run of the driver is. Where every
+   `cargo xtask test --record <run> --only <test>`, with
+   `--program <kind>/<name>` where its name is in several programs:
+   the run is kept under `target/ci/<run>/` as every run of the driver is.
+   Where every
    failure of the red that ended the run is one the quarantine holds, the
    programs it ended have not answered: every program runs again, to its
    end, as stage 2 runs them. A test program past its deadline is red, the
    test it was running named but with no command that repeats it:
-   `cargo xtask rerun` finds a test by its result line, which a test that
+   `cargo xtask test --record <run> --only <test>` finds a test by its result line, which a test that
    never ended did not write -- 01-repeatline's to give. The base's own
    build, which calls a red foreign, is stage 2's alone. A run that passed
    is judged by nothing, as stage 2's step that passed shows its job no
    program's output.
 
 It ends with one verdict line, which names what to run next -- stage 2,
-`cargo xtask ci --tier feature`, after a green one -- and exits as the
+`cargo xtask test`, after a green one -- and exits as the
 driver does: 0 green, 1 red, 2 green but for a test in quarantine or with
 no test at all, 3 a usage error, 128 and the signal's number where one
 ended it, at any step. What it cannot reach is stage 2's: reds
@@ -162,7 +165,7 @@ A run is planned before anything starts:
 
 **The plan.** Each stage the tier runs, or each stage named, becomes jobs.
 A job says what it needs of the machine -- cores, memory, whether it runs
-test programs -- and why it runs; `--plan` prints exactly this and starts
+test programs -- and why it runs; `-n` (`--dry-run`) prints exactly this and starts
 nothing, the same on every run with the same request on the same machine.
 A stage not yet written in Rust is one job, `bash ci/legacy.sh <stage>`,
 the shell script's stage as it always ran; the stages move into Rust slice
@@ -216,7 +219,7 @@ code -- and where there is no such base. `deps/machete` is planned in the
 feature and release tiers alone, over the whole tree; in the commit tier
 C-DEPS-4 judges every key of every manifest in its place, within stage
 1's bound (decision 0200, amended 2026-12-30). Asked by name in the commit
-tier (`cargo xtask job deps/machete`), it judges the packages a change
+tier (`cargo xtask __job deps/machete`), it judges the packages a change
 touched as rustfmt does, and every package where the change touches the
 workspace's manifest, its version in `ci/tools.tsv` or its own code. The job's
 log says first which of the two it was and against which ancestor, then
@@ -250,14 +253,14 @@ for both workspaces, and in the release tier alone `contract/toolchain`
 holds the index's `rust-toolchain.toml` to the stable releases the
 toolchain snapshot names (§2), since CI-5c (M0.86) -- once the intake's
 rule makes the oldest release after the pin due, a week after the day it
-came out (roadmap M24.9); the landing's `cargo xtask fold check` holds
+came out (roadmap M24.9); the landing's `cargo xtask validate fold` holds
 the same, and that the pin is no lower than the stack's; a block's stages
 never judge it, so that a release day turns no block red (the
 coordinator's rulings of 2026-12-23, archreview-r41 R41-7, and of
 2026-12-24 11:50).
 Every job is a program in a process group
 of its own, the driver's own work among them -- the driver's own program,
-`cargo xtask job <stage>/<name>`, as the run's plan names the job -- so
+`cargo xtask __job STAGE/NAME`, as the run's plan names the job -- so
 that every job can be ended, and what every job spent of the processor is
 its own (below, "Times, kept and judged").
 
@@ -278,7 +281,7 @@ jobserver with a token per core, and every program it starts inherits it. A
 running job holds one token, and its cargo draws more from the same pool
 for its compilers; two builds side by side therefore share the cores rather
 than each taking all of them -- the protocol make and cargo have used for
-decades. The runner of the test programs (`cargo xtask programs run`) draws
+decades. The runner of the test programs (`cargo xtask __programs run`) draws
 on the same pool: it starts a program only once it holds tokens for the
 cores the machine's history measured that program to keep busy, and those
 of every program of it still running, rounded up, beside the job's own
@@ -311,7 +314,7 @@ jobs whose programs share the jobserver's tokens run side by side: the
 affected tests start as the run starts, beside coverage and the checks'
 builds. Two builds into one directory would wait for each other on cargo's
 lock and overwrite each other's programs, so the second waits in the
-allotment, its cores free for another job; `--plan` says where each job
+allotment, its cores free for another job; `--dry-run` says where each job
 builds, and how its tests share the machine. A stage whose own checks run
 side by side -- the contract's, `checks_side_by_side` (decision 0144) --
 runs them on the cores the allotment granted it, which the driver tells it
@@ -455,13 +458,14 @@ time is kept as `hung` -- so that a stage that grew on purpose fails once
 and is given three times as long the next time, and one that hangs for
 good costs its bound. The script's test steps and acceptance tests are
 held to the same rule, which they ask the driver for
-(`cargo xtask deadlines`). Whether the bounds still fit is checked by
+(`cargo xtask __deadlines`). Whether the bounds still fit is checked by
 replaying the machines' stage histories against them,
-`cargo xtask deadlines --replay <stages.tsv>...`: what each history's
+`cargo xtask deadline verify`, given the histories' `stages.tsv`: what each history's
 deadlines would have ended, and the least room each stage's passing runs
 had; it fails where one of them would have been ended.
 
-**No job outlives the run.** The process `cargo xtask ci` starts is the
+**No job outlives the run.** The process `cargo xtask validate`, `test` or
+`publish` starts is the
 run's reaper: it starts the driver beneath it, hands it every signal, and
 takes in whatever a job leaves when its parent ends
 (`PR_SET_CHILD_SUBREAPER`). Once the driver ended -- however, `SIGKILL`
@@ -539,7 +543,7 @@ of each other, so no job is left unrun by another's failure.
 **A test program that leaves a process running fails its step**
 (CONTRIBUTING §5d rule 50, REQ-CI-672; decision 0144, amended
 2026-12-24). Each program of the test steps, and of the flakes stage, is
-started through the driver's stage, `cargo xtask programs enter`, which
+started through the driver's stage, `cargo xtask __programs enter`, which
 is the reaper of everything the program leaves: a child not waited for, a
 double fork's grandchild, a daemon in a session of its own. As the
 program ends, each process still running is named on the step's log, one
@@ -564,7 +568,7 @@ of a test run, with the conditions each ran under, is 02-testrecord's one
 record (archreview-r48 R48-6); the judging says in the job's log how many
 tests it named, how many it ran again and in how many seconds.
 The judging is a program, as every job is: the driver's own,
-`cargo xtask verdict`, started as the job's program ends, writing what the
+`cargo xtask __verdict`, started as the job's program ends, writing what the
 run reads of it -- whether the stage's log found something, and the tests
 in quarantine it said -- and what a reader of a red run reads of it -- the
 tests whose failure fails the job, `failed`, each by its `crate`, `program`
@@ -629,8 +633,10 @@ repetitions, it leaves a job whose stage found nothing quarantined too, never
 passed; a job that failed with nothing found stays failed; a job that
 passed but for an allowed skip comes out quarantined, each skip kept a
 skip beside its test -- the job's events name its classified tests
-(`classified`) and its skips (`skips`) apart, and the run exits 4. `cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]`
-runs a test of a run's record again as its stage ran it -- its program
+(`classified`) and its skips (`skips`) apart, and the run exits 4.
+`cargo xtask test --record RUN --only TEST` (with `--program KIND/NAME`
+and `--times COUNT`) runs a test of a run's record again as its stage ran
+it -- its program
 whole, its sibling tests beside it, as cargo started it in that run, under
 the run's mask -- and reads the test's own result line; 300 passes in a
 row mend a test in quarantine, and the summary says that the stage's load
@@ -663,36 +669,36 @@ working directory (`ATOMOS_CI_TREE`): of a clean checkout of a commit `c`,
 what `git rev-parse c^{tree}` says. `"planned"` is the jobs the run's tier
 plans for a whole run on its machine, as the run's own driver plans them.
 A part's run adds `"part"` and `"of"`; a run whose stage was handed
-arguments adds `"arguments"`, and one handed inputs (`--list` names them)
+arguments adds `"arguments"`, and one handed inputs (`cargo xtask stage list` names them)
 adds `"inputs"`, each with its value. `"base"` is the commit, in full,
 its checks judged the change against (`ATOMOS_AFFECTED_BASE`, or where
 the branch parted from develop, or the last commit's change). The status weighs in what no job's
 end says: a run's times, a second run of a slow stage (whose own events
 lie in `again/`), a case its property tests kept that could not be read, a
 skip where it is strict, and a signal.
-`cargo xtask ci land-verdict <tree> <onto> <run>...`, asked in the
-repository whose history holds `<onto>` -- the commit, in full, the tree
+`cargo xtask landing verify --tree TREE --onto COMMIT RUN...`, asked in
+the repository whose history holds `COMMIT` -- the commit, in full, the tree
 lands onto, develop's -- reads the runs' evidence --
 a run's directory, or the directory `vm-gate.sh` brings a gate's evidence
 home to, which holds one run -- and judges (`atomos_ci::landing`):
 
 - every run opened, closed on the tree it opened on, exited 0, 2 or 4,
   and ended every job it planned; each run is named once;
-- every run ran `<tree>`, in the feature tier; stages named without
-  `--tier` are the commit tier's, and a whole run's jobs are the tier's
-  plan on its machine;
+- every run ran `TREE`, in the feature tier; stages named alone
+  (`test <stage>...`) run in no tier, and a whole run's jobs are the
+  tier's plan on its machine;
 - no run was narrowed: no stage handed arguments (`commit <range>`), no
   input that can make a check do less than its tier's run
   (`atomos_ci::landing::NARROWING`: the flakes stage's programs, rounds and
   rows, the property tests' cases, the fuzz seconds, the mutants'
   scope, shares and second tries);
-- the jobs the runs of `<tree>` in the tier ended, put together, cover
-  the feature tier's own plan (`plan::plan`, what `--plan --tier feature`
+- the jobs the runs of `TREE` in the tier ended, put together, cover
+  the feature tier's own plan (`plan::plan`, what `cargo xtask test --dry-run`
   says) on every machine they name, as the runs record it -- the plan of
   the tree's own driver, never of whatever build judges, and never a list
-  written by hand: parts are `--tier feature <stages>`; runs on one
+  written by hand: parts are `test <stages>`; runs on one
   machine that record two plans are a red;
-- every run judged its change against `<onto>` or a commit before it,
+- every run judged its change against `COMMIT` or a commit before it,
   never against one the landing brings: a checkout without develop judges
   only its last commit, and the commits before it would land unjudged;
 - runs that are parts of a stage are one division of it, each part once,
@@ -730,7 +736,7 @@ what is missing among them; 3 is a usage error. A landing moves develop on
   runs of the tree: 0 or 2 lands
 ```
 
-**Coverage** (`atomos_ci::coverage`, `cargo xtask coverage`, which the
+**Coverage** (`atomos_ci::coverage`, `cargo xtask __coverage`, which the
 coverage stage starts on its lcov exports). In the feature tier, a
 landing's, the scope is the change: the lines `git diff --unified=0
 --find-renames` names as added or altered under `crates/` against the
@@ -836,7 +842,7 @@ five times.
 
 ## The stages
 
-`cargo xtask ci --list` says every stage, in the order a run starts them,
+`cargo xtask stage list` says every stage, in the order a run starts them,
 and the tiers that run it -- the table of [CONTRIBUTING
 §10](../CONTRIBUTING.md#10-ci-and-quality-tooling) says what each does:
 
@@ -1009,23 +1015,23 @@ The effect stage is the longest of a landing. It runs whole on one machine,
 or as `n` parts on `n` machines at once, each started as its own run:
 
 ```sh
-cargo xtask ci --part 1/2 effect   # on one build VM
-cargo xtask ci --part 2/2 effect   # on another, at the same time
-cargo xtask parts verdict <run of part 1> <run of part 2>
+cargo xtask publish --part 1/2 effect   # on one build VM
+cargo xtask publish --part 2/2 effect   # on another, at the same time
+cargo xtask run verify RUN...           # the runs of part 1 and part 2
 ```
 
 **The division.** Each part builds what the whole stage builds -- the
 release programs, the manual, the desktop, the recipes -- and lists every
 acceptance test target's tests as the whole stage does. Then it asks the
-driver for its part of each target (`cargo xtask parts select`): the tests
+driver for its part of each target (`cargo xtask __parts select`): the tests
 are divided by the longest-processing-time rule over their measured times,
 the longest first, each to the part that holds the least time so far, the
 lowest part on a tie, so that no part holds more than the mean of the parts
 and the longest test (Graham, 1969). The times are the tree's own,
 [`ci/effect-times.tsv`](../ci/effect-times.tsv): each test's median of its
 last five passed runs in the tier, the same statistic the stage orders its
-tests by, written by `cargo xtask parts times <history> <tier>
-<crate>/<target>...` from a machine's history -- that of the machine that
+tests by, written by `cargo xtask build part-times --history HISTORY --tier
+release CRATE/TARGET` (a target or more) from a machine's history -- that of the machine that
 ran the most of the tier's effect runs, its rows copied as written -- and
 never read from the machine a part runs on. So two machines given the same tree and the same count reach
 the same division without asking each other. A test the file does not hold
@@ -1051,7 +1057,7 @@ run whose caller names `ATOMOS_TEST_STEPS_COMPARED` -- the nightly guard,
 `cargo xtask schedule run steps-compared` ([Scheduled jobs](#scheduled-jobs))
 -- shares nothing and compares each repeated step's result with the first;
 it keeps each run in the machine's history (`steps-compared.tsv`), and
-`cargo xtask schedule check steps-compared` reads its last: red where it
+`cargo xtask validate schedule steps-compared` reads its last: red where it
 ended more than 48 hours ago, did not find every repeated step alike, or
 is not there.
 
@@ -1060,7 +1066,7 @@ is not there.
 its tier, its part and their count, the revision `ci/revision.py` states,
 its machine, whether it is strict and its jobs -- and writes the whole
 division of each target into it before its job's end, with the tests the
-part ran of each to their end (`cargo xtask parts ran`), and each job's end
+part ran of each to their end (`cargo xtask __parts ran`), and each job's end
 with what it skipped and which tests it classified. Once every job ended,
 it names its record of the images its tests built -- each file of its
 `concordance/` by its name, the SHA-256 of what the image carries -- and
@@ -1074,7 +1080,7 @@ every run's `concordance/*.json` into what a green run brings home too (the
 coordinator, 2026-12-29; roadmap M15.150). A part whose record did not come
 home is red, never a warning.
 
-**The verdict.** `cargo xtask parts verdict <run>...`, asked in the checkout
+**The verdict.** `cargo xtask run verify RUN`, a run or more, asked in the checkout
 that would land, reads every part's events -- a run's directory, or the
 directory `vm-gate.sh` brings a gate's evidence home to, which holds one run
 -- and gives one exit code, as one run of the whole stage would: 0 when every
@@ -1118,7 +1124,7 @@ lines run the stage whole; the parts are its groundwork.
 ## A test that asks the pinned environment, run by name
 
 Some tests ask Debian's programs as an image installs them, pinned in
-`ci/oracles/packages.lock` and laid out by `cargo xtask oracles lay`
+`ci/oracles/packages.lock` and laid out by `cargo xtask build oracles`
 (decision 0077): the oracle tests of the mechanism stage's `pinned` groups,
 and QEMU tests of the effect stage whose guest is given a pinned program --
 atomos-testkit's `radios::the_kernel_s_simulated_radios_are_read_as_iw_reads_them`
@@ -1140,7 +1146,7 @@ syntax trees, each named as libtest names it, by the module walk that
 reads every module where the compiler does, a `#[path]`'s among them. A
 test that asks and has no row, a row of no such test and a row out of
 order or twice are its findings, each naming the command that writes the
-list again, `cargo xtask generate oracles-asked`. A runner asks the list
+list again, `cargo xtask build generated oracles-asked`. A runner asks the list
 whether a test needs the environment; it never guesses from the test's
 name.
 
@@ -1158,7 +1164,7 @@ among them, reads the features from the target's `[[test]]` or `[[bin]]`
 entry in its crate's manifest:
 
 ```sh
-laid="$(cargo xtask oracles lay)"
+laid="$(cargo xtask build oracles)"
 ATOMOS_ORACLES="$laid" cargo test --locked -p atomos-testkit \
     --features network,qemu --test qemu -- --exact \
     radios::the_kernel_s_simulated_radios_are_read_as_iw_reads_them
@@ -1215,7 +1221,7 @@ jobs' together, kept beside its time on the clock in its row of
 `stages.tsv`. Every row of every history the driver keeps -- the stages',
 the `budgets` stage's record of what it judged (`budgets-judged.tsv`),
 and those of acceptance tests and test steps the shell script times,
-which it keeps through `cargo xtask keep` -- has one form: ten fields,
+which it keeps through `cargo xtask history add` -- has one form: ten fields,
 which the file's first line names, its header, `# columns:` and `when`,
 `tier`, `tree`, `seconds`, `result`, `name`, `processor`, `work`,
 `load-start` and `load-end`. A field that says nothing of its run is `-`:
@@ -1294,8 +1300,8 @@ moved by a tenth as the run did, so neither weighs the load out of it
 change touched"). Roadmap M0.213 steps it down to the goal, the owner's grant of
 2026-12-23 ("the bound first at today's value and then step by step to 60
 seconds, but mind the VMs' load"). A step is written with one figure,
-never one run's: `cargo xtask stage-one <stages.tsv>...` reads the build
-VMs' histories and takes every whole run of the commit tier kept since
+never one run's: `cargo xtask history show` reads the build
+VMs' histories, their `stages.tsv`, and takes every whole run of the commit tier kept since
 the bound last stepped -- the last commit that wrote a bound other than
 its parent's, a change of the comment alone none -- their count by
 machine, the directory each history lies in naming its machine, and a run
@@ -1399,7 +1405,7 @@ host's, per tier, and so the level -- per features as well, since a test
 program is built with one set of them (`atomos_ci::suites`). An absolute
 deadline a test asserts of a security or real-time property is no time
 the judge reads: it is the test's claim, and stays as it is.
-`cargo xtask judge --replay` judges a whole history as each run would have
+`cargo xtask history verify` judges a whole history as each run would have
 been judged then.
 
 ### Where a QEMU test's time went
@@ -1450,9 +1456,9 @@ short of `<test program>/<test>/`. It holds
   start's entries after it are read whole. A test that passed keeps none;
 - `output.log` and `ended`, of a test that failed: what it said -- its
   panic, and every table its claims were said in -- every secret withheld
-  by the one redaction (the driver's `withhold`), and how it came out, its
+  by the one redaction (the driver's `evidence create`), and how it came out, its
   status, seconds and the most memory it held in mebibytes, as the effect
-  stage's runner ran it (`cargo xtask acceptance`, atomos-ci's `admission`);
+  stage's runner ran it (`cargo xtask __acceptance`, atomos-ci's `admission`);
 - `claims`: every answer its machines' test daemons and probers said of a
   claim, in any of those transcripts -- never read from a console, which
   the kernel prints into -- a line each: the console's number, a
@@ -1503,7 +1509,7 @@ The claims a run's tests judged are read back from their records
 (`atomos_ci::claims`):
 
 ```
-cargo xtask claims counted <records> <ran>   # the answers counted by kind and verdict
+cargo xtask __claims counted RECORDS 40   # the answers counted by kind and verdict
 ```
 
 It says last a table of every claim kind's answers, `ok`, `failed`,
@@ -1541,7 +1547,7 @@ phases beside its time (`phases-<crate>-<program>.tsv`, a row a phase,
 named `<test>/<phase>`):
 
 ```
-cargo xtask judge <history> <tier> <records> <phases>   # results on standard input
+cargo xtask validate times --history HISTORY --tier release --records PATH --phases FILE   # results on standard input
 ```
 
 What of a test's judged seconds its record does not hold -- the stage
@@ -1557,7 +1563,7 @@ beside its test, which is judged by its time alone.
 
 ## The performance gate, `bench`
 
-`cargo xtask bench` measures atomos's own speed -- its builds, cold and warm,
+`cargo xtask scenario verify` measures atomos's own speed -- its builds, cold and warm,
 and `atomos test` -- and the images' -- what coming up takes a machine, the
 memory its services hold, the bytes of its image (roadmap M0.44, decision
 0059's stage 3) -- as a comparison of two versions on one machine, and is
@@ -1570,17 +1576,17 @@ every release moves -- and nothing else: no variable names another base.
 The version before is cloned beside the tree, on its disk, sharing its
 objects -- outside it, as cargo reads the configuration of every directory
 above the one it runs in, and the candidate's must not build the version
-before -- built there by its own `cargo xtask release programs` into its
+before -- built there by its own `cargo xtask build programs` into its
 own target, as it was released, and removed when the bench is done. A block names its
 own base by running the bench itself:
 
 ```sh
-cargo xtask bench --before ../atomos-base --candidate . --into /srv/work/bench/myblock
-cargo xtask bench --list                     # the scenarios
-cargo xtask bench ... --scenario office-cold # one alone
-cargo xtask bench --synthetic 4 --into /srv/work/synthetic4  # the synthetic project
-cargo xtask bench --measure-synthetic target/release/atomos --into /srv/work/synthetic  # its growth
-cargo xtask bench --count-validate . --into /srv/work/count  # validate's instructions
+cargo xtask scenario verify --before ../atomos-base --candidate . --into /srv/work/bench/myblock
+cargo xtask scenario list                    # the scenarios
+cargo xtask scenario verify --before ../atomos-base --candidate . --into /srv/work/bench/myblock --scenario office-cold  # one alone
+cargo xtask build synthetic --scale 4 --into /srv/work/synthetic4  # the synthetic project
+cargo xtask budget verify synthetic-processor-exponent --atomos target/release/atomos --into /srv/work/synthetic  # its growth
+cargo xtask budget verify validate-instructions-reference --candidate . --into /srv/work/count  # validate's instructions
 ```
 
 **The candidate's own work, counted.** Where every scenario is asked, the
@@ -1596,7 +1602,8 @@ the count" says), so it
 finds what the processor time's interval cannot resolve -- a fact of the
 project read again for every machine, a table scanned again for every
 name.
-`--count-validate <checkout>` asks it alone of a checkout whose
+`cargo xtask budget verify validate-instructions-reference --candidate
+CHECKOUT` asks it alone of a checkout whose
 `target/release` holds the programs a release ships, and exits 0 within
 the bound and 1 beyond it.
 
@@ -1922,8 +1929,8 @@ Its programs read it through `atomos_conformance::budgets`, the one
 reader: the bench each scenario's shift, the driver stage 1's bound.
 
 **The synthetic heavy user project** is how a budget is held as a project
-grows (STD-PERF-03): `cargo xtask bench --synthetic <scale> --into <dir>`
-writes it, a pure function of its scale (the leaf `atomos-synthetic`, its
+grows (STD-PERF-03): `cargo xtask build synthetic`, given a scale
+(`--scale`) and a directory (`--into`), writes it, a pure function of its scale (the leaf `atomos-synthetic`, its
 tree's fingerprint a golden test) -- sixteen machines a scale in four kinds,
 files, desks, services and runners, 2,000 files to ship, 300 services and
 ten opaque commands, the variables whose output atomos cannot know before
@@ -1934,8 +1941,9 @@ table ([measurement
 steps a count gate, `<= 1`, held by atomos-cli's test of `validate`, which
 writes the project at scales 1 and 2, validates each whole and fits the
 steps its plans hold; and the processor time `atomos validate --plan`
-spends on it, a measurement, taken by `cargo xtask bench
---measure-synthetic <atomos> --into <dir> [--rounds <n>]`, which writes
+spends on it, a measurement, taken by `cargo xtask budget verify
+synthetic-processor-exponent --atomos ATOMOS --into DIRECTORY` (its rounds
+`--rounds`), which writes
 scales 1, 2, 4 and 8 and plans every scale in each round, in turn and in
 the reverse order the next, so that a machine's changing load falls on
 every scale alike, and says the medians and both exponents. Container
@@ -1956,7 +1964,7 @@ allows holds `main`, and each row is the owner's to consent to (Q-322):
 
 | The bench stage's skip | When |
 | --- | --- |
-| `bench: not compared: the last release, main, has no cargo xtask release programs to be built as it was released by` | `main` from before this entry point: it cannot build its set as it was released |
+| `bench: not compared: the last release, main, has no cargo xtask entry point to be built as it was released by` | `main` from before the entry point: its driver's help names no `build programs` (decision 0285's grammar), so it cannot build its set as it was released |
 | `bench: not compared: the last release, main, could not be built as it was released` | its build failed |
 | `bench: <scenario> not compared: the version before could not run it` | its example, seed or run failed |
 | `bench: <scenario> not compared: neither version could be seeded for it` | both seeds failed |
@@ -2021,7 +2029,7 @@ slow, and x3.11 in a third run, slower, whose measuring again ended with a
 candidate's run that did not answer its claims within ten minutes. The gate's
 own breaker on a real image needs a slowdown the boot waits for, a unit
 ordered before the target, which no field of the configuration writes
-(roadmap M0.44, left). Each awaited quantity is listed by `--list` and written to
+(roadmap M0.44, left). Each awaited quantity is listed by `cargo xtask scenario list` and written to
 `outstanding.tsv` with its row whenever the bench compares all its
 scenarios, as the release tier does -- a comparison asked for scenarios by
 name says theirs alone -- and
@@ -2106,10 +2114,10 @@ and why:
   (`RUSTUP_TOOLCHAIN`, with `RUSTUP_AUTO_INSTALL=0`), never the toolchain
   rustup started the driver under, which it hands on and which outranks
   every toolchain file. The driver's own start it cannot cover:
-  `cargo xtask ci` through rustup's proxy runs under whatever the working
+  `cargo xtask` through rustup's proxy runs under whatever the working
   tree's pin chose before the driver runs a line. (Stages still in the script read the
   working tree until they are ported.)
-- **The form is written, and a red shows its patch.** `cargo xtask fix
+- **The form is written, and a red shows its patch.** `cargo xtask format
   [<path>...]` writes the order of the rules of form -- C-FORM-1 to
   C-FORM-4 and C-MANIFEST-1's sections and dependencies -- into the files
   the change touches against its base, or into those under the paths
@@ -2118,7 +2126,7 @@ and why:
   findings an `  FIX   ` line with the command and the files, the patch the
   fixer would write, made by the same function, for `git apply` in the
   repository's root, and a closing `  FIX   ` line (REQ-CI-6138).
-- **The fix writes through no link.** `cargo xtask fix` writes the
+- **The fix writes through no link.** `cargo xtask format` writes the
   working tree, and starts rustfmt over it; a symbolic link among the
   crates' or the fuzz targets' sources, whatever its name and whether Git
   tracks or ignores it, ends it before either, and each file it reads and
@@ -2133,7 +2141,7 @@ and why:
   on a file, the system's temporary directory, an executor beside GLib's,
   a crate a decision took out -- is refused by its resolved path in
   `clippy.toml` or over the dependency graph in `deny.toml`, each a row of
-  the one owner table `ci/owners.tsv`, which `cargo xtask fix` writes
+  the one owner table `ci/owners.tsv`, which `cargo xtask format` writes
   them from; the `lint` stage holds the two files to the table, every
   `#[expect]` that lifts a refusal to a file the table grants, and what
   each lift names to the functions its file is granted, since Clippy lifts
@@ -2149,7 +2157,8 @@ and why:
   `develop`, `HEAD` where a tracked file has changes and `HEAD~1` where
   none has; with no base the lint fails, saying how to give one, the run
   says the base it compared with in full as it starts, and `cargo xtask
-  base [<root>]` says it beforehand -- each commit after it
+  base show` says it beforehand (`--repository DIRECTORY` for another
+  checkout) -- each commit after it
   that changes a place they read, and the index, and judge each step
   against the tree before it on the day of the run: a breach a commit adds,
   a debt's day it moves later, a figure it raises fail but by the owner's
@@ -2189,8 +2198,8 @@ and why:
   `docs/README.md` and `manual/src/SUMMARY.md`, and fails a page neither
   reaches, naming the index that should link it. `C-GENERATED-1` holds the
   files marked `@generated` and the rows of `ci/generated.tsv` equal, and
-  every row held to its source -- by `cargo xtask generate`'s comparison,
-  the test `cargo xtask bless` runs, or a check named in `held:` -- or a
+  every row held to its source -- by `cargo xtask validate generated`'s comparison,
+  the test `cargo xtask build golden` runs, or a check named in `held:` -- or a
   debt; the registry is a list of `ci/`, its rows' form and debts
   `C-LISTS-1`'s. `C-TECHNOLOGY-1` holds the register of technology choices
   in `docs/planning/performance.md`: every layer with a row, each choice
@@ -2275,17 +2284,17 @@ A job of a run is handed of its caller's variables of the project's own
 (`ATOMOS_*`) only the inputs the driver lists (`atomos_ci::inputs`), each
 with why a caller sets it and what it changes in the run; every other is
 taken out of the job's environment, and the plan -- the run's `plan.txt`,
-`--plan`, and the notes before the first job -- says each the caller set
+`--dry-run`, and the notes before the first job -- says each the caller set
 but the driver's own: an input with its value, its effect and why it is
 set, any other as handed to no job. So
 no switch of the shell a gate was started from changes what the gate
 judges. `ATOMOS_BLESS` would make a test write its golden rather than hold
 its output to it, `ATOMOS_COVERAGE_GAPS=write` the coverage stage write the
 list it judges by, and either would pass. Writing them is a person's
-command of its own: `cargo xtask bless <package> <test>` for a test's
-goldens (below), and `cargo xtask ci coverage --write-gaps` for the list
-of coverage gaps, which hands its one job the writer's mode itself and is
-refused with a tier or another stage. The driver reads `ATOMOS_CI_CORES`,
+command of its own: `cargo xtask build golden --package PACKAGE --test
+TEST` for a test's goldens (below), and `cargo xtask build coverage-gaps` for
+the list of coverage gaps, which runs the coverage stage alone, in no tier,
+and hands its one job the writer's mode itself. The driver reads `ATOMOS_CI_CORES`,
 `ATOMOS_CI_HISTORY` and `ATOMOS_MUTATION_RECORD` itself -- the last it
 hands the mutation job alone, and every other program starts without
 it --, and hands its jobs the tier, the run's
@@ -2354,19 +2363,20 @@ outside the repository.
    itself on every file `.gitattributes` names a driver for (below), so a
    pick stops only where they leave a conflict.
 2. Where it stops on a conflict: each conflicted index, lock, file of
-   counts or derived file merged by its tool, `cargo xtask fold
-   rows|locks|numbers|derived <path>...`, as `.gitattributes` names it;
+   counts or derived file merged by its tool, `cargo xtask fold merge
+   --kind rows`, `--kind locks` or `--kind numbers` with the paths, and a
+   derived file kept as ours's, as `.gitattributes` names it;
    whatever is left resolved by hand and staged. A lock that does not
    merge is made again by Cargo, from the manifests once they are settled.
-3. `cargo xtask fold check --onto <the stack before the pick> <commit>` --
-   after every pick, whether Git stopped or not -- and the pick committed
+3. `cargo xtask validate fold --onto STACK COMMIT`, `STACK` the stack before
+   the pick -- after every pick, whether Git stopped or not -- and the pick committed
    or amended only once it passes.
-4. Once the last pick is in: `cargo xtask fold check --base <the commit
-   the stack was folded onto> <the stack's top>` -- every translation the
+4. Once the last pick is in: `cargo xtask validate fold --base BASE PIN`,
+   `BASE` the commit the stack was folded onto and `PIN` its top -- every translation the
    base holds kept, where the top's template still holds its message --
    before any of the train's generated files is made anew, catalogues and
    their lists of what is untranslated among them.
-5. Then `cargo xtask derive`, and what it wrote
+5. Then `cargo xtask build derived`, and what it wrote
    committed -- a derived file is kept as ours at every pick (below), and
    every tier fails one that is not as derived.
 
@@ -2401,8 +2411,9 @@ roadmap, `CONTRIBUTING.md` and the lists of `ci/`, `atomos-numbers` for
 the command reference whose counts each block raises, `atomos-locks` for
 the two Cargo locks, `atomos-derived` for each file `ci/generated.tsv`
 marks `derived:` -- and each driver is the fold's own merge of that kind,
-`timeout --kill-after=30 600 cargo --locked xtask fold <merge> --driver
-%O %A %B %P`: Git waits on a driver without a deadline of its own, so the
+`timeout --kill-after=30 600 cargo --locked xtask fold merge --kind KIND
+--ancestor %O --ours %A --theirs %B %P` (a derived file's, `cargo --locked
+xtask build derived --ancestor %O --ours %A --theirs %B %P`): Git waits on a driver without a deadline of its own, so the
 command holds one, about eleven times a cold build of the task on a
 loaded build machine (52 s, 2026-12-28).
 
@@ -2415,8 +2426,8 @@ version the fold cannot read, are left as Git's own text merge leaves them.
 A driver sees one file, so whether Cargo takes a merged lock is judged
 after the whole merge, by the tree's commit tier, which reads every lock
 `--locked`. The drivers are defined in the repository's own configuration,
-which no clone carries over -- `cargo xtask setup` writes them, `setup
---check` says what is lacking and fails for it only where `--for` names
+which no clone carries over -- `cargo xtask setup` writes them, `cargo
+xtask doctor` says what is lacking and fails for it only where `--for` names
 no stage, a developer's checkout, since no stage merges in the checkout
 (a machine set up for stages notes it), and `git config --get-regexp
 '^merge\.atomos-'` shows them -- and Git merges a file whose driver is
@@ -2425,7 +2436,7 @@ where Cargo builds (the coordinator's ruling of 2026-12-28): vm-gate's
 checkouts and the folds on a build machine are to write the keys
 themselves, which is the coordinator's part and not built here; the
 workstation's clones stay on Git's text merge and the index form. So
-`cargo xtask fold` says in one line where the configuration lacks a
+`cargo xtask fold merge` says in one line where the configuration lacks a
 driver, or defines it as another command, and goes on; it merges a path
 only as the table names it.
 
@@ -2434,9 +2445,9 @@ clone and run under Cargo's lock of the build directory. Where it cannot
 run -- no Cargo on the machine, a tree whose task does not build, its
 deadline passed -- Git leaves the path in conflict with its three stages,
 as it does for any driver that fails, but its work-tree file is ours's
-version without markers. The index form (`cargo xtask fold <merge>
-<path>`) merges it from the stages; a `git add` of ours's text instead
-loses what theirs added, and `fold check` after the pick finds each row
+version without markers. The index form (`cargo xtask fold merge --kind rows PATH`, or its
+kind's) merges it from the stages; a `git add` of ours's text instead
+loses what theirs added, and `validate fold` after the pick finds each row
 of a table the block added that the result lost, so no row is lost
 silently.
 
@@ -2444,8 +2455,8 @@ silently.
 tree's own files alone and sound when stale, is derived where a tree is
 put together rather than carried by every lane: its row of
 `ci/generated.tsv` says `derived:` and why, its merge keeps ours's copy,
-and `cargo xtask derive` writes every such file again from the tree in one
-step (`--check` writes nothing and fails where one differs). A fold runs
+and `cargo xtask build derived` writes every such file again from the tree in one
+step (`cargo xtask validate derived` writes nothing and fails where one differs). A fold runs
 it as its last step; the landing queue will run it on each candidate
 before its run (01-landqueue, roadmap M0.538, not built yet). The deps
 stage's job `derived` holds the table and `.gitattributes` to one set, and
@@ -2454,7 +2465,7 @@ writes it -- until the landing queue's derive step, which relaxes the
 check in the same commit (the coordinator's ruling of 2026-12-28). A test's golden file is a reviewed expectation, and a
 page a change of meaning alters is read by its reviewer: neither is
 derived, and C-GENERATED-1 refuses a `derived:` row of any generator
-`derive` does not run. To start, the one derived file is the resolved
+`build derived` does not run. To start, the one derived file is the resolved
 features (`crates/atomos-epoch/data/resolved-features.tsv`), whose
 forgotten copy reddened 105 stage-2 runs of 94 lanes in a week.
 
@@ -2462,7 +2473,7 @@ forgotten copy reddened 105 stage-2 runs of 94 lanes in a week.
 lines around each. Where the stack moved a line the block deletes -- a
 dependency a rename re-sorted -- both sides deleted it where it stood, the
 stack added it further down, and Git keeps it without a word (2026-12-21).
-`fold check` takes each line a file loses in the commit -- deleted, or
+`validate fold` takes each line a file loses in the commit -- deleted, or
 moved to another file -- and counts it across the whole tree, by its text
 without the space around it: a merge that applied both sides
 holds it
@@ -2493,19 +2504,19 @@ the stack's newer translations go, and the app's catalogue test, merging
 the template again, lists them as untranslated -- work undone reads as work
 still to do. Train D lost 51 German translations of the Camera's settings
 so at one pick, and every other check passed it ([escape
-ESC-14](escapes.md)). So `fold check`, at every pick, proves a set inclusion
+ESC-14](escapes.md)). So `validate fold`, at every pick, proves a set inclusion
 over each catalogue the four trees do not hold alike, read by
 atomos-gettext's one reader of the format: every message -- its context
 and its identifier -- that ours or theirs translates, and that the
 result's template (the one `.pot` beside the catalogue) holds, the result
 translates too: its entry present, not fuzzy, and every form said. Where
-the two sides translate a message differently, either passes. `fold check
---base <base> <pin>` proves the same of a pin against its base, the
+the two sides translate a message differently, either passes. `validate fold
+--base BASE PIN` proves the same of a pin against its base, the
 translations alone, as the fold's last step before the train's generated
 files are made anew. A finding names the catalogue, the message, the side
 that translated it and the mend: that side's translation taken, then the
 template merged into the catalogue again by the command `ci/generated.tsv`
-names for it (`cargo xtask bless <package> translations`). Nothing is
+names for it (`cargo xtask build golden --package <package> --test translations`). Nothing is
 excepted: a wrong translation is replaced by the right one, never removed
 (decision 0105).
 
@@ -2537,14 +2548,15 @@ as before.
 ## Blessing on a build VM
 
 A golden file is written again by its test, `ATOMOS_BLESS=1`
-(CONTRIBUTING §5d rule 32). `cargo xtask bless [--ignored] <package> <test>
-[<filter>...]` runs `cargo test` of that test target -- `lib` for the unit
-tests -- with every feature, and lists each file of the work tree the run
-changed, made or took away: a line each, its Git object and its path, or
+(CONTRIBUTING §5d rule 32). `cargo xtask build golden --package PACKAGE
+--test TEST` runs `cargo test` of that test target -- `lib` for
+the unit tests; its ignored tests alone with `--ignored`, an oracle's; the
+one test `--only NAME` names where it names one -- with every feature, and lists each
+file of the work tree the run changed, made or took away: a line each, its Git object and its path, or
 `deleted`, in `target/bless/written.tsv`, said on standard output. A file
 changed before the run and left as it was is not the run's. Where a test
 needs what this machine lacks, the bless runs on a build VM, and exactly
-the listed files come back; `cargo xtask bless --verify
+the listed files come back; `cargo xtask validate golden --list
 target/bless/written.tsv` then holds each where it arrived to its object,
 and a file the list took away to being gone.
 
@@ -2566,21 +2578,21 @@ package of the same commit, made in a second checkout on the same machine,
 the same bytes (`ci/package-check.sh`; the coordinator, 2026-12-24 09:30);
 no other build runs for a comparison's sake (06:15). The comparison of the
 release's bytes with a build CI made of the same commit for its own tests
-is not built: `release compare` is its tool, and no CI build writes the
+is not built: `release verify` is its tool, and no CI build writes the
 list and statement it takes yet.
 
 ```text
   release VM, after a green stage 3:
-    release build --environment reference --tested-by <run> <commit>
+    build release --environment reference --tested-by <run> --into <builds> <commit>
     (stage 3's tested programs packaged, nothing compiled)
         |  <commit>/: artefacts, SHA256SUMS, provenance.json
         v
-  signing machine: release request <commit> <build> (the lane's account)
+  signing machine: __release request <commit> <build> (the lane's account)
     the statement checked against the commit and the list;
     held until the release set is a root
         |  /var/lib/atomos-release-sign/request
         v
-  signing machine: release sign                     (its own unit)
+  signing machine: __release sign                   (its own unit)
     the key opened for it alone; checks again;
     writes CHECKS.txt; signs it and SHA256SUMS with both
     halves, or says why not
@@ -2590,7 +2602,7 @@ list and statement it takes yet.
     checkout on the same machine; the two the same bytes
 
   not built, run by no job until a CI build writes its inputs:
-    release compare [--evidence <directory>] <release build> <CI's build>
+    release verify [--evidence <directory>] <release build> <CI's build>
 ```
 
 - **Stage 3 names its base: the `develop` commit it released last.**
@@ -2604,11 +2616,11 @@ list and statement it takes yet.
   loop is the coordinator's, outside the repository; this is what it
   must hand the run.
 - **What is signed is what stage 3 tested** (0115 §1). On the release VM,
-  `release build --environment reference --tested-by <run>` packages the
+  `build release --environment reference --tested-by <run>` packages the
   programs stage-3 run `<run>` built and tested, in stage 3's own checkout
   and target directory, and names that run in its statement, with the
   commit's own `ci/release-package.sh` and no `--compile`: the script
-  refuses where cargo would compile anything, and `release build` refuses
+  refuses where cargo would compile anything, and `build release` refuses
   a checkout that holds another commit. It lists every file it made in
   `SHA256SUMS` -- one form: a line an artefact, its SHA-256, two spaces
   and its name, the names in byte order -- and says what it built in
@@ -2634,10 +2646,10 @@ list and statement it takes yet.
 - **Builds are repeatable** (Q-328). The package check's second package,
   of the same commit on the same machine, is the test that runs. The
   comparison of the release's build with a build CI made of the same
-  commit for its own tests is not built: `release compare <first>
+  commit for its own tests is not built: `release verify <first>
   <second>` takes two directories of a list and a statement each, and no
-  CI build writes those yet (for the base, the block 03-baseci). `release
-  build --environment changed`, callable and run by no job, clones the
+  CI build writes those yet (for the base, the block 03-baseci). `build
+  release --environment changed`, callable and run by no job, clones the
   commit into a directory of its own and compiles everything anew into a
   target directory of its own (`--compile`), changing on purpose what
   reaches the build and one
@@ -2700,15 +2712,15 @@ list and statement it takes yet.
   missing, nothing is written and nothing signed.
 - **Nothing is signed yet.** No release is published -- signed, or moved to
   `main` as one -- until the release set is a root of the epoch generator
-  (decision 0159's gap; the coordinator, 2026-12-22): `release request`
+  (decision 0159's gap; the coordinator, 2026-12-22): `__release request`
   reads the commit's `crates/atomos-epoch/data/resolved-features.tsv` and
   ends with status 2, naming the precondition, while it records no root
   `release`. The checks run all the same, so that a build that does not
   attest its commit is known before the first signature.
 
-`release compare` ends with 0 where the two builds agree, `release
+`release verify` ends with 0 where the two builds agree, `__release
 request` where the build was signed; either with 1 where they do not
-agree, the build does not attest its commit, or a step failed; `release
+agree, the build does not attest its commit, or a step failed; `__release
 request` with 2 where the build is attested and the signature is held;
 and both with 3 on a usage error.
 
@@ -2717,7 +2729,7 @@ and both with 3 on a usage error.
 The move of every crate into its domain's folder (roadmap M3.82,
 `crates/<place>/<package>`) and of every inline test module into a
 `tests.rs` of its own (M3.83) is made by a program, `cargo xtask
-restructure`, and never by hand: two transforms of the whole tree, each a
+layout`, and never by hand: two transforms of the whole tree, each a
 pure function with its inverse (decemberplan §3.4.2).
 
 - **T, the test modules.** A module's `#[cfg(test)] mod tests { ... }` is
@@ -2739,7 +2751,7 @@ pure function with its inverse (decemberplan §3.4.2).
   that climbs to nothing the tree holds but holds a moved crate's folder
   -- a test laying a tree of its own as the repository is laid, or a path
   one `../` short -- is rewritten as the root-relative path it holds; which
-  of the two it is no tree can tell, so `plan` and `apply` say each, with
+  of the two it is no tree can tell, so `layout show` and `build layout` say each, with
   its file, its line, and its text before and after, and how many there
   are, for a person to read before the move. A record
   -- a decision, a measurement, a plan, a question -- keeps its words; only
@@ -2751,7 +2763,7 @@ Nothing is written unless the checks of the trees hold: every path where
 the maps put it (V1), the files moved, changed and made counted (V2), the
 inverse transforms giving the tree back but for what they name (V3), the
 locks the same but for the renamed names (V4), and no path left in a flat
-crate's folder (V13). `restructure compare` holds what the trees build:
+crate's folder (V13). `validate layout` holds what the trees build:
 `cargo metadata` the same through the map (V5); the same sorted list of
 tests, and the same targets failing to list where one cannot run on the
 machine (V6), a target whose tests do not compile failing it, since it
@@ -2779,22 +2791,22 @@ is held by the tests instead: V6 here, and the feature tier on the moved
 tree in the nightly rehearsal. The two builds in turn share their
 directory because a program's bytes can depend on where it was built: the
 same tree built at two absolute paths, each remapped, gave one program of
-44 other bytes (`atomos-manual-build`, measured 2026-12-24). `restructure paths <file>...`
+44 other bytes (`atomos-manual-build`, measured 2026-12-24). `layout why FILE...`
 rewrites files outside the repository -- the coordination's briefs and
 runners -- by the same maps, and only where the move's checks hold. The
 program's own files (`atomos-ci`'s `restructure` module) are never
 rewritten: their paths are its test data, the same before the move and
 after it.
 
-`restructure compare` makes V5, V6 and V11, or those named after the two
-checkouts (`compare <before> <after> V5 V6`: a carried branch's metadata
-and tests without V11's three release builds).
+`validate layout` makes V5, V6 and V11, or those named after the two
+checkouts (`cargo xtask validate layout --before BEFORE --after AFTER V5 V6`:
+a carried branch's metadata and tests without V11's three release builds).
 
 A branch begun before the move is carried over it by the move's own
 transform, never by Git's rename detection, which loses a branch far
 behind (20-37 % similarity measured), leaves a new folder of a moved crate
 behind, and cannot see a leaf module made a folder (decemberplan §3.4
-item 3). `restructure carry <branch> --onto <move>` takes the move's
+item 3). `build branch --branch <branch> --onto <move>` takes the move's
 commit `M`, whose one parent `P` is the tree it moved, and a branch first
 rebased onto `P` -- ordinary conflicts alone. Each commit `C` of `P..B` is
 carried as `M` with every path where the move of `C` and the move of `P`
@@ -2829,8 +2841,8 @@ at that commit, however many come after it: a `Cargo.lock` that Cargo
 would rewrite -- a dependency listed twice or out of order, which the
 move's relocking cannot give back (V3) -- is one. Such a branch is
 squashed past that commit, or the commit mended, and carried again; the
-move's day plan names a carry and `compare <before> <after> V5 V6` for
-every lane. Git is asked of the repository the carry is run in alone, its
+move's day plan names a carry and `validate layout --before <before> --after
+<after> V5 V6` for every lane. Git is asked of the repository the carry is run in alone, its
 `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` left out, through the
 CI's one reader of Git (`repository.rs`), which reads a commit's tree in
 Git's own form (`ls-tree -z`), not one `--format` writes, which quotes a
@@ -2856,20 +2868,22 @@ run tomorrow, the same command at the same times. `cargo xtask schedule
 install` writes the timers from that definition -- into the unit text of
 `ci/jobs/atomos-job.service.in` and `ci/jobs/atomos-job.timer.in`, user
 units of the CI's own machines, which no image carries -- `cargo xtask
-schedule run <job>` runs a job at once, `cargo xtask schedule check <job>`
-says whether its snapshot is current and in the form the checking program
-reads, and whether the timer runs a program built from the checking
-program's schedule code (an install runs a copy, which a later change to
-the schedule leaves behind: reinstall) -- `cargo xtask schedule
-check advisory-snapshot <checkout>` also whether it keeps the index entry
+schedule run` runs the job it is given at once, `cargo xtask validate
+schedule` given a job says whether its snapshot is current and in the form
+the checking program reads, and whether the timer runs a program built
+from the checking program's schedule code (an install runs a copy, which a
+later change to the schedule leaves behind: reinstall) -- `cargo xtask
+validate schedule --checkout CHECKOUT advisory-snapshot` also whether it
+keeps the index entry
 of every release the checkout's adopted code follows, each named, and
-`cargo xtask schedule check toolchain-snapshot <release>` whether the
+`cargo xtask validate schedule --release 1.101.0 toolchain-snapshot`, given
+a release, whether the
 toolchain rustup installed for the release is the one its signed manifest
 names (below, "A release of Rust, gated before its day"), and `cargo xtask
-schedule check steps-compared` whether the guard of repeatable image steps
-kept a run in the machine's history less than 48 hours ago that found
-every repeated step alike -- `cargo xtask
-schedule code <checkout>` whether the program is built from
+validate schedule steps-compared` whether the guard of repeatable image
+steps kept a run in the machine's history less than 48 hours ago that
+found every repeated step alike -- `cargo xtask
+validate schedule --checkout CHECKOUT` whether the program is built from
 the schedule's code the checkout holds, the files themselves compared (a
 gate host installs it anew from that checkout where it is not), and the
 table below is written from it as well; a test fails while it says
@@ -2879,17 +2893,17 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Job | Command | Schedule | Needs | Where |
 | --- | --- | --- | --- | --- |
 | Fuzzing | `cargo xtask schedule run fuzzing`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
-| Mutation | `cargo xtask continuous mutate <results> [<i>/<n>]`: the next part of every crate's mutants, the crates by risk -- the core, cryptography, the readers of what comes from outside, the rest -- each run again only where what decides its mutants moved, recorded in the results' `mutation.tsv` | always, one run after another | `cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`) | the build machines' idle class: every gate machine at the least priority it has (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always first; each machine its own share `<i>/<n>` |
+| Mutation | `cargo xtask __mutation run <results>`: the next part of every crate's mutants, the crates by risk -- the core, cryptography, the readers of what comes from outside, the rest -- each run again only where what decides its mutants moved, recorded in the results' `mutation.tsv` | always, one run after another | `cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`) | the build machines' idle class: every gate machine at the least priority it has (`CPUWeight=idle`, `Nice=19`, `IOSchedulingClass=idle`), a gate always first; each machine its own share `<i>/<n>` |
 | Whole coverage | `cargo xtask schedule run coverage`: every line of the newest `develop` measured and held to the coverage's lists, the whole tree (`ATOMOS_COVERAGE_SCOPE=whole`, as the stage named alone judges): a loss -- a file short of more lines than its row allows, or short and on no list -- fails it, named; it gets an owner and is mended within a day (decision 0358) | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | `cargo-llvm-cov`; a checkout of its own on the release VM, its unit's working directory, brought to the newest `develop` before each run (`git fetch origin develop`, `git checkout --detach FETCH_HEAD`, its unit's `ExecStartPre=`); its unit's `OnFailure=`, which reports a red run with the files it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
 | Sanitizers | `cargo xtask schedule run sanitizers`: the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS` | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`) | the router's VM |
 | Budgets judged | `cargo xtask schedule run budgets-judged`: finds every absolute budget of `ci/budgets.tsv` in the checkout it runs in judged within its bound in the last run of stage 3's `budgets` step, by the record that step keeps in the machine's history (`budgets-judged.tsv`, a row a budget and the step's own) and reads back as it ends; red, naming each, for a budget that run did not judge within its bound -- one added to the table alone among them --, a last run more than a day old, no record, or a record that cannot be read; a budget the run's own tree did not list yet waits for its first run, said with its due time, a day after the commit that added it, and is red after it | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the history the release VM's stage-3 runs keep, `$XDG_STATE_HOME/atomos-ci/<machine>/` or where their `ATOMOS_CI_HISTORY` names it; a checkout of `develop` of its own, its unit's working directory, brought to the newest `develop` before each run, as the coverage job's is; its unit's `OnFailure=`, which reports a red run with the budgets it names to the coordinator -- each the coordinator's to install | the release VM, `atomos-build4` |
-| Steps compared | `cargo xtask schedule run steps-compared`: the effect stage run once on the newest `develop` sharing no image step: every test keeps each step's result as its own, and every result of a step more than one test ran is held, byte for byte, to the first the run kept under the same key; red, naming the step's summary and module, both tests, both digests and the paths whose entries differ, for every step whose result is not repeatable, and where nothing was compared or a comparison went unwritten; each run kept in the machine's history (`steps-compared.tsv`), which `cargo xtask schedule check steps-compared` reads, red where the last run ended more than 48 hours ago, did not find every repeated step alike, or is not there (D-20261229-1656) | daily at 23:30, and at once after a start that missed one (`OnCalendar=*-*-* 23:30:00`, cron `30 23 * * *`) | a build VM's room for one effect stage, about 25-40 processor-hours, and its disk for the first result of every step; a checkout of its own, brought to the newest `develop` before each run, as the coverage job's is; QA owns it and judges its result; it waits where a landing row is queued on its VM, and a night without it is said, never counted as green -- its units the coordinator's to install | QA's guard VM, `atomos-build22` |
+| Steps compared | `cargo xtask schedule run steps-compared`: the effect stage run once on the newest `develop` sharing no image step: every test keeps each step's result as its own, and every result of a step more than one test ran is held, byte for byte, to the first the run kept under the same key; red, naming the step's summary and module, both tests, both digests and the paths whose entries differ, for every step whose result is not repeatable, and where nothing was compared or a comparison went unwritten; each run kept in the machine's history (`steps-compared.tsv`), which `cargo xtask validate schedule steps-compared` reads, red where the last run ended more than 48 hours ago, did not find every repeated step alike, or is not there (D-20261229-1656) | daily at 23:30, and at once after a start that missed one (`OnCalendar=*-*-* 23:30:00`, cron `30 23 * * *`) | a build VM's room for one effect stage, about 25-40 processor-hours, and its disk for the first result of every step; a checkout of its own, brought to the newest `develop` before each run, as the coverage job's is; QA owns it and judges its result; it waits where a landing row is queued on its VM, and a night without it is said, never counted as green -- its units the coordinator's to install | QA's guard VM, `atomos-build22` |
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00/6:00:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00/6:00:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
 | Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
 | Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the network to crates.io and the upstreams' Git hosts; `curl` and Git; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
-| Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
-| Release signature | `cargo xtask release request <commit> <build> /var/lib/atomos-release-sign`: the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once the release build of a candidate is there | the release key, a file the owner keeps, opened as an encrypted credential | the test laptop, which keeps the release key, a file the owner looks after |
+| Release build | `cargo xtask build release --environment reference --tested-by <run> --into ~/.local/state/atomos-release/builds <commit>`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
+| Release signature | `cargo xtask __release request <commit> <build> /var/lib/atomos-release-sign`: the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask __release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once the release build of a candidate is there | the release key, a file the owner keeps, opened as an encrypted credential | the test laptop, which keeps the release key, a file the owner looks after |
 <!-- schedule: end -->
 
 The program that refreshes a snapshot and the program that reads it are
@@ -2915,9 +2929,9 @@ every tree's reader counted it as no release):
   entries are in cargo's layout, read by those tools alone.
 - **The installed program's code.** The install records beside the copy
   the files of the schedule's own code it was built from
-  (`~/.local/libexec/atomos/atomos-xtask.code`, each file of `cargo xtask
-  schedule code` by its path, laid whole and put in place in one step),
-  and `cargo xtask schedule check <job>` run by a tree holds them to its
+  (`~/.local/libexec/atomos/atomos-xtask.code`, each file `cargo xtask
+  validate schedule --checkout <checkout>` compares, by its path, laid whole and put in place in one step),
+  and `cargo xtask validate schedule` given a job, run by a tree, holds them to its
   own, naming each file that differs -- the copy is then installed anew
   from a checkout of the live head, develop or the newest line QA has
   pinned, never from a lane's (decision 0200, the ruling of 2026-12-25),
@@ -2925,17 +2939,18 @@ every tree's reader counted it as no release):
   absence (an install by an older program, or one that stopped). The
   files, not the program's bytes: the same code built in another checkout
   is another file -- its path is in it -- and the same schedule; and the
-  files rather than a digest of them, compared as `schedule code
-  <checkout>` compares them, so that each that differs is named. Still
+  files rather than a digest of them, compared as `validate schedule
+  --checkout CHECKOUT` compares them, so that each that differs is named. Still
   open (roadmap M0.582): the verifier the timers run beside the copy
   (`atomos-manual-build`) is held by its bytes, which hold its checkout's
-  path too, so that `schedule check toolchain-snapshot` run by another
+  path too, so that `validate schedule toolchain-snapshot` run by another
   tree than the one that installed it fails at the verifier even where
   the record of the code matches.
 
 A job that runs a stage -- fuzzing, mutation, the whole coverage -- is run
-by the table's command, `cargo xtask schedule run <job>`, never by the
-stage's own `cargo xtask ci <stage>`, which installs nothing. It runs in
+by the table's command, `cargo xtask schedule run` with the job's name,
+never by the stage's own `cargo xtask test` with the stage's, which
+installs nothing. It runs in
 its checkout and first installs, as the person and never as root, what the
 stage needs of `ci/tools.tsv`: the release of Rust `rust-toolchain.toml`
 pins, handed to rustup by name with the profile, components and targets
@@ -3070,7 +3085,7 @@ cargo-mutants' `--in-diff` over its lines of the core, at its own tree,
 and bounded by itself; a merge among them fails the stage, as its change
 has no one parent. A unit that changed no line of the core passes at once,
 and one whose change holds no mutant -- comments, imports -- passes,
-saying so. Named alone (`cargo xtask ci mutation`, the commit tier, which
+saying so. Named alone (`cargo xtask test mutation`, in no tier, which
 runs no mutation of its own), the stage mutates the block's commits as
 stage 2 does. **Stage 3** mutates the whole core. Each
 mutant is given its own crate's tests, as cargo-mutants gives them: the
@@ -3220,8 +3235,8 @@ within its ninety minutes, is never ended for their sum. What a whole run
 may take is the sum of its jobs' deadlines -- a stage that compiles
 nothing counted twice, as one slow at its first run runs again at once,
 and a whole commit tier twice with the wait for a quiet machine between,
-as it may run once more there -- which `cargo xtask ci --bound
-<arguments of the run>` prints in seconds, from the machine's own history
+as it may run once more there -- which `cargo xtask test --bound`
+(or `validate` or `publish`, with the run's arguments) prints in seconds, from the machine's own history
 as the run reads it: a gate bounds its run by that and a margin, never by
 a figure of its own. Each unit's results stay in `target/mutants/<unit>/`, the units
 numbered from 0 in their order: each copy's in `<copy>/mutants.out/`, and
@@ -3229,9 +3244,10 @@ gathered beside them.
 Generated code is not mutated (`exclude_globs` of `.cargo/mutants.toml`):
 the protocols' code is mutated in its generator.
 
-**Every crate, continuously.** `cargo xtask continuous mutate <results>
-[<i>/<n>]` is one step of the scheduled job `mutation` (below): the next
-part of the plan's mutants, run and recorded.
+**Every crate, continuously.** `cargo xtask __mutation run <results>`,
+with `<i>/<n>` after it where a machine runs its share, is one step of the
+scheduled job `mutation` (below): the next part of the plan's mutants, run
+and recorded.
 
 - *The plan* is every crate of the workspace by the risk a mutant of it
   left untested carries: the crates that hold a file of the core, then
@@ -3289,7 +3305,7 @@ part of the plan's mutants, run and recorded.
   another account planted --, holding its process's ID and its start in
   the kernel's clock ticks, so that a later process given the same ID is
   not taken for it; a path unit starts `cargo xtask
-  continuous yield <claims>` at every change of the directory, which
+  __mutation yield <claims>` at every change of the directory, which
   freezes the job's slice, `atomos-mutation.slice` -- its service, which
   the unit puts there, and its copies' scopes, which the job starts there
   -- while a claim of a live process is there, and thaws it once none is;
@@ -3318,7 +3334,7 @@ part of the plan's mutants, run and recorded.
   WorkingDirectory=%h/atomos
   ExecStartPre=/usr/bin/git fetch --quiet %h/atomos.bundle develop
   ExecStartPre=/usr/bin/git reset --quiet --hard FETCH_HEAD
-  ExecStart=%h/.cargo/bin/cargo xtask continuous mutate %h/results 0/1
+  ExecStart=%h/.cargo/bin/cargo xtask __mutation run %h/results 0/1
   Slice=atomos-mutation.slice
   Restart=always
   RestartSec=60
@@ -3345,7 +3361,7 @@ part of the plan's mutants, run and recorded.
   [Service]
   Type=oneshot
   WorkingDirectory=%h/atomos
-  ExecStart=%h/.cargo/bin/cargo xtask continuous yield /srv/work/claims
+  ExecStart=%h/.cargo/bin/cargo xtask __mutation yield /srv/work/claims
 
   # atomos-yield.path
   [Path]
@@ -3361,7 +3377,7 @@ out, unviable ones left out (M0.133 as amended 2026-12-23); each timeout
 stays named in its part's `timeout.txt`, so that a test that is merely
 slow is seen. From its
 newest complete pass -- every part at one key -- written by `cargo xtask
-continuous import` into `ci/mutation-scores.tsv` (below). A score only ever
+__continuous import` into `ci/mutation-scores.tsv` (below). A score only ever
 rises, as coverage is held: a pass that scores lower leaves the row, and
 the import says the fall as a find. The target is 100 % for every crate;
 each survivor is a row of `ci/mutants-survived.tsv`, a task of its crate.
@@ -3378,7 +3394,7 @@ find comes back through one task, which reads the jobs' results directory
 and writes the repository's own files:
 
 ```sh
-cargo xtask continuous import <results>
+cargo xtask __continuous import RESULTS
 ```
 
 It exits 0 when nothing new was found, 4 when something was -- each find
@@ -3392,7 +3408,7 @@ A commit that takes code away takes its survivors with it, without the
 router's results:
 
 ```sh
-cargo xtask continuous strike
+cargo xtask campaign prune
 ```
 
 It writes `ci/mutants-survived.tsv` without the rows of code that is gone
@@ -3411,8 +3427,8 @@ layout is defined (`crates/atomos-ci/src/continuous/results.rs`):
 | --- | --- |
 | `corpus/<target>/<input>` | each target's corpus as its last campaign left it, minimised |
 | `crashes/<target>/<input>` | every input a campaign saved as a crash, once, its name a file's name (lower-case letters, digits, `_`, `-`, `.`) |
-| `fuzzing.tsv` | a line a campaign that ended: `<YYYY-MM-DDTHH:MM:SSZ>`, the second of UTC it ended in, the revision, the target, `completed` or `failed`, a tab between -- written by `cargo xtask continuous record <results> <target> <revision> completed\|failed` |
-| `mutation.tsv` | a line a part of a crate's mutants the continuous job ran ("Mutation" above) -- written by `cargo xtask continuous mutate` |
+| `fuzzing.tsv` | a line a campaign that ended: `<YYYY-MM-DDTHH:MM:SSZ>`, the second of UTC it ended in, the revision, the target, `completed` or `failed`, a tab between -- written by `cargo xtask __continuous record <results> <target> <revision> completed`, or `failed` |
+| `mutation.tsv` | a line a part of a crate's mutants the continuous job ran ("Mutation" above) -- written by `cargo xtask __mutation run` |
 | `mutants/<shard>-<revision>-<YYYYMMDDTHHMM>/` | a part of every mutant, two digits: cargo-mutants' `outcomes.json` and its `caught.txt`, `missed.txt`, `timeout.txt`, `unviable.txt` |
 | `mutants/diff-<from>-<to>-<YYYYMMDDTHHMM>/` | the mutants of the code a move of `develop` changed, the same files |
 | `sanitizers.tsv` | a line a sanitizer's run that ended: `<YYYY-MM-DDTHH:MM:SSZ>`, the revision, `address` or `thread`, the run's directory, `completed` (every unit run and its finds written) or `failed`, a tab between -- written by the job (`crates/atomos-ci/src/continuous/sanitizer_record.rs`) |
@@ -3572,7 +3588,7 @@ another matter, as the directory is the import's own.
 whatever it found, and is said so within a day (C-CONTINUOUS-1):
 
 ```sh
-cargo xtask continuous watch <repository> <revision>
+cargo xtask campaign verify --repository DIRECTORY --revision COMMIT
 ```
 
 says a line a job: its last good run, when it ended and how long ago, the
@@ -3581,7 +3597,7 @@ job whose last good run ended more than 24 hours ago, or that has none, or
 no row, or one said to end more than an hour ahead of the clock -- a wrong
 clock, its age saying nothing -- as a warning,
 `warning: <job>: ... (C-CONTINUOUS-1)`. It reads the table at the commit
-`<revision>` names -- any name Git takes, `develop` -- by the table's one
+`REVISION` names -- any name Git takes, `develop` -- by the table's one
 reader, and the table's form is its own guard: a header that is not the
 program's is warned of, and a row out of the form the program reads -- a
 newer writer's column, or a second row of one job -- is refused, so that
@@ -3590,8 +3606,8 @@ a program built before the table changed never reads it unsaid. It exits
 the commit or the table could not be read, and 3 on a usage error. It
 fails no gate: no block's change can mend a job's age, so it runs beside
 the gates, wherever the project's state is read. The jobs of times that
-keep a snapshot are not its: `cargo xtask schedule check <job>` judges
-those.
+keep a snapshot are not its: `cargo xtask validate schedule`, given the job,
+judges those.
 
 **The tables.** Tracked in `ci/`, all but `ci/fuzz-regressions.tsv` and
 `ci/sanitizer-regressions.tsv` written by the import alone, those two by
@@ -3648,7 +3664,7 @@ caused (roadmap M0.279):
    (`1.100.2` after `1.100.1`), which the release team stages there as it
    does the train's, then the next minor release (`1.101.0`) -- each with
    its `.asc`, and believes each only as the Rust project signs it: `cargo
-   xtask rust verify <manifest> <signature>`, the engine's own OpenPGP
+   xtask rust-release verify --signature SIGNATURE MANIFEST`, the engine's own OpenPGP
    reader holding it to the release key atomos pins (Q-283), says the
    release as one line of JSON -- its version, the SHA-256 of the manifest
    and of every artefact for the GNU target or for every target. The
@@ -3665,13 +3681,13 @@ caused (roadmap M0.279):
    wrong signature, the manifest of another release, a server out of
    reach. None of these fails the refresh or touches `stable`, so nothing
    about a candidate turns a gate red; only the stable release does, as
-   §2 says. `cargo xtask schedule check toolchain-snapshot` names a
+   §2 says. `cargo xtask validate schedule toolchain-snapshot` names a
    recorded candidate too, and holds the verifier the timers run to the
    one the checkout builds: a verifier of an engine whose key or word has
    changed is named before its refreshes fail.
-2. **The tree run under it.** `cargo xtask ci candidate`, a stage no tier
+2. **The tree run under it.** `cargo xtask test candidate`, a stage no tier
    runs, whose one job is the driver's own program as every such job is
-   (`cargo xtask job candidate/tree`), is the snapshot's own account's: it
+   (`cargo xtask __job candidate/tree`), is the snapshot's own account's: it
    leaves its word in the
    machine's snapshot under the refresh's lock, and takes that lock first,
    so that a lane, which reads the person's snapshot and cannot write it,
@@ -3733,8 +3749,8 @@ caused (roadmap M0.279):
    held afterwards, by what rustup kept. The refresh keeps, beside
    `stable`, the record of each stable release it believed -- the SHA-256
    of every artefact -- in `believed/`, a file by its version, and
-   `~/.local/libexec/atomos/atomos-xtask schedule check toolchain-snapshot
-   <release>` -- the copy `cargo xtask schedule install` laid, which the
+   `~/.local/libexec/atomos/atomos-xtask validate schedule --release VERSION
+   toolchain-snapshot` -- the copy `cargo xtask schedule install` laid, which the
    timers run, built under a toolchain held already -- holds the toolchain
    rustup installed for the release in the machine's rustup home to that
    record, artefact by artefact, the kept manifest's release the

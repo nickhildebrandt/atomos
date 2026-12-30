@@ -49,6 +49,7 @@ use std::fmt;
 use std::path::Path;
 use std::process::ExitCode;
 
+use atomos_arguments::{Argument, Arity, Command, Invocation, Kind, Operand};
 use atomos_conformance::Tree;
 use atomos_conformance::coverage::{
     EXCEPTIONS, Excepted, Lists, MACHINES, Marking, PLACES, TestLines, ranges, written_gaps,
@@ -56,6 +57,7 @@ use atomos_conformance::coverage::{
 use atomos_output::Output;
 
 use crate::repository;
+use crate::task::{Misread, grammar, operand};
 
 /// The protocols' generated code, not measured: the one rule for generated
 /// code (CONTRIBUTING §7, roadmap M22.74), which stage 2 holds to its
@@ -209,7 +211,7 @@ pub fn measured(
         said.extend(export.below_zero.iter().map(|(path, line)| {
             Said::Fail(format!(
                 "{path}:{line} reads below zero in {}: a function a process never left was \
-                 summed, not set aside (cargo xtask conservation)",
+                 summed, not set aside (cargo xtask __conservation)",
                 export.name
             ))
         }));
@@ -879,27 +881,51 @@ pub enum Asked {
     Whole,
 }
 
-/// `cargo xtask coverage <exports> <ran>`: the exports, a `:` between,
+/// `__coverage`: what a coverage run measured judged against the lists,
+/// which the coverage stage starts and no person types (CLI-006).
+pub static COVERAGE: Command = Command {
+    shown: false,
+    operands: &[
+        Operand::new(
+            Argument::new("EXPORTS", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "the run's lcov exports, a `:` between",
+        ),
+        Operand::new(
+            Argument::new("RAN", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "what ran: host or machines",
+        ),
+    ],
+    exits: grammar::TASK_EXITS,
+    ..Command::named(
+        "__coverage",
+        "Judge what a coverage run measured against the lists",
+    )
+};
+
+/// `cargo xtask __coverage <EXPORTS> <RAN>`: the exports, a `:` between,
 /// and the left-out tests' passes [`LEFT_OUT`] names, judged at the
 /// repository the directory is in, in the scope asked; the gaps written
 /// first where [`WRITE`] asks it, each file's lines reached said where it
-/// asks `say`. Every word a line on
-/// standard output; it fails only where it could not judge.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    let [exports, ran] = arguments else {
-        output
-            .error("coverage takes the exports, a `:` between, and what ran: `host` or `machines`");
-        return ExitCode::from(crate::task::USAGE);
-    };
+/// asks `say`. Every word a line on standard output; it fails only where
+/// it could not judge.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let exports: String = operand(invocation, 0)?;
+    let ran: String = operand(invocation, 1)?;
     let variable = |name: &str| std::env::var(name).ok();
     let here = std::env::current_dir().map_err(Error::Here);
-    answered(
-        here.and_then(|here| judged_here(exports, ran, &here, &variable)),
+    Ok(answered(
+        here.and_then(|here| judged_here(&exports, &ran, &here, &variable)),
         output,
-    )
+    ))
 }
 
-/// What `main` exits with, `judged` said: each line on standard output, or
+/// What [`run`] exits with, `judged` said: each line on standard output, or
 /// why it judged nothing.
 fn answered(judged: Result<Vec<Said>, Error>, output: &Output) -> ExitCode {
     match judged {
@@ -915,7 +941,7 @@ fn answered(judged: Result<Vec<Said>, Error>, output: &Output) -> ExitCode {
     }
 }
 
-/// The judging of `main` in the repository `here` is in, every variable
+/// The judging of [`run`] in the repository `here` is in, every variable
 /// read by `variable`.
 fn judged_here(
     exports: &str,

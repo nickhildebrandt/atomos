@@ -11,7 +11,7 @@
 #
 # hp-elitebook-650-g10 is the test laptop (Core i5 of Raptor Lake,
 # intel_pstate, Linux 6.12), taken from its capture rather than on it: the
-# hardware harness's `cargo xtask hardware capture power` keeps an archive
+# hardware harness's `cargo xtask machine show power` keeps an archive
 # of these files and more in the private archive (decision 0263), its
 # batteries' serial numbers never in it; the script ran on that archive
 # unpacked, its `sys` directory as <sysfs>.

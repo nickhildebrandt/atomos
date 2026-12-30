@@ -14,7 +14,7 @@ use crate::{Fixture, TOOLS};
 const CHECK: &str = "run --quiet --package atomos-sysroot-check\n";
 
 /// And for the laying.
-const LAY: &str = "run --quiet --package atomos-manual-build -- sysroot lay\n";
+const LAY: &str = "run --quiet --package atomos-manual-build -- build sysroot\n";
 
 /// A fixture whose cargo is a stand-in that notes what it was asked and
 /// answers the check and the laying as each run tells it, each saying what
@@ -102,18 +102,18 @@ fn a_sysroot_is_laid_before_any_job_that_compiles() {
     let (check_then_lay, failing) = (format!("{CHECK}{LAY}"), ("1", "1"));
 
     // No component pinned: nothing checked or laid, and the stage runs.
-    let (said, cargo_asked) = ran(&["ci", "clippy"], failing);
+    let (said, cargo_asked) = ran(&["test", "clippy"], failing);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(cargo_asked, panics);
 
     stand_in.pinned();
     // Found laid by the check: nothing laid, and the stage runs after.
-    let (said, cargo_asked) = ran(&["ci", "clippy"], ("0", "1"));
+    let (said, cargo_asked) = ran(&["test", "clippy"], ("0", "1"));
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(cargo_asked, format!("{CHECK}{panics}"));
     assert!(said.all().contains("== clippy"), "{said:?}");
     // Not laid: laid, said by the laying alone, then the stage runs.
-    let (said, cargo_asked) = ran(&["ci", "clippy"], ("1", "0"));
+    let (said, cargo_asked) = ran(&["test", "clippy"], ("1", "0"));
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(cargo_asked, format!("{check_then_lay}{panics}"));
     assert!(said.all().contains("== clippy"), "{said:?}");
@@ -123,7 +123,7 @@ fn a_sysroot_is_laid_before_any_job_that_compiles() {
     );
     assert!(!said.errors.contains("no sysroot"), "{said:?}");
     // The check failing otherwise: said, nothing laid, no job.
-    let (said, cargo_asked) = ran(&["ci", "clippy"], ("2", "0"));
+    let (said, cargo_asked) = ran(&["test", "clippy"], ("2", "0"));
     assert_eq!(said.code, Some(1), "{said:?}");
     assert_eq!(cargo_asked, CHECK);
     assert!(
@@ -131,7 +131,7 @@ fn a_sysroot_is_laid_before_any_job_that_compiles() {
         "{said:?}"
     );
     // Not laid, and not to be laid: no job.
-    let (said, cargo_asked) = ran(&["ci", "clippy"], failing);
+    let (said, cargo_asked) = ran(&["test", "clippy"], failing);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert_eq!(cargo_asked, check_then_lay);
     assert!(
@@ -144,7 +144,7 @@ fn a_sysroot_is_laid_before_any_job_that_compiles() {
     assert!(!said.all().contains("== "), "no stage ran: {said:?}");
     // A stage that compiles nothing needs none: its jobs run, whatever
     // they find in a fixture that is no workspace.
-    let (said, cargo_asked) = ran(&["ci", "deps"], failing);
+    let (said, cargo_asked) = ran(&["test", "deps"], failing);
     assert_eq!(cargo_asked, "");
     assert!(said.all().contains("== deps"), "{said:?}");
     assert!(!said.errors.contains("sysroot"), "{said:?}");
@@ -174,7 +174,7 @@ fn a_sysroot_a_binding_reads_is_laid_by_the_run_before_its_jobs_and_by_the_task(
         .fixture
         .write("crates/atomos-zfs/src/raw/ffi.rs", "// The binding.\n");
     let (check_then_lay, failing) = (format!("{CHECK}{LAY}"), ("1", "1"));
-    let every_job = ["ci", "--keep-going", "deps"];
+    let every_job = ["test", "--keep-going", "deps"];
     let (said, cargo_asked) = stand_in.ran(&every_job, ("1", "0"));
     assert_eq!(cargo_asked, format!("{check_then_lay}{ASKED}"), "{said:?}");
     kept_apart_from_the_jobs(
@@ -194,11 +194,11 @@ fn a_sysroot_a_binding_reads_is_laid_by_the_run_before_its_jobs_and_by_the_task(
     assert_eq!(said.code, Some(1), "{said:?}");
     assert_eq!(cargo_asked, check_then_lay);
     assert!(!said.all().contains("== "), "no stage ran: {said:?}");
-    // `cargo xtask binding`, outside any run, holds the sysroot as the run
+    // `cargo xtask build binding`, outside any run, holds the sysroot as the run
     // does before it asks it: not its pins, laid and said by the laying
     // alone, then asked (the stand-in's answer names no sysroot, so the
     // task ends there).
-    let task = ["binding", "atomos-zfs"];
+    let task = ["build", "binding", "atomos-zfs"];
     let (said, cargo_asked) = stand_in.ran(&task, ("1", "0"));
     assert_eq!(said.code, Some(1), "{said:?}");
     assert_eq!(cargo_asked, format!("{check_then_lay}{ASKED}"), "{said:?}");
@@ -258,8 +258,8 @@ fn kept_apart_from_the_jobs(runs: &std::path::Path, all: &str) {
 /// The setup checks the sysroot and lays it where it is not its pins,
 /// saying a sysroot it lays by the laying's note alone -- no `error:`
 /// line, and done (readmebuild: setup said "error: there is no sysroot"
-/// and exited 0); with `--check` it only checks; for stages that compile
-/// nothing, neither; `cargo xtask sysroot check` is the check alone: a
+/// and exited 0); `cargo xtask doctor` only checks; for stages that compile
+/// nothing, neither; `cargo xtask validate sysroot` is the check alone: a
 /// table over the task, its words and the two programs' answers, the
 /// programs stood in for ([`SysrootStandIn`]), held to what cargo was
 /// asked, the exit status and what is said.
@@ -273,20 +273,20 @@ fn the_setup_lays_a_sysroot_not_its_pins_and_says_it_by_the_laying_alone() {
         (&["setup"][..], ("0", "1"), 0, CHECK.to_owned()),
         (&["setup"], ("1", "0"), 0, check_then_lay.clone()),
         (&["setup"], failing, 1, check_then_lay.clone()),
-        (&["setup", "--check"], ("0", "1"), 0, CHECK.to_owned()),
-        (&["setup", "--check"], ("1", "0"), 1, CHECK.to_owned()),
+        (&["doctor"], ("0", "1"), 0, CHECK.to_owned()),
+        (&["doctor"], ("1", "0"), 1, CHECK.to_owned()),
         (&["setup"], ("2", "0"), 1, CHECK.to_owned()),
         (&["setup", "--for", "deps"], failing, 0, String::new()),
-        // And `cargo xtask sysroot check` is the check alone, its status
+        // And `cargo xtask validate sysroot` is the check alone, its status
         // the task's.
-        (&["sysroot", "check"], ("3", "0"), 3, CHECK.to_owned()),
+        (&["validate", "sysroot"], ("3", "0"), 3, CHECK.to_owned()),
     ] {
         let (said, cargo_asked) = stand_in.ran(arguments, answers);
         assert_eq!(said.code, Some(code), "{arguments:?}: {said:?}");
         assert_eq!(cargo_asked, expected, "{arguments:?}");
         // The check's refusal is said where nothing is laid after it, and
         // only there.
-        let laying = !arguments.contains(&"--check") && answers.0 == "1";
+        let laying = arguments.first() == Some(&"setup") && answers.0 == "1";
         assert_eq!(
             said.errors.contains("error: there is no sysroot at /s"),
             answers.0 != "0" && !laying,
@@ -309,8 +309,8 @@ fn the_setup_lays_a_sysroot_not_its_pins_and_says_it_by_the_laying_alone() {
     // its first job, and the binding task before it writes, each naming it.
     for arguments in [
         &["setup"][..],
-        &["ci", "clippy"],
-        &["binding", "atomos-zfs"],
+        &["test", "clippy"],
+        &["build", "binding", "atomos-zfs"],
     ] {
         let said = stand_in
             .fixture

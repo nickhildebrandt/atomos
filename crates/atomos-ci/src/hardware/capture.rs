@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask hardware capture`: what the machine's hardware is, recorded
-//! by the harness's `capture <topic>` and pulled into the developer's
-//! private archive (decision 0263, its capture of 2026-12-22; roadmap
-//! M22.186).
+//! `cargo xtask machine show`: what the machine's hardware is, recorded by
+//! the harness's `capture <topic>` and pulled into the developer's private
+//! archive (decision 0263, its capture of 2026-12-22; roadmap M22.186).
 //!
 //! The harness writes an archive only after its privacy check found no
 //! identifier of the machine in any byte of it, to
@@ -19,18 +18,20 @@
 //! small files derived from it are committed, each beside its generator
 //! (§5d rule 32).
 
+use std::ffi::OsStr;
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_arguments::{FromArgument, Unreadable};
 use atomos_output::Output;
 
 use super::record::{Row, Verdict};
 use super::remote::{CONNECT, Remote};
 use super::{
-    COPY, DIRECTORY, Error, Fault, LEAST_SLEEP, MOST_CYCLES, MOST_SAMPLES, MOST_SECONDS,
-    MOST_WITHIN, Moment, Numbers, Options, PROGRAM, STEP, asked_of, kept, machine, step, text,
+    COPY, DIRECTORY, Error, Fault, Moment, Numbers, PROGRAM, STEP, asked_of, kept, slept, step,
+    text, whole,
 };
 
 /// The topics the harness captures, by the words it takes them by.
@@ -65,6 +66,16 @@ pub const SUSPEND: &str = "suspend";
 /// the `--seconds` it records.
 pub const GESTURES: &str = "gestures";
 
+/// A topic the harness captures, by its word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Topic(pub &'static str);
+
+impl FromArgument for Topic {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        whole(word, &TOPICS).map(Self)
+    }
+}
+
 /// Whether the capture of `topic` takes `option`.
 fn takes(topic: &str, option: &str) -> bool {
     matches!(
@@ -75,7 +86,7 @@ fn takes(topic: &str, option: &str) -> bool {
     )
 }
 
-/// `capture`: one topic captured on the machine.
+/// `machine show`: one topic captured on the machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Capture {
     /// The machine.
@@ -95,67 +106,14 @@ pub struct Capture {
     pub within: Option<Duration>,
 }
 
-/// `capture`'s words read.
+/// The numbers given to a capture of `topic`, held to those it takes: a
+/// usage error the tree cannot say.
 ///
 /// # Errors
 ///
-/// A usage error, named.
-pub fn read(rest: &[String]) -> Result<Capture, Error> {
-    let mut options = Options {
-        command: "capture",
-        words: rest.iter(),
-    };
-    let (mut destination, mut known_hosts, mut program, mut trend, mut archive) =
-        (None, None, None, None, None);
-    let mut topic: Option<&'static str> = None;
-    let mut numbers = Numbers::default();
-    let mut within: Option<u32> = None;
-    while let Some(word) = options.words.next() {
-        match word.as_str() {
-            "--machine" => {
-                let value = machine(options.value(word)?)?;
-                options.once(word, &mut destination, value)?;
-            }
-            "--known-hosts" => {
-                let value = PathBuf::from(options.value(word)?);
-                options.once(word, &mut known_hosts, value)?;
-            }
-            "--program" => {
-                let value = PathBuf::from(options.value(word)?);
-                options.once(word, &mut program, value)?;
-            }
-            "--trend" => {
-                let value = PathBuf::from(options.value(word)?);
-                options.once(word, &mut trend, value)?;
-            }
-            "--archive" => {
-                let value = PathBuf::from(options.value(word)?);
-                options.once(word, &mut archive, value)?;
-            }
-            "--cycles" => options.number(word, MOST_CYCLES, &mut numbers.cycles)?,
-            "--seconds" => options.number(word, MOST_SECONDS, &mut numbers.seconds)?,
-            "--samples" => options.number(word, MOST_SAMPLES, &mut numbers.samples)?,
-            "--within" => options.number(word, MOST_WITHIN, &mut within)?,
-            other if other.starts_with('-') || topic.is_some() => {
-                return Err(Error::Word {
-                    command: "capture",
-                    word: other.to_owned(),
-                });
-            }
-            other => {
-                topic = Some(
-                    TOPICS
-                        .into_iter()
-                        .find(|known| *known == other)
-                        .ok_or_else(|| Error::Topic(other.to_owned()))?,
-                );
-            }
-        }
-    }
-    let topic = topic.ok_or(Error::Missing {
-        command: "capture",
-        what: "a topic",
-    })?;
+/// [`Error::Untaken`], a number the topic does not take; [`Error::Short`],
+/// a suspend's sleep too short for its alarm.
+pub(super) fn held(topic: &'static str, numbers: &Numbers) -> Result<(), Error> {
     for (option, given) in [
         ("--cycles", numbers.cycles),
         ("--seconds", numbers.seconds),
@@ -165,29 +123,7 @@ pub fn read(rest: &[String]) -> Result<Capture, Error> {
             return Err(Error::Untaken { topic, option });
         }
     }
-    if let (SUSPEND, Some(given)) = (topic, numbers.seconds)
-        && given < LEAST_SLEEP
-    {
-        return Err(Error::Short(given));
-    }
-    Ok(Capture {
-        remote: Remote {
-            destination: destination.ok_or(Error::Missing {
-                command: "capture",
-                what: "--machine",
-            })?,
-            known_hosts,
-        },
-        program: program.ok_or(Error::Missing {
-            command: "capture",
-            what: "--program, the harness's program built on a build machine",
-        })?,
-        trend,
-        archive,
-        topic,
-        numbers,
-        within: within.map(|seconds| Duration::from_secs(seconds.into())),
-    })
+    slept(topic, numbers)
 }
 
 /// Why a capture's archive was not kept.
@@ -442,22 +378,32 @@ mod tests {
     use std::path::PathBuf;
     use std::time::Duration;
 
-    use super::{Capture, TOPICS, Unkept, file_name, kept_in, read, repository};
-    use crate::hardware::remote::Remote;
-    use crate::hardware::{Error, Numbers};
+    use atomos_arguments::{Refusal, Why};
 
-    fn words(line: &str) -> Vec<String> {
-        line.split_whitespace().map(str::to_owned).collect()
+    use super::{Capture, TOPICS, Unkept, file_name, kept_in, repository};
+    use crate::hardware::remote::Remote;
+    use crate::hardware::tests::{Read, read};
+    use crate::hardware::{Error, Numbers, Task};
+
+    /// `machine show` with `line` after it.
+    fn shown(line: &str) -> Read {
+        let mut words = vec!["machine", "show"];
+        words.extend(line.split_whitespace());
+        read(&words)
     }
 
+    /// Verifies: REQ-ARG-6, the tree of `cargo xtask machine show`
+    /// (decision 0285). Technique: partition (every flag given, every
+    /// topic). Oracle: specification (the capture as the harness is asked
+    /// it).
     #[test]
-    fn a_capture_names_its_machine_program_and_one_topic_with_its_numbers() {
+    fn a_capture_names_its_machine_harness_and_one_topic_with_its_numbers() {
         assert_eq!(
-            read(&words(
-                "frames --machine root@192.0.2.7 --program /p --known-hosts /k --trend /t \
+            shown(
+                "frames --host root@192.0.2.7 --harness /p --known-hosts /k --trend /t \
                  --archive /a --samples 300 --cycles 10 --within 3600"
-            )),
-            Ok(Capture {
+            ),
+            Read::Task(Task::Capture(Capture {
                 remote: Remote {
                     destination: "root@192.0.2.7".to_owned(),
                     known_hosts: Some(PathBuf::from("/k")),
@@ -473,64 +419,62 @@ mod tests {
                     app: None,
                 },
                 within: Some(Duration::from_secs(3_600)),
-            })
+            }))
         );
         for topic in TOPICS {
             assert!(
-                read(&words(&format!("--machine m --program /p {topic}")))
-                    .is_ok_and(|capture| capture.topic == topic),
+                matches!(
+                    shown(&format!("--host m --harness /p {topic}")),
+                    Read::Task(Task::Capture(Capture { topic: read, .. })) if read == topic
+                ),
                 "{topic}"
             );
         }
     }
 
+    /// Verifies: REQ-ARG-6, and the numbers each topic takes (decision
+    /// 0263's capture). Technique: partition (a refusal of each kind, the
+    /// tree's and the module's), decision table (topic by number).
+    /// Oracle: specification.
     #[test]
     fn a_capture_that_does_not_read_is_said_why() {
-        let refused = |line: &str| read(&words(line)).expect_err(line);
         assert_eq!(
-            refused("power"),
-            Error::Missing {
-                command: "capture",
-                what: "--machine"
-            }
+            shown("power"),
+            Read::Refused(Refusal::Missing(vec!["--host".to_owned()]))
         );
         assert_eq!(
-            refused("--machine m power"),
-            Error::Missing {
-                command: "capture",
-                what: "--program, the harness's program built on a build machine"
-            }
+            shown("--host m power"),
+            Read::Refused(Refusal::Missing(vec!["--harness".to_owned()]))
         );
         assert_eq!(
-            refused("--machine m --program /p"),
-            Error::Missing {
-                command: "capture",
-                what: "a topic"
-            }
+            shown("--host m --harness /p"),
+            Read::Refused(Refusal::MissingOperand("TOPIC"))
         );
+        assert!(matches!(
+            shown("--host m --harness /p weather"),
+            Read::Refused(Refusal::InvalidArgument {
+                why: Why::Choices { .. },
+                ..
+            })
+        ));
+        assert!(matches!(
+            shown("--host m --harness /p power input"),
+            Read::Refused(Refusal::ExtraOperand(_))
+        ));
         assert_eq!(
-            refused("--machine m --program /p weather"),
-            Error::Topic("weather".to_owned())
-        );
-        assert_eq!(
-            refused("--machine m --program /p power input"),
-            Error::Word {
-                command: "capture",
-                word: "input".to_owned()
-            }
-        );
-        assert_eq!(
-            refused("--machine m --program /p suspend --seconds 3"),
-            Error::Short(3)
+            shown("--host m --harness /p suspend --seconds 3"),
+            Read::Usage(Error::Short(3))
         );
         for (line, cycles, seconds) in [
             ("suspend --cycles 2 --seconds 60", Some(2), Some(60)),
             ("gestures --seconds 240", None, Some(240)),
         ] {
-            assert_eq!(
-                read(&words(&format!("--machine m --program /p {line}")))
-                    .map(|capture| (capture.numbers.cycles, capture.numbers.seconds)),
-                Ok((cycles, seconds)),
+            assert!(
+                matches!(
+                    shown(&format!("--host m --harness /p {line}")),
+                    Read::Task(Task::Capture(Capture { numbers, .. }))
+                        if (numbers.cycles, numbers.seconds) == (cycles, seconds)
+                ),
                 "{line}"
             );
         }
@@ -546,29 +490,29 @@ mod tests {
             ("gestures", "--cycles"),
         ] {
             assert_eq!(
-                refused(&format!("--machine m --program /p {option} 3 {topic}")),
-                Error::Untaken { topic, option }
+                shown(&format!("--host m --harness /p {option} 30 {topic}")),
+                Read::Usage(Error::Untaken { topic, option })
             );
         }
         assert_eq!(
-            refused("--machine m --program /p power --samples 3").to_string(),
-            "capture power takes no --samples (frames takes --samples and --cycles, suspend \
-             --cycles and --seconds, gestures --seconds, the other captures none)"
-        );
-        assert_eq!(
-            refused("--machine m --machine n power"),
-            Error::Word {
-                command: "capture",
-                word: "--machine".to_owned()
+            Error::Untaken {
+                topic: "power",
+                option: "--samples"
             }
+            .to_string(),
+            "the topic power takes no --samples (frames takes --samples and --cycles, suspend \
+             --cycles and --seconds, gestures --seconds, the other topics none)"
         );
-        for option in ["--known-hosts", "--program", "--trend", "--archive"] {
-            assert_eq!(
-                refused(&format!("--machine m power {option} /x {option} /y")),
-                Error::Word {
-                    command: "capture",
-                    word: option.to_owned()
-                }
+        // The last one given counts, as in every GNU program.
+        for option in ["--known-hosts", "--harness", "--trend", "--archive"] {
+            assert!(
+                matches!(
+                    shown(&format!(
+                        "--host m --harness /p power {option} /x {option} /y"
+                    )),
+                    Read::Task(Task::Capture(_))
+                ),
+                "{option}"
             );
         }
     }

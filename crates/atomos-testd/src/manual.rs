@@ -7,7 +7,7 @@
 //! browser loads only when the search is opened.
 //!
 //! Not an HTML parser: the build held every page to its links already, with
-//! html5ever (`cargo xtask manual check`). What the machine is asked is
+//! html5ever (`cargo xtask validate manual`). What the machine is asked is
 //! whether the tree arrived whole, so the reader takes the attributes as the
 //! build writes them and leaves the rest: a reference with a scheme --
 //! `https:`, `mailto:`, `data:` -- or one to a fragment of the page alone is

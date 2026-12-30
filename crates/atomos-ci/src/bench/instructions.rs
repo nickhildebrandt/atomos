@@ -9,8 +9,8 @@
 //! the project read again for every machine, a table scanned again for
 //! every name -- which changes no answer and only the work.
 //!
-//! `cargo xtask bench --count-validate <checkout> --into <directory>`
-//! counts the `atomos` of a checkout's `target/release`, built as a release
+//! `cargo xtask budget verify validate-instructions-reference --candidate
+//! <checkout> --into <directory>` counts the `atomos` of a checkout's `target/release`, built as a release
 //! builds it, over a copy of that checkout's reference -- the command
 //! writes nothing into the checkout -- and judges the count by the
 //! checkout's own row; the `bench` stage of the release tier asks it of the
@@ -29,7 +29,8 @@
 //! does not say it is said so with its reason, and the verdict is the
 //! whole count's as before.
 //!
-//! `--count-validate` counts a second project beside the reference, never
+//! The count (`cargo xtask budget verify validate-instructions-reference`)
+//! counts a second project beside the reference, never
 //! judged ([`many`]): the reference grown by [`atomos_synthetic::DESKS`]
 //! classes of desks, and says in one fixed line, [`Many::said`], its count,
 //! its machines and what a machine more costs, with its own part -- the
@@ -393,8 +394,7 @@ pub fn many(valgrind: &Path, checkout: &Path, into: &Path, reference: u64) -> Re
     })
 }
 
-/// The count of the grown reference ([`many`]) as `--count-validate` says
-/// it: its line and its own part's ([`own`]), or why it is not said --
+/// The count of the grown reference ([`many`]) as the count says it: its line and its own part's ([`own`]), or why it is not said --
 /// information, which never changes the reference's verdict.
 #[must_use]
 pub fn many_report(valgrind: &Path, checkout: &Path, into: &Path, reference: u64) -> String {
@@ -895,15 +895,18 @@ mod tests {
         )
     }
 
-    /// `cargo xtask bench --count-validate <checkout> --into <into>`, run
-    /// as a person runs it with the stand-in: its status, and what it
-    /// answered.
+    /// `cargo xtask budget verify validate-instructions-reference
+    /// --candidate <checkout> --into <into>`, run as a person runs it with
+    /// the stand-in: its status, and what it answered.
     fn asked(valgrind: &Path, checkout: &Path, into: &Path) -> (ExitCode, String) {
         let words = |path: &Path| path.display().to_string();
         let (output, kept) = atomos_output::Output::kept(false);
-        let status = crate::bench::main_with(
+        let status = crate::bench::tests::ran_with(
             &[
-                "--count-validate".to_owned(),
+                "budget".to_owned(),
+                "verify".to_owned(),
+                ROW.to_owned(),
+                "--candidate".to_owned(),
                 words(checkout),
                 "--into".to_owned(),
                 words(into),

@@ -6,7 +6,7 @@
 //! -- the steps it plans, the processor time it takes -- and the exponent
 //! of that growth is held as a row of the table of budgets
 //! (`ci/budgets.tsv`). A leaf on the checksums' leaf alone, so that the
-//! CI's bench writes it (`cargo xtask bench --synthetic`) and atomos's own
+//! CI's bench writes it (`cargo xtask build synthetic`) and atomos's own
 //! tests plan it.
 //!
 //! [`project`] is a pure function of the scale: no random generator, no
@@ -36,8 +36,8 @@
 //! of desks ([`desks_added`]): the second project the bench counts
 //! `atomos validate`'s instructions over, so that what a machine more
 //! costs is weighed where the reference's seven weigh it a seventh
-//! (`cargo xtask bench --count-validate`, archreview-r153 R153-3 (b)),
-//! and atomos's own tests validate it.
+//! (`cargo xtask budget verify validate-instructions-reference`,
+//! archreview-r153 R153-3 (b)), and atomos's own tests validate it.
 //!
 //! The project at a scale, the same tree each time, and a quantity measured
 //! on it judged by its growth:
@@ -138,7 +138,7 @@ pub fn project(scale: usize) -> BTreeMap<String, String> {
 /// The project's own file.
 fn project_file(machines: &[Machine]) -> String {
     let mut text = String::from(
-        "# The synthetic heavy user project, written by cargo xtask bench --synthetic:\n\
+        "# The synthetic heavy user project, written by cargo xtask build synthetic:\n\
          # see crates/atomos-synthetic.\n\
          name: synthetic\n\
          description: A synthetic project, its size measured\n\
@@ -585,7 +585,7 @@ sites:
     fn the_tree_at_scale_one_is_the_golden_one() {
         assert_eq!(
             format!("{:016x}", fingerprint(&project(1))),
-            "d6e1668892d2d736"
+            "8a7e42cf684ac1c2"
         );
     }
 

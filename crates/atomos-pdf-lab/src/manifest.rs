@@ -25,7 +25,7 @@
 //!   `gates`.
 //!
 //! The corpus table is written by the lab's survey from the sources it
-//! names (`cargo xtask pdf-lab survey`), never by hand.
+//! names (`cargo xtask build corpus`), never by hand.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -820,7 +820,7 @@ impl Manifest {
     /// themselves from the repository's host, never from an archive of
     /// gibibytes or a third party's server a `.link` names, which would
     /// make a stage's verdict another host's. The files the preparation
-    /// lays (`cargo xtask pdf-lab lay`) and the files the corpus gates read
+    /// lays (`cargo xtask setup corpus`) and the files the corpus gates read
     /// -- the parse-level gate and the interpretation gate, by
     /// [`crate::gate::read_laid`] -- are these, chosen here alone.
     #[must_use]

@@ -111,7 +111,7 @@ acts' words and what each makes of ZFS's answers — and links no ZFS.
 `atomos-pools` (`crates/atomos-pools`) is the program alone, `src/main.rs`
 and the calls of each act through `atomos-zfs` (`src/acted/`). The build,
 the installer, the engine and the fuzz targets link the model alone, for the
-members' type, names and list: `cargo xtask sysroot lay` builds
+members' type, names and list: `cargo xtask build sysroot` builds
 `atomos-manual-build`, which links `atomos-cli`, and with `atomos-zfs`,
 whose build script links ZFS's libraries from the
 [sysroot](../build/sysroot.md), beneath the library they link, the sysroot

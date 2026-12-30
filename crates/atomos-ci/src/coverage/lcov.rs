@@ -13,7 +13,7 @@ use std::path::Path;
 
 /// A count at or above this is one below zero, as LLVM's lcov export prints
 /// it: a function a process never left, summed where it is to be set aside
-/// (`cargo xtask conservation`).
+/// (`cargo xtask __conservation`).
 pub const BELOW_ZERO: u64 = 1 << 63;
 
 /// An lcov export, read.

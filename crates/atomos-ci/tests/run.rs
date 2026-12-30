@@ -553,14 +553,14 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
     assert!(events.contains(&named), "{events}");
 }
 
-/// A test job's judging as the run starts it, as `cargo xtask verdict`
+/// A test job's judging as the run starts it, as `cargo xtask __verdict`
 /// takes it (`atomos_ci::verdict::program`): it says what it was given and
 /// writes the verdict `$ATOMOS_FIXTURE_VERDICT` beside the job's log -- by
 /// default one that found nothing -- or, told so, writes none, fails, or
 /// hangs, saying so through `judging` in the run's directory first: the
 /// named pipe a test that waits for it made.
 const VERDICT: &str = r#"#!/bin/bash
-[ "$1" = verdict ] && [ "$#" = 5 ] || exit 3
+[ "$1" = __verdict ] && [ "$#" = 5 ] || exit 3
 echo "judged by the fixture: $2 of $4 in $5 s"
 written="$4/${2//\//-}.verdict.json"
 case "$ATOMOS_FIXTURE_VERDICT" in
@@ -875,7 +875,7 @@ fn a_run_that_keeps_going_ends_with_every_failure_it_met() {
 const KEEPING: &str = "ATOMOS_CI_TEST_KEEPING";
 
 /// The verdict a test job's judging reaches over `log`, the job's log
-/// whole, as `cargo xtask verdict` reaches it (`verdict::judged`): no row
+/// whole, as `cargo xtask __verdict` reaches it (`verdict::judged`): no row
 /// of a quarantine, no base, nothing recorded to run again.
 fn verdict_over(log: &str) -> atomos_ci::verdict::Verdict {
     let directory = tempfile::tempdir().expect("a directory of the test's own");

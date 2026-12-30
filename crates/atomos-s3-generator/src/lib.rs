@@ -4,9 +4,9 @@
 //!
 //! Rust code generated from AWS's Smithy model of S3, for the code
 //! `atomos-s3` checks in (roadmap M23.1, decision 0348): generated once,
-//! by `cargo xtask generate s3`, into readable files that are never edited
-//! by hand -- never at build time, by a build script or a macro. It is
-//! adopted ahead of the code that will call what it generates: only
+//! by `cargo xtask build generated s3`, into readable files that are never
+//! edited by hand -- never at build time, by a build script or a macro. It
+//! is adopted ahead of the code that will call what it generates: only
 //! `atomos-manual-build` links it, as ci/dependency-direction.tsv's row of
 //! `atomos-manual-build` admits ("the S3 operations' code generated from
 //! AWS's pinned model"), and `atomos-s3`'s `operation` module, which it

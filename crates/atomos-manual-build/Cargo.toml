@@ -50,10 +50,18 @@ atomos-archive-encoder = { features = ["brotli", "deflate"], workspace = true }
 atomos-archive-methods = { workspace = true }
 # A Wayland release's tarball, its XML read out of it (roadmap M22.74).
 atomos-archive-read = { workspace = true }
+# The command line read as `cargo xtask` reads it: GNU's getopt_long beneath
+# the tree the driver declares (D-20261223-0659-4, decision 0285), its help
+# and its refusals written from it.
+atomos-arguments = { workspace = true }
 # The base line's recipes, of which the sysroot's FFmpeg is built: FFmpeg
 # and every recipe it reads, by their own plans (roadmap M24.8, decision
 # 0399 point 5).
 atomos-base-line = { workspace = true }
+# The tree of `cargo xtask`, which declares this program's commands beside
+# the driver's own (`atomos_ci::task::manual`): one tree for both programs,
+# read by each, so that neither takes a word the other refuses.
+atomos-ci = { workspace = true }
 # The grammar of the command line, which the manual's command reference is
 # rendered from (decision 0071).
 atomos-cli = { workspace = true }
@@ -156,7 +164,9 @@ atomos-wayland-scanner = { workspace = true }
 # A page's front matter and the terminology, YAML as every file of the
 # project is (decision 0070), read by the project's reader (decision 0126).
 atomos-yaml = { workspace = true }
-clap = { features = ["derive"], workspace = true }
+# atomos's own command line, still clap's, whose grammar the manual's command
+# reference is rendered from (decision 0071).
+clap = { workspace = true }
 # The built manual's links and anchors, read by the HTML tokenizer mdBook
 # itself writes the pages with (decision 0070).
 html5ever = { workspace = true }

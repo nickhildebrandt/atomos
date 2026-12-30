@@ -274,7 +274,7 @@ PAM's binding is the crate `atomos-pam` (DQ-12), which the login daemon
 alone depends on, so that no other program asks for libpam when it is
 linked ([decision 0039](../decisions/0039-linked-against-debian.md)): its
 declarations of Linux-PAM generated from the library's headers by `cargo
-xtask binding` ([decision
+xtask build binding` ([decision
 0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md)), its
 `raw` module under the preconditions PAM-1 to PAM-6, the conversation PAM
 calls back its one function of more than one call.

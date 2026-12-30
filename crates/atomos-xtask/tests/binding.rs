@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask binding` end to end: the driver's program asked to write
-//! the generated bindings to C libraries again (decision 0261), where it
+//! `cargo xtask build binding` end to end: the driver's program asked to
+//! write the generated bindings to C libraries again (decision 0261), where it
 //! cannot -- a name of no binding, no repository, a repository without the
 //! crates. Writing them is the generator's tests' (atomos-ci's `binding`),
 //! and holding the repository's to it the `deps` stage's.
@@ -18,24 +18,25 @@ fn what_cannot_be_named_found_or_read_is_said_and_fails() {
     let outside = tempfile::tempdir().expect("a directory of the test's own");
     let said = xtask(
         outside.path(),
-        &["binding", "atomos-pam", "atomos-nothing"],
+        &["build", "binding", "atomos-pam", "atomos-nothing"],
         &[],
     );
     assert_eq!(said.code, Some(3), "{said:?}");
     assert!(
         said.all().contains(
-            "atomos-nothing names no binding; the bindings are atomos-openssl, atomos-pam"
+            "invalid argument 'atomos-nothing' for 'CRATE'\nValid arguments are:\n  - \
+             'atomos-openssl'\n  - 'atomos-pam'"
         ),
         "{said:?}"
     );
-    let said = xtask(outside.path(), &["binding"], &[]);
+    let said = xtask(outside.path(), &["build", "binding"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains("git rev-parse --show-toplevel failed"),
         "{said:?}"
     );
     atomos_testkit::repository::made(outside.path(), &[]);
-    let said = xtask(outside.path(), &["binding", "atomos-pam"], &[]);
+    let said = xtask(outside.path(), &["build", "binding", "atomos-pam"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains("crates/atomos-pam/src/raw/ffi.rs: "),

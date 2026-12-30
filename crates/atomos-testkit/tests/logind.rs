@@ -232,7 +232,7 @@ methods:
 fn the_stand_in_s_interface_is_systemd_s() {
     let laid = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT).unwrap_or_else(|| {
         panic!(
-            "{} names no environment laid out: run `cargo xtask oracles lay`",
+            "{} names no environment laid out: run `cargo xtask build oracles`",
             atomos_testkit::oracle::ENVIRONMENT
         )
     });

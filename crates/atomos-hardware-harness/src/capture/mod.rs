@@ -14,7 +14,7 @@
 //! they make passes the check in its every byte -- else nothing is. Only an
 //! archive the check passed is written, to
 //! [`DIRECTORY`]`/capture-<topic>.tar`, mode 0600, for `cargo xtask
-//! hardware capture` to pull into the developer's private archive and take
+//! machine show` to pull into the developer's private archive and take
 //! away. A source of an identifier that is there and cannot be read makes
 //! the capture `invalid`: the check would not know what to look for.
 //!

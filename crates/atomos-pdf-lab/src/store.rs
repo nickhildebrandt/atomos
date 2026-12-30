@@ -19,7 +19,7 @@
 //!
 //! A gate's run never fetches (decision 0254 section 8; CONTRIBUTING §5d
 //! rule 33): the stage's preparation lays the files the gate reads before
-//! any test starts ([`Store::lay`], `cargo xtask pdf-lab lay`), and the
+//! any test starts ([`Store::lay`], `cargo xtask setup corpus`), and the
 //! gate reads them as they were laid, offline ([`Laid`]) -- a file not
 //! there or not the manifest's is a failure that names the preparation,
 //! never a fetch and never a skip. A lay is bounded by the bytes it has to
@@ -51,7 +51,7 @@ pub const ASKING: usize = atomos_oci::fetch::controller::MOST;
 
 /// The command that lays the corpus a gate reads, which a failure to find
 /// a file names.
-pub const LAY: &str = "cargo xtask pdf-lab lay";
+pub const LAY: &str = "cargo xtask setup corpus";
 
 /// The variable that names the laid store to the gate that reads it
 /// ([`Laid::named`]): the place [`LAY`] says on its standard output.

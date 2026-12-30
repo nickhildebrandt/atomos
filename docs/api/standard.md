@@ -96,7 +96,7 @@ read at the source in the session that wrote it, and are marked
 
   | Check | What it is | When it runs |
   | --- | --- | --- |
-  | `lint` | A static check of the OpenAPI document, rule by rule | Stage 1, with the repository's other rules (`cargo xtask ci lint`): it compiles nothing of the API's crate, and reads its document as a file |
+  | `lint` | A static check of the OpenAPI document, rule by rule | Stage 1, with the repository's other rules (`cargo xtask test lint`): it compiles nothing of the API's crate, and reads its document as a file |
   | `diff` | The document compared with the one of the last release, every difference classed compatible or breaking ([Versioning and compatibility](#versioning-and-compatibility)) | Stage 2 |
   | `fuzz` | Requests generated from the description -- valid, boundary and invalid -- sent to the implementation in process, each response, ledger entry, log line and metric held to the description and to the rule | Stage 2 for the fixed corpus and every input that ever failed; around the clock on the server (CONTRIBUTING §10) |
   | `system` | The API served on a booted machine and reached over the network, a claim of `atomos test` with its breaker: the transport, the client certificates, the source addresses, a foreign machine | Stage 3 |
@@ -641,7 +641,7 @@ they are to be built:
     returns to every other `lint` rule, one check per rule or per few
     related ones, and holds the registry. It is a rule of the repository
     like any other, so stage 1 runs it with the others: locally
-    `cargo xtask ci lint` (or `cargo test --locked -p atomos-conformance`
+    `cargo xtask test lint` (or `cargo test --locked -p atomos-conformance`
     for its own tests). The breaker table of its tests edits the example
     once per rule and asserts that the rule's ID and pointer are found.
 

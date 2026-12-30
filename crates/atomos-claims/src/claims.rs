@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The claims a run's machine tests judged, read back from their records
-//! (roadmap M0.268): `cargo xtask claims counted <records> <ran>`, over the
+//! (roadmap M0.268): `cargo xtask __claims counted <RECORDS> <RAN>`, over the
 //! run's directory of QEMU tests' records (`ATOMOS_CI_RECORDS`,
-//! atomos-ci's `run::RECORDS`), `<ran>` the number of acceptance test targets
+//! atomos-ci's `run::RECORDS`), `<RAN>` the number of acceptance test targets
 //! the stage ran. It reads what each test daemon said from its transcript
 //! (docs/boot/testd.md, "Its transcript"), which the daemon alone writes,
 //! never from the shared serial console, where the kernel's messages tear
@@ -113,7 +113,7 @@ pub(crate) struct Judged {
     pub(crate) unkept: Vec<String>,
 }
 
-/// `cargo xtask claims <verb> ...`.
+/// `cargo xtask __claims counted RECORDS RAN`.
 pub(crate) fn main(arguments: &[String], output: &Output) -> ExitCode {
     let judged = match arguments {
         [verb, records, ran] if verb == "counted" && !records.is_empty() => {
@@ -146,14 +146,14 @@ pub(crate) fn main(arguments: &[String], output: &Output) -> ExitCode {
 }
 
 /// A usage error's status: the build program's (atomos-ci's
-/// `task::USAGE`), which `cargo xtask claims` hands on.
+/// `task::USAGE`), which `cargo xtask __claims` hands on.
 const USAGE: u8 = 3;
 
 /// The job's use, said through `output` as the command the person typed --
-/// `cargo xtask claims`, which starts this program -- and its exit.
+/// `cargo xtask __claims`, which starts this program -- and its exit.
 fn usage(output: &Output) -> ExitCode {
     output.error(
-        "usage: cargo xtask claims counted <records> <ran>: the run's directory of QEMU tests' \
+        "usage: cargo xtask __claims counted RECORDS RAN: the run's directory of QEMU tests' \
          records and the number of acceptance test targets the stage ran",
     );
     ExitCode::from(USAGE)

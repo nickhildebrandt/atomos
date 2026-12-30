@@ -3,7 +3,7 @@
 //! What the Pango positions (`tests/positions.rs`, roadmap M22.462) are
 //! laid out in, recorded from the desktop image's own packages, pinned as
 //! every oracle's are, and its faces and order of the fonts library's,
-//! each laid out by `cargo xtask oracles lay` where the image has it
+//! each laid out by `cargo xtask build oracles` where the image has it
 //! (decision 0077): this crate's `data/desktop-image-faces.txt`, blessed with
 //! `ATOMOS_BLESS=1`, in the form `atomos-cli`'s QEMU test
 //! `desktop_session::a_desktop_machine_resolves_the_faces_its_text_goldens_were_laid_out_in`
