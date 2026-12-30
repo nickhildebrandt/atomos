@@ -405,8 +405,7 @@ impl Public {
                         modulus.len()
                     )));
                 }
-                // An exponent of nought is 65537 (Part 2, §12.2.3.5).
-                let exponent = if *exponent == 0 { 65_537 } else { *exponent };
+                let exponent = public_exponent(*exponent);
                 atomos_cryptography::key::PublicKey::rsa(modulus, &exponent.to_be_bytes())
                     .and_then(|key| key.der())
                     .map_err(|why| unfit(format!("its modulus is no key ({why})")))
@@ -414,6 +413,12 @@ impl Public {
             _ => Err(unfit("it is no asymmetric key".to_owned())),
         }
     }
+}
+
+/// An RSA key's public exponent as its area writes it, `exponent`: 65537
+/// where it says nought (Part 2, §12.2.3.5), else itself.
+pub(crate) fn public_exponent(exponent: u32) -> u32 {
+    if exponent == 0 { 65_537 } else { exponent }
 }
 
 /// A `TPMT_PUBLIC`, read from `reader`.

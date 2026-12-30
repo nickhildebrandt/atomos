@@ -795,6 +795,8 @@ pub const X509_V_OK: i32 = 0;
 pub const PEM_R_NO_START_LINE: i32 = 108;
 /// OpenSSL's `RSA_PKCS1_PADDING`, defined in `<openssl/rsa.h>`.
 pub const RSA_PKCS1_PADDING: i32 = 1;
+/// OpenSSL's `RSA_PKCS1_OAEP_PADDING`, defined in `<openssl/rsa.h>`.
+pub const RSA_PKCS1_OAEP_PADDING: i32 = 4;
 /// OpenSSL's `RSA_PKCS1_PSS_PADDING`, defined in `<openssl/rsa.h>`.
 pub const RSA_PKCS1_PSS_PADDING: i32 = 6;
 /// OpenSSL's `SSL_R_NO_SUITABLE_KEY_SHARE`, defined in `<openssl/sslerr.h>`.
@@ -1856,6 +1858,16 @@ unsafe extern "C" {
         pub_: *mut ::std::os::raw::c_uchar,
         len: *mut usize,
     ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EVP_PKEY_encrypt_init`, declared in `<openssl/evp.h>`.
+    pub fn EVP_PKEY_encrypt_init(ctx: *mut EVP_PKEY_CTX) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EVP_PKEY_encrypt`, declared in `<openssl/evp.h>`.
+    pub fn EVP_PKEY_encrypt(
+        ctx: *mut EVP_PKEY_CTX,
+        out: *mut ::std::os::raw::c_uchar,
+        outlen: *mut usize,
+        in_: *const ::std::os::raw::c_uchar,
+        inlen: usize,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `EVP_PKEY_derive_init`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_derive_init(ctx: *mut EVP_PKEY_CTX) -> ::std::os::raw::c_int;
     /// OpenSSL's `EVP_PKEY_derive_set_peer`, declared in `<openssl/evp.h>`.
@@ -2271,6 +2283,11 @@ unsafe extern "C" {
     ) -> ::std::os::raw::c_int;
     /// OpenSSL's `EVP_PKEY_CTX_set_rsa_mgf1_md`, declared in `<openssl/rsa.h>`.
     pub fn EVP_PKEY_CTX_set_rsa_mgf1_md(
+        ctx: *mut EVP_PKEY_CTX,
+        md: *const EVP_MD,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EVP_PKEY_CTX_set_rsa_oaep_md`, declared in `<openssl/rsa.h>`.
+    pub fn EVP_PKEY_CTX_set_rsa_oaep_md(
         ctx: *mut EVP_PKEY_CTX,
         md: *const EVP_MD,
     ) -> ::std::os::raw::c_int;
