@@ -131,6 +131,10 @@ mod tests {
     }
 
     impl Asked for Line {
+        fn kept_clock(&self) -> crate::testing::qemu::Clock {
+            crate::testing::qemu::Clock::Real
+        }
+
         fn said(&self) -> Result<String, Error> {
             Ok(String::new())
         }
