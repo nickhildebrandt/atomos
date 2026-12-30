@@ -13,6 +13,7 @@ mod common;
 use std::io::Read as _;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
+use std::rc::Rc;
 use std::time::Instant;
 
 use atomos_compositor::desktop::{Desktop, Suspension};
@@ -20,6 +21,7 @@ use atomos_compositor::headless::Headless;
 use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::paint::View;
 use atomos_compositor::session::{Error, Head, Rendered, Screen, Session};
+use atomos_compositor::time::Clock;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENT_NOT_SERVED, COMPOSITOR_KIOSK_CLIENT_REFUSED, COMPOSITOR_KIOSK_FIRST_FRAME,
@@ -351,8 +353,8 @@ struct Stubborn {
 }
 
 impl Screen for Stubborn {
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.inner.now_us()
+    fn clock(&self) -> Rc<dyn Clock> {
+        self.inner.clock()
     }
 
     fn heads(&self) -> Vec<Head> {

@@ -178,6 +178,22 @@ pub struct Layout {
     pub format: wl_shm::Format,
 }
 
+impl Layout {
+    /// The bytes [`read_rows`] reads of a buffer laid out so for `area`,
+    /// a rectangle inside the buffer: whole rows from the first to the
+    /// last that `area` touches, each [`Layout::stride`] bytes from the
+    /// next, the last to the buffer's width, none for an area of no row --
+    /// what a frame's reads are counted by before they are made.
+    #[must_use]
+    pub fn rows_length(&self, area: Rectangle<Buffer>) -> u64 {
+        let rows = u64::try_from(area.size.height).unwrap_or_default();
+        let row = u64::try_from(self.size.width).unwrap_or_default() * BYTES_PER_PIXEL as u64;
+        rows.checked_sub(1).map_or(0, |between| {
+            self.stride.saturating_mul(between).saturating_add(row)
+        })
+    }
+}
+
 /// What a `wl_buffer` of a pool carries.
 #[derive(Debug)]
 pub struct BufferData {
@@ -311,12 +327,10 @@ pub fn read_rows(
             size: layout.size,
         })?;
     let first = u64::try_from(area.location.y).unwrap_or_default();
-    let rows = u64::try_from(area.size.height).unwrap_or_default();
     let start = layout.offset + first * layout.stride;
     // The last row is read to the buffer's width, not the stride's end,
     // which may lie past the pool.
-    let row = u64::try_from(layout.size.width).unwrap_or_default() * BYTES_PER_PIXEL as u64;
-    let length = layout.stride * (rows - 1) + row;
+    let length = layout.rows_length(area);
     let length = usize::try_from(length).map_err(|_| Unreadable::Truncated(start + length))?;
     into.resize(length, 0);
     let mut done = 0;
@@ -608,9 +622,10 @@ macro_rules! delegate_shm {
 mod tests {
     use atomos_syscall::fs::FileType;
     use atomos_syscall_process::Errno;
+    use atomos_wayland_protocols::wayland::server::wl_shm::Format;
 
-    use super::{HUGETLBFS_MAGIC, Malformed, TMPFS_MAGIC, Unheld, check, holds, judged};
-    use crate::geometry::Size;
+    use super::{HUGETLBFS_MAGIC, Layout, Malformed, TMPFS_MAGIC, Unheld, check, holds, judged};
+    use crate::geometry::{Point, Rectangle, Size};
 
     /// A regular file of 64 bytes, as `fstat` answers.
     const REGULAR: (FileType, u64) = (FileType::RegularFile, 64);
@@ -726,6 +741,39 @@ mod tests {
             check(i32::MAX, 1, i32::MAX, i32::MAX, 1 << 40),
             Err(Malformed::Outside { .. })
         ));
+    }
+
+    /// Verifies: M22.434. Technique: boundary -- no row, one row, every row, a
+    /// stride past the row and the largest numbers a layout holds. Oracle:
+    /// specification: whole rows from the first the area touches to its
+    /// last, a stride apart, the last to the buffer's width alone.
+    #[test]
+    fn the_rows_an_area_touches_are_counted_whole_the_last_to_the_width() {
+        let layout = Layout {
+            offset: 4,
+            size: Size::new(2, 3),
+            stride: 12,
+            format: Format::Argb8888,
+        };
+        let rows =
+            |y, height| layout.rows_length(Rectangle::new(Point::new(1, y), Size::new(1, height)));
+        // No row, none read; one row: its eight bytes of pixels, none of
+        // its padding.
+        assert_eq!(rows(1, 0), 0);
+        assert_eq!(rows(1, 1), 8);
+        // Every row: two strides and the last row's pixels.
+        assert_eq!(rows(0, 3), 12 + 12 + 8);
+        assert_eq!(layout.rows_length(Rectangle::from_size(layout.size)), 32);
+        let largest = Layout {
+            offset: 0,
+            size: Size::new(i32::MAX, i32::MAX),
+            stride: u64::MAX,
+            format: Format::Argb8888,
+        };
+        assert_eq!(
+            largest.rows_length(Rectangle::from_size(largest.size)),
+            u64::MAX
+        );
     }
 
     #[test]
