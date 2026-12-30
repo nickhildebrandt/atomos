@@ -2723,8 +2723,8 @@ impl XdgShellHandler for Desktop {
     }
 
     fn new_toplevel(&mut self, toplevel: ToplevelSurface) {
-        let role = Self::role_of(&toplevel);
-        self.windows.push(Window::new(toplevel, role));
+        let (role, app) = (Self::role_of(&toplevel), Self::app_of(&toplevel));
+        self.windows.push(Window::new(toplevel, role, app));
     }
 
     fn new_popup(&mut self, popup: PopupSurface) {

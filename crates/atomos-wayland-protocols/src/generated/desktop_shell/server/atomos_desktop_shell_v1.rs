@@ -241,9 +241,11 @@ pub enum Request {
     /// Switches to the workspace of the most recently used window of the
     /// application whose identifier is app_id, raises and focuses it, and
     /// leaves the overview; where the application has no window shown,
-    /// nothing happens. An empty app_id names no application, not the
-    /// windows that set no identifier. This is gnome-shell's activation of
-    /// a running application from the dash.
+    /// nothing happens. A window is the application's as the window event
+    /// tells it: by the unit its client's process ran in, never by the
+    /// identifier its toplevel set. An empty app_id names no application,
+    /// not the windows of none. This is gnome-shell's activation of a
+    /// running application from the dash.
     /// ```
     ActivateApplication {
         /// the application's identifier
@@ -468,8 +470,10 @@ pub enum Event {
     ///
     /// ```text
     /// The window numbered window is shown, of the application app_id --
-    /// the identifier its toplevel set, empty where it set none -- with
-    /// the title title, on the workspace numbered workspace; attention is
+    /// the app whose unit of the person's service manager its client's
+    /// process ran in as it connected, empty for a process in no app's
+    /// unit; never the identifier its toplevel set, which any program may
+    /// set to another app's -- with the title title, on the workspace numbered workspace; attention is
     /// 1 where it wants the person's attention -- it showed, or asked to
     /// be raised, on no ground the compositor gives the focus on, and has
     /// not had the focus since -- and 0 where it does not; the shell shows
@@ -994,8 +998,10 @@ impl AtomosDesktopShellV1 {
     ///
     /// ```text
     /// The window numbered window is shown, of the application app_id --
-    /// the identifier its toplevel set, empty where it set none -- with
-    /// the title title, on the workspace numbered workspace; attention is
+    /// the app whose unit of the person's service manager its client's
+    /// process ran in as it connected, empty for a process in no app's
+    /// unit; never the identifier its toplevel set, which any program may
+    /// set to another app's -- with the title title, on the workspace numbered workspace; attention is
     /// 1 where it wants the person's attention -- it showed, or asked to
     /// be raised, on no ground the compositor gives the focus on, and has
     /// not had the focus since -- and 0 where it does not; the shell shows
