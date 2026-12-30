@@ -127,7 +127,10 @@ A block or a list written empty -- `~`, `null`, `[]`, `{}` or a key with
 nothing after it -- is the absent field with more letters, and is refused.
 The exceptions are the fields where emptiness says something of its own: a
 test's `reachable: []`, no port answers; `updates.reachable_from: []`,
-versions arrive by an installer stick alone; and the project's
+no version arrives over a network -- the installer stick's update that
+keeps a machine's data is to bring them, and until atomos Setup makes it,
+such a machine takes a version only by being installed anew, which erases
+its disks; and the project's
 `threats: []`, no threat feed is taken.
 
 Each word is of one kind wherever a file writes it: `reachable_from` is an

@@ -109,7 +109,11 @@ pub fn targets(
     settings: &atomos_settings::Settings,
     located: &BTreeMap<String, PathBuf>,
     files: Option<atomos_image::sector::Size>,
-    (sources, reader): (&Sources<'_>, Reader),
+    (sources, reader, signers): (
+        &Sources<'_>,
+        Reader,
+        Option<&atomos_image::signed_data::Vouching>,
+    ),
 ) -> Result<(Vec<Target>, Vec<Disk<Device>>), Error> {
     // Every disk found before any is admitted, and told apart by what was
     // opened: a disk is one member, which written twice would be written
@@ -147,7 +151,7 @@ pub fn targets(
         let (admitted, holds) = disk
             .admitted(&WholeDiskExclusive, files)
             .and_then(|admitted| {
-                let holds = admitted.holds()?;
+                let holds = admitted.holds(signers)?;
                 Ok((admitted, holds))
             })
             .said_with(|| format!("the disk {serial} of the pool {pool}"))?;

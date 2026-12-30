@@ -483,7 +483,7 @@ space of the identifiers here.
 | [`build-machine-short`](build-machine-short.md) | the run | The machine falls short of what a build needs | operational | -- |
 | [`below-image-minimum`](below-image-minimum.md) | the hardware | The machine falls short of its image's minimum | refused | -- |
 | [`secure-boot-not-enforced`](secure-boot-not-enforced.md) | the hardware | Secure Boot does not hold the machine to signed images | refused | -- |
-| [`disk-of-another-machine`](disk-of-another-machine.md) | the hardware | A disk the settings name holds another machine's atomos installation | refused | -- |
+| [`erasure-unconfirmed`](erasure-unconfirmed.md) | the hardware | A disk the settings name holds data its erasure was not confirmed for | refused | -- |
 | [`below-recommended-memory`](below-recommended-memory.md) | the hardware | The machine has less memory than its image recommends | held until acknowledged | -- |
 | [`below-recommended-processors`](below-recommended-processors.md) | the hardware | The machine has fewer processors than its image recommends | held until acknowledged | -- |
 | [`below-recommended-capabilities`](below-recommended-capabilities.md) | the hardware | The machine lacks a capability its image recommends | held until acknowledged | -- |

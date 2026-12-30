@@ -22,6 +22,11 @@
 //! - [`device`]: the one writer, onto a device opened once by its own
 //!   name, or into a file, past the page cache as `atomos_init::direct`
 //!   aligns it (decision 0133);
+//! - [`contents`]: what a disk holds before it is written over, read
+//!   through what its admission opened; [`erasure`]: what an
+//!   installation's disks hold, decided once for all of them -- blank, the
+//!   machine installed already, or anything else -- and what a person
+//!   confirms before anything they hold is written over;
 //! - [`held`]: a file written from, held to what it held when verified;
 //! - [`firmware`]: the boot entries written into the firmware (decision
 //!   0102);
@@ -62,6 +67,7 @@ pub mod attached;
 pub mod contents;
 pub mod declared;
 pub mod device;
+pub mod erasure;
 mod error;
 pub mod firmware;
 pub mod held;

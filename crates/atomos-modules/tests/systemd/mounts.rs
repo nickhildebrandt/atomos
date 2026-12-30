@@ -8,7 +8,7 @@
 use atomos_config::schema::mounts::escaped_path;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modules::systemd::{self, Mount, Service};
-use atomos_program_manifest::{Output, ProgramManifest};
+use atomos_program_manifest::{Input, Output, ProgramManifest};
 
 use crate::common;
 use crate::common::units::BUILDER;
@@ -213,6 +213,77 @@ fn a_unit_whose_result_a_person_at_the_machine_reads_says_it_on_the_console() {
     assert!(
         unit.contains("\nStandardOutput=journal+console\n"),
         "{unit}"
+    );
+}
+
+/// The unit of a program declared with `input` as its standard input:
+/// `atomos-asking.service`, as the builder installs it.
+fn asking_unit(input: Input) -> String {
+    let mut rootfs = Rootfs::new();
+    let asking = Service::declared(ProgramManifest {
+        standard_input: input,
+        ..ProgramManifest::new("atomos-asking", "Ask a person").running(&["/usr/bin/true"])
+    });
+    systemd::install(&mut rootfs, BUILDER, &asking)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/atomos-asking.service")
+            .expect("the unit")
+            .to_vec(),
+    )
+    .expect("text")
+}
+
+#[test]
+fn a_unit_a_person_answers_at_the_console_reads_the_console_it_is_granted() {
+    // atomos Setup's confirmation of an erasure (realuse-r4-1): the
+    // machine's name is typed at the console, which the program reads as
+    // its standard input, and its unit's closed device policy grants that
+    // one device. Technique: partition -- the console, and nothing, the
+    // default. Oracle: systemd.exec(5)'s `StandardInput=tty` and `TTYPath=`,
+    // systemd.resource-control(5)'s `DeviceAllow=`; systemd's own reading
+    // of the unit is the oracle test's below.
+    let console = asking_unit(Input::Console);
+    for line in [
+        "\nTTYPath=/dev/console\nStandardInput=tty\n",
+        "\nDeviceAllow=/dev/console rw\n",
+        "\nDevicePolicy=closed\n",
+    ] {
+        assert!(console.contains(line), "{line:?} not in:\n{console}");
+    }
+    assert_eq!(console.matches("StandardInput=").count(), 1, "{console}");
+    // Nothing, systemd's default: no terminal, and no console granted.
+    let nothing = asking_unit(Input::Nothing);
+    assert_eq!(
+        (
+            nothing.matches("StandardInput=").count(),
+            nothing.matches("TTYPath=").count(),
+            nothing.matches("/dev/console").count()
+        ),
+        (0, 0, 0),
+        "{nothing}"
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+fn systemd_verifies_a_unit_a_person_answers_at_the_console() {
+    // The unit above as systemd reads it: `TTYPath=`, `StandardInput=tty`
+    // and the console's `DeviceAllow=` taken without a word of complaint.
+    // Technique: oracle. Oracle: `systemd-analyze verify`, Debian's, pinned.
+    let directory = tempfile::tempdir().expect("a directory");
+    let file = directory.path().join("atomos-asking.service");
+    std::fs::write(&file, asking_unit(Input::Console)).expect("written");
+    let argv = atomos_testkit::systemd::verify(&[&file]);
+    let verified = atomos_testkit::run::command(&argv[0])
+        .args(&argv[1..])
+        .output()
+        .expect("unshare runs");
+    assert!(
+        verified.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verified.stderr)
     );
 }
 

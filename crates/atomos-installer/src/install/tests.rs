@@ -738,7 +738,7 @@ fn every_disk_the_settings_name_is_a_target_of_its_pool_in_their_order() {
         &settings,
         &named,
         Some(Size::Bytes4096),
-        (&sources, Reader::Nobody),
+        (&sources, Reader::Nobody, None),
     )
     .expect("found");
     let said: Vec<(&str, u32, &str)> = found
@@ -757,7 +757,7 @@ fn every_disk_the_settings_name_is_a_target_of_its_pool_in_their_order() {
             &settings,
             &BTreeMap::new(),
             None,
-            (&sources, Reader::Nobody)
+            (&sources, Reader::Nobody, None)
         )
         .expect_err("not located")
         .to_string(),
@@ -839,7 +839,8 @@ fn a_disk_named_for_a_serial_it_does_not_carry_is_refused_before_anything_is_wri
             .collect()
     };
     let identified = |named: &BTreeMap<String, PathBuf>, reader| {
-        let (found, _) = targets(&settings, named, None, (&sources, reader)).expect("admitted");
+        let (found, _) =
+            targets(&settings, named, None, (&sources, reader, None)).expect("admitted");
         found
             .iter()
             .map(|target| (target.path.clone(), target.identification.clone()))
@@ -876,7 +877,7 @@ fn a_disk_named_for_a_serial_it_does_not_carry_is_refused_before_anything_is_wri
             ),
         ]
     );
-    let Err(unread) = targets(&settings, &swapped, None, (&sources, Reader::Nobody)) else {
+    let Err(unread) = targets(&settings, &swapped, None, (&sources, Reader::Nobody, None)) else {
         panic!("the swapped disks were admitted where nobody reads it");
     };
     assert_eq!(
@@ -939,7 +940,7 @@ fn a_device_the_kernel_shows_another_serial_of_is_refused_before_its_admission()
         ("DISK-A".to_owned(), second.clone()),
         ("DISK-B".to_owned(), device.clone()),
     ]);
-    let Err(refused) = targets(&settings, &swapped, None, (&sources, Reader::Person)) else {
+    let Err(refused) = targets(&settings, &swapped, None, (&sources, Reader::Person, None)) else {
         panic!("the swapped disk was admitted");
     };
     assert_eq!(

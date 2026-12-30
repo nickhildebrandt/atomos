@@ -100,10 +100,12 @@ pub mod transport;
 pub mod uevent;
 pub mod vulnerability;
 
-/// The finding a disk the settings name is refused by where it holds the
-/// atomos installation of another machine than the one installed (roadmap
-/// M8.50): the catalogue's entry of that identifier (decision 0154), which
-/// atomos Setup -- a program that reaches no catalogue -- says by this one
-/// string, as the installer says a hardware shortfall by its finding's
-/// ([`judged::Dimension::finding`]).
-pub const DISK_OF_ANOTHER_MACHINE: &str = "disk-of-another-machine";
+/// The finding atomos Setup ends on, nothing written, where a disk the
+/// settings name holds anything -- an atomos installation, this machine's
+/// own or another's, or anything else it recognises -- and its erasure was
+/// not confirmed by the machine's name typed out at the console (roadmap
+/// M8.50 as amended 2026-12-29): the catalogue's entry of that identifier
+/// (decision 0154), which Setup -- a program that reaches no catalogue --
+/// says by this one string, as the installer says a hardware shortfall by
+/// its finding's ([`judged::Dimension::finding`]).
+pub const ERASURE_UNCONFIRMED: &str = "erasure-unconfirmed";

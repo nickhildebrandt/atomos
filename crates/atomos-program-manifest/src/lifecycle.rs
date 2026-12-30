@@ -292,6 +292,22 @@ pub enum Succeeding {
     Restarts,
 }
 
+/// Where what a service reads comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Input {
+    /// Nothing: systemd's own default, `/dev/null`.
+    Nothing,
+    /// The machine's console, where a person at the machine answers what
+    /// the program asks (`StandardInput=tty`, `TTYPath=/dev/console`):
+    /// atomos Setup's, the one program that asks a person at a machine
+    /// that runs no session yet. systemd opens it as the program's
+    /// controlling terminal, waiting while another holds it, and the unit
+    /// grants the one device (`DeviceAllow=/dev/console rw`). Never beside
+    /// a socket its unit hands it as its standard input, which the unit
+    /// module refuses: systemd would take the last one it reads.
+    Console,
+}
+
 /// Where what a service says goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Output {

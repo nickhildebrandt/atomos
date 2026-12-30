@@ -49,7 +49,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Device, Kind, Network, Output, ProgramManifest, Restart, Root, Succeeding, User,
+    Device, Input, Kind, Network, Output, ProgramManifest, Restart, Root, Succeeding, User,
 };
 
 use crate::apt::{self, Request};
@@ -87,10 +87,18 @@ const RESTART: &str = "atomos-setup-restart";
 /// [`declared::FILE`] holds it.
 const DECLARED: &str = "declared";
 
-/// How long the install program may run: every disk written and read back,
-/// a terabyte's worth of zeroing aside -- what was there is zeroed by the
-/// disk itself where it can.
-const INSTALL_LIMIT: &str = "2h";
+/// How long the install program may run: the two hours its writing has --
+/// every disk written and read back, a terabyte's worth of zeroing aside;
+/// what was there is zeroed by the disk itself where it can -- after the
+/// most it waits for the disks its settings name
+/// (`atomos_installer::attached::RECORDED_WITHIN`, a minute) and for a
+/// person to confirm an erasure at the console
+/// (`atomos_installer::erasure::ANSWERED_WITHIN`, half an hour): so that the
+/// write has its whole time whenever the answer comes, never what the wait
+/// left of one sum (the coordinator, 2026-12-30, on the independent review
+/// of realuse-r4-1, decision 2). In minutes, as a duration is written in
+/// one unit.
+const INSTALL_LIMIT: &str = "151min";
 
 /// What the image `config` declares its installation is held to and lays
 /// out ([`atomos_installer::declared`]): its machine's name and who names
@@ -165,7 +173,10 @@ pub fn declared(config: &Config) -> Declared {
 /// each time the kernel or udev reports a block device in `/dev`, the
 /// host's, watched as files are (`atomos_installer::attached`). What it
 /// says, and the summary it ends with, go to the console as well, where
-/// whoever installs reads them. Done, the machine starts again
+/// whoever installs reads them; and it reads the console, where a person
+/// confirms the erasure of what a disk holds by the machine's name typed
+/// out (`atomos_installer::erasure`) -- its own PID namespace's first
+/// process, it takes no signal the console's keys send. Done, the machine starts again
 /// ([`restart`]) -- from the
 /// disks it wrote, first in the firmware's boot order; failed, it stays in
 /// Setup, the reason said.
@@ -197,6 +208,9 @@ fn service() -> Service {
     program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     program.standard_error = Output::JournalAndConsole;
     program.standard_output = Output::JournalAndConsole;
+    // Where a person at the machine confirms the erasure of what a disk
+    // holds, by the machine's name typed out (realuse-r4-1).
+    program.standard_input = Input::Console;
     program.limits.time = Some(INSTALL_LIMIT.to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Agent).with(
         SETUP_TARGET,
@@ -327,6 +341,23 @@ mod tests {
 
     use super::{EFIVARS, SETUP_TARGET, TARGET};
     use crate::systemd::outside_setup;
+
+    #[test]
+    fn setup_s_limit_is_its_writing_s_two_hours_after_its_longest_waits() {
+        // Requirement: the coordinator's ruling of 2026-12-30 on the
+        // independent review of realuse-r4-1, decision 2 -- the write gets
+        // its whole two hours whenever the answer comes. Technique: example.
+        // Oracle: the installer's own bounds of its two waits.
+        let minutes = |wait: std::time::Duration| wait.as_secs().div_ceil(60);
+        assert_eq!(
+            super::INSTALL_LIMIT,
+            format!(
+                "{}min",
+                120 + minutes(atomos_installer::attached::RECORDED_WITHIN)
+                    + minutes(atomos_installer::erasure::ANSWERED_WITHIN)
+            )
+        );
+    }
 
     #[test]
     fn a_unit_is_kept_out_of_setup_by_the_parameter_atomos_init_admits() {
