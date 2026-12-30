@@ -253,9 +253,14 @@ fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
         .map(|(file, _)| format!("{tree}/{file}"))
         .collect();
     assert!(files.len() > 1000, "{} modules", files.len());
+    // kmod asked once for 500 modules, every entry of each: one namespace
+    // and one process tree per batch. Asked a field at a time, module by
+    // module, it was 8,460 of them, each laying its overlays, and they took
+    // most of the 310 s to 358 s the test ran on a loaded machine (row 114
+    // of the open reds).
     for batch in files.chunks(500) {
         let out = atomos_testkit::run::pinned("/usr/sbin/modinfo")
-            .args(["-0", "-F", "depends"])
+            .arg("-0")
             .args(batch)
             .output()
             .expect("modinfo runs");
@@ -264,8 +269,10 @@ fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
             "{}",
             String::from_utf8_lossy(&out.stderr)
         );
-        let theirs: Vec<&[u8]> = out.stdout.split(|byte| *byte == 0).collect();
-        for (at, file) in batch.iter().enumerate() {
+        let theirs = said_of_each(&out.stdout);
+        let named: Vec<&str> = theirs.iter().map(|said| said.file.as_str()).collect();
+        assert_eq!(named, batch, "modinfo says every module asked, in order");
+        for (file, theirs) in batch.iter().zip(&theirs) {
             let bytes = std::fs::read(file).expect("the module");
             let object = if Encoding::of(&bytes) == Some(Encoding::Xz) {
                 let bounds = Bounds {
@@ -278,14 +285,10 @@ fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
             };
             let ours = atomos_kernel_modules::modinfo::read(&object)
                 .unwrap_or_else(|error| panic!("{file}: {}", atomos_error::said(&error)));
-            let theirs: Vec<&str> = std::str::from_utf8(theirs[at])
-                .expect("text")
-                .split(',')
-                .filter(|name| !name.is_empty())
-                .collect();
-            assert_eq!(ours.depends, theirs, "{file}");
-            assert_eq!(ours.firmware, modinfo_field(file, "firmware"), "{file}");
-            let softdeps: Vec<Placement> = modinfo_field(file, "softdep")
+            assert_eq!(ours.depends, theirs.depends, "{file}");
+            assert_eq!(ours.firmware, theirs.firmware, "{file}");
+            let softdeps: Vec<Placement> = theirs
+                .softdep
                 .iter()
                 .map(|words| Placement::of(words))
                 .collect();
@@ -294,20 +297,57 @@ fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
     }
 }
 
-/// The values of `field` kmod's `modinfo` prints for the module `file`.
-fn modinfo_field(file: &str, field: &str) -> Vec<String> {
-    let out = atomos_testkit::run::pinned("/usr/sbin/modinfo")
-        .args(["-0", "-F", field, file])
-        .output()
-        .expect("modinfo runs");
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    out.stdout
+/// What kmod's `modinfo -0` says of one module: its file, and the values
+/// of the entries the reader is held to, none empty.
+#[derive(Debug, Default)]
+struct Said {
+    file: String,
+    depends: Vec<String>,
+    firmware: Vec<String>,
+    softdep: Vec<String>,
+}
+
+/// What kmod's `modinfo -0` says of each module it was asked for, in its
+/// order: `filename:` and the path open a module's entries, and each entry
+/// after it is `key=value` -- a signature's lines of digits, which follow
+/// its own entry, are none the reader is held to.
+fn said_of_each(out: &[u8]) -> Vec<Said> {
+    let mut each: Vec<Said> = Vec::new();
+    for entry in out
         .split(|byte| *byte == 0)
-        .filter(|value| !value.is_empty())
-        .map(|value| String::from_utf8_lossy(value).into_owned())
-        .collect()
+        .filter(|entry| !entry.is_empty())
+    {
+        let entry = String::from_utf8_lossy(entry);
+        if let Some(file) = entry.strip_prefix("filename:") {
+            each.push(Said {
+                file: file.trim_start().to_owned(),
+                ..Said::default()
+            });
+            continue;
+        }
+        let said = each
+            .last_mut()
+            .expect("modinfo names a module's file first");
+        let Some((key, value)) = entry.split_once('=') else {
+            continue;
+        };
+        let values = match key {
+            "depends" => {
+                said.depends.extend(
+                    value
+                        .split(',')
+                        .filter(|name| !name.is_empty())
+                        .map(str::to_owned),
+                );
+                continue;
+            }
+            "firmware" => &mut said.firmware,
+            "softdep" => &mut said.softdep,
+            _ => continue,
+        };
+        if !value.is_empty() {
+            values.push(value.to_owned());
+        }
+    }
+    each
 }
