@@ -1,0 +1,14 @@
+R = 2
+P = -4
+User password = user
+Encryption key = c65fb88361
+Supplied password is user password
+extract for accessibility: allowed
+extract for any purpose: allowed
+print low resolution: allowed
+print high resolution: allowed
+modify document assembly: allowed
+modify forms: allowed
+modify annotations: allowed
+modify other: allowed
+modify anything: allowed
