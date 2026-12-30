@@ -348,7 +348,7 @@ fn explained(
     let off = config
         .threats
         .as_ref()
-        .filter(|_| atomos_config::threats::of(config).is_some())
+        .filter(|_| atomos_config::threats::protected(config))
         .map(atomos_config::schema::at);
     let (feeds, allowed) = match standing(name, atomos_config::threats::of(config), off) {
         Standing::Asked { feeds, allowed } => (feeds, allowed),
