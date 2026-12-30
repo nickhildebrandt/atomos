@@ -266,3 +266,17 @@ fn a_list_whose_filter_does_not_read_is_never_written() {
         "{refused:?}"
     );
 }
+
+/// Verifies: REQ-REVOCATION-22. Technique: partition. Oracle: specification.
+///
+/// The list lies where its writer writes it and its readers watch: by
+/// decision 0415 item 4, as the fetcher and the check agreed on
+/// 2026-12-29, the machine's list in its directory, the image's floor
+/// under `/usr/share`.
+#[test]
+fn the_list_lies_in_the_directory_its_readers_watch_and_the_floor_in_the_image() {
+    use atomos_revocation::list::{DIRECTORY, FLOOR, PATH};
+    assert_eq!(DIRECTORY, "/var/lib/atomos/revocation");
+    assert_eq!(PATH, "/var/lib/atomos/revocation/list");
+    assert_eq!(FLOOR, "/usr/share/atomos/revocation/list");
+}

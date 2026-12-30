@@ -5628,6 +5628,30 @@ The status record the synchronising process writes, /run/atomos-time/status, cou
 
 What to do: See whether atomos-time.service runs: it writes the record as it starts and after every round.
 
+-- eb45239876614cf1bdb8e22c889ccf4e
+Subject: The NTS server's own certificate is revoked
+Defined-By: atomos
+
+The time service's NTS server judges its own certificate as its clients judge it -- by the machine's revocation list and the project's register -- when it starts and at each new list or table, and says when it is found revoked, with who said so and as of when (decision 0415 item 5). It goes on serving it: refusing would take the time from every client at once, and its clients refuse it by themselves. The alert stands until time-server-certificate-standing says otherwise.
+
+What to do: The certificate is replaced: the project's authority issues the server a new one, or, for a certificate a public authority issued, its renewal is run. Its clients agree no keys with the server until then.
+
+-- 8926529f61114c4c983a66c7e4f3688b
+Subject: The NTS server's own certificate stands again
+Defined-By: atomos
+
+The time service's NTS server, which had said its own certificate revoked or not to be asked of the revocation list, finds it standing again at a new list or table: not revoked, or not known to be (decision 0415 item 5). It ends what time-server-certificate-revoked and time-server-certificate-unfollowed said.
+
+What to do: Nothing: this is the end of the earlier alert.
+
+-- 5212cd936b2944dbb56c7ee27d6689f6
+Subject: The NTS server cannot follow its own certificate's standing
+Defined-By: atomos
+
+The time service's NTS server could not watch the revocation list's directory or the register's table's, its wait for a change of them failed, or its own chain could not be asked of the list: it serves on, and its own certificate's standing is not known. The entry says why.
+
+What to do: See whether /var/lib/atomos/revocation and /var/lib/atomos/standing are there: the image lays them, the revocation list's fetcher writes into the first, and the register's answers into the second.
+
 -- dbd15d803ab24000963640c16fe1d9a3
 Subject: The time saved for the next boot could not be read or saved
 Defined-By: atomos

@@ -166,7 +166,14 @@ pub fn judge<B: AsRef<[u8]>>(
             Verdict::Unknown {
                 reason: Reason::NoList,
             },
-            |standing| standing.judge(chain.certificates),
+            |standing| {
+                standing.judge(
+                    chain
+                        .certificates
+                        .iter()
+                        .map(|certificate| &certificate.subject_key),
+                )
+            },
         ),
         Anchor::Organisation => Verdict::Unknown {
             reason: Reason::PrivateAnchor,

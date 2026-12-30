@@ -202,6 +202,21 @@ pub enum Shared {
     /// authority as k3s holds it, in hexadecimal, then `::` and the secret:
     /// what a joining member checks the servers' authority by.
     K3sJoinToken,
+    /// Mozilla's CRLite (clubcard-crlite 0.6.2's `CRLiteKey`): a
+    /// certificate's key in a revocation filter, the digest of its
+    /// issuer's `SubjectPublicKeyInfo` digest ([`Standard::SpkiPin`]) and
+    /// then its serial's content octets (decision 0415).
+    CrliteKey,
+    /// Mozilla's OneCRL as atomos's revocation list holds it
+    /// (`atomos-revocation`'s `atomos-revocation-list`, which its writer
+    /// and the check name alike): an entry by issuer and serial, the
+    /// digest of the issuer's DER `Name` and then the serial's content
+    /// octets.
+    OneCrlIssuerSerial,
+    /// The same list's entry by subject and key: the digest of the
+    /// subject's DER `Name` and then its `SubjectPublicKeyInfo` digest
+    /// ([`Standard::SpkiPin`]).
+    OneCrlSubjectKey,
 }
 
 /// What a [`Hashing`] is of, which it says when it is printed.

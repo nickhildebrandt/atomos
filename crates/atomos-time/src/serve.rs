@@ -51,6 +51,7 @@ use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_cryptography::tls::revocation::{Own, OwnChain};
 use atomos_cryptography::tls::{self, NtsServer, Stream, Uninterrupted};
 use atomos_error::said;
 use atomos_journal::Priority;
@@ -59,7 +60,8 @@ use atomos_journal::message::Message;
 use atomos_journal::message::time::{
     NTP_ANSWER_UNSENT, NTP_DATAGRAM_DROPPED, NTS_CONNECTION_NOT_ACCEPTED,
     NTS_COOKIE_KEYS_NOT_ROTATED, NTS_COOKIE_KEYS_ROTATED, NTS_KEY_EXCHANGE_REFUSED,
-    NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_SERVICE_ENDED,
+    NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_SERVER_CERTIFICATE_REVOKED,
+    TIME_SERVER_CERTIFICATE_STANDING, TIME_SERVER_CERTIFICATE_UNFOLLOWED, TIME_SERVICE_ENDED,
     TIME_SERVICE_NOT_STARTED, TIME_SERVING_STARTED, TIME_STATUS_UNREADABLE,
 };
 use atomos_ntp::identifiers::ReferenceId;
@@ -513,6 +515,14 @@ pub fn serve(
         journal: Arc::clone(journal),
         active: Arc::default(),
     });
+    if let Some(exchanges) = &exchanges {
+        let _ = following(
+            exchanges.server.own_chain(),
+            OwnChain::judged,
+            OwnChain::wait,
+            journal,
+        );
+    }
     let mut streams = sockets.streams;
     if exchanges.is_none() {
         // Closed at once where there is no key exchange, so that a client
@@ -596,6 +606,70 @@ pub fn serve(
                 let rotated = keys.rotated(now);
                 due = turned(journal, rotated, keys.due(), now);
             }
+        }
+    }
+}
+
+/// How a server's own chain is judged: how it stands now and what is to
+/// be said, where that changed ([`OwnChain::judged`], or a test's).
+type Judging<F> = fn(&mut F) -> Option<(Own, String)>;
+
+/// How the next change of a server's own chain's parts is waited for
+/// ([`OwnChain::wait`], or a test's).
+type Waiting<F> = fn(&mut F) -> Result<(), Errno>;
+
+/// The NTS server's own chain, `own`, followed on a thread of its own: each
+/// change of how it stands said, as its clients judge it, and the server
+/// serving on whatever it says (decision 0415 item 5); or, where it cannot
+/// be followed, said so once. The thread, where there is one.
+fn following<F: Send + 'static>(
+    own: Result<F, tls::Error>,
+    judged: Judging<F>,
+    wait: Waiting<F>,
+    journal: &Arc<Journal>,
+) -> Option<std::thread::JoinHandle<()>> {
+    match own {
+        Ok(mut own) => {
+            let journal = Arc::clone(journal);
+            Some(std::thread::spawn(move || {
+                followed(&mut own, judged, wait, &journal);
+            }))
+        }
+        Err(error) => {
+            journal.locked().say(
+                Priority::Warning,
+                &TIME_SERVER_CERTIFICATE_UNFOLLOWED,
+                said(&error),
+            );
+            None
+        }
+    }
+}
+
+/// `own` judged and each change said by its own message -- revoked and
+/// not to be asked raise an alert in the machine's status, standing again
+/// ends it --, until a wait for the next fails, which is said, and ends
+/// the following -- not the serving.
+fn followed<F>(own: &mut F, judged: Judging<F>, wait: Waiting<F>, journal: &Journal) {
+    loop {
+        if let Some((now, change)) = judged(own) {
+            let (priority, message) = match now {
+                Own::Revoked => (Priority::Warning, &TIME_SERVER_CERTIFICATE_REVOKED),
+                Own::Unjudged => (Priority::Warning, &TIME_SERVER_CERTIFICATE_UNFOLLOWED),
+                Own::Standing => (Priority::Notice, &TIME_SERVER_CERTIFICATE_STANDING),
+            };
+            journal.locked().say(priority, message, change);
+        }
+        if let Err(errno) = wait(own) {
+            journal.locked().say(
+                Priority::Warning,
+                &TIME_SERVER_CERTIFICATE_UNFOLLOWED,
+                format_args!(
+                    "the wait for a change of the revocation list failed: {}",
+                    said(&errno)
+                ),
+            );
+            return;
         }
     }
 }
@@ -1147,10 +1221,13 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_cryptography::tls::NtsServer;
+    use atomos_cryptography::tls::revocation::Own;
     use atomos_journal::message::time::{
         NTP_ANSWER_UNSENT, NTP_DATAGRAM_DROPPED, NTS_CONNECTION_NOT_ACCEPTED,
         NTS_COOKIE_KEYS_NOT_ROTATED, NTS_COOKIE_KEYS_ROTATED, NTS_KEY_EXCHANGE_REFUSED,
-        NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_STATUS_UNREADABLE,
+        NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_SERVER_CERTIFICATE_REVOKED,
+        TIME_SERVER_CERTIFICATE_STANDING, TIME_SERVER_CERTIFICATE_UNFOLLOWED,
+        TIME_STATUS_UNREADABLE,
     };
     use atomos_journal::{Priority, Recording, Sending};
     use atomos_ntp::identifiers::ReferenceId;
@@ -1164,8 +1241,8 @@ mod tests {
     use super::{
         Accepted, Accepting, CERTIFICATE, CONNECTIONS, Crowded, Ended, Error, Exchanges, Journal,
         KEY, Kind, NANOSECONDS, PER_PEER, ROTATION_RETRY, Recorded, Refused, SAID_EVERY, Slot,
-        answer_of, asked, credentialed, duration, handed, listening, local, ntp, precision,
-        precision_of, sorted, told, turned,
+        answer_of, asked, credentialed, duration, followed, following, handed, listening, local,
+        ntp, precision, precision_of, sorted, told, turned,
     };
     use crate::trust::{AHEAD_AT_MOST, MAXDIST, STALE_AFTER};
 
@@ -1472,6 +1549,120 @@ mod tests {
         assert_eq!(
             said.of(&NTS_COOKIE_KEYS_NOT_ROTATED)[0].priority,
             Priority::Warning
+        );
+    }
+
+    /// A server's own chain as a test tells it: what each judgement finds,
+    /// and how each wait after it ends.
+    struct Told {
+        judged: VecDeque<Option<(Own, &'static str)>>,
+        waits: Mutex<VecDeque<Result<(), Errno>>>,
+    }
+
+    impl Told {
+        fn judged(&mut self) -> Option<(Own, String)> {
+            self.judged
+                .pop_front()
+                .flatten()
+                .map(|(now, said)| (now, said.to_owned()))
+        }
+
+        fn wait(&mut self) -> Result<(), Errno> {
+            self.waits
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .pop_front()
+                .unwrap_or(Err(Errno::BADF))
+        }
+    }
+
+    /// Verifies: REQ-REVOCATION-27. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn each_change_of_the_server_s_own_chain_is_said_by_its_message_until_a_wait_fails() {
+        let (journal, said) = journal();
+        let mut own = Told {
+            judged: VecDeque::from([
+                None,
+                Some((Own::Revoked, "revoked")),
+                None,
+                Some((Own::Standing, "standing again")),
+                Some((Own::Unjudged, "not to be asked")),
+            ]),
+            waits: Mutex::new(VecDeque::from([
+                Ok(()),
+                Ok(()),
+                Ok(()),
+                Ok(()),
+                Err(Errno::NOMEM),
+            ])),
+        };
+        followed(&mut own, Told::judged, Told::wait, &journal);
+        // Each change said by its own message -- an alert raised, ended,
+        // raised -- and nothing where none came; the failed wait said last,
+        // and the following ended there: every judgement was taken.
+        let said = said.recording();
+        assert_eq!(
+            said.said(),
+            [
+                TIME_SERVER_CERTIFICATE_REVOKED.name,
+                TIME_SERVER_CERTIFICATE_STANDING.name,
+                TIME_SERVER_CERTIFICATE_UNFOLLOWED.name,
+                TIME_SERVER_CERTIFICATE_UNFOLLOWED.name
+            ]
+        );
+        let told: Vec<(Priority, &str)> = said
+            .entries
+            .iter()
+            .map(|entry| (entry.priority, entry.text.as_str()))
+            .collect();
+        assert_eq!(
+            told[..3],
+            [
+                (Priority::Warning, "revoked"),
+                (Priority::Notice, "standing again"),
+                (Priority::Warning, "not to be asked")
+            ]
+        );
+        assert_eq!(told[3].0, Priority::Warning);
+        assert!(
+            told[3]
+                .1
+                .starts_with("the wait for a change of the revocation list failed: "),
+            "{said:?}"
+        );
+        assert!(own.judged.is_empty());
+    }
+
+    /// Verifies: REQ-REVOCATION-27. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_followed_chain_runs_on_a_thread_and_one_that_cannot_be_is_said_once() {
+        let (journal, said) = journal();
+        let journal = Arc::new(journal);
+        let own = Told {
+            judged: VecDeque::from([Some((Own::Revoked, "revoked"))]),
+            waits: Mutex::default(),
+        };
+        following(Ok(own), Told::judged, Told::wait, &journal)
+            .expect("a thread")
+            .join()
+            .expect("it ended");
+        let unwatched = atomos_cryptography::tls::Error::Unwatched {
+            directory: "/var/lib/atomos/revocation".into(),
+            why: "ENOENT".to_owned(),
+        };
+        assert!(following(Err(unwatched), Told::judged, Told::wait, &journal).is_none());
+        let said = said.recording();
+        assert_eq!(
+            said.said(),
+            [
+                TIME_SERVER_CERTIFICATE_REVOKED.name,
+                TIME_SERVER_CERTIFICATE_UNFOLLOWED.name,
+                TIME_SERVER_CERTIFICATE_UNFOLLOWED.name
+            ]
+        );
+        assert_eq!(
+            said.entries[2].text,
+            "the revocation check's directory /var/lib/atomos/revocation cannot be watched: ENOENT"
         );
     }
 

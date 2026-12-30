@@ -55,6 +55,7 @@ pub mod harness;
 mod mutual;
 pub mod nonblocking;
 mod nts;
+pub mod revocation;
 mod server;
 pub mod trust;
 mod uninterrupted;
@@ -63,17 +64,19 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::io::{Read, Write};
 use std::path::Path;
+use std::sync::{Arc, PoisonError};
 
 use atomos_error::said;
 use atomos_openssl::ssl::{
-    SslConnector, SslConnectorBuilder, SslContextBuilder, SslMethod, SslStream, SslVersion,
-    Unshared,
+    SslConnector, SslConnectorBuilder, SslContextBuilder, SslMethod, SslStream, SslVerifyMode,
+    SslVersion, Unshared,
 };
 use atomos_openssl::x509::X509;
 use atomos_openssl::x509::store::{X509Store, X509StoreBuilder};
 
 use crate::approved::Need;
 use crate::policy::{self, Allowance, Named, Peer, TlsProfile, TlsVersion};
+use revocation::{Found, Judged, Judgement, Revocations, Slot};
 
 pub use certified::Certified;
 pub use device::{Device, Fingerprint, Presented, Unfingerprinted};
@@ -275,6 +278,49 @@ pub enum Error {
     #[error("TLS with a client: {why}")]
     Unaccepted {
         /// Why, as OpenSSL said it.
+        why: String,
+    },
+    /// The peer's certificate, or one of its chain, is revoked, as the
+    /// machine's revocation list or the project's register says
+    /// (decision 0415): the handshake ended with TLS's
+    /// `certificate_revoked` alert.
+    #[error(
+        "TLS with {peer}: the certificate of {subject} is revoked, as {} said, as of {} \
+         (milliseconds since 1970)",
+        revocation::said_by(*authority),
+        as_of.0
+    )]
+    Revoked {
+        /// The host asked for, or "a client".
+        peer: String,
+        /// The peer's certificate, by its subject's name, or the key it
+        /// was taken by.
+        subject: String,
+        /// Who said it is revoked.
+        authority: atomos_revocation::Source,
+        /// The moment of what said so.
+        as_of: atomos_revocation::Moment,
+    },
+    /// The peer's chain was found valid by OpenSSL but could not be
+    /// described to the revocation check: refused, as nothing unjudged
+    /// passes.
+    #[error("TLS with {peer}: its chain could not be asked of the revocation list: {why}")]
+    Unjudged {
+        /// The host asked for, or "a client".
+        peer: String,
+        /// What OpenSSL said.
+        why: String,
+    },
+    /// A directory of the revocation check's parts cannot be watched, so a
+    /// server's own chain cannot be judged again at each change of them.
+    #[error(
+        "the revocation check's directory {} cannot be watched: {why}",
+        directory.display()
+    )]
+    Unwatched {
+        /// The directory.
+        directory: std::path::PathBuf,
+        /// What the kernel answered.
         why: String,
     },
     /// An [`NtsServer`]'s handshake completed with a client that offered
@@ -500,6 +546,9 @@ fn build_refusal(host: &str, offered: Offered) -> String {
 pub struct Client {
     /// The connection every server is asked by.
     connector: SslConnector,
+    /// What every chain it verifies is asked of (decision 0415): the
+    /// machine's, unless it is told another.
+    revocations: Arc<Revocations>,
     /// The application protocols it offers by ALPN (RFC 7301), as the
     /// list writes them: none where it offers none.
     offered: Option<Vec<u8>>,
@@ -582,6 +631,7 @@ impl Client {
         }
         Ok(Self {
             connector: machine_connector(builder(Peer::Foreign(None).tls(), None)?, &machine)?,
+            revocations: Revocations::machine(),
             peer: Peer::Foreign(None),
             excepted: (exceptions.clone(), excepted),
             building: false,
@@ -660,11 +710,24 @@ impl Client {
         }
         Ok(Self {
             connector: made(peer)?,
+            revocations: Revocations::machine(),
             peer,
             excepted: (exceptions, excepted),
             building: false,
             offered: None,
         })
+    }
+
+    /// The same, asking every chain it verifies of `revocations` in place
+    /// of the machine's: a test's world, with a list and a table of its
+    /// own.
+    #[must_use]
+    #[cfg(test)]
+    pub(crate) fn judging(self, revocations: Arc<Revocations>) -> Self {
+        Self {
+            revocations,
+            ..self
+        }
     }
 
     /// The same, offering `protocols` by ALPN (RFC 7301) in every
@@ -683,8 +746,32 @@ impl Client {
         })
     }
 
+    /// A connection's configuration by `connector`: the protocols it
+    /// offers, and the revocation check in its verification callback,
+    /// which leaves what it found in the slot.
+    fn configured(
+        &self,
+        connector: &SslConnector,
+    ) -> Result<(atomos_openssl::ssl::ConnectConfiguration, Slot), atomos_openssl::error::ErrorStack>
+    {
+        let mut configured = connector.configure()?;
+        if let Some(list) = &self.offered {
+            configured.set_alpn_protos(list)?;
+        }
+        let slot = Slot::default();
+        let (revocations, found) = (Arc::clone(&self.revocations), Arc::clone(&slot));
+        configured.set_verify_callback(SslVerifyMode::PEER, move |verified, context| {
+            revocations.verified(verified, context, &found)
+        });
+        Ok((configured, slot))
+    }
+
     /// A handshake for `host` over `stream`: the connection, or why there
-    /// is none. How long each step may take is the stream's to say.
+    /// is none. How long each step may take is the stream's to say. The
+    /// server's chain, once OpenSSL found it valid, is asked of the
+    /// revocation list and the project's register ([`revocation`]):
+    /// [`Error::Revoked`] where a certificate of it is revoked, and the
+    /// verdict otherwise on the stream ([`Stream::revocation`]).
     ///
     /// # Errors
     ///
@@ -694,14 +781,14 @@ impl Client {
     /// agrees, [`Error::Unmet`] where the handshake was refused otherwise.
     pub fn connect<S: Read + Write>(&self, host: &str, stream: S) -> Result<Stream<S>, Error> {
         let (connector, asked) = asked_by(&self.excepted, &self.connector, host);
-        let mut configured = connector.configure().map_err(unmade)?;
-        if let Some(list) = &self.offered {
-            configured.set_alpn_protos(list).map_err(unmade)?;
-        }
+        let (configured, slot) = self.configured(connector).map_err(unmade)?;
         configured
             .connect(host, stream)
-            .map(Stream)
-            .map_err(|error| self.building(refused(host, error, self.asking(asked))))
+            .map(|ssl| Stream::judged(ssl, &slot, &self.revocations))
+            .map_err(|error| {
+                revocation::refusal(host, &slot)
+                    .unwrap_or_else(|| self.building(refused(host, error, self.asking(asked))))
+            })
     }
 
     /// `error`, said as a build's fetch says it where this client fetches
@@ -976,7 +1063,15 @@ fn unmet<S>(error: atomos_openssl::ssl::Unfinished<S>) -> String {
 }
 
 /// A connection over TLS, over the stream it was made on.
-pub struct Stream<S>(SslStream<S>);
+pub struct Stream<S>(
+    /// OpenSSL's session.
+    SslStream<S>,
+    /// The peer as the revocation check judged it, and its judgement;
+    /// none where nothing was judged -- a server that asks no client for
+    /// a certificate, a [`Device`] taken by its key -- and the parts it was
+    /// judged by, which judge it again.
+    Option<(Judged, Judgement, Arc<Revocations>)>,
+);
 
 impl<S> fmt::Debug for Stream<S> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -985,6 +1080,46 @@ impl<S> fmt::Debug for Stream<S> {
 }
 
 impl<S> Stream<S> {
+    /// A connection whose peer nothing judged.
+    pub(crate) fn unjudged(ssl: SslStream<S>) -> Self {
+        Self(ssl, None)
+    }
+
+    /// A handshake's connection, `ssl`, with what its revocation check
+    /// left in `slot`, judged by `revocations`.
+    pub(crate) fn judged(ssl: SslStream<S>, slot: &Slot, revocations: &Arc<Revocations>) -> Self {
+        let judged = slot
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .and_then(Found::judged)
+            .map(|(judged, judgement)| (judged, judgement, Arc::clone(revocations)));
+        Self(ssl, judged)
+    }
+
+    /// The peer's verdict of revocation as the handshake judged it
+    /// (decision 0415 item 7): not revoked as of a moment, or not known
+    /// and why, and which clock it rests on is late -- a connection is
+    /// never made with a revoked one. None where nothing was judged: a
+    /// server that asks no client for a certificate, a [`Device`].
+    #[must_use]
+    pub fn revocation(&self) -> Option<&Judgement> {
+        self.1.as_ref().map(|(_, judgement, _)| judgement)
+    }
+
+    /// The peer judged again by the parts its handshake was judged by, as
+    /// they are now -- what a program that holds the connection open asks
+    /// at each change its [`Revocations::watch`] tells, and closes the
+    /// connection where it is revoked (decision 0379 item 6): the same
+    /// peer, the same one function, the same reader. None where nothing was
+    /// judged.
+    #[must_use]
+    pub fn judged_again(&mut self) -> Option<Judgement> {
+        let (judged, judgement, revocations) = self.1.as_mut()?;
+        *judgement = revocations.judge(judged, std::time::SystemTime::now());
+        Some(*judgement)
+    }
+
     /// The stream it is made over, to set how long a step may take.
     pub fn get_mut(&mut self) -> &mut S {
         self.0.get_mut()

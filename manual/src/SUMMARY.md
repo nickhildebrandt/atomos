@@ -169,6 +169,7 @@
   - [Development environments](concepts/development-environments.md)
 - [Trust, keys and updates](concepts/trust-keys-and-updates.md)
   - [Trust and keys](concepts/trust-and-keys.md)
+  - [Revoked certificates](concepts/revoked-certificates.md)
   - [Administrators and their rights](concepts/administrators-and-rights.md)
   - [Updates and boot assessment](concepts/updates-and-boot-assessment.md)
   - [The velocity brake](concepts/the-velocity-brake.md)

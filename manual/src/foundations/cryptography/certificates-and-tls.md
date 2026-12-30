@@ -71,6 +71,11 @@ unanswered check as a pass, which an attacker who blocks the check exploits.
 The better answer is a short life: a certificate valid for days, or for
 minutes, needs no revocation, because it expires before revocation would
 reach anybody.
+A third way keeps the list on the verifier: a compact set of every
+revocation, fetched ahead of time, which is asked without contacting
+anybody while a connection opens. Firefox does this with Mozilla's CRLite,
+and every atomos machine does the same for all its programs
+([Revoked certificates](../../concepts/revoked-certificates.md)).
 
 ### Public and private authorities
 

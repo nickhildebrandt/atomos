@@ -47,6 +47,20 @@ pub const LONGEST: usize = 256 << 20;
 /// deltas at two a day, ten times over.
 const MOST_FILTERS: usize = 1_024;
 
+/// Where the machine keeps its revocation list, which its fetcher alone
+/// writes: the directory whose events tell a program of a new one
+/// (decision 0415 item 4). The register's table of standing has its own
+/// ([`crate::standing::DIRECTORY`]).
+pub const DIRECTORY: &str = "/var/lib/atomos/revocation";
+
+/// The machine's list, as the fetcher writes it: written, synced and
+/// renamed into place.
+pub const PATH: &str = "/var/lib/atomos/revocation/list";
+
+/// The image's list, verified when the image was built: the floor a
+/// machine starts from, read where it is newer than [`PATH`].
+pub const FLOOR: &str = "/usr/share/atomos/revocation/list";
+
 /// How long after its signed moment a list is late: three of Mozilla's
 /// publications missed (decision 0415 item 7).
 pub const LATE: u64 = 36 * 60 * 60 * 1_000;

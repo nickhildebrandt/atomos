@@ -409,6 +409,22 @@ Added for atomos:
   the callback, a failure and a panic ending the handshake, a context
   whose callback was not kept, and the extension's list read entry by
   entry -- malformed, cut short, of another type -- (`raw::ssl::tests`).
+- For the one revocation check of every handshake (decision 0415, roadmap
+  M4.296), taken on 2026-12-29 from rust-openssl 0.10.83 and trimmed as
+  the rest: `X509StoreContextRef::{chain, set_error}` and
+  `X509VerifyResult::APPLICATION_VERIFICATION`; and atomos's own:
+  `X509VerifyResult::CERT_REVOKED`, which TLS answers with its
+  `certificate_revoked` alert, and the timestamps a certificate embeds
+  (RFC 6962 section 3.3), `X509Ref::signed_certificate_timestamps` over
+  `X509_get_ext_d2i` with `raw::ct`'s `Sct`, each read by its version, its
+  log and its moment -- rust-openssl binds them only in `openssl-sys`, as
+  `unsafe` code. What was taken is as upstream has it. Their tests: a
+  callback refusing a verified chain as revoked, the peer hearing the
+  alert (`raw::ssl::tests`); a certificate's timestamps read back, and
+  one without them or with a broken extension reading none, its error
+  queue left empty (`raw::x509::tests`); and RFC 6962's version and a
+  timestamp of no log, `SCT_new(3)`'s, bound for that test alone
+  (`raw::ct::tests`).
 - The tests of the binding itself: `bindings.list` and `ffi.rs` name the
   same symbols, the list is sorted, a version before 3.5 is refused, and
   the test program's own ELF image needs libcrypto's `OPENSSL_3.5.0`
@@ -555,6 +571,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/raw/ffi.rs`
 - own -> `src/raw/header_macros.rs`
 - own -> `src/raw/pem.rs` -- one PEM block of a label of the caller's over OpenSSL's generic `PEM_write_bio` and `PEM_read_bio`; rust-openssl reaches PEM only through each type's own functions
+- own -> `src/raw/ct.rs` -- RFC 6962's timestamps a certificate embeds, each by its version, its log and its moment; rust-openssl binds them only in `openssl-sys`, as `unsafe` code
 - own -> `src/raw/quic/mod.rs` -- QUIC's TLS handshake through OpenSSL 3.5's interface for third-party QUIC stacks and the header protection's mask; rust-openssl has no such layer
 - own -> `src/raw/quic/tests.rs` -- its tests
 - own -> `src/raw/secret_service.rs`

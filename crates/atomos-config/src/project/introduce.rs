@@ -141,7 +141,7 @@ pub struct NamedBy {
 impl Trust {
     /// Where the root is put, among the machine's own authorities, where
     /// Debian's `ca-certificates` takes a local one from.
-    pub const FILE: &'static str = "/usr/local/share/ca-certificates/atomos-instance.crt";
+    pub const FILE: &'static str = atomos_cryptography::tls::trust::PROJECT_ROOT;
 
     /// The bundle every client reads the authorities from, which the trust
     /// module writes with the root in it, as Debian's

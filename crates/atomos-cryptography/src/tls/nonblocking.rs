@@ -58,6 +58,7 @@
 
 use std::fmt;
 use std::io::{Read, Write};
+use std::sync::{Arc, PoisonError};
 
 use atomos_openssl::ec::EcGroup;
 use atomos_openssl::error::ErrorStack;
@@ -68,6 +69,7 @@ use atomos_openssl::ssl::{
 };
 use atomos_openssl::x509::X509;
 
+use super::revocation::{Found, Judged, Judgement, Revocations, Slot, refusal};
 use super::{Asked, Client, NO_SITE_READ, Offered, alpn_list, server};
 use crate::policy::{Named, Peer};
 
@@ -134,6 +136,12 @@ pub enum Error {
     /// The socket failed under the session.
     #[error("the socket under the TLS session failed")]
     Socket(#[source] std::io::Error),
+    /// The revocation check refused the server, as a blocking client's
+    /// does: [`super::Error::Revoked`], naming the host, the certificate,
+    /// who said it is revoked and as of when; or [`super::Error::Unjudged`],
+    /// a chain that could not be asked of the list.
+    #[error(transparent)]
+    Revocation(super::Error),
 }
 
 /// A server of many connections over sockets that do not wait: what
@@ -237,6 +245,8 @@ impl Acceptor {
         let made = Ssl::new(self.server.context()).and_then(|ssl| SslStream::new(ssl, stream));
         made.map(|stream| Session {
             stream,
+            judging: None,
+            judged: None,
             side: Side::Server,
             established: false,
             refused: (
@@ -273,17 +283,21 @@ impl Client {
     ) -> Result<Session<S>, Error> {
         let list = alpn_list(protocols).map_err(|why| Error::Unmade { why })?;
         let (connector, asked) = super::asked_by(&self.excepted, &self.connector, host);
-        let made = connector
-            .configure()
-            .and_then(|configured| configured.into_ssl(host))
-            .and_then(|mut ssl| {
-                if !list.is_empty() {
-                    ssl.set_alpn_protos(&list)?;
-                }
-                SslStream::new(ssl, stream)
-            });
+        let (configured, slot) = self.configured(connector).map_err(unmade)?;
+        let made = configured.into_ssl(host).and_then(|mut ssl| {
+            if !list.is_empty() {
+                ssl.set_alpn_protos(&list)?;
+            }
+            SslStream::new(ssl, stream)
+        });
         made.map(|stream| Session {
             stream,
+            judging: Some(Judging {
+                host: host.to_owned(),
+                slot,
+                revocations: Arc::clone(&self.revocations),
+            }),
+            judged: None,
             side: Side::Client,
             established: false,
             refused: (
@@ -306,12 +320,30 @@ enum Side {
 /// step at a time.
 pub struct Session<S> {
     stream: SslStream<S>,
+    /// How a client's handshake judges its server (decision 0415 item 5);
+    /// none for a server's, which asks no client for a certificate.
+    judging: Option<Judging>,
+    /// The server as its handshake judged it, and the verdict, once the
+    /// handshake is done.
+    judged: Option<(Judged, Judgement)>,
     side: Side,
     established: bool,
     /// Whom a refusal of an older offer names -- the server, or the site
     /// a visitor asked for, where its certificate names one -- and how
     /// this end asked.
     refused: (Option<Named>, Asked),
+}
+
+/// How a client's session judges its server: by the host it asked for,
+/// what its revocation check leaves for the handshake to read, and the
+/// parts it judges by, which judge it again.
+struct Judging {
+    /// The host asked for, as an error names the server.
+    host: String,
+    /// What the verification callback found.
+    slot: Slot,
+    /// The parts the server is judged by.
+    revocations: Arc<Revocations>,
 }
 
 impl<S> fmt::Debug for Session<S> {
@@ -335,6 +367,26 @@ impl<S> Session<S> {
     #[must_use]
     pub const fn is_established(&self) -> bool {
         self.established
+    }
+
+    /// The server's verdict of revocation as the client's handshake judged
+    /// it, once it is done ([`super::Stream::revocation`]); none for a
+    /// server's session, which judges no client.
+    #[must_use]
+    pub fn revocation(&self) -> Option<&Judgement> {
+        self.judged.as_ref().map(|(_, judgement)| judgement)
+    }
+
+    /// The server judged again by the parts its handshake was judged by,
+    /// as they are now ([`super::Stream::judged_again`]): what a program
+    /// that holds the session open asks at each change its
+    /// [`Revocations::watch`] tells. None where nothing was judged.
+    #[must_use]
+    pub fn judged_again(&mut self) -> Option<Judgement> {
+        let (judged, judgement) = self.judged.as_mut()?;
+        let revocations = &self.judging.as_ref()?.revocations;
+        *judgement = revocations.judge(judged, std::time::SystemTime::now());
+        Some(*judgement)
     }
 
     /// Whether its handshake resumed a session by a ticket the client
@@ -379,8 +431,9 @@ impl<S: Read + Write> Session<S> {
     ///
     /// # Errors
     ///
-    /// [`Error::Unmet`] where it failed, [`Error::Socket`] where the
-    /// socket did.
+    /// [`Error::Revocation`] where the revocation check refused a client's
+    /// server, [`Error::Unmet`] where it failed otherwise, [`Error::Socket`]
+    /// where the socket did.
     pub fn handshake(&mut self) -> Result<Step<()>, Error> {
         if self.established {
             return Ok(Step::Done(()));
@@ -389,10 +442,29 @@ impl<S: Read + Write> Session<S> {
             Side::Server => self.stream.accept(),
             Side::Client => self.stream.connect(),
         };
+        // The slot is read once the handshake is done or failed, never at
+        // a step that waits: the callback may have judged the server in a
+        // step before the last (TLS 1.2's Finished, a flight read over
+        // several reads).
         let Err(error) = made else {
             self.established = true;
+            self.judged = self.judging.as_ref().and_then(|judging| {
+                judging
+                    .slot
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take()
+                    .and_then(Found::judged)
+            });
             return Ok(Step::Done(()));
         };
+        if let Some(refused) = self
+            .judging
+            .as_ref()
+            .and_then(|judging| refusal(&judging.host, &judging.slot))
+        {
+            return Err(Error::Revocation(refused));
+        }
         if matches!(
             error,
             ssl::Error::WantRead(_) | ssl::Error::WantWrite(_) | ssl::Error::Stream(Some(_))

@@ -34,10 +34,27 @@ atomos-error = { workspace = true }
 # crate that may depend on it (decision 0261), which the `deps` stage's
 # rule C-CRYPTO-1 holds.
 atomos-openssl = { workspace = true }
+# The one reader of the machine's revocation list and of the register's
+# table of standing, and its one call, which every chain a TLS handshake
+# verifies is asked of in `tls::revocation` (decision 0415): pure, it
+# computes no hash and reads no file -- the hashes are this crate's.
+atomos-revocation = { workspace = true }
 # The box every secret this crate makes, takes or hands back is held in,
 # wiped and never printed (decision 0156): its API names these types, and
 # re-exports none of them (§5d rule 11).
 atomos-secret = { workspace = true }
+# The directories of the revocation list and of the register's standing
+# watched by their own events, inotify(7), so that a new list or table is
+# taken at the next check without a poll (`tls::revocation`, decision 0415
+# item 4); and the kernel's processor clocks of the process and of its
+# threads, which show the tests that the password derivation computes its
+# lanes on threads other than the caller's (REQ-CRYPTO-265).
+atomos-syscall = { workspace = true }
+# The error number those calls answer, which `Revocations::watch` hands on
+# (§5d rule 11: named, never re-exported); and a thread's ID as the clocks
+# of atomos-syscall take it, read by the tests from the names
+# /proc/self/task lists (REQ-CRYPTO-265).
+atomos-syscall-process = { workspace = true }
 # A device's key and certificate written in hex as browsers and devices
 # write their digests (decision 0224); and the tests' known answers, written
 # as their documents write them (decision 0053).
@@ -54,13 +71,6 @@ tss-esapi = { optional = true, workspace = true }
 # The median a measurement's runs are said by, the one definition of a
 # quantile (decision 0343).
 atomos-statistics = { workspace = true }
-# The kernel's processor clocks of the process and of its threads, which
-# show that the password derivation computes its lanes on threads other
-# than the caller's (REQ-CRYPTO-265).
-atomos-syscall = { workspace = true }
-# A thread's ID as the clocks of atomos-syscall take it, read from the
-# names /proc/self/task lists (REQ-CRYPTO-265).
-atomos-syscall-process = { workspace = true }
 # How long a test waits, and the TLS fixtures several crates' tests share:
 # a root, a server certificate, `openssl s_server` (§5d rule 30).
 atomos-testkit = { workspace = true }

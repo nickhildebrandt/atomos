@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	a4b88e2797f87c64
+inputs	c1f5535ef85f388a
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -1316,6 +1316,7 @@ release	atomos-clocks 0.1.0	-
 release	atomos-clocks-alarms 0.1.0	-
 release	atomos-clocks-interface 0.1.0	-
 release	atomos-clocks-model 0.1.0	-
+release	atomos-clubcard 0.1.0	-
 release	atomos-code-coverage 0.1.0	-
 release	atomos-colour 0.1.0	-
 release	atomos-compliance 0.1.0	-
@@ -1442,6 +1443,7 @@ release	atomos-register 0.1.0	-
 release	atomos-removal 0.1.0	-
 release	atomos-resample 0.1.0	-
 release	atomos-revision 0.1.0	-
+release	atomos-revocation 0.1.0	-
 release	atomos-roadmap 0.1.0	-
 release	atomos-ruleset 0.1.0	-
 release	atomos-s3-generator 0.1.0	-
@@ -1800,6 +1802,7 @@ atomos-cli	atomos-cargo 0.1.0	-
 atomos-cli	atomos-cargo-workspace 0.1.0	-
 atomos-cli	atomos-catalogue 0.1.0	-
 atomos-cli	atomos-cli 0.1.0	-
+atomos-cli	atomos-clubcard 0.1.0	-
 atomos-cli	atomos-code-coverage 0.1.0	-
 atomos-cli	atomos-composition 0.1.0	-
 atomos-cli	atomos-config 0.1.0	-
@@ -1885,6 +1888,7 @@ atomos-cli	atomos-reflect 0.1.0	-
 atomos-cli	atomos-register 0.1.0	-
 atomos-cli	atomos-removal 0.1.0	-
 atomos-cli	atomos-revision 0.1.0	-
+atomos-cli	atomos-revocation 0.1.0	-
 atomos-cli	atomos-ruleset 0.1.0	-
 atomos-cli	atomos-scan 0.1.0	-
 atomos-cli	atomos-scand 0.1.0	-
@@ -2048,6 +2052,7 @@ atomos-manual-build	atomos-cargo 0.1.0	-
 atomos-manual-build	atomos-cargo-workspace 0.1.0	-
 atomos-manual-build	atomos-catalogue 0.1.0	-
 atomos-manual-build	atomos-cli 0.1.0	-
+atomos-manual-build	atomos-clubcard 0.1.0	-
 atomos-manual-build	atomos-code-coverage 0.1.0	-
 atomos-manual-build	atomos-colour 0.1.0	-
 atomos-manual-build	atomos-compliance 0.1.0	-
@@ -2144,6 +2149,7 @@ atomos-manual-build	atomos-register 0.1.0	-
 atomos-manual-build	atomos-removal 0.1.0	-
 atomos-manual-build	atomos-resample 0.1.0	-
 atomos-manual-build	atomos-revision 0.1.0	-
+atomos-manual-build	atomos-revocation 0.1.0	-
 atomos-manual-build	atomos-roadmap 0.1.0	-
 atomos-manual-build	atomos-ruleset 0.1.0	-
 atomos-manual-build	atomos-s3-generator 0.1.0	-

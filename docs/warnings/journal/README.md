@@ -696,6 +696,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`time-server-silent`](#time-server-silent) | `atomos-time` | A time server's last request had no answer |
 | [`time-status-unwritten`](#time-status-unwritten) | `atomos-time` | The time service's status could not be written |
 | [`time-status-unreadable`](#time-status-unreadable) | `atomos-time` | The time service's status could not be read |
+| [`time-server-certificate-revoked`](#time-server-certificate-revoked) | `atomos-time` | The NTS server's own certificate is revoked |
+| [`time-server-certificate-standing`](#time-server-certificate-standing) | `atomos-time` | The NTS server's own certificate stands again |
+| [`time-server-certificate-unfollowed`](#time-server-certificate-unfollowed) | `atomos-time` | The NTS server cannot follow its own certificate's standing |
 | [`saved-time-failed`](#saved-time-failed) | `atomos-time` | The time saved for the next boot could not be read or saved |
 | [`clock-synchronised`](#clock-synchronised) | `atomos-time` | The clock is synchronised |
 | [`clock-not-synchronised`](#clock-not-synchronised) | `atomos-time` | The clock is not synchronised yet |
@@ -9136,6 +9139,42 @@ The status record the synchronising process writes, /run/atomos-time/status, cou
 ### What to do
 
 See whether atomos-time.service runs: it writes the record as it starts and after every round.
+
+## time-server-certificate-revoked
+
+**The NTS server's own certificate is revoked.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=eb45239876614cf1bdb8e22c889ccf4e`
+
+### What it says
+
+The time service's NTS server judges its own certificate as its clients judge it -- by the machine's revocation list and the project's register -- when it starts and at each new list or table, and says when it is found revoked, with who said so and as of when (decision 0415 item 5). It goes on serving it: refusing would take the time from every client at once, and its clients refuse it by themselves. The alert stands until time-server-certificate-standing says otherwise.
+
+### What to do
+
+The certificate is replaced: the project's authority issues the server a new one, or, for a certificate a public authority issued, its renewal is run. Its clients agree no keys with the server until then.
+
+## time-server-certificate-standing
+
+**The NTS server's own certificate stands again.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8926529f61114c4c983a66c7e4f3688b`
+
+### What it says
+
+The time service's NTS server, which had said its own certificate revoked or not to be asked of the revocation list, finds it standing again at a new list or table: not revoked, or not known to be (decision 0415 item 5). It ends what time-server-certificate-revoked and time-server-certificate-unfollowed said.
+
+### What to do
+
+Nothing: this is the end of the earlier alert.
+
+## time-server-certificate-unfollowed
+
+**The NTS server cannot follow its own certificate's standing.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5212cd936b2944dbb56c7ee27d6689f6`
+
+### What it says
+
+The time service's NTS server could not watch the revocation list's directory or the register's table's, its wait for a change of them failed, or its own chain could not be asked of the list: it serves on, and its own certificate's standing is not known. The entry says why.
+
+### What to do
+
+See whether /var/lib/atomos/revocation and /var/lib/atomos/standing are there: the image lays them, the revocation list's fetcher writes into the first, and the register's answers into the second.
 
 ## saved-time-failed
 

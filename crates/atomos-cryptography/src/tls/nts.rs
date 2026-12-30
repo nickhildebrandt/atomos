@@ -44,6 +44,7 @@ use atomos_openssl::ssl::{
 use atomos_openssl::x509::{X509, X509StoreContextRef};
 use atomos_secret::SecretString;
 
+use super::revocation::{OwnChain, Revocations, Slot};
 use super::{Asked, Error, Exceptions, Offered, Stream, server, spoken, trust, unmade};
 use crate::approved::PUBLIC_TIME;
 use crate::policy::{self, Allowance, Peer, TlsVersion};
@@ -280,6 +281,9 @@ pub struct NtsClient {
     foreign: SslConnector,
     /// The connection the clock of a machine of the project is asked by.
     own: SslConnector,
+    /// What every chain it verifies is asked of (decision 0415): the
+    /// machine's, unless it is told another.
+    revocations: Arc<Revocations>,
 }
 
 /// How a server of the world's is asked: at the minimum of its category
@@ -341,6 +345,7 @@ impl NtsClient {
         Ok(Self {
             foreign: made(FOREIGN)?,
             own: made(Peer::Own)?,
+            revocations: Revocations::machine(),
         })
     }
 
@@ -363,7 +368,19 @@ impl NtsClient {
         Ok(Self {
             foreign: made(FOREIGN)?,
             own: made(Peer::Own)?,
+            revocations: Revocations::machine(),
         })
+    }
+
+    /// The same, asking every chain it verifies of `revocations` in place
+    /// of the machine's: a test's world.
+    #[must_use]
+    #[cfg(test)]
+    pub(crate) fn judging(self, revocations: Arc<Revocations>) -> Self {
+        Self {
+            revocations,
+            ..self
+        }
     }
 
     /// The key exchange's handshake for `host` over `stream`, the server's
@@ -393,7 +410,7 @@ impl NtsClient {
         dates: Dates,
         now: i64,
     ) -> Result<(Stream<S>, Validity), Error> {
-        Self::handshake(
+        self.handshake(
             (
                 &self.foreign,
                 Asked::Excepting(in_tls13(Some(PUBLIC_TIME.minimum))),
@@ -419,7 +436,7 @@ impl NtsClient {
         stream: S,
         dates: Dates,
     ) -> Result<(Stream<S>, Validity), Error> {
-        Self::handshake(
+        self.handshake(
             (&self.own, Asked::Fixed(super::BETWEEN_MACHINES)),
             host,
             stream,
@@ -430,6 +447,7 @@ impl NtsClient {
 
     /// The handshake by `connector`, the machine's clock reading `now`.
     fn handshake<S: Read + Write>(
+        &self,
         (connector, asked): (&SslConnector, Asked),
         host: &str,
         stream: S,
@@ -439,19 +457,31 @@ impl NtsClient {
         let mut configured = connector.configure().map_err(unmade)?;
         configured.param_mut().set_time(dates.moment(now));
         let judged = Arc::new(Judged::new());
-        if dates.unsynchronised {
-            // Every verdict OpenSSL reaches is handed here, one a
-            // certificate of the chain at least, and judged by the dates'
-            // rule.
-            let told = Arc::clone(&judged);
-            configured.set_verify_callback(SslVerifyMode::PEER, move |verified, context| {
+        let slot = Slot::default();
+        // Every verdict OpenSSL reaches is handed here, one a certificate of
+        // the chain at least: judged by the dates' rule while the clock is
+        // not set, and the chain OpenSSL found valid asked of the
+        // revocation list always (decision 0415 item 5).
+        let (told, revocations, found) = (
+            Arc::clone(&judged),
+            Arc::clone(&self.revocations),
+            Arc::clone(&slot),
+        );
+        configured.set_verify_callback(SslVerifyMode::PEER, move |verified, context| {
+            let verified = if dates.unsynchronised {
                 dates.stands(verified, context, &told)
-            });
-        }
+            } else {
+                verified
+            };
+            revocations.verified(verified, context, &found)
+        });
         let stream = configured
             .connect(host, stream)
-            .map(Stream)
-            .map_err(|error| tls13_alone(super::refused(host, error, asked)))?;
+            .map(|ssl| Stream::judged(ssl, &slot, &self.revocations))
+            .map_err(|error| {
+                super::revocation::refusal(host, &slot)
+                    .unwrap_or_else(|| tls13_alone(super::refused(host, error, asked)))
+            })?;
         // OpenSSL's client refuses a protocol it did not offer, so what
         // is left is a server that agreed none.
         if stream.protocol() != Some(NTS_PROTOCOL) {
@@ -470,6 +500,10 @@ impl NtsClient {
 
 /// A server of NTS's key exchange, showing one certificate and its chain.
 pub struct NtsServer {
+    /// The chain it presents, PEM, as its own chain is judged by.
+    certificate: Vec<u8>,
+    /// What its own chain is judged by (decision 0415 item 5).
+    revocations: Arc<Revocations>,
     acceptor: SslAcceptor,
     /// Where each handshake's session notes the site its visitor asked
     /// for, which a refusal names ([`Greeted`]).
@@ -577,11 +611,35 @@ impl NtsServer {
                 })
             });
             Ok(Self {
+                certificate: certificate.to_vec(),
+                revocations: Revocations::machine(),
                 acceptor: acceptor.build(),
                 greeted,
             })
         })();
         made.map_err(unmade)
+    }
+
+    /// Its own chain, judged by the machine's revocation list and the
+    /// project's register as its clients judge it -- at its load, and again
+    /// at each change of the parts ([`OwnChain`]): what the server says of
+    /// itself, and goes on serving (decision 0415 item 5).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unwatched`] where the parts' directory cannot be watched.
+    pub fn own_chain(&self) -> Result<OwnChain, Error> {
+        OwnChain::of(Arc::clone(&self.revocations), &self.certificate)
+    }
+
+    /// The same, its own chain judged by `revocations`: a test's world.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn judging(self, revocations: Arc<Revocations>) -> Self {
+        Self {
+            revocations,
+            ..self
+        }
     }
 
     /// A certificate for `name` its own key signs, valid for a day, and the
@@ -622,18 +680,22 @@ impl NtsServer {
     /// [`Error::Unasked`] where it completed with a client that offered no
     /// protocol, which is then closed.
     pub fn accept<S: Read + Write>(&self, stream: S) -> Result<Stream<S>, Error> {
-        let stream = self.acceptor.accept(stream).map(Stream).map_err(|error| {
-            let greeted = error
-                .midway()
-                .and_then(|midway| midway.ssl().ex_data(self.greeted).cloned());
-            let (site, served) =
-                greeted.map_or((None, None), |greeted| (greeted.site, greeted.served));
-            tls13_alone(super::unaccepted(
-                site.as_deref(),
-                error,
-                Asked::Excepting(served),
-            ))
-        })?;
+        let stream = self
+            .acceptor
+            .accept(stream)
+            .map(Stream::unjudged)
+            .map_err(|error| {
+                let greeted = error
+                    .midway()
+                    .and_then(|midway| midway.ssl().ex_data(self.greeted).cloned());
+                let (site, served) =
+                    greeted.map_or((None, None), |greeted| (greeted.site, greeted.served));
+                tls13_alone(super::unaccepted(
+                    site.as_deref(),
+                    error,
+                    Asked::Excepting(served),
+                ))
+            })?;
         if stream.protocol() != Some(NTS_PROTOCOL) {
             stream.close();
             return Err(Error::Unasked);
@@ -1822,6 +1884,8 @@ pub(crate) mod tests {
             super::agreed(offered).ok_or(Unagreed::ALERT_FATAL)
         });
         serving_nts(NtsServer {
+            certificate: presented.to_vec(),
+            revocations: super::Revocations::machine(),
             acceptor: acceptor.build(),
             greeted: greeted_index().expect("a slot"),
         })

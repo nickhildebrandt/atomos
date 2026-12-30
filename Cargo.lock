@@ -1170,6 +1170,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-openssl",
+ "atomos-revocation",
  "atomos-secret",
  "atomos-statistics",
  "atomos-syscall",

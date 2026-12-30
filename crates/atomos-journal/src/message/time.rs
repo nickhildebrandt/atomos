@@ -497,6 +497,60 @@ messages! {
         finding: None,
     };
 
+    /// The NTS server's own certificate is revoked.
+    TIME_SERVER_CERTIFICATE_REVOKED = Message {
+        id: 0xeb45_2398_7661_4cf1_bdb8_e22c_889c_cf4e,
+        name: "time-server-certificate-revoked",
+        subject: "The NTS server's own certificate is revoked",
+        explanation: "The time service's NTS server judges its own \
+                      certificate as its clients judge it -- by the machine's \
+                      revocation list and the project's register -- when it \
+                      starts and at each new list or table, and says when it \
+                      is found revoked, with who said so and as of when \
+                      (decision 0415 item 5). It goes on serving it: refusing \
+                      would take the time from every client at once, and its \
+                      clients refuse it by themselves. The alert stands until \
+                      time-server-certificate-standing says otherwise.",
+        remedy: "The certificate is replaced: the project's authority \
+                 issues the server a new one, or, for a certificate a public \
+                 authority issued, its renewal is run. Its clients agree no \
+                 keys with the server until then.",
+        finding: None,
+    };
+
+    /// The NTS server's own certificate stands again.
+    TIME_SERVER_CERTIFICATE_STANDING = Message {
+        id: 0x8926_529f_6111_4c4c_983a_66c7_e4f3_688b,
+        name: "time-server-certificate-standing",
+        subject: "The NTS server's own certificate stands again",
+        explanation: "The time service's NTS server, which had said its own \
+                      certificate revoked or not to be asked of the revocation \
+                      list, finds it standing again at a new list or table: \
+                      not revoked, or not known to be (decision 0415 item 5). \
+                      It ends what time-server-certificate-revoked and \
+                      time-server-certificate-unfollowed said.",
+        remedy: "Nothing: this is the end of the earlier alert.",
+        finding: None,
+    };
+
+    /// The NTS server cannot follow its own certificate's standing.
+    TIME_SERVER_CERTIFICATE_UNFOLLOWED = Message {
+        id: 0x5212_cd93_6b29_44db_b56c_7ee2_7d66_89f6,
+        name: "time-server-certificate-unfollowed",
+        subject: "The NTS server cannot follow its own certificate's standing",
+        explanation: "The time service's NTS server could not watch the \
+                      revocation list's directory or the register's table's, \
+                      its wait for a change of them failed, or its own \
+                      chain could not be asked of the list: it serves on, \
+                      and its own certificate's standing is not known. The \
+                      entry says why.",
+        remedy: "See whether /var/lib/atomos/revocation and \
+                 /var/lib/atomos/standing are there: the image lays them, the \
+                 revocation list's fetcher writes into the first, and the \
+                 register's answers into the second.",
+        finding: None,
+    };
+
     /// The time the clock was saved at could not be read or saved.
     SAVED_TIME_FAILED = Message {
         id: 0xdbd1_5d80_3ab2_4000_9636_40c1_6fe1_d9a3,

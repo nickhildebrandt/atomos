@@ -37,10 +37,25 @@
 use atomos_clubcard::Digest;
 
 use crate::bytes::Cursor;
-use crate::{Certificate, Moment, Source, Unread, Verdict};
+use crate::{Moment, Source, Unread, Verdict};
 
 /// The format's name, its first line.
 const NAME: &[u8] = b"atomos-revocation-project\n";
+
+/// Where the machine keeps the register's table of standing: a directory
+/// of its own, which the register's writer alone writes -- the list's
+/// fetcher cannot -- and whose events tell a program of a new table (the
+/// coordinator's ruling of 2026-12-29 23:52 on decision 0415 item 4).
+pub const DIRECTORY: &str = "/var/lib/atomos/standing";
+
+/// The table of standing as the register's answers write it (47-registeranswer):
+/// written, synced and renamed into place in [`DIRECTORY`].
+pub const PATH: &str = "/var/lib/atomos/standing/project";
+
+/// How long after the last register state that reached the machine a
+/// standing is stale: said after fifteen minutes without a fresh
+/// checkpoint, never enforced (decision 0379 item 8).
+pub const STALE: u64 = 15 * 60 * 1_000;
 
 /// The longest table read: a project of a million subjects.
 pub const LONGEST: usize = NAME.len() + 8 + 4 + 32 * 1_000_000;
@@ -210,16 +225,26 @@ impl Standing {
         self.moment
     }
 
-    /// A chain to the project's root: not revoked where the standing holds
-    /// every certificate's key, else revoked -- a chain of no certificate
-    /// holds none --, as of the last connected table.
+    /// Whether the standing is stale at `now`: the last connected table's
+    /// moment more than [`STALE`] before it. Said by whoever keeps the
+    /// standing, never enforced: a stale standing keeps its last answer
+    /// (decision 0379 item 8).
     #[must_use]
-    pub fn judge(&self, certificates: &[Certificate]) -> Verdict {
+    pub fn stale(&self, now: Moment) -> bool {
+        now.0.saturating_sub(self.moment.0) > STALE
+    }
+
+    /// The subjects whose keys are `keys` -- a chain to the project's root,
+    /// each of its certificates by its key, or one subject asked by its key
+    /// outside a handshake (an issuer before it issues, a port without
+    /// TLS): not revoked where the standing holds every key, else revoked
+    /// -- no key at all holds none --, as of the last connected table. The
+    /// one answer of the register's standing (decision 0415 item 6).
+    #[must_use]
+    pub fn judge<'a>(&self, keys: impl IntoIterator<Item = &'a Digest>) -> Verdict {
         let as_of = self.moment;
-        let standing = !certificates.is_empty()
-            && certificates
-                .iter()
-                .all(|certificate| self.holds(&certificate.subject_key));
+        let mut keys = keys.into_iter().peekable();
+        let standing = keys.peek().is_some() && keys.all(|key| self.holds(key));
         if standing {
             Verdict::NotRevoked {
                 source: Source::Register,

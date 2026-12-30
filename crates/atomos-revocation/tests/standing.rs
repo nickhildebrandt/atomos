@@ -213,3 +213,44 @@ fn each_fault_of_a_table_is_refused_at_its_byte() {
     let long = vec![0; LONGEST + 1];
     assert!(matches!(Table::read(&long).unwrap_err(), Unread::Long { at, .. } if at == LONGEST));
 }
+
+/// Verifies: REQ-REVOCATION-21, REQ-REVOCATION-23. Technique: boundary, partition. Oracle: specification.
+///
+/// A standing is stale past fifteen minutes, and keys stand only together:
+/// by 0379 item 8, stale after fifteen minutes without a connected table,
+/// said and never enforced; by 0415 item 6, subjects asked by their keys
+/// stand where the standing holds every one, as of the last connected
+/// table, and no key at all holds none.
+#[test]
+fn a_standing_is_stale_past_fifteen_minutes_and_keys_stand_only_together() {
+    use atomos_revocation::standing::{DIRECTORY, PATH, STALE};
+    use atomos_revocation::{Source, Verdict};
+    assert_eq!(STALE, 15 * 60 * 1_000);
+    // A directory of its own, apart from the list's, whose fetcher cannot
+    // write it.
+    assert_eq!(DIRECTORY, "/var/lib/atomos/standing");
+    assert_eq!(PATH, "/var/lib/atomos/standing/project");
+    assert_ne!(DIRECTORY, atomos_revocation::list::DIRECTORY);
+    let standing = Standing::new(table(1_000, &[1, 2]));
+    assert!(!standing.stale(Moment(1_000 + STALE)));
+    assert!(standing.stale(Moment(1_000 + STALE + 1)));
+    assert!(!standing.stale(Moment(0)));
+    let (held, other) = ([1; 32], [3; 32]);
+    let as_of = Moment(1_000);
+    assert_eq!(
+        standing.judge([&held, &[2; 32]]),
+        Verdict::NotRevoked {
+            source: Source::Register,
+            as_of
+        }
+    );
+    for keys in [vec![&held, &other], vec![&other], Vec::new()] {
+        assert_eq!(
+            standing.judge(keys),
+            Verdict::Revoked {
+                source: Source::Register,
+                as_of
+            }
+        );
+    }
+}

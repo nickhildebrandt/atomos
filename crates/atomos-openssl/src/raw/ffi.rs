@@ -142,6 +142,8 @@ pub type SSL = ssl_st;
 pub type SSL_CTX = ssl_ctx_st;
 /// OpenSSL's `CRYPTO_EX_DATA`, declared in `<openssl/types.h>`.
 pub type CRYPTO_EX_DATA = crypto_ex_data_st;
+/// OpenSSL's `SCT`, declared in `<openssl/types.h>`.
+pub type SCT = sct_st;
 /// OpenSSL's `OSSL_LIB_CTX`, declared in `<openssl/types.h>`.
 pub type OSSL_LIB_CTX = ossl_lib_ctx_st;
 /// OpenSSL's `OSSL_DISPATCH`, declared in `<openssl/types.h>`.
@@ -275,6 +277,8 @@ pub type X509_NAME_ENTRY = X509_name_entry_st;
 pub type X509_EXTENSION = X509_extension_st;
 /// OpenSSL's `X509_REQ`, declared in `<openssl/x509.h>`.
 pub type X509_REQ = X509_req_st;
+/// OpenSSL's `sct_version_t`, declared in `<openssl/ct.h>`.
+pub type sct_version_t = ::std::os::raw::c_int;
 /// OpenSSL's `SSL_METHOD`, declared in `<openssl/ssl.h>`.
 pub type SSL_METHOD = ssl_method_st;
 /// OpenSSL's `SSL_CIPHER`, declared in `<openssl/ssl.h>`.
@@ -485,6 +489,12 @@ pub struct ssl_st {
 pub struct ssl_ctx_st {
     _unused: [u8; 0],
 }
+/// OpenSSL's `struct sct_st`, declared (opaque) in `<openssl/types.h>`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct sct_st {
+    _unused: [u8; 0],
+}
 /// OpenSSL's `struct ossl_lib_ctx_st`, declared (opaque) in `<openssl/types.h>`.
 #[repr(C)]
 #[derive(Debug)]
@@ -611,6 +621,12 @@ pub struct X509_extension_st {
 pub struct X509_req_st {
     _unused: [u8; 0],
 }
+/// OpenSSL's `struct stack_st_SCT`, declared (opaque) in `<openssl/ct.h>`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct stack_st_SCT {
+    _unused: [u8; 0],
+}
 /// OpenSSL's `struct ssl_method_st`, declared (opaque) in `<openssl/ssl.h>`.
 #[repr(C)]
 #[derive(Debug)]
@@ -705,20 +721,6 @@ pub const OSSL_FUNC_SSL_QUIC_TLS_YIELD_SECRET: i32 = 2004;
 pub const OSSL_FUNC_SSL_QUIC_TLS_GOT_TRANSPORT_PARAMS: i32 = 2005;
 /// OpenSSL's `OSSL_FUNC_SSL_QUIC_TLS_ALERT`, defined in `<openssl/core_dispatch.h>`.
 pub const OSSL_FUNC_SSL_QUIC_TLS_ALERT: i32 = 2006;
-/// OpenSSL's `ERR_TXT_STRING`, defined in `<openssl/err.h>`.
-pub const ERR_TXT_STRING: i32 = 2;
-/// OpenSSL's `ERR_LIB_SYS`, defined in `<openssl/err.h>`.
-pub const ERR_LIB_SYS: i32 = 2;
-/// OpenSSL's `ERR_LIB_PEM`, defined in `<openssl/err.h>`.
-pub const ERR_LIB_PEM: i32 = 9;
-/// OpenSSL's `ERR_LIB_SSL`, defined in `<openssl/err.h>`.
-pub const ERR_LIB_SSL: i32 = 20;
-/// OpenSSL's `ERR_LIB_OFFSET`, defined in `<openssl/err.h>`.
-pub const ERR_LIB_OFFSET: i32 = 23;
-/// OpenSSL's `ERR_LIB_MASK`, defined in `<openssl/err.h>`.
-pub const ERR_LIB_MASK: i32 = 255;
-/// OpenSSL's `ERR_REASON_MASK`, defined in `<openssl/err.h>`.
-pub const ERR_REASON_MASK: i32 = 8388607;
 /// OpenSSL's `EVP_MAX_MD_SIZE`, defined in `<openssl/evp.h>`.
 pub const EVP_MAX_MD_SIZE: i32 = 64;
 /// OpenSSL's `NID_X9_62_prime256v1`, defined in `<openssl/obj_mac.h>`.
@@ -751,6 +753,8 @@ pub const NID_basic_constraints: i32 = 87;
 pub const NID_authority_key_identifier: i32 = 90;
 /// OpenSSL's `NID_ext_key_usage`, defined in `<openssl/obj_mac.h>`.
 pub const NID_ext_key_usage: i32 = 126;
+/// OpenSSL's `NID_ct_precert_scts`, defined in `<openssl/obj_mac.h>`.
+pub const NID_ct_precert_scts: i32 = 951;
 /// OpenSSL's `EVP_PKEY_RSA`, defined in `<openssl/evp.h>`.
 pub const EVP_PKEY_RSA: i32 = 6;
 /// OpenSSL's `EVP_PKEY_RSA_PSS`, defined in `<openssl/evp.h>`.
@@ -781,14 +785,32 @@ pub const EVP_CIPH_FLAG_AEAD_CIPHER: i32 = 2097152;
 pub const EVP_CTRL_GCM_GET_TAG: i32 = 16;
 /// OpenSSL's `EVP_CTRL_GCM_SET_TAG`, defined in `<openssl/evp.h>`.
 pub const EVP_CTRL_GCM_SET_TAG: i32 = 17;
+/// OpenSSL's `X509_V_OK`, defined in `<openssl/x509_vfy.h>`.
+pub const X509_V_OK: i32 = 0;
+/// OpenSSL's `X509_V_ERR_CERT_REVOKED`, defined in `<openssl/x509_vfy.h>`.
+pub const X509_V_ERR_CERT_REVOKED: i32 = 23;
+/// OpenSSL's `X509_V_ERR_APPLICATION_VERIFICATION`, defined in `<openssl/x509_vfy.h>`.
+pub const X509_V_ERR_APPLICATION_VERIFICATION: i32 = 50;
+/// OpenSSL's `ERR_TXT_STRING`, defined in `<openssl/err.h>`.
+pub const ERR_TXT_STRING: i32 = 2;
+/// OpenSSL's `ERR_LIB_SYS`, defined in `<openssl/err.h>`.
+pub const ERR_LIB_SYS: i32 = 2;
+/// OpenSSL's `ERR_LIB_PEM`, defined in `<openssl/err.h>`.
+pub const ERR_LIB_PEM: i32 = 9;
+/// OpenSSL's `ERR_LIB_SSL`, defined in `<openssl/err.h>`.
+pub const ERR_LIB_SSL: i32 = 20;
+/// OpenSSL's `ERR_LIB_OFFSET`, defined in `<openssl/err.h>`.
+pub const ERR_LIB_OFFSET: i32 = 23;
+/// OpenSSL's `ERR_LIB_MASK`, defined in `<openssl/err.h>`.
+pub const ERR_LIB_MASK: i32 = 255;
+/// OpenSSL's `ERR_REASON_MASK`, defined in `<openssl/err.h>`.
+pub const ERR_REASON_MASK: i32 = 8388607;
 /// OpenSSL's `EVP_KDF_HKDF_MODE_EXTRACT_AND_EXPAND`, defined in `<openssl/kdf.h>`.
 pub const EVP_KDF_HKDF_MODE_EXTRACT_AND_EXPAND: i32 = 0;
 /// OpenSSL's `EVP_KDF_HKDF_MODE_EXTRACT_ONLY`, defined in `<openssl/kdf.h>`.
 pub const EVP_KDF_HKDF_MODE_EXTRACT_ONLY: i32 = 1;
 /// OpenSSL's `EVP_KDF_HKDF_MODE_EXPAND_ONLY`, defined in `<openssl/kdf.h>`.
 pub const EVP_KDF_HKDF_MODE_EXPAND_ONLY: i32 = 2;
-/// OpenSSL's `X509_V_OK`, defined in `<openssl/x509_vfy.h>`.
-pub const X509_V_OK: i32 = 0;
 /// OpenSSL's `PEM_R_NO_START_LINE`, defined in `<openssl/pemerr.h>`.
 pub const PEM_R_NO_START_LINE: i32 = 108;
 /// OpenSSL's `RSA_PKCS1_PADDING`, defined in `<openssl/rsa.h>`.
@@ -1023,6 +1045,10 @@ const _: () = {
     ["Offset of field: X509_algor_st::parameter"]
         [::std::mem::offset_of!(X509_algor_st, parameter) - 8usize];
 };
+/// OpenSSL's `SCT_VERSION_NOT_SET`, an enumerator of `sct_version_t`, defined in `<openssl/ct.h>`.
+pub const sct_version_t_SCT_VERSION_NOT_SET: sct_version_t = -1;
+/// OpenSSL's `SCT_VERSION_V1`, an enumerator of `sct_version_t`, defined in `<openssl/ct.h>`.
+pub const sct_version_t_SCT_VERSION_V1: sct_version_t = 0;
 const _: () = {
     ["Size of v3_ext_ctx"][::std::mem::size_of::<v3_ext_ctx>() - 64usize];
     ["Alignment of v3_ext_ctx"][::std::mem::align_of::<v3_ext_ctx>() - 8usize];
@@ -1497,72 +1523,6 @@ unsafe extern "C" {
     pub fn OSSL_PARAM_construct_end() -> OSSL_PARAM;
     /// OpenSSL's `OSSL_PARAM_free`, declared in `<openssl/params.h>`.
     pub fn OSSL_PARAM_free(p: *mut OSSL_PARAM);
-    /// OpenSSL's `EC_GROUP_free`, declared in `<openssl/ec.h>`.
-    pub fn EC_GROUP_free(group: *mut EC_GROUP);
-    /// OpenSSL's `EC_GROUP_get_order`, declared in `<openssl/ec.h>`.
-    pub fn EC_GROUP_get_order(
-        group: *const EC_GROUP,
-        order: *mut BIGNUM,
-        ctx: *mut BN_CTX,
-    ) -> ::std::os::raw::c_int;
-    /// OpenSSL's `EC_GROUP_get_curve_name`, declared in `<openssl/ec.h>`.
-    pub fn EC_GROUP_get_curve_name(group: *const EC_GROUP) -> ::std::os::raw::c_int;
-    /// OpenSSL's `EC_GROUP_new_by_curve_name`, declared in `<openssl/ec.h>`.
-    pub fn EC_GROUP_new_by_curve_name(nid: ::std::os::raw::c_int) -> *mut EC_GROUP;
-    /// OpenSSL's `EC_POINT_new`, declared in `<openssl/ec.h>`.
-    pub fn EC_POINT_new(group: *const EC_GROUP) -> *mut EC_POINT;
-    /// OpenSSL's `EC_POINT_free`, declared in `<openssl/ec.h>`.
-    pub fn EC_POINT_free(point: *mut EC_POINT);
-    /// OpenSSL's `EC_POINT_point2oct`, declared in `<openssl/ec.h>`.
-    pub fn EC_POINT_point2oct(
-        group: *const EC_GROUP,
-        p: *const EC_POINT,
-        form: point_conversion_form_t,
-        buf: *mut ::std::os::raw::c_uchar,
-        len: usize,
-        ctx: *mut BN_CTX,
-    ) -> usize;
-    /// OpenSSL's `EC_POINT_oct2point`, declared in `<openssl/ec.h>`.
-    pub fn EC_POINT_oct2point(
-        group: *const EC_GROUP,
-        p: *mut EC_POINT,
-        buf: *const ::std::os::raw::c_uchar,
-        len: usize,
-        ctx: *mut BN_CTX,
-    ) -> ::std::os::raw::c_int;
-    /// OpenSSL's `EC_POINT_mul`, declared in `<openssl/ec.h>`.
-    pub fn EC_POINT_mul(
-        group: *const EC_GROUP,
-        r: *mut EC_POINT,
-        n: *const BIGNUM,
-        q: *const EC_POINT,
-        m: *const BIGNUM,
-        ctx: *mut BN_CTX,
-    ) -> ::std::os::raw::c_int;
-    /// OpenSSL's `ECDSA_SIG_free`, declared in `<openssl/ec.h>`.
-    pub fn ECDSA_SIG_free(sig: *mut ECDSA_SIG);
-    /// OpenSSL's `d2i_ECDSA_SIG`, declared in `<openssl/ec.h>`.
-    pub fn d2i_ECDSA_SIG(
-        a: *mut *mut ECDSA_SIG,
-        in_: *mut *const ::std::os::raw::c_uchar,
-        len: ::std::os::raw::c_long,
-    ) -> *mut ECDSA_SIG;
-    /// OpenSSL's `ECDSA_SIG_get0_r`, declared in `<openssl/ec.h>`.
-    pub fn ECDSA_SIG_get0_r(sig: *const ECDSA_SIG) -> *const BIGNUM;
-    /// OpenSSL's `ECDSA_SIG_get0_s`, declared in `<openssl/ec.h>`.
-    pub fn ECDSA_SIG_get0_s(sig: *const ECDSA_SIG) -> *const BIGNUM;
-    /// OpenSSL's `ERR_get_error_all`, declared in `<openssl/err.h>`.
-    pub fn ERR_get_error_all(
-        file: *mut *const ::std::os::raw::c_char,
-        line: *mut ::std::os::raw::c_int,
-        func: *mut *const ::std::os::raw::c_char,
-        data: *mut *const ::std::os::raw::c_char,
-        flags: *mut ::std::os::raw::c_int,
-    ) -> ::std::os::raw::c_ulong;
-    /// OpenSSL's `ERR_lib_error_string`, declared in `<openssl/err.h>`.
-    pub fn ERR_lib_error_string(code: ::std::os::raw::c_ulong) -> *const ::std::os::raw::c_char;
-    /// OpenSSL's `ERR_reason_error_string`, declared in `<openssl/err.h>`.
-    pub fn ERR_reason_error_string(code: ::std::os::raw::c_ulong) -> *const ::std::os::raw::c_char;
     /// OpenSSL's `OBJ_dup`, declared in `<openssl/objects.h>`.
     pub fn OBJ_dup(a: *const ASN1_OBJECT) -> *mut ASN1_OBJECT;
     /// OpenSSL's `OBJ_nid2ln`, declared in `<openssl/objects.h>`.
@@ -1930,25 +1890,60 @@ unsafe extern "C" {
         name_sz: usize,
         gname_len: *mut usize,
     ) -> ::std::os::raw::c_int;
-    /// OpenSSL's `EVP_KDF_free`, declared in `<openssl/kdf.h>`.
-    pub fn EVP_KDF_free(kdf: *mut EVP_KDF);
-    /// OpenSSL's `EVP_KDF_fetch`, declared in `<openssl/kdf.h>`.
-    pub fn EVP_KDF_fetch(
-        libctx: *mut OSSL_LIB_CTX,
-        algorithm: *const ::std::os::raw::c_char,
-        properties: *const ::std::os::raw::c_char,
-    ) -> *mut EVP_KDF;
-    /// OpenSSL's `EVP_KDF_CTX_new`, declared in `<openssl/kdf.h>`.
-    pub fn EVP_KDF_CTX_new(kdf: *mut EVP_KDF) -> *mut EVP_KDF_CTX;
-    /// OpenSSL's `EVP_KDF_CTX_free`, declared in `<openssl/kdf.h>`.
-    pub fn EVP_KDF_CTX_free(ctx: *mut EVP_KDF_CTX);
-    /// OpenSSL's `EVP_KDF_derive`, declared in `<openssl/kdf.h>`.
-    pub fn EVP_KDF_derive(
-        ctx: *mut EVP_KDF_CTX,
-        key: *mut ::std::os::raw::c_uchar,
-        keylen: usize,
-        params: *const OSSL_PARAM,
+    /// OpenSSL's `EC_GROUP_free`, declared in `<openssl/ec.h>`.
+    pub fn EC_GROUP_free(group: *mut EC_GROUP);
+    /// OpenSSL's `EC_GROUP_get_order`, declared in `<openssl/ec.h>`.
+    pub fn EC_GROUP_get_order(
+        group: *const EC_GROUP,
+        order: *mut BIGNUM,
+        ctx: *mut BN_CTX,
     ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EC_GROUP_get_curve_name`, declared in `<openssl/ec.h>`.
+    pub fn EC_GROUP_get_curve_name(group: *const EC_GROUP) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EC_GROUP_new_by_curve_name`, declared in `<openssl/ec.h>`.
+    pub fn EC_GROUP_new_by_curve_name(nid: ::std::os::raw::c_int) -> *mut EC_GROUP;
+    /// OpenSSL's `EC_POINT_new`, declared in `<openssl/ec.h>`.
+    pub fn EC_POINT_new(group: *const EC_GROUP) -> *mut EC_POINT;
+    /// OpenSSL's `EC_POINT_free`, declared in `<openssl/ec.h>`.
+    pub fn EC_POINT_free(point: *mut EC_POINT);
+    /// OpenSSL's `EC_POINT_point2oct`, declared in `<openssl/ec.h>`.
+    pub fn EC_POINT_point2oct(
+        group: *const EC_GROUP,
+        p: *const EC_POINT,
+        form: point_conversion_form_t,
+        buf: *mut ::std::os::raw::c_uchar,
+        len: usize,
+        ctx: *mut BN_CTX,
+    ) -> usize;
+    /// OpenSSL's `EC_POINT_oct2point`, declared in `<openssl/ec.h>`.
+    pub fn EC_POINT_oct2point(
+        group: *const EC_GROUP,
+        p: *mut EC_POINT,
+        buf: *const ::std::os::raw::c_uchar,
+        len: usize,
+        ctx: *mut BN_CTX,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EC_POINT_mul`, declared in `<openssl/ec.h>`.
+    pub fn EC_POINT_mul(
+        group: *const EC_GROUP,
+        r: *mut EC_POINT,
+        n: *const BIGNUM,
+        q: *const EC_POINT,
+        m: *const BIGNUM,
+        ctx: *mut BN_CTX,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `ECDSA_SIG_free`, declared in `<openssl/ec.h>`.
+    pub fn ECDSA_SIG_free(sig: *mut ECDSA_SIG);
+    /// OpenSSL's `d2i_ECDSA_SIG`, declared in `<openssl/ec.h>`.
+    pub fn d2i_ECDSA_SIG(
+        a: *mut *mut ECDSA_SIG,
+        in_: *mut *const ::std::os::raw::c_uchar,
+        len: ::std::os::raw::c_long,
+    ) -> *mut ECDSA_SIG;
+    /// OpenSSL's `ECDSA_SIG_get0_r`, declared in `<openssl/ec.h>`.
+    pub fn ECDSA_SIG_get0_r(sig: *const ECDSA_SIG) -> *const BIGNUM;
+    /// OpenSSL's `ECDSA_SIG_get0_s`, declared in `<openssl/ec.h>`.
+    pub fn ECDSA_SIG_get0_s(sig: *const ECDSA_SIG) -> *const BIGNUM;
     /// OpenSSL's `X509_verify_cert`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_verify_cert(ctx: *mut X509_STORE_CTX) -> ::std::os::raw::c_int;
     /// OpenSSL's `X509_STORE_new`, declared in `<openssl/x509_vfy.h>`.
@@ -1984,12 +1979,16 @@ unsafe extern "C" {
     ) -> *mut ::std::os::raw::c_void;
     /// OpenSSL's `X509_STORE_CTX_get_error`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_STORE_CTX_get_error(ctx: *const X509_STORE_CTX) -> ::std::os::raw::c_int;
+    /// OpenSSL's `X509_STORE_CTX_set_error`, declared in `<openssl/x509_vfy.h>`.
+    pub fn X509_STORE_CTX_set_error(ctx: *mut X509_STORE_CTX, s: ::std::os::raw::c_int);
     /// OpenSSL's `X509_STORE_CTX_get_error_depth`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_STORE_CTX_get_error_depth(ctx: *const X509_STORE_CTX) -> ::std::os::raw::c_int;
     /// OpenSSL's `X509_STORE_CTX_get_current_cert`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_STORE_CTX_get_current_cert(ctx: *const X509_STORE_CTX) -> *mut X509;
     /// OpenSSL's `X509_STORE_CTX_set_current_cert`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_STORE_CTX_set_current_cert(ctx: *mut X509_STORE_CTX, x: *mut X509);
+    /// OpenSSL's `X509_STORE_CTX_get0_chain`, declared in `<openssl/x509_vfy.h>`.
+    pub fn X509_STORE_CTX_get0_chain(ctx: *const X509_STORE_CTX) -> *mut stack_st_X509;
     /// OpenSSL's `X509_STORE_CTX_set_cert`, declared in `<openssl/x509_vfy.h>`.
     pub fn X509_STORE_CTX_set_cert(ctx: *mut X509_STORE_CTX, target: *mut X509);
     /// OpenSSL's `X509_VERIFY_PARAM_new`, declared in `<openssl/x509_vfy.h>`.
@@ -2176,6 +2175,47 @@ unsafe extern "C" {
         crit: ::std::os::raw::c_int,
         data: *mut ASN1_OCTET_STRING,
     ) -> *mut X509_EXTENSION;
+    /// OpenSSL's `SCT_new`, declared in `<openssl/ct.h>`.
+    pub fn SCT_new() -> *mut SCT;
+    /// OpenSSL's `SCT_free`, declared in `<openssl/ct.h>`.
+    pub fn SCT_free(sct: *mut SCT);
+    /// OpenSSL's `SCT_get_version`, declared in `<openssl/ct.h>`.
+    pub fn SCT_get_version(sct: *const SCT) -> sct_version_t;
+    /// OpenSSL's `SCT_get0_log_id`, declared in `<openssl/ct.h>`.
+    pub fn SCT_get0_log_id(sct: *const SCT, log_id: *mut *mut ::std::os::raw::c_uchar) -> usize;
+    /// OpenSSL's `SCT_get_timestamp`, declared in `<openssl/ct.h>`.
+    pub fn SCT_get_timestamp(sct: *const SCT) -> u64;
+    /// OpenSSL's `ERR_get_error_all`, declared in `<openssl/err.h>`.
+    pub fn ERR_get_error_all(
+        file: *mut *const ::std::os::raw::c_char,
+        line: *mut ::std::os::raw::c_int,
+        func: *mut *const ::std::os::raw::c_char,
+        data: *mut *const ::std::os::raw::c_char,
+        flags: *mut ::std::os::raw::c_int,
+    ) -> ::std::os::raw::c_ulong;
+    /// OpenSSL's `ERR_lib_error_string`, declared in `<openssl/err.h>`.
+    pub fn ERR_lib_error_string(code: ::std::os::raw::c_ulong) -> *const ::std::os::raw::c_char;
+    /// OpenSSL's `ERR_reason_error_string`, declared in `<openssl/err.h>`.
+    pub fn ERR_reason_error_string(code: ::std::os::raw::c_ulong) -> *const ::std::os::raw::c_char;
+    /// OpenSSL's `EVP_KDF_free`, declared in `<openssl/kdf.h>`.
+    pub fn EVP_KDF_free(kdf: *mut EVP_KDF);
+    /// OpenSSL's `EVP_KDF_fetch`, declared in `<openssl/kdf.h>`.
+    pub fn EVP_KDF_fetch(
+        libctx: *mut OSSL_LIB_CTX,
+        algorithm: *const ::std::os::raw::c_char,
+        properties: *const ::std::os::raw::c_char,
+    ) -> *mut EVP_KDF;
+    /// OpenSSL's `EVP_KDF_CTX_new`, declared in `<openssl/kdf.h>`.
+    pub fn EVP_KDF_CTX_new(kdf: *mut EVP_KDF) -> *mut EVP_KDF_CTX;
+    /// OpenSSL's `EVP_KDF_CTX_free`, declared in `<openssl/kdf.h>`.
+    pub fn EVP_KDF_CTX_free(ctx: *mut EVP_KDF_CTX);
+    /// OpenSSL's `EVP_KDF_derive`, declared in `<openssl/kdf.h>`.
+    pub fn EVP_KDF_derive(
+        ctx: *mut EVP_KDF_CTX,
+        key: *mut ::std::os::raw::c_uchar,
+        keylen: usize,
+        params: *const OSSL_PARAM,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `PEM_read_bio`, declared in `<openssl/pem.h>`.
     pub fn PEM_read_bio(
         bp: *mut BIO,

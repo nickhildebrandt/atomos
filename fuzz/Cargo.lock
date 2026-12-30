@@ -610,7 +610,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-openssl",
+ "atomos-revocation",
  "atomos-secret",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "hex",
  "thiserror",
  "tss-esapi",

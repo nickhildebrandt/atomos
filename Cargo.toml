@@ -718,6 +718,7 @@ atomos-base-line = { path = "crates/atomos-base-line", version = "0.1.0" }
 atomos-recipe-runner = { path = "crates/atomos-recipe-runner", version = "0.1.0" }
 atomos-release-index = { path = "crates/atomos-release-index", version = "0.1.0" }
 atomos-register = { path = "crates/atomos-register", version = "0.1.0" }
+atomos-revocation = { path = "crates/atomos-revocation", version = "0.1.0" }
 atomos-network-manager = { path = "crates/atomos-network-manager", version = "0.1.0" }
 atomos-ip-address = { path = "crates/atomos-ip-address", version = "0.1.0" }
 atomos-network-plan = { path = "crates/atomos-network-plan", version = "0.1.0" }

@@ -173,6 +173,7 @@ pub(crate) mod bio;
 pub mod bn;
 pub mod cipher;
 pub mod cipher_ctx;
+pub mod ct;
 pub mod derive;
 pub mod ec;
 pub mod ecdsa;
@@ -517,6 +518,11 @@ mod tests {
             "NID_countryName",
             Offered::Standard,
             "an X.509 name's attribute",
+        ),
+        (
+            "NID_ct_precert_scts",
+            Offered::Standard,
+            "an X.509 extension: RFC 6962's embedded timestamps, read",
         ),
         (
             "NID_ecdsa_with_SHA384",

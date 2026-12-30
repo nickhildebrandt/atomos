@@ -270,6 +270,7 @@ NID_basic_constraints
 NID_code_sign
 NID_commonName
 NID_countryName
+NID_ct_precert_scts
 NID_ecdsa_with_SHA384
 NID_ext_key_usage
 NID_key_usage
@@ -352,6 +353,13 @@ RAND_bytes
 RAND_priv_bytes
 RSA_PKCS1_PADDING
 RSA_PKCS1_PSS_PADDING
+SCT
+SCT_free
+SCT_get0_log_id
+SCT_get_timestamp
+SCT_get_version
+# A test alone calls the next: a timestamp of no log read back (`ct`).
+SCT_new
 SSL
 SSL_AD_INTERNAL_ERROR
 SSL_AD_REASON_OFFSET
@@ -493,6 +501,7 @@ X509_STORE
 X509_STORE_CTX
 X509_STORE_CTX_cleanup
 X509_STORE_CTX_free
+X509_STORE_CTX_get0_chain
 X509_STORE_CTX_get_current_cert
 X509_STORE_CTX_get_error
 X509_STORE_CTX_get_error_depth
@@ -501,6 +510,7 @@ X509_STORE_CTX_init
 X509_STORE_CTX_new
 X509_STORE_CTX_set_cert
 X509_STORE_CTX_set_current_cert
+X509_STORE_CTX_set_error
 X509_STORE_add_cert
 X509_STORE_free
 X509_STORE_get1_all_certs
@@ -516,6 +526,8 @@ X509_VERIFY_PARAM_set_auth_level
 X509_VERIFY_PARAM_set_hostflags
 X509_VERIFY_PARAM_set_time
 X509_VERIFY_PARAM_st
+X509_V_ERR_APPLICATION_VERIFICATION
+X509_V_ERR_CERT_REVOKED
 X509_V_OK
 X509_add_ext
 X509_algor_st
@@ -595,6 +607,10 @@ point_conversion_form_t
 point_conversion_form_t_POINT_CONVERSION_COMPRESSED
 point_conversion_form_t_POINT_CONVERSION_HYBRID
 point_conversion_form_t_POINT_CONVERSION_UNCOMPRESSED
+sct_st
+sct_version_t
+sct_version_t_SCT_VERSION_NOT_SET
+sct_version_t_SCT_VERSION_V1
 ssl_cipher_st
 ssl_ctx_st
 ssl_method_st
@@ -603,6 +619,7 @@ ssl_st
 stack_st
 stack_st_ASN1_OBJECT
 stack_st_GENERAL_NAME
+stack_st_SCT
 stack_st_X509
 stack_st_void
 time_t

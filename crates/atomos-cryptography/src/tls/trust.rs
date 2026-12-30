@@ -79,6 +79,13 @@ const DEBIAN_BUNDLE: &str = "/etc/ssl/certs/ca-certificates.crt";
 /// The directory of hashed roots, where no variable names one.
 pub(crate) const DIRECTORY: &str = "/etc/ssl/certs";
 
+/// Where a machine of a project keeps the project's root among its
+/// authorities, where Debian's `ca-certificates` takes a local one from:
+/// the bundle holds it beside the distribution's, and the revocation
+/// check tells a chain to it by it, which the register's standing answers
+/// for (decision 0415 item 6; `atomos-config`'s `Trust::FILE`).
+pub const PROJECT_ROOT: &str = "/usr/local/share/ca-certificates/atomos-instance.crt";
+
 /// `AT_SECURE`, the auxiliary vector's entry that says the kernel started
 /// the program with raised privileges (`<linux/auxvec.h>`).
 const AT_SECURE: usize = 23;

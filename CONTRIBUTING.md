@@ -3590,7 +3590,13 @@ inherited from the workspace, each by the crate it is:
   `atomos-error`, a leaf whose one form it says OpenSSL's errors in (§5d
   rule 39), and `atomos-openssl`, OpenSSL's binding, which depends on
   nothing of this project and which no other crate may depend on (decision
-  0261). Every crate but
+  0261); `atomos-secret`, the box its secrets are held in (decision 0156);
+  and, for the one check of revocation every TLS handshake makes
+  (`tls::revocation`, decision 0415 item 5), `atomos-revocation`, the pure
+  reader of the machine's revocation list and of the register's standing,
+  on `atomos-clubcard` alone, and `atomos-syscall` with
+  `atomos-syscall-process`, whose inotify(7) tells it of a new list or
+  table. Every crate but
   `atomos-init` may reach it -- PID 1 stays free of OpenSSL -- and it
   reaches into none: the policy cannot inherit what it governs. The TLS
   checker's handshake (Q-249), which offers what the policy refuses, is its

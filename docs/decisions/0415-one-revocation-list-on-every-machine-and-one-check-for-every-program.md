@@ -10,7 +10,8 @@ coordinator's ruling of 2026-12-27 (archreview-r88, R88-5); items 6 and 7
 as the coordinator ruled on 2026-12-28 (D-20261228-0255, on the review
 coretech-r38 of 0379 beside this record); the owner's questions cr-2
 (item 3), cr-3 (item 5) and cr-4 (item 4) open; M4.268 built
-2026-12-28 (B1); the blocks after it not built ·
+2026-12-28 (B1); M4.296 built 2026-12-29 (B5, the one check); the
+other blocks not built ·
 **Paragraphs:** §4, §5d, §11, §11e, §12, §12f ·
 **Builds on:**
 [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
@@ -195,12 +196,21 @@ longest issuer's name was 272 bytes, the longest serial 21.
    ([decision 0261](0261-atomos-openssl-the-one-openssl-boundary.md),
    D-20261227-1526-10).
 
+   **A server's own chain** (the coordinator's ruling of 2026-12-29 19:15,
+   on revocationcheck's review) is judged by the same function, at the
+   server's load and at each change of the list or the table, and each
+   change of how it stands is said once in the journal and in the
+   machine's status. The server goes on serving a revoked chain: refusing
+   would take its service from every client at once, and its clients
+   refuse it by themselves.
+
 6. **The project's own authority, by the same call** (the enforcing point
    this record adds to 0379 item 9). The register's answers
    (47-registeranswer) compile, beside the SSH table, a table of standing
    for TLS: the SPKI hashes of every subject the register holds admitted
    and unlocked (devices, service certificates, issuing authorities, plane
-   instances), with its moment, written, synced and renamed, never
+   instances, and administrators' keys and receivers' pins, as amended
+   below), with its moment, written, synced and renamed, never
    shortened to nothing. A chain to the project's root holding a
    certificate whose key the table does not hold is refused; a locked
    device's certificate is refused everywhere but at the certificate
@@ -267,6 +277,17 @@ longest issuer's name was 272 bytes, the longest serial 21.
      table, for TLS and non-TLS ports alike. Which port or network a
      device belongs to is another fact and stays in RADIUS's own
      projection, which carries no standing.
+   - **Administrators' keys and receivers' pins** (the coordinator's
+     ruling of 2026-12-29 19:15, on revocationcheck's review). The table
+     also holds the key of every administrator the register holds admitted
+     and the pinned key of every machine's update receiver, before any
+     table ships: a receiver judges the administrator who issued a
+     pushing client's certificate by it, and a pinned client the
+     receiver's key (`atomos_cryptography::tls::mutual`). 47-registeranswer
+     writes them. Until a table is there, an absent table and an absent
+     row are two answers: no table is "not known" and admits, as for every
+     chain; a table without an administrator's row refuses that
+     administrator alone. Neither locks every administrator out.
 
 7. **Late or missing is said, never passed in silence, and never enforced**
    (D-20261223-0423-2, "detect and warn"; 0379 item 8). Every verdict

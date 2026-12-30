@@ -21,6 +21,7 @@
 
 use std::fmt;
 use std::io::{Read, Write};
+use std::sync::Arc;
 
 use atomos_openssl::asn1::Asn1Time;
 use atomos_openssl::bn::BigNum;
@@ -29,12 +30,13 @@ use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{PKey, PKeyRef, Private};
 use atomos_openssl::ssl::{
-    SslAcceptor, SslAcceptorBuilder, SslMethod, SslOptions, SslSessionCacheMode, SslVerifyMode,
-    Unagreed, select_next_proto,
+    Ssl, SslAcceptor, SslAcceptorBuilder, SslMethod, SslOptions, SslSessionCacheMode,
+    SslVerifyMode, Unagreed, select_next_proto,
 };
 use atomos_openssl::x509::extension::SubjectAlternativeName;
 use atomos_openssl::x509::{X509, X509NameBuilder, X509Ref};
 
+use super::revocation::{self, Revocations, Slot};
 use super::{Error, Fingerprint, Stream, roots, spoken, unmade};
 use crate::policy::Peer;
 
@@ -51,6 +53,13 @@ const VALID_DAYS: u32 = 1;
 /// certificates cannot carry yet.
 pub struct Server {
     acceptor: SslAcceptor,
+    /// Whether it asks every client for a certificate, which is then asked
+    /// of `revocations` (decision 0415 item 5), as the product's servers'
+    /// are: a test judges what ships.
+    asking: bool,
+    /// What a client's chain is asked of: the machine's, unless it is told
+    /// another.
+    revocations: Arc<Revocations>,
     certificate: String,
     fingerprint: Fingerprint,
     /// The name its certificate is for, which a refusal names.
@@ -102,6 +111,8 @@ impl Server {
             }
             Ok(Self {
                 acceptor: acceptor.build(),
+                asking: false,
+                revocations: Revocations::machine(),
                 certificate: String::from_utf8_lossy(&certificate.to_pem()?).into_owned(),
                 fingerprint: Fingerprint::of(&certificate.public_key()?.public_key_to_der()?),
                 site: site_of(&certificate),
@@ -148,6 +159,7 @@ impl Server {
     /// [`Server::presenting`], asking every client for a certificate one
     /// of `asking`'s roots issued where it is given them.
     fn presented(certificate: &[u8], key: &[u8], asking: Option<&[u8]>) -> Result<Self, Error> {
+        let asked = asking.is_some();
         let asking = asking.map(roots).transpose()?;
         let made = (|| {
             // The first certificate, read alone, so that text without one
@@ -166,6 +178,8 @@ impl Server {
             }
             Ok(Self {
                 acceptor: acceptor.build(),
+                asking: asked,
+                revocations: Revocations::machine(),
                 certificate: String::from_utf8_lossy(&own.to_pem()?).into_owned(),
                 fingerprint: Fingerprint::of(&own.public_key()?.public_key_to_der()?),
                 site: site_of(&own),
@@ -189,6 +203,10 @@ impl Server {
 
     /// The handshake of a client over `stream`: the connection, or why
     /// there is none. How long each step may take is the stream's to say.
+    /// A server that asks for a client's certificate asks its chain, once
+    /// OpenSSL found it valid, of the revocation list and the project's
+    /// register: [`Error::Revoked`] where a certificate of it is revoked,
+    /// and the verdict otherwise on the stream ([`Stream::revocation`]).
     ///
     /// # Errors
     ///
@@ -196,13 +214,44 @@ impl Server {
     /// key exchange alone, [`Error::Unaccepted`] where the handshake failed
     /// otherwise: no suite of the server's, or no TLS.
     pub fn accept<S: Read + Write>(&self, stream: S) -> Result<Stream<S>, Error> {
-        self.acceptor.accept(stream).map(Stream).map_err(|error| {
+        let failed = |error| {
             super::unaccepted(
                 self.site.as_deref(),
                 error,
                 super::Asked::Fixed(super::NO_SITE_READ),
             )
-        })
+        };
+        if !self.asking {
+            return self
+                .acceptor
+                .accept(stream)
+                .map(Stream::unjudged)
+                .map_err(failed);
+        }
+        let mut ssl = Ssl::new(self.acceptor.context()).map_err(unmade)?;
+        let slot = Slot::default();
+        let (revocations, found) = (Arc::clone(&self.revocations), Arc::clone(&slot));
+        ssl.set_verify_callback(
+            SslVerifyMode::PEER | SslVerifyMode::FAIL_IF_NO_PEER_CERT,
+            move |verified, context| revocations.verified(verified, context, &found),
+        );
+        match ssl.accept(stream) {
+            Ok(ssl) => Ok(Stream::judged(ssl, &slot, &self.revocations)),
+            Err(error) => {
+                Err(revocation::refusal("a client", &slot).unwrap_or_else(|| failed(error)))
+            }
+        }
+    }
+
+    /// The same, asking every client's chain of `revocations` in place of
+    /// the machine's: a test's world.
+    #[must_use]
+    #[cfg(test)]
+    pub(crate) fn judging(self, revocations: Arc<Revocations>) -> Self {
+        Self {
+            revocations,
+            ..self
+        }
     }
 }
 

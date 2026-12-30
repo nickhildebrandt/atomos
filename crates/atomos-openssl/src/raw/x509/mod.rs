@@ -25,6 +25,7 @@ use crate::asn1::{
     Asn1TimeRef,
 };
 use crate::bio::MemBioSlice;
+use crate::ct::Sct;
 use crate::error::{ErrorStack, Refusal};
 use crate::ex_data::Index;
 use crate::hash::{DigestBytes, MessageDigest};
@@ -223,6 +224,30 @@ impl X509StoreContextRef {
         // SAFETY: OS-3, OS-4: the context is live for the borrow, and so is
         // the certificate it points to, borrowed with it; null is `None`.
         unsafe { X509Ref::from_const_ptr_opt(ffi::X509_STORE_CTX_get_current_cert(self.as_ptr())) }
+    }
+
+    /// `X509_STORE_CTX_get0_chain()` (`openssl/x509_vfy.h`): the chain
+    /// OpenSSL built and verifies, the peer's own certificate first and the
+    /// trusted one it ends at last, or `None` before one is built -- what a
+    /// verification callback judges once OpenSSL has verified every
+    /// certificate of it.
+    #[must_use]
+    #[doc(alias = "X509_STORE_CTX_get0_chain")]
+    pub fn chain(&self) -> Option<&StackRef<X509>> {
+        // SAFETY: OS-3, OS-4: the context is live for the borrow, and so is
+        // the chain it holds, borrowed with it; null is `None`.
+        unsafe { StackRef::from_const_ptr_opt(ffi::X509_STORE_CTX_get0_chain(self.as_ptr())) }
+    }
+
+    /// `X509_STORE_CTX_set_error()` (`openssl/x509_vfy.h`): sets the result
+    /// the verification ends with -- what a callback that refuses a
+    /// certificate OpenSSL found valid says it refused it for, and the
+    /// alert a TLS handshake ends with (`certificate_revoked` for
+    /// [`X509VerifyResult::CERT_REVOKED`], RFC 8446 section 6.2).
+    #[doc(alias = "X509_STORE_CTX_set_error")]
+    pub fn set_error(&mut self, result: X509VerifyResult) {
+        // SAFETY: OS-3: the context is ours through `&mut`.
+        unsafe { ffi::X509_STORE_CTX_set_error(self.as_ptr(), result.as_raw()) }
     }
 
     /// `X509_STORE_CTX_get_error_depth()` (`openssl/x509_vfy.h`): how far up
@@ -518,6 +543,35 @@ impl X509Ref {
         // SAFETY: OS-4, OS-5: the stack is decoded for us, a
         // `GENERAL_NAMES`, whose one reference is ours.
         Some(unsafe { Stack::from_ptr(names.cast()) })
+    }
+
+    /// `X509_get_ext_d2i()` (`openssl/x509v3.h`) of `NID_ct_precert_scts`:
+    /// the signed certificate timestamps the certificate embeds (RFC 6962
+    /// section 3.3), in its order, or `None` where it embeds none, or an
+    /// extension OpenSSL cannot decode.
+    #[must_use]
+    #[doc(alias = "X509_get_ext_d2i")]
+    pub fn signed_certificate_timestamps(&self) -> Option<Stack<Sct>> {
+        // SAFETY: OS-3: the certificate is live for the borrow; null for the
+        // critical flag and the index ask for the one extension of the kind.
+        let timestamps = unsafe {
+            ffi::X509_get_ext_d2i(
+                self.as_ptr(),
+                ffi::NID_ct_precert_scts,
+                ptr::null_mut(),
+                ptr::null_mut(),
+            )
+        };
+        if timestamps.is_null() {
+            // An extension that does not decode leaves OpenSSL's error,
+            // which the next call that reads the queue must not take for its
+            // own.
+            drop(ErrorStack::get());
+            return None;
+        }
+        // SAFETY: OS-4, OS-5: the stack is decoded for us, a stack of `SCT`,
+        // whose one reference is ours.
+        Some(unsafe { Stack::from_ptr(timestamps.cast()) })
     }
 
     /// `X509_get_ext_d2i()` (`openssl/x509v3.h`): the purposes of the
@@ -1323,6 +1377,14 @@ impl X509VerifyResult {
 
     /// The chain is valid.
     pub const OK: X509VerifyResult = X509VerifyResult(ffi::X509_V_OK);
+
+    /// A certificate of the chain is revoked (`X509_V_ERR_CERT_REVOKED`).
+    pub const CERT_REVOKED: X509VerifyResult = X509VerifyResult(ffi::X509_V_ERR_CERT_REVOKED);
+
+    /// The application that verifies the chain refused it for a reason of
+    /// its own (`X509_V_ERR_APPLICATION_VERIFICATION`).
+    pub const APPLICATION_VERIFICATION: X509VerifyResult =
+        X509VerifyResult(ffi::X509_V_ERR_APPLICATION_VERIFICATION);
 }
 
 foreign_type_and_impl_send_sync! {
@@ -1538,7 +1600,7 @@ mod tests {
     use crate::asn1::{Asn1Integer, Asn1Object, Asn1OctetString, Asn1Time};
     use crate::bn::BigNum;
     use crate::ec::EcGroup;
-    use crate::error::Refusal;
+    use crate::error::{ErrorStack, Refusal};
     use crate::hash::{self, MessageDigest};
     use crate::nid::Nid;
     use crate::pkey::{PKey, Private};
@@ -2323,5 +2385,74 @@ mod tests {
         let text = std::str::from_utf8(&long).expect("NUL bytes are UTF-8");
         let mut builder = X509NameBuilder::new().expect("a builder");
         assert!(builder.append_entry_by_nid(Nid::COMMONNAME, text).is_err());
+    }
+
+    /// The extension value of RFC 6962 section 3.3 holding `timestamps`,
+    /// each its version, its log's identifier and its moment, signed with
+    /// a signature of two bytes: an OCTET STRING of the TLS list.
+    fn timestamps(timestamps: &[(u8, [u8; 32], u64)]) -> Vec<u8> {
+        let mut list = Vec::new();
+        for (version, log, moment) in timestamps {
+            let mut timestamp = vec![*version];
+            timestamp.extend_from_slice(log);
+            timestamp.extend_from_slice(&moment.to_be_bytes());
+            // No extensions; SHA-256 with ECDSA; a signature of two bytes.
+            timestamp.extend_from_slice(&[0, 0, 4, 3, 0, 2, 0xab, 0xcd]);
+            let length = u16::try_from(timestamp.len()).expect("short");
+            list.extend_from_slice(&length.to_be_bytes());
+            list.extend_from_slice(&timestamp);
+        }
+        let length = u16::try_from(list.len()).expect("short");
+        let mut value = length.to_be_bytes().to_vec();
+        value.extend_from_slice(&list);
+        let mut octets = vec![0x04, u8::try_from(value.len()).expect("short")];
+        octets.extend_from_slice(&value);
+        octets
+    }
+
+    /// Verifies: OS-4. Technique: partition. Oracle: specification.
+    ///
+    /// The timestamps a certificate embeds are read in its order, each its
+    /// version, its log and its moment, and borrowed from the stack that
+    /// holds them; a certificate without the extension, or with one that
+    /// does not decode, embeds none and leaves no error queued.
+    #[test]
+    fn the_timestamps_a_certificate_embeds_are_read_with_their_logs_and_moments() {
+        const TIMESTAMPS: &str = "1.3.6.1.4.1.11129.2.4.2";
+        let embedding = with_extension(
+            TIMESTAMPS,
+            &timestamps(&[(0, [7; 32], 1_767_225_600_123), (0, [9; 32], 2)]),
+        );
+        let read = embedding
+            .signed_certificate_timestamps()
+            .expect("two timestamps");
+        let seen: Vec<_> = read
+            .iter()
+            .map(|timestamp| {
+                (
+                    timestamp.is_v1(),
+                    timestamp.log_id().to_vec(),
+                    timestamp.timestamp(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (true, vec![7; 32], 1_767_225_600_123),
+                (true, vec![9; 32], 2),
+            ]
+        );
+        let (root, _, _, _) = chain();
+        assert!(root.signed_certificate_timestamps().is_none());
+        let undecoded = with_extension(TIMESTAMPS, &[0x04, 0x01, 0xff]);
+        assert!(undecoded.signed_certificate_timestamps().is_none());
+        assert!(ErrorStack::get().errors().is_empty(), "nothing left queued");
+        let unknown = with_extension(TIMESTAMPS, &timestamps(&[(1, [7; 32], 3)]));
+        let other = unknown
+            .signed_certificate_timestamps()
+            .expect("one of another version");
+        let other = other.iter().next().expect("one");
+        assert!(!other.is_v1());
     }
 }

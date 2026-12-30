@@ -194,30 +194,7 @@ impl Certificate {
     ///
     /// [`Refused`] where OpenSSL would not read it.
     pub fn serial(&self) -> Result<Vec<u8>, Refused> {
-        let number = self.x509.serial_number().to_bn()?;
-        let magnitude = number.to_vec();
-        if !number.is_negative() {
-            let mut contents = Vec::with_capacity(magnitude.len() + 1);
-            if magnitude.first().is_none_or(|first| *first & 0x80 != 0) {
-                contents.push(0);
-            }
-            contents.extend_from_slice(&magnitude);
-            return Ok(contents);
-        }
-        // The two's complement of the magnitude in as many bytes, then a
-        // byte of ones before it where its first bit would read positive.
-        let mut contents: Vec<u8> = magnitude.iter().map(|byte| !byte).collect();
-        for byte in contents.iter_mut().rev() {
-            let (sum, carried) = byte.overflowing_add(1);
-            *byte = sum;
-            if !carried {
-                break;
-            }
-        }
-        if contents.first().is_some_and(|first| *first & 0x80 == 0) {
-            contents.insert(0, 0xff);
-        }
-        Ok(contents)
+        Ok(serial_octets(&self.x509)?)
     }
 
     /// OpenSSL's hash of the subject name, as `c_rehash` names a file of a
@@ -386,6 +363,39 @@ impl Certificate {
                     .collect()
             })
     }
+}
+
+/// `certificate`'s serial number's content octets, big-endian, two's
+/// complement as DER has them ([`Certificate::serial`]): what Mozilla's
+/// CRLite and OneCRL name a certificate by beside its issuer
+/// (`tls::revocation`).
+pub(crate) fn serial_octets(
+    certificate: &atomos_openssl::x509::X509Ref,
+) -> Result<Vec<u8>, atomos_openssl::error::ErrorStack> {
+    let number = certificate.serial_number().to_bn()?;
+    let magnitude = number.to_vec();
+    if !number.is_negative() {
+        let mut contents = Vec::with_capacity(magnitude.len() + 1);
+        if magnitude.first().is_none_or(|first| *first & 0x80 != 0) {
+            contents.push(0);
+        }
+        contents.extend_from_slice(&magnitude);
+        return Ok(contents);
+    }
+    // The two's complement of the magnitude in as many bytes, then a
+    // byte of ones before it where its first bit would read positive.
+    let mut contents: Vec<u8> = magnitude.iter().map(|byte| !byte).collect();
+    for byte in contents.iter_mut().rev() {
+        let (sum, carried) = byte.overflowing_add(1);
+        *byte = sum;
+        if !carried {
+            break;
+        }
+    }
+    if contents.first().is_some_and(|first| *first & 0x80 == 0) {
+        contents.insert(0, 0xff);
+    }
+    Ok(contents)
 }
 
 /// A signature scheme someone else signed in, as a format names it: what

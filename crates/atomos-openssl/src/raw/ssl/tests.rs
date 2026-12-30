@@ -812,6 +812,55 @@ mod handshake {
         assert!(server.join().expect("the server").is_err());
     }
 
+    /// Verifies: OS-4. Technique: partition. Oracle: observation.
+    ///
+    /// A callback reads, once OpenSSL found the peer's certificate valid,
+    /// the chain it built -- the peer's own first, the trusted root last --
+    /// and refuses it by the result it sets: the handshake ends with that
+    /// result, and the peer hears TLS's `certificate_revoked` alert.
+    #[test]
+    fn a_callback_refuses_a_verified_chain_as_revoked_and_the_peer_hears_it() {
+        let (socket, server) = greeting(presenting().build());
+        let mut session = Ssl::new(&trusting().build()).expect("a session");
+        let read = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = Arc::clone(&read);
+        session.set_verify_callback(SslVerifyMode::PEER, move |preverified, context| {
+            if !preverified || context.error_depth() != 0 {
+                return preverified;
+            }
+            let chain = context.chain().expect("the chain built");
+            seen.lock().expect("the chain's names").extend(
+                chain
+                    .iter()
+                    .map(|certificate| certificate.subject_name().to_der().expect("a name")),
+            );
+            context.set_error(X509VerifyResult::CERT_REVOKED);
+            false
+        });
+        let refused = session.connect(socket).map(|_| ()).expect_err("refused");
+        let (_, asked) = midway(refused).expect("a handshake begun");
+        assert_eq!(asked.ssl().verify_result(), X509VerifyResult::CERT_REVOKED);
+        let names = read.lock().expect("the chain's names").clone();
+        assert_eq!(
+            names,
+            [
+                certificate().subject_name().to_der().expect("a name"),
+                root().subject_name().to_der().expect("a name"),
+            ]
+        );
+        let heard = server
+            .join()
+            .expect("the server")
+            .map(|_| ())
+            .expect_err("refused");
+        let (_, server_side) = midway(heard).expect("a handshake begun");
+        let alert = match server_side.error() {
+            Error::Refused(stack) => stack.to_string(),
+            other => panic!("refused by the alert, not {other}"),
+        };
+        assert!(alert.contains("certificate revoked"), "{alert}");
+    }
+
     /// Verifies: OS-8, REQ-CRYPTO-276. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_verification_callback_s_panic_refuses_and_resumes_in_the_caller() {

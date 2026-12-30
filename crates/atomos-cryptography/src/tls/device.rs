@@ -300,7 +300,7 @@ impl Device {
             // Only a device certificate judged and held completes a
             // handshake: the judgement refuses every other, and with no
             // authority trusted OpenSSL's own verification would too.
-            (Ok(stream), _) => Ok(Stream(stream)),
+            (Ok(stream), _) => Ok(Stream::unjudged(stream)),
             (Err(_), Some((presented, false))) => Err(refused(presented)),
             (Err(error), _) => Err(super::refused(name, error, super::Asked::Excepting(asked))),
         }
