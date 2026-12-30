@@ -767,6 +767,38 @@ pub enum Check {
         /// The watchdog's time, in microseconds.
         micros: u64,
     },
+    /// The tasks of the cluster member `member`'s pods, divided as decision
+    /// 0152 as amended 2026-12-31 says: the kubelet, once its node is ready
+    /// by its condition, says in its configuration (`configz`) that it
+    /// keeps k3s's part of the workload's bound (`kubeReserved`'s `pid`),
+    /// one part in `k3s_parts` of it and more only where the pods' group's
+    /// `memory.max` holds no more tasks at `task_bytes` each; the pods'
+    /// group `group` and that part are the workload's bound together, the
+    /// `pids.max` of its first part; each pod is bounded (`podPidsLimit`)
+    /// at one part in `pod_parts` of the pods' group; and the kubelet runs
+    /// as many pods (`maxPods`) as k3s's part carries beside the
+    /// `k3s_alone` it holds alone, `k3s_per_pod` each, `most_pods` at the
+    /// most. Read as JSON and judged by the daemon itself, never a shell's
+    /// words; asked again by the daemon's own patience while k3s starts.
+    PodsTasks {
+        /// The member, as its node is named.
+        member: String,
+        /// The pods' group, below the control groups' root; its first part
+        /// is the workload's slice.
+        group: String,
+        /// The parts of the pods' group one pod is bounded at.
+        pod_parts: u64,
+        /// The parts of the workload's bound k3s keeps at the least.
+        k3s_parts: u64,
+        /// The tasks k3s holds alone, with no pod.
+        k3s_alone: u64,
+        /// The tasks k3s holds for each pod it runs.
+        k3s_per_pod: u64,
+        /// The most pods the kubelet runs.
+        most_pods: u64,
+        /// The bytes of memory a task takes.
+        task_bytes: u64,
+    },
     /// A flood of DHCP discoveries for made-up hardware addresses, sent on
     /// `network` as `flood` says, is answered within the newcomers' budgets,
     /// while a client asking at the same time gets its lease.
