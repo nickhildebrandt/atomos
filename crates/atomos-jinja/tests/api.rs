@@ -1439,32 +1439,132 @@ fn a_target_in_brackets_past_the_parser_s_bound_is_a_syntax_error() {
     );
 }
 
+/// Each link of a chain nests what it applies to one level deeper in the
+/// tree, which what compiles and drops it walks a frame or a few a level:
+/// the template, its emission, the name and 997 links are the tree's
+/// thousand levels, and compile; a link more is refused with a syntax error
+/// at its place. So too a chain in a block's head -- whose innermost filter
+/// applies to nothing, a level less -- and in what `set` sets, which the
+/// parser reads as flat as any (each nested twenty thousand deep overflowed
+/// 2 MiB of stack before, measurement 0546). Signs and `not` nest the parser
+/// itself, and stop at its own bound.
+///
+/// Verifies: REQ-TEMPLATE-6. Technique: boundary. Oracle: specification.
 #[test]
-fn a_chain_past_a_thousand_links_is_a_syntax_error() {
-    // Each link of a chain nests the expression one deeper, which what
-    // compiles and drops it walks a frame a level. A thousand compile.
-    let sum = format!("{{{{ 1{} }}}}", " + 1".repeat(990));
-    assert_eq!(rendered(&sum, Value::from(())), "991");
+fn a_chain_a_level_past_the_tree_s_bound_is_a_syntax_error_at_its_place() {
+    let values = context(&[("x", Value::from(1)), ("t", Value::from(true))]);
+    let chain = |(before, link, after): (&str, &str, &str), links: usize| {
+        format!("{before}{}{after}", link.repeat(links))
+    };
+    let operators = ("{{ x", " + 1", " }}");
+    assert_eq!(rendered(&chain(operators, 997), values.clone()), "998");
+    // Each form, the links that make it the tree's thousand levels, and its
+    // text before, of and after a link. In a block's head the innermost
+    // filter applies to nothing and is a level less.
+    let forms = [
+        ("operators", 997, operators),
+        ("lookups", 997, ("{{ x", ".a", " }}")),
+        ("filters", 997, ("{{ x", "|abs", " }}")),
+        ("tests", 997, ("{{ x", " is defined", " }}")),
+        (
+            "a block's filters",
+            997,
+            ("{% filter ", "abs|", "abs %}1{% endfilter %}"),
+        ),
+        (
+            "a set block's filters",
+            997,
+            ("{% set a | ", "abs|", "abs %}1{% endset %}"),
+        ),
+        (
+            "what set sets",
+            997,
+            ("{% set ns = namespace(a=1) %}{% set ns", ".a", " = 1 %}"),
+        ),
+    ];
+    for (form, at, text) in forms {
+        // At the bound, the render's own refusals aside, it is read.
+        if let Err(error) = render(&chain(text, at), values.clone()) {
+            assert_ne!(
+                error.kind(),
+                ErrorKind::SyntaxError,
+                "{form}: {}",
+                atomos_error::said(&error)
+            );
+        }
+        let error = refused(
+            &format!("\n\n{}\n\n{{{{ x }}}}", chain(text, at + 1)),
+            values.clone(),
+        );
+        assert_eq!(error.kind(), ErrorKind::SyntaxError, "{form}");
+        assert_eq!(error.line(), Some(3), "{form}");
+        assert!(
+            error
+                .to_string()
+                .contains("nests more than 1000 levels deep"),
+            "{form}: {}",
+            atomos_error::said(&error)
+        );
+    }
     for template in [
-        format!("{{{{ 1{} }}}}", " + 1".repeat(1001)),
-        format!("{{{{ x{} }}}}", ".a".repeat(1001)),
-        format!("{{{{ 'a'{} }}}}", "|upper".repeat(1001)),
         format!("{{{{ {}1 }}}}", "-".repeat(200)),
         format!("{{{{ {}1 }}}}", "not ".repeat(200)),
     ] {
         let error = refused(&template, Value::from(()));
-        assert_eq!(
-            error.kind(),
-            ErrorKind::SyntaxError,
-            "{}",
-            atomos_error::said(&error)
-        );
+        assert_eq!(error.kind(), ErrorKind::SyntaxError);
         assert!(
             error.to_string().contains("recursion limits"),
             "{}",
             atomos_error::said(&error)
         );
     }
+}
+
+/// A nesting too deep is refused on the line it nests too deep on, where its
+/// deepest leaf is -- not where the block around it begins, nor where reading
+/// it ended -- however many lines it spans and whatever follows it: a chain
+/// a level past the tree's bound on line 40 inside an `if` opened on line 1,
+/// and one inside a hundred blocks, each opened on a line of its own.
+///
+/// Verifies: REQ-TEMPLATE-6, REQ-TEMPLATE-7. Technique: boundary. Oracle: specification. Escape: ESC-19.
+#[test]
+fn a_nesting_spread_over_lines_is_refused_on_the_line_it_nests_too_deep() {
+    let values = context(&[("x", Value::from(1)), ("t", Value::from(true))]);
+    // The template, the `if`, the emission and `x`, and 997 filters.
+    let under_one = format!(
+        "{{% if t %}}{}{{{{ x{} }}}}\n{{% endif %}}\n\n{{{{ x }}}}\n",
+        "\n".repeat(39),
+        "|abs".repeat(997)
+    );
+    // The template, a hundred `if`s, the emission and `x`, and 898 filters.
+    let under_a_hundred = format!(
+        "{}{{{{ x{} }}}}{}\n{{{{ x }}}}\n",
+        "{% if t %}\n".repeat(100),
+        "|abs".repeat(898),
+        "{% endif %}\n".repeat(100)
+    );
+    for (template, line) in [(under_one, 40), (under_a_hundred, 101)] {
+        let error = refused(&template, values.clone());
+        assert_eq!(error.kind(), ErrorKind::SyntaxError);
+        assert_eq!(error.line(), Some(line), "{}", atomos_error::said(&error));
+        assert!(
+            error
+                .to_string()
+                .contains("nests more than 1000 levels deep"),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+}
+
+/// What is made of constants alone the parser folds as it reads it, so a
+/// chain of constants is one level deep however long it is: it compiles.
+///
+/// Verifies: REQ-TEMPLATE-6, REQ-TEMPLATE-2. Technique: boundary. Oracle: specification.
+#[test]
+fn a_chain_of_constants_is_folded_to_one_level_whatever_its_length() {
+    let sum = format!("{{{{ 1{} }}}}", " + 1".repeat(5000));
+    assert_eq!(rendered(&sum, Value::from(())), "5001");
 }
 
 /// `trim` with more characters than it looks through one after another:
@@ -1609,13 +1709,14 @@ fn what_is_reversed_is_gathered_within_the_bound_on_a_list() {
 
 // --- what a template's shape costs: depth, folding, lines -------------------
 
-/// The stack a template is compiled and rendered on in these tests and in
-/// the fuzz target: more than twice what the deepest template the parser's
-/// bounds allow needs -- at most 448 KiB, 148 nested calls, in the tests',
-/// the release, AFL's and coverage's builds alike ([measurement 0247] on a
-/// build VM, 2026-12-24) -- and half of what a thread of Rust's has.
+/// The stack a template is compiled and rendered on in these tests: more
+/// than twice what the deepest template the bounds allow needs in release
+/// and in the tests' build -- at most 352 KiB in release, 368 KiB in the fuzz
+/// targets' replay build and 460 KiB in AFL's, 148 nested calls
+/// ([measurement 0546] on build VMs, 2026-12-30) -- and half of what a
+/// thread of Rust's has.
 ///
-/// [measurement 0247]: ../../../docs/measurements/0247-the-template-engine-s-stack-by-build.md
+/// [measurement 0546]: ../../../docs/measurements/0546-the-template-engine-s-depth.md
 const SMALL_STACK: usize = 1 << 20;
 
 /// `work` on a thread of its own with [`SMALL_STACK`] bytes of stack, its
@@ -1655,14 +1756,14 @@ fn an_elif_chain_of_any_length_compiles_and_renders_on_a_small_stack() {
 }
 
 /// A chain of `if` expressions -- each `else` holding the next, or each
-/// tested again -- is held to the bound every chain is: a thousand levels,
-/// the expression's own and its last operand's among them, so 998 `if`s,
-/// which compile and render on a small stack; one more is refused with a
-/// syntax error, never a stack that overflows.
+/// tested again -- is held to the tree's bound as every chain is: a
+/// thousand levels, the template's, its emission's and the last operand's
+/// among them, so 997 `if`s, which compile and render on a small stack; one
+/// more is refused with a syntax error, never a stack that overflows.
 ///
 /// Verifies: REQ-TEMPLATE-6. Technique: boundary. Oracle: specification.
 #[test]
-fn a_chain_of_if_expressions_is_held_to_the_bound_of_links() {
+fn a_chain_of_if_expressions_is_held_to_the_tree_s_bound() {
     on_a_small_stack(|| {
         let values = context(&[("z", Value::from(false)), ("t", Value::from(true))]);
         let nested = |links: usize| format!("{{{{ {}1 }}}}", "0 if z else ".repeat(links));
@@ -1671,11 +1772,13 @@ fn a_chain_of_if_expressions_is_held_to_the_bound_of_links() {
             ("nested", &nested as &dyn Fn(usize) -> String),
             ("chained", &chained),
         ] {
-            assert_eq!(rendered(&chain(998), values.clone()), "1", "{form}");
-            let error = refused(&chain(999), values.clone());
+            assert_eq!(rendered(&chain(997), values.clone()), "1", "{form}");
+            let error = refused(&chain(998), values.clone());
             assert_eq!(error.kind(), ErrorKind::SyntaxError, "{form}");
             assert!(
-                error.to_string().contains("maximum recursion limits"),
+                error
+                    .to_string()
+                    .contains("nests more than 1000 levels deep"),
                 "{form}: {}",
                 atomos_error::said(&error)
             );
@@ -1686,13 +1789,21 @@ fn a_chain_of_if_expressions_is_held_to_the_bound_of_links() {
 /// The deepest template of each kind the parser's bounds allow compiles,
 /// renders and is dropped on a small stack: brackets, lists, calls and a
 /// filter's arguments nested as deep as they may be, statements and loops
-/// as deep, and chains of operators, filters and lookups as long.
+/// as deep, chains of operators and filters as long, and the two bounds
+/// together -- a filter's arguments as deep as the parser goes, holding
+/// `if` expressions to the tree's bound, the deepest mix measured (544 KiB
+/// of a release build's stack before such a chain was read in a loop,
+/// measurement 0546), and statements as deep holding a chain.
 ///
 /// Verifies: REQ-TEMPLATE-6. Technique: boundary. Oracle: invariant.
 #[test]
 fn the_deepest_template_the_bounds_allow_runs_on_a_small_stack() {
     on_a_small_stack(|| {
-        let values = context(&[("t", Value::from(true))]);
+        let values = context(&[
+            ("t", Value::from(true)),
+            ("z", Value::from(false)),
+            ("x", Value::from(1)),
+        ]);
         // Calls nested as deep as they may be compile; the innermost is
         // then the render's first refusal, a function nobody gave.
         let calls = format!("{{{{ {}1{} }}}}", "f(".repeat(148), ")".repeat(148));
@@ -1725,8 +1836,26 @@ fn the_deepest_template_the_bounds_allow_runs_on_a_small_stack() {
                 ),
                 "x",
             ),
-            (format!("{{{{ 1{} }}}}", " + 0".repeat(998)), "1"),
-            (format!("{{{{ -1{} }}}}", "|abs".repeat(998)), "1"),
+            (format!("{{{{ x{} }}}}", " + 0".repeat(997)), "1"),
+            (format!("{{{{ -1{} }}}}", "|abs".repeat(997)), "1"),
+            (
+                format!(
+                    "{{{{ {}{}x{} }}}}",
+                    "x|default(".repeat(148),
+                    "0 if z else ".repeat(849),
+                    ")".repeat(148)
+                ),
+                "1",
+            ),
+            (
+                format!(
+                    "{}{{{{ x{} }}}}{}",
+                    "{% if t %}".repeat(148),
+                    "|abs".repeat(849),
+                    "{% endif %}".repeat(148)
+                ),
+                "1",
+            ),
         ] {
             assert_eq!(
                 rendered(&template, values.clone()),
