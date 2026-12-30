@@ -1591,7 +1591,7 @@ impl Config {
         let dyndns = self.dyndns.iter().flat_map(|dyndns| {
             [
                 ("dyndns.password", dyndns.password.as_ref()),
-                ("dyndns.key", dyndns.key.as_ref()),
+                (secret_floor::DYNDNS_KEY, dyndns.key.as_ref()),
             ]
         });
         let mut out: Vec<Reference<'_>> = dyndns
