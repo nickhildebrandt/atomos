@@ -46,6 +46,7 @@ fn tests(tests: &[(&str, &[&str])]) -> Tests {
                     ids: ids.iter().map(|id| (*id).to_owned()).collect(),
                     ignored: false,
                     tokens: 0,
+                    property: None,
                 },
             )
         })
@@ -121,6 +122,7 @@ fn tree() -> Inventory {
                 ids: vec!["REQ-A-1".to_owned()],
                 ignored: false,
                 tokens: 0,
+                property: None,
             },
         );
     tree.programs
@@ -132,6 +134,7 @@ fn tree() -> Inventory {
                 ids: vec!["REQ-A-1".to_owned()],
                 ignored: false,
                 tokens: 0,
+                property: None,
             },
         );
     tree.programs.insert(
@@ -879,6 +882,7 @@ proptest! {
                     ids: vec!["REQ-A-1".to_owned()],
                     ignored: false,
                     tokens: 0,
+                    property: None,
                 },
             );
         }

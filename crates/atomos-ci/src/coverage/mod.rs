@@ -38,11 +38,16 @@
 //! by their row -- no gap while the row lives (the coordinator's ruling of
 //! 2026-12-24; [`excused`]).
 //!
+//! The words the measurement leaves the property tests out by are the
+//! task [`properties`]'s, which measures no tree where one would leave out
+//! another test too.
+//!
 //! It answers a line a word: `FAIL` and what fails, or `NOTE` and what is
 //! said, a tab between -- what the coverage stage of `ci/legacy.sh` says
 //! as its own. It replaces `ci/coverage.py`, removed with decision 0358.
 
 pub mod lcov;
+pub mod properties;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
