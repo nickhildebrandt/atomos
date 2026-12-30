@@ -35,6 +35,7 @@ fn main() -> ExitCode {
         &words,
         Path::new("/"),
         Kernel::open,
+        program::running_release,
         notify.as_deref(),
         &mut atomos_journal::Process,
     ))

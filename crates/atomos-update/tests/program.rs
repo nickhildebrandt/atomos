@@ -225,6 +225,79 @@ fn the_hardware_is_read_where_it_is_seen_and_recorded() {
     assert_eq!(ran(&context, &["hardware"]), 0, "recorded again");
 }
 
+/// Verifies: REQ-SEC-259. `processor-vulnerable` is not reported where
+/// the kernel was started with `mitigations=off` (docs/requirements.md);
+/// the hardware's unit, which `ProcSubset=pid` keeps from `/proc/cmdline`,
+/// reads the kernel's command line from the
+/// credential its manager hands it; handed none, a `Vulnerable` line is
+/// unread, never judged as one the kernel says with its mitigations on.
+/// Technique: partition (the credential handed saying `mitigations=off`;
+/// no credentials at all). Oracle: specification; on a processor that
+/// says it runs under a hypervisor, a build VM's, the flaws are its
+/// host's whatever the command line says, so the machine records them
+/// once more as a processor that says none has them read: the command
+/// line the program is handed reaches the reader on every machine.
+#[test]
+fn the_kernel_s_command_line_is_read_from_the_credential_the_hardware_s_unit_is_handed() {
+    let machine = Machine::new(None);
+    kernel_of(&machine, 16, 1);
+    machine.write("sys/devices/system/cpu/vulnerabilities/mds", "Vulnerable\n");
+    let credentials = machine.path("run/credentials/atomos-update-hardware.service");
+    std::fs::create_dir_all(&credentials).expect("made");
+    std::fs::write(
+        credentials.join(atomos_hardware::vulnerability::COMMAND_LINE_HANDED),
+        "BOOT_IMAGE=/vmlinuz mitigations=off quiet\n",
+    )
+    .expect("handed");
+    let hypervisor = atomos_hardware::cpuid::Processor::detected().hypervisor;
+    let handed = Context {
+        credentials: Some(credentials),
+        ..context(&machine)
+    };
+    assert_eq!(ran(&handed, &["hardware"]), 0, "recorded");
+    let flaws = machine.updater().hardware().expect("recorded").flaws;
+    assert_eq!(
+        flaws.word(),
+        if hypervisor { "host" } else { "not-reported" },
+        "{flaws:?}"
+    );
+    assert_eq!(ran(&context(&machine), &["hardware"]), 0, "recorded");
+    let flaws = machine.updater().hardware().expect("recorded").flaws;
+    if hypervisor {
+        assert_eq!(flaws.word(), "host", "{flaws:?}");
+    } else {
+        assert_eq!(
+            flaws.why_not().as_deref(),
+            Some(
+                "could not be read: the kernel's command line, which says whether it was \
+                 started with mitigations=off, was handed to the reader by nothing"
+            ),
+        );
+    }
+    let bare = atomos_hardware::cpuid::Processor {
+        capabilities: std::collections::BTreeSet::new(),
+        hypervisor: false,
+    };
+    let command_line =
+        atomos_hardware::vulnerability::command_line_handed(handed.credentials.as_deref());
+    let read = machine
+        .updater()
+        .record_hardware(command_line.as_deref(), &bare)
+        .expect("recorded");
+    assert_eq!(read.flaws.word(), "not-reported", "{:?}", read.flaws);
+    let read = machine
+        .updater()
+        .record_hardware(None, &bare)
+        .expect("recorded");
+    assert_eq!(
+        read.flaws.why_not().as_deref(),
+        Some(
+            "could not be read: the kernel's command line, which says whether it was started \
+             with mitigations=off, was handed to the reader by nothing"
+        ),
+    );
+}
+
 /// Verifies: REQ-PLANE-14. Technique: boundary-value. Oracle: specification.
 #[test]
 fn a_machine_short_of_the_floor_its_image_carries_fails_the_reader_and_is_recorded() {

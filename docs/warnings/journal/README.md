@@ -4124,7 +4124,7 @@ Read the error the entry names: a kernel without netlink's uevents, or a unit th
 
 ### What it says
 
-The service finds the kernel's modules and their tables by the running kernel's release, which the kernel says in /proc/sys/kernel/osrelease, and it could not be read or says none. No driver is loaded for a device plugged in, and the service ends.
+The service finds the kernel's modules and their tables by the running kernel's release, which the kernel answers by uname(2), and it answered none, or one that names no directory. No driver is loaded for a device plugged in, and the service ends.
 
 ### What to do
 

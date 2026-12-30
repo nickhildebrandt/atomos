@@ -85,7 +85,9 @@ pub struct Context {
     /// nothing.
     pub idle: Duration,
     /// The unit's credentials, where systemd gave it any
-    /// (`$CREDENTIALS_DIRECTORY`): the receiver's key.
+    /// (`$CREDENTIALS_DIRECTORY`): the receiver's key, and the kernel's
+    /// command line the hardware's unit is handed
+    /// ([`atomos_hardware::vulnerability::COMMAND_LINE_HANDED`]).
     pub credentials: Option<PathBuf>,
     /// How the clocks are read, and whether the kernel says the wall clock
     /// is set: [`Clocks::read`] on a machine.
@@ -309,7 +311,7 @@ pub const MODES: &[Mode] = &[
         words: &["hardware"],
         starter: Starter::Unit,
         says_held: true,
-        run: |machine, _, _, _, _| hardware(machine),
+        run: |machine, context, _, _, _| hardware(machine, context.credentials.as_deref()),
     },
     Mode {
         words: &["trial"],
@@ -503,14 +505,20 @@ fn said_hardware(version: &str, hardware: &written::Hardware) {
 }
 
 /// `hardware`: the hardware the machine has, read where it can be seen --
-/// the processor's answer to CPUID, the kernel's files -- recorded for the
-/// writer, which holds each version to it (decision 0099), and held to the
-/// floor the image carries: 0 where it holds; 1 where it was not read,
-/// where Secure Boot is off on the machine, or where the machine is short
-/// of its floor or the floor does not read -- each said at the highest
-/// priority, as no update is refused for it.
-fn hardware(machine: &Machine) -> u8 {
-    let read = match machine.record_hardware(&atomos_hardware::cpuid::Processor::detected()) {
+/// the processor's answer to CPUID, the kernel's files, the kernel's
+/// command line as its unit is handed it among `credentials`
+/// ([`atomos_hardware::vulnerability::COMMAND_LINE_HANDED`]) -- recorded
+/// for the writer, which holds each version to it (decision 0099), and
+/// held to the floor the image carries: 0 where it holds; 1 where it was
+/// not read, where Secure Boot is off on the machine, or where the machine
+/// is short of its floor or the floor does not read -- each said at the
+/// highest priority, as no update is refused for it.
+fn hardware(machine: &Machine, credentials: Option<&Path>) -> u8 {
+    let command_line = atomos_hardware::vulnerability::command_line_handed(credentials);
+    let read = match machine.record_hardware(
+        command_line.as_deref(),
+        &atomos_hardware::cpuid::Processor::detected(),
+    ) {
         Ok(read) => read,
         Err(error) => {
             say(
