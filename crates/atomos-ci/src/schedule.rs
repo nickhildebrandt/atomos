@@ -208,7 +208,7 @@ impl Job {
 pub const FUZZING: Job = Job {
     name: "fuzzing",
     title: "Fuzzing",
-    does: "every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop`",
+    does: "every fuzz target, each its share of an `ATOMOS_FUZZ_SECONDS` campaign on a processor of its own, rebuilt at each new `develop`",
     work: Work::Stage(Stage::Fuzz),
     schedule: Schedule::Continuous,
     needs: "AFL++ (`cargo-afl`)",

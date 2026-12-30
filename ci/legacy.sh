@@ -6455,7 +6455,7 @@ acceptance_tests() {
             failed=$((failed + 1))
             continue
         fi
-        read -r status seconds peak waited <"$results/$test.done"
+        read -r status seconds peak waited _ <"$results/$test.done"
         # A test whose end could not be written down -- a full disk -- is no
         # test that passed.
         if ! [[ "$status" =~ ^[0-9]+$ && "$seconds" =~ ^[0-9.]+$ && "$waited" =~ ^[0-9.]+$ ]]; then
