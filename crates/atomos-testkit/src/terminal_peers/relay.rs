@@ -26,13 +26,17 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::{Mode, OFlags, fcntl_getfl, fcntl_setfl};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::termios::{
-    ControlModes, OptionalActions, OutputModes, Speed, tcgetattr, tcsetattr,
+    ControlModes, OptionalActions, OutputModes, tcgetattr, tcsetattr,
 };
 
 use super::ROLE;
 use super::capture::{now, raw};
 use crate::run::orphanless;
 use crate::timeout::Timeout;
+
+/// The line's speed, both ways, in bits a second: 9,600 baud, the
+/// kernel's own for a serial console it is told no other.
+const BAUD: u32 = 9600;
 
 /// The line's end the capture reads and writes.
 pub(super) const PROGRAM_END: &str = "/dev/ttyS1";
@@ -115,7 +119,7 @@ pub(super) fn opened(path: &str) -> Result<File, std::io::Error> {
                 | ControlModes::CREAD
                 | ControlModes::CLOCAL,
         )
-        .with_speed(Speed::Baud9600);
+        .with_speed(BAUD);
     tcsetattr(line.as_fd(), OptionalActions::Flush, &set)?;
     fcntl_setfl(line.as_fd(), fcntl_getfl(line.as_fd())? - OFlags::NONBLOCK)?;
     Ok(line)
