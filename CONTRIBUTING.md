@@ -2677,6 +2677,7 @@ can test.
 | `atomos-access` | What every asker of atomos shares (decision 0297): whether the person is present to be asked, one ordered verdict whose every error is a refusal, and the access record each decision writes to the journal -- facts handed in, no input or output |
 | `atomos-authority-model` | atomos's own polkit, its decisions without a bus (decision 0297): the image's polkit actions and its packages' declarative rules compiled at build into one table, the rules decided elsewhere and the signed list's administrators beside them, polkit's subjects and details read bounded, who may check for whom, temporary authorisations, and every check decided fail closed |
 | `atomos-power` | The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, the machine powered off at an empty one, and the profiles served over Varlink as de.ts13.atomos.Power |
+| `atomos-power-interface` | What the power service and its readers speak (decision 0202): de.ts13.atomos.Power's description and socket, its three profiles, its calls read and a subscription asked, and the machine's power state written and read |
 | `atomos-secret-service` | A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted, plain over a socket of its own, and to confined apps through the Secret portal's back end |
 | `atomos-session-manager` | The atomos Desktop's session manager (decision 0209): the subset of GNOME's `org.gnome.SessionManager` GTK and the desktop shell ask -- the apps' inhibitions held and forwarded to logind as `block` inhibitors with decision 0209's mapping, and the session's end asked of the person with the busy apps listed and made by logind -- one process without GLib |
 | `atomos-testd` | Assertion daemon running inside the guest |
@@ -2842,7 +2843,7 @@ can test.
 | `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring, credentials and the queue of what waits for an activatable name's start (decision 0228); every name owned and every message sent and received judged by the policy its launcher compiles, and each connection's budget (decision 0240) |
 | `atomos-bus-launch` | The launcher of atomos's own D-Bus broker (roadmap M22.37): the program that takes the bus's socket from systemd, compiles its policy, starts the broker confined with its end of the controller, judges each connection by its unit before its `Hello` is answered and starts a person's activatable names as the person's units of the system's manager (decision 0228); its work is `atomos-bus`'s `launcher` |
 | `atomos-bus-policy` | The D-Bus bus's policy, one library its two sides share: dbus-daemon's configuration language read by one reader, compiled by one compiler into one typed policy per bus of its kind, and its wire form -- which the bus judges every name owned and every message sent and received by, and the image's build and the modules compile what they ship and write with (decision 0228) |
-| `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
+| `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib, the Trash portal by descriptor, and the network, proxy, memory and power-profile monitors GLib takes from it under GIO_USE_PORTALS=1, from the kernel's routes, its pressure stall information and atomos's power service |
 | `atomos-document-store` | atomos's own document store (decision 0334): org.freedesktop.portal.Documents on the person's session bus, each file a confined app was given seen in a FUSE file system of that app's alone, mounted by the store in a user namespace of its own with no setuid fusermount3 |
 | `atomos-portal-interface` | What the portal front end tells every app of a window and what the apps' tests hold it to: the window's controls, the close button alone at the top right in a language written either way, and the way a session's language is written |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers, of the Network Manager's engines and of the build's program actions: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from; a program action's limits, Landlock domain over the tree and seccomp deny filter; the channel of records a program and its helper speak over, with the sealed memory files that carry what a record cannot; and the one start of a desktop program's helper above the launcher (decision 0350): the parent's side -- one map of descriptors, one wait, one failure, the helper ended as its value is dropped, kept per origin and ended on idle -- and the helper's side |
@@ -3011,7 +3012,9 @@ inherited from the workspace, each by the crate it is:
   (`atomos-search-feed-interface`), the alarm service nothing of the wake
   broker's (`atomos-wake-interface`), the fluidity harness nothing of the
   compositor (`atomos-compositor-interface`), the Weather nothing of the
-  forecast service (`atomos-forecasts-interface`). An interface crate holds no
+  forecast service (`atomos-forecasts-interface`), the portal's Power
+  Profile Monitor nothing of the power service (`atomos-power-interface`).
+  An interface crate holds no
   program and no service's state -- the transports beneath it and what its
   types are made of, no more -- so linking it grants nothing of the
   producer's privilege, and a change of the producer's program relinks no
@@ -3498,16 +3501,29 @@ inherited from the workspace, each by the crate it is:
   table it finds the other file systems' trashes by, on `atomos-error`,
   which says an error whole, on `atomos-palette`, whose libadwaita accent
   colours it tells apps the person's accent in, on `atomos-journal` and
-  `atomos-version`, as every program of atomos does, and on
+  `atomos-version`, as every program of atomos does, on
   `atomos-namespace`, whose typed name the name it asks the bus for is
   (decision 0319), and on `atomos-portal-interface`, the window's controls
   it tells every app, which the desktop's harness holds drawn by the same
-  definition; of the libraries, on `jiff`, the local time a trashed file's
-  record says (decision 0227). `atomos-portal-interface` depends on
-  nothing: a pure leaf (§5d rule 4). It runs on the target, a user
-  service of the person's in `session.slice`, and links no GLib: it reads
-  dconf's databases and the compiled schemas itself. None of the atomos
-  Desktop's GTK crates is its, and it starts no program.
+  definition; for the monitors GLib takes from it under
+  `GIO_USE_PORTALS=1` (decision 0227 as amended 2026-12-30), on
+  `atomos-event-loop`, the one loop its bus, the kernel's announcements,
+  the memory's pressure triggers and the power service wake, on
+  `atomos-hardware`, the one trigger of the machine's memory pressure,
+  whose first wake-ups are not judged (the coordinator's ruling of
+  2026-12-30), on `atomos-netlink`, the one reader of the kernel's links
+  and routes, on `atomos-dns`, the one rule of what a host name is, on
+  `atomos-varlink`, the client it subscribes to `atomos-power`'s state
+  over, on `atomos-power-interface`, the one definition of that call
+  and that state, which the service writes by (§5d rule 4), and on
+  `atomos-uri`, the one reader of a URI, by which the Proxy Resolver
+  tells an absolute URI it is asked of (decision 0366); of the
+  libraries, on `jiff`, the local time a trashed file's record says
+  (decision 0227). `atomos-portal-interface` depends on nothing: a pure
+  leaf (§5d rule 4). It runs on the target, a user service of the
+  person's in `session.slice`, and links no GLib: it reads dconf's
+  databases and the compiled schemas itself. None of the atomos Desktop's
+  GTK crates is its, and it starts no program.
 - `atomos-instance-channel` depends on `atomos-varlink`, whose messages
   the issuer's interface is written and read in, on `atomos-namespace`,
   which names it, on `atomos-cryptography`, whose base64 carries the
@@ -4648,6 +4664,9 @@ inherited from the workspace, each by the crate it is:
   the kernel's announcements of its devices, the poll its loop waits in and
   the error number they fail with, on
   `atomos-varlink`, over which it serves `de.ts13.atomos.Power`, on
+  `atomos-power-interface`, that interface's one definition -- its
+  description and socket, its profiles, its calls read and its state
+  written -- which its readers share (§5d rule 4), on
   `atomos-peer`, by which it names who connected (decision 0216), on
   `atomos-dbus`, whose connection reaches systemd's manager over the
   system bus, and on `atomos-systemd-client`, by whose call it asks
@@ -4656,6 +4675,12 @@ inherited from the workspace, each by the crate it is:
   and on `atomos-version` (decision 0202). It runs on the target, the one
   writer of the knobs its profiles set, and nothing from the build side
   reaches it.
+- `atomos-power-interface` depends on `atomos-namespace`, which names the
+  interface, its errors and its socket (decision 0319), on
+  `atomos-varlink`, whose description, call and reply it is written in,
+  and on `atomos-json`, the state's form (decision 0202); it holds no
+  program, and the power service and every reader of its state link it
+  and nothing of each other's (§5d rule 4).
 - `atomos-secret-service` depends on `atomos-cryptography`, which seals
   the store and holds the Secret Service API's transfer, on `atomos-dbus`,
   over which it serves the session bus and its own socket, on
@@ -7989,7 +8014,12 @@ C, `en_US` and `de_DE` to CLDR 49's.
     (`tests/fixtures/path/oracle.py`), upstream's `editor-path.c` line
     for line on glibc's `wordexp`, which no binding in the tree has, and
     on GLib's `g_path_is_absolute` and `g_build_filename`, which glib-rs
-    does not bind either, M0.422. No other test reaches a library
+    does not bind either, M0.422; and the portal's GLib oracle
+    (atomos-portal's `tests/fixtures/glib/portals.py`) on Debian's pinned
+    GLib, which is itself the oracle and which a program of atomos's
+    could drive only by a second way to run programs in the pinned
+    environment, so it stays by the coordinator's ruling of 2026-12-31
+    (norms-r27-4) with no row to remove it. No other test reaches a library
     through Python: a call no binding has is the owner's to rule on, with
     the row that removes it. The network oracles' senders and listeners
     -- `packets.py`, `listen.py`, `flood.py`, and the inline `python3 -c`

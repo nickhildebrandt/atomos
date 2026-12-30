@@ -1,0 +1,38 @@
+[package]
+name = "atomos-power-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the power service and its readers speak (decision 0202): de.ts13.atomos.Power's description and socket, its three profiles, its calls read and a subscription asked, and the machine's power state written and read"
+
+[package.metadata.atomos]
+domain = "machine"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A call's parameters and the state, as the interface's JSON.
+atomos-json = { workspace = true }
+# Its interface's name, its socket's and its errors', built from atomos's
+# namespace (decision 0319).
+atomos-namespace = { workspace = true }
+# The protocol: the interface's description, a call and a reply (decision
+# 0136).
+atomos-varlink = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said whole, in the readers' tests.
+atomos-error = { workspace = true }
+# The configuration every property test runs by (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Property tests over a call and a state written and read (§7: every
+# parser boundary); the afl target is fuzz/targets/read_power_call.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

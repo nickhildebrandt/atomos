@@ -60,7 +60,7 @@ fn a_machine_of_no_declaration_has_the_power_service_asking_the_manager_over_the
     // One place: the program's, the claim's, and what the Settings and the
     // settings daemon connect to.
     assert_eq!(
-        atomos_power::program::SOCKET,
+        atomos_power_interface::SOCKET,
         atomos_config::expectations::POWER_SOCKET
     );
     assert!(image.exists("/etc/systemd/system/sockets.target.wants/atomos-power.socket"));

@@ -457,6 +457,9 @@ atomos-pool-members = { workspace = true }
 # linking it, as the dyndns module's are -- linked, its Varlink would turn
 # features on beneath the command line's epoch.
 atomos-power = { workspace = true }
+# The power service's socket, its interface's, which the sleep module's
+# socket unit listens on (decision 0202).
+atomos-power-interface = { workspace = true }
 # The machine's revocation source, made once in a test process, which the
 # tests that reach Debian's network judge its hosts by (decision 0415).
 atomos-revocation = { workspace = true }
