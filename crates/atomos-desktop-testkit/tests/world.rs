@@ -435,15 +435,18 @@ fn the_pointer_s_image_and_drags_are_said() {
 
 /// Verifies: M0.308. Technique: state-transition. Oracle: specification.
 ///
-/// A popup gone from under the pointer gives the pointer to the window
-/// beneath it, where it stands, without its moving.
+/// A pointer standing still goes to what is under it now, without its
+/// moving: to a popup shown under it, and, the popup gone, to the window
+/// beneath it, where it stands. The pointer stands there before the
+/// popup's buffer is committed: the world gives it to the popup once it
+/// read that commit, with no move to wait for.
 #[test]
-fn a_surface_gone_from_under_the_pointer_gives_it_to_the_one_beneath() {
+fn a_still_pointer_goes_to_what_is_shown_under_it_now() {
     let world = World::listening(ShellRole::Panel).expect("the world");
     let mut client = Client::of(&world);
     let bar = bar(&world, &mut client);
     let press = pressed(&world, &mut client, f64::from(WIDTH / 2));
-    // A menu over the bar's middle, the pointer over it.
+    // A menu over the bar's middle, where the pointer stands.
     let (popup, popup_surface, _) = menu_moved(
         &client,
         &bar.compositor,
@@ -457,24 +460,19 @@ fn a_surface_gone_from_under_the_pointer_gives_it_to_the_one_beneath() {
         client.heard.popup_place,
         Some((WIDTH / 2 - 100, 0, 200, 100))
     );
+    // The menu shown: entered where the pointer stands, 100 pixels into
+    // it.
     popup_surface.attach(Some(&client.buffer(&bar.shm, 200, 100)), 0, 0);
     popup_surface.commit();
-    let popup_id = wayland_client::Proxy::id(&popup_surface);
-    client.until("the popup's keyboard", |heard| {
-        heard.keyboard.as_ref() == Some(&popup_id)
-    });
-    world.input([Input::Position {
-        x: f64::from(WIDTH / 2 + 1),
-        y: 10.0,
-    }]);
     client.until("the menu entered", |heard| {
-        heard.entered == Some((101.0, 10.0))
+        heard.entered == Some((100.0, 10.0))
     });
+    assert!(client.heard.left, "{:?}", client.heard);
     // The menu gone: the bar is entered where the pointer stands.
     popup.destroy();
     popup_surface.destroy();
     client.until("the bar entered again", |heard| {
-        heard.entered == Some((f64::from(WIDTH / 2 + 1), 10.0))
+        heard.entered == Some((f64::from(WIDTH / 2), 10.0))
     });
 }
 
