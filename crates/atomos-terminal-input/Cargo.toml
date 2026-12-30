@@ -1,0 +1,45 @@
+[package]
+name = "atomos-terminal-input"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The bytes a terminal sends a program, read once: keys in xterm's and the Linux console's sequences and in kitty's keyboard protocol, SGR mouse reports, bracketed paste, focus and the replies to a program's queries, a sequence cut by a read held until it is whole and a lone Escape decided at one deadline"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# What the decoder has read and let go of is overwritten where it lay, so
+# that a passphrase typed or pasted does not linger in its buffers: through
+# the one secret crate's `Zeroize` (decision 0156).
+atomos-secret = { workspace = true }
+# A pasted text is another's text: it reaches a caller only as atomos's one
+# classification of foreign text, never as bytes a field could draw raw
+# (CONTRIBUTING §6b).
+atomos-terminal-text = { workspace = true }
+
+[dev-dependencies]
+# An error the recording's download refused with, said with every cause
+# under it (§5d rule 39).
+atomos-error = { workspace = true }
+# Debian's cloud image the peers are recorded in, fetched by the engine's
+# own scheduler and held to its size and SHA-256 on the way.
+atomos-oci = { workspace = true }
+# The property tests' one configuration, which keeps their failing cases
+# beside them (§5d rule 51), the golden listing of what the recorded
+# peers' bytes are read as, and the recorder of the real peers
+# (`terminal_peers`), whose recordings are this crate's goldens.
+atomos-testkit = { workspace = true }
+# The recordings' table, written and read by the one reader of tables.
+atomos-tsv = { workspace = true }
+# The decoder held to its split rule over any stream and any cut (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

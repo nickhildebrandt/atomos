@@ -36,6 +36,9 @@ pub const SYNCHRONISATION_REPORT: u16 = 0;
 pub const RELATIVE_X: u16 = 0x00;
 /// `REL_Y`.
 pub const RELATIVE_Y: u16 = 0x01;
+/// `REL_WHEEL`: a mouse's wheel, a step a notch, away from the person
+/// positive.
+pub const RELATIVE_WHEEL: u16 = 0x08;
 /// `ABS_X`.
 pub const ABSOLUTE_X: u16 = 0x00;
 /// `ABS_Y`.

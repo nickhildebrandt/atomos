@@ -277,6 +277,7 @@ pub fn described(workspace: &Path) -> machine::Machine {
         ports: Vec::new(),
         display: Display::OF_A_MACHINE,
         monitors: None,
+        serial_loop: None,
         traced: None,
         iommu: machine::Iommu::None,
         sound: Sound::None,
