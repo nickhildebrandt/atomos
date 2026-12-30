@@ -1,6 +1,6 @@
 # 0361 -- Every window comes back where and as it was: the compositor keeps each app's windows' places
 
-**Date:** 2026-12-25 · **Status:** accepted: the owner's decisions of
+**Date:** 2026-12-25 · **Status:** amended; accepted: the owner's decisions of
 2026-12-24 (14:34, D-20261224-1434-9, "V3: windows keep their places when
 the desktop restarts"; 14:39, D-20261224-1439-2, "every app's window comes
 back where and as it was -- place, size, full screen -- at every start and
@@ -9,7 +9,9 @@ recommended); the rules for several windows, displays,
 dialogs and apps that size themselves, the record's form and place, and
 the protocols' policy the lane's (windowplaces, roadmap M22.409) ·
 **Amends:** the rulebook's R23.13 and R8.3 (the kit's `window_state`
-removed) · **Paragraphs:** §3, §7, §12 · [the compositor's porting
+removed) · **Amended by:** the coordinator's ruling on block
+focusbyinput's review (2026-12-29: a window coming back takes no focus
+by its showing; item 7) · **Paragraphs:** §3, §7, §12 · [the compositor's porting
 record](../desktop/ports/compositor.md) ·
 [decision 0269](0269-the-start-flow-a-compositor-per-session-joined-by-one-handover-frame.md) ·
 [the protocols' code](../desktop/wayland-protocols.md)
@@ -115,6 +117,22 @@ waited for the protocol would give back no window of today's apps.
    third workspace while only two are there keeps the third for the next
    start, and a window whose workspace moves down as one below it empties
    moves with it only where it stood where it was put.
+   **Amended 2026-12-29** (a coordinator's amendment, not the owner's:
+   the coordinator's ruling (a) on the review of block focusbyinput,
+   roadmap M22.7, the rulebook's R22.88, after attack-r1's finding
+   attack-r1-1): a window coming back while the others are awaited takes
+   no focus by its showing, on the workspace shown no more than on
+   another; it comes back without the focus, the least recent of the
+   windows and wanting no attention, until the last is back and the window
+   focused at the end is given the focus back. "As every new window does"
+   no longer holds: no window is focused for showing (R22.88). A window is
+   known by the application id and tag its client names, which any client
+   may name, so a window that only looks like the one the person left
+   took the person's first keys -- a password typed into what seemed the
+   terminal of the last session. The person's first act that ends the
+   wait is a key or a button pressed, or a touchpad's gesture begun: the
+   one mark of the person's act that also voids the activation tokens
+   made before it.
 8. **When it is kept.** At every change that settles -- a move, a resize,
    a mode -- never while the person drags the window or its edge, so that a
    drag is kept once, where it ends; the record written on the

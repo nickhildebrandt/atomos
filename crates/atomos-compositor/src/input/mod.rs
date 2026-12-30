@@ -55,7 +55,7 @@ use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource as _;
 use xkbcommon::xkb;
 
-use crate::desktop::{Desktop, Direction, Mode, SwitcherView, Workspaces};
+use crate::desktop::{Desktop, Direction, Ground, Mode, SwitcherView, Workspaces};
 use bindings::{
     ABOVE_TAB, Action, Keys, WindowAction, WorkspaceTarget, binding, greeter_binding, kiosk_binding,
 };
@@ -380,8 +380,16 @@ impl Input {
     /// Hands `event` to whom it is for, on `desktop`; returns what the
     /// session is asked to do, where a key asks it.
     pub fn handle(&mut self, event: Event, desktop: &mut Desktop) -> Option<Request> {
-        if let Event::Key { pressed: true, .. } | Event::Button { pressed: true, .. } = event {
-            desktop.person_pressed();
+        // Every press of the person's, and a gesture's begin, is the person
+        // acting, whoever it reached -- the compositor's own keys, the
+        // overview and an input method too: the activation tokens made
+        // before are void, and the windows of the last start are awaited no
+        // longer.
+        if let Event::Key { pressed: true, .. }
+        | Event::Button { pressed: true, .. }
+        | Event::GestureBegin { .. } = event
+        {
+            desktop.person_acted();
         }
         match event {
             Event::Key {
@@ -638,7 +646,7 @@ impl Input {
                     windows.get(1 % windows.len().max(1))
                 };
                 if let Some((window, _)) = chosen.cloned() {
-                    desktop.activate(&window);
+                    desktop.focus(&window, Ground::Input);
                 }
             }
             Action::SwitchToTerminal(terminal) => return Some(Request::SwitchToTerminal(terminal)),

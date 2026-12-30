@@ -354,7 +354,7 @@ pub(super) fn wire_bytes(event: &Event) -> usize {
     HEADER
         + match event {
             Event::Window { app_id, title, .. } => {
-                2 * WORD + string(app_id.as_str()) + string(title.as_str())
+                3 * WORD + string(app_id.as_str()) + string(title.as_str())
             }
             Event::WindowClosed { .. }
             | Event::Focus { .. }
@@ -386,7 +386,11 @@ mod tests {
                 app_id,
                 title,
                 workspace,
-            } => format!("window {window} {app_id:?} {title:?} {workspace}"),
+                attention,
+            } => {
+                let wanting = if *attention == 1 { " attention" } else { "" };
+                format!("window {window} {app_id:?} {title:?} {workspace}{wanting}")
+            }
             Event::WindowClosed { window } => format!("closed {window}"),
             Event::Focus { window } => format!("focus {window}"),
             Event::Overview { shown } => format!("overview {shown}"),
@@ -407,6 +411,7 @@ mod tests {
             app_id: WireString::literal("org.example.App"),
             title: WireString::new(title).expect("no NUL"),
             workspace: 0,
+            attention: false,
         }
     }
 
@@ -421,15 +426,17 @@ mod tests {
             app_id: WireString::literal("ab"),
             title: WireString::literal("abcd"),
             workspace: 0,
+            attention: 1,
         };
-        assert_eq!(wire_bytes(&window), 8 + 4 + (4 + 4) + (4 + 8) + 4);
+        assert_eq!(wire_bytes(&window), 8 + 4 + (4 + 4) + (4 + 8) + 4 + 4);
         let empty = Event::Window {
             window: 1,
             app_id: WireString::literal(""),
             title: WireString::literal(""),
             workspace: 0,
+            attention: 0,
         };
-        assert_eq!(wire_bytes(&empty), 8 + 4 + (4 + 4) + (4 + 4) + 4);
+        assert_eq!(wire_bytes(&empty), 8 + 4 + (4 + 4) + (4 + 4) + 4 + 4);
         assert_eq!(wire_bytes(&Event::WindowClosed { window: 3 }), 12);
         assert_eq!(wire_bytes(&Event::Focus { window: 3 }), 12);
         assert_eq!(wire_bytes(&Event::Overview { shown: 1 }), 12);
@@ -486,13 +493,20 @@ mod tests {
         // not told yet changes: told in the pass as it is now.
         state.windows.insert(1, titled("changed"));
         outbox.stale(Changed::Window(1));
-        state.windows.insert(5, titled("five"));
+        // Shown wanting the person's attention, it is told so.
+        state.windows.insert(
+            5,
+            Window {
+                attention: true,
+                ..titled("five")
+            },
+        );
         outbox.stale(Changed::Window(5));
         let third = lines(&outbox.piece(&state, budget));
         assert_eq!(
             third,
             [
-                "window 5 \"org.example.App\" \"five\" 0",
+                "window 5 \"org.example.App\" \"five\" 0 attention",
                 "workspaces 1 0",
                 "focus 5",
                 "overview 0",
