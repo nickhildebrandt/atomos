@@ -87,48 +87,71 @@ pub(crate) struct Pinned {
     pub(crate) size: u64,
     /// Its name in the machine's payload.
     pub(crate) name: &'static str,
+    /// What it means that every place says it has not got it any more.
+    pub(crate) gone: &'static str,
 }
 
 /// Ubuntu 26.04.1 LTS's server cloud image of 2026-12-12, its SHA-256 the
 /// one Canonical's `SHA256SUMS` beside it gives.
+///
+/// Where the Ubuntu files are: mirrors of Canonical's, never
+/// archive.ubuntu.com, launchpad.net, snapshot.ubuntu.com or
+/// cloud-images.ubuntu.com. A test fetches as the machine it runs on, by
+/// atomos's TLS policy: TLS 1.3, a hybrid key exchange (`X25519MLKEM768` or
+/// `SecP384r1MLKEM1024`) and a 256-bit suite, with no exception declared.
+/// Canonical's own hosts agreed none of those groups when asked on
+/// 2026-12-30; the two mirrors each file names agreed `X25519MLKEM768`
+/// under `TLS_AES_256_GCM_SHA384` the same day and held the file at its
+/// size and SHA-256. A mirror is trusted for nothing but being there: the
+/// size and the SHA-256 are what the file is held to, as pinned from
+/// Canonical's own lists.
 const IMAGE: Pinned = Pinned {
     sources: &[
-        "https://cloud-images.ubuntu.com/releases/26.04/release-20261212/\
-                ubuntu-26.04-server-cloudimg-amd64.img",
+        "https://mirror.eliv.digital/ubuntu-cloud-images/releases/26.04/release-20261212/\
+         ubuntu-26.04-server-cloudimg-amd64.img",
+        "https://mirror.hashy0917.net/ubuntu-cloud-images/releases/26.04/release-20261212/\
+         ubuntu-26.04-server-cloudimg-amd64.img",
     ],
     sha256: "3deac6366b7ab3a2f0c60e96292362ec707ea245c8a5d3cbdff02f5afaa6f1c0",
     size: 846_237_696,
     name: "ubuntu-26.04.1.qcow2",
+    gone: "release-20261212 is gone from the cloud images' releases: pin anew",
 };
 
 /// `newuidmap` and `newgidmap`, which the sandbox maps its ids with and the
 /// image does not carry, and the library they need: `resolute-updates`'s,
-/// as its `Packages` gives them, from Ubuntu's archive or, once it has let
-/// them go, from Launchpad, which keeps every one it built.
+/// as its `Packages` gives them, from two mirrors of Ubuntu's archive. A
+/// mirror lets a version go once a newer one is in `resolute-updates`; when
+/// both have, the test says so and the pin is made anew.
 const UIDMAP: [Pinned; 2] = [
     Pinned {
         sources: &[
-            "https://archive.ubuntu.com/ubuntu/pool/main/s/shadow/\
+            "https://ftp.uni-stuttgart.de/ubuntu/pool/main/s/shadow/\
              libsubid5_4.17.4-2ubuntu3.2_amd64.deb",
-            "https://launchpad.net/ubuntu/+archive/primary/+files/\
+            "https://mirror.aarnet.edu.au/pub/ubuntu/archive/pool/main/s/shadow/\
              libsubid5_4.17.4-2ubuntu3.2_amd64.deb",
         ],
         sha256: "c2b78191e3d321e4562c16bdd08401e34b6d7d72ad6ff1c0f7c35c26af5058bd",
         size: 24_398,
         name: "libsubid5.deb",
+        gone: SUPERSEDED,
     },
     Pinned {
         sources: &[
-            "https://archive.ubuntu.com/ubuntu/pool/main/s/shadow/\
+            "https://ftp.uni-stuttgart.de/ubuntu/pool/main/s/shadow/\
              uidmap_4.17.4-2ubuntu3.2_amd64.deb",
-            "https://launchpad.net/ubuntu/+archive/primary/+files/\
+            "https://mirror.aarnet.edu.au/pub/ubuntu/archive/pool/main/s/shadow/\
              uidmap_4.17.4-2ubuntu3.2_amd64.deb",
         ],
         sha256: "fe9d68f31dc31a6fc4e3bce9e841f8cf04bf3fd8437238af0f9ba2076a1aca64",
         size: 34_058,
         name: "uidmap.deb",
+        gone: SUPERSEDED,
     },
 ];
+
+/// What it means that neither mirror has a pinned package any more.
+const SUPERSEDED: &str = "superseded in resolute-updates: pin anew";
 
 /// Microsoft's UEFI CAs, of 2011 and of 2023, which sign the shims
 /// distributions start from: in db, as a PC sold has them.
@@ -759,7 +782,19 @@ pub(crate) fn downloaded(file: &Pinned) -> PathBuf {
             into: into.clone(),
             need: 0,
         })
-        .unwrap_or_else(|error| panic!("{}: {}", file.name, atomos_error::said(&error)));
+        .unwrap_or_else(|error| {
+            if let atomos_oci::fetch::Error::Nowhere { tried } = &error
+                && tried.iter().all(atomos_oci::fetch::Error::absent)
+            {
+                panic!(
+                    "{}: {} ({})",
+                    file.name,
+                    file.gone,
+                    atomos_error::said(&error)
+                );
+            }
+            panic!("{}: {}", file.name, atomos_error::said(&error))
+        });
     into
 }
 
