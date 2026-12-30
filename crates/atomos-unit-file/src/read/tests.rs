@@ -126,6 +126,13 @@ fn a_line_ends_where_systemd_s_read_line_ends_it() {
     assert_eq!(ends("a=\n\rb="), ["a", "b"]);
     assert_eq!(ends("a=\r\n\0b="), ["a", "b"]);
     assert_eq!(ends("a=\0\nb="), ["a", "b"]);
+    // The same ends, which a `tmpfiles.d` file's reader takes by `lines`.
+    assert_eq!(
+        crate::lines("a\nb\r\nc\rd\0e\n\nf"),
+        ["a", "b", "c", "d", "e", "", "f"]
+    );
+    // A NUL ends a line last, so a line feed after it begins the next.
+    assert_eq!(crate::lines("a\n\rb\r\n\0c\0\nd"), ["a", "b", "c", "", "d"]);
     // A byte order mark is no part of the first line (t10).
     assert_eq!(
         pairs("\u{feff}[Unit]\nDescription=bom\n", "Unit"),
