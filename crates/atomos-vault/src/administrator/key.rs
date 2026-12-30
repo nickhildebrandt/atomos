@@ -348,14 +348,13 @@ mod tests {
     #[test]
     fn a_seed_makes_the_key_it_is_the_seed_of() {
         // RFC 8032, section 7.1, test 1: the seed and its public key.
-        let seed: [u8; 32] =
-            hex::decode("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
-                .expect("hex")
-                .try_into()
-                .expect("32 bytes");
+        let seed: [u8; 32] = atomos_hexadecimal::decode(
+            "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+        )
+        .expect("hex");
         let key = PrivateKey::from_seed(&seed).expect("a key");
         assert_eq!(
-            hex::encode(key.public().expect("public").raw()),
+            atomos_hexadecimal::encode(key.public().expect("public").raw()),
             "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
         );
         assert_eq!(key.seed().expect("its seed").expose_secret(), &seed);

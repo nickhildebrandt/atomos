@@ -168,7 +168,9 @@ mod tests {
             Identifier::new(Kind::PartitionUuid, Value::Uuid(uuid)).expect("an identifier"),
             Identifier::new(
                 Kind::MachineId,
-                Value::Bytes(hex::decode(machine_id).expect("hexadecimal")),
+                Value::Bytes(
+                    atomos_hexadecimal::decode::<Vec<u8>>(machine_id).expect("hexadecimal"),
+                ),
             )
             .expect("an identifier"),
         ])

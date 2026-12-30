@@ -327,7 +327,10 @@ impl Entry {
         let at = self.at;
         match &self.event {
             Event::Written { version, manifest } => {
-                format!("{at} written {version} {}", hex::encode(manifest))
+                format!(
+                    "{at} written {version} {}",
+                    atomos_hexadecimal::encode(manifest)
+                )
             }
             Event::Isolated { version } => format!("{at} isolated {version}"),
             Event::Trial { version } => format!("{at} trial {version}"),
@@ -414,7 +417,7 @@ pub fn read(bytes: &[u8]) -> Result<Entry, Malformed> {
             let version = version(3)?;
             let manifest = field(4, expected)
                 .ok()
-                .and_then(digest)
+                .and_then(|text| atomos_hexadecimal::decode(text).ok())
                 .ok_or(Malformed { field: 4, expected })?;
             (Event::Written { version, manifest }, 4)
         }
@@ -492,16 +495,6 @@ fn conversion(fields: &[&str]) -> Result<Conversion, Malformed> {
         snapshot: field(fields, 7, TOKEN, Snapshot::new)?,
         outcome: field(fields, 8, "done or failed", outcome)?,
     })
-}
-
-/// The 32 bytes `text` says in lowercase hexadecimal.
-fn digest(text: &str) -> Option<[u8; 32]> {
-    if text.bytes().any(|digit| digit.is_ascii_uppercase()) {
-        return None;
-    }
-    let mut bytes = [0u8; 32];
-    hex::decode_to_slice(text, &mut bytes).ok()?;
-    Some(bytes)
 }
 
 /// How a hop ended, where it has.

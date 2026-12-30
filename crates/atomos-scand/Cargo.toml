@@ -43,6 +43,8 @@ atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # eSCL: a scanner's capabilities, status and jobs (decision 0224).
 atomos-escl = { workspace = true }
+# An id made of a hash, written in hexadecimal (§5d rule 28).
+atomos-hexadecimal = { workspace = true }
 # The one client's driver, its client over a device's links of IPP over USB
 # (decision 0405).
 atomos-http-agent = { workspace = true }
@@ -88,8 +90,6 @@ atomos-usb = { workspace = true }
 atomos-varlink = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-# An id made of a hash, written in hexadecimal (§5d rule 28).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

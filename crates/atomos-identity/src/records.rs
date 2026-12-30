@@ -40,7 +40,7 @@ impl fmt::Display for Identifier {
     /// RFC 9562's text: 32 hexadecimal digits in lower case, in groups of 8,
     /// 4, 4, 4 and 12 joined by hyphens.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let digits = hex::encode(self.0);
+        let digits = atomos_hexadecimal::encode(self.0);
         write!(
             formatter,
             "{}-{}-{}-{}-{}",

@@ -941,7 +941,11 @@ practice, 2026-12-10), each written into §5d:
    rest (S13, R6).
 3. A helper both sides of §5 need: a widely used crate that does exactly that
    (`hex`), else a leaf crate of the workspace's own named for what it holds
-   (S31-S33).
+   (S31-S33). **Amended 2026-12-27** ([decision
+   0053](../decisions/0053-hex.md)'s amendment, roadmap M3.236): a widely
+   used crate only while it is maintained -- `hex` went unmaintained, so
+   bytes written as hexadecimal go through the leaf `atomos-hexadecimal`,
+   as §5d rule 28 now says.
 4. `tempfile` as a development dependency, with its §4 decision record in
    slice 8 (S27).
 5. British spelling for identifiers, as the documentation has (S15).

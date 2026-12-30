@@ -154,7 +154,7 @@ impl BodyName {
     /// The name of `sealed`, the body of `compartment`.
     pub(crate) fn of(compartment: &Compartment, sealed: &[u8]) -> Self {
         let named = digest::framed(NAMED_AS, &[compartment.name().as_bytes(), sealed]);
-        Self(format!("sha256:{}", hex::encode(named)))
+        Self(format!("sha256:{}", atomos_hexadecimal::encode(named)))
     }
 
     /// As it is written: `sha256:` and 64 hexadecimal digits.

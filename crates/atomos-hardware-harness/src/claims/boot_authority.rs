@@ -185,9 +185,8 @@ fn judgement(
         );
         return Err(Verdict::Unmet);
     };
-    let Some(kernel) = hex::decode(String::from_utf8_lossy(&kernel).trim())
-        .ok()
-        .and_then(|value| <[u8; 32]>::try_from(value).ok())
+    let Ok(kernel) =
+        atomos_hexadecimal::decode_either_case::<[u8; 32]>(String::from_utf8_lossy(&kernel).trim())
     else {
         evidence.push(format!("{PCR_7} holds no SHA-256 value"));
         return Err(Verdict::Invalid);
@@ -254,7 +253,7 @@ fn held_to_the_kernel(
     kernel: [u8; 32],
     evidence: &mut Vec<String>,
 ) -> Result<(), Verdict> {
-    let kernel_said = hex::encode(kernel);
+    let kernel_said = atomos_hexadecimal::encode(kernel);
     match log.verify(&[(PCR, kernel)]) {
         Ok(_) => {
             evidence.push(format!(
@@ -339,7 +338,7 @@ fn authorities(
             format!(
                 "authority {}: its EFI_SIGNATURE_DATA's SHA-256 {}, its digest of its entry alone (PFP 1.05's form), which binds no variable's name: judged by its entry alone",
                 authorities.events,
-                hex::encode(content(&variable.data))
+                atomos_hexadecimal::encode(content(&variable.data))
             )
         } else {
             format!(
@@ -347,7 +346,7 @@ fn authorities(
                 authorities.events,
                 String::from_utf16_lossy(&variable.name),
                 variable.vendor.written(),
-                hex::encode(content(&variable.data))
+                atomos_hexadecimal::encode(content(&variable.data))
             )
         };
         if !entry_alone && !is_database(&variable) {
@@ -565,7 +564,7 @@ mod tests {
         write(
             machine,
             PCR_7,
-            format!("{}\n", hex::encode_upper(pcr)).as_bytes(),
+            format!("{}\n", atomos_hexadecimal::encode_upper(pcr)).as_bytes(),
         );
         write(
             machine,
@@ -606,7 +605,7 @@ mod tests {
     fn said(number: usize, name: &str, vendor: &str, data: &[u8]) -> String {
         format!(
             "authority {number}: {name:?} under {vendor}, its EFI_SIGNATURE_DATA's SHA-256 {}",
-            hex::encode(content(data))
+            atomos_hexadecimal::encode(content(data))
         )
     }
 
@@ -643,7 +642,7 @@ mod tests {
                 ("authorities-of-their-entry-alone", 0)
             ]
         );
-        let pcr = hex::encode(pcr_7(&events));
+        let pcr = atomos_hexadecimal::encode(pcr_7(&events));
         let database = signature_list::DATABASE_VENDOR;
         assert_eq!(
             record.evidence,
@@ -785,12 +784,12 @@ mod tests {
             &judged_after(|machine| lay_out(machine, &unreplayed, [0; 32], true)),
             "the event log is not held to PCR 7: event 0 extends PCR 7 and carries no SHA-256 digest of what it measured",
         );
-        let replayed = hex::encode(pcr_7(&events));
+        let replayed = atomos_hexadecimal::encode(pcr_7(&events));
         invalid(
             &judged_after(|machine| lay_out(machine, &log(&events), [7; 32], true)),
             &format!(
                 "the event log replays PCR 7 to {replayed}, and the kernel reads {}: the log is not the record of this boot, and says nothing of the firmware",
-                hex::encode([7; 32])
+                atomos_hexadecimal::encode([7; 32])
             ),
         );
         let no_variable = "an event of PCR 7 that measures a variable is no UEFI_VARIABLE_DATA: a measured variable ends inside its GUID and lengths";
@@ -899,7 +898,7 @@ mod tests {
         assert!(
             held.evidence.contains(&format!(
                 "authority 1: its EFI_SIGNATURE_DATA's SHA-256 {}, its digest of its entry alone (PFP 1.05's form), which binds no variable's name: judged by its entry alone: from db",
-                hex::encode(content(&entry))
+                atomos_hexadecimal::encode(content(&entry))
             )),
             "{held:?}"
         );
@@ -922,7 +921,7 @@ mod tests {
         assert!(
             failed.evidence.contains(&format!(
                 "authority 1: its EFI_SIGNATURE_DATA's SHA-256 {}, its digest of its entry alone (PFP 1.05's form), which binds no variable's name: judged by its entry alone: not from db",
-                hex::encode(content(&leaf))
+                atomos_hexadecimal::encode(content(&leaf))
             )),
             "{failed:?}"
         );
@@ -983,7 +982,7 @@ mod tests {
         let events = firmware(&entries(), &[]);
         let record = judged(&events, false);
         assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
-        let pcr = hex::encode(pcr_7(&events));
+        let pcr = atomos_hexadecimal::encode(pcr_7(&events));
         assert_eq!(
             record.evidence,
             [

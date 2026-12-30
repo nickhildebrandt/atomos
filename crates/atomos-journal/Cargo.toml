@@ -31,13 +31,13 @@ atomos-syscall = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A file's identity and an entry's sequence and boot, as journalctl prints
+# them, in the reader's tests.
+atomos-hexadecimal = { workspace = true }
 # Journal files journald wrote (systemd 257.13), which the reader is held
 # to; and the harness's named durations (§5d rule 35): how long journald,
 # started by the oracle, has to come up.
 atomos-testkit = { workspace = true }
-# A file's identity and an entry's sequence and boot, as journalctl prints
-# them, in the reader's tests.
-hex = { workspace = true }
 # The reader held to any input and to every truncation of a file, and what
 # an entry says and what a line is let say, held for every input (§7).
 proptest = { workspace = true }

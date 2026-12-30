@@ -2605,7 +2605,7 @@ mod tests {
         .expect("written");
         std::fs::write(process.join("environ"), "HOME=/home/ada\0").expect("written");
         // The boot id as the kernel writes it, in groups.
-        let hex = hex::encode(boot);
+        let hex = atomos_hexadecimal::encode(boot);
         let grouped = format!(
             "{}-{}-{}-{}-{}\n",
             &hex[..8],

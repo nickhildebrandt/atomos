@@ -950,7 +950,7 @@ fn kept_course() -> (Rollout, String) {
     let found = deviations(&rollout);
     rollout.resume(&found, 100).expect("resumed");
     rollout.elapsed(900 + ARRIVAL);
-    let plan = hex::encode(rollout.plan().digest());
+    let plan = atomos_hexadecimal::encode(rollout.plan().digest());
     let text = format!(
         "atomos rollout record\nplan {plan}\nbegun 0\ndeadline {DEADLINE}\n\
          observed 0 desk-1 runs {BEFORE} settled yes failing - fell-back-from -\n\

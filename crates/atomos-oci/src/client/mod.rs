@@ -628,7 +628,7 @@ fn detail_of(body: &[u8]) -> String {
 
 /// A digest as registries write it.
 fn render(bytes: &[u8]) -> String {
-    format!("sha256:{}", hex::encode(bytes))
+    format!("sha256:{}", atomos_hexadecimal::encode(bytes))
 }
 
 #[cfg(test)]

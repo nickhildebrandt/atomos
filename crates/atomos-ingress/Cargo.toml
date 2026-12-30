@@ -44,10 +44,10 @@ thiserror = { workspace = true }
 # The digest of the object the compiler makes, held to the pinned one
 # (tests/object.rs).
 atomos-cryptography = { workspace = true }
+# The digest written as the pin writes it (tests/object.rs).
+atomos-hexadecimal = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
-# The digest written as the pin writes it (tests/object.rs).
-hex = { workspace = true }
 # The reader of an object held to any input (§7); the afl target is
 # fuzz/targets/read_xdp_object.rs.
 proptest = { workspace = true }

@@ -30,7 +30,7 @@ use std::fmt::Write as _;
 
 use atomos_cryptography::base64;
 
-use crate::identity::{Id, hexadecimal};
+use crate::identity::Id;
 
 /// The most certificates of the endorsement key's chain an act carries.
 pub const CHAIN: usize = 4;
@@ -76,7 +76,11 @@ pub struct Device {
 impl Device {
     /// Its lines before the quote's, as an act writes them.
     pub(crate) fn unquoted(&self, text: &mut String) {
-        let _ = writeln!(text, "machine-id {}", hex::encode(self.machine));
+        let _ = writeln!(
+            text,
+            "machine-id {}",
+            atomos_hexadecimal::encode(self.machine)
+        );
         match &self.endorsement {
             Endorsement::Certified(chain) => {
                 text.push_str("endorsement certified\n");
@@ -93,8 +97,8 @@ impl Device {
             base64::encode(&self.storage),
             base64::encode(&self.attestation),
             self.under,
-            hex::encode(self.escrow),
-            hex::encode(self.unlock)
+            atomos_hexadecimal::encode(self.escrow),
+            atomos_hexadecimal::encode(self.unlock)
         );
     }
 
@@ -119,16 +123,7 @@ pub(crate) fn part(written: &str) -> Option<Vec<u8>> {
 
 /// The machine's ID `written` says: 32 lowercase hexadecimal digits.
 pub(crate) fn machine_id(written: &str) -> Option<[u8; 16]> {
-    if written.len() != 32
-        || !written
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    {
-        return None;
-    }
-    let mut bytes = [0; 16];
-    hex::decode_to_slice(written, &mut bytes).ok()?;
-    Some(bytes)
+    atomos_hexadecimal::decode(written).ok()
 }
 
 /// The storage root key's handle and public area `written` says: eight
@@ -147,5 +142,5 @@ pub(crate) fn storage(written: &str) -> Option<(u32, Vec<u8>)> {
 
 /// The 32 bytes `written` says in hexadecimal: a digest.
 pub(crate) fn digest(written: &str) -> Option<[u8; 32]> {
-    hexadecimal(written)
+    atomos_hexadecimal::decode(written).ok()
 }

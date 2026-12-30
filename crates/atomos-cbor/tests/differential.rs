@@ -224,7 +224,7 @@ proptest! {
                 _ => input.insert(at, byte),
             }
         }
-        prop_assert_eq!(readings_part(&input), None, "{}", hex::encode(&input));
+        prop_assert_eq!(readings_part(&input), None, "{}", atomos_hexadecimal::encode(&input));
     }
 }
 
@@ -283,7 +283,12 @@ fn the_readers_differ_only_where_the_page_says() {
         }
     }
     for input in inputs {
-        assert_eq!(readings_part(&input), None, "{}", hex::encode(&input));
+        assert_eq!(
+            readings_part(&input),
+            None,
+            "{}",
+            atomos_hexadecimal::encode(&input)
+        );
     }
 }
 

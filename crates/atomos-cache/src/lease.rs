@@ -138,7 +138,7 @@ pub(crate) struct Held {
 /// The line that names a lease's project: `project <name>`, the name's
 /// bytes in hexadecimal.
 fn project_line(project: &str) -> String {
-    format!("project {}", hex::encode(project.as_bytes()))
+    format!("project {}", atomos_hexadecimal::encode(project.as_bytes()))
 }
 
 /// What a held lease's file says: its anchor's line, then its project's,
@@ -151,7 +151,7 @@ fn said(text: &str) -> (Option<Anchor>, Option<String>) {
     let project = lines
         .next()
         .and_then(|line| line.strip_prefix("project "))
-        .and_then(|name| hex::decode(name).ok())
+        .and_then(|name| atomos_hexadecimal::decode::<Vec<u8>>(name).ok())
         .and_then(|name| String::from_utf8(name).ok());
     (anchor, project)
 }

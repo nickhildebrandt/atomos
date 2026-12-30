@@ -369,7 +369,7 @@ fn designator(
 
 /// `bytes` written two lowercase hex digits each, as `scsi_id` writes them.
 fn hex(bytes: &[u8]) -> Vec<u8> {
-    hex::encode(bytes).into_bytes()
+    atomos_hexadecimal::encode(bytes).into_bytes()
 }
 
 /// The unit serial number of the SCSI disk at `at`, its label's, as a
@@ -466,7 +466,7 @@ pub fn namespace(at: &Path) -> Result<Option<String>, Unread> {
     if let Some(eui) = crate::inventory::bytes(&eui_at)? {
         let said = String::from_utf8_lossy(&eui);
         return crate::sysfs::eui64(&said)
-            .map(|eui| Some(hex::encode(eui)))
+            .map(|eui| Some(atomos_hexadecimal::encode(eui)))
             .ok_or_else(|| crate::inventory::malformed(&eui_at, &said));
     }
     Ok(crate::inventory::said(&at.join("nsid"))?

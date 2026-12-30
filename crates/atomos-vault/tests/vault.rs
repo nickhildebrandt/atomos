@@ -1104,7 +1104,7 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
     assert_eq!(seen(&vault, "wlan_office"), b"the wireless passphrase");
     assert_eq!(seen(&vault, "pppoe-isp"), b"hunter2");
     assert_eq!(
-        hex::encode(vault.pool_key("tank").expect("a key").expose_secret()),
+        atomos_hexadecimal::encode(vault.pool_key("tank").expect("a key").expose_secret()),
         keys["pool tank"]
     );
     let device_vault = DeviceVault::open(
@@ -1122,13 +1122,16 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
     // The early key the unlock key derives (Q-399), and the same through
     // the unlock key alone, as the TPM's way opens it.
     let early = vault.early_key().expect("derived");
-    assert_eq!(hex::encode(early.expose_secret()), keys["early"]);
+    assert_eq!(
+        atomos_hexadecimal::encode(early.expose_secret()),
+        keys["early"]
+    );
     let unlock =
         atomos_vault::UnlockKey::unsealed(vault.unlock_key().expose_secret()).expect("32 bytes");
     let by_key =
         Vault::open_with(include_str!("fixtures/known/operator.vault"), unlock).expect("it opens");
     assert_eq!(
-        hex::encode(by_key.early_key().expect("derived").expose_secret()),
+        atomos_hexadecimal::encode(by_key.early_key().expect("derived").expose_secret()),
         keys["early"]
     );
     // The device's own (D-20261224-0120): the master key it keeps, wrapped
@@ -1145,11 +1148,11 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
     .expect("it opens on the device");
     assert_eq!(seen(&on_device, "wlan_office"), b"the wireless passphrase");
     assert_eq!(
-        hex::encode(on_device.pool_key("tank").expect("a key").expose_secret()),
+        atomos_hexadecimal::encode(on_device.pool_key("tank").expect("a key").expose_secret()),
         keys["device pool tank"]
     );
     assert_eq!(
-        hex::encode(on_device.early_key().expect("derived").expose_secret()),
+        atomos_hexadecimal::encode(on_device.early_key().expect("derived").expose_secret()),
         keys["device early"]
     );
     assert_ne!(keys["device pool tank"], keys["pool tank"]);

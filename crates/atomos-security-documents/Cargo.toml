@@ -23,12 +23,12 @@ atomos-cryptography = { workspace = true }
 atomos-cyclonedx-form = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A digest written as hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 atomos-json = { workspace = true }
 # A package URL's components percent-decoded by the one decoder (decision
 # 0366).
 atomos-uri = { workspace = true }
-# A digest written as hexadecimal (decision 0053).
-hex = { workspace = true }
 # The moment a document says it was made, RFC 3339 at any offset and to any
 # fraction of a second, as every reader of a feed takes it (decision 0147).
 jiff = { workspace = true }

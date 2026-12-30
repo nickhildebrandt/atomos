@@ -412,7 +412,7 @@ fn kept(
     }
     let pin = Pin {
         url,
-        sha256: hex::encode(atomos_cryptography::digest::content(bytes)),
+        sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes)),
         size,
     };
     if let Some(pinned) = wanted.sha256.filter(|pinned| *pinned != pin.sha256) {
@@ -454,7 +454,7 @@ mod tests {
     fn what_a_test_s_sandbox_gives_is_held_to_the_pin() {
         let pin = Pin {
             url: "https://example.org/month.csv.gz".to_owned(),
-            sha256: hex::encode(atomos_cryptography::digest::content(b"the month")),
+            sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(b"the month")),
             size: 9,
         };
         assert_eq!(

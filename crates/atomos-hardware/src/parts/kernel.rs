@@ -341,7 +341,7 @@ fn memory(root: &Path, found: &mut Found) -> Result<(), Unread> {
                 Size::Empty | Size::Unknown => None,
             };
             let kind = smbios::type_word(device.kind).map_or_else(
-                || format!("0x{}", hex::encode([device.kind])),
+                || format!("0x{}", atomos_hexadecimal::encode([device.kind])),
                 str::to_owned,
             );
             Ok(vec![
@@ -398,7 +398,7 @@ fn pci(root: &Path, found: &mut Found) -> Result<(), Unread> {
         let function = at.join(&name);
         let word = |file: &str| -> Result<Option<Vec<u8>>, Unread> {
             Ok(number(&function.join(file), sysfs::pci_word)?
-                .map(|value| hex::encode(value.to_be_bytes()).into()))
+                .map(|value| atomos_hexadecimal::encode(value.to_be_bytes()).into()))
         };
         let plugged = plugged(root, &function);
         if matches!(plugged, Ok(true)) {
@@ -415,13 +415,13 @@ fn pci(root: &Path, found: &mut Found) -> Result<(), Unread> {
                     Field::Class,
                     number(&function.join("class"), sysfs::pci_class)?.map(|class| {
                         let [_, high, middle, low] = class.to_be_bytes();
-                        hex::encode([high, middle, low]).into()
+                        atomos_hexadecimal::encode([high, middle, low]).into()
                     }),
                 ),
                 (
                     Field::Revision,
                     number(&function.join("revision"), sysfs::pci_byte)?
-                        .map(|revision| hex::encode([revision]).into()),
+                        .map(|revision| atomos_hexadecimal::encode([revision]).into()),
                 ),
                 (Field::Driver, linked(&function.join("driver"))?),
             ])
@@ -447,7 +447,7 @@ fn usb(root: &Path, found: &mut Found) -> Result<(), Unread> {
         }
         let word = |file: &str| -> Result<Option<Vec<u8>>, Unread> {
             Ok(number(&device.join(file), sysfs::usb_word)?
-                .map(|value| hex::encode(value.to_be_bytes()).into()))
+                .map(|value| atomos_hexadecimal::encode(value.to_be_bytes()).into()))
         };
         found.part(&device, Kind::Usb, bytes, || {
             plugged?;
@@ -458,7 +458,7 @@ fn usb(root: &Path, found: &mut Found) -> Result<(), Unread> {
                 (
                     Field::Class,
                     number(&device.join("bDeviceClass"), sysfs::byte)?
-                        .map(|class| hex::encode([class]).into()),
+                        .map(|class| atomos_hexadecimal::encode([class]).into()),
                 ),
                 (Field::Manufacturer, said(&device.join("manufacturer"))?),
                 (Field::Model, said(&device.join("product"))?),
@@ -620,7 +620,7 @@ fn databases(root: &Path, sha256: &impl Fn(&[u8]) -> [u8; 32], found: &mut Found
             let generations: std::collections::BTreeSet<u16> = certificates
                 .iter()
                 .filter_map(|certificate| {
-                    crate::signatures::microsoft(&hex::encode(sha256(certificate)))
+                    crate::signatures::microsoft(&atomos_hexadecimal::encode(sha256(certificate)))
                 })
                 .map(|authority| authority.generation)
                 .collect();
@@ -630,7 +630,10 @@ fn databases(root: &Path, sha256: &impl Fn(&[u8]) -> [u8; 32], found: &mut Found
                 .collect::<Vec<_>>()
                 .join(",");
             Ok(vec![
-                (Field::Sha256, Some(hex::encode(sha256(data)).into())),
+                (
+                    Field::Sha256,
+                    Some(atomos_hexadecimal::encode(sha256(data)).into()),
+                ),
                 (Field::Entries, Some(signatures.len().to_string().into())),
                 (
                     Field::Certificates,
@@ -1111,7 +1114,7 @@ mod tests {
         let parts = reading.parts;
         let data = |file: &str| {
             let bytes = std::fs::read(root.path().join(file)).expect("there");
-            hex::encode(atomos_cryptography::digest::content(&bytes[4..]))
+            atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes[4..]))
         };
         let expected = format!(
             "system system vendor Microsoft\\x20Corporation\n\
@@ -1811,7 +1814,9 @@ mod tests {
                 .iter()
                 .filter(|signature| signature.kind == crate::signatures::Kind::Certificate)
             {
-                let fingerprint = hex::encode(atomos_cryptography::digest::content(signature.data));
+                let fingerprint = atomos_hexadecimal::encode(atomos_cryptography::digest::content(
+                    signature.data,
+                ));
                 let known = crate::signatures::microsoft(&fingerprint);
                 for authority in &crate::signatures::MICROSOFT {
                     let subject = signature

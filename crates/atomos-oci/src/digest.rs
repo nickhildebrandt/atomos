@@ -46,6 +46,20 @@ pub enum Error {
         why: &'static str,
     },
 
+    /// A digest written with an upper-case digit, which the image
+    /// specification does not allow (decision 0053): the refusal names it
+    /// in lower case, the one way it is written. One field, the text
+    /// read, so that every error holding this one stays small.
+    #[error(
+        "{written:?} is not a digest: the image specification writes a digest in lower case \
+         alone, as {}",
+        written.to_ascii_lowercase()
+    )]
+    UpperCase {
+        /// What was written.
+        written: String,
+    },
+
     /// The bytes are not the bytes that were asked for.
     ///
     /// Deliberately says nothing about what they *are*: the useful fact is
@@ -82,7 +96,7 @@ impl Digest {
     #[must_use]
     pub fn sha256(hash: [u8; 32]) -> Self {
         Self {
-            rendered: format!("sha256:{}", hex::encode(hash)),
+            rendered: format!("sha256:{}", atomos_hexadecimal::encode(hash)),
             hash: Hash::Sha256(hash),
         }
     }
@@ -92,7 +106,7 @@ impl Digest {
     #[must_use]
     pub fn sha512(hash: [u8; 64]) -> Self {
         Self {
-            rendered: format!("sha512:{}", hex::encode(hash)),
+            rendered: format!("sha512:{}", atomos_hexadecimal::encode(hash)),
             hash: Hash::Sha512(atomos_cryptography::digest::Pinned::read(hash)),
         }
     }
@@ -122,18 +136,21 @@ impl Digest {
         let Some(hex) = written.strip_prefix("sha256:") else {
             return refuse("atomos reads sha256 digests, and this does not begin with sha256:");
         };
-        if hex.len() != 64 {
-            return refuse("a sha256 digest is sixty-four hexadecimal characters");
-        }
-
-        let mut bytes = [0u8; 32];
-        if hex::decode_to_slice(hex, &mut bytes).is_err() {
-            return refuse("something that is not hexadecimal");
-        }
-        // Lowercase, so that two spellings of one digest are one string and a
-        // blob store cannot end up holding the same blob twice.
+        // The image specification's one spelling, `[a-f0-9]{64}`
+        // (descriptor.md, "Registered algorithms"): one string a digest, so
+        // a blob store cannot hold the same blob twice under two names. A
+        // digest in upper case is no digest, and the refusal names the one
+        // way it is written.
+        let Ok(bytes) = atomos_hexadecimal::decode(hex) else {
+            if atomos_hexadecimal::decode_either_case::<[u8; 32]>(hex).is_ok() {
+                return Err(Error::UpperCase {
+                    written: written.to_owned(),
+                });
+            }
+            return refuse("a sha256 digest is sixty-four lower-case hexadecimal characters");
+        };
         Ok(Self {
-            rendered: format!("sha256:{}", hex.to_ascii_lowercase()),
+            rendered: written.to_owned(),
             hash: Hash::Sha256(bytes),
         })
     }
@@ -144,7 +161,7 @@ impl From<[u8; 32]> for Digest {
     /// 32 bytes names, which no reading can refuse.
     fn from(bytes: [u8; 32]) -> Self {
         Self {
-            rendered: format!("sha256:{}", hex::encode(bytes)),
+            rendered: format!("sha256:{}", atomos_hexadecimal::encode(bytes)),
             hash: Hash::Sha256(bytes),
         }
     }
@@ -208,13 +225,43 @@ mod tests {
     }
 
     #[test]
-    fn a_digest_is_held_in_one_spelling() {
+    fn a_digest_is_held_in_the_specification_s_one_spelling() {
         // Two spellings of one digest would let a blob store hold the same
-        // blob twice, under two names.
-        let upper = Digest::read(&EMPTY.to_ascii_uppercase().replace("SHA256", "sha256"))
-            .expect("a digest");
-        assert_eq!(upper.to_string(), EMPTY);
-        assert_eq!(upper, Digest::read(EMPTY).expect("a digest"));
+        // blob twice, under two names: the image specification allows lower
+        // case alone, and a digest is said as it was read.
+        assert_eq!(Digest::read(EMPTY).expect("a digest").to_string(), EMPTY);
+        // Upper case, all of it or one digit: no digest, and the refusal
+        // names the digest as it is written.
+        for written in [
+            EMPTY.to_ascii_uppercase().replace("SHA256", "sha256"),
+            EMPTY.replacen('e', "E", 1),
+        ] {
+            let refused = Digest::read(&written).expect_err(&written);
+            assert!(
+                matches!(&refused, Error::UpperCase { written: said } if *said == written),
+                "{written}: {refused:?}"
+            );
+            assert_eq!(
+                refused.to_string(),
+                format!(
+                    "{written:?} is not a digest: the image specification writes a digest in \
+                     lower case alone, as {EMPTY}"
+                )
+            );
+        }
+        for written in [
+            EMPTY[..EMPTY.len() - 2].to_owned(),
+            format!("{EMPTY}55"),
+            EMPTY.replace('e', "g"),
+        ] {
+            let Err(Error::NotADigest { why, .. }) = Digest::read(&written) else {
+                panic!("{written} should be refused");
+            };
+            assert_eq!(
+                why,
+                "a sha256 digest is sixty-four lower-case hexadecimal characters"
+            );
+        }
     }
 
     #[test]
@@ -248,7 +295,7 @@ mod tests {
             ("sha256:e3b0", "sixty-four"),
             (
                 "sha256:zzzzc44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                "not hexadecimal",
+                "lower-case hexadecimal",
             ),
         ] {
             let Err(Error::NotADigest { why, .. }) = Digest::read(written) else {
@@ -270,8 +317,8 @@ mod tests {
 
     /// The digest of [`EMPTY_512`], made of its bytes.
     fn empty_512() -> Digest {
-        let mut sha512 = [0u8; 64];
-        hex::decode_to_slice(&EMPTY_512["sha512:".len()..], &mut sha512).expect("hexadecimal");
+        let sha512: [u8; 64] =
+            atomos_hexadecimal::decode(&EMPTY_512["sha512:".len()..]).expect("hexadecimal");
         Digest::sha512(sha512)
     }
 

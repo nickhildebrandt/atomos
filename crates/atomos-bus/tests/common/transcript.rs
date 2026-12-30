@@ -58,12 +58,14 @@ impl Transcript {
                 "#" => value.clone_into(&mut transcript.shows),
                 "uid" => transcript.uid = value.parse().map_err(|_| unread("user"))?,
                 "pid" => transcript.pid = value.parse().map_err(|_| unread("process"))?,
-                ">" => transcript
-                    .client
-                    .extend(hex::decode(value).map_err(|_| unread("hexadecimal"))?),
-                "<" => transcript
-                    .bus
-                    .extend(hex::decode(value).map_err(|_| unread("hexadecimal"))?),
+                ">" => transcript.client.extend(
+                    atomos_hexadecimal::decode::<Vec<u8>>(value)
+                        .map_err(|_| unread("hexadecimal"))?,
+                ),
+                "<" => transcript.bus.extend(
+                    atomos_hexadecimal::decode::<Vec<u8>>(value)
+                        .map_err(|_| unread("hexadecimal"))?,
+                ),
                 other => return Err(format!("a transcript has no key {other}")),
             }
         }
@@ -75,7 +77,7 @@ impl Transcript {
         let mut text = format!("# {}\nuid {}\npid {}\n", self.shows, self.uid, self.pid);
         for (mark, bytes) in [('>', &self.client), ('<', &self.bus)] {
             for line in bytes.chunks(32) {
-                let _ = writeln!(text, "{mark} {}", hex::encode(line));
+                let _ = writeln!(text, "{mark} {}", atomos_hexadecimal::encode(line));
             }
         }
         text

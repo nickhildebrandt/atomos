@@ -481,7 +481,7 @@ pub fn machine_id() -> Result<String, Error> {
         atomos_cryptography::random::public_array::<16>().said("drawing the machine's ID")?;
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let mut id = hex::encode(bytes);
+    let mut id = atomos_hexadecimal::encode(bytes);
     id.push('\n');
     Ok(id)
 }

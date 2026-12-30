@@ -81,7 +81,7 @@ impl Fingerprint {
     /// writes a certificate's public key's SHA-256.
     #[must_use]
     pub fn hex(&self) -> String {
-        colon_hex(&self.0)
+        atomos_hexadecimal::encode_upper_separated(self.0, ':')
     }
 }
 
@@ -102,18 +102,8 @@ impl Presented {
     /// device's own web page write a certificate's fingerprint.
     #[must_use]
     pub fn certificate_hex(&self) -> String {
-        colon_hex(&self.certificate)
+        atomos_hexadecimal::encode_upper_separated(self.certificate, ':')
     }
-}
-
-/// `bytes` in upper-case hex, a colon between each two digits: how
-/// browsers and devices write a digest of a certificate.
-fn colon_hex(bytes: &[u8]) -> String {
-    let digits: Vec<String> = bytes
-        .iter()
-        .map(|byte| hex::encode_upper([*byte]))
-        .collect();
-    digits.join(":")
 }
 
 impl fmt::Display for Fingerprint {
@@ -509,9 +499,10 @@ mod tests {
         let digest = certificate
             .digest(crate::policy::Digest::Sha256.message_digest())
             .expect("its digest");
+        // Byte by byte, apart from the separated writing under test.
         let digits: Vec<String> = digest
             .iter()
-            .map(|byte| hex::encode_upper([*byte]))
+            .map(|byte| atomos_hexadecimal::encode_upper([*byte]))
             .collect();
         digits.join(":")
     }
@@ -790,7 +781,7 @@ mod tests {
                     .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_lowercase())),
             "{hex}"
         );
-        let digits = ::hex::encode_upper(crate::digest::standard(
+        let digits = atomos_hexadecimal::encode_upper(crate::digest::standard(
             crate::digest::Standard::SpkiPin,
             b"a key",
         ));

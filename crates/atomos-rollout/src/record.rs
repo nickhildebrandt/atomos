@@ -114,7 +114,7 @@ impl Record {
     pub fn text(&self) -> String {
         let mut text = format!(
             "{FIRST_LINE}\nplan {}\nbegun {}\ndeadline {}\n",
-            hex::encode(self.plan),
+            atomos_hexadecimal::encode(self.plan),
             self.begun,
             self.deadline
         );

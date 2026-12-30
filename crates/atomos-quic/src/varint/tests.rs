@@ -21,7 +21,7 @@ fn written(value: VarInt) -> Vec<u8> {
 
 /// The bytes the hexadecimal `text` writes.
 fn bytes(text: &str) -> Vec<u8> {
-    hex::decode(text).expect("the test's hexadecimal is well formed")
+    atomos_hexadecimal::decode(text).expect("the test's hexadecimal is well formed")
 }
 
 /// Verifies: REQ-QUIC-1. Technique: boundary. Oracle: specification.
@@ -44,7 +44,7 @@ fn each_length_holds_up_to_its_bound_and_the_next_value_takes_the_next() {
     for (value, encoding) in cases {
         let value = VarInt::from_u64(value).expect("every case is below 2^62");
         assert_eq!(
-            hex::encode(written(value)),
+            atomos_hexadecimal::encode(written(value)),
             encoding,
             "the encoding of {value}"
         );

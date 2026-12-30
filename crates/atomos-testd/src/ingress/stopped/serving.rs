@@ -22,9 +22,8 @@ pub(crate) const ONES_FOR: Duration = Duration::from_millis(250);
 /// How the command is called, where they are not that.
 pub(crate) fn told(arguments: &[String]) -> Result<Vec<u8>, String> {
     match arguments {
-        [frame] => {
-            hex::decode(frame).map_err(|error| format!("{frame}: {}", atomos_error::said(&error)))
-        }
+        [frame] => atomos_hexadecimal::decode::<Vec<u8>>(frame)
+            .map_err(|error| format!("{frame}: {}", atomos_error::said(&error))),
         _ => Err(format!("{COMMAND} <the frame, in hexadecimal>")),
     }
 }
@@ -141,7 +140,7 @@ mod tests {
         assert_eq!(told(&arguments(&["0a0b"])), Ok(vec![10, 11]));
         assert_eq!(
             told(&arguments(&["0g"])),
-            Err("0g: Invalid character 'g' at position 1".to_owned())
+            Err("0g: the character at byte 1 is no hexadecimal digit".to_owned())
         );
         for wrong in [&[][..], &["0a", "0b"]] {
             assert_eq!(

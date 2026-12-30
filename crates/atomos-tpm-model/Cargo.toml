@@ -20,7 +20,7 @@ atomos-cryptography = { workspace = true }
 
 [dev-dependencies]
 # The Name a software TPM gave, written as hexadecimal (decision 0053).
-hex = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 
 [lints]
 workspace = true

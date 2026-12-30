@@ -202,7 +202,9 @@ fn the_table_is_the_installed_catalogues_translations() {
             else {
                 continue;
             };
-            let digest = hex::encode(atomos_cryptography::digest::content(translation.as_bytes()));
+            let digest = atomos_hexadecimal::encode(atomos_cryptography::digest::content(
+                translation.as_bytes(),
+            ));
             made.push_str(
                 &[
                     asked.domain,
@@ -226,7 +228,7 @@ fn the_table_is_the_installed_catalogues_translations() {
         .unwrap_or_else(|| panic!("the German title"));
     assert_eq!(
         german.sha256,
-        hex::encode(atomos_cryptography::digest::content(
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(
             "Eine Datei w\u{e4}hlen".as_bytes()
         ))
     );

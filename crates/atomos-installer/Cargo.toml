@@ -34,6 +34,7 @@ atomos-fat = { workspace = true }
 # definition the installer, the pools and the inventory share (Q-370,
 # decision 0099).
 atomos-hardware = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 # The layout, the ESP's files, a UKI and a load option, written and read.
 atomos-image = { workspace = true }
 # Where efivarfs is, and the machine's ID file's place on the ESP.
@@ -51,7 +52,6 @@ atomos-settings = { workspace = true }
 # udev's links watched.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

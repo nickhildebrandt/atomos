@@ -506,9 +506,9 @@ mod tests {
     /// HKDF-SHA-256 of `key`, `salt` and `info`, as long as `expected`, in
     /// hexadecimal.
     fn hkdf_sha256(key: &str, salt: Option<&str>, info: Option<&str>, expected: &str) -> String {
-        let key = hex::decode(key).expect("hex");
-        let salt = salt.map(|salt| hex::decode(salt).expect("hex"));
-        let info = info.map(|info| hex::decode(info).expect("hex"));
+        let key = atomos_hexadecimal::decode::<Vec<u8>>(key).expect("hex");
+        let salt = salt.map(|salt| atomos_hexadecimal::decode::<Vec<u8>>(salt).expect("hex"));
+        let info = info.map(|info| atomos_hexadecimal::decode::<Vec<u8>>(info).expect("hex"));
         let mut out = vec![0; expected.len() / 2];
         hkdf(
             Md::sha256(),
@@ -518,7 +518,7 @@ mod tests {
             &mut out,
         )
         .expect("derived");
-        hex::encode(out)
+        atomos_hexadecimal::encode(out)
     }
 
     /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
@@ -554,18 +554,19 @@ mod tests {
         // RFC 5869 appendix A.1: its PRK extracted and its OKM expanded,
         // each step alone.
         let key = [0x0b; 22];
-        let salt = hex::decode("000102030405060708090a0b0c").expect("hex");
+        let salt =
+            atomos_hexadecimal::decode::<Vec<u8>>("000102030405060708090a0b0c").expect("hex");
         let mut prk = [0; 32];
         hkdf_extract(Md::sha256(), &salt, &key, &mut prk).expect("extracted");
         assert_eq!(
-            hex::encode(prk),
+            atomos_hexadecimal::encode(prk),
             "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5"
         );
-        let info = hex::decode("f0f1f2f3f4f5f6f7f8f9").expect("hex");
+        let info = atomos_hexadecimal::decode::<Vec<u8>>("f0f1f2f3f4f5f6f7f8f9").expect("hex");
         let mut okm = [0; 42];
         hkdf_expand(Md::sha256(), &prk, &info, &mut okm).expect("expanded");
         assert_eq!(
-            hex::encode(okm),
+            atomos_hexadecimal::encode(okm),
             concat!(
                 "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf",
                 "34007208d5b887185865"
@@ -588,22 +589,25 @@ mod tests {
     fn the_initial_secrets_of_rfc_9001_appendix_a_1_are_extracted_and_expanded() {
         // RFC 9001 appendix A.1: QUIC version 1's salt, the client's
         // Destination Connection ID, and what is derived from them.
-        let salt = hex::decode("38762cf7f55934b34d179ae6a4c80cadccbb7f0a").expect("hex");
-        let id = hex::decode("8394c8f03e515708").expect("hex");
+        let salt =
+            atomos_hexadecimal::decode::<Vec<u8>>("38762cf7f55934b34d179ae6a4c80cadccbb7f0a")
+                .expect("hex");
+        let id = atomos_hexadecimal::decode::<Vec<u8>>("8394c8f03e515708").expect("hex");
         let mut initial = [0; 32];
         hkdf_extract(Md::sha256(), &salt, &id, &mut initial).expect("extracted");
         assert_eq!(
-            hex::encode(initial),
+            atomos_hexadecimal::encode(initial),
             "7db5df06e7a69e432496adedb00851923595221596ae2ae9fb8115c1e9ed0a44"
         );
         let expand = |secret: &[u8], label: &[u8], length: usize| {
             let mut out = vec![0; length];
             tls13_expand_label(Md::sha256(), secret, label, &[], &mut out).expect("expanded");
-            hex::encode(out)
+            atomos_hexadecimal::encode(out)
         };
-        let client = hex::decode(expand(&initial, b"client in", 32)).expect("hex");
+        let client =
+            atomos_hexadecimal::decode::<Vec<u8>>(expand(&initial, b"client in", 32)).expect("hex");
         assert_eq!(
-            hex::encode(&client),
+            atomos_hexadecimal::encode(&client),
             "c00cf151ca5be075ed0ebfb5c80323c42d6b7db67881289af4008f1f6c357aea"
         );
         assert_eq!(
@@ -630,17 +634,18 @@ mod tests {
         let mut early = [0; 32];
         hkdf_extract(Md::sha256(), &[0; 32], &[0; 32], &mut early).expect("extracted");
         assert_eq!(
-            hex::encode(early),
+            atomos_hexadecimal::encode(early),
             "33ad0a1c607ec03b09e6cd9893680ce210adf300aa1f2660e1b22e10f170f92a"
         );
-        let nothing =
-            hex::decode("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
-                .expect("hex");
+        let nothing = atomos_hexadecimal::decode::<Vec<u8>>(
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        )
+        .expect("hex");
         let mut derived = [0; 32];
         tls13_expand_label(Md::sha256(), &early, b"derived", &nothing, &mut derived)
             .expect("expanded");
         assert_eq!(
-            hex::encode(derived),
+            atomos_hexadecimal::encode(derived),
             "6f2615a108c702c5678f54fc9dbab69716c076189c48250cebeac3576c3611ba"
         );
         // A context is at most 255 bytes, its length one byte of the label.
@@ -694,13 +699,13 @@ mod tests {
             )
             .expect("derived");
             assert_eq!(
-                hex::encode(out),
+                atomos_hexadecimal::encode(out),
                 "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659",
                 "{threads:?}"
             );
             argon2id(b"", &[2; 16], None, None, 3, 4, threads, 32, &mut out).expect("derived");
             assert_eq!(
-                hex::encode(out),
+                atomos_hexadecimal::encode(out),
                 "0a34f1abde67086c82e785eaf17c68382259a264f4e61b91cd2763cb75ac189a",
                 "{threads:?}"
             );

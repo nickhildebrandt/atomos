@@ -65,7 +65,7 @@ pub fn root_hash(uki: &[u8]) -> Option<[u8; 32]> {
         std::str::from_utf8(line).ok()?,
         atomos_image_names::ROOT_HASH,
     )?;
-    hex::decode(named).ok()?.try_into().ok()
+    atomos_hexadecimal::decode(named).ok()
 }
 
 #[cfg(test)]
@@ -80,7 +80,7 @@ mod tests {
         let text = format!(
             "PRETTY_NAME=\"atomos\"\n# a comment\n\nIMAGE_ID=office\nIMAGE_VERSION=\
              20261223t0640z\nATOMOS_DECLARATION_SHA256={}\n",
-            hex::encode(digest)
+            atomos_hexadecimal::encode(digest)
         );
         assert_eq!(
             Stated::read(&text),

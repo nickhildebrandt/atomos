@@ -239,7 +239,7 @@ pub fn identifier(text: &str) -> Value {
         .chars()
         .filter(|character| !matches!(character, ':' | '-' | '.' | ' '))
         .collect();
-    if let Ok(bytes) = hex::decode(&digits)
+    if let Ok(bytes) = atomos_hexadecimal::decode_either_case::<Vec<u8>>(&digits)
         && !digits.is_empty()
     {
         let uuid_shaped = text.len() == 36 && text.matches('-').count() == 4;
@@ -272,7 +272,7 @@ fn digits_as_bytes(written: &str) -> Option<Vec<u8>> {
         .iter()
         .find_map(|prefix| written.trim().strip_prefix(prefix))
         .unwrap_or_else(|| written.trim());
-    hex::decode(bare)
+    atomos_hexadecimal::decode_either_case::<Vec<u8>>(bare)
         .ok()
         .filter(|_| bare.len() >= super::privacy::SHORTEST_DIGITS)
 }
@@ -365,8 +365,7 @@ fn addresses(machine: &Machine, gathered: &mut Gathered) {
         for line in text.lines() {
             let fields: Vec<&str> = line.split_whitespace().collect();
             if let [address, _, _, "00", ..] = fields.as_slice()
-                && let Ok(bytes) = hex::decode(address)
-                && let Ok(octets) = <[u8; 16]>::try_from(bytes.as_slice())
+                && let Ok(octets) = atomos_hexadecimal::decode_either_case::<[u8; 16]>(address)
             {
                 gathered.found(Kind::GlobalAddress, Value::Address(Ipv6Addr::from(octets)));
             }
@@ -772,7 +771,10 @@ fn configured_name(ssid: &str) -> Value {
     ssid.strip_prefix('"')
         .and_then(|quoted| quoted.strip_suffix('"'))
         .map_or_else(
-            || hex::decode(ssid).map_or_else(|_| text(ssid), |bytes| network_name(&bytes)),
+            || {
+                atomos_hexadecimal::decode_either_case::<Vec<u8>>(ssid)
+                    .map_or_else(|_| text(ssid), |bytes| network_name(&bytes))
+            },
             text,
         )
 }
@@ -920,7 +922,10 @@ mod tests {
         // Digits too many for 64 bits stay their bytes, or their text.
         assert_eq!(
             identifier("123456789012345678901234"),
-            Value::Bytes(hex::decode("123456789012345678901234").expect("hexadecimal"))
+            Value::Bytes(
+                atomos_hexadecimal::decode_either_case::<Vec<u8>>("123456789012345678901234")
+                    .expect("hexadecimal")
+            )
         );
         assert_eq!(
             identifier("12345678901234567890123"),

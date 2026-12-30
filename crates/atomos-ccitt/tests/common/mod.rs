@@ -38,7 +38,8 @@ pub(crate) fn stream(name: &str) -> Vec<u8> {
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)));
     let digits: String = text.split_whitespace().collect();
-    hex::decode(digits).unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)))
+    atomos_hexadecimal::decode(digits)
+        .unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)))
 }
 
 /// The reference picture `fixtures/references/<name>.png`, each pixel white

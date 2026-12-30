@@ -57,7 +57,7 @@ impl std::fmt::Debug for NoteSigner<'_> {
         formatter
             .debug_struct("NoteSigner")
             .field("name", &self.name)
-            .field("key", &hex::encode(&self.key))
+            .field("key", &atomos_hexadecimal::encode(&self.key))
             .finish_non_exhaustive()
     }
 }

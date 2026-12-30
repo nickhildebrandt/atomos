@@ -37,6 +37,7 @@ version = "1.26.0"
 [dependencies]
 # The XML held to its pin, by SHA-256 (decision 0074's digest).
 atomos-cryptography = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 # The place a refusal names, its line and column, in the one place type of
 # every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
@@ -46,7 +47,6 @@ atomos-xml = { workspace = true }
 # The pins, YAML as every file of the project is (decision 0070), read by
 # the project's reader (decision 0126).
 atomos-yaml = { workspace = true }
-hex = { workspace = true }
 # The generated code as Rust: written as tokens, and formatted by the
 # library rustfmt's output is held to, so that no program is run (§3).
 prettyplease = { workspace = true }

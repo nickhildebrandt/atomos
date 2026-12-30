@@ -151,6 +151,8 @@ atomos-feeds = { workspace = true }
 # Where the updater's units record the hardware the machine has, which its
 # writer holds a version to (decision 0099).
 atomos-hardware = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The coding the shipper's settings name, by the one table of HTTP's
 # content codings: Zstandard to the project's own stores, gzip to a
 # receiver outside its domain (roadmap M7.72).
@@ -291,8 +293,6 @@ atomos-yaml = { workspace = true }
 # The OpenZFS release the `zfs` module builds: the one pin the binding is
 # generated from and links against as well.
 atomos-zfs-model = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key (decision 0053).
-hex = { workspace = true }
 # The errors of a package atomos writes (src/deb.rs), as every library's
 # are (CONTRIBUTING §5d rule 22).
 thiserror = { workspace = true }

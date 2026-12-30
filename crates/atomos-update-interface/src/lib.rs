@@ -49,10 +49,7 @@ pub fn is_version(text: &str) -> bool {
 /// A SHA-256 as 64 lowercase hexadecimal digits.
 #[must_use]
 pub fn sha256(text: &str) -> Option<[u8; 32]> {
-    let lowercase = text
-        .bytes()
-        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-    lowercase.then(|| hex::decode(text).ok()?.try_into().ok())?
+    atomos_hexadecimal::decode(text).ok()
 }
 
 #[cfg(test)]
@@ -119,7 +116,7 @@ mod tests {
             }
             let _ = is_version(&text);
             if let Some(digest) = sha256(&text) {
-                prop_assert_eq!(hex::encode(digest), text);
+                prop_assert_eq!(atomos_hexadecimal::encode(digest), text);
             }
         }
     }

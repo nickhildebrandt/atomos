@@ -1197,7 +1197,7 @@ mod tests {
         let cache = tempfile::tempdir().expect("a directory of the test's own");
         let wanted = |path: &str, content: &[u8], fault| {
             host.host(path, content.to_vec(), fault);
-            let sha256 = hex::encode(atomos_cryptography::digest::content(content));
+            let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::content(content));
             Wanted {
                 sources: vec![host.url(path)],
                 into: cache.path().join(format!("{sha256}.deb")),

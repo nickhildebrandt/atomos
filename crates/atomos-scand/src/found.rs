@@ -198,7 +198,7 @@ fn uuid_of(uuid: &str) -> Option<String> {
 /// hashed, so that any name makes an id of the alphabet ids take.
 fn named(name: &str) -> String {
     let digest = atomos_cryptography::digest::content(name.as_bytes());
-    format!("name:{}", hex::encode(&digest[..16]))
+    format!("name:{}", atomos_hexadecimal::encode(&digest[..16]))
 }
 
 /// `text` as a person is shown it: its control characters left out, at

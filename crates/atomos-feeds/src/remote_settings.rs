@@ -376,16 +376,11 @@ fn attached(value: &Value, pointer: &str) -> Result<Attachment, Unread> {
     let attachment = object(value, pointer)?;
     let location = text(attachment.get("location"), &format!("{pointer}/location"))?.to_owned();
     let hash = text(attachment.get("hash"), &format!("{pointer}/hash"))?;
-    // The one text hex writes of a digest: lowercase, as Remote Settings
-    // writes it.
-    let sha256 = hex::decode(hash)
-        .ok()
-        .and_then(|digest| <[u8; 32]>::try_from(digest).ok())
-        .filter(|digest| hex::encode(digest) == hash)
-        .ok_or_else(|| Unread::Member {
-            pointer: format!("{pointer}/hash"),
-            what: "a SHA-256 in lowercase hexadecimal",
-        })?;
+    // Lowercase alone, as Remote Settings writes it.
+    let sha256 = atomos_hexadecimal::decode::<[u8; 32]>(hash).map_err(|_| Unread::Member {
+        pointer: format!("{pointer}/hash"),
+        what: "a SHA-256 in lowercase hexadecimal",
+    })?;
     let size = count(attachment.get("size"), &format!("{pointer}/size"))?;
     Ok(Attachment {
         location,

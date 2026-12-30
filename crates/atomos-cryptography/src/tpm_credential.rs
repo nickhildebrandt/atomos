@@ -641,10 +641,10 @@ mod tests {
         let (length, mac_digest, key, salt) = (
             bytes.to_string(),
             format!("digest:{digest}"),
-            format!("hexkey:{}", hex::encode(key)),
+            format!("hexkey:{}", atomos_hexadecimal::encode(key)),
             format!("salt:{label}"),
         );
-        let info = format!("hexinfo:{}", hex::encode(context));
+        let info = format!("hexinfo:{}", atomos_hexadecimal::encode(context));
         let mut arguments = vec![
             "kdf",
             "-keylen",
@@ -690,7 +690,10 @@ mod tests {
         let hmac_key = reference_kdfa(directory, digest, seed, "INTEGRITY", &[], digest_length);
         let length = u16::try_from(credential.len()).expect("short");
         let plain = [&length.to_be_bytes()[..], credential].concat();
-        let (key, iv) = (hex::encode(key), hex::encode([0; 16]));
+        let (key, iv) = (
+            atomos_hexadecimal::encode(key),
+            atomos_hexadecimal::encode([0; 16]),
+        );
         let input = written(directory, "credential", &plain);
         openssl(
             directory,
@@ -706,7 +709,7 @@ mod tests {
         );
         let (mac_digest, mac_key) = (
             format!("digest:{digest}"),
-            format!("hexkey:{}", hex::encode(hmac_key)),
+            format!("hexkey:{}", atomos_hexadecimal::encode(hmac_key)),
         );
         openssl(
             directory,

@@ -714,10 +714,10 @@ fn an_image_carries_its_pcr_policy_signed_for_what_the_stub_will_measure_of_it()
     assert_eq!(entry["pcrs"], atomos_json::json!([11]), "{entry}");
     assert_eq!(
         entry["pkfp"],
-        hex::encode(key.fingerprint().expect("a print")),
+        atomos_hexadecimal::encode(key.fingerprint().expect("a print")),
         "{entry}"
     );
-    assert_eq!(entry["pol"], hex::encode(policy), "{entry}");
+    assert_eq!(entry["pol"], atomos_hexadecimal::encode(policy), "{entry}");
     let signature = atomos_cryptography::base64::decode(entry["sig"].as_str().expect("base64"))
         .expect("base64");
     // RSA PKCS #1 v1.5 over SHA-256, the scheme of the key's kind.
@@ -1128,7 +1128,7 @@ impl SoftwareTpm {
         ))
         .expect("JSON");
         assert_eq!(
-            hex::encode(tpm.read(11)),
+            atomos_hexadecimal::encode(tpm.read(11)),
             calculated["sha256"][0]["hash"]
                 .as_str()
                 .expect("a value")
@@ -1173,7 +1173,7 @@ impl SoftwareTpm {
             .env("TPM2TOOLS_TCTI", &self.device)
             .arg(format!(
                 "{pcr}:sha256={}",
-                hex::encode(atomos_cryptography::digest::standard(
+                atomos_hexadecimal::encode(atomos_cryptography::digest::standard(
                     atomos_cryptography::digest::Standard::TcgPcClientEvent,
                     event
                 ))
@@ -1376,14 +1376,14 @@ fn systemd_measure_works_out_each_profile_s_pcr_11_as_the_build_does() {
     let setup = calculated(1);
     assert_eq!(
         system,
-        hex::encode(
+        atomos_hexadecimal::encode(
             atomos_image::pcr::measured(&shipped, atomos_image::pcr::SYSTEM_PROFILE)
                 .expect("measured")
         )
     );
     assert_eq!(
         setup,
-        hex::encode(
+        atomos_hexadecimal::encode(
             atomos_image::pcr::measured(&shipped, atomos_image::pcr::SETUP_PROFILE)
                 .expect("measured")
         )

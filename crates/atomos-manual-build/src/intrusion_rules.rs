@@ -162,7 +162,7 @@ pub(crate) fn refresh(
     let md5 = atomos_cryptography::digest::Checksum::Md5
         .of(&archive)
         .map_err(unread)?;
-    let md5 = hex::encode(md5);
+    let md5 = atomos_hexadecimal::encode(md5);
     if md5 != published {
         return Err(refused(
             ADDRESS,
@@ -173,7 +173,7 @@ pub(crate) fn refresh(
     let pinned = Pinned {
         version,
         md5,
-        sha256: hex::encode(atomos_cryptography::digest::content(&archive)),
+        sha256: atomos_hexadecimal::encode(atomos_cryptography::digest::content(&archive)),
         // The timestamp written in UTC, RFC 3339's form: its day the
         // first ten characters.
         fetched: jiff::Timestamp::try_from(now)
@@ -386,7 +386,7 @@ pub(crate) mod tests {
     fn the_set_is_refreshed_with_its_licences_and_pin() {
         let workspace = workspace();
         let archive = archive();
-        let digest = hex::encode(
+        let digest = atomos_hexadecimal::encode(
             atomos_cryptography::digest::Checksum::Md5
                 .of(&archive)
                 .expect("an MD5"),
@@ -407,7 +407,7 @@ pub(crate) mod tests {
         assert_eq!(read("BSD-License.txt"), b"the BSD licence\n");
         assert_eq!(
             pinned.sha256,
-            hex::encode(atomos_cryptography::digest::content(&archive))
+            atomos_hexadecimal::encode(atomos_cryptography::digest::content(&archive))
         );
         let pin = String::from_utf8(read("pin.tsv")).expect("text");
         assert_eq!(PIN.declared(&pin), Ok(()), "{pin}");
@@ -438,7 +438,7 @@ pub(crate) mod tests {
     fn a_set_that_is_not_the_published_one_is_refused() {
         let archive = archive();
         let unlicensed = gzipped(&tar(&[("rules/a.rules", b"\n")]));
-        let unlicensed_digest = hex::encode(
+        let unlicensed_digest = atomos_hexadecimal::encode(
             atomos_cryptography::digest::Checksum::Md5
                 .of(&unlicensed)
                 .expect("an MD5"),
@@ -451,12 +451,12 @@ pub(crate) mod tests {
             ("rules/LICENSE", b"the notice\n"),
             ("rules/BSD-License.txt", b"the BSD licence\n"),
         ]));
-        let gpl_digest = hex::encode(
+        let gpl_digest = atomos_hexadecimal::encode(
             atomos_cryptography::digest::Checksum::Md5
                 .of(&gpl)
                 .expect("an MD5"),
         );
-        let plain_digest = hex::encode(
+        let plain_digest = atomos_hexadecimal::encode(
             atomos_cryptography::digest::Checksum::Md5
                 .of(b"no gzip")
                 .expect("an MD5"),
@@ -524,7 +524,7 @@ pub(crate) mod tests {
             atomos_error::said(&error)
         );
         let archive = archive();
-        let digest = hex::encode(
+        let digest = atomos_hexadecimal::encode(
             atomos_cryptography::digest::Checksum::Md5
                 .of(&archive)
                 .expect("an MD5"),

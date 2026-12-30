@@ -831,10 +831,13 @@ mod tests {
         let zeros = Key::default();
         let mut sealing = Segments::keyed(&zeros, true).expect("keyed");
         let empty = sealed_as(&mut sealing, 0, false, &[]);
-        assert_eq!(hex::encode(&empty), "530f8afbc74536b9a963b4f1c4cb738b");
+        assert_eq!(
+            atomos_hexadecimal::encode(&empty),
+            "530f8afbc74536b9a963b4f1c4cb738b"
+        );
         let block = sealed_as(&mut sealing, 0, false, &[0u8; 16]);
         assert_eq!(
-            hex::encode(&block),
+            atomos_hexadecimal::encode(&block),
             "cea7403d4d606b6e074ec5d3baf39d18d0d1c8a799996bf0265b98b5d48ab919"
         );
         let mut opening = Segments::keyed(&zeros, false).expect("keyed");
@@ -929,7 +932,7 @@ mod tests {
             writer.write_all(&plain).expect("written");
             let sealed = writer.finish().expect("sealed");
             assert_eq!(
-                hex::encode(crate::digest::content(&sealed)),
+                atomos_hexadecimal::encode(crate::digest::content(&sealed)),
                 digest,
                 "{length} bytes"
             );

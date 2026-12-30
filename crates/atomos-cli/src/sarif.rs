@@ -704,7 +704,7 @@ fn result(
         .as_deref()
         .or(found.field.as_deref())
         .unwrap_or(&found.text);
-    let identity = hex::encode(atomos_cryptography::digest::framed(
+    let identity = atomos_hexadecimal::encode(atomos_cryptography::digest::framed(
         IDENTITY_DOMAIN,
         &[
             uri.uri.as_deref().unwrap_or_default().as_bytes(),

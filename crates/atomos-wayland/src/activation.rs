@@ -98,22 +98,14 @@ impl Token {
     /// compositor's, so that one token has one text.
     #[must_use]
     pub fn read(text: &str) -> Option<Self> {
-        if !text
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-        {
-            return None;
-        }
-        let mut bytes = [0u8; TOKEN_BYTES];
-        hex::decode_to_slice(text, &mut bytes).ok()?;
-        Some(Self(bytes))
+        atomos_hexadecimal::decode(text).ok().map(Self)
     }
 }
 
 /// A token is written as 32 lowercase hexadecimal digits.
 impl fmt::Display for Token {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&hex::encode(self.0))
+        formatter.write_str(&atomos_hexadecimal::encode(self.0))
     }
 }
 

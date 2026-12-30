@@ -19,12 +19,12 @@ kind = "own"
 # transports a call is made over: the bus and the manager's private
 # socket (decision 0150).
 atomos-dbus = { workspace = true }
+# An escaped byte of a unit's object path, in the lower-case hexadecimal
+# systemd writes it in (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The manager's interface, a standard's name, as a message names its
 # interface (decision 0319).
 atomos-namespace = { workspace = true }
-# An escaped byte of a unit's object path, in the lower-case hexadecimal
-# systemd writes it in (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

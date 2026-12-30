@@ -42,6 +42,8 @@ atomos-fat = { workspace = true }
 # What a version needs of a machine's hardware and what this machine has,
 # and the one comparison of the two (Q-318): a leaf.
 atomos-hardware = { workspace = true }
+# The manifest's hashes, written as hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The slot's partitions found and named in the disk's table, and the names
 # of a version's partitions and UKI: written once, for the build, the
 # installer and this (§5d rule 28).
@@ -105,8 +107,6 @@ atomos-update-interface = { workspace = true }
 atomos-vault = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-# The manifest's hashes, written as hexadecimal (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

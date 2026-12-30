@@ -287,6 +287,19 @@ atomos-error = { path = "../crates/atomos-error" }
 # (`check_edac_labels`) and the kernel's announcements of its devices
 # (`read_kernel_announcements`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
+# Bytes read as hexadecimal, strictly and in either case
+# (`decode_hexadecimal`); and a root hash written as the command line names
+# it, to hold the verified root's identifier to the root `atomos-init`
+# reads (`read_verity_identifier`); a key's fingerprint and a policy written
+# as systemd-measure writes them (`read_tpm_key`); a digest read written back
+# as SigV4 writes it (`read_s3_signature`) and a chunk's signed anew
+# (`decode_s3_chunked`); and a root hash and a salt written as the line says
+# them (`read_verity_parameters`); a declaration's digest as os-release
+# states it (`read_os_release`); an HPKE key's material and what a message
+# opens to (`open_hpke_message`); a catalogue's digest as its pin names it
+# (`pin_grundschutz_catalogue`); and a resume token's stream
+# (`read_resume_token`), by the one codec (decision 0053).
+atomos-hexadecimal = { path = "../crates/atomos-hexadecimal" }
 # The CRC32 a GPT's header and entry array carry, taken anew over a
 # mutated table so that the fuzzer reaches what lies behind them
 # (`read_partition_table`; archreview-r28 R28-8; C-CHECKSUMS-1).
@@ -952,14 +965,6 @@ serde = { version = "1.0.228", features = ["derive"] }
 # The requests whose answers the route netlink target reads, at the
 # workspace's version.
 netlink-packet-route = { version = "0.34.0", default-features = false }
-# A root hash written as the command line names it, to hold the verified
-# root's identifier to the root `atomos-init` reads (`read_verity_identifier`);
-# and a key's fingerprint and a policy written as systemd-measure writes them
-# (`read_tpm_key`); and a digest read written back as SigV4 writes it
-# (`read_s3_signature`); and a chunk's signed anew (`decode_s3_chunked`);
-# and a root hash and a salt written as the line says them
-# (`read_verity_parameters`), as the workspace takes it.
-hex = "0.4.3"
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032), and the keyring's configuration
 # (`read_keyring_configuration`, Q-266).
@@ -3679,3 +3684,7 @@ path = "targets/judge_parts_evidence.rs"
 [[bin]]
 name = "read_firewall_requests"
 path = "targets/read_firewall_requests.rs"
+
+[[bin]]
+name = "decode_hexadecimal"
+path = "targets/decode_hexadecimal.rs"

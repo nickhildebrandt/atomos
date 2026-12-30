@@ -215,7 +215,11 @@ fn a_character_mapped_beyond_the_font_s_glyphs_is_not_drawn() {
 fn each_face_is_the_release_s_file_and_names_its_family_and_weight() {
     for face in Face::ALL {
         let digest = atomos_cryptography::digest::content(face.program());
-        assert_eq!(hex::encode(digest), face.digest(), "{face:?}");
+        assert_eq!(
+            atomos_hexadecimal::encode(digest),
+            face.digest(),
+            "{face:?}"
+        );
     }
     assert_eq!(
         Face::ALL.map(|face| (face.family(), face.weight())),

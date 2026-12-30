@@ -141,13 +141,18 @@ impl Head {
             .filter(|size: &u64| *size > 0 && size.to_string() == decimal)?;
         Some(Self {
             size,
-            root: crate::identity::hexadecimal(root)?,
+            root: atomos_hexadecimal::decode(root).ok()?,
         })
     }
 }
 
 impl std::fmt::Display for Head {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "{} {}", self.size, hex::encode(self.root))
+        write!(
+            formatter,
+            "{} {}",
+            self.size,
+            atomos_hexadecimal::encode(self.root)
+        )
     }
 }

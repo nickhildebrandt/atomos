@@ -361,3 +361,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-concordance | yes | no -- one judgement over what images carry and one reader of a run's directory, held by its unit and property tests and by its callers' integration tests: the acceptance tests' join of every image a run builds, two machines of one project held to it, and the CI's driver's verdict over two parts' runs | yes | yes |
 | atomos-quic | yes | yes | yes | yes |
 | atomos-unit-file | yes | yes | yes | yes |
+| atomos-hexadecimal | yes | no -- a codec over bytes and text, held against the standard library's formatting and parsing by its unit, property and doc tests, and by the 94 crates that write and read hexadecimal through it | yes | yes |

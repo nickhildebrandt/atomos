@@ -81,7 +81,7 @@ fn a_record_is_read_as_it_is_written_and_nothing_looser() {
             "atomos-ssh-host-key-sealed\nkey {}\npcr-7 {}\nstorage-key {}\n",
             key(3),
             "ab".repeat(32),
-            hex::encode(b"\x00\x23 a storage key")
+            atomos_hexadecimal::encode(b"\x00\x23 a storage key")
         )
     );
     assert_eq!(Record::read(text.as_bytes()), Ok(whole.clone()));
@@ -307,7 +307,11 @@ fn machine(
         recorded: at("recorded"),
     };
     std::fs::write(&places.pcr_12, NOUGHTS).expect("written");
-    std::fs::write(&places.pcr_7, format!("{}\n", hex::encode_upper(pcr_7))).expect("written");
+    std::fs::write(
+        &places.pcr_7,
+        format!("{}\n", atomos_hexadecimal::encode_upper(pcr_7)),
+    )
+    .expect("written");
     if let Some(storage_key) = storage_key {
         std::fs::write(&places.storage_key, storage_key).expect("written");
     }

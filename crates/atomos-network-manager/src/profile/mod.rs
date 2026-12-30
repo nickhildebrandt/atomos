@@ -215,7 +215,7 @@ impl Wlan {
     /// The SSID's bytes.
     #[must_use]
     pub fn ssid(&self) -> Vec<u8> {
-        unhex(&self.ssid).unwrap_or_default()
+        atomos_hexadecimal::decode::<Vec<u8>>(&self.ssid).unwrap_or_default()
     }
 
     /// The station's profile of it, joined with the profile's passphrase
@@ -264,7 +264,7 @@ pub fn file_name(owner: Owner, name: &str) -> String {
         Owner::User(uid) => uid.to_string(),
         Owner::Everyone => "everyone".to_owned(),
     };
-    format!("{owner}-{}.json", hex::encode(name))
+    format!("{owner}-{}.json", atomos_hexadecimal::encode(name))
 }
 
 /// Reads a profile, and refuses one out of its bounds.
@@ -291,7 +291,7 @@ pub fn read(input: &[u8]) -> Result<Profile, Error> {
     let personal = matches!(profile.owner, Owner::User(_));
     match &profile.kind {
         Kind::Wlan(wlan) => {
-            let ssid = unhex(&wlan.ssid).unwrap_or_default();
+            let ssid = atomos_hexadecimal::decode::<Vec<u8>>(&wlan.ssid).unwrap_or_default();
             if ssid.is_empty() || ssid.len() > LONGEST_SSID {
                 return unbounded("ssid", "is 1 to 32 bytes, in lowercase hexadecimal");
             }
@@ -471,14 +471,6 @@ impl<'de> Deserialize<'de> for PrivateKey {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         String::deserialize(deserializer).map(Self::new)
     }
-}
-
-/// The bytes lowercase hexadecimal `text` is: `None` for anything else,
-/// uppercase digits included -- one spelling of each SSID.
-fn unhex(text: &str) -> Option<Vec<u8>> {
-    hex::decode(text)
-        .ok()
-        .filter(|bytes| hex::encode(bytes) == text)
 }
 
 /// Whether `frequency`, in MHz, is one a station hears on a channel: above

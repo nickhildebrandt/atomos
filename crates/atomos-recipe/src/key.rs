@@ -266,7 +266,9 @@ impl fmt::Display for Change {
     /// `its input `zlib-rs` changed: <earlier> -> <now>`, each digest in
     /// hexadecimal, `none` for a side without the part.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let side = |digest: Option<Digest>| digest.map_or_else(|| "none".to_owned(), hex::encode);
+        let side = |digest: Option<Digest>| {
+            digest.map_or_else(|| "none".to_owned(), atomos_hexadecimal::encode)
+        };
         let part = match self.part.split_once(' ') {
             Some((kind, name)) => format!("{kind} `{name}`"),
             None => self.part.clone(),
