@@ -170,30 +170,6 @@ pub(crate) fn bound_as_built(
     config
 }
 
-/// The UUID of the filesystem the virtual machine mounts by its UUID.
-pub(crate) const CACHE_UUID: &str = "0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b";
-
-/// A file of 128 MiB in `at` made a filesystem by this command, which is
-/// given the file last: one somebody else made, for a machine to find.
-pub(crate) fn filesystem(at: &Path, name: &str, command: &[&str]) -> PathBuf {
-    let file = at.join(name);
-    std::fs::File::create(&file)
-        .and_then(|made| made.set_len(128 << 20))
-        .expect("a file for the filesystem");
-    let made = atomos_testkit::run::command(command[0])
-        .args(&command[1..])
-        .arg(&file)
-        .output()
-        .expect("the filesystem's tool runs");
-    assert!(
-        made.status.success(),
-        "{}: {}",
-        command[0],
-        String::from_utf8_lossy(&made.stderr)
-    );
-    file
-}
-
 /// An empty raw disk of 64 MiB in `at`: one of the two beside a virtual
 /// machine's own that answer for their health as real ones do (V5), a SATA
 /// disk and an `NVMe` one, which smartd watches.
@@ -232,7 +208,7 @@ pub(crate) fn the_watchdog_is_kept(said: &str) {
 }
 
 /// What the virtual machine booted from its disk must answer, not only not
-/// fail: its two filesystems somebody else made; its pool, which it created
+/// fail: its pool, which it created
 /// at this first start (Q-370), imported, and its dataset mounted; what a
 /// machine with a pool is -- its host ID, its ARC, block cloning off, `zed`
 /// confined, saying
@@ -242,11 +218,7 @@ pub(crate) fn the_watchdog_is_kept(said: &str) {
 /// counters checked, its watchdog kept, its sensors watched, a panic's
 /// record written to the firmware's store with room for it and read into
 /// the journal (decision 0250) -- and its kiosk.
-pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 29] = [
-    "mounts:filesystem/srv/cache",
-    "mounts:filesystem/var/lib/builds",
-    "mounts:subvolume/var/lib/builds",
-    "mounts:confined/srv/cache",
+pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 25] = [
     "storage:imported/data",
     "storage:disks/data",
     "storage:mounted/srv/work",

@@ -473,7 +473,6 @@ space of the identifiers here.
 | [`brake-evidence-without-end`](brake-evidence-without-end.md) | security | The velocity brake's evidence is kept without end, as nothing sets the clock | held until acknowledged | -- |
 | [`reached-from-the-internet`](reached-from-the-internet.md) | security | The internet reaches something that has no business there | held until acknowledged | thing the internet reaches -- `ssh`, `updates`, or a service, `service web` |
 | [`pool-on-external-disks`](pool-on-external-disks.md) | security | A pool's disks may be ones anybody can take out | held until acknowledged | pool |
-| [`home-on-a-mount`](home-on-a-mount.md) | security | A person's home is on a mount, which nothing encrypts | refused | -- |
 | [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | held until acknowledged | -- |
 | [`dns-in-the-clear`](dns-in-the-clear.md) | security | The resolvers upstream are asked in the clear | held until acknowledged | -- |
 | [`older-cryptography-excepted`](older-cryptography-excepted.md) | security | A server or a site is let in without a post-quantum key exchange | held until acknowledged | server or site, by its name -- `s3.storage.example.net` |

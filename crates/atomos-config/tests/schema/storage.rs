@@ -301,8 +301,8 @@ fn a_virtual_machine_s_pools_are_partitions_of_its_disk_and_no_other_machine_s_a
 fn a_person_s_home_a_dataset_holds_is_held_and_the_dataset_at_it_is_hers() {
     // At the home, or at a directory above it: either hides the home the
     // image made. A service account has none, and a filesystem beside the
-    // homes holds none. A mount never holds one: it is refused there
-    // (`tests/coherence/mounts.rs`).
+    // homes holds none. A mount never holds one: `mounts` is refused whole
+    // (`tests/schema/mounts.rs`).
     let config = alone(
         "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\n  - name: bea\n    \
          shell: /bin/bash\n    service: false\n  - name: cid\n    shell: /bin/bash\n    \
@@ -887,4 +887,45 @@ proptest::proptest! {
             (_, other) => proptest::prop_assert!(false, "{alone_of_it}: {other:?}"),
         }
     }
+}
+
+#[test]
+fn a_dataset_s_mount_point_is_one_a_unit_can_say() {
+    for path in ["\"/srv/50%\"", "\"/srv/a\\\\\""] {
+        let body = format!(
+            "pools:\n  - name: data\n    disks: 1\n    \
+             datasets:\n      - name: srv\n        path: {path}\n"
+        );
+        let refused = expect_invalid(&body);
+        assert!(
+            refused.problem.contains("cannot say"),
+            "{body}: {}",
+            refused.problem
+        );
+        assert_eq!(refused.field, "pools.datasets.path", "{body}");
+    }
+}
+
+#[test]
+fn a_dataset_s_mount_point_is_short_enough_to_name_its_unit_after() {
+    // A unit is named after its path, every hyphen four characters of the 255
+    // a file's name may have: 124 characters of path are a 279-character name,
+    // which the build could not write.
+    let deep = format!("/srv{}", "/a-b-c-d-e-f".repeat(10));
+    let dataset_at = |path: &str| {
+        format!(
+            "pools:\n  - name: data\n    disks: 1\n    \
+             datasets:\n      - name: srv\n        path: {path}\n"
+        )
+    };
+    let refused = expect_invalid(&dataset_at(&deep));
+    assert_eq!(refused.field, "pools.datasets.path");
+    assert!(
+        refused.problem.contains("too long to name its unit after"),
+        "{}",
+        refused.problem
+    );
+    // And one that fits is a mount point like any other.
+    let fits = format!("/srv{}", "/a-b-c".repeat(5));
+    alone(&dataset_at(&fits)).expect("a dataset whose unit can be named");
 }

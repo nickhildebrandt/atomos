@@ -17,7 +17,7 @@ and the nearest as `help:` -- every such refusal of the files read at once
 (D-20261225-0413-6):
 
 ```text
-error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, file_cache, target, updates, acknowledge
  --> gw.atomos.yaml:3:1
   |
 3 | keybord: ********

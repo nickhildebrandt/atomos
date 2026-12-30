@@ -197,7 +197,6 @@ fn assemble_one(
         services: machine.services,
         vault: machine.vault,
         pools: machine.pools,
-        mounts: machine.mounts,
         retention: chosen.retention,
         file_cache: chosen.file_cache,
         time: project.time.clone(),

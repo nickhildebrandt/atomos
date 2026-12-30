@@ -642,7 +642,7 @@ mod tests {
         );
         assert!(
             super::answer_told(
-                "TESTD skipped mounts:mounted/srv [mounts:3]\tno disk",
+                "TESTD skipped storage:mounted/srv [storage:3]\tno disk",
                 Speaker::Machine
             )
             .is_none()

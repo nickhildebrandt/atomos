@@ -32,7 +32,6 @@ pub mod journal;
 pub mod key_value_stores;
 pub mod kiosk;
 pub mod location;
-pub mod mounts;
 pub mod networks;
 pub mod observation;
 pub mod operator_tests;
@@ -70,7 +69,6 @@ use crate::error::{Error, Location};
 use dns::Dns;
 use firewall::Firewall;
 use kiosk::Kiosk;
-use mounts::Mount;
 use networks::{Network, Role};
 
 pub use delivery::{SETUP_TARGET, Target};
@@ -205,10 +203,6 @@ pub struct Config {
     /// them. More than one is normal: `system` and `backup`, say. None is a
     /// stateless machine.
     pub pools: Vec<storage::Pool>,
-
-    /// Filesystems that exist already, mounted by their UUID or their label:
-    /// the one storage a machine without pools has.
-    pub mounts: Vec<Mount>,
 
     /// How long the project keeps each class of data (decision 0160): its
     /// `retention` block's periods, the journal's among them -- the
@@ -462,12 +456,10 @@ impl Config {
             .find(|user| user.home().as_deref() == Some(path))
     }
 
-    /// Each person whose home a filesystem other than the image's holds,
-    /// in the order `users` declares them: a dataset a pool declares, at
-    /// the home or at a directory above it, as a dataset at `/home` holds
-    /// every home -- never a mount of `mounts`, which a person's home is
-    /// refused on (D-20261229-1348). The home the image makes is hidden
-    /// under it. Who gives it to the person: a home below a dataset's top,
+    /// Each person whose home a pool's dataset holds, in the order `users`
+    /// declares them: a dataset at the home or at a directory above it, as
+    /// a dataset at `/home` holds every home. The home the image makes is
+    /// hidden under it. Who gives it to the person: a home below a dataset's top,
     /// the start, only where it is not there yet ([`Self::homes_below`]); a
     /// dataset's top that is the home, root's as ZFS makes it, the start,
     /// every time, until roadmap M6.39's dataset homes are made the measured
@@ -1483,7 +1475,6 @@ impl Config {
             validate_domain(path, domain)?;
         }
         storage::validate(path, &self.pools)?;
-        mounts::validate(path, &self.mounts)?;
         if let Some(ssh) = &self.ssh {
             ssh::validate(path, ssh)?;
         }

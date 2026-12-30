@@ -447,9 +447,6 @@ struct Carried {
     /// The hosts of the pages the project's tests ask it for, which the
     /// world serves with a certificate for each as well (M1.7).
     pages: Vec<String>,
-    /// The file systems it mounts by their label or their UUID, each of
-    /// which the test stands for with a blank disk of its own (M3.24).
-    mounts: Vec<atomos_config::expectations::wire::StandIn>,
     /// The members of the pools of a machine that is not virtual, each of
     /// which the test stands a marked disk in for (Q-370): their GUIDs drawn
     /// once a test.
@@ -527,20 +524,20 @@ impl Carried {
         }
     }
 
-    /// The disks the test stands in for the file systems the image mounts
-    /// and for its pools' members ([`stand_in::made`]), in `run` and named
+    /// The disks the test stands in for its pools' members
+    /// ([`stand_in::made`]), in `run` and named
     /// after `machine`, the one it is started as -- `display` in what is said
     /// where one cannot be made. The image under test and every neighbour
     /// beside it are given them alike: the list on the disk it starts from
     /// ([`Self::disk`]) names each member, and its pools wait for them at
     /// boot (PF-1).
     fn stood_in(&self, run: &Path, machine: &str, display: &str) -> Result<Vec<PathBuf>, Error> {
-        stand_in::made(run, machine, &self.mounts, &self.members)
-            .with_context(|| format!("{display}: the disks of its mounts and pools"))
+        stand_in::made(run, machine, &self.members)
+            .with_context(|| format!("{display}: the disks of its pools"))
     }
 
     /// The disks the machine `machine` is started with beside its own, made
-    /// in `run`: the stand-ins of its mounts and pools ([`Self::stood_in`])
+    /// in `run`: the stand-ins of its pools ([`Self::stood_in`])
     /// and the `NVMe` disk its floor asks for ([`Self::floored`]).
     fn disks(&self, run: &Path, machine: &str, display: &str) -> Result<qemu::Beside, Error> {
         Ok(qemu::Beside {
@@ -554,8 +551,8 @@ impl Carried {
     /// in `run`, named after `machine`, the one it is started as, as its
     /// other disks are -- `display` in what is said where it cannot be made
     /// -- so that it boots on what its running version holds it to
-    /// (`updates:hardware`). Never one stood in for a mount or a pool: it
-    /// holds nothing, and is found by nothing the machine mounts.
+    /// (`updates:hardware`). Never one stood in for a pool: it holds
+    /// nothing, and is found by nothing the machine mounts.
     fn floored(&self, run: &Path, machine: &str, display: &str) -> Result<Option<PathBuf>, Error> {
         if self.nvme == 0 {
             return Ok(None);
@@ -1627,7 +1624,6 @@ fn carried(path: &Path) -> Result<Carried, Error> {
         providers: stood_in.providers,
         clocks: stood_in.clocks,
         pages: stood_in.pages.into_iter().map(|page| page.host).collect(),
-        mounts: stood_in.mounts,
         members: stand_in::drawn(&stood_in.pools, &own)?,
         partitions,
         keeper: stood_in.keeper,

@@ -554,7 +554,6 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `services` | image | This build's own programs run as services | |
 | `vault` | image | How this build's vault opens | |
 | `pools` | image | This build's storage | declared, wired |
-| `mounts` | image | This build's existing filesystems | |
 | `file_cache` | image | This build's memory for its file cache | |
 | `target` | image | How this build reaches its machine (`delivery` from M3.178) | |
 | `updates` | image | Where this build's receiver answers | |

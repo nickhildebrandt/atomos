@@ -300,7 +300,7 @@ fn the_nvme_disk_a_floor_asks_for_is_numbered_and_after_every_other_disk_and_bou
             card("52:54:00:a0:00:00", Some(0x04), "/run/wire1.sock"),
         ],
         beside: super::Beside {
-            stood_in: vec![PathBuf::from("/run/standin0.raw")],
+            stood_in: vec![PathBuf::from("/run/member-data-1.raw")],
             nvme: Some(PathBuf::from("/run/gw.nvme.raw")),
         },
         ..gateway(&FIRMWARE)
@@ -350,11 +350,11 @@ fn the_nvme_disk_a_floor_asks_for_is_numbered_and_after_every_other_disk_and_bou
 #[test]
 fn a_disk_laid_out_in_4096_byte_sectors_is_presented_in_them_and_a_stand_in_in_512() {
     // Decision 0133: the firmware finds the table where the disk's own
-    // sectors put it; a disk stood in for a mount is QEMU's usual.
+    // sectors put it; a disk stood in for a pool's member is QEMU's usual.
     let machine = Machine {
         sector: atomos_image::sector::Size::Bytes4096,
         beside: super::Beside {
-            stood_in: vec![PathBuf::from("/run/standin0.raw")],
+            stood_in: vec![PathBuf::from("/run/member-data-1.raw")],
             nvme: None,
         },
         ..gateway(&FIRMWARE)
@@ -384,7 +384,7 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
         ],
         handed: vec![("claims", PathBuf::from("/run/claims"))],
         beside: super::Beside {
-            stood_in: vec![PathBuf::from("/run/standin0.raw")],
+            stood_in: vec![PathBuf::from("/run/member-data-1.raw")],
             nvme: None,
         },
         lines: Lines {
@@ -433,8 +433,8 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
             monitor: PathBuf::from("/run/gw.qmp.sock"),
             disks: vec![
                 // Its one disk, never written, and first in the
-                // firmware's order: no disk stood in for a mount is
-                // tried before it.
+                // firmware's order: no disk stood in for a pool's member
+                // is tried before it.
                 Disk {
                     file: PathBuf::from("/run/gw,1.disk.qcow2"),
                     format: Format::Qcow2,
@@ -446,10 +446,9 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
                     block: BLOCK,
                     physical: BLOCK,
                 },
-                // The disk standing for a file system it mounts by its
-                // label, written.
+                // The disk standing for a member of its pool, written.
                 Disk {
-                    file: PathBuf::from("/run/standin0.raw"),
+                    file: PathBuf::from("/run/member-data-1.raw"),
                     format: Format::Raw,
                     bus: Bus::Virtio,
                     slot: None,

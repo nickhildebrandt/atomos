@@ -262,18 +262,12 @@ fn the_place_a_mount_covers_beside_var_is_laid_in_the_image() {
         .directory("/srv/kept", 0o700, Owner::ROOT)
         .expect("a directory");
     for path in ["//srv/./papers/", "/srv/kept"] {
-        systemd::mount(
-            &mut rootfs,
-            systemd::ID,
-            &systemd::Mount {
-                what: "/dev/disk/by-label/papers".to_owned(),
-                path: path.to_owned(),
-                kind: String::new(),
-                options: Vec::new(),
-                because: "The filesystem papers".to_owned(),
-            },
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let at = systemd::Dataset {
+            path: path.to_owned(),
+            ..papers()
+        };
+        systemd::dataset(&mut rootfs, systemd::ID, &at)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
     assert_eq!(laid(&rootfs, "/srv/papers"), Some((true, 0o755)));
     assert_eq!(laid(&rootfs, "/srv/kept"), Some((true, 0o700)));

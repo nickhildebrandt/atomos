@@ -24,7 +24,6 @@ mod desktop;
 mod dyndns;
 mod firewall;
 mod kiosk;
-mod mounts;
 mod networks;
 mod operator_tests;
 mod services;
@@ -68,7 +67,6 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     mount_points_do_not_cross_pools(path, config)?;
     mount_points_do_not_hide_the_system(path, config)?;
     pools_are_mounted_somewhere(path, config)?;
-    mounts::validate(path, config)?;
 
     files_are_not_covered_at_boot(path, &judged)?;
     files_do_not_overwrite_each_other(path, &judged)?;
@@ -910,8 +908,8 @@ fn atomos_s_own_programs_do_not_clash(
 // --- files -------------------------------------------------------------
 
 /// A copy the machine never sees: written into the image under a path a
-/// filesystem is mounted over at every boot -- one the file mounts by its
-/// identity, a pool's dataset, or one the kernel mounts fresh -- so that the
+/// filesystem is mounted over at every boot -- a pool's dataset, or one the
+/// kernel mounts fresh -- so that the
 /// copy succeeds, the file is there in the image, and the running system
 /// sees what is mounted instead. One relation, a mount's claim on
 /// everything below its path taking effect at every boot over a copy's
@@ -938,16 +936,6 @@ fn files_are_not_covered_at_boot(path: &str, judged: &claims::Judged<'_>) -> Res
         note: format!("copied from {}", file.from.value),
     };
     let (primary, related, remedy) = match cover {
-        claims::Cover::Identity(_, mount) => (
-            copied,
-            Some(Anchor {
-                file: None,
-                location: location(&mount.path),
-                field: "mounts.path".to_owned(),
-                note: format!("{} is {}", mount.path.value, mounts::what(mount)),
-            }),
-            "put the file outside the mount point, or onto the filesystem that is mounted there",
-        ),
         claims::Cover::Dataset(_, pool, dataset) => (
             copied,
             Some(Anchor {

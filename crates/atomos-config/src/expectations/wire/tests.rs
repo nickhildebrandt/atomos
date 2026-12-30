@@ -657,45 +657,6 @@ fn a_name_a_test_resolves_is_a_name_line_of_the_world() {
 }
 
 #[test]
-fn a_mount_by_its_label_or_its_uuid_is_a_mount_line_of_the_world() {
-    // M3.24: a test stands a blank disk in for each, found as the mount
-    // finds it, with the subvolume it mounts.
-    let config = alone(
-        "mounts:\n  - path: /srv/work\n    label: atomos-work\n  - path: /srv/data\n    \
-         uuid: 0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d\n    subvolume: data\n",
-    )
-    .expect("parses");
-    let world = super::world(&config);
-    assert_eq!(
-        world,
-        "mount\tlabel\tatomos-work\t-\t/srv/work\n\
-         mount\tuuid\t0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d\tdata\t/srv/data\n"
-    );
-    assert_eq!(
-        super::world_read(&world).map(|read| read.mounts),
-        Ok(vec![
-            super::StandIn {
-                by_uuid: false,
-                name: "atomos-work".to_owned(),
-                subvolume: None,
-                path: "/srv/work".to_owned(),
-            },
-            super::StandIn {
-                by_uuid: true,
-                name: "0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d".to_owned(),
-                subvolume: Some("data".to_owned()),
-                path: "/srv/data".to_owned(),
-            },
-        ])
-    );
-    assert!(super::world_read("mount\tpath\t/srv\t-\t/srv").is_err());
-    assert!(
-        super::world_read("mount\tlabel\twork\t-").is_err(),
-        "no path"
-    );
-}
-
-#[test]
 fn a_pool_of_a_machine_that_is_not_virtual_is_a_pool_line_of_the_world() {
     // Q-370: a test stands in a marked disk for each of its disks; a
     // virtual machine's pools are partitions of its own disk, which a
@@ -996,7 +957,6 @@ fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
             tunnels: Vec::new(),
             names: Vec::new(),
             pages: Vec::new(),
-            mounts: Vec::new(),
             pools: Vec::new(),
             partitions: Vec::new(),
             floor: Some(plane_s()),
@@ -1267,22 +1227,9 @@ fn units_stopped_are_a_line_of_their_names_and_their_scripts_alone_or_with_what_
                     .then("rm -f /run/x")
                     .mended_first_by("systemctl start\tssh.service"),
             ),
-            stopped(
-                crate::expectations::Stopped::units(["home.mount"])
-                    .stopped_by("umount --lazy /home"),
-            ),
-            // The rest of a breaker after the script that stops the
-            // units, once it worked.
-            stopped(
-                crate::expectations::Stopped::units(["srv.mount"])
-                    .stopped_by("umount --lazy /srv")
-                    .then("touch /run/x"),
-            ),
         ]),
         "area:facet\tstopped\ta.service b.socket\t\t\n\
-         area:facet\tstopped-alone\tagent.service\trm -f /run/x\tsystemctl start\\tssh.service\n\
-         area:facet\tstopped-by-script\thome.mount\tumount --lazy /home\t\n\
-         area:facet\tstopped-by-script\tsrv.mount\tumount --lazy /srv && touch /run/x\t\n"
+         area:facet\tstopped-alone\tagent.service\trm -f /run/x\tsystemctl start\\tssh.service\n"
     );
 }
 

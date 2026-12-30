@@ -502,12 +502,9 @@ fn keyring(way: Unlock, device_vault: bool, keyboard: &str) -> Service {
     service.after.push(TMPFILES.to_owned());
     service.wants.push(TMPFILES.to_owned());
     if device_vault {
-        let mount = format!(
-            "{}.mount",
-            atomos_config::schema::mounts::escaped_path(DEVICE_VAULT_MOUNT)
-        );
-        service.after.push(mount.clone());
-        service.wants.push(mount);
+        let mount = atomos_config::schema::storage::mount_point::mount_unit(DEVICE_VAULT_MOUNT);
+        service.after.extend(mount.clone());
+        service.wants.extend(mount);
     }
     service
 }

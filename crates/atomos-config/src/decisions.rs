@@ -874,19 +874,12 @@ fn persistence(config: &Config) -> Decision {
             ),
         };
     }
-    // What is mounted is somebody else's filesystem, and outlives a boot: the
-    // machine keeps nothing of its own, which is not the same as nothing.
-    let kept = if config.mounts.is_empty() {
-        "nothing written while it runs outlives a boot"
-    } else {
-        "nothing written while it runs outlives a boot but what goes onto its mounts"
-    };
     Decision {
         about: "persistence",
         decided: "none: a stateless image".to_owned(),
         because: format!(
-            "{named} declares no pool, so {kept}, no installer is needed, and the checks an \
-             installer makes of the hardware do not run"
+            "{named} declares no pool, so nothing written while it runs outlives a boot, no \
+             installer is needed, and the checks an installer makes of the hardware do not run"
         ),
     }
 }

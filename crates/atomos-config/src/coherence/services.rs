@@ -661,8 +661,8 @@ fn it_reads_no_other_service_s_data(
 /// What a service keeps is a dataset of its own on the pool that holds the
 /// machine's state, named by it and mounted at its state directory
 /// (decision 0094): no dataset the file declares there has its name, and
-/// nothing the file mounts lies at that directory or below it, which would
-/// be a second filesystem over the service's own.
+/// no dataset the file mounts lies at that directory or below it, which
+/// would be a second filesystem over the service's own.
 fn its_data_is_a_dataset_of_its_own(
     path: &str,
     config: &Config,
@@ -706,21 +706,10 @@ fn its_data_is_a_dataset_of_its_own(
     let over = config
         .pools
         .iter()
-        .flat_map(|pool| {
-            pool.datasets
-                .iter()
-                .map(|dataset| (&dataset.path, "pools.datasets.path"))
-        })
-        .chain(
-            config
-                .mounts
-                .iter()
-                .map(|mount| (&mount.path, "mounts.path")),
-        )
-        .find(|(mounted, _)| {
-            mounted.value == state || mounted.value.starts_with(&format!("{state}/"))
-        });
-    let Some((mounted, field)) = over else {
+        .flat_map(|pool| &pool.datasets)
+        .map(|dataset| &dataset.path)
+        .find(|mounted| mounted.value == state || mounted.value.starts_with(&format!("{state}/")));
+    let Some(mounted) = over else {
         return Ok(());
     };
     Err(Contradiction {
@@ -733,7 +722,7 @@ fn its_data_is_a_dataset_of_its_own(
         related: vec![Anchor {
             file: None,
             location: location(mounted),
-            field: field.to_owned(),
+            field: "pools.datasets.path".to_owned(),
             note: "mounts another filesystem there".to_owned(),
         }],
         remedy: "what a service keeps is its own state directory's, a dataset named by it; \

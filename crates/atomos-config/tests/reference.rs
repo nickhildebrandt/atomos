@@ -289,6 +289,12 @@ const UNWRITTEN: &[Unwritten] = &[
     },
     Unwritten {
         kind: File::Image,
+        field: "mounts",
+        refused: "syntax",
+        text: "mounts:\n  - path: /srv/cache\n    label: cache\n",
+    },
+    Unwritten {
+        kind: File::Image,
         field: "pools.datasets.zfs.dedup",
         refused: "syntax",
         text: "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \

@@ -63,6 +63,7 @@ pub const REMOVALS: &[Refusal] = &[
     Refusal::of::<LoggedBy>(),
     Refusal::of::<Deduplication>(),
     Refusal::of::<OwnAccess>(),
+    Refusal::of::<Mounts>(),
 ];
 
 /// A removal, as a value: what [`REMOVALS`] lists of each.
@@ -376,6 +377,31 @@ impl Removal for OwnAccess {
          the per-service restore (roadmap M10.30, M10.31), and a key read and ignored is refused \
          (rules.md, S-CLASS-14). Take it out";
     const PATHS: &'static [(&'static str, &'static str)] = &[("project", "workloads.own_access")];
+}
+
+/// `mounts`, a filesystem that exists already mounted at every start by
+/// its UUID or its label -- a subvolume of a btrfs one among them: removed
+/// on 2026-12-30 (D-20261229-1348, the owner's decision of 2026-12-29:
+/// persistent storage is ZFS alone, encrypted as the standard; the
+/// coordinator's reading R126-3 (b), every lasting `mounts:` entry). What
+/// such a mount keeps lies on something nothing atomos runs encrypts, and
+/// outlives every start; a dataset of a pool keeps it instead. What is left
+/// to mount by its identity is a medium a person plugs in and opens for a
+/// while, which is no entry of a machine's file. Q-114, which granted the
+/// key, is withdrawn (Q-119).
+#[derive(Debug, Clone, Copy)]
+pub enum Mounts {}
+
+impl Removal for Mounts {
+    const KEY: &'static str = "mounts";
+    const WHY: &'static str = "mounts is no key any more: persistent storage is ZFS alone \
+         (D-20261229-1348), and a filesystem mounted at every start by its UUID or its label \
+         keeps what outlives a start on something nothing encrypts; nothing is translated before \
+         1.0 (decision 0082). Mount a dataset of an encrypted pool at the path instead -- under \
+         `pools`, a pool with `encrypted: true` and a dataset with a `name` and this `path`, and \
+         a `vault`, which gives the pool its key at boot";
+    const BESIDE: &'static [&'static str] = &["pools"];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("image", "mounts")];
 }
 
 /// A command's `logged_by`, the unit whose line after the command a test

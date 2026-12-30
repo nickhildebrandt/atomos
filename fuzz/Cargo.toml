@@ -1293,10 +1293,6 @@ name = "read_keyring"
 path = "targets/read_keyring.rs"
 
 [[bin]]
-name = "write_btrfs"
-path = "targets/write_btrfs.rs"
-
-[[bin]]
 name = "render_template"
 path = "targets/render_template.rs"
 

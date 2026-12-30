@@ -27,6 +27,7 @@ use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 use role::Role;
 
+pub mod mount_point;
 pub mod role;
 pub mod zfs;
 
@@ -1807,7 +1808,7 @@ pub(super) fn validate(path: &str, pools: &[Pool]) -> Result<(), Error> {
             validate_dataset_name(path, &dataset.name)?;
             let mounted_at = &dataset.path;
             super::validate_absolute_path(path, mounted_at, DATASET_PATH)?;
-            super::mounts::validate_mount_point(path, mounted_at, DATASET_PATH)?;
+            mount_point::validate_mount_point(path, mounted_at, DATASET_PATH)?;
             if let Some(block) = &dataset.zfs {
                 zfs::validate(path, block)?;
             }

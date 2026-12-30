@@ -247,7 +247,7 @@ const KEPT_TIMER: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f9";
 
 /// The claims of `ada`'s home on the machine of
 /// [`a_desktop_whose_home_is_a_dataset`], each by its name.
-const HER_HOME_CLAIMS: [&str; 3] = [
+pub(crate) const HER_HOME_CLAIMS: [&str; 3] = [
     "storage:owner/home/ada",
     "storage:group/home/ada",
     "storage:mode/home/ada",

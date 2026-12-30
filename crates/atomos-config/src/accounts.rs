@@ -22,8 +22,8 @@
 //! And the ids the accounts a configuration declares are given (Q-125,
 //! amended 2026-12-24): each the entry's own -- the `uid` it writes, else
 //! derived from its name -- so that an account keeps its id whatever other
-//! account is added, removed or reordered: a pool or a mounted filesystem
-//! holds owners as numbers, and keeps them across builds. Two that would meet
+//! account is added, removed or reordered: a pool holds owners as
+//! numbers, and keeps them across builds. Two that would meet
 //! are refused.
 //!
 //! And what a project's own services are given ([`of_services`]): an account
@@ -669,9 +669,9 @@ fn anchored(user: &User) -> (crate::error::Location, &'static str) {
 
 /// The ids a built image gives the accounts of the file at `path`, as its
 /// `/etc/passwd` names them (`given`), refused where an account the image
-/// already had holds one's own -- on a machine with a pool or a mount
-/// (`outlived`), whose files keep their owners as numbers across versions:
-/// naming who holds it and a `uid` to write that no account of the image or
+/// already had holds one's own -- on a machine with a pool (`outlived`),
+/// whose files keep their owners as numbers across versions: naming who
+/// holds it and a `uid` to write that no account of the image or
 /// of the file has (REQ-PERM-184). Never given another: an id the image
 /// holds is held for as long as the image does, and the next version
 /// without it gives it back.
@@ -723,9 +723,9 @@ pub fn not_held(
         problem: format!(
             "{name:?}'s id, {own}, is held by {holder:?}, which the image already has"
         ),
-        expected: "an id no account of the image has: a pool or a mounted filesystem keeps its \
-                   files' owners as numbers, and the id would pass to another account with the \
-                   next version that changes who holds it"
+        expected: "an id no account of the image has: a pool keeps its files' owners as \
+                   numbers, and the id would pass to another account with the next version that \
+                   changes who holds it"
             .to_owned(),
         found: format!("{own}, {holder}'s in the image"),
         remedy: format!("write a `uid` of its own on {name:?} -- {proposed}"),
@@ -765,10 +765,7 @@ pub fn kept(
             problem: format!(
                 "{name:?} would have the id {has}, and the project's lock list keeps {was} for it"
             ),
-            expected: format!(
-                "the id it was given, {was}: the files it owns on a pool or a mounted filesystem \
-                 carry it"
-            ),
+            expected: format!("the id it was given, {was}: the files it owns on a pool carry it"),
             found: has.to_string(),
             remedy: format!(
                 "write `uid: {was}` on {name:?}, which keeps the id its files carry; an account \

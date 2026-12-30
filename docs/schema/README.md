@@ -68,7 +68,6 @@ is reached by naming the network it reaches into (Q-336).
 | `files` | list | `from`, `to`, `mode` (octal, quoted; absent is Git's: `0644`, or `0755` for a source its owner may execute; required for an absolute `from`), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos`; `security_documents`, the paths of what the supplier of what the copy brings in says of it (its CycloneDX bill, its OpenVEX or CycloneDX statements), each held to the bytes copied (decision 0281) |
 | `users` | list | `name`; `service`, whether it is a program's account or a person's, a fact written on every account; `groups`; and `shell`, a choice written on a person's account -- `/bin/bash` the recommendation -- and refused on a program's, which has none |
 | `pools` | list | Pools of ZFS, each with `disks`, `survives` (atomos's standard: the decision table's number for its disks, written only to depart from it), `headroom` (atomos's standard: a tenth of a pool of rotational disks and a twentieth of one of flash kept free of every dataset, written only below it, Q-509), `accelerate`, `encrypted`, `external` (default false: its members on the machine's own disks alone), `datasets` — each a `name`, the `path` it is mounted at, what it `holds` and its `zfs` properties —, on a virtual machine alone and there required, `capacity`: the room its partition offers on the virtual disk, sparse until written -- and `holds`, a list of words, each once: `backups`, which makes the pool the one its site's backups are pulled into and its machine the site's backup hub (Q-454, [`backup`](../modules/backup.md)), every pool of a machine it pulls `encrypted`; the project's `backup` says how often, `every`, and how long the hub keeps them, `keep` -- two choices, `1d` and `90d` the recommendations; `state`, the machine's own state on one of several pools; and `builds` and `tests`, which place a managed project's builds and tests on the machine, each written on a pool of a single machine there -- required once the plane's scheduler is built (roadmap M9.24) -- and refused in an image project, on a class and on a router pair ([the Management Plane](../../manual/src/concepts/the-management-plane.md)) |
-| `mounts` | list | `path`, and the filesystem by `uuid` or by `label`; `subvolume` for a subvolume of a btrfs one. A filesystem that exists already, mounted at every boot — on every target |
 | `time` | map | **The project's**: `servers`, the time servers its machines keep time from, names or IPv4 addresses, each asked over NTS: a choice written where a machine of the project reaches the internet, PTB's, Netnod's and TimeNL's, two each, the recommendation (decisions 0100 and 0207) -- never over plain NTP, which has no field (Q-243) ([the time module](../modules/time.md)) |
 | `domain` | string | **The project's**: the one name this instance answers to, inside and out -- required wherever a machine serves a network (Q-278): `home.arpa` (RFC 8375) for a home, a subdomain of the company's own for an office |
 | `threats` | list | **The project's**: the threat feeds its machines refuse and drop by, each a `feed` of the catalogue and, where the feed needs an account, its `key`, a vault entry -- abuse.ch's URLhaus and ThreatFox -- and refused beside a free one. Which lists, under whose terms, is the project's to say: naming a feed accepts its terms, which go with whoever holds its key, never with atomos. A choice written where a machine of the project resolves upstream or forwards for others, and refused where none does: every free feed is the recommendation, which `atomos validate` proposes, each with its terms as its comment, where the list is missing; a free feed left out, or the list written empty, is a weakening that holds the build until the project acknowledges `threat-feed-left-out`. The feed's kind decides where it applies -- a feed of names or addresses where a machine resolves upstream, a feed of addresses or networks where it forwards for others. Security lists alone today; advertising, tracking and the other categories are to be opt-in, never recommended, and none is in the catalogue yet (Q-569, roadmap M5.54) ([threats](../modules/threats.md), decisions 0089 and 0100) |
@@ -971,7 +970,7 @@ checkout to its images, which its test takes word for word.
 | [`office/`](../../examples/office/README.md) | A gateway, [`gw01.atomos.yaml`](../../examples/office/gw01.atomos.yaml): three networks -- its administrators' own among them, which versions are pushed from -- a firewall's routes, a pool, SSH and a vault of its own; and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file store with a pool of two disks on the network the gateway runs |
 | [`lobby/`](../../examples/lobby/README.md) | A kiosk, [`kiosk01.atomos.yaml`](../../examples/lobby/kiosk01.atomos.yaml): installed, no pools, no SSH, one network it does not run, bound by the settings it is built with, and one page on its screen |
 | [`ci/`](../../examples/ci/README.md) | A virtual machine, [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml), with a pool for work, whose disk the installer writes as the one raw image every hypervisor imports, with a partition per pool |
-| [`laptop-desktop/`](../../examples/laptop-desktop/README.md) | A person's laptop, [`kq7zvx.atomos.yaml`](../../examples/laptop-desktop/kq7zvx.atomos.yaml): the atomos Desktop at power-on, its graphics', sound's and Wi-Fi's firmware under the project's consent, and its work disk mounted by its label, which outlives a start while the person's home does not, as a home lies on a pool and never on a mount -- [how it is installed](../planning/the-laptop-desktop.md) |
+| [`laptop-desktop/`](../../examples/laptop-desktop/README.md) | A person's laptop, [`kq7zvx.atomos.yaml`](../../examples/laptop-desktop/kq7zvx.atomos.yaml): the atomos Desktop at power-on, its graphics', sound's and Wi-Fi's firmware under the project's consent, and one encrypted pool on its USB disk whose datasets keep its person's home and its work across a start -- [how it is installed](../planning/the-laptop-desktop.md) |
 | [`studio/`](../../examples/studio/README.md) | How machines refer to each other: a router that runs four networks, a [file server](../../examples/studio/files.atomos.yaml) and an [intranet](../../examples/studio/intranet.atomos.yaml) on a network of their own, each at the address its name leads to, and a class of [desks](../../examples/studio/desk.atomos.yaml) that names none of them -- the router's routes, the project's backup target and a test one machine asks of another ([its validation](../../manual/src/concepts/how-a-configuration-is-checked.md#a-project-read-whole)) |
 | [`company/`](../../examples/company/README.md) | A project's layout: three sites, each with its [gateway](../../examples/company/gw-berlin.atomos.yaml), joined by WireGuard links the project declares once, a [file server](../../examples/company/files.atomos.yaml) at the head office and a class of [laptops](../../examples/company/laptop.atomos.yaml) |
 
@@ -1837,43 +1836,53 @@ On it raises [`pool-on-external-disks`](../warnings/pool-on-external-disks.md),
 which an unencrypted pool acknowledges before it builds; a virtual machine's
 pool is never external.
 
-### A filesystem that exists already is mounted by what it is
+### What outlives a start lies on a pool
 
-A pool is made by the installer. A filesystem that is **there already** — a
-disk a hypervisor attaches to a runner, a volume a cloud hands it, a stick — is
-mounted by its **UUID** or its **label**, and for btrfs a **subvolume** of it:
+Persistent storage is ZFS alone (the owner's decision D-20261229-1348):
+what outlives a start lies on a dataset of a pool, encrypted as the
+standard, and nowhere else. `mounts` -- a filesystem that exists already,
+mounted at every start by its UUID or its label, a btrfs subvolume of it
+among them -- is **no key any more**: it kept what outlives a start on
+something nothing encrypts, and is refused at its line, naming the decision
+and the way, a dataset of an encrypted pool -- with the vault that gives
+the pool its key at boot -- with nothing translated
+([decision 0082](../decisions/0082-no-compatibility-before-1-0.md)):
 
 ```yaml
-mounts:
-  - path: /srv/cache
-    uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
-  - path: /var/lib/builds
-    label: scratch
-    subvolume: data/builds
+pools:
+  - name: data
+    disks: 1
+    encrypted: true
+    datasets:
+      - name: cache
+        path: /srv/cache
+vault:
+  unlock: tpm
 ```
 
-It is the one storage a machine without pools has, and it is there on every
-target: a machine without pools is stateless, and its other disks, if it has
-any, are somebody else's to make. Never a device path —
-`/dev/sdb1` is where the kernel found a disk this boot — and nothing here ever
-makes a filesystem: a machine does not decide that a disk looks empty and
-format it (Q-114). A mount is `nodev` and `nosuid` like every mount of
-atomos's, waits ten seconds for its filesystem and then fails loudly (Q-061).
+Read alone, `validate` holds this example for three findings, each of
+which its project acknowledges before it builds:
+[`data-without-backup`](../warnings/data-without-backup.md), as no hub of
+its site pulls the pool,
+[`unlock-key-without-escrow`](../warnings/unlock-key-without-escrow.md), as
+its TPM alone holds the key and the project has no recovery key, and
+[`unbuilt-tpm-staging`](../warnings/unbuilt-tpm-staging.md), as the TPM's
+way waits for atomos Setup.
 
-Refused: both `uuid` and `label`, or neither; a UUID that is not hex and
-hyphens as `blkid` writes it — a long one in lower case, as udev links it; a
-label or a subvolume udev would link with escapes, and `.` or `..` as either; a
-path with a control character, a `%`, a space at either end or a backslash at
-the end, which a mount unit cannot say; a path the image owns (`/usr`, `/etc`,
-dpkg's `/var/lib/dpkg`, …) or a directory holding its files beside room for data
-— `/`, `/var`, `/var/lib` themselves, while a directory below them is a place
-for a mount; a path that is already a mount's or a pool's dataset's; a file
-copied where a mount would cover it; and a path at a person's home, above
-one or below one -- nothing encrypts a mount, and a person's data lies on a
-pool, encrypted as the standard (Q-585): the home is a dataset of a pool
-written `encrypted: true` until that is the default (roadmap M19.34)
-([`home-on-a-mount`](../warnings/home-on-a-mount.md)). A pool's dataset is
-held to the same paths but the last.
+A disk a hypervisor attaches, or a volume a cloud hands a runner, is a
+member of a pool, which the installer or the host lays; a medium a person
+plugs in and opens for a while -- a stick, a card, a foreign disk -- is no
+entry of a machine's file. Nothing here ever makes a filesystem on a disk
+that looks empty.
+
+A dataset's `path` is refused where it has a control character, a `%`, a
+space at either end or a backslash at the end, which a mount unit cannot
+say, or a unit's name too long for a file; where the image owns it (`/usr`,
+`/etc`, dpkg's `/var/lib/dpkg`, …) or it is a directory holding the
+image's files beside room for data -- `/`, `/var`, `/var/lib` themselves,
+while a directory below them is a place for a dataset; where another
+dataset is mounted already; and where a file is copied that the dataset
+would cover.
 
 ## Two levels of checking, both before anything is built
 

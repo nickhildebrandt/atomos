@@ -1,104 +1,110 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Mounts (Q-114): a filesystem by its UUID or label, at a point a unit
-//! can say.
+//! `mounts`, no key any more (D-20261229-1348): what outlives a start lies
+//! on a dataset of a pool.
+
+use atomos_config::error::Error;
 
 use crate::common::projects::alone;
-use crate::common::refusals::expect_invalid;
 
+/// Verifies: REQ-CONFIG-726. D-20261229-1348 (persistent storage is ZFS
+/// alone), as the coordinator's reading R126-3 (b), (d) has it: every
+/// lasting `mounts:` entry refused, not warned, at its key, naming the
+/// decision and the way -- a dataset of an encrypted pool -- and
+/// translating nothing (decision 0082). Technique: partition, one entry of each form the key took (by
+/// UUID, by label, a btrfs subvolume) and the key with no entry, an empty
+/// list and a bare text. Oracle: specification (the decision's words).
 #[test]
-fn a_filesystem_is_mounted_by_its_uuid_or_its_label() {
-    let config = alone(
-        "mounts:\n  - path: /srv/cache\n    uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n  \
-         - path: /mnt/scratch\n    label: scratch\n    subvolume: data/builds\n",
-    )
-    .expect("two mounts");
-    assert_eq!(
-        config.mounts[0].device().as_deref(),
-        Some("/dev/disk/by-uuid/0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b")
-    );
-    assert_eq!(
-        config.mounts[1].device().as_deref(),
-        Some("/dev/disk/by-label/scratch")
-    );
-}
-
-#[test]
-fn a_mount_names_its_filesystem_once_and_by_a_name_udev_links_as_it_is() {
-    for (body, field) in [
-        (
-            "mounts:\n  - path: /srv\n    uuid: 0e5c1d2b\n    label: scratch\n",
-            "mounts.label",
-        ),
-        ("mounts:\n  - path: /srv\n", "mounts.path"),
-        (
-            "mounts:\n  - path: /srv\n    uuid: not-a-uuid\n",
-            "mounts.uuid",
-        ),
-        (
-            "mounts:\n  - path: /srv\n    label: \"my disk\"\n",
-            "mounts.label",
-        ),
-        (
-            "mounts:\n  - path: /srv\n    label: scratch\n    subvolume: /builds\n",
-            "mounts.subvolume",
-        ),
-        (
-            "mounts:\n  - path: srv\n    label: scratch\n",
-            "mounts.path",
-        ),
+fn every_lasting_mount_is_refused_at_its_key_naming_d_20261229_1348_and_a_pool_s_dataset() {
+    for entries in [
+        "\n  - path: /srv/cache\n    uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b",
+        "\n  - path: /srv/work\n    label: atomos-work",
+        "\n  - path: /home/ada\n    label: atomos-work\n    subvolume: home-ada",
+        "\n  - path: /mnt/stick\n    uuid: ABCD-1234",
+        " []",
+        " /srv/cache",
     ] {
-        let refused = expect_invalid(body);
-        assert_eq!(refused.field, field, "{body}");
-    }
-}
-
-#[test]
-fn a_mount_point_is_one_a_unit_can_say() {
-    for body in [
-        "mounts:\n  - path: \"/srv/50%\"\n    label: scratch\n",
-        "mounts:\n  - path: \"/srv/a\\\\\"\n    label: scratch\n",
-        "pools:\n  - name: data\n    disks: 1\n    \
-         datasets:\n      - name: srv\n        path: \"/srv/50%\"\n",
-    ] {
-        let refused = expect_invalid(body);
+        let source = format!("description: a machine\nmounts:{entries}\n");
+        let refused = alone(&source).expect_err("no lasting mount stands");
+        let said = atomos_error::said(&refused);
+        let Error::Parse {
+            location,
+            field,
+            message,
+            ..
+        } = refused
+        else {
+            panic!("refused otherwise:\n{said}");
+        };
+        assert_eq!(&*field, "mounts", "{entries}");
+        assert_eq!(location.map(|at| at.line), Some(2), "{entries}: at its key");
+        for part in [
+            "mounts is no key any more: ",
+            "persistent storage is ZFS alone (D-20261229-1348)",
+            "nothing is translated before 1.0 (decision 0082)",
+            "a dataset of an encrypted pool",
+            "`encrypted: true`",
+            "a `vault`, which gives the pool its key at boot",
+        ] {
+            assert!(message.contains(part), "{entries}: {part}:\n{message}");
+        }
+        // Said at its line, the key named before what it says.
         assert!(
-            refused.problem.contains("cannot say"),
-            "{body}: {}",
-            refused.problem
+            said.contains(":2:1: mounts: mounts is no key any more: "),
+            "{said}"
         );
     }
 }
 
+/// The schema page's section on what outlives a start
+/// (`docs/schema/README.md`), whose example is the refusal's mend.
+const PAGE: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../docs/schema/README.md"
+));
+
+/// The findings `validate` holds the page's example for until its file
+/// acknowledges them, as the page names them.
+const HELD_BY_THE_MEND: &[&str] = &[
+    "data-without-backup",
+    "unlock-key-without-escrow",
+    "unbuilt-tpm-staging",
+];
+
+/// The page's section, and the example in it.
+fn the_page_s_mend() -> (&'static str, &'static str) {
+    let (_, section) = PAGE
+        .split_once("### What outlives a start lies on a pool\n")
+        .expect("the page's section");
+    let (section, _) = section.split_once("\n### ").expect("the section ends");
+    let (_, block) = section.split_once("```yaml\n").expect("its example");
+    let (block, _) = block.split_once("```\n").expect("the example ends");
+    (section, block)
+}
+
+/// Verifies: REQ-CONFIG-726. The one way the refusal says, as the schema's
+/// page shows it to a reader the refusal sends there: the same path a mount
+/// held, a dataset of an encrypted pool the vault gives its key, is read,
+/// and held only for the findings the page names. Technique: metamorphic --
+/// the refused file rewritten as its mend says, the page's own example.
+/// Oracle: specification.
 #[test]
-fn a_mount_point_and_a_label_are_short_enough_to_name_their_units_after() {
-    // A unit is named after its path, every hyphen four characters of the 255
-    // a file's name may have: 124 characters of path are a 279-character name,
-    // which the build could not write. A label is named in its device's unit.
-    let deep = format!("/srv{}", "/a-b-c-d-e-f".repeat(10));
-    let hyphens = "a-".repeat(60);
-    for (body, field) in [
-        (
-            format!("mounts:\n  - path: {deep}\n    label: scratch\n"),
-            "mounts.path",
-        ),
-        (
-            format!(
-                "pools:\n  - name: data\n    disks: 1\n    \
-                 datasets:\n      - name: srv\n        \
-                 path: {deep}\n"
-            ),
-            "pools.datasets.path",
-        ),
-        (
-            format!("mounts:\n  - path: /srv/cache\n    label: {hyphens}x\n"),
-            "mounts.label",
-        ),
-    ] {
-        assert_eq!(expect_invalid(&body).field, field, "{body}");
+fn the_mend_the_refusal_names_is_the_page_s_and_is_read() {
+    let (section, mend) = the_page_s_mend();
+    for part in ["encrypted: true", "datasets:", "path: /srv/cache", "vault:"] {
+        assert!(mend.contains(part), "{part}:\n{mend}");
     }
-    // And one that fits is a mount like any other.
-    let fits = format!("/srv{}", "/a-b-c".repeat(5));
-    alone(&format!("mounts:\n  - path: {fits}\n    label: scratch\n"))
-        .expect("a mount whose unit can be named");
+    let config = alone(mend).expect("a pool's dataset where the mount was");
+    let dataset = &config.pools[0].datasets[0];
+    assert_eq!(dataset.path.value, "/srv/cache");
+    assert!(config.pools[0].is_encrypted());
+    let held: Vec<&str> = atomos_config::warnings::of_the_configuration(&config)
+        .iter()
+        .filter(|warning| warning.holds())
+        .map(atomos_config::warnings::Warning::id)
+        .collect();
+    assert_eq!(held, HELD_BY_THE_MEND, "{mend}");
+    for id in held {
+        assert!(section.contains(&format!("`{id}`")), "the page names {id}");
+    }
 }

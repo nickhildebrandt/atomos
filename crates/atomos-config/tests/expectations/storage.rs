@@ -1200,8 +1200,7 @@ fn a_person_s_home_a_dataset_holds_claims_the_home_is_hers_and_closed() {
     // dataset holds, at the home or above it -- its owner, its group and its
     // mode, each asked by the daemon and broken by its own breaker of the
     // kind, which puts back what it found (D-20261223-0423-2); a service
-    // account has no home, a dataset elsewhere is root's as it was made, and
-    // a mount beside the homes holds none (one at a home is refused).
+    // account has no home, and a dataset elsewhere is root's as it was made.
     let people = "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\n  - name: \
                   bea\n    shell: /bin/bash\n    service: false\n  - name: svc\n    service: \
                   true\n";
@@ -1259,16 +1258,14 @@ fn a_person_s_home_a_dataset_holds_claims_the_home_is_hers_and_closed() {
         ]
     );
     assert!(above.iter().any(|claim| claim.id == "storage:owned/home"));
-    // A filesystem beside the homes holds none.
-    for beside in [
-        pool("      - name: srv\n        path: /srv\n"),
-        "target: vm\nmounts:\n  - path: /srv/home/ada\n    label: third\n".to_owned(),
-    ] {
-        assert_eq!(
-            homes(&claims(&format!("{people}{beside}"))),
-            Vec::<String>::new()
-        );
-    }
+    // A dataset beside the homes holds none.
+    assert_eq!(
+        homes(&claims(&format!(
+            "{people}{}",
+            pool("      - name: srv\n        path: /srv\n")
+        ))),
+        Vec::<String>::new()
+    );
 
     for asked in [&at_her_home, &above] {
         hers_and_closed(asked, hers);

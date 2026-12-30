@@ -1662,8 +1662,8 @@ fn a_service_reads_nothing_another_service_keeps() {
 }
 
 /// Requirement decision 0094: a service's dataset is its own -- refused
-/// where the state pool declares a dataset of its name, or a dataset or a
-/// mount lies at its state directory or below it. Technique: partition --
+/// where the state pool declares a dataset of its name, or a dataset lies
+/// at its state directory or below it. Technique: partition --
 /// each collision, and a declared dataset beside it that collides with
 /// nothing (accepted); oracle: the state model.
 #[test]
@@ -1699,12 +1699,6 @@ fn what_a_service_keeps_is_no_other_dataset_s_name_and_nothing_mounts_over_it() 
             refused.problem
         );
     }
-    let mounted = format!(
-        "{}mounts:\n  - path: /var/lib/releases\n    label: releases\n",
-        at_home(RELEASES)
-    );
-    let refused = contradicted_at_home(&mounted);
-    assert_eq!(refused.related[0].field, "mounts.path");
     // A dataset beside it, another name and another path: accepted.
     accepted_at_home(&format!(
         "{}{}",

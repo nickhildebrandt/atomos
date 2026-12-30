@@ -13,11 +13,15 @@ The project is [`examples/laptop-desktop/`](../../examples/laptop-desktop/):
 the checks hold it as every example (`atomos-config`'s
 `every_configuration_the_repository_keeps_passes_the_check`). Its QEMU test,
 `the_laptop_s_desktop_image_boots_into_its_person_s_session`, which builds it
-and starts it as the laptop's stand-in -- its card, its screen, its work
-disk -- **is not in the repository yet**: it
-starts the desktop machine path's session (M12.1), was run and passed on
-that path before it landed, and is added over it once it lands and run
-again ([M0.21](roadmap.md)'s one item left). Step 0 below waits for it.
+and starts it as the laptop's stand-in -- its card, its screen and, as it
+was run, its work disk with the home's btrfs subvolume -- **is not in the
+repository yet**: it starts the desktop machine path's session (M12.1), was
+run and passed on that path before it landed, with the work disk, and is
+added over it once it lands and run again on the pool the project now
+declares ([M0.21](roadmap.md)'s one item left), which no run has started
+yet. On the pool, the person's home stays root's until M6.39 gives a home
+on an encrypted pool to its person (`unbuilt-encrypted-home`), so the
+session cannot write it before then. Step 0 below waits for both.
 The owner's own copy differs from the example in what is the owner's alone
 and nothing else: the owner's SSH key where the example's stands in, the
 Ethernet card's own hardware address, and the owner's entry as the
@@ -148,25 +152,48 @@ whoever took it would read the person's files, browser sessions and saved
 passwords. Persistent data lies on ZFS pools, encrypted as the standard
 (Q-585). The form before that day is in the page's history.
 
-The laptop declares no pool, so its file mounts `/srv/work` alone, and the
-person's home is the one the image makes: theirs, `0700`, and begun anew at
-every start, with no file, setting or browser profile kept across it. It
-outlives a start once the disk is laid anew with pools (the owner,
-2026-12-26 21:18), as a dataset of an encrypted pool (M6.39). One
-consequence stays built with the image:
+**Changed 2026-12-30** (lastingmounts, roadmap M19.75): what outlives a
+start lies on a pool, never on a plain mount (the owner's decision
+D-20261229-1348): persistent storage is ZFS alone, encrypted as
+the standard, and `mounts:` is no key any more. So the project's machine
+file is the pooled one of [below](#laid-anew-with-pools-as-atomos-lays-a-machine):
+one pool `data`, `external` and `encrypted`, its key the vault's, the TPM
+opening the vault, with the datasets `home` (`/home`), `work` (`/srv/work`)
+and `release-key` (`/srv/release-key`). The home it kept before, a btrfs
+subvolume `home-nick` of the work disk mounted at `/home/nick` through
+`mounts:`, was on nothing that encrypts. What that form brought stays,
+built for every machine:
 
-- **The keys that log in are not in the home.** A home that is a person's
-  to write is one a key could be added to. Every account's keys are root's
+- **The keys that log in are not in the home.** A filesystem mounted over a
+  home hides what the image put there, and a home that is a person's to
+  write is one a key could be added to. Every account's keys are root's
   file for it, `/etc/atomos/ssh/<account>`, `0640` in the account's own
   group, which `sshd` reads as the account
   (`AuthorizedKeysFile /etc/atomos/ssh/%u`, the [ssh](../modules/ssh.md)
   module) -- for every machine, not the laptop alone, and the home datasets
   unlocked at login ([M22.16](roadmap.md)) need it as much.
+- **The home is the person's, whoever made it.** A dataset's top is
+  root's as ZFS makes it. The rules `/etc/tmpfiles.d/atomos-homes.conf`,
+  applied at every start once the local filesystems are mounted, make a
+  home below a dataset's top -- the laptop's, below `home` -- its person's,
+  `0700`, where it is not there yet, and give a dataset at a home to its
+  person; the claims
+  `storage:owner/home/nick`, `storage:group/home/nick` and
+  `storage:mode/home/nick` ask it, each broken by the daemon's own breaker
+  of its kind; a home on an encrypted pool waits for M6.39, below.
+
+The laptop itself keeps its btrfs work disk and the runner's image until it
+leaves (below): no image of this project is installed on it before an
+installer writes the pool.
 
 ## Installing it, step by step
 
 QA runs the steps, the owner there for the restart. Each step says how it is
-undone; none is taken before the one before it has been read back.
+undone; none is taken before the one before it has been read back. They
+were written for the work disk and its `mounts:` form, which
+D-20261229-1348 removed: they are the record of the plan as it stood, and
+the pooled project above is installed only as
+[below](#laid-anew-with-pools-as-atomos-lays-a-machine) says.
 
 0. **Ready.** The owner's project validates; the image is built from it as
    the person, never as root; the QEMU test passes on the build VM against
@@ -284,7 +311,11 @@ and `release-key` (`/srv/release-key`, the release test key's two sealed
 files), the vault opened by the TPM, the two system slots, and neither
 `atomos-work` nor btrfs-progs. It validates whole, six findings
 acknowledged; the six and the run are in the block's report
-(laptopzfs, roadmap M0.617). The TPM alone is not a laptop's default: a
+(laptopzfs, roadmap M0.617). Since `mounts:` is no key any more
+(D-20261229-1348), it is the project's own files in
+[`examples/laptop-desktop/`](../../examples/laptop-desktop/), operated to its
+first build as its README says: an administrator admitted, and where its
+versions come from chosen. The TPM alone is not a laptop's default: a
 laptop's standard asks a PIN beside it (decision 0080 as amended, Q-585),
 and a test machine started again from afar is to state the TPM alone as
 `vault.pin: false`, acknowledged as `vault-opens-without-pin` -- a field
@@ -339,6 +370,3 @@ hardware harness, which QA runs:
 - **The home encrypted and unlocked at login** (M22.16, the storage
   design's datasets).
 - **The signer** itself, M2.14's third step, and its unit in the image.
-- **The home kept across a start**, on a pool once the disk is laid anew
-  with pools (M3.120, which counted a home on a mount as data, is dropped:
-  a home on a mount is refused, D-20261229-1348).

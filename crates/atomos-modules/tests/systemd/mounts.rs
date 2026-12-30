@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Mounts (Q-061): a mount's unit named as systemd names its path, what
-//! cannot be said refused, systemd's own verifier over every mount, and the
-//! units whose result a person at the machine reads -- a part of the unit
+//! Mounts (Q-061): a mount's unit named as systemd names its path,
+//! systemd's own verifier over every mount, and the units whose result a
+//! person at the machine reads -- a part of the unit
 //! rendering's tests (`systemd.rs`), apart by its seam.
 
-use atomos_config::schema::mounts::escaped_path;
+use atomos_config::schema::storage::mount_point::mount_unit;
 use atomos_modulekit::rootfs::{Content, Rootfs};
-use atomos_modules::systemd::{self, Mount, Service};
+use atomos_modules::systemd::{self, Service};
 use atomos_program_manifest::{Input, Output, ProgramManifest};
 
 use crate::common;
 use crate::common::units::BUILDER;
-use crate::mount_at;
 
 /// Paths whose unit names are not their paths with the slashes changed.
 const AWKWARD_PATHS: &[&str] = &[
@@ -25,6 +24,13 @@ const AWKWARD_PATHS: &[&str] = &[
     "/srv/x:y_z.1",
 ];
 
+/// A mount unit at `path` in `rootfs`, of memory: the one way here to write
+/// one at any path.
+fn in_memory(rootfs: &mut Rootfs, path: &str) {
+    systemd::in_memory(rootfs, BUILDER, path, 10, "A place in memory")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}
+
 #[test]
 fn a_mount_is_named_as_systemd_names_its_path_and_where_matches_it() {
     for (path, name, normal) in [
@@ -35,10 +41,9 @@ fn a_mount_is_named_as_systemd_names_its_path_and_where_matches_it() {
         ("/srv//data/./", "srv-data", "/srv/data"),
         ("/srv/caf\u{e9}", "srv-caf\\xc3\\xa9", "/srv/caf\u{e9}"),
     ] {
-        assert_eq!(escaped_path(path), name, "{path}");
+        assert_eq!(mount_unit(path), Some(format!("{name}.mount")), "{path}");
         let mut rootfs = Rootfs::new();
-        systemd::mount(&mut rootfs, BUILDER, &mount_at(path))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        in_memory(&mut rootfs, path);
         let unit = String::from_utf8(
             rootfs
                 .read(&format!("/etc/systemd/system/{name}.mount"))
@@ -48,71 +53,7 @@ fn a_mount_is_named_as_systemd_names_its_path_and_where_matches_it() {
         .expect("text");
         assert!(unit.contains(&format!("\nWhere={normal}\n")), "{unit}");
     }
-    assert_eq!(escaped_path("/"), "-");
-}
-
-#[test]
-fn a_filesystem_of_no_named_type_is_left_to_the_kernel_to_find_out() {
-    let mut rootfs = Rootfs::new();
-    systemd::mount(
-        &mut rootfs,
-        BUILDER,
-        &Mount {
-            what: "/dev/disk/by-uuid/0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b".to_owned(),
-            path: "/srv/cache".to_owned(),
-            kind: String::new(),
-            options: Vec::new(),
-            because: "The filesystem by its UUID".to_owned(),
-        },
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let unit = String::from_utf8(
-        rootfs
-            .read("/etc/systemd/system/srv-cache.mount")
-            .expect("written")
-            .to_vec(),
-    )
-    .expect("text");
-    assert!(!unit.contains("Type="), "{unit}");
-    assert!(
-        unit.contains("Where=/srv/cache\nOptions=nodev,nosuid\n"),
-        "{unit}"
-    );
-}
-
-#[test]
-fn a_mount_that_cannot_be_said_is_refused_and_nothing_is_written() {
-    let with_options = |options: &[&str]| Mount {
-        options: options.iter().map(|&option| option.to_owned()).collect(),
-        ..mount_at("/srv")
-    };
-    for (mount, why) in [
-        (mount_at("srv"), "not an absolute path"),
-        (
-            Mount {
-                what: "tmpfs".to_owned(),
-                ..mount_at("/srv")
-            },
-            "is not a device",
-        ),
-        (mount_at("/srv/../etc"), "not an absolute path"),
-        (mount_at("/srv/100%"), "cannot be one line of a unit"),
-        (mount_at("/srv/a\nb"), "cannot be one line of a unit"),
-        // Trimmed, the first would name another path than its unit's; the
-        // second would take the next line into `Where=`.
-        (mount_at("/srv/data "), "cannot be one line of a unit"),
-        (mount_at("/srv/data\\"), "cannot be one line of a unit"),
-        (with_options(&["subvol=/a,ro"]), "is not one mount option"),
-        (with_options(&["subvol=/a b"]), "is not one mount option"),
-        (with_options(&[""]), "is not one mount option"),
-    ] {
-        let mut rootfs = Rootfs::new();
-        let said = systemd::mount(&mut rootfs, BUILDER, &mount)
-            .expect_err(why)
-            .to_string();
-        assert!(said.contains(why), "{said}");
-        assert!(rootfs.is_empty(), "nothing written for {:?}", mount.path);
-    }
+    assert_eq!(mount_unit("/").as_deref(), Some("-.mount"));
 }
 
 #[test]
@@ -132,7 +73,7 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
             .expect("text")
             .trim()
             .to_owned();
-        assert_eq!(format!("{}.mount", escaped_path(path)), name, "{path}");
+        assert_eq!(mount_unit(path).as_ref(), Some(&name), "{path}");
 
         // `systemd-analyze verify` cannot process a file whose name holds a
         // colon at all, which a unit's name may; the name is held to
@@ -141,8 +82,7 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
             continue;
         }
         let mut rootfs = Rootfs::new();
-        systemd::mount(&mut rootfs, BUILDER, &mount_at(path))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        in_memory(&mut rootfs, path);
         let file = at.join(&name);
         std::fs::write(
             &file,
@@ -162,32 +102,6 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
             String::from_utf8_lossy(&verified.stderr)
         );
     }
-    // And one found by its UUID, of no named type.
-    let mut rootfs = Rootfs::new();
-    let mut found = mount_at("/srv/cache");
-    found.what = "/dev/disk/by-uuid/0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b".to_owned();
-    found.kind = String::new();
-    found.options = Vec::new();
-    systemd::mount(&mut rootfs, BUILDER, &found)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let file = at.join("srv-cache.mount");
-    std::fs::write(
-        &file,
-        rootfs
-            .read("/etc/systemd/system/srv-cache.mount")
-            .expect("the unit"),
-    )
-    .expect("written");
-    let argv = atomos_testkit::systemd::verify(&[&file]);
-    let verified = atomos_testkit::run::command(&argv[0])
-        .args(&argv[1..])
-        .output()
-        .expect("unshare runs");
-    assert!(
-        verified.status.success(),
-        "by UUID: {}",
-        String::from_utf8_lossy(&verified.stderr)
-    );
 }
 
 #[test]

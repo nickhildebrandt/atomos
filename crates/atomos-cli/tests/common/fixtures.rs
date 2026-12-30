@@ -79,7 +79,7 @@ pub(crate) struct Form {
 }
 
 /// Every fixture as a test changes it before it builds it.
-pub(crate) const FORMS: [Form; 18] = [
+pub(crate) const FORMS: [Form; 20] = [
     Form {
         name: "kept, its pool encrypted",
         fixture: "kept",
@@ -194,6 +194,20 @@ pub(crate) const FORMS: [Form; 18] = [
         acknowledges: KEEPING_ON_A_POOL,
     },
     PROVIDING,
+    Form {
+        name: "the flipped machine, a person's home on a pool and her file written",
+        fixture: "flipped",
+        machine: Some(("flipped.atomos.yaml", flipped_home_written)),
+        project: Some(flipped_project_wired),
+        acknowledges: HOME_ON_A_POOL,
+    },
+    Form {
+        name: "the flipped machine's version after, a newcomer written apart beside her",
+        fixture: "flipped",
+        machine: Some(("flipped.atomos.yaml", flipped_home_kept)),
+        project: Some(flipped_project_wired),
+        acknowledges: HOME_ON_A_POOL,
+    },
 ];
 
 /// The pooled machine made a router: a network it provides, tagged on its
@@ -402,6 +416,55 @@ pub(crate) fn flipped_kept(fixture: &str) -> String {
          infinity]\ntests:\n  - name: kept-through-the-update\n    command: [/usr/bin/test, \
          -f, /var/lib/keeper/written-by-the-version-before]\n",
         flipped_pushed(&edited(fixture, SLEEPS, ""))
+    )
+}
+
+/// `ada`, a person, as the flipped machine declares her for her home on its
+/// pool ([`HOME_POOL`]).
+const ADA: &str = "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\n";
+
+/// The flipped machine's pool, whose one dataset is `ada`'s home: what
+/// outlives every version pushed to the machine (Q-125, amended
+/// 2026-12-24; D-20261229-1348: a home lies on a pool). Not encrypted: a
+/// home on an encrypted pool stays root's until roadmap M6.39 gives it to
+/// its person after the key (`unbuilt-encrypted-home`), and the test asks
+/// her file of her.
+const HOME_POOL: &str = "pools:\n  - name: data\n    capacity: 2GiB\n    disks: 1\n    datasets:\n      \
+                         - name: ada\n        path: /home/ada\nfile_cache: 50%\n";
+
+/// What [`flipped_home_written`] and [`flipped_home_kept`] raise, and why
+/// their test builds them anyway.
+pub(crate) const HOME_ON_A_POOL: &[Acknowledged] = &[Acknowledged {
+    warning: "data-without-backup",
+    because: "the test's disk is thrown away with the test",
+}];
+
+/// The flipped machine taking pushed versions ([`flipped_pushed`]), `ada`'s
+/// home a dataset of its pool ([`HOME_POOL`]), and the project's test that
+/// writes a file of hers there, as her: the version before a newcomer is
+/// added.
+pub(crate) fn flipped_home_written(fixture: &str) -> String {
+    format!(
+        "{}{ADA}{HOME_POOL}tests:\n  - name: written-by-ada\n    command: [/usr/sbin/runuser, \
+         -u, ada, --, /usr/bin/touch, /home/ada/kept]\n",
+        flipped_pushed(fixture)
+    )
+}
+
+/// [`flipped_home_written`]'s version after: `aabdo`, whose name leads to
+/// `ada`'s id, written apart with the id the refusal proposes, and the
+/// project's tests that the file the version before wrote is still `ada`'s,
+/// not his, and closed to him: `test -r` asks the kernel whether he may read
+/// it, as `cat` would, and a file of hers he could read fails it.
+pub(crate) fn flipped_home_kept(fixture: &str) -> String {
+    format!(
+        "{}{ADA}  - name: aabdo\n    shell: /bin/bash\n    service: false\n    uid: 36399\n\
+         {HOME_POOL}tests:\n  - name: kept-by-ada\n    command: [/usr/sbin/runuser, -u, ada, --, \
+         /usr/bin/test, -O, /home/ada/kept]\n  - name: not-aabdo-s\n    command: \
+         [/usr/sbin/runuser, -u, aabdo, --, /usr/bin/test, \"!\", -O, /home/ada/kept]\n  \
+         - name: closed-to-aabdo\n    command: [/usr/sbin/runuser, -u, aabdo, --, /usr/bin/test, \
+         \"!\", -r, /home/ada/kept]\n",
+        flipped_pushed(fixture)
     )
 }
 

@@ -1485,9 +1485,11 @@ pub struct ImageFile {
     /// The ZFS pools, and the datasets mounted from them.
     #[serde(default)]
     pub pools: Vec<crate::schema::storage::Pool>,
-    /// Filesystems that exist already, mounted by their UUID or their label.
+    /// The mounts' block: removed, and refused where written
+    /// ([`crate::schema::removed::Mounts`]); a dataset of a pool keeps what
+    /// outlives a start (D-20261229-1348).
     #[serde(default)]
-    pub mounts: Vec<crate::schema::mounts::Mount>,
+    pub mounts: crate::schema::removed::Removed<crate::schema::removed::Mounts>,
     /// The journal's block: removed, and refused where written
     /// ([`crate::schema::removed::Journal`]); the project's `retention`
     /// says how long the journal keeps (decision 0160).
@@ -1823,9 +1825,14 @@ impl Described for ImageFile {
                 Field::of(
                     mounts,
                     "mounts",
-                    Kind::List,
-                    Absence::Nothing("none: no filesystem mounted but the machine's own"),
-                    "Filesystems that exist already, mounted by their UUID or their label.",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written: persistent storage is ZFS alone \
+                         (D-20261229-1348), so what outlives a start lies on a dataset of a pool, \
+                         never on a filesystem mounted by its UUID or its label",
+                    ),
+                    "The mounts' block: removed, and refused where written; a dataset of a pool \
+                     keeps what outlives a start (D-20261229-1348).",
                 ),
                 Field::of(
                     journal,

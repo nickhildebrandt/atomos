@@ -239,8 +239,7 @@ pub(crate) struct Machine<'a> {
 /// the run's own, which it writes.
 #[derive(Debug, Default)]
 pub(crate) struct Beside {
-    /// The disks the test stands in for the file systems it mounts by label
-    /// or UUID (M3.24).
+    /// The disks the test stands in for the members of its pools (Q-370).
     pub(crate) stood_in: Vec<PathBuf>,
     /// The `NVMe` disk the floor its image is held to asks for, where it
     /// asks for one (Q-513): after every other disk -- in the first slot

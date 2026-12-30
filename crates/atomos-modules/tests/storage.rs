@@ -129,13 +129,6 @@ fn every_dataset_is_mounted_by_a_unit_of_its_own_once_its_pool_is_imported() {
             "{unit} is enabled"
         );
     }
-    // No device of a label waited for, and nothing of btrfs's.
-    assert!(
-        !image
-            .entries()
-            .keys()
-            .any(|path| path.contains("by\\x2dlabel") || path.contains("btrfs")),
-    );
 }
 
 #[test]
@@ -174,8 +167,9 @@ fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_sta
         // mount that waited for a key of the vault's would be mounted over
         // it later.
         let unit = format!(
-            "/etc/systemd/system/{}.mount",
-            atomos_config::schema::mounts::escaped_path(place.path)
+            "/etc/systemd/system/{}",
+            atomos_config::schema::storage::mount_point::mount_unit(place.path)
+                .expect("a unit's name")
         );
         let mount = built.text(&unit);
         assert!(!mount.contains("DefaultDependencies=no"), "{mount}");
@@ -228,8 +222,9 @@ fn a_desktop_on_a_pool_keeps_the_scanners_keys_in_a_dataset_where_it_runs_the_sc
     let owners = text(&image, atomos_modules::storage::OWNERS);
     assert_eq!(owners.contains(owned), runs, "{owners}");
     let mount = format!(
-        "/etc/systemd/system/{}.mount",
-        atomos_config::schema::mounts::escaped_path(SCANNER_KEYS.path)
+        "/etc/systemd/system/{}",
+        atomos_config::schema::storage::mount_point::mount_unit(SCANNER_KEYS.path)
+            .expect("a unit's name")
     );
     assert_eq!(image.exists(&mount), runs);
     // Its room of its own: the least a place keeps, 64 MiB for its one
@@ -1317,74 +1312,14 @@ fn a_kept_place_s_owner_the_planner_does_not_say_is_refused() {
     }
 }
 
-#[test]
-fn a_filesystem_named_by_uuid_or_label_is_mounted_on_any_target_with_nothing_installed() {
-    // A runner VM with no pools: the one storage it has (Q-114).
-    let sandbox = Recording::default();
-    let image = build(
-        "target: vm\nmounts:\n  - path: /srv/cache\n    uuid: \
-         0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n  - path: /var/lib/builds\n    label: scratch\n    \
-         subvolume: data/builds\n",
-        &sandbox,
-    );
-    let by_uuid = text(&image, "/etc/systemd/system/srv-cache.mount");
-    for line in [
-        "What=/dev/disk/by-uuid/0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n",
-        "Where=/srv/cache\n",
-        "Options=nodev,nosuid\n",
-        "WantedBy=local-fs.target\n",
-    ] {
-        assert!(by_uuid.contains(line), "{line:?} in:\n{by_uuid}");
-    }
-    assert!(
-        !by_uuid.contains("Type="),
-        "the kernel finds the type itself:\n{by_uuid}"
-    );
-    let subvolume = text(&image, "/etc/systemd/system/var-lib-builds.mount");
-    for line in [
-        "What=/dev/disk/by-label/scratch\n",
-        "Type=btrfs\n",
-        "Options=nodev,nosuid,subvol=/data/builds\n",
-    ] {
-        assert!(subvolume.contains(line), "{line:?} in:\n{subvolume}");
-    }
-    assert!(
-        image
-            .entry("/etc/systemd/system/local-fs.target.wants/srv-cache.mount")
-            .is_some(),
-        "enabled"
-    );
-    let patience = text(
-        &image,
-        "/etc/systemd/system/dev-disk-by\\x2duuid-0e5c1d2b\\x2d9a7f\\x2d4e63\\x2d8a1b\\x2d2c3d4e5f6a7b.device.d/10-atomos-patience.conf",
-    );
-    // Ten seconds from udev's coldplug, the earliest the label can be
-    // linked -- not from the boot's transaction -- and the mount's wait is
-    // the device's alone.
-    assert!(patience.contains("JobRunningTimeoutSec=10s"), "{patience}");
-    assert!(
-        patience.contains("After=systemd-udev-trigger.service\n"),
-        "{patience}"
-    );
-    for unit in [&by_uuid, &subvolume] {
-        assert!(!unit.contains("JobTimeoutSec"), "{unit}");
-        assert!(!unit.contains("JobRunningTimeoutSec"), "{unit}");
-    }
-    assert!(
-        !sandbox.installed().iter().any(|word| word == "btrfs-progs"),
-        "nothing is installed for a filesystem the kernel mounts"
-    );
-}
-
 /// Verifies: REQ-PERM-183. Technique: partition. Oracle: specification.
 #[test]
 fn a_person_s_home_is_made_given_or_left_by_what_holds_it() {
     // One partition each: a home below a dataset's top, made by the start
     // only where it is not there (`:`); a dataset's top that is a home,
     // root's as ZFS makes it, given at every start until roadmap M6.39's
-    // dataset homes are made the measured way; and a filesystem that holds
-    // no home, which writes none. A mount holds none: it is refused at a
-    // home.
+    // dataset homes are made the measured way; and a dataset that holds no
+    // home, which writes none.
     let rules_of = |image: &atomos_modulekit::rootfs::Rootfs| {
         text(image, atomos_config::schema::storage::HOMES_MADE)
             .lines()
@@ -1430,15 +1365,8 @@ fn a_person_s_home_is_made_given_or_left_by_what_holds_it() {
             "d /home/bea :0700 :bea :bea -"
         ]
     );
-    for image in [
-        build(
-            "target: vm\nmounts:\n  - path: /srv/work\n    label: work\n",
-            &Recording::default(),
-        ),
-        pooled("      - name: srv\n        path: /srv\n"),
-    ] {
-        assert!(!image.exists(atomos_config::schema::storage::HOMES_MADE));
-    }
+    let image = pooled("      - name: srv\n        path: /srv\n");
+    assert!(!image.exists(atomos_config::schema::storage::HOMES_MADE));
 }
 
 /// Requirement: a person's home below a dataset's top is made the

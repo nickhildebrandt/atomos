@@ -349,6 +349,10 @@ atomos-pool-import-system.service 1.5
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
+atomos-pool-key-data.service 1.5
+    UserOrDynamicUser
+    CapabilityBoundingSet_CAP_SYS_ADMIN
+    AmbientCapabilities
 atomos-pool-key-projects.service 1.5
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
@@ -481,12 +485,6 @@ atomos-shell-switcher.service 0.8
     RestrictAddressFamilies_AF_UNIX
 atomos-ssh-host-key-agent.service 0.6
     RestrictAddressFamilies_AF_UNIX
-atomos-ssh-host-key-directory.service 1.1
-    UserOrDynamicUser
-atomos-ssh-host-key-open.service 1.1
-    UserOrDynamicUser
-atomos-ssh-host-key-seal.service 1.1
-    UserOrDynamicUser
 atomos-time-retain-journal.service 1.2
     UserOrDynamicUser
     ProtectClock

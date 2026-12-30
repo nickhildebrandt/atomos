@@ -306,7 +306,7 @@ makes; a device vault holds only what that table lets a unit keep.
   and is not written: the machine's `keyboard` and `locale` are its own
   fields, its `pools` a list of the file's.
 - **S-BLOCK-2. Entries are named by a plural noun** — `networks`,
-  `users`, `pools`, `mounts`; **a block by a singular noun** — `ssh`,
+  `users`, `pools`, `datasets`; **a block by a singular noun** — `ssh`,
   `kiosk`, the project's `backup`. The one block
   named for what the file does rather than what it holds is `acknowledge`.
 - **S-BLOCK-3. What only one kind of thing has is said on that thing**, and
@@ -420,7 +420,7 @@ vault entry, a test, a variable — is one grammar:
 - **S-SHAPE-3 (S3). One of several kinds: the kind is the key.** Exactly
   one of the sibling keys naming the kinds is written, and the fields of
   that kind alone stand beside it: a variable's `value`, `file` or
-  `command`; a mount's `uuid` or `label`; a kiosk's `url` or `command`;
+  `command`; a kiosk's `url` or `command`;
   `dyndns2` or `rfc2136`; a test's kind; a threat entry's `feed` or
   `collection`. Two, or none, are refused, naming
   both. *Why:* each source a field of its own, made the one pattern, as
@@ -1218,7 +1218,6 @@ today, with what ends it.
 | `keyboard` | The keyboard layout of the machine's console and graphical session, by its XKB layout name, `de`. | singular; value | English | `keymap`, `xkb_layout` |
 | `keys` | The public keys an SSH account logs in with, each as an OpenSSH `.pub` file holds it, or `generate` for a pair the build makes. | plural; values | tool: OpenSSH | `authorized_keys`, `public_keys` |
 | `kiosk` | One page, by its URL, or one program, shown full-screen on the machine's display as one user and nothing else. | singular; variant | English | `appliance`, `signage` |
-| `label` | A filesystem to mount, by the label it carries, as `blkid` and `/dev/disk/by-label` show it, written instead of its `uuid`. | singular; value | tool: util-linux |  |
 | `language` | The organisation's language, a tag of BCP 47 such as `en`, `de-DE` or `sr-Latn-RS`, which the first page of the project's release document is written in; not a machine's `locale`, a POSIX locale. | singular; value | standard: BCP 47 (RFC 5646) | `locale`, `lang` |
 | `latency` | In a test, a TCP port of the machine's whose connection set-up time, the median of five tries asked from `from` at its address on `network`, is to be at most `within`. | mass; value | English | `delay`, `rtt` |
 | `latitude` | A position's angle north of the equator in decimal degrees, from -90 to 90, on the WGS 84 datum a map shows. | singular; value | standard: WGS 84 (NGA.STND.0036) | `lat` |
@@ -1245,7 +1244,7 @@ today, with what ends it.
 | `minimum_replicas` | The fewest identical copies of a workload that run, however idle it is. | plural; value | tool: Kubernetes | `min_replicas`, `replicas`, `copies`, `count` |
 | `mode` | A file's permission bits in octal, quoted, `0644`, as POSIX writes them, or a bond's mode, one of the bonding modes the Linux kernel's driver names. | singular; value; its owner's term | tool: the Linux kernel's bonding driver and POSIX chmod | `permissions`, `policy` |
 | `mount` | In a test, a path on the machine that something is mounted on. | singular; value | English | `mountpoint`, `mount_point` |
-| `mounts` | Filesystems a thing mounts, each at its `path` -- on a machine those that exist already, found by their UUID or label, never by a device path; in a workload its volumes, by their names. | plural; entries | English | `fstab`, `filesystems`, `volume_mounts` |
+| `mounts` | The volumes a workload mounts, each by its name at the `path` the image expects. | plural; entries | English | `fstab`, `filesystems`, `volume_mounts` |
 | `name` | What a thing is called where an entry declares it (the project, a site, a room, a network, a machine, a WireGuard peer, a link, a test, an administrator, an account, a bond, a service, a pool, a dataset, a workload, a database cluster, a database, a key-value store, a bucket, a volume) by the grammar of names, and in a DNS allowance the domain name let through. *Departs:* In a DNS allowance the word holds a domain name, a type of its own beside the grammar of names (S-NAME-1); roadmap M3.247 decides it. | singular; value | English | `id`, `label` |
 | `network` | A network the project declares, by its name, the one a machine's attachment or the settings file's wiring is to, or the one a test is asked at. | singular; reference | English | `net`, `lan` |
 | `networks` | The networks of the project, each declared once in the project's file under its name, attached in a machine's file, wired to an adapter in the settings file, and listed by name where a DNS allowance holds for their clients. | plural; entries; one noun at both levels; a reference named for its list | English |  |
@@ -1338,7 +1337,6 @@ today, with what ends it.
 | `steps` | In a test, its checks and acts, one after the other, taken in a world of the test's own (decision 0277 §3). | plural; entries | English | `scenario`, `sequence`, `actions`, `script` |
 | `subdomain` | The subdomain of the project's domain a network's own names are under, written as its labels below the domain (`office` for `office.example.com`). | singular; value | standard: RFC 1034 | `zone`, `prefix` |
 | `subject` | Which of an acknowledged finding's subjects -- a pool, a network, an account or an administrator -- the acknowledgement answers, by its name, where the finding has one. | singular; reference | English | `object`, `target`, `scope` |
-| `subvolume` | A btrfs subvolume a mount mounts instead of its filesystem's top, by its path inside the filesystem. | singular; value | tool: Btrfs | `subvol`, `dataset` |
 | `survives` | How many of a pool's disks may fail with nothing lost, written only below the number the decision table gives for its count of disks and their medium, and then acknowledged. | verb; value | English | `mirrored`, `redundancy`, `parity`, `raidz` |
 | `sysctl` | In a test, a kernel parameter asked to hold `value`, by its sysctl name (`net.ipv4.ip_forward`). | singular; value | tool: the Linux kernel's sysctl interface | `kernel_parameter`, `tunable` |
 | `tagged` | Whether a network arrives with IEEE 802.1Q VLAN tags on the card or bond that carries it, in a machine's file and in the settings file. | participle; value | standard: IEEE 802.1Q |  |
@@ -1368,7 +1366,6 @@ today, with what ends it.
 | `username` | The name of an account a provider issued, which the machine logs in with, a PPPoE session's or a dyndns2 update service's. | singular; value | English | `user`, `login`, `account` |
 | `users` | The accounts of a machine, declared in its file with their groups, and named under `ssh` with the keys each logs in with and under `desktop` as the people who sit at it. *Departs:* The machine's `users` declares accounts as entries, `ssh.users` lists entries keyed by `user`, and `desktop.users` lists names, three shapes in one file; they end with people as runtime data in Identity (M3.34), not with a rename. | plural; entries | English | `accounts`, `people` |
 | `uses` | The recovery key's recorded uses a replaced key had made, counted from the first, and a workload's calls of other workloads, each with how they are restored. *Departs:* A count of the recovery key's uses and a workload's entries of the workloads it calls are two senses and two shapes under one word against S-WORD-4; the recovery key's records leave the project's file with the signed ledger (M9.43). | plural; value | English | `count`, `used` |
-| `uuid` | The UUID a filesystem carries, by which a mount finds it, as `blkid` and `/dev/disk/by-uuid` show it. | singular; value | tool: util-linux | `device`, `dev`, `partuuid` |
 | `valid_for` | How long a certificate a test asks of stays valid at least, from the moment it is asked. | participle; value | English | `min_validity`, `expires_after`, `horizon` |
 | `value` | What a variable is set to, written in the file as any YAML value, and in a test what a `sysctl` is asked to be set to. *Departs:* A variable's `value` is the one field of any shape (S-SHAPE-1); a test's `value` is text, a second type under the word; roadmap M3.247 decides it. | singular; value | English | `data`, `setting` |
 | `variables` | Named values a file's `${name}` takes, each written in it, read from a file or printed by a command on the build machine, a project's known in every file of it and a machine file's in that file alone. | plural; entries | English | `vars`, `params`, `parameters` |

@@ -53,7 +53,6 @@ pub(super) fn wired(networks: &str, claims: &str, wires: Vec<super::plan::Wire>)
         providers: Vec::new(),
         clocks: Vec::new(),
         pages: Vec::new(),
-        mounts: Vec::new(),
         members: Vec::new(),
         partitions: Vec::new(),
         keeper: None,
@@ -112,19 +111,13 @@ fn an_image_s_project_keys_are_the_directory_its_machine_s_keys_lie_in() {
 }
 
 #[test]
-fn every_machine_of_a_test_is_given_its_own_disks_for_its_mounts_and_pools() {
+fn every_machine_of_a_test_is_given_its_own_disks_for_its_pools() {
     // PF-1: a neighbour with a pool waited a minute at boot for the
     // members its ESP listed and no disk held. The image and each
     // neighbour are given theirs in one run's directory, apart.
     let directory = tempfile::tempdir().expect("a directory");
     let at = directory.path();
     let mut carried = wired("", "", Vec::new());
-    carried.mounts = vec![atomos_config::expectations::wire::StandIn {
-        by_uuid: false,
-        name: "atomos-work".to_owned(),
-        subvolume: None,
-        path: "/srv/work".to_owned(),
-    }];
     carried.members = super::stand_in::drawn(
         &[atomos_config::expectations::wire::Members {
             pool: "data".to_owned(),
@@ -138,29 +131,14 @@ fn every_machine_of_a_test_is_given_its_own_disks_for_its_mounts_and_pools() {
     let neighbour = carried
         .stood_in(at, "files", "files")
         .expect("the neighbour's");
-    assert_eq!(
-        image,
-        [
-            at.join("image.standin0.raw"),
-            at.join("image.member-data-1.raw")
-        ]
-    );
-    assert_eq!(
-        neighbour,
-        [
-            at.join("files.standin0.raw"),
-            at.join("files.member-data-1.raw")
-        ]
-    );
+    assert_eq!(image, [at.join("image.member-data-1.raw")]);
+    assert_eq!(neighbour, [at.join("files.member-data-1.raw")]);
     assert!(image.iter().chain(&neighbour).all(|disk| disk.is_file()));
     // And where one cannot be made, the machine it was for is named.
     let refused = carried
         .stood_in(&at.join("absent"), "files", "files")
         .expect_err("no directory");
-    assert_eq!(
-        refused.to_string(),
-        "files: the disks of its mounts and pools"
-    );
+    assert_eq!(refused.to_string(), "files: the disks of its pools");
 }
 
 #[test]
@@ -454,8 +432,8 @@ fn the_members_of_the_cluster_beside_the_machine_are_set_apart_and_the_hub_alone
 
 #[test]
 fn ids_are_a_line_each_and_a_prober_doubts_itself_by_a_failure() {
-    let ids = ["mounts:mounted/srv".to_owned(), "ssh:runs".to_owned()];
-    assert_eq!(lines_of(ids.iter()), "mounts:mounted/srv\nssh:runs\n");
+    let ids = ["storage:mounted/srv".to_owned(), "ssh:runs".to_owned()];
+    assert_eq!(lines_of(ids.iter()), "storage:mounted/srv\nssh:runs\n");
     assert_eq!(lines_of(std::iter::empty()), "");
     assert!(prober_doubts_itself(
         "TESTD answered 3\nTESTD failed testd:prober/clock\n"
@@ -1567,7 +1545,7 @@ fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
             ("tank".to_owned(), 1)
         ]
     );
-    assert!(carried.mounts.is_empty() && carried.radios.is_empty());
+    assert_eq!(carried.radios, []);
     // The disk it starts from lists the disks the test stands in for
     // its pools.
     let (started, sector) = carried
@@ -1661,7 +1639,7 @@ fn an_image_held_to_a_floor_boots_in_its_memory_with_a_blank_nvme_disk_of_its_by
         let made = std::fs::metadata(&disk).expect("there");
         assert_eq!(made.len(), 256_000_000_000, "{}", disk.display());
     }
-    // Never one stood in for a mount or a pool.
+    // Never one stood in for a pool.
     assert_eq!(image_s_stood_in, Vec::<std::path::PathBuf>::new());
     // Where it cannot be made, the file is named.
     let refused = carried

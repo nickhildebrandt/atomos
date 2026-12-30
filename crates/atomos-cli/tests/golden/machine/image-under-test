@@ -46,7 +46,7 @@ if=none,id=disk0,format=qcow2,snapshot=on,file.driver=file,file.filename=<run>/i
 -device
 virtio-blk-pci,drive=disk0,addr=0x02,bootindex=0
 -drive
-if=none,id=disk1,format=raw,file.driver=file,file.filename=<run>/image.standin0.raw
+if=none,id=disk1,format=raw,file.driver=file,file.filename=<run>/image.member-data-1.raw
 -device
 virtio-blk-pci,drive=disk1,addr=0x03
 -netdev

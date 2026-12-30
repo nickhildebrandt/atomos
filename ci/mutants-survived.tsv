@@ -200,13 +200,6 @@ crates/atomos-cli/src/testing/qemu/mod.rs	replace missing -> Vec<String> with ve
 crates/atomos-cli/src/testing/report.rs	replace + with * in could_not	1	132:62	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/report.rs	replace + with * in summed_up	1	121:62	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/report.rs	replace + with - in summed_up	1	121:62	2026-12-09	9adf065d
-crates/atomos-cli/src/testing/stand_in.rs	replace & with ^ in derived	2	160:26 161:26	2026-12-09	eb867982
-crates/atomos-cli/src/testing/stand_in.rs	replace & with | in derived	2	160:26 161:26	2026-12-09	eb867982
-crates/atomos-cli/src/testing/stand_in.rs	replace << with >> in uuid	1	177:30	2026-12-09	eb867982
-crates/atomos-cli/src/testing/stand_in.rs	replace | with & in derived	2	160:34 161:34	2026-12-09	eb867982
-crates/atomos-cli/src/testing/stand_in.rs	replace | with & in uuid	1	177:36	2026-12-09	eb867982
-crates/atomos-cli/src/testing/stand_in.rs	replace | with ^ in derived	2	160:34 161:34	2026-12-09	eb867982
-crates/atomos-cli/src/testing/stand_in.rs	replace | with ^ in uuid	1	177:36	2026-12-09	eb867982
 crates/atomos-cli/src/testing/switch.rs	replace <impl std::fmt::Debug for Switch>::fmt -> std::fmt::Result with Ok(Default::default())	1	44:9	2026-12-09	eb867982
 crates/atomos-cli/src/testing/switch.rs	replace match guard destination[0] & 1 == 0 with true in Ports::onward	1	73:26	2026-12-09	eb867982
 crates/atomos-cli/src/validate.rs	delete ! in validate	1	123:8	2026-12-09	9adf065d
@@ -291,14 +284,6 @@ crates/atomos-config/src/schema/kiosk.rs	replace || with && in address	1	403:13	
 crates/atomos-config/src/schema/mod.rs	replace == with != in Config::references	1	867:46	2026-12-10	f936add7
 crates/atomos-config/src/schema/mod.rs	replace one_line_or_not -> &'static str with ""	1	703:5	2026-12-10	f936add7
 crates/atomos-config/src/schema/mod.rs	replace one_line_or_not -> &'static str with "xyzzy"	1	703:5	2026-12-10	f936add7
-crates/atomos-config/src/schema/mounts.rs	replace && with || in escaped_path	1	249:41	2026-12-10	2bc86ea1
-crates/atomos-config/src/schema/mounts.rs	replace > with < in escaped_path	1	258:23	2026-12-10	2bc86ea1
-crates/atomos-config/src/schema/mounts.rs	replace > with == in escaped_path	1	258:23	2026-12-10	2bc86ea1
-crates/atomos-config/src/schema/mounts.rs	replace > with >= in escaped_path	1	258:23	2026-12-10	2bc86ea1
-crates/atomos-config/src/schema/mounts.rs	replace match guard byte.is_ascii_alphanumeric() || matches!(byte, b':' | b'_') with false in escaped_path	1	259:21	2026-12-10	2bc86ea1
-crates/atomos-config/src/schema/mounts.rs	replace match guard n > 0 with false in escaped_path	1	258:21	2026-12-10	2bc86ea1
-crates/atomos-config/src/schema/mounts.rs	replace match guard n > 0 with true in escaped_path	1	258:21	2026-12-10	2bc86ea1
-crates/atomos-config/src/schema/mounts.rs	replace || with && in escaped_path	1	259:50	2026-12-10	2bc86ea1
 crates/atomos-config/src/schema/services.rs	replace < with <= in Service::binds_privileged	1	148:50	2026-12-10	560e8004
 crates/atomos-config/src/schema/units.rs	replace <impl Deserialize<'de> for Program>::deserialize::<impl Visitor<'de> for Words>::expecting -> fmt::Result with Ok(Default::default())	1	592:17	2026-12-10	560e8004
 crates/atomos-config/src/schema/units.rs	replace <impl fmt::Display for Limit>::fmt -> fmt::Result with Ok(Default::default())	1	342:9	2026-12-10	560e8004
@@ -516,120 +501,6 @@ crates/atomos-image/src/authenticode.rs	replace > with == in Unsigned::signed	1	
 crates/atomos-image/src/authenticode.rs	replace > with == in unsigned	1	114:22	2026-12-11	b76b3324
 crates/atomos-image/src/authenticode.rs	replace > with >= in Unsigned::signed	1	195:17	2026-12-11	b76b3324
 crates/atomos-image/src/authenticode.rs	replace > with >= in unsigned	2	114:22 123:51	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace * with +	12	68:31 71:22 72:28 76:24 77:30 78:29 82:26 83:31 87:47 87:58 87:67 90:46	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace * with + in Layout::bytes_used	1	360:38	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace * with + in Layout::device_used	2	355:25 355:45	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace * with + in Layout::meta	1	309:22	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace * with + in Layout::system	1	314:20	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace * with + in Leaf::written	1	428:37	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace * with + in fs_tree	1	953:28	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace * with + in superblock	1	1215:25	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace * with /	9	71:22 72:28 76:24 78:29 82:26 87:47 87:58 87:67 90:46	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace * with / in Layout::device_used	2	355:25 355:45	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace * with / in Layout::meta	1	309:22	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace * with / in Layout::system	1	314:20	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace * with / in Leaf::written	1	428:37	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace * with / in fs_tree	1	953:28	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace * with / in superblock	1	1215:25	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in Layout::bytes_used	1	360:33	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in Layout::device_used	2	355:21 355:41	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in Layout::metadata_blocks	1	350:11	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in Layout::physical	5	341:28 341:50 341:66 344:21 344:41	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in Layout::subvolume	1	323:26	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in Layout::system	1	314:16	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in Layout::uuid	1	332:26	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in backups	2	1125:52 1126:53	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in blocks	1	867:58	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in free_space_tree	2	1032:33 1040:25	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in fs_tree	2	972:39 978:42	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in root_tree	2	724:29 725:23	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in superblock	1	1184:25	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in trees	1	470:31	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in uuid_tree	1	1014:54	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with * in write	1	282:15	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with - in Layout::bytes_used	1	360:33	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with - in Layout::meta	1	309:18	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with - in Layout::physical	5	341:28 341:50 341:66 344:21 344:41	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with - in backups	2	1125:52 1126:53	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with - in blocks	1	867:58	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with - in fs_tree	1	972:39	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with - in root_tree	1	724:29	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with - in superblock	1	1215:18	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with - in trees	1	470:31	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with - in uuid_tree	1	1014:54	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace + with - in write	1	282:15	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace - with + in Layout::physical	2	340:32 343:32	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace - with + in backups	1	1142:24	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace - with + in free_space_tree	1	1042:44	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace - with /	1	105:39	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace - with / in Layout::physical	2	340:32 343:32	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace - with / in backups	1	1142:24	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace - with / in free_space_tree	1	1042:44	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace << with >>	2	90:57 578:28	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace << with >> in Leaf::written	1	415:51	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace == with != in Layout::subvolume	1	320:14	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace == with != in Layout::uuid	1	329:28	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace == with != in backups	1	1118:32	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace == with != in free_space_tree	1	1036:37	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace > with == in write	1	251:37	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace > with >= in trees	1	487:60	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace > with >= in write	2	244:31 251:37	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace Layout::device_used -> u64 with 0	1	355:9	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace Layout::device_used -> u64 with 1	1	355:9	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace Layout::metadata_blocks -> u64 with 0	1	350:9	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace Layout::metadata_blocks -> u64 with 1	1	350:9	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace Layout::physical -> [u64; 2] with [0; 2]	1	339:9	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace Layout::physical -> [u64; 2] with [1; 2]	1	339:9	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace Leaf::written -> Vec<u8> with vec![0]	1	408:9	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace Leaf::written -> Vec<u8> with vec![1]	1	408:9	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace Leaf::written -> Vec<u8> with vec![]	1	408:9	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace block_group -> Vec<u8> with vec![0]	1	834:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace block_group -> Vec<u8> with vec![1]	1	834:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace block_group -> Vec<u8> with vec![]	1	834:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace blocks -> Vec<(u64, u64, u64)> with vec![(0, 0, 0)]	1	855:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace blocks -> Vec<(u64, u64, u64)> with vec![(0, 0, 1)]	1	855:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace blocks -> Vec<(u64, u64, u64)> with vec![(0, 1, 0)]	1	855:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace blocks -> Vec<(u64, u64, u64)> with vec![(0, 1, 1)]	1	855:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace blocks -> Vec<(u64, u64, u64)> with vec![(1, 0, 0)]	1	855:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace blocks -> Vec<(u64, u64, u64)> with vec![(1, 0, 1)]	1	855:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace blocks -> Vec<(u64, u64, u64)> with vec![(1, 1, 0)]	1	855:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace blocks -> Vec<(u64, u64, u64)> with vec![(1, 1, 1)]	1	855:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace blocks -> Vec<(u64, u64, u64)> with vec![]	1	855:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace chunk_item -> Vec<u8> with vec![0]	1	754:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace chunk_item -> Vec<u8> with vec![1]	1	754:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace chunk_item -> Vec<u8> with vec![]	1	754:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace dev_extent -> Vec<u8> with vec![0]	1	902:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace dev_extent -> Vec<u8> with vec![1]	1	902:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace dev_extent -> Vec<u8> with vec![]	1	902:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace dev_item -> Vec<u8> with vec![0]	1	784:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace dev_item -> Vec<u8> with vec![1]	1	784:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace dev_item -> Vec<u8> with vec![]	1	784:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace dir_item -> Vec<u8> with vec![0]	1	547:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace dir_item -> Vec<u8> with vec![1]	1	547:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace dir_item -> Vec<u8> with vec![]	1	547:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace inode_ref -> Vec<u8> with vec![0]	1	532:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace inode_ref -> Vec<u8> with vec![1]	1	532:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace inode_ref -> Vec<u8> with vec![]	1	532:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace metadata_item -> Vec<u8> with vec![0]	1	844:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace metadata_item -> Vec<u8> with vec![1]	1	844:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace metadata_item -> Vec<u8> with vec![]	1	844:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace root_ref -> Vec<u8> with vec![0]	1	559:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace root_ref -> Vec<u8> with vec![1]	1	559:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace root_ref -> Vec<u8> with vec![]	1	559:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace system_chunk -> Vec<u8> with vec![0]	1	774:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace system_chunk -> Vec<u8> with vec![1]	1	774:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace system_chunk -> Vec<u8> with vec![]	1	774:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace tree_root -> Vec<u8> with vec![0]	1	637:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace tree_root -> Vec<u8> with vec![1]	1	637:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace tree_root -> Vec<u8> with vec![]	1	637:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace u16_of -> u16 with 0	1	541:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace u16_of -> u16 with 1	1	541:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace u32_of -> u32 with 0	1	444:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace u32_of -> u32 with 1	1	444:5	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace | with & in Leaf::written	1	415:46	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace | with & in system_chunk	1	777:22	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace | with ^ in Leaf::written	1	415:46	2026-12-11	b76b3324
-crates/atomos-image/src/btrfs.rs	replace | with ^ in system_chunk	1	777:22	2026-12-11	b76b3324
 crates/atomos-image/src/disk.rs	replace < with <= in lay_out	1	251:18	2026-12-11	b76b3324
 crates/atomos-image/src/sparse.rs	replace - with + in Disk<'a>::chunks_with_something_in_them	1	210:44	2026-12-11	fc0155fa
 crates/atomos-image/src/sparse.rs	replace - with / in Disk<'a>::chunks_with_something_in_them	1	210:44	2026-12-11	fc0155fa

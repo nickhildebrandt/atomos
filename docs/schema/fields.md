@@ -321,11 +321,7 @@ it is one of a closed set, `block` where it holds others.
 | `pools.datasets.zfs.dedup` | removed | none | none: refused wherever it is written, with any value -- atomos offers no deduplication at all (Q-510) |
 | `pools.capacity` | fact | size | none; on a virtual machine, refused: the room its partition offers, which only the operator knows the machine will need; written nowhere else |
 | `pools.holds` | fact | list of `backups`, `state`, `builds`, `tests` | nothing but its datasets; `atomos validate` refuses it missing, with the line to copy and the pool recommended, where a machine has several pools and none holds `state`, and in a managed project where no single machine's pool holds `builds` and `tests`; `backups` makes its machine the backup hub of its site, which pulls every single machine there with a pool (Q-454) |
-| `mounts` | list | list of block | none: no filesystem mounted but the machine's own |
-| `mounts.path` | fact | text | Refused: where the filesystem is mounted; nothing else says it |
-| `mounts.uuid` | fact | text | none; one of `uuid` and `label` is written |
-| `mounts.label` | fact | text | none; one of `uuid` and `label` is written |
-| `mounts.subvolume` | fact | text | its top |
+| `mounts` | removed | none | none: refused wherever it is written: persistent storage is ZFS alone (D-20261229-1348), so what outlives a start lies on a dataset of a pool, never on a filesystem mounted by its UUID or its label |
 | `journal` | removed | none | none: refused wherever it is written: the journal is security evidence, kept for the period the project's `retention.security_evidence` writes once for every machine (decision 0160), and its share of the pool, a tenth at most 4 GiB, is the standard's bound (Q-518) |
 | `file_cache` | choice | share | choice-not-written: on every machine with a pool, the share of the memory ZFS's file cache may take; 50% is recommended; refused on a machine without one |
 | `target` | choice | `installation`, `vm` | choice-not-written: on every machine; installation is recommended |

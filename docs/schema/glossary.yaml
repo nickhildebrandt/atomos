@@ -910,13 +910,6 @@ keys:
     source: english
     not: [appliance, signage]
 
-  - word: label
-    sense: A filesystem to mount, by the label it carries, as `blkid` and `/dev/disk/by-label` show it, written instead of its `uuid`.
-    form: singular
-    shape: value
-    source: tool
-    reference: util-linux
-
   - word: language
     sense: The organisation's language, a tag of BCP 47 such as `en`, `de-DE` or `sr-Latn-RS`, which the first page of the project's release document is written in; not a machine's `locale`, a POSIX locale.
     form: singular
@@ -1116,7 +1109,7 @@ keys:
     not: [mountpoint, mount_point]
 
   - word: mounts
-    sense: Filesystems a thing mounts, each at its `path` -- on a machine those that exist already, found by their UUID or label, never by a device path; in a workload its volumes, by their names.
+    sense: The volumes a workload mounts, each by its name at the `path` the image expects.
     form: plural
     shape: entries
     source: english
@@ -1818,14 +1811,6 @@ keys:
     source: english
     not: [object, target, scope]
 
-  - word: subvolume
-    sense: A btrfs subvolume a mount mounts instead of its filesystem's top, by its path inside the filesystem.
-    form: singular
-    shape: value
-    source: tool
-    reference: Btrfs
-    not: [subvol, dataset]
-
   - word: survives
     sense: How many of a pool's disks may fail with nothing lost, written only below the number the decision table gives for its count of disks and their medium, and then acknowledged.
     form: verb
@@ -2046,14 +2031,6 @@ keys:
     source: english
     not: [count, used]
     departure: A count of the recovery key's uses and a workload's entries of the workloads it calls are two senses and two shapes under one word against S-WORD-4; the recovery key's records leave the project's file with the signed ledger (M9.43).
-
-  - word: uuid
-    sense: The UUID a filesystem carries, by which a mount finds it, as `blkid` and `/dev/disk/by-uuid` show it.
-    form: singular
-    shape: value
-    source: tool
-    reference: util-linux
-    not: [device, dev, partuuid]
 
   - word: valid_for
     sense: How long a certificate a test asks of stays valid at least, from the moment it is asked.

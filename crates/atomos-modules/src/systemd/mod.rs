@@ -88,8 +88,8 @@ pub use drop_ins::{
     condition, enable_for_people, enabled_for_people, for_root, for_root_at, harden, import_none,
     importing_none, keeping, kept_on, made_a_boot_check, mask, masking, place, upheld, upholding,
 };
-pub(crate) use mounts::written_at_boot;
-pub use mounts::{Dataset, Mount, bpf, dataset, in_memory, laid_place, mount};
+pub(crate) use mounts::written_by_a_mount;
+pub use mounts::{Dataset, bpf, dataset, in_memory, laid_place};
 pub(crate) use profile::{beside as profile_beside, loader_beside as profile_loader_beside};
 pub use sealing::{
     EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TPM_TOOLS_DEVICE, TpmRole, hold_the_pcr_barrier,

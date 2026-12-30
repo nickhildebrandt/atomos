@@ -308,18 +308,6 @@ pools:
       - name: archive
         path: /srv-archive
 
-# Filesystems that exist already, mounted at every boot. Default: none.
-mounts:
-  # Where it is mounted. Required.
-  - path: /var/lib/cache
-    # The filesystem by its UUID. One of uuid or label.
-    uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
-  - path: /var/lib/builds
-    # The filesystem by its label.
-    label: scratch
-    # A btrfs subvolume of it. Default: its top.
-    subvolume: data/builds
-
 # Programs run as services of the operator's own, confined: each writes its
 # runtime and state directories alone, as intranet.conf has nginx do.
 # Default: none.

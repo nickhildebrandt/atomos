@@ -13,15 +13,13 @@
 //!
 //! - [`IEEE`], 0xEDB88320 (IEEE 802.3): what a GUID partition table, a PNG
 //!   chunk and a ZIP member are checked with;
-//! - [`CASTAGNOLI`], 0x82F63B78 (RFC 3720's CRC-32C): what btrfs checksums
-//!   its blocks and hashes its names with -- its one user, the btrfs
-//!   writer, a stand-in that roadmap M19.12 removes, and this polynomial
-//!   with it unless another user has come by then.
+//! - [`CASTAGNOLI`], 0x82F63B78 (RFC 3720's CRC-32C): what each record of
+//!   an append-only file of atomos's is checked with (`atomos-append`).
 //!
 //! The register is started at all ones and inverted at the end
-//! ([`Crc32::checksum`]), as every one of those formats asks; btrfs's name
-//! hash wants the register itself from a seed of its own
-//! ([`Crc32::update`]).
+//! ([`Crc32::checksum`]), as every one of those formats asks; a reader
+//! that checks a stream as it comes carries the register across its pieces
+//! ([`Crc32::update`]), as the RAR reader does.
 //!
 //! One generator of 16 bits is in use, in its normal form, which processes
 //! a byte's most significant bit first: [`ITU_T`], ITU-T V.41's

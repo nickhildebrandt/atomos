@@ -71,14 +71,11 @@ fn every_machine_claims_its_start_wrote_only_where_the_model_declares() {
         "/etc/atomos/handshakes.nft",
         "/etc/rancher/k3s/k3s.yaml",
     ];
-    let mounts = "mounts:\n  - path: /srv/work\n    label: work\n  - path: /var/lib/scratch\n    \
-                  label: scratch\n";
     for (host, beside) in [
         (ROUTER.to_owned(), &[][..]),
-        // Where a filesystem is mounted, the image lays its place: no
-        // start writes it, and what is written into it unmounted breaks.
+        // Where a dataset is mounted, the image lays its place: no start
+        // writes it, and what is written into it unmounted breaks.
         (format!("{ROUTER}{POOL}"), &[][..]),
-        (format!("{ROUTER}{mounts}"), &[][..]),
         (
             format!("{ROUTER}users:\n  - name: ada\n    service: false\n"),
             &["/home/ada"][..],

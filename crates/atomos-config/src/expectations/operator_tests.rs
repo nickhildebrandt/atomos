@@ -797,9 +797,8 @@ fn mounted(path: &str, not: bool) -> Breaker {
             mends: format!("umount {}", super::quoted(path)),
         };
     }
-    super::stopped(format!(
-        "{}.mount",
-        crate::schema::mounts::escaped_path(path)
+    Breaker::Stopped(super::Stopped::units(
+        crate::schema::storage::mount_point::mount_unit(path),
     ))
 }
 

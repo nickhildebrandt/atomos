@@ -5976,11 +5976,7 @@ machine_host_ready() {
     # systemd's stub: the image takes its stub from its own packages, and
     # atomos-testkit's tests boot trixie's, fetched by hash.
     local needs=(
-        # The VM's disks: filesystems somebody else made for it to mount, and
-        # the pool it leaves behind, read back off the qcow2.
-        "/usr/sbin/mkfs.ext4:e2fsprogs, for a filesystem the VM mounts"
-        "/usr/sbin/mkfs.btrfs:btrfs-progs, for a filesystem the VM mounts"
-        "/usr/bin/btrfs:btrfs-progs, to check the pool the VM leaves"
+        # The VM's disks: the pool it leaves behind, read back off the qcow2.
         "/usr/bin/qemu-img:qemu-img, to read a disk back"
         "/usr/bin/partx:util-linux's partx, to find a pool on a disk"
         # A version put on trial: its UKI put on a test disk's ESP again as

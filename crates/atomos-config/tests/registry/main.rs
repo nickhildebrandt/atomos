@@ -910,11 +910,10 @@ fn a_count_s_schema_holds_its_type_s_most() {
 /// the reader still has, each to become what its kind explains -- the part
 /// of roadmap M3.56 that holds the reader's defaults to the classes. The
 /// list only shrinks.
-const FILLED: [&str; 18] = [
+const FILLED: [&str; 17] = [
     "FileCopy.group",
     "FileCopy.owner",
     "FileCopy.recursive",
-    "Mount.subvolume",
     "Pool.external",
     // A step's checks are a test's, filled in by the one reader as the
     // test's are: its fields beside the test's, as long as theirs stand.

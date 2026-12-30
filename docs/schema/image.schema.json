@@ -822,17 +822,10 @@
           "x-atomos-absent": "none, and a stateless machine"
         },
         "mounts": {
-          "description": "Filesystems that exist already, mounted by their UUID or their label.",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/Mount"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "none: no filesystem mounted but the machine's own"
+          "description": "The mounts' block: removed, and refused where written; a dataset of a pool keeps what outlives a start (D-20261229-1348).",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written: persistent storage is ZFS alone (D-20261229-1348), so what outlives a start lies on a dataset of a pool, never on a filesystem mounted by its UUID or its label"
         },
         "journal": {
           "description": "The journal's block: removed, and refused where written; the project's `retention` says how long the journal keeps (decision 0160).",
@@ -1012,44 +1005,6 @@
       },
       "required": [
         "port"
-      ],
-      "additionalProperties": false
-    },
-    "Mount": {
-      "type": "object",
-      "description": "One filesystem, and where it is mounted.",
-      "properties": {
-        "path": {
-          "description": "The absolute path it is mounted at.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "Refused: where the filesystem is mounted; nothing else says it"
-        },
-        "uuid": {
-          "description": "The filesystem, by the UUID it carries -- as `blkid` and `/dev/disk/by-uuid` show it. This or `label`, not both.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "none; one of `uuid` and `label` is written"
-        },
-        "label": {
-          "description": "The filesystem, by its label. This or `uuid`, not both.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "none; one of `uuid` and `label` is written"
-        },
-        "subvolume": {
-          "description": "A subvolume of a btrfs filesystem, mounted instead of its top: the subvolume's path inside it.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "its top"
-        }
-      },
-      "required": [
-        "path"
       ],
       "additionalProperties": false
     },
@@ -2562,7 +2517,7 @@
           "x-atomos-absent": "Refused: a person's account or a program's, a fact; taken for a person's, an account had the more rights (decision 0100)"
         },
         "uid": {
-          "description": "The id the account has (Q-125, amended 2026-12-24): a fact, the number its files on a pool or a mounted home carry, needed where the one its name leads to would be another declared account's too. Two accounts that would share one are refused, naming both, and never given another; once a build gave it, the project's lock list keeps it.",
+          "description": "The id the account has (Q-125, amended 2026-12-24): a fact, the number its files on a pool carry, needed where the one its name leads to would be another declared account's too. Two accounts that would share one are refused, naming both, and never given another; once a build gave it, the project's lock list keeps it.",
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295,

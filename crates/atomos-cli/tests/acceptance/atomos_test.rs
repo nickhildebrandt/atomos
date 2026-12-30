@@ -341,29 +341,9 @@ pub(crate) fn atomos_test_run(
 /// of which a test of the project's asks (roadmap M3.154).
 pub(crate) const SERVED_CONFIGURATION: &str = "data/machines/served/served.atomos.yaml";
 
-/// A virtual machine that mounts two subvolumes of one file system found by
-/// its label, and another found by its UUID: disks a machine of its own
-/// would be given, which `atomos test` stands in for (M3.24) -- one for each
-/// file system.
+/// A virtual machine of nothing else, built and tested by one command
+/// (`atomos build --test`, Q-185).
 pub(crate) const TESTED_CONFIGURATION: &str = "data/machines/tested/tested.atomos.yaml";
-
-/// Every claim about the file systems [`TESTED_CONFIGURATION`] mounts held,
-/// on the disks the test stood in for them (M3.24).
-pub(crate) fn its_mounts_held(said: &str) {
-    for claim in [
-        "mounts:mounted/srv/work",
-        "mounts:filesystem/srv/work",
-        "mounts:subvolume/srv/work",
-        "mounts:filesystem/srv/home",
-        "mounts:subvolume/srv/home",
-        "mounts:filesystem/srv/spare",
-    ] {
-        assert!(
-            said.contains(&format!("\u{2713} {claim} ")),
-            "{claim}:\n{said}"
-        );
-    }
-}
 
 /// `atomos test` of `configuration`, copied to a directory of its own: the
 /// image it describes built into the cache under `at`, tested, and nothing

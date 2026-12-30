@@ -108,12 +108,9 @@
 //! session writes nothing of its own, its secrets and alarms among it. The
 //! claims of each home say a departure by name.
 //!
-//! **And `mounts`** (Q-114): a filesystem that exists already, found by its
-//! UUID or its label -- a subvolume of it, for btrfs -- mounted the same way, on
-//! every target. It is the one storage a machine without pools has, and it
-//! needs nothing installed: the kernel finds the filesystem's type itself.
-//! It never holds a person's home, which `atomos validate` refuses
-//! (D-20261229-1348): nothing encrypts it.
+//! **Nothing else outlives a start** (D-20261229-1348): persistent storage
+//! is ZFS alone, and the file refuses a filesystem mounted by its UUID or
+//! its label (`mounts`).
 //!
 //! [decision 0054]: ../../../docs/decisions/0054-zfs-the-one-filesystem.md
 
@@ -125,7 +122,6 @@ use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_config::layers::Layer;
 use atomos_config::project::CLUSTER_DATA;
 use atomos_config::schema::desktop::places_unit;
-use atomos_config::schema::mounts::escaped_path;
 use atomos_config::schema::storage::role::Role;
 use atomos_config::schema::storage::{
     ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, HOMES_MADE, Key, Owner, POOL_PROPERTIES, Pool,
@@ -151,7 +147,7 @@ use atomos_program_manifest::{
 };
 use atomos_vault::CREDENTIAL_TABLES;
 
-use crate::systemd::{self, Changed, Daemon, DaemonUser, First, Mount, Service, Stage, Timer};
+use crate::systemd::{self, Changed, Daemon, DaemonUser, First, Service, Stage, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -173,10 +169,10 @@ const KEPT: &str = "kept:";
 /// `key` the word of its [`Key`] -- or `plain`.
 const MOUNT: &str = "mount:";
 
-/// The input a person's home below the top of a filesystem other than the
-/// image's is under: `home:<path>`, saying `<user> <group> <mode>` as
-/// [`OWNED`] says them -- the person's, `0700` ([`Owner::person`]) -- which
-/// the start gives it only as it makes it, where it is not there yet.
+/// The input a person's home below the top of a pool's dataset is under:
+/// `home:<path>`, saying `<user> <group> <mode>` as [`OWNED`] says them --
+/// the person's, `0700` ([`Owner::person`]) -- which the start gives it
+/// only as it makes it, where it is not there yet.
 const HELD: &str = "home:";
 
 /// The input a dataset whose top is a person's home is under:
@@ -238,18 +234,19 @@ fn with_the_device_vault(step: Step, config: &Config) -> Step {
     let Some(pool) = config.device_vault_pool() else {
         return step;
     };
-    let unit = |name: &str| Place::path(format!("{}/{name}", systemd::DIRECTORY));
-    let mount = format!("{}.mount", escaped_path(DEVICE_VAULT_MOUNT));
     let keyed = if config.early_key_pool().is_some() {
         EARLY_KEYED
     } else {
         PLAIN
     };
-    step.with(DEVICE_VAULT, format!("{} {keyed}", pool.name.value))
+    let step = step
+        .with(DEVICE_VAULT, format!("{} {keyed}", pool.name.value))
         .writes(Place::path(KEYRING_DIRECTORY))
-        .writes(Place::path(DEVICE_VAULT_MOUNT))
-        .writes(unit(&mount))
-        .writes(unit(&format!("local-fs.target.wants/{mount}")))
+        .writes(Place::path(DEVICE_VAULT_MOUNT));
+    systemd::written_by_a_mount(DEVICE_VAULT_MOUNT)
+        .into_iter()
+        .flatten()
+        .fold(step, Step::writes)
 }
 
 /// The device vault's place (Q-128), `kept` as [`DEVICE_VAULT`] says it: a
@@ -468,16 +465,12 @@ impl Legacy for Storage {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         Ok(pools(config)
             .into_iter()
-            .chain(found(config))
             .chain(homes(config))
             .chain(places(config))
             .collect())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        if step.inputs.keys().any(|key| key.starts_with(FOUND)) {
-            return mount_what_is_found(step, build);
-        }
         if step
             .inputs
             .keys()
@@ -491,10 +484,6 @@ impl Legacy for Storage {
         set_up_the_pools(step, build)
     }
 }
-
-/// The input a mount by identity is under: `found:/srv/cache`, saying
-/// `<device>\n<subvolume, or nothing>`.
-const FOUND: &str = "found:";
 
 /// `step` writing the units of the ARC's share and of ZED, and the image's
 /// preset, and reading what the preset enables them by.
@@ -584,10 +573,10 @@ fn pools(config: &Config) -> Option<Step> {
     }
     step = with_room(step, config, first);
     for one in &datasets {
-        let mount = format!("{}.mount", escaped_path(&one.path));
-        step = step
-            .writes(unit(&mount))
-            .writes(unit(&format!("local-fs.target.wants/{mount}")));
+        step = systemd::written_by_a_mount(&one.path)
+            .into_iter()
+            .flatten()
+            .fold(step, Step::writes);
         if let Some(place) = systemd::laid_place(&one.path) {
             step = step.writes(Place::path(place));
         }
@@ -785,7 +774,7 @@ fn make_the_places(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
 /// (D-20261226-1659, the person's places made by the person): `person`'s
 /// own, holding no right, writing in that home alone, applying the lines of
 /// [`SESSION_PLACES`] below it once its filesystem is mounted -- a home a
-/// dataset or a mount holds among them -- and before any unit that binds
+/// dataset holds among them -- and before any unit that binds
 /// one of them ([`places_unit`]), which want it. A place there already is
 /// kept as the person left it; a home that is not the person's fails it,
 /// saying so in the journal, and nothing is re-owned. Once a start, at
@@ -810,58 +799,6 @@ fn places_made(person: &str) -> Service {
     );
     service.mounts = vec![home];
     service
-}
-
-/// The step that mounts what `mounts` names, found by its UUID or label: no
-/// program runs, and what it writes is the units, their links and the devices'
-/// patience.
-fn found(config: &Config) -> Option<Step> {
-    let first = config.mounts.first()?;
-    let paths: Vec<&str> = config
-        .mounts
-        .iter()
-        .map(|mount| mount.path.value.as_str())
-        .collect();
-    let mut step = Step::new(
-        ID,
-        format!("Configure mounts by UUID and label: {}", paths.join(", ")),
-        crate::limits::WRITES,
-    )
-    .reads_nothing()
-    .declared("mounts.path", at(&first.path));
-    // Each mount unit's line in the preset, added to it.
-    step = systemd::presets::deciding(step);
-    for mount in &config.mounts {
-        let Some(device) = mount.device() else {
-            continue;
-        };
-        let unit = format!("{}.mount", escaped_path(&mount.path.value));
-        step = step
-            .writes(Place::path(format!("{}/{unit}", systemd::DIRECTORY)))
-            .writes(Place::path(format!(
-                "{}/local-fs.target.wants/{unit}",
-                systemd::DIRECTORY
-            )))
-            .writes(Place::path(format!(
-                "{}/{}.device.d/10-atomos-patience.conf",
-                systemd::DIRECTORY,
-                escaped_path(&device)
-            )));
-        if let Some(place) = systemd::laid_place(&mount.path.value) {
-            step = step.writes(Place::path(place));
-        }
-        step = step.with(
-            format!("{FOUND}{}", mount.path.value),
-            format!(
-                "{device}\n{}",
-                mount
-                    .subvolume
-                    .as_ref()
-                    .map_or("", |subvolume| subvolume.value.as_str())
-            ),
-        );
-    }
-    Some(step)
 }
 
 /// The step that writes the rules of each person's home a pool's dataset
@@ -909,38 +846,6 @@ fn make_the_homes(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         "each person's home below a dataset's top made the person's where it is not there yet, \
          and each dataset at a home given to its person (users, pools.datasets)",
     )
-}
-
-/// Write a mount unit for each filesystem `mounts` names.
-fn mount_what_is_found(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-    for (path, value) in step
-        .inputs
-        .iter()
-        .filter_map(|(key, value)| Some((key.strip_prefix(FOUND)?, value)))
-    {
-        let (device, subvolume) = value.split_once('\n').unwrap_or((value, ""));
-        let (kind, options) = if subvolume.is_empty() {
-            (String::new(), Vec::new())
-        } else {
-            ("btrfs".to_owned(), vec![format!("subvol=/{subvolume}")])
-        };
-        systemd::mount(
-            build.image,
-            ID,
-            &Mount {
-                what: device.to_owned(),
-                path: path.to_owned(),
-                kind,
-                options,
-                because: if subvolume.is_empty() {
-                    format!("The filesystem {device}")
-                } else {
-                    format!("The subvolume {subvolume} of {device}")
-                },
-            },
-        )?;
-    }
-    Ok(())
 }
 
 /// A dataset to mount, as the step carries it.

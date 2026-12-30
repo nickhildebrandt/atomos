@@ -44,9 +44,6 @@ pub struct World {
     /// serves as they are to be answered, so that what is asked is the way
     /// to them: the machine's resolver, its route out and its client's TLS.
     pub pages: Vec<Page>,
-    /// The file systems it mounts by label or UUID, which a test stands a
-    /// blank disk in for (M3.24).
-    pub mounts: Vec<StandIn>,
     /// The pools of a machine that is not virtual: a test stands a disk in
     /// for each of their members, marked as the installer marks it, which
     /// the machine creates the pool on (Q-370). None for a virtual
@@ -301,21 +298,6 @@ pub struct Keeper {
     pub address_from: Option<String>,
 }
 
-/// A file system a machine mounts, as a test stands a blank disk in for it:
-/// what it is found by, the subvolume mounted where it names one, and where
-/// it is mounted -- which its claims name.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StandIn {
-    /// Found by its UUID rather than its label.
-    pub by_uuid: bool,
-    /// The UUID or the label.
-    pub name: String,
-    /// The subvolume mounted instead of its top, where one is.
-    pub subvolume: Option<String>,
-    /// The path it is mounted at.
-    pub path: String,
-}
-
 /// A page a test asks the machine for over HTTPS, as the prober stands for
 /// its server: where it is, and what it is answered with -- the status the
 /// test asks for and the text it holds, where the test names one.
@@ -404,16 +386,6 @@ pub fn world_read(text: &str) -> Result<World, Error> {
             (Kind::Name, [name, address]) => read
                 .names
                 .push((name.clone(), (address != "-").then(|| address.clone()))),
-            (Kind::Mount, [by, name, subvolume, path])
-                if matches!(by.as_str(), "label" | "uuid") =>
-            {
-                read.mounts.push(StandIn {
-                    by_uuid: by == "uuid",
-                    name: name.clone(),
-                    subvolume: (subvolume != "-").then(|| subvolume.clone()),
-                    path: path.clone(),
-                });
-            }
             (Kind::Pool, [name, disks, least]) => {
                 read.pools.push(pool_read(index + 1, name, disks, least)?);
             }
@@ -683,9 +655,7 @@ fn page_read(
 /// page a test of the project asks it for over HTTPS, `page`, the host, the
 /// port, the path, the status and the text the body holds or nothing, which
 /// the prober serves so (M1.7) -- not one turned round, which nothing is to
-/// answer so; for each file system it mounts, `mount`, `label` or `uuid` --
-/// what it is found by -- the name, the subvolume or `-`, and the path,
-/// which a test stands a blank disk in for (M3.24); for each pool of a
+/// answer so; for each pool of a
 /// machine that is not virtual, `pool`, its name, how many disks it is and
 /// the least bytes each member's partition is ([`Config::least_member`]),
 /// which a test stands a marked disk of that size in for each of (Q-370,
@@ -747,25 +717,6 @@ pub fn world(config: &Config) -> String {
         }
     }
     placed_by_tests(&mut out, config);
-    for (mount, found) in config
-        .mounts
-        .iter()
-        .filter_map(|mount| Some((mount, mount.found()?)))
-    {
-        let (by, name) = match found {
-            crate::schema::mounts::Found::Uuid(uuid) => ("uuid", uuid),
-            crate::schema::mounts::Found::Label(label) => ("label", label),
-        };
-        let subvolume = mount
-            .subvolume
-            .as_ref()
-            .map_or("-", |subvolume| subvolume.value.as_str());
-        world_line(
-            &mut out,
-            Kind::Mount,
-            &[by, name, subvolume, &mount.path.value],
-        );
-    }
     pools_on_disks(&mut out, config);
     held_to(&mut out, &crate::requirements::floor(config));
     pages_asked(&mut out, config);

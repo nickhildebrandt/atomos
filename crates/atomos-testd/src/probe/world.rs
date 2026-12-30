@@ -146,9 +146,8 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             // provider in front of the network, which checks the account it
             // names; the backup hub that pulls it (Q-454), a machine of the
             // project the test boots beside it; a name an operator's test asks
-            // for, which the world's zone has; a file system it mounts (M3.24)
-            // and a pool on disks of its own (Q-370), which the test stands
-            // disks of the machine's own in for, or on a partition of its own
+            // for, which the world's zone has; a pool on disks of its own
+            // (Q-370), which the test stands disks of the machine's own in for, or on a partition of its own
             // disk, which the test lays there (decision 0141); what the
             // machine is held to at least (Q-513), which the test boots it on;
             // the domain's provider, which the test hands as `provider`; a WLAN's access
@@ -164,7 +163,6 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                 Kind::Provider
                 | Kind::Hub
                 | Kind::Name
-                | Kind::Mount
                 | Kind::Pool
                 | Kind::Partition
                 | Kind::Floor
@@ -1001,7 +999,7 @@ mod tests {
                 "resolver\t9.9.9.9\tdns.quad9.net\nresolver\t149.112.112.112\t-\nprovider\tuplink\t\
                  office@isp.example\tisp\nclock\tptbtime1.ptb.de\nclock\t10.0.0.123\n\
                  page\tstatus.example.net\t443\t/health\t200\tall well\n\
-                 mount\tlabel\tatomos-work\t-\t/srv/work\npool\tdata\t2\t536870912\n\
+                 pool\tdata\t2\t536870912\n\
                  tunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\t-\n\
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
                  office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\n\
@@ -1045,8 +1043,8 @@ mod tests {
                 offset: 0,
             },
             "neither the vault, the domain's provider -- which comes with its secret, from \
-             the test -- a disk stood in for a mount, which is the machine's own, a WLAN's \
-             access point, which the machine's daemon stands for, a DNS threat feed, whose \
+             the test -- a disk stood in for a pool's member, which is the machine's own, a \
+             WLAN's access point, which the machine's daemon stands for, a DNS threat feed, whose \
              page the test hands with its key, nor a backup hub, which the test boots beside \
              the machine, is the prober's to stand for"
         );
@@ -1114,7 +1112,6 @@ mod tests {
                 Kind::Vault => &["passphrase"],
                 Kind::Provider => &["uplink", "office@isp.example", "isp"],
                 Kind::Name => &["wiki.example.org", "-"],
-                Kind::Mount => &["label", "atomos-work", "-", "/srv/work"],
                 Kind::Pool => &["data", "2", "536870912"],
                 Kind::Partition => &["data", "8589934592"],
                 Kind::Floor => &["17179869184", "256000000000"],

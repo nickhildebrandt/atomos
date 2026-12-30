@@ -760,10 +760,6 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "a file copied in, which an in-process build has none of",
     ),
     ("bonds", "the settings' and the router's acceptance test's"),
-    (
-        "mounts",
-        "filesystems somebody else made, which the runner's acceptance test mounts",
-    ),
     ("acknowledge", "said beside each level that warns"),
     (
         "pair",

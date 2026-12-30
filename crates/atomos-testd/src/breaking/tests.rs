@@ -698,7 +698,6 @@ fn the_breakers_file_is_read_as_the_document_writes_it() {
          k3s:voters\tcommands\tstop\tstart\tthe pool\n\
          time:kept\tstopped\tatomos-time.service\trm -f /run/x\t\n\
          ssh:host_key_agent\tstopped-alone\ta.service b.socket a.service\t\tsystemctl start c\n\
-         mounts:mounted/home\tstopped-by-script\thome.mount\tumount --lazy /home\t\n\
          a:b\tstopped-otherwise\ta.service\t\t\n\
          a:c\tstopped\t \tx\t\n\
          a:d\tcommands\tonly a break\n\
@@ -771,17 +770,6 @@ fn the_breakers_file_is_read_as_the_document_writes_it() {
         read["system:locale/live"],
         Declared::Unbreakable("the daemon's own environment".to_owned())
     );
-    assert_eq!(
-        read["mounts:mounted/home"],
-        module(Module::Stopped {
-            stopped: Stopped {
-                units: vec!["home.mount".to_owned()],
-                stop: Stop::ByTheScript,
-            },
-            breaks: Some("umount --lazy /home".to_owned()),
-            mends: None,
-        })
-    );
     // A unit named twice is held once; a line that names none, stops
     // otherwise, or is short of a script, is read as no breaker. A breaker says it takes
     // the voter once, by that word alone: a line that says more, or
@@ -793,7 +781,7 @@ fn the_breakers_file_is_read_as_the_document_writes_it() {
         "{read:?}"
     );
     assert!(!read.contains_key("k3s:ready"), "{read:?}");
-    assert_eq!(read.len(), 8);
+    assert_eq!(read.len(), 7);
 }
 
 #[test]

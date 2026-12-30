@@ -19,8 +19,8 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::atomos_test::{
     DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS, LOSES_ITS_POWER, TESTED_CONFIGURATION,
     THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test, atomos_test_told, broken_and_mended,
-    declined_for, hung_up, its_mounts_held, names_in, only_the_flagship_s_attacks_not_asked,
-    provider_saw, release_tier, tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
+    declined_for, hung_up, names_in, only_the_flagship_s_attacks_not_asked, provider_saw,
+    release_tier, tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
     the_test_image_is_kept_for_the_image_placed, zfs_loaded_under_secure_boot,
 };
 use crate::acceptance::building::{
@@ -277,7 +277,6 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
         said.contains("     \u{2713} hardening:ptrace [hardening:-] "),
         "{said}"
     );
-    its_mounts_held(&said);
     let total = said
         .lines()
         .find_map(|line| {

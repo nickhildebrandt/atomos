@@ -1,8 +1,9 @@
 # The laptop: its person's desktop, started at power-on straight into their
-# session, on an HP EliteBook 650 G10 booted from a USB disk
-# whose second partition, a btrfs filesystem labelled atomos-work, holds
-# everything that outlives a start. Everything not written here is a default
-# or the project's, beside this file.
+# session, on an HP EliteBook 650 G10 that starts from its one atomos disk, a
+# USB SSD laid the way atomos lays a machine: the ESP, the two system slots
+# and one pool, encrypted, which keeps everything that outlives a start.
+# Everything not written here is a default or the project's, beside this
+# file.
 
 description: The laptop of its person, with the atomos Desktop
 
@@ -33,7 +34,8 @@ networks:
     tagged: false
 
 # By key alone, from the home network: the person, and root for what only
-# root may do on this machine -- its disk's boot entries, the work disk.
+# root may do on this machine -- its disk's boot entries, the sealed release
+# key.
 ssh:
   reachable_from: [home]
   users:
@@ -48,29 +50,60 @@ ssh:
 # acknowledged on a machine this low, and the build would only warn; it is
 # acknowledged so that the machine's build record keeps the reason beside
 # it: whoever reads the record of what the machine runs learns why root may
-# log in to it over SSH.
+# log in to it over SSH. The others are the pool's: on a USB disk, backed up
+# by no machine of the site yet, and what waits to be built for a vault the
+# TPM opens and a home on an encrypted pool -- each said where it is held,
+# so that nothing about the laptop is installed before it is built.
 acknowledge:
   - warning: root-over-ssh
     digest: a6f29b861a5333d89d56dfa70325fcd85819eddf9473ac23c8c7e19bc46a7b99
-    because: root alone writes the boot entries and the work disk, and opens the sealed release key
+    because: root alone writes the boot entries and opens the sealed release key
+  - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+    because: its site has no machine that holds backups yet; what the person keeps is copied off by hand
+  - warning: pool-on-external-disks
+    subject: data
+    digest: f1cd8b0d49e8e0028fb7c5aa9e7e1b96b3cb146725bf2a121545015b3253f896
+    because: the laptop's one atomos disk is a USB SSD; the pool is encrypted
+  - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    because: evidence of what waits for M8.30; every installer refuses the machine until then
+  - warning: unbuilt-encrypted-home
+    digest: f16c19ede0c8ba791e8806fb961054afe17bd21c9c3a50458422bc26fc68105c
+    because: evidence of what waits for M6.39; the person's home needs it before any install
 
-# What outlives a start, on the work disk: the work disk itself, which holds
-# the release key's sealed credentials and the hardware tests' results. The
-# installer does not make it. The person's home is not on it: nothing
-# encrypts a mount, and a home lies on a pool (D-20261229-1348), which this
-# machine does not have yet, so the home is the image's and begins anew at
-# every start.
-mounts:
-  - path: /srv/work
-    label: atomos-work
+# What outlives a start lies on a pool, never on a plain mount
+# (D-20261229-1348): one pool on the one disk, a USB disk anybody can take
+# out, so `external`, and encrypted, its key the vault's, given at boot. Its
+# datasets: the homes, so that the person's files, settings and browser
+# profile are there after a restart, theirs at every start; the work the
+# hardware tests keep; and the release key's sealed credentials. One disk
+# survives none of its own losses: the backups are the site's.
+pools:
+  - name: data
+    disks: 1
+    external: true
+    encrypted: true
+    datasets:
+      - name: home
+        path: /home
+      - name: work
+        path: /srv/work
+      - name: release-key
+        path: /srv/release-key
+
+# The TPM opens the vault, sealed by atomos Setup at installation (decision
+# 0258); it keeps the SSH host key and gives the pool its key.
+vault:
+  unlock: tpm
 
 # The release key's one user signs with OpenSSL's command line, which systemd
-# hands the key it opened from the TPM; btrfs-progs keeps the work disk.
+# hands the key it opened from the TPM.
 packages:
   - openssl
-  - btrfs-progs
 
 target: installation  # installed on the machine's own disks; vm for a virtual machine
+file_cache: 50%  # of the memory left once what the machine runs has its share
 keyboard: de  # the console's layout, and the desktop's
 locale: de_DE.UTF-8  # the person's language and formats
 sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)

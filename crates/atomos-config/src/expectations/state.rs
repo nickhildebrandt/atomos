@@ -80,8 +80,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// wrote in the root's writable layer lies below `/var`, is one the model
 /// declares beside it ([`crate::state::BESIDE_VAR`]), or is a person's home,
 /// which their session writes, beside `/var` where the configuration says
-/// so. Where a filesystem is mounted -- a dataset of a pool's, or one of
-/// `mounts` -- is no such path: the image lays its place, so that a start
+/// so. Where a dataset of a pool's is mounted is no such path: the image
+/// lays its place, so that a start
 /// makes nothing there, and what a mount that failed lets be written into
 /// it is in the layer, which breaks this. Broken by its kind: what the
 /// daemon recorded of the layer as it started given a path the model

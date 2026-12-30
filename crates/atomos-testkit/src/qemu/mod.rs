@@ -355,7 +355,7 @@ pub fn esp(directory: &Path) -> Disk {
 }
 
 /// The `n`th disk beside a machine's own, a raw file on `bus`: on virtio a
-/// file system somebody else made, found by what it is; on SATA, an ATA
+/// plain disk -- a pool's member, or one an installer writes; on SATA, an ATA
 /// disk that answers SMART, on `NVMe` one that answers for its health as
 /// `NVMe` does, on USB a stick, and on SCSI a disk that answers its pages
 /// of vital product data, each with the serial `ATOMOS-SATA-<n>`,

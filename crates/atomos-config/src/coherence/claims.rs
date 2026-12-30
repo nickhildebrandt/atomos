@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the file's blocks claim, and the one judgement over those claims
-//! (decision 0276 points 1, 4 and 6; roadmap M3.167): each copy, mount,
+//! (decision 0276 points 1, 4 and 6; roadmap M3.167): each copy,
 //! dataset, service and `WireGuard` access, each path the file's blocks
 //! generate, and what atomos does of its own accord beside them -- the
 //! files every image has, its programs behind their openings, the
@@ -21,7 +21,7 @@
 //! | a copy (`files`) | the person | its path, taken over from atomos where it `replaces_atomos` | in the tree |
 //! | a path a block of the file generates (`hostname`, `timezone`, `keyboard`, `locale`, `name`, `description`) | the person | the path | in the tree |
 //! | a file every image has (the firewall's ruleset, the time service's configuration) | atomos | the path | in the tree |
-//! | a filesystem mounted by its identity (`mounts`), a pool's dataset | the person | everything at and below its path | at every boot |
+//! | a pool's dataset | the person | everything at and below its path | at every boot |
 //! | a filesystem the kernel mounts fresh (`/proc`, `/sys`, `/dev`, `/run`, `/tmp`) | atomos | everything at and below it | at every boot |
 //! | a service's port | the person | the port on every address of both families | running |
 //! | a `WireGuard` access's port | the person | its UDP port, likewise | running |
@@ -42,7 +42,6 @@ use atomos_objects::{Core, NormalPath, Object};
 use crate::error::{Error, Invalid};
 use crate::openings::{Of, Opening};
 use crate::schema::firewall::Port;
-use crate::schema::mounts::Mount;
 use crate::schema::services::Service;
 use crate::schema::storage::{Dataset, Pool};
 use crate::schema::wireguard::WireGuard;
@@ -73,8 +72,6 @@ pub(super) enum Holder<'a> {
 /// A filesystem mounted over the tree at every boot.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Cover<'a> {
-    /// The filesystem `mounts[n]`, mounted by its identity.
-    Identity(usize, &'a Mount),
     /// A dataset of a pool, the `n`th the file declares.
     Dataset(usize, &'a Pool, &'a Dataset),
     /// A filesystem the kernel mounts fresh, by its path.
@@ -88,12 +85,11 @@ impl Holder<'_> {
         match self {
             Self::Copy(index, _) => (0, *index, ""),
             Self::Generated(field) => (1, 0, field),
-            Self::Mounted(Cover::Identity(index, _)) => (2, *index, ""),
-            Self::Mounted(Cover::Dataset(index, _, _)) => (3, *index, ""),
-            Self::Mounted(Cover::Kernel(root)) => (4, 0, root),
-            Self::Service(index, _) => (5, *index, ""),
-            Self::Access(index, _) => (6, *index, ""),
-            Self::Opening(_) => (7, 0, ""),
+            Self::Mounted(Cover::Dataset(index, _, _)) => (2, *index, ""),
+            Self::Mounted(Cover::Kernel(root)) => (3, 0, root),
+            Self::Service(index, _) => (4, *index, ""),
+            Self::Access(index, _) => (5, *index, ""),
+            Self::Opening(_) => (6, 0, ""),
         }
     }
 }
@@ -287,7 +283,7 @@ fn object_at(
 }
 
 /// The claims on paths: the copies, what the file's blocks generate and
-/// every image has, the mounts, the datasets and the kernel's filesystems.
+/// every image has, the datasets and the kernel's filesystems.
 fn paths<'a>(path: &str, config: &'a Config) -> Result<Vec<Claimed<Holder<'a>>>, Error> {
     let mut claims = Vec::new();
     for (index, copy) in config.files.iter().enumerate() {
@@ -318,18 +314,12 @@ fn paths<'a>(path: &str, config: &'a Config) -> Result<Vec<Claimed<Holder<'a>>>,
             Holder::Mounted(cover),
             match cover {
                 Cover::Kernel(_) => Party::Atomos,
-                Cover::Identity(..) | Cover::Dataset(..) => Party::Person,
+                Cover::Dataset(..) => Party::Person,
             },
             Claim::Exclusive(object),
             Liveness::AtBoot,
         )
     };
-    for (index, mount) in config.mounts.iter().enumerate() {
-        claims.push(mounted(
-            Cover::Identity(index, mount),
-            object_at(path, &mount.path, "mounts.path", true)?,
-        ));
-    }
     let datasets = config
         .pools
         .iter()

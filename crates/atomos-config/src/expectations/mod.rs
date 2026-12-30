@@ -42,7 +42,6 @@ mod links;
 mod manuals;
 mod media;
 mod memory;
-mod mounts;
 mod neighbours;
 mod networks;
 mod nss;
@@ -1978,8 +1977,7 @@ pub struct Stopped {
     /// How they are stopped once held.
     pub stop: Stop,
     /// The module's script `sh -c` runs as root once they are held and
-    /// stopped, for the rest of what breaks the claim -- or, where it
-    /// stops them itself ([`Stop::ByTheScript`]), what stops them.
+    /// stopped, for the rest of what breaks the claim.
     pub breaks: Option<String>,
     /// The module's script `sh -c` runs as root before they are released
     /// and started, for the rest of what mends it.
@@ -2010,28 +2008,11 @@ impl Stopped {
         }
     }
 
-    /// The same, stopped by `script` once held, where systemd's stop
-    /// cannot: a mount taken away lazily from under whatever holds a file
-    /// in it, which a stop of its unit refuses.
-    #[must_use]
-    pub fn stopped_by(self, script: impl Into<String>) -> Self {
-        Self {
-            stop: Stop::ByTheScript,
-            breaks: Some(script.into()),
-            ..self
-        }
-    }
-
-    /// The same, `script` run once they are stopped -- after the script
-    /// that stops them, where one does, and only once it worked.
+    /// The same, `script` run once they are stopped.
     #[must_use]
     pub fn then(self, script: impl Into<String>) -> Self {
-        let script = script.into();
         Self {
-            breaks: Some(match self.breaks {
-                Some(before) => format!("{before} && {script}"),
-                None => script,
-            }),
+            breaks: Some(script.into()),
             ..self
         }
     }
@@ -2056,9 +2037,6 @@ pub enum Stop {
     /// (`--job-mode=ignore-dependencies`), where the claim is about what
     /// those do without them.
     Alone,
-    /// By the module's script ([`Stopped::breaks`]), which systemd sees end
-    /// them.
-    ByTheScript,
 }
 
 /// The breaker of a claim untrue while `unit` is stopped: it stopped and
@@ -2561,7 +2539,6 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(backup::derive(config));
     out.push(machine_id(config));
     out.extend(sockets::derive(config));
-    out.extend(mounts::derive(config));
     out.extend(journal::derive(config));
     out.extend(delivery::derive(config));
     out.extend(updates::derive(config));

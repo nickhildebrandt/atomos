@@ -47,7 +47,7 @@ pub(super) fn accounts_held(
     file: &str,
     Ids { given, kept }: &Ids,
 ) -> Result<(), Error> {
-    let outlived = !(config.pools.is_empty() && config.mounts.is_empty());
+    let outlived = !config.pools.is_empty();
     atomos_config::accounts::not_held(file, (&config.users, outlived), given)
         .and_then(|()| atomos_config::accounts::kept(file, &config.users, (given, kept)))
         .map_err(|error| Error::Accounts(Box::new(error)))
@@ -152,16 +152,8 @@ mod tests {
         );
         assert!(why.contains("`uid: 36399` is free"), "{why}");
         assert!(why.contains(":2:"), "at ada's line: {why}");
-        // A filesystem mounted keeps its owners as a pool does.
-        let mounted = atomos_config::recommended::alone(
-            "gw.atomos.yaml",
-            "gw",
-            &format!("{accounts}mounts:\n  - path: /srv/cache\n    label: cache\n"),
-        )
-        .expect("it reads");
-        assert!(refused(&mounted).is_err());
-        // No pool and nothing mounted: nothing the account owns outlives
-        // the image, which gives it the next free one.
+        // No pool: nothing the account owns outlives the image, which gives
+        // it the next free one.
         let unpooled =
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", accounts).expect("reads");
         assert_eq!(refused(&unpooled), Ok(()));

@@ -28,7 +28,6 @@ mod kiosk;
 mod layers;
 mod manuals;
 mod media;
-mod mounts;
 mod networks;
 mod operator_tests;
 mod packages;

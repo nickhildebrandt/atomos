@@ -16,8 +16,8 @@ use crate::acceptance::building::{
     build_from, created_on_its_member, enrolled_firmware, its_raw_disk, signing_keys, started_from,
 };
 use crate::acceptance::vm::{
-    ANSWERED_ON_ITS_DISK, CACHE_UUID, VM_CONFIGURATION, broken_again, empty_disk, filesystem,
-    in_its_project, smartd_watches_both, the_watchdog_is_kept, written_raw_and_booted,
+    ANSWERED_ON_ITS_DISK, VM_CONFIGURATION, broken_again, empty_disk, in_its_project,
+    smartd_watches_both, the_watchdog_is_kept, written_raw_and_booted,
 };
 
 /// What a virtual machine's image with no server to ask claims untrue on
@@ -55,44 +55,19 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // systemd -- and the machine answers its own claims, including its
     // console.
     let at = workspace();
-    // The runner as it ships, and two filesystems somebody else made for it,
-    // mounted by what they are (Q-114): one by its UUID, and a subvolume of a
-    // btrfs one by its label. And a kiosk on its console, in text, with no
+    // The runner as it ships, and a kiosk on its console, in text, with no
     // display server (Q-113).
     let configuration = at.join("runner.atomos.yaml");
     in_its_project(&at, VM_CONFIGURATION);
     std::fs::write(
         &configuration,
         format!(
-            "{}\nmounts:\n  - path: /srv/cache\n    uuid: {CACHE_UUID}\n  \
-             - path: /var/lib/builds\n    label: scratch\n    subvolume: builds\n\
-             packages: [procps]\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  \
+            "{}\npackages: [procps]\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  \
              user: kiosk\n  command: [/usr/bin/top, -b, -d, '5']\n  display: text\n",
             std::fs::read_to_string(VM_CONFIGURATION).expect("the example")
         ),
     )
     .expect("a writable configuration");
-    let cache = filesystem(
-        &at,
-        "cache.img",
-        &["/usr/sbin/mkfs.ext4", "-q", "-U", CACHE_UUID],
-    );
-    let scratch = at.join("scratch.root");
-    std::fs::create_dir_all(scratch.join("builds")).expect("a subvolume's directory");
-    let scratch = filesystem(
-        &at,
-        "scratch.img",
-        &[
-            "/usr/sbin/mkfs.btrfs",
-            "-q",
-            "-L",
-            "scratch",
-            "-r",
-            &scratch.display().to_string(),
-            "-u",
-            "rw:builds",
-        ],
-    );
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
     // enrols it.
@@ -102,10 +77,8 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
 
     let (sata, nvme) = (empty_disk(&at, "sata.img"), empty_disk(&at, "nvme.img"));
     let beside = [
-        qemu::beside(&cache, Bus::Virtio, 0),
-        qemu::beside(&scratch, Bus::Virtio, 1),
-        qemu::beside(&sata, Bus::Sata, 2),
-        qemu::beside(&nvme, Bus::Nvme, 3),
+        qemu::beside(&sata, Bus::Sata, 0),
+        qemu::beside(&nvme, Bus::Nvme, 1),
     ];
     // On a bench, which systemd takes for hardware: what runs on real
     // hardware alone runs, and is asked (V5). A virtual machine's image
@@ -156,7 +129,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     }
     // The pool created on the partition the installer marked as its member,
     // at this first start (Q-370), and nothing failed to start: every mount was
-    // made, the pool's and both filesystems somebody else made.
+    // made, the pool's among them.
     created_on_its_member(&said, "data", &file, "/dev/vda");
     nothing_failed_to_start(&said);
     every_claim_it_makes_about_itself(&said, &UNSET_ON_A_BENCH, 30);
@@ -164,8 +137,8 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
 
-    // Booted once more, made to break what it claims (Q-230): the
-    // filesystems somebody else made, the kiosk on its console.
+    // Booted once more, made to break what it claims (Q-230): its pool and
+    // its disks, the kiosk on its console.
     broken_again(
         &file,
         machine::Machine {

@@ -2,7 +2,7 @@
 # also holds a release key in its TPM and runs hardware tests. A project of
 # one machine, as every undertaking is.
 #
-# It is installed beside another system on the laptop's USB disk, and takes
+# It is laid on the laptop's USB disk as atomos lays a machine, and takes
 # the place of the image that ran there before.
 
 name: laptop
@@ -52,3 +52,11 @@ location:
 organisation: Example Household
 title: A laptop with a desktop for the people who use it
 language: en
+
+# The laptop's TPM opens its vault and gives its pool the key, and no
+# recovery key of the project's holds it as well: a new mainboard takes
+# what the pool keeps, as the warning says.
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: 1b68a30e576e6f84b4d7ba6519cdc6fe6967e2b2ecac011c4d8929531b3fad36
+    because: a laptop whose key need outlive no mainboard; the project's recovery key waits for its administrator

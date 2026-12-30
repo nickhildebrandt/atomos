@@ -72,7 +72,7 @@ them.
 | [`ssh`](ssh.md) | Remote access: keys only, nothing forwarded, and no host key that was made at build time | `ssh` |
 | [`time`](time.md) | The clock on every machine, and a time server on the networks it runs | Nothing — time is not a field |
 | [`hardening`](hardening.md) | The kernel settings every image gets — its command line and its sysctls — the one the role decides, and the modules no machine may load | Nothing — §12 is not a block |
-| [`storage`](storage.md) | The image's half of the pools: the tools, and a mount unit per dataset that fails within seconds when the pool is not there | `pools`, `mounts` |
+| [`storage`](storage.md) | The image's half of the pools: the tools, and a mount unit per dataset that fails within seconds when the pool is not there | `pools` |
 | [`kiosk`](kiosk.md) | One page or one program on the screen, as one account: the atomos Desktop's compositor alone, with Chromium or the program in it, on Wayland, in a session on the first console, confined as far as a browser goes | `kiosk` |
 | [`desktop`](desktop.md) | What a desktop session needs of the image: Chromium, the default for web pages in the freedesktop `mimeapps.list`, and the atomos Manual's HTML at `/usr/share/doc/atomos/html`, which every app's Help opens, offline | `desktop` |
 | [`media`](media.md) | The one sound stack, PipeWire with WirePlumber, its PulseAudio and ALSA faces, each sound service confined, wherever a person's programs make sound; GStreamer with a desktop session, its codecs under patent pools with the project's consent | `desktop`, `hardware`, `proprietary` |

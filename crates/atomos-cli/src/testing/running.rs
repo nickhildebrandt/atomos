@@ -24,7 +24,7 @@ use super::report::Answer;
 use super::summary::summary;
 use super::{
     Asked, Beside, Boot, Carried, Declared, disturbing, enrolling, leaving, plan,
-    prober_doubts_itself, report, stand_in,
+    prober_doubts_itself, report,
 };
 use crate::command_line::arguments::LeftOut;
 
@@ -457,9 +457,8 @@ fn chosen(
     Ok((left_out(asked.left_out, carried, display)?, unbroken))
 }
 
-/// The claims `left_out` leaves out of what `carried` claims (Q-187), and
-/// those about a mount no disk is stood in for (M3.24), each by its id with
-/// why -- which the report says -- and their ids, a line each, as both
+/// The claims `left_out` leaves out of what `carried` claims (Q-187), each
+/// by its id with why -- which the report says -- and their ids, a line each, as both
 /// machines are handed them, which do not ask them.
 fn left_out(
     left_out: &[LeftOut],
@@ -468,7 +467,6 @@ fn left_out(
 ) -> Result<(BTreeMap<String, String>, String), Error> {
     let mut left = leaving::left_claims(left_out, &carried.claims)
         .map_err(|why| anyhow!("{display}: {why}"))?;
-    left.extend(stand_in::unasked(&carried.mounts, &carried.claims));
     super::steps::whole(&mut left, &carried.claims, display)?;
     let ids = lines_of(left.keys());
     Ok((left, ids))

@@ -541,7 +541,11 @@ fn written(shown: &Shown<'_>) -> Vec<Place> {
         places.push(Place::path(POLICY));
         places.push(Place::path(crate::browser::POLICY));
     }
-    places.extend(systemd::written_at_boot(&format!("/var/lib/{STATE}")));
+    places.extend(
+        systemd::written_by_a_mount(&format!("/var/lib/{STATE}"))
+            .into_iter()
+            .flatten(),
+    );
     for unit in units(shown) {
         places.extend(systemd::written_by(&unit));
     }

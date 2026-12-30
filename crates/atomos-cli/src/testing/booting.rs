@@ -43,9 +43,9 @@ use super::{
 /// The machine `name` of the project, which `carried` describes, as its
 /// own test boots it beside the image: in `firmware`, from its disk `disk`
 /// laid out in `sector`, on `cards`, its vault opened as `vault` says and
-/// the blank disks beside its own, `beside` -- those its mounts and pools
-/// look for, and the `NVMe` disk its floor asks for; with the memory its
-/// image carries and a machine's screen
+/// the blank disks beside its own, `beside` -- those its pools look for,
+/// and the `NVMe` disk its floor asks for; with the memory its image
+/// carries and a machine's screen
 /// ([`atomos_qemu::machine::Display::OF_A_MACHINE`]), on the clock under
 /// test, nothing handed to it and no line to the harness.
 fn beside_it<'a>(
@@ -662,7 +662,7 @@ impl Boot<'_> {
                 ),
                 (None, _) => None,
             };
-            // The disks its mounts and pools look for, as the image under
+            // The disks its pools look for, as the image under
             // test is given them -- its pools wait a minute at boot for the
             // members its ESP lists, where none come -- and the NVMe disk its
             // floor asks for (Q-513).
@@ -2306,7 +2306,7 @@ mod tests {
         // a slot, which another machine shares through a switch; every frame
         // of its cards kept; its vault
         // opened by a credential, the claims left out another; a line to its
-        // daemon; a disk stood in for a file system it mounts. And the
+        // daemon; a disk stood in for a member of its pool. And the
         // prober on the other end of each wire, handed what it asks by.
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let run = temporary.path();
@@ -2322,12 +2322,15 @@ mod tests {
                 },
             ],
         );
-        carried.mounts = vec![atomos_config::expectations::wire::StandIn {
-            by_uuid: false,
-            name: "atomos-work".to_owned(),
-            subvolume: None,
-            path: "/srv/work".to_owned(),
-        }];
+        carried.members = super::super::stand_in::drawn(
+            &[atomos_config::expectations::wire::Members {
+                pool: "data".to_owned(),
+                disks: 1,
+                least: 0,
+            }],
+            &[],
+        )
+        .expect("drawn");
         let switched = |name: &str, port: &str| Network::Datagram {
             local: run.join(format!("{name}-{port}.card.sock")),
             remote: run.join(format!("{name}-{port}.switch.sock")),

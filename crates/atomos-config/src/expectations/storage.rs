@@ -37,7 +37,7 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, answers, covered, dropped_in, quoted,
 };
 use crate::accounts::OF_THE_MOMENT;
-use crate::schema::mounts::escaped_path;
+use crate::schema::storage::mount_point::mount_unit;
 use crate::schema::storage::role::Role;
 use crate::schema::storage::{
     CHECKER, COMPATIBILITY, EARLY_KEY_UNIT, ENCRYPTION, Key, Made, Mounted, Owner, Pool, RECORD,
@@ -603,16 +603,11 @@ fn early_order(config: &Config) -> String {
     let entered = "ActiveEnterTimestampMonotonic";
     // Both: claimed only where the machine keeps a device vault, on this
     // pool.
-    let mounted = [
-        at(
-            &format!("{}.mount", escaped_path(crate::schema::journal::DIRECTORY)),
-            entered,
-        ),
-        at(
-            &format!("{}.mount", escaped_path(DEVICE_VAULT_MOUNT)),
-            entered,
-        ),
-    ];
+    let mounted: Vec<String> = [crate::schema::journal::DIRECTORY, DEVICE_VAULT_MOUNT]
+        .into_iter()
+        .filter_map(mount_unit)
+        .map(|unit| at(&unit, entered))
+        .collect();
     let mut keyed: Vec<String> = config
         .datasets()
         .iter()

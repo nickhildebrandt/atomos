@@ -18,10 +18,9 @@ mod mounts;
 use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_config::layers::Layer;
-use atomos_config::schema::mounts::escaped_path;
 use atomos_ip_address::Prefix;
 use atomos_modulekit::rootfs::{Content, Rootfs};
-use atomos_modules::systemd::{self, Activation, AtBoot, Changed, Mount, Service, Stage};
+use atomos_modules::systemd::{self, Activation, AtBoot, Changed, Service, Stage};
 use atomos_program_manifest::{
     Backoff, Capability, Device, Directories, Exception, Group, Kind, Limits, Network, Output,
     ProgramManifest, Recovery, Restart, Root, Stopped, SystemCalls, User, Variable,
@@ -679,8 +678,8 @@ fn an_enabling_link_the_tree_refuses_says_which_unit_and_where() {
         said(error).contains("enabling thing.service for multi-user.target"),
         "the service"
     );
-    let error =
-        systemd::mount(&mut blocked(), BUILDER, &mount_at("/srv")).expect_err("not enabled");
+    let error = systemd::in_memory(&mut blocked(), BUILDER, "/srv", 10, "a test's reason")
+        .expect_err("not enabled");
     assert!(said(error).contains("enabling srv.mount"), "the mount");
     let error =
         systemd::timer(&mut blocked(), BUILDER, &monthly(&timed())).expect_err("not enabled");
@@ -2164,11 +2163,27 @@ fn a_directory_in_memory_of_its_own_is_a_tmpfs_of_a_share_of_the_memory() {
 fn a_directory_in_memory_that_cannot_be_said_is_refused() {
     for (path, share, because, named) in [
         ("var/lib/kept", 10, "Kept", "not an absolute path"),
-        ("/var/lib/../kept", 10, "Kept", "not an absolute path"),
+        (
+            "/var/lib/../kept",
+            10,
+            "Kept",
+            "a path with a `..` part, which no unit is named after",
+        ),
         (
             "/var/lib/kept",
             10,
             "Kept, 100%",
+            "cannot be one line of a unit",
+        ),
+        ("/var/lib/100%", 10, "Kept", "cannot be one line of a unit"),
+        ("/var/lib/a\nb", 10, "Kept", "cannot be one line of a unit"),
+        // Trimmed, the first would name another path than its unit's; the
+        // second would take the next line into `Where=`.
+        ("/var/lib/kept ", 10, "Kept", "cannot be one line of a unit"),
+        (
+            "/var/lib/kept\\",
+            10,
+            "Kept",
             "cannot be one line of a unit",
         ),
         ("/var/lib/kept", 0, "Kept", "0% is not a share of memory"),
@@ -2239,98 +2254,6 @@ fn systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share() {
     ] {
         assert!(lines.contains(&line), "{line} in:\n{unit}");
     }
-}
-
-#[test]
-#[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
-fn systemd_reads_a_mount_s_device_wait_as_counted_from_udev_s_coldplug() {
-    // The device's wait is ordered after udev's coldplug, so that its ten
-    // seconds count from there rather than from the boot's transaction --
-    // which ran out on a machine that came up slowly, before udev had been
-    // told of the disk (the effect stage, 2026-12-21) -- and the mount has
-    // no job timeout of its own; nothing in it makes a cycle.
-
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-device-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
-    let directory = temporary.path();
-    let mut rootfs = Rootfs::new();
-    systemd::mount(&mut rootfs, BUILDER, &mount_at("/srv"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let device = "dev-disk-by\\x2dlabel-system.device";
-    let drop_ins = directory.join(format!("{device}.d"));
-    std::fs::create_dir_all(&drop_ins).expect("a directory for the drop-in");
-    for (from, to) in [
-        ("srv.mount".to_owned(), directory.join("srv.mount")),
-        (
-            format!("{device}.d/10-atomos-patience.conf"),
-            drop_ins.join("10-atomos-patience.conf"),
-        ),
-    ] {
-        std::fs::write(
-            &to,
-            rootfs
-                .read(&format!("/etc/systemd/system/{from}"))
-                .unwrap_or_else(|| panic!("{from} is written")),
-        )
-        .expect("the unit");
-    }
-    std::fs::write(
-        directory.join("systemd-udev-trigger.service"),
-        "[Unit]\nDefaultDependencies=no\n[Service]\nType=oneshot\nExecStart=/bin/true\n",
-    )
-    .expect("the coldplug");
-    std::fs::write(
-        directory.join("atomos-test.target"),
-        "[Unit]\nWants=srv.mount systemd-udev-trigger.service\n",
-    )
-    .expect("the target");
-    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
-        .args([
-            "--test",
-            "--system",
-            "--unit=atomos-test.target",
-            "--no-pager",
-        ])
-        .env("SYSTEMD_UNIT_PATH", directory)
-        .output()
-        .expect("unshare runs");
-    let complaints = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        !complaints.contains("cycle") && !complaints.contains("atomos"),
-        "{complaints}"
-    );
-    let printed = String::from_utf8_lossy(&out.stdout);
-    let section = |name: &str| -> Vec<String> {
-        printed
-            .split("\u{2192} Unit ")
-            .find(|section| section.starts_with(&format!("{name}:")))
-            .unwrap_or_else(|| panic!("systemd did not load {name}:\n{printed}"))
-            .lines()
-            .map(|line| line.trim().to_owned())
-            .collect()
-    };
-    let waited = section(device);
-    assert!(
-        waited
-            .iter()
-            .any(|line| line.starts_with("After: systemd-udev-trigger.service")),
-        "{waited:#?}"
-    );
-    assert!(
-        waited
-            .iter()
-            .any(|line| line.starts_with("DropIn Path:") && line.contains("10-atomos-patience")),
-        "{waited:#?}"
-    );
-    let mounted = section("srv.mount");
-    assert!(
-        mounted
-            .iter()
-            .any(|line| line.starts_with(&format!("After: {device}"))),
-        "{mounted:#?}"
-    );
 }
 
 #[test]
@@ -2422,7 +2345,8 @@ fn systemd_starts_a_persistent_timer_only_after_the_mount_of_the_timers_records(
         .expect("a directory of the test's own");
     let directory = temporary.path();
     let mut rootfs = Rootfs::new();
-    let mount = format!("{}.mount", escaped_path(TIMERS.path));
+    let mount = atomos_config::schema::storage::mount_point::mount_unit(TIMERS.path)
+        .expect("a unit's name");
     assert_eq!(mount, "var-lib-systemd-timers.mount");
     systemd::dataset(
         &mut rootfs,
@@ -2575,29 +2499,16 @@ fn systemd_reads_a_change_as_it_was_written() {
     );
 }
 
-/// A mount of the pool `system`'s dataset `srv` at this path.
-fn mount_at(path: &str) -> Mount {
-    Mount {
-        what: "/dev/disk/by-label/system".to_owned(),
-        path: path.to_owned(),
-        kind: "btrfs".to_owned(),
-        options: vec!["subvol=/srv".to_owned()],
-        because: "The dataset srv of the pool system".to_owned(),
-    }
-}
-
 #[test]
 #[expect(
     clippy::disallowed_methods,
     reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
 )]
 fn a_mount_that_cannot_be_written_says_which() {
-    // A tree where the unit, or the device's drop-in, would go is taken by
-    // something else: the refusal names it rather than a mount half written.
-    for taken in [
-        "/etc/systemd/system/srv.mount/",
-        "/etc/systemd/system/dev-disk-by\\x2dlabel-system.device.d",
-    ] {
+    // A tree where the unit, or the directory it goes into, would go is
+    // taken by something else: the refusal names it rather than a mount
+    // half written.
+    for taken in ["/etc/systemd/system/srv.mount/", "/etc/systemd/system"] {
         let mut rootfs = Rootfs::new();
         if let Some(directory) = taken.strip_suffix('/') {
             rootfs
@@ -2614,7 +2525,7 @@ fn a_mount_that_cannot_be_written_says_which() {
                 )
                 .expect("laid as a package lays it");
         }
-        let said = systemd::mount(&mut rootfs, BUILDER, &mount_at("/srv"))
+        let said = systemd::in_memory(&mut rootfs, BUILDER, "/srv", 10, "A place in memory")
             .expect_err(taken)
             .to_string();
         assert!(said.contains("writing"), "{taken}: {said}");

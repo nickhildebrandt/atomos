@@ -1561,10 +1561,12 @@ roadmap M15.85's.
 
 | `studio-cold`, `studio-warm` | as `office-cold`, `office-warm` | every machine of the studio, the desks' class among them, built by the bench as its operator (below) |
 
-**The operator.** The studio and the office build only with an
+**The operator.** The studio, the office and the laptop build only with an
 administrator: the studio's router names a key and two passwords of the
 project's vault, the office's gateway carries a vault of its own made from
-the project's, with the password it dials its provider with, and a project
+the project's, with the password it dials its provider with, the laptop's
+vault, made from the project's too, gives the pool its home lies on its key
+at boot, and a project
 an administrator pushes versions to has each networked machine say where
 its updates come from. The bench operates each version's copy of them as a
 person would the first time: an administrator made by `atomos admin init`,
@@ -1573,14 +1575,15 @@ passphrase drawn for the run, removed when the run ends -- and then
 `atomos validate` asked until it is content, each refusal answered by the
 write or the vault entry it asks for. What the bench may write is data,
 each write keyed by what its refusal says, and one loop answers by it
-(`STUDIO` and `OFFICE` of the crate `atomos-example-operation`, and its
-`operator`: the one data and the one loop the effect stage's test of each
-example founds it by too, strictly, at every landing): the studio's three
-machines' `updates`, the desks' unbuilt receiver acknowledged, and the
-router's two vault entries generated; the office's two machines'
-`updates`, the file server's unbuilt receiver acknowledged, and the
-gateway's vault entry generated. A refusal nothing answers, or answered
-already, stops the bench; so does a write of the candidate's data that its
+(`STUDIO`, `OFFICE` and `LAPTOP_DESKTOP` of the crate
+`atomos-example-operation`, and its `operator`: the one data and the one
+loop the effect stage's test of each example founds it by too, strictly,
+at every landing): the studio's three machines' `updates`, the desks'
+unbuilt receiver acknowledged, and the router's two vault entries
+generated; the office's two machines' `updates`, the file server's unbuilt
+receiver acknowledged, and the gateway's vault entry generated; the
+laptop's `updates`. A refusal nothing answers, or answered already, stops
+the bench; so does a write of the candidate's data that its
 `atomos` never asks for, so that the data cannot outlive its refusal. The
 version before is operated as far as the data reaches; where it asks for
 more, its studio is not compared. The desks' socket is the example's own
