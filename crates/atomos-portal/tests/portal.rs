@@ -845,20 +845,6 @@ fn without_its_schemas_the_settings_portal_is_not_served_at_all() {
     );
 }
 
-/// Whether `journal` holds an entry of `message`, one of the Trash
-/// portal's, said of `app` -- the host, or an app by its identifier -- and
-/// naming `data`: the name the file was trashed as, or why it was not.
-fn trashed(
-    journal: &Recording,
-    message: &atomos_journal::message::Message,
-    app: &str,
-    data: &str,
-) -> bool {
-    said(journal, message)
-        .iter()
-        .any(|text| text.starts_with(&format!("{app} ")) && text.contains(data))
-}
-
 /// A file named `name` in `home`'s documents, holding `text`.
 fn document(home: &std::path::Path, name: &str) -> std::path::PathBuf {
     let documents = home.join("Documents");
@@ -907,13 +893,12 @@ fn a_file_handed_over_is_moved_to_the_person_s_trash_with_its_record() {
     assert!(trash.join("files/report one.2.pdf").exists());
     bus.stop();
     let journal = portal.join().expect("the portal ended");
-    assert!(
-        trashed(
-            &journal,
-            &PORTAL_FILE_TRASHED,
-            "the host",
-            "report one.2.pdf"
-        ),
+    // Each trashing is said by the app and the act alone, never by the
+    // file's name: no document's name enters the journal
+    // (D-20261230-0006-2). Breaker: the name said beside them.
+    assert_eq!(
+        said(&journal, &PORTAL_FILE_TRASHED),
+        ["the host trashed a file", "the host trashed a file"],
         "{journal:?}"
     );
 }
@@ -941,15 +926,19 @@ fn a_file_that_cannot_be_told_or_removed_is_not_trashed_and_said() {
     assert_eq!(std::fs::read_to_string(&kept).expect("still there"), "text");
     bus.stop();
     let journal = portal.join().expect("the portal ended");
-    for why in [
-        "the descriptor is opened for writing alone",
-        "is no longer the file handed over",
-    ] {
-        assert!(
-            trashed(&journal, &PORTAL_FILE_NOT_TRASHED, "the host", why),
-            "{why}: {journal:?}"
-        );
-    }
+    // The app, the act and the cause by its kind, the whole text: the
+    // file's name and its directory's path never said (D-20261230-0006-2).
+    // Breaker: the path said beside them.
+    assert_eq!(
+        said(&journal, &PORTAL_FILE_NOT_TRASHED),
+        [
+            "the host asked to trash a file, and it was not: the descriptor is opened for \
+             writing alone",
+            "the host asked to trash a file, and it was not: the file is no longer the one \
+             handed over, or its directory cannot be opened",
+        ],
+        "{journal:?}"
+    );
 }
 
 #[test]
@@ -1004,17 +993,17 @@ fn a_caller_in_an_app_s_unit_is_that_app_and_trashes_only_what_it_may_write() {
     assert!(!path.exists());
     bus.stop();
     let journal = portal.join().expect("the portal ended");
-    assert!(
-        trashed(
-            &journal,
-            &PORTAL_FILE_NOT_TRASHED,
-            "app org.x",
-            "app org.x may not write the file it handed over"
-        ),
+    assert_eq!(
+        said(&journal, &PORTAL_FILE_NOT_TRASHED),
+        [
+            "app org.x asked to trash a file, and it was not: it may not write the file it handed \
+          over"
+        ],
         "{journal:?}"
     );
-    assert!(
-        trashed(&journal, &PORTAL_FILE_TRASHED, "app org.x", "written"),
+    assert_eq!(
+        said(&journal, &PORTAL_FILE_TRASHED),
+        ["app org.x trashed a file"],
         "{journal:?}"
     );
 }
@@ -1041,8 +1030,9 @@ fn a_program_started_from_a_terminal_is_the_host() {
     assert!(!path.exists());
     bus.stop();
     let journal = portal.join().expect("the portal ended");
-    assert!(
-        trashed(&journal, &PORTAL_FILE_TRASHED, "the host", "notes"),
+    assert_eq!(
+        said(&journal, &PORTAL_FILE_TRASHED),
+        ["the host trashed a file"],
         "{journal:?}"
     );
 }

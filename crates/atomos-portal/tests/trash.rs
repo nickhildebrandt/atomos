@@ -332,3 +332,30 @@ fn links_planted_in_the_trash_are_passed_over_and_never_followed() {
     );
     assert!(files.join("notes.3.txt").exists() && info.join("notes.3.txt.trashinfo").exists());
 }
+
+#[test]
+fn a_refusal_s_cause_names_no_path_of_the_file_or_the_trash() {
+    // Requirement: what the journal says of a file the portal did not
+    // trash names the cause by its kind, never the document's path nor the
+    // trash's, though the error names them for its caller -- no document's
+    // name enters the journal (D-20261230-0006-2). Technique: partition,
+    // each error that holds a path. Oracle: the decision.
+    let file = Path::new("/home/ada/Documents/plans for june.odt");
+    for error in [
+        Error::Moved(file.to_owned()),
+        Error::Unmoved(file.to_owned(), std::io::Error::other("refused")),
+        Error::Crowded(file.to_owned()),
+        Error::Trash {
+            path: file.to_owned(),
+            source: std::io::Error::other("refused"),
+        },
+    ] {
+        assert!(error.to_string().contains("plans for june"), "{error}");
+        assert!(
+            !error.cause().contains("plans for june"),
+            "{}",
+            error.cause()
+        );
+        assert!(!error.cause().contains('/'), "{}", error.cause());
+    }
+}

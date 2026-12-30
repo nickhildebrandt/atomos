@@ -135,9 +135,9 @@ messages! {
         name: "portal-file-trashed",
         subject: "A file was moved to the trash",
         explanation: "The app the entry names handed the portal a file, and \
-                      the portal moved it to the person's trash under the \
-                      name the entry says, from which the person may put it \
-                      back.",
+                      the portal moved it to the person's trash, from which \
+                      the person may put it back. The entry does not name \
+                      the file: no document's name enters the journal.",
         remedy: "Nothing.",
         finding: None,
     };
