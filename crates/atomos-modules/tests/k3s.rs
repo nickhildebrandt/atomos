@@ -745,9 +745,7 @@ fn fates_of_a_question(
 ) -> Vec<atomos_ruleset::evaluation::Fate> {
     use atomos_ruleset::evaluation::{Evaluation, Included, Load};
     use atomos_ruleset::rules::{self, Interval, families, protocols, states};
-    use atomos_ruleset::space::{
-        Atoms, Boundaries, Dimension, NO_INTERFACE, destination, reverse_path,
-    };
+    use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE, destination, reverse_path};
 
     let at = |text: &str| -> Interval {
         Interval::of(u32::from(text.parse::<std::net::Ipv4Addr>().expect("an address")).into())
@@ -783,44 +781,60 @@ fn fates_of_a_question(
     let class = space
         .everything()
         .narrowed(Dimension::InputInterface, &space.matching(interface))
+        .expect("of one space")
         .narrowed(
             Dimension::OutputInterface,
-            &Atoms::only(space.size(Dimension::OutputInterface), NO_INTERFACE),
+            &space.only(Dimension::OutputInterface, NO_INTERFACE),
         )
+        .expect("of one space")
         .narrowed(
             Dimension::Destination,
             &point(Dimension::Destination, destination::ELSEWHERE),
         )
+        .expect("of one space")
         .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))
+        .expect("of one space")
         .narrowed(Dimension::State, &point(Dimension::State, states::NEW))
+        .expect("of one space")
         .narrowed(Dimension::Flags, &point(Dimension::Flags, flags))
+        .expect("of one space")
         .narrowed(Dimension::Direction, &point(Dimension::Direction, 0))
+        .expect("of one space")
         .narrowed(
             Dimension::ReversePath,
             &point(Dimension::ReversePath, reverse_path::STRICT),
         )
+        .expect("of one space")
         .narrowed(Dimension::Source, &point(Dimension::Source, 1))
+        .expect("of one space")
         .narrowed(Dimension::Fragment, &point(Dimension::Fragment, 0))
+        .expect("of one space")
         .narrowed(Dimension::Protocol, &point(Dimension::Protocol, protocol))
+        .expect("of one space")
         .narrowed(
             Dimension::DestinationPort,
             &point(Dimension::DestinationPort, port.into()),
         )
+        .expect("of one space")
         .narrowed(
             Dimension::OriginalDestinationPort,
             &point(Dimension::OriginalDestinationPort, port.into()),
         )
+        .expect("of one space")
         .narrowed(
             Dimension::Ipv4Source,
             &space.covering(Dimension::Ipv4Source, &[at(source)]),
         )
+        .expect("of one space")
         .narrowed(
             Dimension::Ipv4Destination,
             &space.covering(Dimension::Ipv4Destination, &[at(address)]),
-        );
+        )
+        .expect("of one space");
     assert!(!class.is_empty(), "a question to evaluate");
     evaluation
         .arriving(&class, Load::Within)
+        .expect("of its space")
         .into_iter()
         .map(|outcome| outcome.fate)
         .collect()

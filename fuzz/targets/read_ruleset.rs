@@ -77,11 +77,14 @@ fn exercise(data: &[u8]) {
     }
     for load in [Load::Any, Load::Within] {
         let everything = evaluation.space().everything();
-        for outcome in evaluation
+        // A class of the evaluation's own space is never refused.
+        let arriving = evaluation
             .arriving(&everything, load)
-            .into_iter()
-            .chain(evaluation.sending(&everything, load))
-        {
+            .expect("the evaluation takes a class of its own space");
+        let sending = evaluation
+            .sending(&everything, load)
+            .expect("the evaluation takes a class of its own space");
+        for outcome in arriving.into_iter().chain(sending) {
             assert!(!outcome.class.is_empty(), "a fate of no packet");
         }
     }
