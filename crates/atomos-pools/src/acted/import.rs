@@ -43,10 +43,6 @@ const IMPORTED: &[(&str, &str)] = &[("cachefile", "none")];
 /// (devtmpfs), before it announces the device and before udev names it.
 const DEVICES: &str = "/dev";
 
-/// What is read of inotify's events at a time: each a header of 16 bytes
-/// and a name, which a node's never makes long.
-const EVENTS: usize = 4096;
-
 /// The pool `pool` imported, `external` whether its members may be on a
 /// disk anybody can take out, its root dataset given `root`'s properties
 /// and each of `plain` given to it as its record says -- and its headroom,
@@ -226,7 +222,7 @@ impl Disks {
     /// themselves, and a queue that ran over (`IN_Q_OVERFLOW`) is one more
     /// reason to look. The program installs no signal handler, so that no
     /// call is interrupted (`EINTR`).
-    fn wait(&self, until: Instant) -> Result<(), Errno> {
+    fn wait(&self, until: Instant) -> Result<(), std::io::Error> {
         let left = until.saturating_duration_since(Instant::now());
         let timeout = Timespec {
             tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
@@ -234,14 +230,8 @@ impl Disks {
         };
         let mut asked = [PollFd::new(&self.told, PollFlags::IN)];
         atomos_syscall::event::poll(&mut asked, Some(&timeout))?;
-        let mut events = [0_u8; EVENTS];
-        // Read until nothing is left, which the descriptor answers `EAGAIN`:
-        // the one end of the loop where nothing failed.
-        loop {
-            if let Err(error) = atomos_syscall::io::read(&self.told, &mut events) {
-                return (error != Errno::AGAIN).then_some(error).map_or(Ok(()), Err);
-            }
-        }
+        inotify::drained(&self.told, drop)?;
+        Ok(())
     }
 }
 
@@ -264,6 +254,12 @@ mod tests {
             told: directory.into(),
         };
         let until = Instant::now() + Duration::from_secs(5);
-        assert_eq!(disks.wait(until), Err(Errno::ISDIR));
+        let refused = disks.wait(until).expect_err("refused");
+        assert_eq!(
+            refused.raw_os_error(),
+            Some(Errno::ISDIR.raw_os_error()),
+            "{}",
+            atomos_error::said(&refused)
+        );
     }
 }

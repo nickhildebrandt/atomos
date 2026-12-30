@@ -500,9 +500,9 @@ pub fn said_waited(waited: Result<Waited, waiting::Error>, journal: &mut dyn Jou
         Err(error) => {
             let message = match error {
                 waiting::Error::Unread(_) => &CLOCK_STATE_UNREADABLE,
-                waiting::Error::Unwatched(_) | waiting::Error::Unwaited(_) => {
-                    &CLOCK_CHANGES_UNWATCHED
-                }
+                waiting::Error::Unwatched(_)
+                | waiting::Error::Unwaited(_)
+                | waiting::Error::Unheard(_) => &CLOCK_CHANGES_UNWATCHED,
             };
             journal.say(Priority::Error, message, said(&error));
             ExitCode::FAILURE

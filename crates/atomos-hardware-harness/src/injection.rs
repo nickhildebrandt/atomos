@@ -80,6 +80,7 @@ use atomos_node::journal::file::Entry;
 use atomos_syscall::event::epoll::{self, EventFlags, Events};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
 use atomos_syscall::io;
+use atomos_syscall::malformed::Unreadable;
 use atomos_syscall::time::{
     self, ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
@@ -213,6 +214,10 @@ pub enum Error {
         #[source]
         source: Errno,
     },
+    /// What the watched folder's watch told could not be read: the
+    /// kernel's answer to the read, or events it told that are not whole.
+    #[error("what the watched folder's watch told could not be read")]
+    Unheard(#[source] Unreadable),
     /// A listing was waited for with nothing watched.
     #[error("no folder is watched")]
     Unwatched,
@@ -740,39 +745,21 @@ pub struct Heard {
     pub listings: u32,
 }
 
-/// `IN_ISDIR`: an inotify event of the watched directory itself, or of one
-/// within it, that is a directory.
-const IS_DIRECTORY: u32 = 0x4000_0000;
-
-/// The length of an inotify event's fixed part (`struct inotify_event`):
-/// the watch, the mask, the cookie and the name's length, four bytes each.
-const EVENT_HEAD: usize = 16;
-
 impl Heard {
-    /// What `bytes`, events an inotify descriptor read of a watched
-    /// folder, add: an opening of the folder itself -- an event without a
-    /// name -- counted open, its closing a listing ended. Events of the
-    /// files within it, which name them, are passed over, and so is a
-    /// tail too short for its event, which the kernel never writes.
+    /// What `told`, events read of a watched folder's inotify descriptor,
+    /// add: an opening of the folder itself -- an event without a name --
+    /// counted open, its closing a listing ended. Events of the files
+    /// within it, which name them, are passed over.
     #[must_use]
-    pub fn after(mut self, bytes: &[u8]) -> Self {
-        let mut rest = bytes;
-        while rest.len() >= EVENT_HEAD {
-            let word = |at: usize| {
-                u32::from_ne_bytes([rest[at], rest[at + 1], rest[at + 2], rest[at + 3]])
-            };
-            let (mask, length) = (word(4), word(12));
-            let named = length > 0;
-            let mask = mask & !IS_DIRECTORY;
-            if !named && mask & WatchFlags::OPEN.bits() != 0 {
+    pub fn after(mut self, told: &[inotify::Event]) -> Self {
+        for event in told.iter().filter(|event| event.name.is_none()) {
+            if event.mask.contains(inotify::EventFlags::OPEN) {
                 self.open = self.open.saturating_add(1);
             }
-            if !named && mask & WatchFlags::CLOSE_NOWRITE.bits() != 0 && self.open > 0 {
+            if event.mask.contains(inotify::EventFlags::CLOSE_NOWRITE) && self.open > 0 {
                 self.open -= 1;
                 self.listings = self.listings.saturating_add(1);
             }
-            let next = EVENT_HEAD.saturating_add(usize::try_from(length).unwrap_or(usize::MAX));
-            rest = rest.get(next..).unwrap_or_default();
         }
         self
     }
@@ -1106,8 +1093,9 @@ where
                 .map_err(&failed)?;
             if ready > 0 {
                 let mut bytes = vec![0_u8; 4_096];
-                let read = io::read(&watch.inotify, &mut bytes).map_err(&failed)?;
-                watch.heard = watch.heard.after(&bytes[..read]);
+                let told =
+                    inotify::read_events(&watch.inotify, &mut bytes).map_err(Error::Unheard)?;
+                watch.heard = watch.heard.after(&told);
             }
             let spent = began.elapsed();
             if spent >= left && watch.heard.listings == 0 {
@@ -1168,6 +1156,8 @@ mod tests {
     use atomos_frametrace::marker::{Input, Marker};
     use atomos_journal::message::compositor::{INPUT_DEVICE_TAKEN, INPUT_NAME, INPUT_NODE};
     use atomos_node::journal::file::Entry;
+    use atomos_syscall::fs::inotify;
+    use atomos_syscall::malformed::Unreadable;
     use atomos_syscall::uinput::{
         BUTTON_LEFT, Description, Event, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_TAB, Kind,
         MULTITOUCH_TRACKING_ID, RELATIVE_X,
@@ -2058,39 +2048,41 @@ mod tests {
             hardware.listed(Duration::ZERO),
             Err(Error::Unwatched)
         ));
+        // A watch whose events cannot be read says so, and the kernel's why.
+        assert_eq!(
+            atomos_error::said(&Error::Unheard(Unreadable::Kernel(Errno::BADF))),
+            "what the watched folder's watch told could not be read: the kernel refused the \
+             read: Bad file descriptor (os error 9)"
+        );
     }
 
-    /// An inotify event as the kernel writes it: `mask`, and `name` padded
-    /// to four bytes where it has one.
-    fn event(mask: u32, name: &str) -> Vec<u8> {
-        let padded = if name.is_empty() {
-            0
-        } else {
-            (name.len() + 1).div_ceil(4) * 4
-        };
-        let mut bytes = Vec::new();
-        bytes.extend(1_i32.to_ne_bytes());
-        bytes.extend(mask.to_ne_bytes());
-        bytes.extend(0_u32.to_ne_bytes());
-        bytes.extend(u32::try_from(padded).expect("short").to_ne_bytes());
-        let mut named = name.as_bytes().to_vec();
-        named.resize(padded, 0);
-        bytes.extend(named);
-        bytes
+    /// An inotify event of the watch 1 with `mask` and `name`, none for
+    /// the folder itself.
+    fn event(mask: inotify::EventFlags, name: Option<&str>) -> inotify::Event {
+        inotify::Event {
+            watch: 1,
+            mask,
+            cookie: 0,
+            name: name.map(std::ffi::OsString::from),
+        }
     }
 
     /// The folder's own openings and closings are its listings; its files'
-    /// are not, and a torn tail is passed over.
+    /// are not.
     #[test]
     fn a_listing_is_the_folder_itself_opened_and_closed() {
-        let (open, closed) = (0x20 | 0x4000_0000, 0x10 | 0x4000_0000);
-        let mut bytes = event(0x20, "file 00000.txt");
-        bytes.extend(event(open, ""));
-        bytes.extend(event(open, ""));
-        bytes.extend(event(0x10, "file 00000.txt"));
-        bytes.extend(event(closed, ""));
+        use inotify::EventFlags;
+        let open = EventFlags::OPEN | EventFlags::ISDIR;
+        let closed = EventFlags::CLOSE_NOWRITE | EventFlags::ISDIR;
+        let told = [
+            event(EventFlags::OPEN, Some("file 00000.txt")),
+            event(open, None),
+            event(open, None),
+            event(EventFlags::CLOSE_NOWRITE, Some("file 00000.txt")),
+            event(closed, None),
+        ];
         assert_eq!(
-            Heard::default().after(&bytes),
+            Heard::default().after(&told),
             Heard {
                 open: 1,
                 listings: 1
@@ -2098,9 +2090,10 @@ mod tests {
         );
         // A closing heard without its opening -- the folder opened before
         // it was watched -- is no listing.
-        assert_eq!(Heard::default().after(&event(closed, "")), Heard::default());
-        let torn = &event(open, "")[..10];
-        assert_eq!(Heard::default().after(torn), Heard::default());
+        assert_eq!(
+            Heard::default().after(&[event(closed, None)]),
+            Heard::default()
+        );
     }
 
     /// Verifies: M22.614 (decision 0225's precondition). Technique:

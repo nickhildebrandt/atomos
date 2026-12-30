@@ -4,6 +4,19 @@
 //! changed by atomos as the crate's `ATTRIBUTION.md` says file by file.
 //!
 //! inotify(7): what happens in a directory, told through a descriptor.
+//!
+//! The kernel writes the events as records, `struct inotify_event`: the
+//! watch, the mask, the cookie and the name's length, four bytes each,
+//! then the name, ending with a NUL and padded. They are read from the
+//! bytes by safe code ([`read`]), which takes no event further than the
+//! bytes the kernel wrote or the length it says, and refuses bytes that
+//! are no whole event ([`Malformed`]) rather than end early. A watcher
+//! reads them through [`read_events`] -- one read --, [`drained`] --
+//! every event there, a bounded number of reads at most -- or, where it
+//! makes the read itself (a read retried after a signal), through [`read`]
+//! over the bytes that read gave; never by its own walk of the bytes: what
+//! woke it is in hand as events, each its mask and its name, to act on or
+//! to say.
 
 use std::ffi::OsString;
 use std::os::fd::{AsFd, OwnedFd};
@@ -12,6 +25,7 @@ use std::os::unix::ffi::OsStringExt as _;
 use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
+use crate::malformed::{Malformed, Unreadable};
 use crate::path::Argument;
 use crate::raw;
 
@@ -125,8 +139,24 @@ pub struct Event {
     pub name: Option<OsString>,
 }
 
-/// The length of a `struct inotify_event` before its name.
+/// `struct inotify_event`: its length before its name, and where its
+/// fields are -- `wd`, `mask`, `cookie` and `len`, four bytes each.
 const HEADER: usize = 16;
+const WATCH_AT: usize = 0;
+const MASK_AT: usize = 4;
+const COOKIE_AT: usize = 8;
+const LENGTH_AT: usize = 12;
+
+/// What [`drained`] reads at a time: a page, which holds fifteen events of
+/// the longest name (`NAME_MAX`, 255 bytes, its NUL and padding: 272
+/// bytes each) and 256 of none.
+const PAGE: usize = 4096;
+
+/// The most reads one [`drained`] makes: 64 pages hold the kernel's
+/// default queue (`max_queued_events`, 16384) of events without a name. A
+/// queue that grows as fast as it is read ends a drain all the same; what
+/// is left keeps the descriptor readable for the next.
+const READS: usize = 64;
 
 /// The events of one `read(2)` of `inotify` into `buffer`, in the order
 /// the kernel told them. The kernel writes whole events only: a buffer of
@@ -135,53 +165,97 @@ const HEADER: usize = 16;
 ///
 /// # Errors
 ///
-/// What the kernel answered to the read: [`Errno::AGAIN`] where the
-/// descriptor does not wait ([`CreateFlags::NONBLOCK`]) and nothing is
-/// there to read, [`Errno::INVAL`] where `buffer` cannot hold the next
-/// event; and [`Errno::INVAL`] for bytes that are not whole events, which
-/// the kernel never writes.
-pub fn read_events(inotify: impl AsFd, buffer: &mut [u8]) -> Result<Vec<Event>, Errno> {
+/// What the kernel answered to the read ([`Unreadable::Kernel`]):
+/// [`Errno::AGAIN`] where the descriptor does not wait
+/// ([`CreateFlags::NONBLOCK`]) and nothing is there to read,
+/// [`Errno::INVAL`] where `buffer` cannot hold the next event; and
+/// [`read`]'s refusal of bytes that are no whole events, which the kernel
+/// never writes ([`Unreadable::Malformed`]).
+pub fn read_events(inotify: impl AsFd, buffer: &mut [u8]) -> Result<Vec<Event>, Unreadable> {
     let length = crate::io::read(inotify, buffer)?;
-    read(buffer.get(..length).ok_or(Errno::INVAL)?)
+    Ok(read(&buffer[..length])?)
 }
 
-/// The events `bytes` hold, one `struct inotify_event` after another, each
-/// its name's length (padding included) after its header of 16 bytes: what
-/// [`read_events`] makes of the bytes of its read, and the fuzz target
-/// `read_inotify_events`'s way to them without a descriptor.
+/// Every event `inotify` holds, read until it holds no more, each handed to
+/// `each` in the order the kernel told them; how many there were. What a
+/// watcher reads away once the descriptor is readable, before it waits
+/// again: what was told is all in hand, and the next wait waits for what
+/// comes after. The descriptor is one that does not wait
+/// ([`CreateFlags::NONBLOCK`]), whose `EAGAIN` ends the reading -- one
+/// that waits would wait in the read after the last event; and 64 reads
+/// at most, so that a queue filled as fast as it is read ends the drain
+/// too, the rest left to the next.
 ///
 /// # Errors
 ///
-/// [`Errno::INVAL`] for a header or a name cut short.
-pub fn read(mut bytes: &[u8]) -> Result<Vec<Event>, Errno> {
-    let word = |bytes: &[u8], at: usize| {
-        bytes
-            .get(at..at + 4)
-            .and_then(|word| <[u8; 4]>::try_from(word).ok())
-            .ok_or(Errno::INVAL)
-    };
+/// [`read_events`]': the kernel's answer to a read other than `EAGAIN`,
+/// and bytes that are no whole events. The events of the reads before it
+/// were handed to `each`.
+pub fn drained(inotify: impl AsFd, mut each: impl FnMut(Event)) -> Result<usize, Unreadable> {
+    let mut buffer = [0_u8; PAGE];
+    let mut read = 0;
+    for _ in 0..READS {
+        match read_events(&inotify, &mut buffer) {
+            Ok(events) => {
+                read += events.len();
+                events.into_iter().for_each(&mut each);
+            }
+            Err(Unreadable::Kernel(Errno::AGAIN)) => break,
+            Err(unreadable) => return Err(unreadable),
+        }
+    }
+    Ok(read)
+}
+
+/// The four bytes of `header` at `at`, one of its fields.
+fn word(header: &[u8; HEADER], at: usize) -> [u8; 4] {
+    [header[at], header[at + 1], header[at + 2], header[at + 3]]
+}
+
+/// The events `bytes` hold, one `struct inotify_event` after another, each
+/// its name's length (padding included) after its header of 16 bytes, the
+/// name ending with a NUL: what [`read_events`] makes of the bytes of its
+/// read, and the fuzz target `read_inotify_events`'s way to them without a
+/// descriptor. No event is read past the bytes, and none past the length
+/// it says.
+///
+/// # Errors
+///
+/// [`Malformed`] at the first event that is not whole, the events before
+/// it dropped: the bytes end inside its header ([`Malformed::Header`]), its
+/// name's length runs past them ([`Malformed::Cut`]), or its name holds no
+/// NUL, which the kernel always writes ([`Malformed::Record`]).
+pub fn read(bytes: &[u8]) -> Result<Vec<Event>, Malformed> {
     let mut told = Vec::new();
-    while !bytes.is_empty() {
-        let watch = i32::from_ne_bytes(word(bytes, 0)?);
-        let mask = EventFlags::from_bits_retain(u32::from_ne_bytes(word(bytes, 4)?));
-        let cookie = u32::from_ne_bytes(word(bytes, 8)?);
-        let length =
-            usize::try_from(u32::from_ne_bytes(word(bytes, 12)?)).map_err(|_| Errno::INVAL)?;
-        let padded = bytes
-            .get(HEADER..HEADER.checked_add(length).ok_or(Errno::INVAL)?)
-            .ok_or(Errno::INVAL)?;
-        let name: Vec<u8> = padded
-            .iter()
-            .copied()
-            .take_while(|byte| *byte != 0)
-            .collect();
+    let mut at = 0;
+    while at < bytes.len() {
+        let rest = &bytes[at..];
+        let left = rest.len();
+        let Some(header) = rest.first_chunk::<HEADER>() else {
+            return Err(Malformed::Header {
+                at,
+                header: HEADER,
+                left,
+            });
+        };
+        let said = usize::try_from(u32::from_ne_bytes(word(header, LENGTH_AT)))
+            .map_or(usize::MAX, |length| length.saturating_add(HEADER));
+        if said > left {
+            return Err(Malformed::Cut { at, said, left });
+        }
+        let padded = &rest[HEADER..said];
+        let name = match padded.iter().position(|&byte| byte == 0) {
+            Some(end) => &padded[..end],
+            None if padded.is_empty() => padded,
+            None => return Err(Malformed::Record { at, length: said }),
+        };
         told.push(Event {
-            watch,
-            mask,
-            cookie,
-            name: (!name.is_empty()).then(|| OsString::from_vec(name)),
+            watch: i32::from_ne_bytes(word(header, WATCH_AT)),
+            mask: EventFlags::from_bits_retain(u32::from_ne_bytes(word(header, MASK_AT))),
+            cookie: u32::from_ne_bytes(word(header, COOKIE_AT)),
+            name: (!name.is_empty()).then(|| OsString::from_vec(name.to_vec())),
         });
-        bytes = bytes.get(HEADER + length..).ok_or(Errno::INVAL)?;
+        at += said;
     }
     Ok(told)
 }
@@ -226,8 +300,9 @@ mod tests {
     use std::os::fd::OwnedFd;
 
     use atomos_syscall_process::Errno;
+    use proptest::prelude::{Just, any, prop, prop_oneof, proptest};
 
-    use super::{CreateFlags, Event, EventFlags, WatchFlags};
+    use super::{CreateFlags, Event, EventFlags, Malformed, Unreadable, WatchFlags};
 
     /// A descriptor that does not wait.
     fn made() -> OwnedFd {
@@ -260,6 +335,9 @@ mod tests {
         bytes
     }
 
+    /// Verifies: REQ-SYSCALL-116. Technique: scenario (a watched file
+    /// written). Oracle: observation -- the kernel's event of a real watch,
+    /// which inotify(7) says names nothing of the watched file itself.
     #[test]
     fn an_event_of_a_watched_file_itself_has_no_name() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -279,13 +357,19 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SYSCALL-116. Technique: state transition (nothing
+    /// told, a name made). Oracle: observation -- the kernel's event of a
+    /// real watch, its `EAGAIN` where it holds none (inotify(7)).
     #[test]
     fn a_name_made_in_a_watched_directory_is_told_with_its_name() {
         let directory = tempfile::tempdir().expect("a directory");
         let inotify = made();
         let mut buffer = [0_u8; 4096];
         // Nothing yet, and the descriptor does not wait.
-        assert_eq!(super::read_events(&inotify, &mut buffer), Err(Errno::AGAIN));
+        assert_eq!(
+            super::read_events(&inotify, &mut buffer),
+            Err(Unreadable::Kernel(Errno::AGAIN))
+        );
         let watch =
             super::add_watch(&inotify, directory.path(), WatchFlags::CREATE).expect("watched");
         std::fs::write(directory.path().join("made"), b"").expect("made");
@@ -318,10 +402,17 @@ mod tests {
         // Nothing is told of the directory any more, and the number is
         // no watch's.
         std::fs::write(directory.path().join("unheard"), b"").expect("made");
-        assert_eq!(super::read_events(&inotify, &mut buffer), Err(Errno::AGAIN));
+        assert_eq!(
+            super::read_events(&inotify, &mut buffer),
+            Err(Unreadable::Kernel(Errno::AGAIN))
+        );
         assert_eq!(super::remove_watch(&inotify, watch), Err(Errno::INVAL));
     }
 
+    /// Verifies: REQ-SYSCALL-116. Technique: scenario (a file and a
+    /// directory made) and boundary (a buffer smaller than one event).
+    /// Oracle: observation -- the kernel's events in their order, and its
+    /// `EINVAL` for a buffer that holds none (inotify(7)).
     #[test]
     fn several_events_are_read_at_once_in_their_order() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -346,13 +437,14 @@ mod tests {
         std::fs::write(directory.path().join("third"), b"").expect("made");
         assert_eq!(
             super::read_events(&inotify, &mut [0_u8; 8]),
-            Err(Errno::INVAL)
+            Err(Unreadable::Kernel(Errno::INVAL))
         );
     }
 
-    /// Syntax testing of `struct inotify_event`, oracle inotify(7): the
-    /// name ends at its first nought, a length of nought is no name, a
-    /// bit no flag names is kept, and bytes cut short are refused.
+    /// Verifies: REQ-SYSCALL-116. Technique: syntax. Oracle: specification
+    /// -- inotify(7): the name ends at its first nought, a length of
+    /// nought is no name, a bit no flag names is kept, and bytes cut short
+    /// are refused.
     #[test]
     fn events_are_read_whole_with_every_bit_and_cut_ones_refused() {
         let unnamed = EventFlags::from_bits_retain(EventFlags::Q_OVERFLOW.bits() | (1 << 12));
@@ -375,13 +467,269 @@ mod tests {
             ])
         );
         assert_eq!(super::read(&[]), Ok(Vec::new()));
-        assert_eq!(super::read(&bytes[..10]), Err(Errno::INVAL));
-        assert_eq!(super::read(&bytes[..20]), Err(Errno::INVAL));
+        assert_eq!(
+            super::read(&bytes[..10]),
+            Err(Malformed::Header {
+                at: 0,
+                header: 16,
+                left: 10
+            })
+        );
+        assert_eq!(
+            super::read(&bytes[..20]),
+            Err(Malformed::Cut {
+                at: 0,
+                said: 32,
+                left: 20
+            })
+        );
     }
 
+    /// Verifies: REQ-SYSCALL-116. Technique: boundary (every length a
+    /// record is cut to: in its header, in its name) and partition (a name without its NUL, a
+    /// length that runs past every byte). Oracle: specification --
+    /// inotify(7): `len` counts the name's bytes with its NUL and padding,
+    /// and the kernel writes whole events only.
+    #[test]
+    fn a_cut_record_is_refused_where_it_stops_being_one() {
+        let first = written(1, EventFlags::CREATE.bits(), b"made", 16);
+        let whole = [
+            first.clone(),
+            written(2, EventFlags::DELETE.bits(), b"gone", 16),
+        ]
+        .concat();
+        assert_eq!(super::read(&whole).map(|events| events.len()), Ok(2));
+        for cut in 1..whole.len() {
+            let (at, left) = if cut < first.len() {
+                (0, cut)
+            } else {
+                (first.len(), cut - first.len())
+            };
+            let expected = if left == 0 {
+                Ok(1)
+            } else if left < 16 {
+                Err(Malformed::Header {
+                    at,
+                    header: 16,
+                    left,
+                })
+            } else {
+                Err(Malformed::Cut { at, said: 32, left })
+            };
+            assert_eq!(
+                super::read(&whole[..cut]).map(|events| events.len()),
+                expected,
+                "{cut}"
+            );
+        }
+        // A name whose bytes hold no NUL, which the kernel always writes.
+        let unterminated = written(1, EventFlags::CREATE.bits(), b"sixteen-letters!", 16);
+        assert_eq!(
+            super::read(&[first.clone(), unterminated].concat()),
+            Err(Malformed::Record { at: 32, length: 32 })
+        );
+        // The longest length a header can say.
+        let mut endless = first;
+        endless[12..16].copy_from_slice(&u32::MAX.to_ne_bytes());
+        assert_eq!(
+            super::read(&endless),
+            Err(Malformed::Cut {
+                at: 0,
+                said: usize::try_from(u32::MAX).expect("a usize") + 16,
+                left: 32
+            })
+        );
+    }
+
+    /// `count` files made in `directory`, each named by its number written
+    /// `length` digits long: their names, in the order they were made.
+    fn names_made(directory: &std::path::Path, length: usize, count: usize) -> Vec<OsString> {
+        (0..count)
+            .map(|number| {
+                let name = format!("{number:0length$}");
+                std::fs::write(directory.join(&name), b"").expect("made");
+                OsString::from(name)
+            })
+            .collect()
+    }
+
+    /// Verifies: REQ-SYSCALL-116. Technique: scenario (names made,
+    /// drained, made again) and boundary
+    /// (a queue larger than the reads of one drain take: 64 reads of 15
+    /// events of the longest name). Oracle: specification -- inotify(7):
+    /// the events come in the order they happened, a read returns as many
+    /// whole events as fit, and one that does not wait answers `EAGAIN`
+    /// once none is left.
+    #[test]
+    fn a_drain_reads_every_event_in_order_and_at_most_its_reads() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let inotify = made();
+        let watch =
+            super::add_watch(&inotify, directory.path(), WatchFlags::CREATE).expect("watched");
+        let mut told = Vec::new();
+        assert_eq!(super::drained(&inotify, |event| told.push(event)), Ok(0));
+        let made = names_made(directory.path(), 3, 3);
+        assert_eq!(super::drained(&inotify, |event| told.push(event)), Ok(3));
+        let expected: Vec<Event> = made
+            .iter()
+            .map(|name| Event {
+                name: Some(name.clone()),
+                ..event(watch, EventFlags::CREATE, None)
+            })
+            .collect();
+        assert_eq!(told, expected);
+        // Drained: nothing more until more is made.
+        assert_eq!(super::drained(&inotify, drop), Ok(0));
+        // More than one drain reads, by the longest names: the rest is
+        // left to the next.
+        let longest = usize::try_from(libc::NAME_MAX).expect("a usize");
+        let made = names_made(directory.path(), longest, 1000);
+        let mut names = Vec::new();
+        let gather = |event: Event| names.extend(event.name);
+        assert_eq!(super::drained(&inotify, gather), Ok(64 * 15));
+        assert_eq!(names, made[..64 * 15]);
+        let mut rest = Vec::new();
+        assert_eq!(
+            super::drained(&inotify, |event| rest.extend(event.name)),
+            Ok(1000 - 64 * 15)
+        );
+        assert_eq!(rest, made[64 * 15..]);
+    }
+
+    /// Verifies: REQ-SYSCALL-116. Technique: error guessing (a descriptor
+    /// that is no inotify instance: a directory's, whose read the kernel refuses with
+    /// `EISDIR`). Oracle: the kernel itself -- read(2) of a directory.
+    #[test]
+    fn a_drain_whose_read_fails_says_the_kernel_s_answer() {
+        let directory = std::fs::File::open(env!("CARGO_MANIFEST_DIR")).expect("a directory");
+        assert_eq!(
+            super::drained(&directory, drop),
+            Err(Unreadable::Kernel(Errno::ISDIR))
+        );
+    }
+
+    /// `events` written as the kernel writes them: each header, then its
+    /// name with one NUL and padded to `padding` bytes, or no name at all.
+    fn as_the_kernel_writes(events: &[Event], padding: usize) -> Vec<u8> {
+        use std::os::unix::ffi::OsStrExt;
+        let mut bytes = Vec::new();
+        for event in events {
+            let name = event
+                .name
+                .as_deref()
+                .map_or(&[][..], |name| name.as_bytes());
+            let length = if name.is_empty() {
+                0
+            } else {
+                (name.len() + 1).next_multiple_of(padding)
+            };
+            bytes.extend(written(
+                event.watch,
+                event.mask.bits(),
+                name,
+                u32::try_from(length).expect("short"),
+            ));
+            let cookie = bytes.len() - length - 8;
+            bytes[cookie..cookie + 4].copy_from_slice(&event.cookie.to_ne_bytes());
+        }
+        bytes
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-SYSCALL-116. Technique: property (any records:
+        /// any header's words with a length that says its name's, any name
+        /// of NULs and other bytes, and any bytes after them or none).
+        /// Oracle: invariant -- no panic; records alone are read exactly
+        /// where each name is empty or holds its NUL; where read, no event
+        /// shorter than its header, no name empty or holding a NUL, and the
+        /// events written again as the kernel writes them read as the same
+        /// events.
+        #[test]
+        fn any_bytes_are_read_as_events_or_refused_without_a_panic(
+            records in prop::collection::vec(
+                (
+                    any::<[u8; 12]>(),
+                    prop::collection::vec(prop_oneof![Just(0_u8), any::<u8>()], 0..64),
+                ),
+                0..8,
+            ),
+            after in prop::option::of(prop::collection::vec(any::<u8>(), 1..32)),
+        ) {
+            use std::os::unix::ffi::OsStrExt;
+            let mut bytes = Vec::new();
+            for (header, name) in &records {
+                bytes.extend_from_slice(header);
+                bytes.extend_from_slice(&u32::try_from(name.len()).expect("short").to_ne_bytes());
+                bytes.extend_from_slice(name);
+            }
+            let whole = records
+                .iter()
+                .all(|(_, name)| name.is_empty() || name.contains(&0));
+            bytes.extend(after.iter().flatten());
+            let read = super::read(&bytes);
+            if after.is_none() {
+                assert_eq!(read.is_ok(), whole, "{read:?}");
+            }
+            if let Ok(events) = read {
+                assert!(events.len() * 16 <= bytes.len());
+                for event in &events {
+                    let name = event.name.as_deref().map(OsStrExt::as_bytes);
+                    assert!(name.is_none_or(|name| !name.is_empty() && !name.contains(&0)));
+                }
+                assert_eq!(super::read(&as_the_kernel_writes(&events, 1)), Ok(events));
+            }
+        }
+
+        /// Verifies: REQ-SYSCALL-116. Technique: property (any events:
+        /// watch, mask, cookie and name,
+        /// padded as the kernel pads them or to any length). Oracle:
+        /// relation -- events written as the kernel writes them are read
+        /// back as the same events, every bit of each mask kept; and every
+        /// cut of their bytes but at an event's end is refused.
+        #[test]
+        fn events_written_as_the_kernel_writes_them_are_read_back_and_every_cut_refused(
+            told in prop::collection::vec(
+                (
+                    any::<i32>(),
+                    any::<u32>(),
+                    any::<u32>(),
+                    prop::option::of(prop::collection::vec(1_u8..=255, 1..64)),
+                ),
+                0..8,
+            ),
+            padding in 1_usize..64,
+        ) {
+            use std::os::unix::ffi::OsStringExt as _;
+            let events: Vec<Event> = told
+                .into_iter()
+                .map(|(watch, mask, cookie, name)| Event {
+                    watch,
+                    mask: EventFlags::from_bits_retain(mask),
+                    cookie,
+                    name: name.map(OsString::from_vec),
+                })
+                .collect();
+            let bytes = as_the_kernel_writes(&events, padding);
+            assert_eq!(super::read(&bytes), Ok(events.clone()));
+            let ends: Vec<usize> = (1..=events.len())
+                .map(|count| as_the_kernel_writes(&events[..count], padding).len())
+                .collect();
+            for cut in 1..bytes.len() {
+                let read = super::read(&bytes[..cut]);
+                assert_eq!(read.is_ok(), ends.contains(&cut), "{cut}");
+            }
+        }
+    }
+
+    /// Verifies: REQ-SYSCALL-116. Technique: partition (each flag, each
+    /// field of the header). Oracle: reference -- linux-raw-sys's numbers
+    /// and `struct inotify_event` of the kernel's UAPI header.
     #[test]
     fn every_flag_is_the_kernel_s_bit_for_it() {
-        use linux_raw_sys::general as kernel;
+        use std::mem::{offset_of, size_of};
+
+        use linux_raw_sys::general::{self as kernel, inotify_event};
         for (ours, theirs) in [
             (libc::IN_CLOEXEC.cast_unsigned(), kernel::IN_CLOEXEC),
             (CreateFlags::NONBLOCK.bits(), kernel::IN_NONBLOCK),
@@ -418,10 +766,15 @@ mod tests {
         ] {
             assert_eq!(ours, theirs);
         }
-        // The header the kernel writes before a name.
-        assert_eq!(
-            super::HEADER,
-            std::mem::size_of::<linux_raw_sys::general::inotify_event>()
-        );
+        // The header the kernel writes before a name, and its fields.
+        for (ours, theirs) in [
+            (super::HEADER, size_of::<inotify_event>()),
+            (super::WATCH_AT, offset_of!(inotify_event, wd)),
+            (super::MASK_AT, offset_of!(inotify_event, mask)),
+            (super::COOKIE_AT, offset_of!(inotify_event, cookie)),
+            (super::LENGTH_AT, offset_of!(inotify_event, len)),
+        ] {
+            assert_eq!(ours, theirs);
+        }
     }
 }

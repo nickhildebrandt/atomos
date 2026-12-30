@@ -603,7 +603,7 @@ pub trait Woken {
 
 impl Woken for Watch {
     fn woken(&mut self, longest: Duration) -> Result<bool, std::io::Error> {
-        self.waited(longest)
+        Ok(!self.waited(longest)?.is_empty())
     }
 }
 

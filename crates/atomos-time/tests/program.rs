@@ -407,6 +407,7 @@ fn the_end_of_a_wait_is_said_at_its_weight_and_given_as_the_exit_status() {
     // (`atomos_time_record::waiting`), and each failure with its cause.
     // Oracle: the status the time module's unit counts as no failure,
     // `NOT_YET`, and the catalogue's message of each end at its priority.
+    use atomos_syscall::malformed::Unreadable;
     use atomos_time_record::waiting::{Error, Waited};
     let ended = |waited| {
         let mut journal = Recording::default();
@@ -436,6 +437,14 @@ fn the_end_of_a_wait_is_said_at_its_weight_and_given_as_the_exit_status() {
     assert_eq!(
         entry.text,
         "the clock's changes could not be watched: No such file or directory (os error 2)"
+    );
+    let (status, said) = ended(Err(Error::Unheard(Unreadable::Kernel(Errno::BADF))));
+    assert_eq!(status, ExitCode::FAILURE);
+    let entry = the_one(&said, "clock-changes-unwatched", Priority::Error);
+    assert_eq!(
+        entry.text,
+        "what the clock's changes told could not be read: the kernel refused the read: Bad file \
+         descriptor (os error 9)"
     );
     let (status, said) = ended(Err(Error::Unread(Errno::NOENT)));
     assert_eq!(status, ExitCode::FAILURE);
