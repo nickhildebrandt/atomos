@@ -1,0 +1,9 @@
+Generic AdwWrapBox [named]
+  Generic GtkBox
+    Label GtkLabel "File Has Changed on Disk" [named]
+    Label GtkLabel "The file has been changed by another program." [named]
+    Label GtkLabel "Your changes were not saved: another program changed the file since you opened or saved it." [named]
+  Button GtkButton [named]
+    Label GtkLabel "_Discard Changes and Reload" [named]
+  Button GtkButton "Save a _Copy" [named]
+    Label GtkLabel "Save a _Copy" [named]

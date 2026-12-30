@@ -103,8 +103,14 @@ msgstr "ไฟล์ถูกเปลี่ยนแปลงบนดิสก
 msgid "The file has been changed by another program."
 msgstr "ไฟล์นี้มีการเปลี่ยนแปลงโดยโปรแกรมอื่น"
 
+msgid "Your changes were not saved: another program changed the file since you opened or saved it."
+msgstr ""
+
 msgid "_Discard Changes and Reload"
 msgstr "_ทิ้งการเปลี่ยนแปลงและโหลดอีกครั้ง"
+
+msgid "Save a _Copy"
+msgstr ""
 
 msgid "Document Restored"
 msgstr "เรียกคืนเอกสารแล้ว"

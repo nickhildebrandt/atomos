@@ -48,6 +48,14 @@ pub struct Page {
     /// The box of the text and its map.
     #[template_child]
     pub(super) view_box: TemplateChild<gtk::Box>,
+    /// What the info bar of a file changed elsewhere says once a save by
+    /// hand was refused over the change.
+    #[template_child]
+    pub(super) overwrite_refused_label: TemplateChild<gtk::Label>,
+    /// Saving the text as another file, offered once a save by hand was
+    /// refused over a change elsewhere.
+    #[template_child]
+    pub(super) save_copy_button: TemplateChild<gtk::Button>,
     /// The text's scrolled window.
     #[template_child]
     pub(super) scroller: TemplateChild<gtk::ScrolledWindow>,

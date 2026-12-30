@@ -22,8 +22,9 @@
 //! written. That last the document asks of the file itself before it
 //! writes (`Document::save_automatically`), the watch's answer arriving
 //! late: a file found changed is not written over, and the info bar asks
-//! the person; once they answered it -- the file read again, or saved by
-//! hand -- the document saves itself again. A save by itself is never made
+//! the person; once they answered it -- the file read again, or saved
+//! where they name it (Save As; Save is refused over the change as well) --
+//! the document saves itself again. A save by itself is never made
 //! again as the administrator. Where the page's settings trim (an
 //! `.editorconfig`'s `trim_trailing_whitespace`, or the preference), it
 //! trims every line but those that hold the cursor or the selection, which

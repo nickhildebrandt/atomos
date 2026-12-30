@@ -102,8 +102,14 @@ msgstr "Файл на диске был изменен"
 msgid "The file has been changed by another program."
 msgstr "Этот файл был изменен другой программой."
 
+msgid "Your changes were not saved: another program changed the file since you opened or saved it."
+msgstr ""
+
 msgid "_Discard Changes and Reload"
 msgstr "_Отменить изменения и перезагрузить"
+
+msgid "Save a _Copy"
+msgstr ""
 
 msgid "Document Restored"
 msgstr "Документ восстановлен"
