@@ -14,6 +14,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::{
     FIREWALL_ANSWERS, THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test_told,
+    broken_and_mended,
 };
 use super::building::{built_answering, output, started_from};
 use super::disclosure;
@@ -473,8 +474,19 @@ pub(crate) fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path, configurati
     // key is its own, asked from as the test's own device there (Q-251) --
     // which the lab's profile lets in: broken by taking the profile down and
     // mended by starting it again, the device is in the tunnel again once
-    // the profile is, with nothing to put it back.
+    // the profile is, with nothing to put it back. And each access's
+    // ceiling, spent by nothing sent in its device's name (attack-r9-1):
+    // the device's handshake made anew under initiations no key made from
+    // its own address -- broken by the count line before, each initiation
+    // from an answered address counted.
+    let proven = [
+        "firewall:proven/external/udp/51820",
+        "firewall:proven/external/udp/51822",
+    ];
+    broken_and_mended(&said, &proven);
     for claim in [
+        "firewall:proven/external/udp/51820",
+        "firewall:proven/external/udp/51822",
         "wireguard:test_peer/lab",
         "time:nts/office",
         "time:nts_audited/office",

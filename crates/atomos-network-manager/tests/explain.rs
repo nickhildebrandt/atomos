@@ -756,6 +756,103 @@ fn the_syn_proxy_and_what_a_packet_carries_are_fates_of_their_own() {
     );
 }
 
+/// The ruleset of a port counted once per connection, as the `firewall`
+/// module writes a TCP opening's ceiling: the rest of a connection refused
+/// dropped, its first packet after the handshake counted against its
+/// sender and refused with a reset over the ceiling.
+const COUNTED: &str = "flush ruleset
+
+table inet atomos {
+\tset ssh.lan {
+\t\ttype ipv4_addr
+\t\tsize 65535
+\t\tflags dynamic,timeout
+\t\ttimeout 10m
+\t}
+\tchain input {
+\t\ttype filter hook input priority filter; policy drop;
+\t\tiifname \"lan\" tcp dport 22 ct mark & 0x80000000 == 0x80000000 drop\t# the rest of a connection refused
+\t\tiifname \"lan\" tcp dport 22 ct state established ct direction original ct expiration > 1m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000 update @ssh.lan { ip saddr limit rate over 30/minute burst 5 packets } ct mark set ct mark | 0x80000000 reject with tcp reset\t# attempts from one client
+\t\tct state established,related accept\t# what the machine answered
+\t}
+}
+";
+
+/// Verifies: REQ-NET-703. Technique: partition. Oracle: specification.
+///
+/// A packet of an established connection to a port counted once per
+/// connection: refused with a reset where its connection was not counted
+/// yet, has time left past the handshake's and is over its sender's
+/// ceiling -- said by the rule, and by what its connection's mark and time
+/// left are --, and dropped where an earlier packet refused the connection.
+#[test]
+fn a_connection_over_its_sender_s_ceiling_is_refused_with_a_reset_said_by_its_mark() {
+    let root = root(COUNTED);
+    let model = gateway(&[]);
+    let packet = Packet {
+        flags: Some(0b1_0000),
+        state: State::Established,
+        ..tcp(Some("lan"), ("192.168.10.50", "192.168.10.1"), 22)
+    };
+    let fates = fates_of(root.path(), &packet, &model).expect("explained");
+    let counted = rule(
+        "input",
+        13,
+        "iifname \"lan\" tcp dport 22 ct state established ct direction original ct expiration > \
+         1m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000 update @ssh.lan { \
+         ip saddr limit rate over 30/minute burst 5 packets } ct mark set ct mark | 0x80000000 \
+         reject with tcp reset",
+        "attempts from one client",
+    );
+    let reset = fates
+        .iter()
+        .find(|fate| fate.verdict == Verdict::Reset)
+        .unwrap_or_else(|| panic!("a fate refused with a reset: {fates:#?}"));
+    assert_eq!(reset.decided_by.as_ref(), Some(&counted), "{fates:#?}");
+    for said in [
+        "its connection's mark, as earlier packets left it, has the bit 0x80000000 clear",
+        "its connection's mark, as earlier packets left it, has the bit 0x40000000 clear",
+        "the time its connection has left meets the test of the rule at line 13",
+        "the limit of the rule at line 13 matches",
+    ] {
+        assert!(
+            reset.assuming.iter().any(|assumed| assumed == said),
+            "{said}: {fates:#?}"
+        );
+    }
+    let refused = rule(
+        "input",
+        12,
+        "iifname \"lan\" tcp dport 22 ct mark & 0x80000000 == 0x80000000 drop",
+        "the rest of a connection refused",
+    );
+    assert!(
+        fates.iter().any(|fate| {
+            fate.verdict == Verdict::Dropped
+                && fate.decided_by.as_ref() == Some(&refused)
+                && fate.assuming.iter().any(|assumed| {
+                    assumed
+                        == "its connection's mark, as earlier packets left it, has the bit \
+                            0x80000000 set"
+                })
+        }),
+        "{fates:#?}"
+    );
+    // Not counted again, or with no more than a handshake's time left: on
+    // to what the machine answered.
+    assert!(
+        fates.iter().any(|fate| {
+            fate.verdict == Verdict::Accepted
+                && fate.assuming.iter().any(|assumed| {
+                    assumed
+                        == "the time its connection has left does not meet the test of the rule \
+                            at line 13"
+                })
+        }),
+        "{fates:#?}"
+    );
+}
+
 /// Verifies: REQ-NET-703. Technique: partition. Oracle: specification.
 ///
 /// What the machine sends itself meets the output chain: mail to the

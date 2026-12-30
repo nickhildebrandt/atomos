@@ -5,8 +5,8 @@
 //! refused at its line with what was found and what belongs there.
 
 use atomos_ruleset::rules::{
-    AddressKind, Base, ChainKind, Field, Hook, Include, Interval, Key, Match, Meter, Policy,
-    Statement, Term, Values, Verdict, read,
+    AddressKind, Base, ChainKind, Comparison, Field, Hook, Include, Interval, Key, Match, Meter,
+    Policy, Statement, Term, Values, Verdict, read,
 };
 
 /// The terms of `rule`, read as the one rule of a chain.
@@ -385,10 +385,145 @@ fn every_verdict_and_statement_reads_to_its_term() {
             "tcp option maxseg size set rt mtu",
             vec![Term::Statement(Statement::ClampSegment)],
         ),
+        ("reject with tcp reset", vec![Term::Verdict(Verdict::Reset)]),
+        (
+            "counter reject with tcp reset",
+            vec![
+                Term::Statement(Statement::Counter),
+                Term::Verdict(Verdict::Reset),
+            ],
+        ),
+        (
+            "ct mark set ct mark | 0x40000000",
+            vec![Term::Statement(Statement::ConnectionMark(0x4000_0000))],
+        ),
+        (
+            "ct mark set ct mark | 0x1 accept",
+            vec![Term::Statement(Statement::ConnectionMark(1)), ACCEPT],
+        ),
     ];
     for (rule, expected) in cases {
         assert_eq!(terms(rule), expected, "{rule}");
     }
+}
+
+/// Verifies: REQ-FIREWALL-1. Technique: syntax and boundary values, a test
+/// of the connection's mark under one bit, several, every one and the
+/// lowest, its value all, none or some of the mask, as nftables 1.1.3 prints
+/// it back. Oracle: specification (nftables' grammar, `nft list ruleset`'s
+/// output).
+#[test]
+fn every_test_of_the_connection_s_mark_reads_to_its_mask_and_value() {
+    let marked = |mask, value| Term::Match(Match::ConnectionMark { mask, value });
+    let cases: Vec<(&str, Vec<Term>)> = vec![
+        (
+            "ct mark & 0x40000000 == 0x00000000",
+            vec![marked(0x4000_0000, 0)],
+        ),
+        (
+            "ct mark & 0x80000000 == 0x80000000 drop",
+            vec![marked(0x8000_0000, 0x8000_0000), DROP],
+        ),
+        (
+            "ct mark & 0xc0000000 == 0x40000000",
+            vec![marked(0xc000_0000, 0x4000_0000)],
+        ),
+        ("ct mark & 0xffffffff == 0x0", vec![marked(u32::MAX, 0)]),
+        ("ct mark & 0x1 == 0x1", vec![marked(1, 1)]),
+    ];
+    for (rule, expected) in cases {
+        assert_eq!(terms(rule), expected, "{rule}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-1. Technique: syntax, the firewall's rules for a
+/// way in, of either family, as nftables 1.1.3 prints them back (an IPv6
+/// key's mask after `&`, a log of the default level without it): a new
+/// connection's address counted and the guard's bit set past its meter, the
+/// guard's bit logged and dropped, the refused bit dropped, and an
+/// established connection counted, refused with a reset past its ceiling.
+/// Oracle: specification (nftables' grammar, `nft list ruleset`'s output).
+#[test]
+fn the_firewall_s_guard_and_count_of_a_way_in_read_to_their_terms() {
+    let marked = |mask, value| Term::Match(Match::ConnectionMark { mask, value });
+    let update = |set: &str, key| {
+        Term::Match(Match::Update {
+            set: set.to_owned(),
+            key,
+            meter: Some(Meter::RateOver),
+        })
+    };
+    let guard = Term::Statement(Statement::ConnectionMark(0x2000_0000));
+    let guarded = marked(0x2000_0000, 0x2000_0000);
+    let way = "iifname \"private\" tcp dport 22";
+    for (key, set, field) in [
+        ("ip saddr", "ssh.private", Field::Ipv4Source),
+        (
+            "ip6 saddr & ffff:ffff:ffff:ffff::",
+            "ssh.private.6",
+            Field::Ipv6Source,
+        ),
+    ] {
+        let begun = terms(&format!(
+            "{way} ct state new update @{set}.begun {{ {key} limit rate over 68/second burst \
+             1024 packets }} ct mark set ct mark | 0x20000000"
+        ));
+        assert_eq!(begun.len(), 5, "{begun:?}");
+        assert_eq!(
+            begun[3..],
+            [update(&format!("{set}.begun"), field), guard.clone()]
+        );
+        let family = if field == Field::Ipv4Source {
+            "ipv4"
+        } else {
+            "ipv6"
+        };
+        let counted = terms(&format!(
+            "{way} meta nfproto {family} ct state established ct direction original ct \
+             expiration > 1m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000 \
+             update @{set} {{ {key} limit rate over 30/minute burst 5 packets }} ct mark set ct \
+             mark | 0x80000000 reject with tcp reset"
+        ));
+        assert_eq!(counted.len(), 11, "{counted:?}");
+        assert_eq!(
+            counted[5..],
+            [
+                Term::Match(Match::Expiration {
+                    comparison: Comparison::Greater,
+                    milliseconds: 60_000,
+                }),
+                marked(0x4000_0000, 0),
+                Term::Statement(Statement::ConnectionMark(0x4000_0000)),
+                update(set, field),
+                Term::Statement(Statement::ConnectionMark(0x8000_0000)),
+                Term::Verdict(Verdict::Reset),
+            ]
+        );
+    }
+    // Its log as written and as printed back, the level the default.
+    for level in [" level warn", ""] {
+        let logged = terms(&format!(
+            "{way} ct mark & 0x20000000 == 0x20000000 limit rate 10/second burst 20 packets log \
+             prefix \"atomos-forged private tcp/22: \"{level}"
+        ));
+        assert_eq!(
+            logged[2..],
+            [
+                guarded.clone(),
+                Term::Match(Match::Limit { over: false }),
+                Term::Statement(Statement::Log),
+            ]
+        );
+    }
+    let dropped = terms(&format!(
+        "{way} ct mark & 0x20000000 == 0x20000000 counter name \"forged.ssh.private\" drop"
+    ));
+    assert_eq!(
+        dropped[2..],
+        [guarded, Term::Statement(Statement::Counter), DROP]
+    );
+    let refused = terms(&format!("{way} ct mark & 0x80000000 == 0x80000000 drop"));
+    assert_eq!(refused[2..], [marked(0x8000_0000, 0x8000_0000), DROP]);
 }
 
 /// Verifies: REQ-FIREWALL-1. Technique: syntax, every limit and every
@@ -435,6 +570,27 @@ fn every_limit_and_update_reads_to_its_match() {
         (
             "update @s { ip6 saddr } accept",
             vec![update("s", Field::Ipv6Source, None), ACCEPT],
+        ),
+        // A destination's prefix, as atomos writes it and as nftables
+        // prints it back; and a destination of IPv4, an answer's.
+        (
+            "update @s { ip6 daddr and ffff:ffff:ffff:ffff:: }",
+            vec![update("s", Field::Ipv6Destination, None)],
+        ),
+        (
+            "update @s { ip6 daddr & ffff:ffff:ffff:ffff:: limit rate over 1/second } drop",
+            vec![
+                update("s", Field::Ipv6Destination, Some(Meter::RateOver)),
+                DROP,
+            ],
+        ),
+        (
+            "update @wireguard.vpn.answered { ip daddr }",
+            vec![update(
+                "wireguard.vpn.answered",
+                Field::Ipv4Destination,
+                None,
+            )],
         ),
         (
             "update @s { ether saddr limit rate over 60/day } drop",
@@ -1251,5 +1407,116 @@ fn a_departure_in_a_value_is_refused_at_its_line() {
     assert_eq!(
         unread("table inet t { chain c { accept # why\n} x"),
         "line 2: `x` where the end of the statement belongs"
+    );
+}
+
+/// Verifies: REQ-FIREWALL-1. Technique: partition and boundary values, each
+/// way a test or statement of the connection's mark departs from what
+/// nftables prints -- no `==`, bits after the statement's, a set of
+/// values, a number not in `0x` hexadecimal or wider than 32 bits, a value
+/// outside its mask -- at its line. Oracle: specification (nftables 1.1.3's
+/// `nft list ruleset`).
+#[test]
+fn a_departure_in_a_connection_s_mark_is_refused_at_its_line() {
+    let cases: Vec<(&str, &str)> = vec![
+        ("ct mark & 0x1 0x1", "line 3: `0x1` where `==` belongs"),
+        (
+            "ct mark set ct mark | 0x1 | 0x2",
+            "line 3: `|` where a term of the rule belongs",
+        ),
+        (
+            "ct mark & { 0x1 } == 0x1",
+            "line 3: `{` where bits of a mark belongs",
+        ),
+        // A connection's mark in `0x` hexadecimal of up to 32 bits alone,
+        // as nftables prints it, and a value within its mask.
+        (
+            "ct mark & 1 == 0x1",
+            "line 3: \"1\" is no mark of up to 32 bits in `0x` hexadecimal",
+        ),
+        (
+            "ct mark & 0x100000000 == 0x0",
+            "line 3: \"0x100000000\" is no mark of up to 32 bits in `0x` hexadecimal",
+        ),
+        (
+            "ct mark & 0x == 0x0",
+            "line 3: \"0x\" is no mark of up to 32 bits in `0x` hexadecimal",
+        ),
+        (
+            "ct mark set ct mark | 0x+1",
+            "line 3: \"0x+1\" is no mark of up to 32 bits in `0x` hexadecimal",
+        ),
+        (
+            "ct mark & 0x1 == 0xg",
+            "line 3: \"0xg\" is no mark of up to 32 bits in `0x` hexadecimal",
+        ),
+        (
+            "ct mark & 0x1 == 0x3",
+            "line 3: \"0x00000003\" is no value within its mask",
+        ),
+    ];
+    for (rule, expected) in cases {
+        assert_eq!(unread(&in_chain(rule)), expected, "{rule}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-1. Technique: syntax and boundary values, a test
+/// of the time a connection has left by every comparison nftables writes,
+/// none written among them, and every unit of a time, alone and joined.
+/// Oracle: specification (nftables' grammar, `nft list ruleset`'s output).
+#[test]
+fn every_test_of_a_connection_s_time_left_reads_to_its_comparison_and_time() {
+    let left = |comparison, milliseconds| {
+        vec![Term::Match(Match::Expiration {
+            comparison,
+            milliseconds,
+        })]
+    };
+    let cases: Vec<(&str, Vec<Term>)> = vec![
+        ("ct expiration > 2m", left(Comparison::Greater, 120_000)),
+        (
+            "ct expiration >= 1h30m",
+            left(Comparison::GreaterOrEqual, 5_400_000),
+        ),
+        ("ct expiration < 500ms", left(Comparison::Less, 500)),
+        (
+            "ct expiration <= 1d",
+            left(Comparison::LessOrEqual, 86_400_000),
+        ),
+        ("ct expiration == 30s", left(Comparison::Equal, 30_000)),
+        ("ct expiration != 2m", left(Comparison::NotEqual, 120_000)),
+        ("ct expiration 0s", left(Comparison::Equal, 0)),
+    ];
+    for (rule, expected) in cases {
+        assert_eq!(terms(rule), expected, "{rule}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-1. Technique: partition, each way a test of the
+/// time a connection has left departs from a time nftables writes -- no
+/// unit, no number, a unit it has not, a time past 64 bits of
+/// milliseconds, `>` and `=` apart, nothing at all -- at its line. Oracle:
+/// specification.
+#[test]
+fn a_departure_in_a_connection_s_time_left_is_refused_at_its_line() {
+    let no_time = |written: &str| {
+        format!(
+            "line 3: \"{written}\" is no time in days, hours, minutes, seconds and milliseconds"
+        )
+    };
+    for written in ["120", "m", "2x", "2m30", "999999999999999999d"] {
+        assert_eq!(
+            unread(&in_chain(&format!("ct expiration > {written}"))),
+            no_time(written),
+            "{written}"
+        );
+    }
+    assert_eq!(
+        unread(&in_chain("ct expiration > = 2m")),
+        "line 3: `=` where a time belongs"
+    );
+    assert_eq!(
+        unread(&in_chain("ct expiration")),
+        "line 3: the end of the line where a time belongs"
     );
 }

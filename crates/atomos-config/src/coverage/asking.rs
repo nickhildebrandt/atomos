@@ -63,6 +63,7 @@ fn asked_ports(check: &Check) -> Option<(&str, Ports)> {
         | Check::WindowScaled { network, port, .. }
         | Check::Unspoofed { network, port, .. }
         | Check::BogonRefused { network, port }
+        | Check::Proven { network, port }
         | Check::AnsweredAfar { network, port } => Some(one(network, *port)),
         Check::Exposed {
             network,

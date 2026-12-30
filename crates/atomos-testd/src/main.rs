@@ -663,6 +663,23 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     })
 }
 
+/// What anybody may send in the prober's own name (attack-r9-1) -- SYNs it
+/// never completes, and handshake initiations no key made -- how it ended,
+/// or none where `verb` names neither.
+fn in_its_name(verb: &str, rest: &[String]) -> Option<ExitCode> {
+    Some(match verb {
+        "syns-in-its-name" => {
+            probe::proven::syns_in_its_name(rest, probe::forged::raw_sender, &probe::proven::SYNS)
+        }
+        "initiations-in-its-name" => probe::proven::initiations_in_its_name(
+            rest,
+            atomos_syscall_process::random::Source,
+            &probe::proven::INITIATIONS,
+        ),
+        _ => return None,
+    })
+}
+
 /// What the kernel refuses a process, asked from inside one -- how it
 /// ended, or none where `verb` names neither: whether it lays a helper's
 /// layers for a process without privileges (decision 0139), and whether
@@ -677,13 +694,15 @@ fn kernel_refusal(verb: &str, rest: &[String]) -> Option<ExitCode> {
 }
 
 /// A verb answered apart from [`subcommand`]'s own -- the kernel's
-/// refusals, systemd's manager, the machine's SSH server, the clock -- how
-/// it ended, or none where `verb` names none of them.
+/// refusals, systemd's manager, the machine's SSH server, the clock, what
+/// is sent in the prober's own name -- how it ended, or none where `verb`
+/// names none of them.
 fn apart(verb: &str, rest: &[String]) -> Option<ExitCode> {
     kernel_refusal(verb, rest)
         .or_else(|| manager_verb(verb, rest))
         .or_else(|| ssh_verb(verb, rest))
         .or_else(|| clock_verb(verb, rest))
+        .or_else(|| in_its_name(verb, rest))
 }
 
 /// The machine's SSH server, asked from a network as a client meets it --
@@ -1926,6 +1945,8 @@ mod tests {
             "send-syn",
             "watch-segments",
             "flood-syns",
+            "syns-in-its-name",
+            "initiations-in-its-name",
             "flood-discoveries",
             "ask-from-vlan",
             "attach-ppp",

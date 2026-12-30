@@ -24,11 +24,14 @@
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 
+use atomos_ip_address::Family;
+
 use super::{
     Breaker, Check, Expectation, Level, Origin, Why, answers, quoted, reassigned, request_taken,
 };
 use crate::filtering::{RECEIVE_BUFFER_ASKED, WINDOW_SCALE};
 use crate::machine::Subsystem;
+use crate::openings::Counting;
 use crate::schema::Config;
 use crate::schema::firewall::{
     Connections, Port, Protocol, RULESET_FILE, RULESET_UNIT, Rated, Route, Way,
@@ -91,6 +94,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(within_the_subnet(config));
     out.extend(ceilings(config));
     out.extend(opening_limits(config));
+    out.extend(proven(config));
     out.extend(answering(config));
     out.extend(flood_and_forgery(config));
     out.extend(reputation(config));
@@ -135,14 +139,29 @@ fn opening_limits(config: &Config) -> Vec<Expectation> {
                 .map(move |opening| (network, opening))
         })
         .map(|(network, opening)| {
-            let (new, key) = (opening.limit().counting.nft(), opening.limit().by.nft());
+            let counting = opening.limit().counting;
+            let key = opening.limit().by.nft();
+            // A handshake's sender WireGuard has answered is counted on the
+            // answers instead: the count of what arrives asks the set of
+            // them first.
+            let then = match counting {
+                Counting::HandshakeBegunOrAnswered => " ip saddr != @",
+                Counting::EveryPacket | Counting::CompletedConnection | Counting::NewFlow => {
+                    " update @"
+                }
+            };
             let rule = format!(
-                "iifname \"{}\" {} dport {}{new} update @",
+                "iifname \"{}\" {} dport {}{}{then}",
                 opening.network(),
                 opening.protocol().word(),
-                opening.port()
+                opening.port(),
+                counting.counted(Family::Ipv4)
             );
-            let limit = format!("{{ {key} limit rate over {} }} drop", opening.limit().nft());
+            let limit = format!(
+                "{{ {key} limit rate over {} }}{}",
+                opening.limit().nft(),
+                counting.refused()
+            );
             Expectation {
                 breaker: without_rules("input", &rule),
                 id: format!(
@@ -158,9 +177,10 @@ fn opening_limits(config: &Config) -> Vec<Expectation> {
                         "sh".to_owned(),
                         "-c".to_owned(),
                         format!(
-                            "nft list ruleset | grep -F -- {} | grep -qF -- {}",
+                            "nft list ruleset | grep -F -- {} | grep -qF -- {}{}",
                             quoted(&rule),
-                            quoted(&limit)
+                            quoted(&limit),
+                            rest_of_the_count(opening)
                         ),
                     ],
                 },
@@ -172,6 +192,174 @@ fn opening_limits(config: &Config) -> Vec<Expectation> {
     // network come in order of their protocol and port.
     out.dedup_by(|one, other| one.id == other.id);
     out
+}
+
+/// Each sender's ceiling spent by nothing sent in its name (attack-r9-1),
+/// asked by the prober at its own address: on each network's SSH opening
+/// the SYN proxy does not answer -- the TCP opening with the lowest
+/// ceiling, which a counter of SYNs would let a forger spend with the
+/// fewest -- and at each `WireGuard` port the
+/// prober stands as a device of, one whose pair the build made (Q-159) or
+/// the test's own (Q-251). Broken by the count line the ruleset had before
+/// -- each SYN counted, or each initiation from an answered address --
+/// put first in the input chain, at the opening's set, which this read
+/// from the rule that counts there now; mended by the table put back.
+///
+/// Verifies: REQ-FIREWALL-210, REQ-FIREWALL-223
+/// Class: P.
+fn proven(config: &Config) -> Vec<Expectation> {
+    let openings = crate::openings::openings(config);
+    let mut out: Vec<Expectation> = Vec::new();
+    for network in &config.networks {
+        for opening in openings
+            .iter()
+            .filter(|opening| opening.network() == network.name.value)
+        {
+            let asked = match opening.of() {
+                // Where the SYN proxy answers, its cookie and `proven`
+                // count the connection, and its answer to the client is no
+                // sign of what the ruleset counts.
+                crate::openings::Of::Ssh => !crate::filtering::is_proxied(config, opening),
+                crate::openings::Of::WireGuard(joined) => config
+                    .wireguard
+                    .iter()
+                    .filter(|access| access.network.value == *joined)
+                    .any(|access| {
+                        access
+                            .peers
+                            .value
+                            .iter()
+                            .any(crate::schema::wireguard::Peer::generated)
+                            || super::wireguard::the_tests_device(config, access).is_some()
+                    }),
+                _ => false,
+            };
+            if !asked {
+                continue;
+            }
+            let (protocol, port) = (opening.protocol(), opening.port());
+            let counting = opening.limit().counting;
+            let now = format!(
+                "iifname \"{}\" {} dport {port}{}",
+                opening.network(),
+                protocol.word(),
+                counting.counted(Family::Ipv4)
+            );
+            let before = format!(
+                "iifname \"{}\" {} dport {port}{} update @",
+                opening.network(),
+                protocol.word(),
+                // Each SYN, as each flow's first packet is counted.
+                match counting {
+                    Counting::HandshakeBegunOrAnswered => counting.counted(Family::Ipv4),
+                    _ => Counting::NewFlow.counted(Family::Ipv4),
+                }
+            );
+            let limit = format!(
+                " {{ {} limit rate over {} }} drop",
+                opening.limit().by.nft(),
+                opening.limit().nft()
+            );
+            out.push(Expectation {
+                breaker: Breaker::Commands {
+                    breaks: format!(
+                        "{SAVE} && set=$(nft list chain inet atomos input | grep -F -- {} | sed \
+                         -n 's/.* update @\\([^ ]*\\) .*/\\1/p' | head -n 1) && test -n \"$set\" \
+                         && nft insert rule inet atomos input {}\"$set\"{}",
+                        quoted(&now),
+                        quoted(&before),
+                        quoted(&limit)
+                    ),
+                    mends: PUT_BACK.to_owned(),
+                },
+                id: format!(
+                    "firewall:proven/{}/{}/{port}",
+                    opening.network(),
+                    protocol.word()
+                ),
+                level: Level::Four,
+                origin: Origin::declared("networks.name", network.name.defined.line()),
+                check: Check::Proven {
+                    network: opening.network().to_owned(),
+                    port: match protocol {
+                        Protocol::Tcp => Port::tcp(port),
+                        Protocol::Udp => Port::udp(port),
+                    },
+                },
+            });
+        }
+    }
+    out.dedup_by(|one, other| one.id == other.id);
+    out
+}
+
+/// The rest of `opening`'s claim, beside the rule that counts what
+/// arrives. Where it counts connections: the rule that drops the rest of a
+/// connection refused over the ceiling, and the guard of the connection
+/// table -- the handshakes each address may begin
+/// ([`crate::openings::HANDSHAKES_BEGUN`], as many at once as
+/// [`crate::openings::Opening::handshakes_begun_at_once`] says) -- with the
+/// rule that counts and drops those begun past it. Where a `WireGuard`
+/// handshake is counted: what the output chain counts of the answers to
+/// each address, and its record of the addresses answered, without which an
+/// answered sender would have no ceiling at all (review 1 of attack-r9-1).
+/// Nothing elsewhere.
+fn rest_of_the_count(opening: &crate::openings::Opening) -> String {
+    let (network, port) = (opening.network(), opening.port());
+    let has = |rule: &str| format!(" && nft list ruleset | grep -qF -- {}", quoted(rule));
+    let has_both = |rule: &str, then: &str| {
+        format!(
+            " && nft list ruleset | grep -F -- {} | grep -qF -- {}",
+            quoted(rule),
+            quoted(then)
+        )
+    };
+    match opening.limit().counting {
+        Counting::CompletedConnection => {
+            let past = crate::openings::mark_bits(crate::openings::HANDSHAKE_PAST_THE_GUARD);
+            let refused = crate::openings::mark_bits(crate::openings::CONNECTION_REFUSED);
+            [
+                has(&format!(
+                    "iifname \"{network}\" tcp dport {port} ct mark & {refused} == {refused} drop"
+                )),
+                has_both(
+                    &format!("iifname \"{network}\" tcp dport {port} ct state new update @"),
+                    &format!(
+                        "{{ ip saddr limit rate over {}/second burst {} packets }} ct mark set ct \
+                         mark | {past}",
+                        crate::openings::HANDSHAKES_BEGUN,
+                        opening.handshakes_begun_at_once()
+                    ),
+                ),
+                has_both(
+                    &format!(
+                        "iifname \"{network}\" tcp dport {port} ct mark & {past} == {past} counter \
+                         name"
+                    ),
+                    " drop",
+                ),
+            ]
+            .concat()
+        }
+        Counting::HandshakeBegunOrAnswered => {
+            let answer = format!(
+                "udp sport {port} {} update @",
+                crate::openings::HANDSHAKE_ANSWERED
+            );
+            [
+                has_both(
+                    &answer,
+                    &format!(
+                        ".answers {{ ip daddr limit rate over {} }} drop",
+                        opening.limit().nft()
+                    ),
+                ),
+                has_both(&answer, ".answered { ip daddr }"),
+            ]
+            .concat()
+        }
+        Counting::EveryPacket | Counting::NewFlow => String::new(),
+    }
 }
 
 /// What the configuration declares of the machine's traffic, for the

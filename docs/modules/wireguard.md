@@ -243,7 +243,7 @@ Decided here and not offered:
 
 | Port | Opened on | Limit, per sender |
 | --- | --- | --- |
-| The access's `port`, UDP (51820 unless written) | The exposed network, and nowhere else | 60 handshakes begun a second from one address, a burst of 256 |
+| The access's `port`, UDP (51820 unless written) | The exposed network, and nowhere else | 60 handshakes a second with one address, a burst of 256: begun by it until WireGuard has answered it, answered to it after |
 
 [`firewall`](firewall.md) derives the opening from the block and writes it with
 the reason beside it — "WireGuard into vpn". The port is kept from the
@@ -255,7 +255,11 @@ seconds while it is away and all at once when the line returns, stay under it
 ([`firewall`](firewall.md#declared-ports)). WireGuard's own limiter in the kernel
 (`ratelimiter.c`) stays behind it, and a source that does not know the
 server's public key cannot make a handshake's first MAC and is dropped
-unanswered.
+unanswered. Once WireGuard has answered an address -- or dialled it, as a
+link's end does -- that address is counted on the responses WireGuard sends
+it, never on what arrives in its name, so that nobody without a peer's key
+spends a peer's ceiling (attack-r9-1;
+[`firewall`](firewall.md#declared-ports)).
 
 A network of the VPN's own is a network this machine runs, in the matrix as
 any other: it is served DNS and the time on its own interface, and reaches

@@ -204,12 +204,13 @@ type Rule (
 )
 
 # A way the ruleset may take a packet: what becomes of it, the rule or
-# policy that drops it or hands it to the SYN proxy, the rules that accept
-# it on its way, and what this way holds for -- a value of what the packet
-# does not say, what a set the model does not fill holds, a limit over or
-# within; nothing where it is the packet's one way.
+# policy that drops it, refuses it with a reset or hands it to the SYN
+# proxy, the rules that accept it on its way, and what this way holds for
+# -- a value of what the packet does not say, what a set the model does not
+# fill holds, a limit over or within, what its connection's mark and time
+# left are; nothing where it is the packet's one way.
 type Fate (
-  verdict: (accepted, dropped, proxied),
+  verdict: (accepted, dropped, proxied, reset),
   decidedBy: ?Rule,
   acceptedBy: []Rule,
   assuming: []string
