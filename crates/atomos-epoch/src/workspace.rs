@@ -10,6 +10,12 @@
 //! `path` in `[workspace.dependencies]`; any other crate comes from a
 //! registry, pinned by the lock, and is taken into an epoch by its version,
 //! source and checksum ([`atomos_cargo::lock::Package::pinned`]).
+//!
+//! The workspace's own manifest is taken into an epoch by what it can
+//! change of what a crate compiles to ([`Workspace::manifest`]): every
+//! table and key of it, in one spelling, but those that say only which
+//! crates the workspace has and where, or which lints it denies
+//! ([`unframed`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -41,6 +47,12 @@ pub struct Workspace {
     /// What each crate of the workspace links, by its package's name: the
     /// names its `[dependencies]` give.
     linked: BTreeMap<String, Vec<String>>,
+    /// The root of each such crate's library, from its directory, by its
+    /// package's name.
+    libraries: BTreeMap<String, PathBuf>,
+    /// The workspace's manifest as an epoch takes it in: its canonical form
+    /// without what [`unframed`] leaves out.
+    framed: String,
     /// The files whose change changes what this says: the manifests --
     /// every member's, whose features cargo unifies -- and the lock.
     watched: Vec<PathBuf>,
@@ -71,7 +83,14 @@ impl Workspace {
     pub fn read(root: &Path) -> Result<Self, Error> {
         let manifest_path = root.join("Cargo.toml");
         let lock_path = root.join("Cargo.lock");
-        let manifest = manifest_of(&manifest_path)?;
+        let text = text_of(&manifest_path)?;
+        let refused = |why| Error::Cargo {
+            path: manifest_path.clone(),
+            why,
+        };
+        let manifest = atomos_cargo_workspace::manifest::read(&text).map_err(refused)?;
+        let framed =
+            atomos_cargo_workspace::manifest::canonical(&text, &unframed).map_err(refused)?;
         let lock =
             atomos_cargo::lock::read(&text_of(&lock_path)?).map_err(|why| Error::Locked {
                 path: lock_path.clone(),
@@ -96,6 +115,7 @@ impl Workspace {
             .map(|(name, place)| (manifest.package(name).to_owned(), root.join(place)))
             .collect();
         let mut linked = BTreeMap::new();
+        let mut libraries = BTreeMap::new();
         for package in &lock.packages {
             // A crate of the workspace that no crate depends on -- a
             // program, a test harness -- has no entry there, and nothing
@@ -104,7 +124,9 @@ impl Workspace {
                 continue;
             };
             let path = place.join("Cargo.toml");
-            linked.insert(package.name.clone(), manifest_of(&path)?.linked);
+            let member = manifest_of(&path)?;
+            libraries.insert(package.name.clone(), PathBuf::from(member.library_root()));
+            linked.insert(package.name.clone(), member.linked);
             watched.push(path);
         }
 
@@ -143,8 +165,26 @@ impl Workspace {
             graph,
             ours,
             linked,
+            libraries,
+            framed,
             watched,
         })
+    }
+
+    /// The workspace's manifest as an epoch takes it in: every value it
+    /// sets, in one spelling, but those [`unframed`] leaves out
+    /// ([`atomos_cargo_workspace::manifest::canonical`]).
+    #[must_use]
+    pub fn manifest(&self) -> &str {
+        &self.framed
+    }
+
+    /// The root of a crate of the workspace's library, from its directory,
+    /// by its package's name: `[lib]`'s `path`, or Cargo's `src/lib.rs`.
+    /// None for a crate that is not the workspace's.
+    #[must_use]
+    pub fn library(&self, package: &str) -> Option<&Path> {
+        self.libraries.get(package).map(PathBuf::as_path)
     }
 
     /// The workspace's directory, as the build script reaches it.
@@ -219,6 +259,39 @@ impl Workspace {
         }
         foundation
     }
+}
+
+/// Whether the key of the workspace's manifest at `path` -- its keys from
+/// the root -- beside the keys `beside` of its table is left out of every
+/// epoch: each says only which crates
+/// the workspace has, where they are, or which lints it denies, none of
+/// which changes what a crate compiles to.
+///
+/// - `[workspace]`'s `members` and `exclude`: which crates the workspace
+///   builds. A member's manifest can change the features cargo resolves in
+///   a crate beneath an epoch, and an epoch takes those in as resolved,
+///   and the manifests whole while they are not written anew.
+/// - The `path` and the `version` of an entry of `[workspace.dependencies]`
+///   that has a `path`: where a crate of the workspace is, and the version
+///   Cargo holds that crate's own to, which selects nothing -- the crate is
+///   the one at the path. Where it is beneath an epoch, the epoch takes in
+///   each of its files by its path, its manifest with its version among
+///   them; the entry's other keys -- its `features`, its
+///   `default-features`, its `package` -- are taken in. An entry of a path
+///   and a version alone is a table every key of which is left out, and is
+///   left out with it. A registry's crate's `version` is taken in.
+/// - `[workspace.lints]`: which lints the compiler and Clippy deny, which
+///   changes what is refused, never what is compiled.
+///
+/// Every other key is taken in, a table no epoch knows among them: the
+/// profiles, `[workspace.package]`, `resolver`, a registry's crate's entry.
+/// It is a list of what is left out, never of what is taken in, so that a
+/// table Cargo grows is taken in until it is shown to change nothing.
+#[must_use]
+pub fn unframed(path: &[&str], beside: &[&str]) -> bool {
+    matches!(path, ["workspace", "members" | "exclude" | "lints"])
+        || matches!(path, ["workspace", "dependencies", _, "path" | "version"])
+            && beside.contains(&"path")
 }
 
 /// A file of the workspace, as text.
