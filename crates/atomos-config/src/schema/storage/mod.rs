@@ -24,6 +24,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 
 pub mod zfs;
 
@@ -253,6 +254,182 @@ impl Holds {
     }
 }
 
+impl Shaped for Holds {
+    const SHAPE: Shape = {
+        let (Some(Self::Backups | Self::State | Self::Builds | Self::Tests) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "backups",
+                help: "The backups of its site's machines: its machine is the site's hub (Q-454, \
+                    decision 0058). A choice, written on one pool of a site (Q-518): the site's \
+                    `backup.every` and `backup.keep` follow it.",
+            },
+            Word {
+                word: "state",
+                help: "The machine's own state -- its journal, its device vault, what its \
+                    services keep -- where it has several pools: a choice, written on one of them \
+                    (Q-518). On a machine with one pool, its state is there, which follows.",
+            },
+            Word {
+                word: "builds",
+                help: "The project's builds: the cache its images are built from lives here, so \
+                    its machine builds them (Q-472). A choice, written by hand as every powerful \
+                    role is (Q-394); refused in an image project, on a class and on a router \
+                    pair.",
+            },
+            Word {
+                word: "tests",
+                help: "The project's tests: `atomos test`'s simulation of the whole \
+                    infrastructure runs here, and the newest real backups are restored into it \
+                    (Q-386) -- production data, a choice of its own beside `builds`. Refused in \
+                    an image project, on a class and on a router pair.",
+            },
+        ]))
+    };
+}
+
+impl Described for Pool {
+    const BLOCK: &'static Block = {
+        let (name, disks, survives, accelerate, encrypted, external, datasets, capacity, holds) =
+            match None::<&Self> {
+                Some(Self {
+                    name,
+                    disks,
+                    survives,
+                    accelerate,
+                    encrypted,
+                    external,
+                    datasets,
+                    capacity,
+                    holds,
+                    holds_written: _,
+                }) => (
+                    Some(name),
+                    Some(disks),
+                    Some(survives),
+                    Some(accelerate),
+                    Some(encrypted),
+                    Some(external),
+                    Some(datasets),
+                    Some(capacity),
+                    Some(holds),
+                ),
+                None => (None, None, None, None, None, None, None, None, None),
+            };
+        &Block {
+            name: "Pool",
+            help: "A set of disks managed as one ZFS pool.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused(
+                        "the pool's name, which the installer and the settings name it by",
+                    ),
+                    "Pool name. Becomes the ZFS pool's name, which `zpool import` finds it by, and \
+                        is how the installer and the settings file refer to it.",
+                ),
+                Field::of(
+                    disks,
+                    "disks",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "how many disks; a wrong count silently changes what the pool keeps (D4)",
+                    ),
+                    "How many disks this pool needs. The installer refuses an assignment with \
+                        fewer.",
+                ),
+                Field::of(
+                    survives,
+                    "survives",
+                    Kind::Standard,
+                    Absence::Standard(
+                        "the decision table's number for its disks and medium (decision 0100)",
+                    ),
+                    "How many of its disks the pool may lose and keep its data: atomos's \
+                        number for its count of disks and their medium -- a three-way mirror at \
+                        three disks, RAIDZ2 from four rotational ones -- written only below it, \
+                        as a weakening held until acknowledged; that number itself, or more, is \
+                        refused.",
+                ),
+                Field::of(
+                    accelerate,
+                    "accelerate",
+                    Kind::Part,
+                    Absence::Nothing("the installation's plan decides by the disks it finds"),
+                    "Which of the pool's work its machine's faster disks take: each written \
+                        `true`, required -- the installation refuses a machine without the disks \
+                        for it -- or `false`, never. Refused until the installation's plan is \
+                        built.",
+                ),
+                Field::of(
+                    encrypted,
+                    "encrypted",
+                    Kind::Standard,
+                    Absence::Standard(
+                        "false, until the vault opens at boot by a TPM and encryption is the \
+                            standard (M8.4)",
+                    ),
+                    "ZFS's own encryption (Q-369): `aes-256-gcm`, with a key of the pool's own \
+                        derived from the vault (Q-131), loaded as a credential and written \
+                        nowhere. Off unless asked for. Kept with where it was written, so that a \
+                        claim about it can point there; read it through `Pool::is_encrypted`.",
+                ),
+                Field::of(
+                    external,
+                    "external",
+                    Kind::Fact,
+                    Absence::Filled("false"),
+                    "Whether the pool's members may be on a disk anybody can take out -- USB, an \
+                        SD card, Thunderbolt, IEEE 1394 (Q-370). Off unless asked for: the image \
+                        carries the answer, signed with it, and the machine refuses a member found \
+                        on such a disk of a pool that does not say so, whatever the list on the \
+                        ESP says of it. Kept with where it was written, for the warning it raises; \
+                        read it through `Pool::is_external`.",
+                ),
+                Field::of(
+                    datasets,
+                    "datasets",
+                    Kind::List,
+                    Absence::Nothing("none: no dataset of the operator's own on it"),
+                    "What is mounted from this pool, and where.",
+                ),
+                Field::of(
+                    capacity,
+                    "capacity",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none; on a virtual machine, refused: the room its partition offers, which \
+                            only the operator knows the machine will need; written nowhere else",
+                    ),
+                    "The room the pool's partition offers, on a virtual machine's disk, which the \
+                        build makes (Q-070) -- sparse, so that it costs the host what is written \
+                        alone: required there, as only the operator knows what the machine will \
+                        hold, and refused on any other target, whose pools are as large as the \
+                        disks the installer finds.",
+                ),
+                Field::of(
+                    holds,
+                    "holds",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "nothing but its datasets; `atomos validate` refuses it missing, with the \
+                            line to copy and the pool recommended, where a machine has several \
+                            pools and none holds `state`, and in a managed project where no single \
+                            machine's pool holds `builds` and `tests`; `backups` makes its machine \
+                            the backup hub of its site, which pulls every single machine there with \
+                            a pool (Q-454)",
+                    ),
+                    "What the pool holds besides its datasets: `backups`, which makes its machine \
+                        the backup hub of its site (Q-454, decision 0058). Nothing unless written.",
+                ),
+            ],
+        }
+    };
+}
+
 impl Pool {
     /// The words its `holds` writes: none where it writes none.
     #[must_use]
@@ -338,6 +515,56 @@ pub struct Accelerate {
     pub reads: Option<Spanned<bool>>,
 }
 
+impl Described for Accelerate {
+    const BLOCK: &'static Block = {
+        let (metadata, sync, reads) = match None::<&Self> {
+            Some(Self {
+                metadata,
+                sync,
+                reads,
+            }) => (Some(metadata), Some(sync), Some(reads)),
+            None => (None, None, None),
+        };
+        &Block {
+            name: "Accelerate",
+            help: "Which of a pool's work its machine's faster disks take: each key `true`, \
+                required, or `false`, never; one not written as the installation's plan decides \
+                by the disks it finds.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    metadata,
+                    "metadata",
+                    Kind::Standard,
+                    Absence::Standard("the installation's plan's, by the disks it finds"),
+                    "A special vdev, a mirror on flash with one leg more than the pool survives: \
+                        its metadata, its small blocks, its databases whole and the intent log. \
+                        The plan's own on rotational disks wherever flash is assigned, and \
+                        required for dRAID.",
+                ),
+                Field::of(
+                    sync,
+                    "sync",
+                    Kind::Standard,
+                    Absence::Standard("the installation's plan's, by the disks it finds"),
+                    "Synchronous writes on flash that keeps what it acknowledged through a power \
+                        cut: on the special vdev, else a log of their own. The plan's own where \
+                        log-grade flash and sync-heavy data meet.",
+                ),
+                Field::of(
+                    reads,
+                    "reads",
+                    Kind::Fact,
+                    Absence::Nothing("none: never the plan's own"),
+                    "A cache of what is read, L2ARC: never the plan's own, as it costs memory and \
+                        helps only where the ARC's ghost lists show it would hit -- written `true` \
+                        alone.",
+                ),
+            ],
+        }
+    };
+}
+
 /// What a dataset holds, which its properties follow (zfs-tuning §5.2):
 /// none written for files of every kind, the general case.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -369,6 +596,35 @@ impl Workload {
     }
 }
 
+impl Shaped for Workload {
+    const SHAPE: Shape = {
+        let (Some(Self::Media | Self::Archive | Self::Database | Self::Vm | Self::Logs) | None) =
+            None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "media",
+                help: "Large files read and written whole: video, pictures, music.",
+            },
+            Word {
+                word: "archive",
+                help: "Written once, read rarely.",
+            },
+            Word {
+                word: "database",
+                help: "A database's pages, small and written in place.",
+            },
+            Word {
+                word: "vm",
+                help: "A virtual machine's data.",
+            },
+            Word {
+                word: "logs",
+                help: "Logs, appended to.",
+            },
+        ]))
+    };
+}
+
 /// One dataset of a pool and its mount point: `<pool>/<name>`, mounted at
 /// `path`.
 #[derive(Debug, Clone, Deserialize)]
@@ -391,6 +647,59 @@ pub struct Dataset {
     /// workload are built (M19.20) and refused until then (`not_built`).
     #[serde(default)]
     pub zfs: Option<Spanned<zfs::Properties>>,
+}
+
+impl Described for Dataset {
+    const BLOCK: &'static Block = {
+        let (name, path, holds, zfs) = match None::<&Self> {
+            Some(Self {
+                name,
+                path,
+                holds,
+                zfs,
+            }) => (Some(name), Some(path), Some(holds), Some(zfs)),
+            None => (None, None, None, None),
+        };
+        &Block {
+            name: "Dataset",
+            help: "One dataset of a pool and its mount point: `<pool>/<name>`, mounted at `path`.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused("the dataset's name, `<pool>/<name>`"),
+                    "The dataset's name inside the pool.",
+                ),
+                Field::of(
+                    path,
+                    "path",
+                    Kind::Fact,
+                    Absence::Refused("where it is mounted; nothing else says it"),
+                    "Absolute path it is mounted at: `path`, as a mount's is.",
+                ),
+                Field::of(
+                    holds,
+                    "holds",
+                    Kind::Fact,
+                    Absence::Nothing("files of every kind, the general case"),
+                    "What it holds, where that is not files of every kind -- which only its \
+                        operator knows of the data, and its properties follow. Refused until the \
+                        profiles per workload are built.",
+                ),
+                Field::of(
+                    zfs,
+                    "zfs",
+                    Kind::Part,
+                    Absence::Standard("ZFS's own, as its workload's profile sets it"),
+                    "ZFS's own properties, for a workload atomos has no word for: an \
+                        allow-list, set on the machine once the profiles per workload are built, \
+                        and refused until then.",
+                ),
+            ],
+        }
+    };
 }
 
 /// The field that says where a dataset is mounted.

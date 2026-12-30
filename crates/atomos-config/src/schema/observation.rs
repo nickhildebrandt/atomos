@@ -29,6 +29,7 @@ use serde::Deserialize;
 
 use super::{VaultRef, at};
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// The path a workload's metrics are assumed at where `path` is not
 /// written: Prometheus's convention, assumed conservatively (the
@@ -63,6 +64,68 @@ pub struct Metrics {
     /// fewer is the workload's own bound.
     #[serde(default)]
     pub series_limit: Option<Spanned<u32>>,
+}
+
+impl Described for Metrics {
+    const BLOCK: &'static Block = {
+        let (port, path, bearer_token, series_limit) = match None::<&Self> {
+            Some(Self {
+                port,
+                path,
+                bearer_token,
+                series_limit,
+            }) => (
+                Some(port),
+                Some(path),
+                Some(bearer_token),
+                Some(series_limit),
+            ),
+            None => (None, None, None, None),
+        };
+        &Block {
+            name: "Metrics",
+            help: "The endpoint a workload serves its own metrics at, in Prometheus's \
+                exposition format.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    port,
+                    "port",
+                    Kind::Fact,
+                    Absence::Refused("where it serves them; a fact of the program"),
+                    "The port it serves them on, as its program sets it: a port of its own, \
+                        which no network need reach -- the collector reaches it from the machine or the \
+                        cluster -- or one of those it speaks on.",
+                ),
+                Field::of(
+                    path,
+                    "path",
+                    Kind::Fact,
+                    Absence::Assumed(
+                        "`/metrics`, Prometheus's convention, assumed conservatively (`PATH`)",
+                    ),
+                    "The path it serves them at, `/metrics` where not written.",
+                ),
+                Field::of(
+                    bearer_token,
+                    "bearer_token",
+                    Kind::Fact,
+                    Absence::Nothing("none: its endpoint asks for no token"),
+                    "The bearer token (RFC 6750) its endpoint asks for, from the vault: a \
+                        credential presented across the network, which raises the held finding \
+                        `metrics-bearer-token`.",
+                ),
+                Field::of(
+                    series_limit,
+                    "series_limit",
+                    Kind::Standard,
+                    Absence::Standard("20000 series a scrape keeps, the standard (`SERIES_LIMIT`)"),
+                    "The most series one scrape keeps, where more than 20000: held as \
+                        `metrics-series-limit-raised`; fewer is the workload's own bound.",
+                ),
+            ],
+        }
+    };
 }
 
 impl Metrics {

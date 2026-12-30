@@ -667,7 +667,12 @@ image file. Built with this amendment.
   `## A machine's file` of `docs/schema/fields.md` and the word `machine`
   that names that section in the removed keys' paths (`schema::removed`)
   and in the schema tests' table (`tests/common/schema.rs`'s
-  `Kind::section`).
+  `Kind::section`). *Amended 2026-12-29* (block schemaregistry4,
+  [decision 0320](0320-the-schema-registry-described-beside-the-reader-s-types.md)
+  §8): that table and `tests/common/schema.rs` are gone with the serde
+  walk; the field table is generated from the schema registry and its
+  section says `## An image file`, and the removed keys' paths name
+  `image`.
 - **Folders:** a project is one directory: `atomos.project.yaml`, one
   image file per entry, and the files those name (a file to lay, a
   template). An image file stands beside the project file as

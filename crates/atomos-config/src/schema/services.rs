@@ -45,6 +45,7 @@ use super::units::{ACCOUNT_NAME, Program, named};
 use super::{Config, at, once, validate_absolute_path};
 use crate::error::Error;
 use crate::protocols::Spoken;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// The first port nobody but root binds: a service that answers on one below
 /// it is granted the one capability that binds it, and nothing else.
@@ -211,6 +212,183 @@ pub struct Service {
 #[must_use]
 pub fn state_of(name: &str) -> String {
     format!("/var/lib/{name}")
+}
+
+impl Described for Service {
+    const BLOCK: &'static Block = {
+        let (
+            name,
+            package,
+            command,
+            speaks,
+            ports,
+            reachable_from,
+            countries,
+            reads,
+            metrics,
+            dashboards,
+            devices,
+            requires,
+        ) = match None::<&Self> {
+            Some(Self {
+                name,
+                package,
+                command,
+                speaks,
+                ports,
+                reachable_from,
+                countries,
+                reads,
+                metrics,
+                dashboards,
+                devices,
+                requires,
+            }) => (
+                Some(name),
+                Some(package),
+                Some(command),
+                Some(speaks),
+                Some(ports),
+                Some(reachable_from),
+                Some(countries),
+                Some(reads),
+                Some(metrics),
+                Some(dashboards),
+                Some(devices),
+                Some(requires),
+            ),
+            None => (
+                None, None, None, None, None, None, None, None, None, None, None, None,
+            ),
+        };
+        &Block {
+            name: "Service",
+            help: "One service.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused("the service's name, its unit's"),
+                    "What the operator calls it: its unit is `<name>.service`, and its directories \
+                        `/run/<name>` and `/var/lib/<name>`.",
+                ),
+                Field::of(
+                    package,
+                    "package",
+                    Kind::Fact,
+                    Absence::Nothing("none: the program is one the image has already"),
+                    "The Debian package that brings the program, installed as packages are; \
+                        absent, the program is one the image has already. The units the package \
+                        enables do not start: the service is the unit atomos writes.",
+                ),
+                Field::of(
+                    command,
+                    "command",
+                    Kind::Fact,
+                    Absence::Refused("the program it runs; nothing else says it"),
+                    "The program and its arguments, the program by its absolute path. It runs in \
+                        the foreground: systemd keeps it, and what it writes to its standard \
+                        output and error is the journal's.",
+                ),
+                Field::of(
+                    speaks,
+                    "speaks",
+                    Kind::Opening,
+                    Absence::Nothing("none: the service answers nobody"),
+                    "The application protocols it answers in, `https`, each on the ports its \
+                        standard gives it -- or the one written after it, `postgresql/15432` -- \
+                        or, for software atomos's catalogue does not describe, a transport and \
+                        port, `tcp/7777`: each port opened on every network `reachable_from` \
+                        names and on no other. Absent, it answers on none.",
+                ),
+                Field::of(
+                    ports,
+                    "ports",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written -- a service says what it speaks, \
+                            never which port (Q-336, decision 0082)",
+                    ),
+                    "The port numbers it answered on before it said what it speaks: refused \
+                        wherever it is written (Q-336).",
+                ),
+                Field::of(
+                    reachable_from,
+                    "reachable_from",
+                    Kind::Opening,
+                    Absence::Nothing(
+                        "none: no network reaches it; refused missing beside `speaks`",
+                    ),
+                    "The networks that reach what it speaks. Required with `speaks`, and refused \
+                        without it.",
+                ),
+                Field::of(
+                    countries,
+                    "countries",
+                    Kind::Narrowing,
+                    Absence::Nothing(
+                        "the whole internet: a service is reached from every country the networks \
+                            it names reach it from",
+                    ),
+                    "The countries the internet reaches its ports from, each ISO 3166's code in \
+                        capitals: a narrowing of a network `reachable_from` names that the \
+                        internet reaches into, by DB-IP's database, fetched and kept current by \
+                        the machine (decision 0092). Absent, the whole internet; refused where no \
+                        network it is reached from is one the internet reaches into.",
+                ),
+                Field::of(
+                    reads,
+                    "reads",
+                    Kind::Fact,
+                    Absence::Nothing("none: it reads the system's own files alone"),
+                    "The paths it reads beyond the system's own files, each of which has to be \
+                        there for it to start -- and is waited for, where a mount brings it. \
+                        Read-only, as everything is to it.",
+                ),
+                Field::of(
+                    metrics,
+                    "metrics",
+                    Kind::Part,
+                    Absence::Nothing(
+                        "none: its folder, dashboard and data sources are there all the same \
+                            (decision 0278 section 1)",
+                    ),
+                    "The endpoint it serves its own metrics at, where it serves any (decision \
+                        0278 section 1).",
+                ),
+                Field::of(
+                    dashboards,
+                    "dashboards",
+                    Kind::Fact,
+                    Absence::Nothing("none: the dashboard atomos makes for it alone"),
+                    "The dashboards people wrote for it, each a file of the project's \
+                        repository, by its path from this file (decision 0278 section 7).",
+                ),
+                Field::of(
+                    devices,
+                    "devices",
+                    Kind::Opening,
+                    Absence::Nothing("none: a `/dev` of its own, with the pseudo devices alone"),
+                    "The devices it opens, each a word of the one vocabulary it shares with the \
+                        kiosk -- but `tun`, whose tunnel no service could make.",
+                ),
+                Field::of(
+                    requires,
+                    "requires",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none: it is started on its own, after nothing of the project's",
+                    ),
+                    "The other services of the project's it requires, by their names: it is \
+                        started after each of them, is not started where one of them fails to \
+                        start, and is stopped or restarted with one that is on purpose \
+                        (`Requires=`, `After=`).",
+                ),
+            ],
+        }
+    };
 }
 
 impl Service {

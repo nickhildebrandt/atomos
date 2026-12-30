@@ -8,7 +8,7 @@
 //! decision 0082).
 //!
 //! The oracle is the layout's table in the decision record (L2), read
-//! here: the schema's walk through serde (`common::schema`) is held to it
+//! here: the schema registry's walk (decision 0320) is held to it
 //! home by home, and the refusals are derived from it, never from a list
 //! of moved keys. The table's installation rows are the settings file's
 //! keys, which `atomos-settings` reads and this crate does not: they are
@@ -22,9 +22,8 @@ use std::path::Path;
 use atomos_config::error::Error;
 use atomos_config::layout::Home;
 use atomos_config::project;
+use atomos_config::schema::registry::{File, registry};
 use atomos_config::schema::removed::is_removed_at;
-
-use common::schema::{Kind, walked};
 
 /// The decision record whose amendment holds the layout's table.
 const RECORD: &str = concat!(
@@ -97,25 +96,29 @@ fn table() -> Vec<Row> {
         .collect()
 }
 
-/// The keys the schema's walk finds in `home`, but those that left the
-/// language: the top of a file's paths, or the keys below a site or an
-/// entry.
+/// The keys the schema registry's walk finds in `home`, but those that
+/// left the language: the top of a file's paths, or the keys below a site
+/// or an entry.
 fn walked_keys(home: Home) -> BTreeSet<String> {
-    let (kind, under) = match home {
-        Home::Project => (Kind::Project, None),
-        Home::Site => (Kind::Project, Some("sites")),
-        Home::Entry => (Kind::Project, Some("machines")),
-        Home::Image => (Kind::Image, None),
+    let (file, under) = match home {
+        Home::Project => (File::Project, None),
+        Home::Site => (File::Project, Some("sites")),
+        Home::Entry => (File::Project, Some("machines")),
+        Home::Image => (File::Image, None),
     };
-    walked(kind)
-        .paths()
+    registry()
+        .paths(file)
         .into_iter()
-        .filter_map(|path| match (under, path.as_slice()) {
-            (None, [key]) => Some(key.clone()),
-            (Some(block), [first, key]) if first == block => Some(format!("{first}.{key}")),
-            _ => None,
+        .map(|path| path.path)
+        .filter(|path| {
+            let keys: Vec<&str> = path.split('.').collect();
+            match (under, keys.as_slice()) {
+                (None, [_]) => true,
+                (Some(block), [first, _]) => *first == block,
+                _ => false,
+            }
         })
-        .filter(|path| !is_removed_at(kind.section(), path))
+        .filter(|path| !is_removed_at(file.word(), path))
         .map(|path| path.rsplit('.').next().unwrap_or_default().to_owned())
         .collect()
 }
