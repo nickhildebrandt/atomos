@@ -364,19 +364,19 @@ mod tests {
     #[test]
     fn a_page_is_asked_over_https_and_held_by_what_it_is_answered() {
         let now = SystemTime::now();
-        let world =
-            atomos_engine::world::signed(now, &["127.0.0.1".to_owned()]).expect("the world");
-        let authority = atomos_engine::world::authority().expect("its authority");
-        let at_key = world
-            .clock
-            .find("-----BEGIN PRIVATE KEY-----")
-            .expect("its key");
-        let (certificate, key) = world.clock.split_at(at_key);
+        let certified = atomos_test_image::world::signed(now, &["127.0.0.1".to_owned()])
+            .expect("the world")
+            .certified
+            .expect("its certificate");
+        let authority = atomos_test_image::world::authority().expect("its authority");
         let mut server = http::Server::start(
             Pages {
                 tls: Arc::new(
-                    Server::presenting(certificate.as_bytes(), key.as_bytes())
-                        .expect("the world's TLS"),
+                    Server::presenting(
+                        certified.certificate.as_bytes(),
+                        certified.key.expose_secret().as_bytes(),
+                    )
+                    .expect("the world's TLS"),
                 ),
             },
             Settings::closing("a page of the world's"),
