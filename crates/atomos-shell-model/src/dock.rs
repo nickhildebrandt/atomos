@@ -37,6 +37,10 @@ pub struct App {
 
 /// One item of the dock.
 #[derive(Debug, Clone, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "four facts the dock shows of an app, each independent of the others -- an app of several windows is running, focused and wanting attention at once -- so no state of one enum stands for them"
+)]
 pub struct Item {
     /// The desktop identifier where the app is installed, else the running
     /// window's app identifier.
@@ -50,8 +54,22 @@ pub struct Item {
     pub running: bool,
     /// Whether the window with the focus is one of its.
     pub focused: bool,
+    /// Whether a window of it wants the person's attention: shown without
+    /// the focus on no ground of the focus's (the rulebook's R22.88), so
+    /// that the person sees which app showed a window and turns to it.
+    pub attention: bool,
     /// What it reported through the launcher API.
     pub entry: Entry,
+}
+
+impl Item {
+    /// Whether it is marked as asking for the person: its app said it is
+    /// urgent through the launcher API, or a window of it wants the
+    /// person's attention.
+    #[must_use]
+    pub const fn urgent(&self) -> bool {
+        self.entry.urgent() || self.attention
+    }
 }
 
 /// The window's app identifier an entry's desktop identifier stands for:
@@ -88,6 +106,7 @@ pub fn items(installed: &[App], desktop: &Desktop, launchers: &Launchers) -> Vec
                 name: app.name.clone(),
                 running: desktop.is_running(id),
                 focused: focused == Some(id),
+                attention: desktop.wants_attention(id),
                 entry: launchers.entry(&app.id),
             }
         })
@@ -100,6 +119,7 @@ pub fn items(installed: &[App], desktop: &Desktop, launchers: &Launchers) -> Vec
                 name: running.to_owned(),
                 running: true,
                 focused: focused == Some(running),
+                attention: desktop.wants_attention(running),
                 entry: Entry::default(),
             });
         }
@@ -129,6 +149,7 @@ mod tests {
                     app_id: (*app_id).to_owned(),
                     title: String::new(),
                     workspace: 0,
+                    attention: 0,
                 })
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
@@ -202,5 +223,39 @@ mod tests {
         assert_eq!(named(&shown), vec![("A", true, true)]);
         assert_eq!(app_id("a.desktop"), "a");
         assert_eq!(app_id("a"), "a");
+    }
+
+    #[test]
+    fn an_app_whose_window_wants_attention_is_marked_urgent() {
+        let mut client = desktop(&[(1, "a")], 1);
+        for (window, app_id) in [(2, "b"), (3, "xterm")] {
+            client
+                .receive(Event::Window {
+                    window,
+                    app_id: app_id.to_owned(),
+                    title: String::new(),
+                    workspace: 0,
+                    attention: 1,
+                })
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+        let _ = client.done();
+        let shown = items(
+            &[app("a.desktop", "A"), app("b.desktop", "B")],
+            client.desktop(),
+            &Launchers::new(),
+        );
+        let urgent: Vec<(&str, bool, bool)> = shown
+            .iter()
+            .map(|item| (item.name.as_str(), item.attention, item.urgent()))
+            .collect();
+        assert_eq!(
+            urgent,
+            [
+                ("A", false, false),
+                ("B", true, true),
+                ("xterm", true, true)
+            ]
+        );
     }
 }

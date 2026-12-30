@@ -622,11 +622,13 @@ impl Dispatch<AtomosDesktopShellV1, ()> for Heard {
                 app_id,
                 title,
                 workspace,
+                attention,
             } => Event::Window {
                 window,
                 app_id: String::from(app_id),
                 title: String::from(title),
                 workspace,
+                attention,
             },
             atomos_desktop_shell_v1::Event::WindowClosed { window } => {
                 Event::WindowClosed { window }

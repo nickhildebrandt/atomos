@@ -16,18 +16,21 @@
 //!
 //! What the person sees -- the workspace shown, the window focused, the
 //! windows open -- is kept with the layouts as it changes, but not from a
-//! window's closing until the person's next key or button press: so that
+//! window's closing until the person's next act -- a key or a button
+//! pressed, or a gesture begun ([`Desktop::person_acted`]): so that
 //! windows closed by the session's end, or by its programs' end with the
 //! compositor's crash, leave it as the person last saw it. As the
 //! compositor starts from it, the windows open at the end are awaited:
-//! one coming back on the workspace shown is focused there, as every new
-//! window is; one coming back on another workspace is not, so that no
-//! window coming back switches the workspace. Once the last has come back
-//! the window focused at the end is focused again, which shows its
+//! each comes back on its workspace without the focus, so that no window
+//! coming back switches the workspace and none takes the keys by its
+//! showing -- a window that only names an awaited application id and tag
+//! looks like the one the person left (decision 0361's item 7 as amended
+//! 2026-12-29, R22.88). Once the last has come back the window focused at
+//! the end is focused again ([`Ground::Restored`]), which shows its
 //! workspace, or, where none was, the workspace shown at the end is shown.
 //! A window that never comes back -- its program closed it, or was not
-//! started again -- ends the wait at the person's first key or button
-//! press, which gives back nothing: the person has begun.
+//! started again -- ends the wait at the person's first act, which gives
+//! back nothing: the person has begun.
 //!
 //! A window is known by its application id and the tag its client gave it
 //! (xdg-toplevel-tag-v1), or, where its client named it in a session of
@@ -49,7 +52,7 @@ use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource;
 
 use super::window::{Mode, Side, Window, pend_layout};
-use super::{Changed, Desktop, place};
+use super::{Changed, Desktop, Ground, place};
 use crate::restoration::{
     self, Arrangement, Claimed, Display, Fitted, Held, Identity, Layout, Record, Scene, Shown,
 };
@@ -121,10 +124,10 @@ impl Desktop {
         self.management.record_changed = false;
     }
 
-    /// The person pressed a key or a button: what the person sees is kept
-    /// from now on, and the windows of the last start are awaited no
-    /// longer.
-    pub fn person_pressed(&mut self) {
+    /// The person began -- pressed a key or a button, or began a gesture
+    /// ([`Desktop::person_acted`]): what the person sees is kept from now
+    /// on, and the windows of the last start are awaited no longer.
+    pub(super) fn person_began(&mut self) {
         self.management.seeing = Seeing::Followed;
     }
 
@@ -329,9 +332,11 @@ impl Desktop {
     /// The window at `index`, whose surface is `id`, first shown `size`
     /// large, given back `restoring`: on its workspace -- the last where
     /// fewer are left -- at its place floating, held wholly on its work
-    /// area at the size its client took, or laid out as it was; focused,
-    /// which shows its workspace, but while the windows of the last start
-    /// are awaited on another workspace than the one shown.
+    /// area at the size its client took, or laid out as it was. One of the
+    /// windows of the last start awaited comes back without the focus, the
+    /// least recent of the windows, until the window focused at the end is
+    /// given it back ([`Desktop::returned`]); every other is focused on a
+    /// ground alone ([`Desktop::focus_shown`]).
     pub(super) fn map_restored(
         &mut self,
         index: usize,
@@ -356,16 +361,36 @@ impl Desktop {
             Some(laid_out.map_or(floating.location, |rect| rect.location));
         self.changed = Changed::Places;
         self.tell_window(index);
-        if matches!(self.management.seeing, Seeing::Awaiting(_))
-            && workspace != self.management.workspaces.active()
-        {
-            // Not focused, it is the least recent of the windows.
+        if self.is_awaited(index) {
+            // One of the windows of the last start: it comes back without
+            // the focus, the least recent of the windows, and wants no
+            // attention, being awaited (decision 0361, item 7, as amended
+            // 2026-12-29).
             self.recent.push(id.clone());
         } else {
-            self.activate(id);
+            // Given back its place, it is focused on a ground alone, as
+            // every window shown (R22.88).
+            self.focus_shown(index, id, None);
         }
         self.settle_workspaces();
         self.lay_out_overview();
+    }
+
+    /// Whether the window at `index` is one of the windows of the last
+    /// start, awaited: its identity and slot are among those not yet back.
+    fn is_awaited(&self, index: usize) -> bool {
+        let Seeing::Awaiting(awaiting) = &self.management.seeing else {
+            return false;
+        };
+        self.windows[index]
+            .slot
+            .as_ref()
+            .is_some_and(|(identity, slot)| {
+                awaiting
+                    .left
+                    .iter()
+                    .any(|held| held.identity == *identity && held.slot == *slot)
+            })
     }
 
     /// The window of the surface `id` was first shown: where the windows
@@ -395,7 +420,7 @@ impl Desktop {
                 .map(|window| window.toplevel.wl_surface().id())
         });
         match focused {
-            Some(focused) => self.activate(&focused),
+            Some(focused) => self.focus(&focused, Ground::Restored),
             None => self.show_workspace(usize::try_from(scene.workspace).unwrap_or(usize::MAX)),
         }
     }
