@@ -20,10 +20,10 @@
 //! a ZFS file system named `<pool>/atomos-homes/<name>`. The test claims
 //! that the datasets are granted, and the other kind, the other dataset
 //! and the part are not;
-//! that the service holds no capability from its reply on, nor marks a
-//! file system after; and that the index walks into the datasets and
-//! follows the changes in them, a dataset whose directory above was
-//! renamed too.
+//! that the service reads the call with no capability effective and holds
+//! none from its reply on, nor marks a file system after; and that the
+//! index walks into the datasets and follows the changes in them, a dataset
+//! whose directory above was renamed too.
 //!
 //! A second test serves the person's search as `atomos-search serve`
 //! does -- the feed asked for and granted, the follower and the provider
@@ -31,6 +31,17 @@
 //! beneath it, and claims that a file made, renamed and removed in the
 //! dataset is found, found by its new name alone, and found no more,
 //! through the provider as the shell asks it, each within the bound.
+//!
+//! A third asks for a whole file system to be marked while the service
+//! still holds `CAP_SYS_ADMIN` permitted: the service reads the call with
+//! none effective, raises it for the group and its mark -- the thread's
+//! effective set read at each of fanotify's calls -- which the kernel
+//! refuses a group made in a user namespace, and lowers it again on that
+//! refusal's way out. A fourth holds the service's guard to raising the
+//! capability asked alone for its step and lowering it on every way out,
+//! a lowering refused among them. No test here marks a whole file system:
+//! only `CAP_SYS_ADMIN` of the initial user namespace may, on these
+//! kernels.
 //!
 //! The namespaces are unshared by `main` before any thread is made, which
 //! the kernel requires; a libtest harness starts its threads first. Each
@@ -52,7 +63,7 @@ use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError, RwLock, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_dbus::message::Message;
 use atomos_dbus::signature::Type;
@@ -66,10 +77,17 @@ use atomos_search::interface::{CATCH_UP, INDEX, NAME, PATH};
 use atomos_search::names::{Kind, Names, Node, ROOT};
 use atomos_search::serving;
 use atomos_search_feed::Error;
-use atomos_search_feed::service::{Scope, serve};
+use atomos_search_feed::service::{Raising, Scope, raised, serve};
 use atomos_search_feed_interface::client::requested;
 use atomos_search_feed_interface::refusal::Refusal;
+use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
+use atomos_syscall::seccomp::{
+    Action, Instruction, SystemCall, seccomp_notify_continue, seccomp_notify_receive,
+    seccomp_set_mode_filter, seccomp_set_mode_filter_listener,
+};
+use atomos_syscall::thread::{CapabilitySet, CapabilitySets};
+use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_syscall_process::thread::UnshareFlags;
@@ -94,6 +112,15 @@ const POOL: &str = "tank";
 
 /// The home's dataset, as the home module names it.
 const DATASET: &str = "tank/atomos-homes/person";
+
+/// The home the third test asks to be marked whole.
+const WHOLE: &str = "/tmp/whole";
+
+/// Its dataset.
+const WHOLE_DATASET: &str = "tank/atomos-homes/whole";
+
+/// The feed's socket for it.
+const WHOLE_SOCKET: &str = "/tmp/feed-whole";
 
 /// The scratch home the second test serves the search of.
 const SCRATCH: &str = "/tmp/scratch";
@@ -133,6 +160,14 @@ fn trials(entered: &Result<(), String>) -> Vec<Trial> {
         (
             "a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound",
             a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound,
+        ),
+        (
+            "a_whole_file_system_is_asked_with_nothing_effective_and_the_capability_raised_for_the_marks_is_lowered_on_their_refusal",
+            a_whole_file_system_is_asked_with_nothing_effective_and_the_capability_raised_for_the_marks_is_lowered_on_their_refusal,
+        ),
+        (
+            "the_guard_raises_the_capability_asked_alone_for_its_step_and_lowers_it_on_every_way_out",
+            the_guard_raises_the_capability_asked_alone_for_its_step_and_lowers_it_on_every_way_out,
         ),
     ]
     .into_iter()
@@ -209,6 +244,20 @@ fn table() -> Result<Vec<Mount>, atomos_mounts::Error> {
             }
         })
         .collect())
+}
+
+/// [`table`], read as the service reads it -- while it handles the grant's
+/// call, every call of the peer's read -- once the thread's capabilities,
+/// as capget(2) says them, were found none effective and `CAP_SYS_ADMIN`
+/// still permitted.
+fn table_read_with_nothing_effective() -> Result<Vec<Mount>, atomos_mounts::Error> {
+    let held = atomos_syscall::thread::capabilities().expect("the capabilities");
+    assert!(
+        held.effective.is_empty() && held.permitted.contains(CapabilitySet::SYS_ADMIN),
+        "the grant's call is read with nothing effective, the marks' capability permitted: \
+         {held:?}"
+    );
+    table()
 }
 
 /// What the capability sets and `no_new_privs` of the thread `thread` say:
@@ -315,13 +364,30 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
         "and is there"
     );
     let (connection, _) = listener.accept().expect("the session's connection");
-    serve(connection, table, Scope::Directory)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // The group made, and the home and its two datasets marked, each
+    // directory as any user may: nothing raised.
+    let watched = effective_at_fanotify(4, BOUND);
+    serve(
+        connection,
+        table_read_with_nothing_effective,
+        Scope::Directory,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        watched.join().expect("watched"),
+        [
+            ("fanotify_init", CapabilitySet::empty()),
+            ("fanotify_mark", CapabilitySet::empty()),
+            ("fanotify_mark", CapabilitySet::empty()),
+            ("fanotify_mark", CapabilitySet::empty()),
+        ],
+        "the directories marked with nothing effective"
+    );
     session.join().expect("the session ran");
     // The thread that served may no longer do what root of the namespace
     // may: unmount -- the mounts stay, and go with the namespace -- or mark
-    // a whole file system, which is refused and said to the session by its
-    // name.
+    // a whole file system, whose capability it may raise no more: the
+    // raise is refused, and said to the session by its name.
     assert_eq!(
         atomos_syscall::mount::unmount(HOME, UnmountFlags::DETACH),
         Err(Errno::PERM)
@@ -341,6 +407,193 @@ fn a_home_s_dataset_is_granted_marked_walked_and_followed() {
         ),
         "{refused:?}"
     );
+}
+
+/// Verifies: REQ-PERM-292. Technique: state-transition. Oracle: specification.
+///
+/// The feed's service reads every call of its peer with no capability
+/// effective, and raises `CAP_SYS_ADMIN` for the group's creation and its
+/// marks alone, lowered again on every way out (coretech-r75;
+/// D-20261227-1526-6): on a thread of its own, which holds every
+/// capability of the namespace, a whole file system asked for. Oracles:
+/// capget(2), read in the table the service reads while it handles the
+/// call and after the service returned, and the thread's status read at
+/// each call of fanotify's while it waits in it (`seccomp_unotify(2)`) --
+/// `CAP_SYS_ADMIN` effective there and nothing else; and `fanotify_init(2)`
+/// and `fanotify_mark(2)` of Linux 6.12, the build machines' -- a group made
+/// by a process without `CAP_SYS_ADMIN` in the initial user namespace
+/// marks no whole file system (`EPERM`), which is said to the session as
+/// the kernel's refusal. A kernel that lets a user namespace mark a file
+/// system it owns grants the home here instead, and the test fails at once
+/// on that grant rather than wait.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+fn a_whole_file_system_is_asked_with_nothing_effective_and_the_capability_raised_for_the_marks_is_lowered_on_their_refusal()
+ {
+    fs::create_dir(WHOLE).expect("the home's place");
+    tmpfs(WHOLE, WHOLE_DATASET).expect("the home mounted");
+    let listener = UnixListener::bind(WHOLE_SOCKET).expect("listening");
+    // The feed, if granted, closed at once: a grant ends the relay rather
+    // than keep the service waiting for this test.
+    let asked = std::thread::spawn(|| {
+        requested(Path::new(WHOLE_SOCKET), &opened(Path::new(WHOLE)))
+            .map(|granted| granted.datasets)
+    });
+    let before = atomos_syscall::thread::capabilities().expect("the capabilities");
+    assert!(
+        before.effective.contains(CapabilitySet::SYS_ADMIN),
+        "root of its namespace holds the capability effective before it is served: {before:?}"
+    );
+    let (connection, _) = listener.accept().expect("the session's connection");
+    // The group made and the home marked: two calls.
+    let watched = effective_at_fanotify(2, BOUND);
+    let kernel = serve(
+        connection,
+        table_read_with_nothing_effective,
+        Scope::FileSystem,
+    )
+    .expect_err("refused");
+    assert!(
+        matches!(kernel, Error::Refused(Refusal::Kernel(Errno::PERM))),
+        "{kernel:?}"
+    );
+    assert_eq!(
+        watched.join().expect("watched"),
+        [
+            ("fanotify_init", CapabilitySet::SYS_ADMIN),
+            ("fanotify_mark", CapabilitySet::SYS_ADMIN),
+        ],
+        "the group made and marked with CAP_SYS_ADMIN alone effective"
+    );
+    let after = atomos_syscall::thread::capabilities().expect("the capabilities");
+    assert!(
+        after.effective.is_empty() && after.permitted == before.permitted,
+        "lowered on the refusal's way out, what it permits kept: {after:?}"
+    );
+    let refused = asked.join().expect("asked").expect_err("refused");
+    assert!(
+        matches!(
+            refused,
+            atomos_search_feed_interface::Error::Refused(Refusal::Kernel(Errno::PERM))
+        ),
+        "{refused:?}"
+    );
+}
+
+/// Verifies: REQ-PERM-292. Technique: state-transition, fault-injection. Oracle: specification.
+///
+/// The service's guard ([`raised`]) on a thread of its own, which holds
+/// every capability of the namespace permitted: the capability asked alone
+/// effective while its step runs, and none after the step gave its result
+/// and after it failed; and a lowering the kernel refuses -- a filter of the
+/// thread's own answering `capset(2)` with `ENOSYS`, laid by the step --
+/// is the guard's error, whatever the step gave. Oracle: capget(2) inside
+/// and after each step. And the witness the other trials read the calls
+/// by gives what it saw once its bound ran out, no call made.
+fn the_guard_raises_the_capability_asked_alone_for_its_step_and_lowers_it_on_every_way_out() {
+    // The witness's own bound: a call that never comes is said by its
+    // absence once the bound ran out, never waited for.
+    assert_eq!(
+        effective_at_fanotify(1, Duration::ZERO)
+            .join()
+            .expect("watched"),
+        []
+    );
+    let held = atomos_syscall::thread::capabilities().expect("the capabilities");
+    let made = raised(CapabilitySet::SYS_ADMIN, || {
+        Ok(atomos_syscall::thread::capabilities().expect("the capabilities"))
+    })
+    .expect("raised");
+    assert_eq!(
+        made,
+        CapabilitySets {
+            effective: CapabilitySet::SYS_ADMIN,
+            ..held
+        },
+        "the capability asked alone effective in the step"
+    );
+    let lowered = || atomos_syscall::thread::capabilities().expect("the capabilities");
+    assert_eq!(
+        lowered(),
+        CapabilitySets {
+            effective: CapabilitySet::empty(),
+            ..held
+        },
+        "lowered after the step, what it permits kept"
+    );
+    let failed = raised(CapabilitySet::SYS_ADMIN, || Err::<(), _>(Errno::NOENT));
+    assert_eq!(failed, Err(Raising::Refused(Errno::NOENT)));
+    assert!(
+        lowered().effective.is_empty(),
+        "lowered after the step failed"
+    );
+    let unlowered = raised(CapabilitySet::SYS_ADMIN, || {
+        let capset = "capset".parse::<SystemCall>().expect("a call");
+        seccomp_set_mode_filter(&[
+            Instruction::load_system_call(),
+            Instruction::jump_if_equal(capset.number(), 0, 1),
+            Instruction::give(Action::Unsupported),
+            Instruction::give(Action::Allow),
+        ])
+    });
+    assert_eq!(unlowered, Err(Raising::Unlowered(Errno::NOSYS)));
+}
+
+/// The capabilities this thread holds effective at each of its next
+/// `calls` calls of `fanotify_init(2)` and `fanotify_mark(2)`, each call
+/// named: a filter of this thread's own hands each to a listener, whose
+/// thread reads them from the waiting thread's status (proc(5), its
+/// `CapEff` line) and lets the call run. The calls seen are given once
+/// `calls` came or `within` ran out, whichever is first, so that a call
+/// that never comes is said by its absence rather than waited for.
+fn effective_at_fanotify(
+    calls: usize,
+    within: Duration,
+) -> std::thread::JoinHandle<Vec<(&'static str, CapabilitySet)>> {
+    let [init, mark] =
+        ["fanotify_init", "fanotify_mark"].map(|name| name.parse::<SystemCall>().expect("a call"));
+    let listener = seccomp_set_mode_filter_listener(&[
+        Instruction::load_system_call(),
+        Instruction::jump_if_equal(init.number(), 1, 0),
+        Instruction::jump_if_equal(mark.number(), 0, 1),
+        Instruction::give(Action::Notify),
+        Instruction::give(Action::Allow),
+    ])
+    .expect("the filter");
+    let deadline = Instant::now() + within;
+    std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        while seen.len() < calls {
+            let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
+            let mut ready = [PollFd::new(&listener, PollFlags::IN)];
+            if atomos_syscall::event::poll(&mut ready, Some(&left)).expect("the listener polled")
+                == 0
+            {
+                break;
+            }
+            seen.push({
+                let call = seccomp_notify_receive(&listener).expect("a call");
+                let status = fs::read_to_string(format!("/proc/self/task/{}/status", call.pid))
+                    .expect("the waiting thread's status");
+                let effective = status
+                    .lines()
+                    .find_map(|line| line.strip_prefix("CapEff:"))
+                    .and_then(|bits| u64::from_str_radix(bits.trim(), 16).ok())
+                    .map(CapabilitySet::from_bits_retain)
+                    .expect("its effective set");
+                seccomp_notify_continue(&listener, call.id).expect("the call let run");
+                let name = u32::try_from(call.number)
+                    .ok()
+                    .and_then(SystemCall::from_number)
+                    .expect("a call known")
+                    .word();
+                (name, effective)
+            });
+        }
+        seen
+    })
 }
 
 /// The person's session: the feed asked for, the index walked and followed;
