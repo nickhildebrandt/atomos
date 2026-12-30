@@ -10,17 +10,19 @@
 //! - its members' windows: invisible while the group still serves with
 //!   those out ([`Redundancy::serves_with`]); a pause where it does not --
 //!   a single instance, a group that can spare none (§2.6) -- bounded by
-//!   the member's window, the trial included; an outage where the
-//!   administrators accepted one and the schedule took it below what it
-//!   needs;
+//!   the member's window, the trial included, and for a member another
+//!   group's exclusive pass moves, from that pass's stop to its start; an
+//!   outage where the administrators accepted one and the schedule took it
+//!   below what it needs;
 //! - an exclusive pass: every member stopped, an outage from the stop to
-//!   the start;
+//!   the start, its members' windows in it that one outage;
 //! - its declared migrations: each the class its module declares, with
 //!   the range of its cost model.
 //!
 //! An application's class is its replacement's (Q-603). Of two impacts of
 //! one class, the longer bound is the service's; each outage is counted,
-//! so that a re-plan that adds one is seen ([`crate::planner::replan`]).
+//! those of a group that overlap as one, so that a re-plan that adds one
+//! is seen ([`crate::planner::replan`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,8 +33,8 @@ use crate::planner::Observed;
 use crate::planner::budget::Redundancy;
 use crate::planner::cost::Estimate;
 use crate::planner::path::MigrationName;
-use crate::planner::plan::{Act, Plan, Subject};
-use crate::planner::schedule::Timetable;
+use crate::planner::plan::{Act, Plan, Reason, Subject};
+use crate::planner::schedule::{Span, Timetable, outage};
 
 /// A service a plan can disrupt.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -143,8 +145,10 @@ pub fn impacts(
 ) -> Impacts {
     let mut impacts = Impacts::default();
     let spans = timetable.spans();
-    // Each exclusive pass: its stop, its group, and the end of its start.
-    let passes: Vec<(usize, Group, Moment)> = plan
+    // Each exclusive pass: its stop, its group, the end of its start, and
+    // how long it keeps its members out.
+    let estimates = timetable.estimates();
+    let passes: Vec<(usize, Group, Moment, Estimate)> = plan
         .instances()
         .iter()
         .enumerate()
@@ -152,13 +156,26 @@ pub fn impacts(
             let (Act::Stop, Subject::Group(group)) = (&instance.act, &instance.subject) else {
                 return None;
             };
-            let start = plan.instances().iter().position(|other| {
-                other.act == Act::Start
-                    && other.stage == instance.stage
-                    && other.subject == instance.subject
-            });
-            let until = start.map_or(spans[stop].end, |start| spans[start].end);
-            Some((stop, *group, until))
+            let start = plan
+                .instances()
+                .iter()
+                .position(|other| {
+                    other.act == Act::Start
+                        && other.stage == instance.stage
+                        && other.subject == instance.subject
+                })
+                .unwrap_or(stop);
+            let hops = plan
+                .edges()
+                .iter()
+                .filter(|&&(_, earlier, why)| earlier == stop && why == Reason::Stopped)
+                .map(|&(hop, ..)| estimates[hop]);
+            let span = Span {
+                start: spans[stop].start,
+                end: spans[start].end,
+            };
+            let kept_out = outage(estimates[stop], estimates[start], hops, span);
+            Some((stop, *group, span.end, kept_out))
         })
         .collect();
     let redundancy = Redundancy::of(&observed.groups, &BTreeSet::new());
@@ -167,47 +184,43 @@ pub fn impacts(
         impacts.add(Service::Group(group.group), Impact::INVISIBLE);
     }
     // Each member's window: a pause where the group no longer serves with
-    // the members out then, an outage where its outage was accepted -- the
-    // windows that overlap one disruption.
-    let mut down: BTreeMap<Group, Vec<(Moment, Moment, Estimate)>> = BTreeMap::new();
+    // the members out then, an outage where its outage was accepted; and
+    // each exclusive pass, every member stopped: an outage from the stop
+    // to the start. A member's window inside a pass of its own group is
+    // that pass's outage; outages that overlap are one disruption.
+    let mut down: BTreeMap<Group, Vec<Window>> = BTreeMap::new();
     for margin in timetable.margins() {
-        if !redundancy.serves_with(margin.group, margin.out) {
+        let own_pass = passes.iter().any(|&(stop, group, until, _)| {
+            group == margin.group
+                && spans[stop].start <= margin.span.start
+                && margin.span.end <= until
+        });
+        if !own_pass && !redundancy.serves_with(margin.group, margin.out) {
+            let class = if accepted.contains(&margin.group) {
+                ImpactClass::Outage
+            } else {
+                ImpactClass::Pause
+            };
             down.entry(margin.group).or_default().push((
                 margin.span.start,
                 margin.span.end,
+                class,
                 margin.window,
             ));
         }
     }
-    for (group, mut windows) in down {
-        let class = if accepted.contains(&group) {
-            ImpactClass::Outage
-        } else {
-            ImpactClass::Pause
-        };
-        windows.sort();
-        let mut reach: Option<Moment> = None;
-        for (start, end, window) in windows {
-            let joined = reach.is_some_and(|reach| start < reach);
-            reach = Some(reach.map_or(end, |reach| reach.max(end)));
-            let mut impact = Impact::of(class, window);
-            if joined {
-                // The same disruption as the window before.
-                impact.outages = 0;
-            }
+    for &(stop, group, until, kept_out) in &passes {
+        down.entry(group).or_default().push((
+            spans[stop].start,
+            until,
+            ImpactClass::Outage,
+            kept_out,
+        ));
+    }
+    for (group, windows) in down {
+        for impact in disruptions(windows) {
             impacts.add(Service::Group(group), impact);
         }
-    }
-    // Every member stopped: an outage from the stop to the start.
-    for &(stop, group, until) in &passes {
-        let estimate = timetable.estimates()[stop];
-        let most = until.seconds().saturating_sub(spans[stop].start.seconds());
-        let least = estimate.least().min(most);
-        let outage = Estimate::new(least, most, estimate.source()).unwrap_or(estimate);
-        impacts.add(
-            Service::Group(group),
-            Impact::of(ImpactClass::Outage, outage),
-        );
     }
     let migrations = declared_impacts(declared);
     for (place, instance) in plan.instances().iter().enumerate() {
@@ -235,6 +248,31 @@ pub fn impacts(
         }
     }
     impacts
+}
+
+/// A time a group is disrupted: from when to when, of its class, for how
+/// long.
+type Window = (Moment, Moment, ImpactClass, Estimate);
+
+/// The impacts of one group's `windows`: each of its class and estimate,
+/// an outage that overlaps an earlier outage the same disruption, counted
+/// once (REQ-MIGRATIONS-66).
+fn disruptions(mut windows: Vec<Window>) -> Vec<Impact> {
+    windows.sort();
+    let mut reach: Option<Moment> = None;
+    windows
+        .into_iter()
+        .map(|(start, end, class, estimate)| {
+            let mut impact = Impact::of(class, estimate);
+            if class == ImpactClass::Outage {
+                if reach.is_some_and(|reach| start < reach) {
+                    impact.outages = 0;
+                }
+                reach = Some(reach.map_or(end, |reach| reach.max(end)));
+            }
+            impact
+        })
+        .collect()
 }
 
 /// Each declared migration's class and the range its module declares for
@@ -268,7 +306,8 @@ fn declared_impacts(
 mod tests {
     use atomos_modulekit::migration::declaration::ImpactClass;
 
-    use super::Impact;
+    use super::{Impact, disruptions};
+    use crate::contract::Moment;
     use crate::planner::cost::Estimate;
 
     /// Verifies: REQ-MIGRATIONS-66. Technique: partition. Oracle: specification.
@@ -291,6 +330,41 @@ mod tests {
         assert_eq!(
             Impact::of(ImpactClass::Invisible, Estimate::declared(10)),
             Impact::INVISIBLE
+        );
+    }
+
+    /// Verifies: REQ-MIGRATIONS-66. Technique: boundary. Oracle: specification.
+    #[test]
+    fn outages_that_overlap_are_one_disruption_and_pauses_none() {
+        // An accepted member's window 0..500 and its group's own pass
+        // 100..800 overlap: one outage. A pass beginning where the last
+        // ended, 800..900, is another; a pause between counts none and
+        // joins nothing.
+        let at = Moment::from_seconds;
+        let window =
+            |from, until, class| (at(from), at(until), class, Estimate::declared(until - from));
+        let counted = |windows| {
+            disruptions(windows)
+                .iter()
+                .map(|impact| impact.outages)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            counted(vec![
+                window(100, 800, ImpactClass::Outage),
+                window(0, 500, ImpactClass::Outage),
+                window(850, 950, ImpactClass::Pause),
+                window(800, 900, ImpactClass::Outage),
+            ]),
+            [1, 0, 1, 0]
+        );
+        // A pause first does not join the outage after it.
+        assert_eq!(
+            counted(vec![
+                window(0, 500, ImpactClass::Pause),
+                window(100, 800, ImpactClass::Outage),
+            ]),
+            [0, 1]
         );
     }
 }

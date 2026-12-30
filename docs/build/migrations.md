@@ -504,13 +504,21 @@ membership. The accepted outage is an input of the plan
 (`Target::accepted`): the plan carries the lifted budget and an `accepted`
 line in its canonical text, so the approvals sign it with the digest, and
 the breaking-change check counts it as an outage. A group the fleet does not
-have is refused. An exclusive pass that stops a group whole is not held back by
-that group's budget -- its outage is the plan's own -- but every other group
-of its members still holds it back, and in every other pass the group's
-budget holds as before. Units that no budget or cap ever lets out together,
-even with nothing else out, have no timetable: `Unplannable::Refused` names
-them and what refuses them, and accepting that outage or raising the cap is
-the administrators' to decide.
+have is refused. An exclusive pass is not held back by the budget of the
+group it stops for the members it stops -- their outage is the plan's own --
+and for those alone: with a member of the group out that the pass does not
+stop, the pass and that member are held to the budget as any other leave:
+whichever leaves first, the other waits for room (REQ-MIGRATIONS-64, the
+coordinator's ruling of 2026-12-30). The wait always ends -- a property holds
+it from now and back from the deadline. Every other group of its members
+still holds the pass back, and in every other pass the group's budget holds
+as before. The budget oracles of the schedule's property test
+and of the simulation's harness spare a group's own pass by the same rule: a
+moment beyond the budget passes only where every member out is one the
+group's running passes stop. Units that no budget or cap ever lets out
+together, even with nothing else out, have no timetable:
+`Unplannable::Refused` names them and what refuses them, and accepting that
+outage or raising the cap is the administrators' to decide.
 
 ### The schedule
 
@@ -550,12 +558,15 @@ to the end first.
 
 Beside every schedule stand its lower bound -- the critical path, and each
 budget's and capped site's work over what it lets out at once -- and the
-gap to it; for every window whether each group of its unit still tolerates
-one more failure ("during node b's window, etcd tolerates no further server
-failure", §2.6); the machines that need a person at every start; and the
-units whose staged manifest expires before their window and is pushed again
-first (decision 0078). Deadlines, windows, caps and the accepted outages are
-handed in until roadmap M9.63 writes them in the configuration.
+gap to it; for every unit's window -- a hop of its own, or an exclusive
+pass from its stop to its start -- how many of each of its groups' members
+are out at most meanwhile and whether the group still tolerates one more
+failure ("during node b's window, etcd tolerates no further server failure",
+§2.6; REQ-MIGRATIONS-65); the machines that need a person at every start;
+and the units whose staged manifest expires before their window and is
+pushed again first (decision 0078). Deadlines, windows, caps and the
+accepted outages are handed in until roadmap M9.63 writes them in the
+configuration.
 
 ### Costs and impact
 
@@ -567,9 +578,11 @@ by (decision 0051) from nothing up. The schedule plans by a range's most.
 
 `impact::impacts` says what the plan does to each service: invisible; a
 pause, bounded by the longest window that takes its group below what it
-needs; or an outage, from an exclusive pass's stop to its start, a declared
-migration's or an accepted one -- each with its range and its source, and
-every outage counted.
+needs -- a member another group's exclusive pass moves is out from that
+pass's stop to its start; or an outage, from an exclusive pass's stop to its
+start, a declared migration's or an accepted one -- each with its range and
+its source, and every outage counted, those that overlap as one: the
+members' windows inside their own group's pass are that pass's outage.
 
 ### Re-planning
 
