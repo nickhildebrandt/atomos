@@ -22,6 +22,7 @@ use atomos_compositor::headless::{Headless, NAME as HEADLESS};
 use atomos_compositor::paint::View;
 use atomos_compositor::scene::Painted;
 use atomos_compositor::session::{Error, Head, Rendered, STOP_BOUND_US, Screen, Seat, Session};
+use atomos_compositor::time::Clock;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CONCEALED_LATE, COMPOSITOR_CONTENT_CONCEALED, COMPOSITOR_CONTENT_REVEALED,
     COMPOSITOR_FIRMWARE_LOGO, COMPOSITOR_HANDOVER_FRAME_LEFT, COMPOSITOR_HANDOVER_FRAME_NOT_LEFT,
@@ -78,8 +79,8 @@ impl Recording {
 }
 
 impl Screen for Recording {
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.inner.now_us()
+    fn clock(&self) -> Rc<dyn Clock> {
+        self.inner.clock()
     }
 
     fn heads(&self) -> Vec<Head> {

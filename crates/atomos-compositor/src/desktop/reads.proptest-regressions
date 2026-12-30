@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 77144a1a659b3fd52f5473a2deae247df6a4436fa59d09b7f449b75a1f41099e # shrinks to waiting = [Waiting { holder: 5, connection_read: 0, read: 0, bytes: 1000, precedence: Hand }, Waiting { holder: 5, connection_read: 0, read: 0, bytes: 0, precedence: Turn }, Waiting { holder: 0, connection_read: 0, read: 0, bytes: 0, precedence: Turn }], most = 1000, short = 0, turns = {}
