@@ -19,7 +19,8 @@ use atomos_dbus::value::{Array, Value};
 use atomos_peer::unit::Claim;
 
 use crate::call::{Call, Error, Property};
-use crate::interface::{NAME, UNIT, UNITS};
+use crate::interface::{UNIT, UNITS};
+use crate::manager::Instance;
 
 /// The object of a unit at its manager:
 /// `/org/freedesktop/systemd1/unit/<its name escaped>`.
@@ -637,17 +638,17 @@ fn the_image_s(path: &str) -> bool {
     })
 }
 
-/// The call that asks the unit at `unit` for what it is: every property of
-/// its unit interface (`org.freedesktop.DBus.Properties.GetAll`), read
-/// into a [`Unit`].
+/// The call that asks the unit at `unit` of the manager `to` for what it
+/// is: every property of its unit interface
+/// (`org.freedesktop.DBus.Properties.GetAll`), read into a [`Unit`].
 ///
 /// # Errors
 ///
 /// [`Error::Message`] where the message cannot be made.
-pub fn described(unit: &UnitPath) -> Result<Call<Unit>, Error> {
+pub fn described(to: Instance<'_>, unit: &UnitPath) -> Result<Call<Unit>, Error> {
     let message = Message::method_call(unit.as_ref(), "GetAll")?
         .with_interface(PROPERTIES)?
-        .with_destination(NAME)?
+        .with_destination(to.name())?
         .with_body(vec![UNIT.into()])?;
     Ok(Call::new(message, "GetAll", |body| {
         let [properties] = body else {
@@ -735,17 +736,17 @@ impl Activation {
     }
 }
 
-/// The call that asks the unit at `unit` where it is in its course of
-/// runs: its unit interface's properties (`GetAll`), read into an
-/// [`Activation`].
+/// The call that asks the unit at `unit` of the manager `to` where it is
+/// in its course of runs: its unit interface's properties (`GetAll`), read
+/// into an [`Activation`].
 ///
 /// # Errors
 ///
 /// [`Error::Message`] where the message cannot be made.
-pub fn activation(unit: &UnitPath) -> Result<Call<Activation>, Error> {
+pub fn activation(to: Instance<'_>, unit: &UnitPath) -> Result<Call<Activation>, Error> {
     let message = Message::method_call(unit.as_ref(), "GetAll")?
         .with_interface(PROPERTIES)?
-        .with_destination(NAME)?
+        .with_destination(to.name())?
         .with_body(vec![UNIT.into()])?;
     Ok(Call::new(message, "GetAll", |body| match body {
         [properties] => properties.array().and_then(Activation::of),
@@ -754,16 +755,17 @@ pub fn activation(unit: &UnitPath) -> Result<Call<Activation>, Error> {
 }
 
 /// The rule of the changes to the unit interface of the unit at `unit`,
-/// sent by the manager: those of one unit alone, so that no other unit's
-/// change wakes whoever listens ([`Activation::changed`]).
+/// sent by the manager `from`: those of one unit alone, so that no other
+/// unit's change wakes whoever listens ([`Activation::changed`]).
 ///
 /// # Errors
 ///
-/// [`Error::Rule`]: never, for a unit's object and the fixed names.
-pub fn changes(unit: &UnitPath) -> Result<MatchRule, Error> {
+/// [`Error::Rule`]: never, for a unit's object and the names an
+/// [`Instance`] has.
+pub fn changes(from: Instance<'_>, unit: &UnitPath) -> Result<MatchRule, Error> {
     Ok(MatchRule::new()
         .kind(Kind::Signal)
-        .sender(NAME)
+        .sender(from.name())
         .and_then(|rule| rule.interface(PROPERTIES.word()))
         .and_then(|rule| rule.member("PropertiesChanged"))
         .and_then(|rule| rule.path(unit.as_ref()))

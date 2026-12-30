@@ -22,11 +22,12 @@ use atomos_dbus::value::{Array, Value};
 use atomos_journal::Recording;
 use atomos_journal::message::console_host::{
     CONSOLE_HOST_CALL_REFUSED, CONSOLE_HOST_SHELL_ENDED, CONSOLE_HOST_SHELL_STARTED,
-    CONSOLE_HOST_SHELL_STATE_UNKNOWN,
+    CONSOLE_HOST_SHELL_STATE_UNKNOWN, REFUSAL,
 };
 use atomos_systemd_client::unit::UnitPath;
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::user_manager::SystemManager;
 
 use common::systemd::{Fault, State, Systemd, Unit};
 use common::world::{
@@ -322,6 +323,206 @@ fn a_caller_the_manager_places_in_another_unit_is_refused() {
     assert!(
         matches!(refused, connection::Error::Refused { name, .. } if name == specified::ACCESS_DENIED.word())
     );
+    world.end().expect("the service ends with its bus");
+}
+
+/// Verifies: REQ-PERM-98, R22.35, decision 0216 as amended 2026-12-30.
+/// Technique: decision table -- the holder the manager, another process,
+/// none; the manager running, with no main process, not loaded. Oracle:
+/// specification -- the person's manager is the connection whose process
+/// PID 1 runs as
+/// `user@<uid>.service`'s main process (attack-r19-1); a holder of
+/// systemd's name it does not name is asked nothing, and the refusal says
+/// the anchoring's word.
+#[test]
+fn a_caller_is_judged_only_by_the_manager_pid_1_names_hers() {
+    let other = atomos_testkit::run::command("sleep")
+        .arg("60")
+        .spawn()
+        .expect("another program");
+    // The holder of systemd's name is the test's process: named, it is the
+    // person's manager; another process named, it is a program of hers
+    // that took the name.
+    // And nobody holding the name: the manager gone from the bus.
+    let rows = [
+        (std::process::id(), true, true, None),
+        (other.id(), true, true, Some("impostor")),
+        (0, true, true, Some("manager-stopped")),
+        (std::process::id(), false, true, Some("manager-unloaded")),
+        (std::process::id(), true, false, Some("manager-unheld")),
+    ];
+    for (main, loaded, held, refusal) in rows {
+        let mut world = World::new("console-anchored", Making::default());
+        world.system.names(main);
+        world.system.loads(loaded);
+        if !held {
+            world.unheld();
+        }
+        let opened = world.open(Vec::new());
+        let Some(expected) = refusal else {
+            let mut answer = opened.expect("opened");
+            let _ = Terminal::of(&mut answer);
+            assert_eq!(world.started().len(), 1);
+            world.end().expect("the service ends with its bus");
+            continue;
+        };
+        let refused = opened.expect_err("refused");
+        let connection::Error::Refused { name, text } = refused else {
+            panic!("{refused:?}");
+        };
+        assert_eq!(name, specified::ACCESS_DENIED.word(), "{expected}");
+        assert!(
+            text.starts_with("the person's service manager was not anchored: "),
+            "{text}"
+        );
+        assert!(
+            world.started().is_empty(),
+            "nothing was started: {expected}"
+        );
+        // Inspect asks who calls as well, and is refused alike.
+        let refused = world
+            .call(interface::INSPECT, vec![shell::unit_name([0; 16]).into()])
+            .expect_err("refused");
+        assert!(
+            matches!(refused, connection::Error::Refused { name, .. } if name == specified::ACCESS_DENIED.word())
+        );
+        let (ended, said) = world.ended();
+        ended.expect("the service ends with its bus");
+        assert_eq!(
+            said.field_of(&CONSOLE_HOST_CALL_REFUSED, REFUSAL.word()),
+            [Some(expected.to_owned()), Some(expected.to_owned())]
+        );
+    }
+    let mut other = other;
+    other.kill().expect("killed");
+    other.wait().expect("reaped");
+}
+
+/// A manager re-executed comes back under a new unique name: the next call
+/// anchors it, and the service follows it from then on -- the shell it
+/// starts, and that shell's end, are the new connection's.
+#[test]
+fn a_manager_that_re_executed_is_followed_under_its_new_name() {
+    let mut world = World::new("console-reexecuted", Making::default());
+    world.listen_for_ends();
+    world.reexecuted();
+    let mut answer = world
+        .open(vec![(
+            interface::COMMAND,
+            strings(&["/bin/sh", "-c", "echo up; exit 4"]),
+        )])
+        .expect("opened");
+    let (mut terminal, unit) = Terminal::of(&mut answer);
+    terminal.showing("up");
+    assert_eq!(world.exited(PATIENCE), Some((unit, interface::EXITED, 4)));
+    world.end().expect("the service ends with its bus");
+}
+
+/// A manager re-executed while a shell runs: the bus's word that its name
+/// has a new owner is enough -- no call comes -- for the service to follow
+/// the new connection, by whose name the shell's end is then said.
+#[test]
+fn a_shell_s_end_is_said_by_its_manager_re_executed_while_it_ran() {
+    let mut world = World::new("console-reexecuted-shell", Making::default());
+    world.listen_for_ends();
+    let mut answer = world
+        .open(vec![(
+            interface::COMMAND,
+            strings(&["/bin/sh", "-c", "echo up; read -r line; exit 5"]),
+        )])
+        .expect("opened");
+    let (mut terminal, unit) = Terminal::of(&mut answer);
+    terminal.showing("up");
+    world.reexecuted();
+    // The bus said the name's new owner to the service before it answers
+    // this: it followed the new manager by then.
+    let ping = Message::method_call(interface::PATH, interface::PING)
+        .and_then(|call| call.with_interface(specified::PEER))
+        .and_then(|call| call.with_destination(interface::NAME.word()))
+        .expect("a call");
+    world.client.call(&ping, PATIENCE).expect("answered");
+    terminal.type_text("\n");
+    assert_eq!(world.exited(PATIENCE), Some((unit, interface::EXITED, 5)));
+    world.end().expect("the service ends with its bus");
+}
+
+/// Requirement: the service follows only the manager the anchoring names
+/// (attack-r19-1; decision 0216): a holder that takes systemd's name while
+/// PID 1 names another process is not followed; once a caller's call
+/// anchors it, the service follows it -- the shell it starts, and that
+/// shell's end, are its -- or, where it refuses to say its changes, the
+/// call fails and says why. Technique: state transition, the name's new
+/// holder refused and then anchored, by whether it subscribes. Oracle: the
+/// shell's end said by the holder followed; the manager's refusal in the
+/// call's failure.
+#[test]
+fn a_holder_refused_as_it_took_the_name_is_followed_once_a_call_anchors_it() {
+    let other = atomos_testkit::run::command("sleep")
+        .arg("60")
+        .spawn()
+        .expect("another program");
+    for refuses in [false, true] {
+        let mut world = World::new("console-anchored-late", Making::default());
+        world.listen_for_ends();
+        world.system.names(other.id());
+        world.reexecuted();
+        // The bus said the name's new owner to the service before it
+        // answers this: it was refused by then.
+        let ping = Message::method_call(interface::PATH, interface::PING)
+            .and_then(|call| call.with_interface(specified::PEER))
+            .and_then(|call| call.with_destination(interface::NAME.word()))
+            .expect("a call");
+        world.client.call(&ping, PATIENCE).expect("answered");
+        world.system.names(std::process::id());
+        if refuses {
+            world.systemd.state.lock().expect("the state").fault = Fault::Unsubscribing;
+        }
+        let opened = world.open(vec![(
+            interface::COMMAND,
+            strings(&["/bin/sh", "-c", "echo up; exit 4"]),
+        )]);
+        if refuses {
+            let refused = opened.expect_err("failed");
+            let connection::Error::Refused { name, text } = refused else {
+                panic!("{refused:?}");
+            };
+            assert_eq!(name, specified::FAILED.word());
+            assert!(text.contains("not subscribed"), "{text}");
+        } else {
+            let mut answer = opened.expect("opened");
+            let (mut terminal, unit) = Terminal::of(&mut answer);
+            terminal.showing("up");
+            assert_eq!(world.exited(PATIENCE), Some((unit, interface::EXITED, 4)));
+        }
+        world.end().expect("the service ends with its bus");
+    }
+    let mut other = other;
+    other.kill().expect("killed");
+    other.wait().expect("reaped");
+}
+
+/// An `Inspect` the manager cannot answer -- it refuses to say which unit
+/// the shell is -- fails, and says the manager's refusal.
+#[test]
+fn an_inspection_the_manager_cannot_answer_fails_and_says_why() {
+    let mut world = World::new(
+        "console-uninspected",
+        Making {
+            state: State {
+                fault: Fault::Unreadable,
+                ..State::default()
+            },
+            ..Making::default()
+        },
+    );
+    let refused = world
+        .call(interface::INSPECT, vec![shell::unit_name([4; 16]).into()])
+        .expect_err("failed");
+    let connection::Error::Refused { name, text } = refused else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(name, specified::FAILED.word());
+    assert!(text.contains("too many"), "{text}");
     world.end().expect("the service ends with its bus");
 }
 
@@ -962,12 +1163,18 @@ fn the_service_ends_when_idle_and_refuses_a_name_another_holds() {
         1
     );
     let mut second = Connection::open(world.bus.address(), PATIENCE).expect("a connection");
+    let mut system = Connection::open(world.system.address(), PATIENCE).expect("a connection");
     let settings = service::Settings {
         shell: "/bin/sh".into(),
         kernel: atomos_console_host::inspect::Kernel::default(),
         idle: Timeout::Answer.duration(),
     };
-    let taken = service::run(&mut second, &settings, &mut Recording::default()).expect_err("taken");
+    let taken = service::run(
+        (&mut second, &mut system),
+        &settings,
+        &mut Recording::default(),
+    )
+    .expect_err("taken");
     assert!(matches!(taken, service::Error::Taken));
     assert_eq!(
         taken.to_string(),
@@ -1272,14 +1479,20 @@ fn a_manager_that_cannot_list_its_shells_keeps_the_service_from_starting() {
             ..State::default()
         },
     );
+    let played = SystemManager::played("console-unlisted");
     let mut connection = Connection::open(bus.address(), PATIENCE).expect("a connection");
+    let mut system = Connection::open(played.address(), PATIENCE).expect("a connection");
     let settings = service::Settings {
         shell: "/bin/sh".into(),
         kernel: atomos_console_host::inspect::Kernel::default(),
         idle: Timeout::Answer.duration(),
     };
-    let refused =
-        service::run(&mut connection, &settings, &mut Recording::default()).expect_err("refused");
+    let refused = service::run(
+        (&mut connection, &mut system),
+        &settings,
+        &mut Recording::default(),
+    )
+    .expect_err("refused");
     assert!(
         matches!(
             &refused,

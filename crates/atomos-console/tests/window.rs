@@ -33,7 +33,7 @@ use atomos_desktop_testkit::wait::{drained, ran_for, until};
 use atomos_desktop_testkit::{accessibility, activation, conformance, picture};
 use atomos_journal::Priority;
 use atomos_journal::message::console::{
-    CONSOLE_CLIPBOARD_UNREAD, CONSOLE_SHELL_END_PASSED_OVER, CONSOLE_SHELL_NOT_STARTED,
+    CONSOLE_CLIPBOARD_UNREAD, CONSOLE_SHELL_END_PASSED_OVER, CONSOLE_SHELL_NOT_STARTED, REFUSAL,
 };
 use atomos_journal::message::desktop::APP_TRANSLATIONS_NOT_BOUND;
 use atomos_shell_interface::file_actions;
@@ -77,6 +77,10 @@ fn tests() -> Vec<Test> {
         Test::new(
             "a_service_the_image_did_not_install_is_handed_no_keys",
             impostors,
+        ),
+        Test::new(
+            "a_manager_pid_1_does_not_name_places_no_service",
+            manager_impostors,
         ),
         Test::new("a_command_s_end_is_said_with_its_code", ends_with_codes),
         Test::new(
@@ -149,6 +153,9 @@ fn main() -> ExitCode {
         .language(|directory| atomos_console::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
+        // The system's manager names the person's manager there, as the
+        // app anchors it (`host::Host::system`).
+        .system_bus(atomos_testkit::user_manager::system_bus())
         .run()
         .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
@@ -177,7 +184,7 @@ thread_local! {
     /// The Console: one per process, as `GApplication` exports one object
     /// per identifier on the bus.
     static APPLICATION: adw::Application = {
-        let application = application::application();
+        let application = application::application_on(&host::system_bus());
         // The settings a launch opens, which the tests' application, never
         // launched, is given as the launch would give them.
         program::set_settings(&application, &gio::Settings::new(settings::SCHEMA.word()));
@@ -278,7 +285,7 @@ fn window() -> (Window, Tab) {
 /// and showing its prompt.
 fn window_titled(title: Option<&str>) -> (Window, Tab) {
     let application = registered();
-    let window = Window::new(&application, &fresh_settings());
+    let window = Window::on_system_bus(&application, &fresh_settings(), &host::system_bus());
     let tab = window.add_tab(None, None, title);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     showing(&tab, "$ ");
@@ -794,7 +801,7 @@ fn shell_ends() {
 /// A command's tab stays when it ends, read only, with the banner.
 fn command_ends() {
     let application = registered();
-    let window = Window::new(&application, &fresh_settings());
+    let window = Window::on_system_bus(&application, &fresh_settings(), &host::system_bus());
     let command = vec![
         "/bin/sh".to_owned(),
         "-c".to_owned(),
@@ -825,7 +832,7 @@ fn command_ends() {
 fn refused() {
     let application = registered();
     Host::get().state().refusal = Some("no shell today".to_owned());
-    let window = Window::new(&application, &fresh_settings());
+    let window = Window::on_system_bus(&application, &fresh_settings(), &host::system_bus());
     let tab = window.add_tab(None, None, None);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the refusal", || tab.ended());
@@ -885,7 +892,7 @@ fn refused_drawn() {
             .expect_err("a unit of the person's own file is refused"),
     });
     Host::get().state().refusal = Some(said(&atomos_console_host::caller::Refusal::Unit(refusal)));
-    let window = Window::new(&application, &fresh_settings());
+    let window = Window::on_system_bus(&application, &fresh_settings(), &host::system_bus());
     let tab = window.add_tab(None, None, Some("Shell"));
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the refusal", || tab.ended());
@@ -934,7 +941,7 @@ fn impostors() {
     ];
     for unit in impostors {
         Host::get().state().unit = unit.clone();
-        let window = Window::new(&application, &fresh_settings());
+        let window = Window::on_system_bus(&application, &fresh_settings(), &host::system_bus());
         let tab = window.add_tab(None, None, None);
         until("the refusal", || tab.ended());
         let banner = part::<adw::Banner>(&tab, "banner").title();
@@ -951,6 +958,69 @@ fn impostors() {
     }
 }
 
+/// Verifies: REQ-PERM-98, R22.35, decision 0216 as amended 2026-12-30.
+/// Technique: decision table. Oracle: specification -- the person's
+/// manager is the holder of systemd's name whose process PID 1 runs as
+/// `user@<uid>.service`'s main process (attack-r19-1): a holder it does not
+/// name -- another program of the person's --, a manager that runs no
+/// main process, none loaded, or nobody holding systemd's name, places no
+/// service; the tab says why, the journal's entry the anchoring's word, and
+/// no shell is asked for.
+fn manager_impostors() {
+    let application = registered();
+    let other = atomos_testkit::run::command("sleep")
+        .arg("60")
+        .spawn()
+        .expect("another program");
+    let rows = [
+        (other.id(), true, true, "impostor"),
+        (0, true, true, "manager-stopped"),
+        (std::process::id(), false, true, "manager-unloaded"),
+        (std::process::id(), true, false, "manager-unheld"),
+    ];
+    for (main, loaded, held, word) in rows {
+        Host::get().system().names(main);
+        Host::get().system().loads(loaded);
+        if !held {
+            Host::get().unheld();
+        }
+        let window = Window::on_system_bus(&application, &fresh_settings(), &host::system_bus());
+        let tab = window.add_tab(None, None, None);
+        until("the refusal", || tab.ended());
+        let banner = part::<adw::Banner>(&tab, "banner").title();
+        assert!(
+            banner.starts_with("<b>Failed to start</b> \u{2014} ")
+                && banner.contains("the person&apos;s service manager was not anchored: "),
+            "{word}: {banner}"
+        );
+        assert!(
+            Host::get().state().opened.is_empty(),
+            "no shell is asked for: {word}"
+        );
+        closed();
+    }
+    let words: Vec<_> = journal::recorded()
+        .of(&CONSOLE_SHELL_NOT_STARTED)
+        .into_iter()
+        .filter_map(|entry| {
+            entry
+                .fields
+                .iter()
+                .find(|(name, _)| name == REFUSAL.word())
+                .map(|(_, value)| value.clone())
+        })
+        .collect();
+    assert_eq!(
+        words,
+        rows.map(|(_, _, _, word)| word.to_owned()),
+        "each refusal's word"
+    );
+    Host::get().reset();
+    let mut other = other;
+    other.kill().expect("killed");
+    other.wait().expect("reaped");
+}
+
 /// A command's end is said with its exit status where it ended other than
 /// well: as its shell would say it, after an end of its terminal said it
 /// ended, and where a job it left holds its terminal open -- the end of
@@ -958,7 +1028,7 @@ fn impostors() {
 /// after it leaves the status said.
 fn ends_with_codes() {
     let application = registered();
-    let window = Window::new(&application, &fresh_settings());
+    let window = Window::on_system_bus(&application, &fresh_settings(), &host::system_bus());
     // The command closes its terminal, and exits once the test saw the
     // terminal's end: the code comes after it.
     let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
@@ -1080,7 +1150,7 @@ fn stray_ends() {
 /// shell's end, once the check admits it; and not while it does not.
 fn restarted() {
     let application = registered();
-    let window = Window::new(&application, &fresh_settings());
+    let window = Window::on_system_bus(&application, &fresh_settings(), &host::system_bus());
     let command = |word: &str| {
         vec![
             "/bin/sh".to_owned(),
@@ -1130,7 +1200,7 @@ fn restarted() {
 /// no shell: one would start for nobody.
 fn closed_while_checked() {
     let application = registered();
-    let window = Window::new(&application, &fresh_settings());
+    let window = Window::on_system_bus(&application, &fresh_settings(), &host::system_bus());
     let tab = window.add_tab(None, None, Some("Gone"));
     // Once: the check begins, and its first answer is still to come.
     glib::MainContext::default().iteration(false);
@@ -1150,7 +1220,7 @@ fn closed_while_checked() {
 fn ended_before_answer() {
     let application = registered();
     Host::get().state().fault = Fault::AnswerAfterEnd;
-    let window = Window::new(&application, &fresh_settings());
+    let window = Window::on_system_bus(&application, &fresh_settings(), &host::system_bus());
     let command = vec![
         "/bin/sh".to_owned(),
         "-c".to_owned(),
@@ -1173,7 +1243,7 @@ fn directory_in_no_utf8() {
     let parent = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let directory = parent.path().join(std::ffi::OsStr::from_bytes(b"caf\xe9"));
     std::fs::create_dir(&directory).expect("made");
-    let window = Window::new(&application, &fresh_settings());
+    let window = Window::on_system_bus(&application, &fresh_settings(), &host::system_bus());
     let tab = window.add_tab(Some(directory), None, Some("Latin-1"));
     showing(&tab, "$ ");
     assert_eq!(requested(1)[0].directory, None, "the home");
@@ -1716,7 +1786,7 @@ fn refusals() {
 /// actions and do nothing.
 fn bare() {
     let application = registered();
-    let window = Window::new(&application, &fresh_settings());
+    let window = Window::on_system_bus(&application, &fresh_settings(), &host::system_bus());
     for action in [
         "win.close-tab",
         "win.find",
@@ -1762,7 +1832,7 @@ fn bare() {
         &application,
         &gio::Settings::new("org.gnome.desktop.a11y.interface"),
     );
-    let kept = Window::new(&application, &fresh_settings());
+    let kept = Window::on_system_bus(&application, &fresh_settings(), &host::system_bus());
     assert_eq!(kept.default_size(), (720, 480));
     kept.destroy();
     program::set_settings(&application, &gio::Settings::new(settings::SCHEMA.word()));

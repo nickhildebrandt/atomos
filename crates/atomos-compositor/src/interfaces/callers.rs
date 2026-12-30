@@ -21,7 +21,9 @@
 //! The judgment holds what decision 0216 says it holds: within one user,
 //! the unit's group is a hurdle, not a boundary -- an unconfined process
 //! of the person may move itself into the group of a unit allowed while
-//! that unit runs. The boundary between an app and the compositor is the
+//! that unit runs: measured, from any unit of hers (her login is refused,
+//! and reaches a unit by `systemd-run --user`; decision 0216, amended
+//! 2026-12-30). The boundary between an app and the compositor is the
 //! app's confinement, whose bus filter lets it call no method here.
 //!
 //! A bus that names no pidfd refuses the call: identity is never guessed
@@ -34,22 +36,32 @@
 //! unit judged is asked of the person's own service manager, on the
 //! session's bus (R22.35): not transient, its fragment under `/usr`, and
 //! every drop-in under `/usr` -- the image's, which nothing of the person
-//! writes. The manager is asked by its unique name, which the bus names
-//! the owner of systemd's name at the moment ([`manager::owner`]), and
-//! only that connection's answer, or the bus's own error, is read; the
-//! questions and their answers are the one client's of systemd
-//! (`atomos-systemd-client`). Once it answers,
-//! the sender's process is judged again by the same pidfd: still there, and
-//! still in the unit asked about -- not one that left a transient unit of
-//! the name while the image's was started in its place.
+//! writes. The questions and their answers are the one client's of systemd
+//! (`atomos-systemd-client`).
+//!
+//! **The manager anchored, never named** (attack-r19-1, 2026-12-30). Any
+//! program of the person's may take systemd's name on her bus and say the
+//! portal's unit is installed; the session's `dbus-daemon` lets it. So
+//! the manager is the connection the system's manager names: the holder
+//! of systemd's name whose process, as the bus hands its pidfd, is the main
+//! process PID 1 runs as the person's `user@<uid>.service`, compared by
+//! pidfs's identity of a process and anchored anew at every judgement
+//! ([`atomos_systemd_client::anchor`]). A holder that is no such process is
+//! refused as an impostor, and every other way the anchoring ends refused
+//! with a word of its own ([`Error::Unanchored`]). The unit is then asked of
+//! the anchored manager by its unique name, and only that connection's
+//! answer, or the bus's own error, is read. Once it answers, the sender's
+//! process is judged again by the same pidfd: still there, and still in the
+//! unit asked about -- not one that left a transient unit of the name while
+//! the image's was started in its place.
 
 use std::path::{Component, Path};
 
 use atomos_dbus::connection::{self, Credentials};
 use atomos_dbus::message::Message;
-use atomos_dbus::names::BusName;
 use atomos_peer::{Roots, UserUnit};
-use atomos_systemd_client::manager;
+use atomos_systemd_client::anchor::{self, Anchoring, Next, UserInstance};
+use atomos_systemd_client::manager::Instance;
 use atomos_systemd_client::unit::{self, Unit, UnitPath};
 use atomos_systemd_client::{Answer, Error as Refusal};
 
@@ -104,16 +116,18 @@ pub enum Error {
         #[source]
         source: atomos_peer::Refusal,
     },
-    /// The bus named no owner of the manager's name, or refused to.
-    #[error("the bus named no manager of {sender}'s unit {unit}")]
-    NoManager {
+    /// The person's manager was not anchored: nobody holds systemd's name
+    /// on the session's bus, its holder is not the process the system's
+    /// manager runs as hers, or a bus or a manager did not say.
+    #[error("the person's manager of {sender}'s unit {unit} was not anchored")]
+    Unanchored {
         /// The sender.
         sender: String,
         /// The unit it was judged in.
         unit: String,
-        /// The error the bus answered.
+        /// Why, held apart: the refusal is the largest of the errors.
         #[source]
-        source: Refusal,
+        source: Box<anchor::Refusal>,
     },
     /// The manager, or the bus for it, refused to say what the unit is.
     #[error("the person's manager did not say what {sender}'s unit {unit} is")]
@@ -166,7 +180,9 @@ pub enum Error {
 
 impl Error {
     /// Why, as a word: what the compositor's entry of the refusal names in
-    /// its field `REFUSAL` (`atomos_journal::message::compositor`).
+    /// its field `REFUSAL` (`atomos_journal::message::compositor`); an
+    /// anchoring refused, its own word ([`anchor::Refusal::word`]):
+    /// `impostor` for a program that took systemd's name.
     #[must_use]
     pub const fn word(&self) -> &'static str {
         match self {
@@ -178,7 +194,7 @@ impl Error {
                 ..
             } => "other-user",
             Self::Refused { .. } => "outside-the-units",
-            Self::NoManager { .. } => "no-manager",
+            Self::Unanchored { source, .. } => source.word(),
             Self::Unsaid { .. } => "unsaid",
             Self::Shapeless { .. } => "shapeless",
             Self::Transient { .. } => "transient",
@@ -302,58 +318,49 @@ impl Callers {
         self.allowed.get(index)
     }
 
-    /// The question to the bus of who holds the manager's name now, and
-    /// how its answer is read.
+    /// The anchoring of the person's manager begun for `sender` in `unit`:
+    /// its first question.
     ///
     /// # Errors
     ///
-    /// [`Refusal::Message`] where the message cannot be made.
-    pub fn manager_asked() -> Result<(Message, Answer<BusName>), Refusal> {
-        Ok(manager::owner()?.into_parts())
-    }
-
-    /// The manager's unique name, as the bus's `answer` to
-    /// [`Callers::manager_asked`] says, read by `reading`, asked for
-    /// `sender` in `unit`: a unique name, which the bus gives one
-    /// connection for its life, never a well-known one, which another may
-    /// take by the next question.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::NoManager`] where the bus refused, [`Error::Shapeless`] for
-    /// an answer of another shape.
-    pub fn manager(
+    /// [`Error::Unanchored`]: never, for its fixed names.
+    pub fn anchoring_begun(
         sender: &str,
         unit: &str,
-        reading: &Answer<BusName>,
-        answer: &Message,
-    ) -> Result<String, Error> {
-        reading
-            .read(answer)
-            .map(|owner| owner.to_string())
-            .map_err(|source| match source {
-                Refusal::Unexpected { .. } => Error::Shapeless {
-                    sender: sender.to_owned(),
-                    unit: unit.to_owned(),
-                },
-                source => Error::NoManager {
-                    sender: sender.to_owned(),
-                    unit: unit.to_owned(),
-                    source,
-                },
-            })
+    ) -> Result<(Anchoring, anchor::Question), Error> {
+        Anchoring::begin().map_err(unanchored(sender, unit))
     }
 
-    /// The question to the manager, by its unique name `manager`, of what
-    /// `unit` is -- every property of its unit interface --, and how its
-    /// answer is read.
+    /// The anchoring of the person's manager on by `answer` to its
+    /// question, for `sender` in `unit`: its next question, or the manager
+    /// anchored.
     ///
     /// # Errors
     ///
-    /// [`Refusal::Message`] for a manager that is no bus name.
-    pub fn unit_asked(manager: &str, unit: &str) -> Result<(Message, Answer<Unit>), Refusal> {
-        let (question, reading) = unit::described(&UnitPath::of(unit))?.into_parts();
-        Ok((question.with_destination(manager)?, reading))
+    /// [`Error::Unanchored`] where the anchoring refuses, with its word.
+    pub fn anchoring(
+        sender: &str,
+        unit: &str,
+        anchoring: Anchoring,
+        answer: Message,
+    ) -> Result<Next, Error> {
+        anchoring
+            .answered(Ok(answer))
+            .map_err(unanchored(sender, unit))
+    }
+
+    /// The question to the person's anchored `manager`, by its unique name,
+    /// of what `unit` is -- every property of its unit interface --, and how
+    /// its answer is read.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Message`]: never, for a unit's object and a unique name.
+    pub fn unit_asked(
+        manager: &UserInstance,
+        unit: &str,
+    ) -> Result<(Message, Answer<Unit>), Refusal> {
+        Ok(unit::described(Instance::User(manager), &UnitPath::of(unit))?.into_parts())
     }
 
     /// Whether `unit`, as the manager's `answer` to [`Callers::unit_asked`]
@@ -413,6 +420,15 @@ fn under_installed(path: &str) -> bool {
             .all(|step| matches!(step, Component::RootDir | Component::Normal(_)))
 }
 
+/// The refusal of `sender`'s call in `unit` for the anchoring's refusal.
+fn unanchored<'a>(sender: &'a str, unit: &'a str) -> impl FnOnce(anchor::Refusal) -> Error + 'a {
+    move |source| Error::Unanchored {
+        sender: sender.to_owned(),
+        unit: unit.to_owned(),
+        source: Box::new(source),
+    }
+}
+
 /// Why the bus's answer of who `sender` is names nobody, as `error`, the
 /// reading of it, says.
 fn untold(sender: &str, error: connection::Error) -> Error {
@@ -438,7 +454,9 @@ mod tests {
     use atomos_peer::{Roots, UserUnit, group_of};
     use atomos_syscall::process::PidfdFlags;
     use atomos_syscall_process::process::Pid;
+    use atomos_systemd_client::anchor::{self, Anchoring, Next};
     use atomos_testkit::peers::{own_uid, written};
+    use atomos_testkit::user_manager::anchored;
 
     use super::{ALLOWED, Callers, Error, PORTAL, under_installed};
 
@@ -479,7 +497,11 @@ mod tests {
 
     /// The manager's answer of what [`PORTAL`] is: `fields` of `a{sv}`.
     fn unit(fields: Vec<(&str, Value)>) -> Message {
-        let call = delivered(&Callers::unit_asked(":1.2", PORTAL.name).expect("asked").0);
+        let call = delivered(
+            &Callers::unit_asked(&anchored(":1.2"), PORTAL.name)
+                .expect("asked")
+                .0,
+        );
         let entries = fields
             .into_iter()
             .map(|(key, value)| (key.into(), Value::Variant(Box::new(value))))
@@ -512,7 +534,7 @@ mod tests {
     /// What [`Callers::installed`] says of `answer`, for [`SENDER`] in
     /// [`PORTAL`].
     fn judged_unit(answer: &Message) -> Result<(), String> {
-        let (_, reading) = Callers::unit_asked(":1.2", PORTAL.name).expect("asked");
+        let (_, reading) = Callers::unit_asked(&anchored(":1.2"), PORTAL.name).expect("asked");
         Callers::installed(SENDER, PORTAL.name, &reading, answer).map_err(|error| said(&error))
     }
 
@@ -786,7 +808,7 @@ mod tests {
 
     #[test]
     fn the_unit_is_asked_of_the_manager_by_its_unique_name() {
-        let (asked, reading) = Callers::unit_asked(":1.2", PORTAL.name).expect("asked");
+        let (asked, reading) = Callers::unit_asked(&anchored(":1.2"), PORTAL.name).expect("asked");
         assert_eq!(
             asked.destination().map(ToString::to_string).as_deref(),
             Some(":1.2")
@@ -804,10 +826,6 @@ mod tests {
             &[Value::from("org.freedesktop.systemd1.Unit")][..]
         );
         assert_eq!(reading.method(), "GetAll");
-        assert!(matches!(
-            Callers::unit_asked("not a name", PORTAL.name),
-            Err(atomos_systemd_client::Error::Message(_))
-        ));
     }
 
     #[test]
@@ -833,52 +851,51 @@ mod tests {
         }
     }
 
+    /// Requirement: the unit is asked only of the manager anchored, and a
+    /// refused anchoring refuses the call with the anchoring's own word
+    /// (attack-r19-1; decision 0219 point 3). Technique: the anchoring's
+    /// first answer in its two classes -- a holder named, nobody holding
+    /// the name. Oracle: the anchoring's steps and its words.
     #[test]
-    fn the_manager_is_asked_of_the_bus_and_named_by_its_answer() {
-        let (asked, reading) = Callers::manager_asked().expect("asked");
-        assert_eq!(
-            asked.member().map(ToString::to_string).as_deref(),
-            Some("GetNameOwner")
-        );
-        assert_eq!(
-            asked.body().expect("a body"),
-            &[Value::from("org.freedesktop.systemd1")][..]
-        );
-        let call = delivered(&asked);
+    fn the_manager_is_anchored_before_it_is_asked_and_a_refusal_says_its_word() {
+        let (anchoring, question) = Anchoring::begin().expect("begun");
+        let call = delivered(question.message());
         let named = Message::method_return(&call)
+            .and_then(|answer| answer.with_sender("org.freedesktop.DBus"))
             .and_then(|answer| answer.with_body(vec![Value::from(":1.2")]))
             .expect("an answer");
-        assert_eq!(
-            Callers::manager(SENDER, PORTAL.name, &reading, &named).map_err(|error| said(&error)),
-            Ok(":1.2".to_owned())
+        let next = Callers::anchoring(SENDER, PORTAL.name, anchoring, named).expect("on");
+        // Not anchored by one answer: asked next who the holder is, on the
+        // session's bus.
+        let asked_who = matches!(
+            &next,
+            Next::Ask(going, asked)
+                if going.bus() == anchor::Bus::Session
+                    && delivered(asked.message())
+                        .member()
+                        .is_some_and(|member| *member == "GetConnectionCredentials")
         );
-        let nobody = Message::error(&call, NAME_HAS_NO_OWNER, "no owner").expect("an error");
+        assert!(asked_who);
+        let (anchoring, question) = Anchoring::begin().expect("begun");
+        let nobody = Message::error(
+            &delivered(question.message()),
+            NAME_HAS_NO_OWNER,
+            "no owner",
+        )
+        .and_then(|error| error.with_sender("org.freedesktop.DBus"))
+        .expect("an error");
+        let refused = Callers::anchoring(SENDER, PORTAL.name, anchoring, nobody)
+            .map(drop)
+            .expect_err("refused");
+        assert_eq!(refused.word(), "manager-unheld");
         assert_eq!(
-            Callers::manager(SENDER, PORTAL.name, &reading, &nobody).map_err(|error| said(&error)),
-            Err(format!(
-                "the bus named no manager of {SENDER}'s unit atomos-portal.service: the call was refused as org.freedesktop.DBus.Error.NameHasNoOwner: no owner"
-            ))
+            said(&refused),
+            format!(
+                "the person's manager of {SENDER}'s unit atomos-portal.service was not \
+                 anchored: the session's bus named no holder of systemd's name: the call was \
+                 refused as org.freedesktop.DBus.Error.NameHasNoOwner: no owner"
+            )
         );
-        // A number, a well-known name, no name at all, no answer at all and
-        // two names: none is the unique name of one connection.
-        for body in [
-            vec![Value::Uint32(2)],
-            vec![Value::from("org.freedesktop.systemd1")],
-            vec![Value::from(":")],
-            Vec::new(),
-            vec![Value::from(":1.2"), Value::from(":1.3")],
-        ] {
-            let shapeless = Message::method_return(&call)
-                .and_then(|answer| answer.with_body(body))
-                .expect("an answer");
-            assert_eq!(
-                Callers::manager(SENDER, PORTAL.name, &reading, &shapeless)
-                    .map_err(|error| said(&error)),
-                Err(format!(
-                    "the answer of what {SENDER}'s unit atomos-portal.service is is not of its method's shape"
-                ))
-            );
-        }
     }
 
     #[test]
@@ -918,7 +935,11 @@ mod tests {
 
     #[test]
     fn a_manager_s_refusal_or_an_answer_of_another_shape_is_refused() {
-        let call = delivered(&Callers::unit_asked(":1.2", PORTAL.name).expect("asked").0);
+        let call = delivered(
+            &Callers::unit_asked(&anchored(":1.2"), PORTAL.name)
+                .expect("asked")
+                .0,
+        );
         let refused = Message::error(&call, NO_REPLY, "the manager went").expect("an error");
         assert_eq!(
             judged_unit(&refused),
@@ -986,10 +1007,14 @@ mod tests {
                 sender: sender(),
                 source: atomos_peer::Refusal::Unnamable { unit: unit() },
             },
-            Error::NoManager {
+            Error::Unanchored {
                 sender: sender(),
                 unit: unit(),
-                source: refused(),
+                source: Box::new(anchor::Refusal::Impostor {
+                    holder: ":1.32".to_owned(),
+                    uid: 1000,
+                    main: 900,
+                }),
             },
             Error::Unsaid {
                 sender: sender(),
@@ -1023,7 +1048,7 @@ mod tests {
                 "no-process-fd",
                 "other-user",
                 "outside-the-units",
-                "no-manager",
+                "impostor",
                 "unsaid",
                 "shapeless",
                 "transient",

@@ -2,9 +2,12 @@
 
 //! The compositor's privileged interfaces on a machine with a desktop session,
 //! as the portal and everybody else finds them on the person's bus (decision
-//! 0219): served and said; a call from a login refused, and the portal's name
-//! from a unit file in the home; and the portal's installed unit given its
-//! picture, which flashes on the screen and is gone.
+//! 0219): served and said; a call from a login refused, the portal's name
+//! from a unit file in the home, and the portal's name of a transient unit
+//! while a program of the person's holds systemd's name (attack-r19-1: the
+//! compositor asks only the manager PID 1 names hers, and refuses with the
+//! word `impostor`); and the portal's installed unit given its picture,
+//! which flashes on the screen and is gone.
 
 #![expect(
     clippy::print_stdout,
@@ -28,7 +31,8 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::tail;
 use super::compositor::{self, CompositorEntry};
 use super::desktop::{BAR_HEIGHT, SLACK, as_ada, every_app_stopped, settled, timeless};
-use super::login::{logged_in, logged_in_as};
+use super::login::{logged_in, logged_in_as, written_as};
+use super::pooled::a_crate_s_tests;
 
 /// The portal's unit, as the image will have it from atomos's portal (roadmap
 /// M22.42) and the test lays it as root, in the running system's layer in
@@ -65,6 +69,46 @@ const INTERFACES_NAME: &str = "de.ts13.atomos.Compositor";
 /// The portal's call, as `ada` makes it from a login of hers: in no unit.
 const ASKED: &str = "busctl --user call de.ts13.atomos.Compositor /de/ts13/atomos/Compositor \
                      de.ts13.atomos.Compositor.Screenshot Area iiuub 0 0 640 400 false";
+
+/// The impostor's program: `atomos-systemd-client`'s test program of its
+/// own (`tests/impostor.rs`), whose one test takes systemd's name on the
+/// bus `ATOMOS_IMPOSTOR_BUS` names, says so, lets it go once the FIFO
+/// `ATOMOS_IMPOSTOR_UNTIL` names is ended, says so, and says who holds it
+/// next.
+const IMPOSTOR_TEST: &str =
+    "a_program_of_the_person_s_holds_systemd_s_name_until_told_and_lets_it_go";
+
+/// The impostor's steps, as `ada`, every wait an event's -- a line of the
+/// impostor's read from a FIFO, the transient unit's output read to its
+/// end --, never a time's: the impostor takes systemd's name; a transient
+/// unit of the portal's name, started through her manager's private
+/// socket (no `--wait`, which would ask on the bus), asks for a picture,
+/// and its answer is read -- within 120 s, should the unit never write
+/// it; the FIFOs lie in her runtime directory, which her units see, unlike
+/// her login's `/tmp` --; the impostor is told to let go, and once it
+/// has, her manager is re-executed, which asks for its name again
+/// (systemd's own way back to it: sd-bus asked for it unqueued); the
+/// impostor says who holds it next, and ends. `{ASKED}` is the call.
+fn impostor_s_steps() -> String {
+    format!(
+        r#"D=$(mktemp -d -p "$XDG_RUNTIME_DIR") && mkfifo "$D/until" "$D/out" "$D/said" && chmod 0700 ~/atomos-impostor || exit 1
+ATOMOS_IMPOSTOR_BUS="unix:path=$XDG_RUNTIME_DIR/bus" ATOMOS_IMPOSTOR_UNTIL="$D/until"   ~/atomos-impostor --exact {IMPOSTOR_TEST} --nocapture > "$D/out" 2>&1 &
+exec 4< "$D/out"
+held=0
+while IFS= read -r line <&4; do echo "$line"; case $line in "impostor: held by "*) held=1; break;; esac; done
+if [ $held = 1 ]; then
+  systemd-run --user --quiet --unit=atomos-portal.service --slice=session.slice     -p "StandardOutput=file:$D/said" -p StandardError=inherit     /bin/sh -c '{ASKED} 2>&1; echo transient-status=$?'
+  started=$?; echo "transient-started=$started"
+  [ $started = 0 ] && timeout 120 cat "$D/said"
+  : > "$D/until"
+  while IFS= read -r line <&4; do echo "$line"; case $line in "impostor: let go"*) break;; esac; done
+  systemctl --user daemon-reexec; echo "reexecuted=$?"
+fi
+cat <&4
+wait $!; echo "impostor-exited=$?"
+rm -rf "$D" ~/atomos-impostor"#
+    )
+}
 
 /// The area the portal asks for: the screen's top left quarter.
 const AREA: (usize, usize, usize, usize) = (0, 0, 640, 400);
@@ -159,7 +203,7 @@ pub(crate) fn only_the_portal_takes_a_picture(
     machine: &Machine,
     port: u16,
     (key, root): (&Path, &Path),
-    pictures: &Path,
+    (at, pictures): (&Path, &Path),
 ) {
     let served = compositor::awaited(
         machine,
@@ -188,6 +232,9 @@ pub(crate) fn only_the_portal_takes_a_picture(
         )]
         std::thread::sleep(Duration::from_secs(3));
     }
+    // Before the portal's unit is laid, whose name a transient unit could
+    // not take then.
+    an_impostor_of_the_manager_is_refused(machine, port, (key, root), at);
     let (laid, said) = logged_in_as(
         "root",
         port,
@@ -259,6 +306,51 @@ pub(crate) fn only_the_portal_takes_a_picture(
     let before = every_app_stopped(machine, port, key);
 
     the_portal_s_picture_flashes(machine, port, (key, root), &before, pictures);
+}
+
+/// attack-r19-1: a program of `ada`'s takes systemd's name on her bus --
+/// `atomos-systemd-client`'s impostor, built beneath `at` -- and a
+/// transient unit of the portal's name asks for a picture: the compositor
+/// asks the holder nothing, as PID 1 runs another process as her manager,
+/// and refuses with the word `impostor`, said in its entry; the impostor
+/// lets go, her manager re-executed holds its name again, and the
+/// impostor's one test passed.
+pub(crate) fn an_impostor_of_the_manager_is_refused(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+    at: &Path,
+) {
+    let impostor = a_crate_s_tests(at, "atomos-systemd-client", "impostor");
+    written_as("ada", port, key, "atomos-impostor", &impostor);
+    let said = as_ada(
+        port,
+        key,
+        &impostor_s_steps(),
+        "the impostor's steps could not be run",
+    );
+    println!("the impostor's steps: {said}");
+    assert!(
+        said.contains("impostor: held by ")
+            && said.contains("transient-started=0")
+            && said.contains("Access denied")
+            && said.contains("transient-status=1"),
+        "the transient unit was not refused while the impostor held systemd's name: {said}"
+    );
+    println!(
+        "{:?}",
+        compositor_entry(machine, (port, root), &COMPOSITOR_CALL_REFUSED, |entry| {
+            refused_for(entry, "impostor")
+        })
+    );
+    assert!(
+        said.contains("impostor: let go")
+            && said.contains("reexecuted=0")
+            && said.contains("impostor: held next by :1.")
+            && said.contains("test result: ok. 1 passed")
+            && said.contains("impostor-exited=0"),
+        "the impostor did not let go, or her manager did not take its name again: {said}"
+    );
 }
 
 /// The portal's own unit asks for its picture, as `ada`, while pictures of

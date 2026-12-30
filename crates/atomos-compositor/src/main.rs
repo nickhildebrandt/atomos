@@ -691,8 +691,17 @@ fn serve<S: session::Screen + 'static>(
     // target starts connect to it, and take no processor from that frame.
     // Its end closes the start before it asks for the session's end.
     let start = starting::Interlock::new();
+    // The person's manager is anchored by PID 1's answer on the system bus
+    // at its fixed place, never where a variable of the environment says:
+    // the session's start and its end ask her manager only as anchored so.
+    let system = atomos_dbus::address::SYSTEM_BUS.to_owned();
     if let (Some(address), Some(target)) = (bus.clone(), session_target) {
-        starting::begin(&mut session, (address, target), start.clone(), record);
+        starting::begin(
+            &mut session,
+            (address, system.clone(), target),
+            start.clone(),
+            record,
+        );
     }
     session::serve(
         &mut session,
@@ -714,7 +723,7 @@ fn serve<S: session::Screen + 'static>(
             &mut session,
             &mut event_loop,
             listening,
-            (bus.as_deref(), &start),
+            (bus.as_deref(), &system, &start),
             record,
             &mut atomos_journal::Process,
         )
@@ -974,7 +983,11 @@ fn serve_interfaces<S: session::Screen + 'static>(
         );
         return Ok(());
     };
-    interfaces::start(handle, address, Callers::machine(), record)?;
+    // The anchoring of the person's manager, which judges every caller,
+    // asks PID 1 on the system bus at its fixed place, never where a
+    // variable of the environment says.
+    let system = atomos_dbus::address::SYSTEM_BUS.to_owned();
+    interfaces::start(handle, (address, system), Callers::machine(), record)?;
     Ok(())
 }
 
