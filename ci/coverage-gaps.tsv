@@ -45,7 +45,6 @@ crates/atomos-engine/src/material.rs	19
 crates/atomos-engine/src/sandbox/mod.rs	84	open: M0.383, until 2027-01-31: the kernel refusing inside the namespace (an interrupted wait, a mapping refused after the warden's, a mount AppArmor refuses), trace-level lines and a reader thread's panic
 crates/atomos-engine/src/sandbox/mounts.rs	13	open: M0.383, until 2027-01-31: the kernel refusing a mount, the overlay or the programs' upper layer inside the namespace, which only a kernel or AppArmor that refuses them reaches
 crates/atomos-engine/src/watchdog.rs	3
-crates/atomos-engine/src/world.rs	6
 crates/atomos-keyring/src/device_vault.rs	9
 crates/atomos-keyring/src/give.rs	1
 crates/atomos-keyring/src/watch.rs	4

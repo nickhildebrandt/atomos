@@ -138,7 +138,8 @@ pub(crate) fn months(moment: SystemTime) -> [String; 2] {
 
 /// As a DNSSEC signature's validity is written in a zone file (RFC 4034,
 /// 3.2): `20240229120000`.
-pub(crate) fn compact(moment: SystemTime) -> String {
+#[must_use]
+pub fn compact(moment: SystemTime) -> String {
     let (year, month, day, hour, minute, second) = parts(moment);
     format!("{year:04}{month:02}{day:02}{hour:02}{minute:02}{second:02}")
 }
@@ -335,6 +336,17 @@ mod tests {
         ] {
             assert_eq!(of_version(wrong), None, "{wrong}");
         }
+    }
+
+    /// Verifies: RFC 4034, 3.2. Technique: known answer. Oracle:
+    /// specification (the RFC's own example of a signature's expiration).
+    /// A DNSSEC signature's validity is written as its fourteen digits.
+    #[test]
+    fn a_signature_s_validity_is_written_as_a_zone_file_writes_it() {
+        // RFC 4034, 3.3: `20030322173103`.
+        let moment = of_stamp("20030322T173103Z").expect("a moment");
+        assert_eq!(compact(moment), "20030322173103");
+        assert_eq!(compact(UNIX_EPOCH), "19700101000000");
     }
 
     #[test]

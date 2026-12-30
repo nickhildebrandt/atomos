@@ -389,14 +389,11 @@ mod tests {
             // quorum -- a member alone has none but its own to keep; and a
             // file missing refuses before etcd is asked.
             let now = SystemTime::now();
-            let signed =
-                atomos_engine::world::signed(now, &["127.0.0.1".to_owned()]).expect("the world");
-            let cluster = atomos_engine::world::authority().expect("its authority");
-            let at_key = signed
-                .clock
-                .find("-----BEGIN PRIVATE KEY-----")
-                .expect("its key");
-            let (certificate, key) = signed.clock.split_at(at_key);
+            let certified = atomos_test_image::world::signed(now, &["127.0.0.1".to_owned()])
+                .expect("the world, signed")
+                .certified
+                .expect("its certificate");
+            let cluster = atomos_test_image::world::authority().expect("its authority");
             let clients = Root::made("lab", "lab.example", now).expect("etcd's own authority");
             let client = clients
                 .clients(now)
@@ -406,8 +403,8 @@ mod tests {
                 Alone {
                     tls: Arc::new(
                         Server::presenting_and_asking(
-                            certificate.as_bytes(),
-                            key.as_bytes(),
+                            certified.certificate.as_bytes(),
+                            certified.key.expose_secret().as_bytes(),
                             clients.certificate().expect("its certificate").as_bytes(),
                         )
                         .expect("a member's TLS"),
