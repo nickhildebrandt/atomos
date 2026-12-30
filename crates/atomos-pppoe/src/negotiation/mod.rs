@@ -46,7 +46,7 @@ pub mod concentrator;
 
 use std::time::Duration;
 
-use crate::ppp::control::{self, code};
+use crate::ppp::control::{self, Code, code};
 use crate::ppp::lcp::PPPOE_MRU;
 use crate::ppp::options::{self, ConfigurationOption};
 
@@ -528,7 +528,7 @@ impl<O: Options> Negotiator<O> {
                     self.options.renegotiated();
                 }
                 let refusing = self.naks >= MAX_FAILURE;
-                let reply = |code: u8, data: &[u8]| control::write(code, packet.identifier, data);
+                let reply = |code: Code, data: &[u8]| control::write(code, packet.identifier, data);
                 let mut outputs = match self.options.judge(&requested, refusing) {
                     Verdict::Ack => {
                         let ack = reply(code::CONFIGURE_ACK, packet.data);
@@ -581,7 +581,7 @@ impl<O: Options> Negotiator<O> {
                 // What cannot be done without is the automaton's own codes,
                 // Configure-Request to Code-Reject.
                 let catastrophic = packet.data.first().is_none_or(|rejected| {
-                    (code::CONFIGURE_REQUEST..=code::CODE_REJECT).contains(rejected)
+                    (code::CONFIGURE_REQUEST.byte()..=code::CODE_REJECT.byte()).contains(rejected)
                 });
                 self.reject(catastrophic)
             }
@@ -769,7 +769,7 @@ mod tests {
         Act, Event, GivenUp, MAX_CONFIGURE, MAX_FAILURE, MAX_TERMINATE, MOST_EXCHANGES, Negotiator,
         Options, Output, RESTART, State, Verdict, transition,
     };
-    use crate::ppp::control::{self, code};
+    use crate::ppp::control::{self, Code, code};
     use crate::ppp::options::{self, ConfigurationOption};
 
     /// RFC 1661 section 4.1's state transition table, as the RFC prints
@@ -953,7 +953,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
     }
 
     /// The control packets among `outputs`, read.
-    fn sent(outputs: &[Output]) -> Vec<(u8, u8, Vec<u8>)> {
+    fn sent(outputs: &[Output]) -> Vec<(Code, u8, Vec<u8>)> {
         outputs
             .iter()
             .filter_map(|output| match output {
@@ -967,7 +967,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
     }
 
     /// A negotiator brought to Request-Sent, and its first request.
-    fn requesting(verdict: u8) -> (Negotiator<Scripted>, (u8, u8, Vec<u8>)) {
+    fn requesting(verdict: u8) -> (Negotiator<Scripted>, (Code, u8, Vec<u8>)) {
         let mut negotiator = Negotiator::new(Scripted {
             verdict,
             ..Scripted::default()
@@ -980,7 +980,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
         (negotiator, request)
     }
 
-    fn packet(code: u8, identifier: u8, data: &[u8]) -> Vec<u8> {
+    fn packet(code: Code, identifier: u8, data: &[u8]) -> Vec<u8> {
         control::write(code, identifier, data)
     }
 
@@ -1116,26 +1116,29 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
         let (mut negotiator, _) = requesting(0);
         // An unknown code is Code-Rejected, quoting it; a code of the
         // layer's own is left to it.
-        let outputs = receive(&mut negotiator, &packet(99, 7, b"what"));
+        let outputs = receive(&mut negotiator, &packet(Code::new(99), 7, b"what"));
         let (code, _, quoted) = sent(&outputs).remove(0);
         assert_eq!(code, code::CODE_REJECT);
-        assert_eq!(quoted, packet(99, 7, b"what"));
+        assert_eq!(quoted, packet(Code::new(99), 7, b"what"));
         assert_eq!(
-            negotiator.receive(control::read(&packet(9, 1, b"")).expect("read"), true),
+            negotiator.receive(
+                control::read(&packet(code::ECHO_REQUEST, 1, b"")).expect("read"),
+                true
+            ),
             []
         );
         // A Code-Reject of an echo is permitted; of a request, catastrophic.
         assert_eq!(
             receive(
                 &mut negotiator,
-                &packet(code::CODE_REJECT, 1, &[code::ECHO_REQUEST])
+                &packet(code::CODE_REJECT, 1, &[code::ECHO_REQUEST.byte()])
             ),
             []
         );
         assert_eq!(negotiator.state(), State::RequestSent);
         let outputs = receive(
             &mut negotiator,
-            &packet(code::CODE_REJECT, 2, &[code::CONFIGURE_REQUEST]),
+            &packet(code::CODE_REJECT, 2, &[code::CONFIGURE_REQUEST.byte()]),
         );
         assert!(outputs.contains(&Output::Finished));
         assert_eq!(negotiator.given_up(), Some(GivenUp::Rejected));
@@ -1285,7 +1288,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
         // The peer's request: acknowledged, and request 3 sent with it, the
         // timer kept at its period.
         let outputs = receive(&mut ours, &request());
-        let codes: Vec<(u8, u8)> = sent(&outputs)
+        let codes: Vec<(Code, u8)> = sent(&outputs)
             .iter()
             .map(|(code, id, _)| (*code, *id))
             .collect();
@@ -1296,7 +1299,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
         assert!(outputs.contains(&Output::Arm(Duration::from_millis(400))));
         assert_eq!(ours.state(), State::AckSent);
         // Once: the peer's request again is answered alone.
-        let codes: Vec<u8> = sent(&receive(&mut ours, &request()))
+        let codes: Vec<Code> = sent(&receive(&mut ours, &request()))
             .iter()
             .map(|(code, ..)| *code)
             .collect();
@@ -1329,7 +1332,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
         for _ in 1..MAX_CONFIGURE {
             spent.expired();
         }
-        let codes: Vec<u8> = sent(&receive(&mut spent, &request()))
+        let codes: Vec<Code> = sent(&receive(&mut spent, &request()))
             .iter()
             .map(|(code, ..)| *code)
             .collect();
@@ -1345,7 +1348,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
                 &options::write(9, options::Value::fixed(b"v")),
             )
         };
-        let codes = |outputs: &[Output]| -> Vec<u8> {
+        let codes = |outputs: &[Output]| -> Vec<Code> {
             sent(outputs).iter().map(|(code, ..)| *code).collect()
         };
         // Its Terminate-Request after our expiry: it listens, so its
@@ -1376,7 +1379,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
 
     #[test]
     fn one_terminate_request_a_word_heard_and_a_malformed_refusal_each_do_what_they_say() {
-        let codes = |outputs: &[Output]| -> Vec<u8> {
+        let codes = |outputs: &[Output]| -> Vec<Code> {
             sent(outputs).iter().map(|(code, ..)| *code).collect()
         };
         let opened = || {
@@ -1407,7 +1410,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
             [code::TERMINATE_REQUEST]
         );
         let expiry = negotiator.expired();
-        assert_eq!(codes(&expiry), Vec::<u8>::new());
+        assert_eq!(codes(&expiry), Vec::<Code>::new());
         assert!(expiry.contains(&Output::Finished));
         assert_eq!(negotiator.state(), State::Closed);
         // The options changed between requests: the next request is theirs.
@@ -1513,7 +1516,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
                     9 => receive(&mut negotiator, &packet(code::TERMINATE_REQUEST, 1, b"")),
                     10 => receive(&mut negotiator, &packet(code::TERMINATE_ACK, 1, b"")),
                     11 => receive(&mut negotiator, &packet(code::CODE_REJECT, 1, &[1])),
-                    12 => receive(&mut negotiator, &packet(42, 1, b"")),
+                    12 => receive(&mut negotiator, &packet(Code::new(42), 1, b"")),
                     _ => negotiator.echo(),
                 };
                 for output in &outputs {
@@ -1524,8 +1527,8 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
                     }
                 }
                 proptest::prop_assert_eq!(up, negotiator.state() == State::Opened);
-                let codes: Vec<u8> = sent(&outputs).iter().map(|(code, _, _)| *code).collect();
-                let count = |wanted: u8| codes.iter().map(|code| usize::from(*code == wanted)).sum::<usize>();
+                let codes: Vec<Code> = sent(&outputs).iter().map(|(code, _, _)| *code).collect();
+                let count = |wanted: Code| codes.iter().map(|code| usize::from(*code == wanted)).sum::<usize>();
                 let (requests, terminate_requests) =
                     (count(code::CONFIGURE_REQUEST), count(code::TERMINATE_REQUEST));
                 // The counter initialised (or zeroed) in the step: it holds

@@ -2337,6 +2337,13 @@ machine's timezone, across midnight where it ends before it begins
 whose provider never ends a session is never renewed, whatever is written.
 `renewal: learnt` is refused as the standard written.
 
+**A provider's quirks need no word.** A concentrator that rejects the name
+servers asked for (quirk Q-8) is asked again without them, and one that
+answers no Echo while traffic flows (quirk Q-9) is sent no more: the
+client adapts to both by what the concentrator does, and nothing in the
+block turns either off ([decision 0145](../decisions/0145-the-pppoe-client.md),
+item 7, as the coordinator ruled on 2026-12-30).
+
 ### How the vault opens
 
 A `vault:` reference is a secret in the vault, and a vault nobody says how to

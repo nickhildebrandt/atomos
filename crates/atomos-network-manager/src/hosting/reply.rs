@@ -10,7 +10,8 @@
 //! that party's choosing can answer the reconciler anything. So nothing it
 //! says is taken on trust: a reply is a stream's reply whose one parameter
 //! is `facts`, at most [`MOST_FACTS`] of them, each exactly one of a
-//! neighbour present or gone; a neighbour's key is its identifiers'
+//! neighbour present or gone, or a PPPoE line's fact, read by the one
+//! reader of those ([`crate::engine::sessions`]); a neighbour's key is its identifiers'
 //! subtypes, words of the interface's, and their octets in lower-case
 //! hexadecimal, 1 to 255 octets each; what it is shown by and what it says
 //! of itself are texts of the lengths the engine's reader allows, with no
@@ -91,6 +92,8 @@ pub struct Neighbour {
 /// One fact an engine told.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Told {
+    /// A fact of the PPPoE line dialled over the link (decision 0145).
+    Line(atomos_network_pppoe::Fact),
     /// A neighbour heard of, or told otherwise than before.
     Present(Neighbour),
     /// A neighbour gone, by its key.
@@ -170,22 +173,29 @@ fn object<'a>(value: &'a Value, named: &'static str) -> Result<&'a Map<String, V
     value.as_object().ok_or(Broken::Value(named))
 }
 
-/// One fact: exactly one of a neighbour present and a neighbour gone.
+/// One fact: exactly one of a neighbour present, a neighbour gone and a
+/// line's fact.
 fn fact(value: &Value) -> Result<Told, Broken> {
     let fact = object(value, "a fact")?;
-    match (fact.get("neighbour"), fact.get("neighbourGone"), fact.len()) {
-        (Some(present), None, 1) => neighbour(object(present, "a neighbour")?).map(Told::Present),
-        (None, Some(gone), 1) => {
-            let gone = only(
-                object(gone, "a neighbour gone")?,
-                KEY,
-                KEY,
-                "a neighbour gone",
-            )?;
-            key(gone).map(Told::Gone)
-        }
-        _ => Err(Broken::Value("a fact")),
+    let field = |name: &str| fact.get(name).filter(|_| fact.len() == 1);
+    if let Some(present) = field("neighbour") {
+        return neighbour(object(present, "a neighbour")?).map(Told::Present);
     }
+    if let Some(gone) = field("neighbourGone") {
+        let gone = only(
+            object(gone, "a neighbour gone")?,
+            KEY,
+            KEY,
+            "a neighbour gone",
+        )?;
+        return key(gone).map(Told::Gone);
+    }
+    if let Some(line) = field("line") {
+        return crate::engine::sessions::read(line)
+            .map(Told::Line)
+            .map_err(Broken::Value);
+    }
+    Err(Broken::Value("a fact"))
 }
 
 /// The fields of a neighbour's key.
