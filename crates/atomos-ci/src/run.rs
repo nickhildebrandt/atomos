@@ -57,7 +57,7 @@ use crate::allotment::{Allotment, Bank, Tokens};
 use crate::deadline::Deadline;
 use crate::kept_cases;
 use crate::model::Stage;
-use crate::plan::{FLAKES, Job, Plan, TESTS, Tests, Work};
+use crate::plan::{CLIPPY_PANICS, FLAKES, Job, Plan, TESTS, Tests, Work};
 use crate::process::{Exit, Program, Started};
 use crate::verdict::program::Judgement;
 
@@ -776,11 +776,12 @@ pub(crate) fn written(mut log: File, lines: &[String]) {
 /// what it skipped, as a stage of the shell script is, and how much work it
 /// did; a test harness on threads of its own given as many as the `cores`
 /// the allotment counts it for (`RUST_TEST_THREADS`, which libtest and
-/// rustdoc read); a job that builds the test programs handed their
-/// directory ([`crate::plan::TESTS`], or the flakes rounds' of a change,
-/// [`crate::plan::FLAKES`]) as `CARGO_TARGET_DIR`; a job that
-/// runs tests given places of its own ([`places`]), which `slot` holds
-/// while it runs.
+/// rustdoc read); a job that builds the test programs handed their directory
+/// ([`crate::plan::TESTS`], or the flakes rounds' of a change,
+/// [`crate::plan::FLAKES`]) as `CARGO_TARGET_DIR`, and clippy's pass over
+/// the compositor's protocol code its own ([`crate::plan::CLIPPY_PANICS`]);
+/// a job that runs tests given places of its own ([`places`]), which `slot`
+/// holds while it runs.
 fn start(
     job: &Job,
     slot: &mut Slot,
@@ -843,7 +844,7 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
         program
     };
     let program = match job.need.build {
-        Some(directory @ (TESTS | FLAKES)) => {
+        Some(directory @ (TESTS | FLAKES | CLIPPY_PANICS)) => {
             program.env("CARGO_TARGET_DIR", setting.root.join(directory))
         }
         _ => program,
@@ -1443,7 +1444,7 @@ mod tests {
     use crate::deadline::{Basis, Deadline};
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
-    use crate::plan::{GIB, Job, Need, TESTS, Work, need_of};
+    use crate::plan::{CLIPPY_PANICS, GIB, Job, Need, TESTS, Work, need_of};
     use crate::process::{Exit, Program, Waited};
 
     /// The deadline of a job the tests of how jobs start give every job:
@@ -1453,13 +1454,34 @@ mod tests {
         basis: Basis::Floor,
     };
 
-    /// Verifies: REQ-CI-663, REQ-CI-666, REQ-CI-6111. Technique: partition
-    /// of the jobs by how their tests share the machine and where they
-    /// build. Oracle:
+    /// The plan's own need of clippy's pass over the compositor's protocol
+    /// code on `machine`, a job of its own beside the stage's need.
+    fn protocol_need(machine: &Machine) -> Need {
+        crate::plan::plan(
+            &crate::plan::Asked {
+                tier: Some(Tier::Feature),
+                stages: vec![Stage::Clippy],
+                ..crate::plan::Asked::default()
+            },
+            machine,
+            crate::inputs::Inputs::default(),
+        )
+        .jobs
+        .into_iter()
+        .find(|job| job.name == "wayland-panics")
+        .map(|job| job.need)
+        .expect("clippy's pass over the protocol code planned")
+    }
+
+    /// Verifies: REQ-CI-663, REQ-CI-666, REQ-CI-6111, REQ-CI-774.
+    /// Technique: partition of the jobs by how their tests share the
+    /// machine and where they build. Oracle:
     /// specification -- a harness on threads of its own is told the cores
     /// the allotment counts it for in `RUST_TEST_THREADS`, the test
-    /// programs' build is handed `target/tests` as `CARGO_TARGET_DIR`,
-    /// every other job keeps what the run's environment says of both, and
+    /// programs' build is handed `target/tests` as `CARGO_TARGET_DIR`, and
+    /// clippy's pass over the protocol code `target/clippy-panics`, every
+    /// other job -- clippy's passes of the script among them -- keeps what
+    /// the run's environment says of both, and
     /// every job is told it draws on the run's jobserver
     /// (`ATOMOS_CI_JOBSERVER`).
     #[test]
@@ -1498,12 +1520,18 @@ mod tests {
         };
         let allotment = Allotment::new(machine.cores, machine.memory);
         let tests = root.join(TESTS).display().to_string();
-        for (stage, said) in [
-            (Stage::Coverage, "16|the run's|environment".to_owned()),
-            (Stage::Affected, format!("the run's|{tests}|environment")),
+        let panics = root.join(CLIPPY_PANICS).display().to_string();
+        let the_runs = "the run's|the run's|environment".to_owned();
+        let planned = |stage, said| (stage, need_of(stage, Tier::Feature, &machine), said);
+        for (stage, need, said) in [
+            planned(Stage::Coverage, "16|the run's|environment".to_owned()),
+            planned(Stage::Affected, format!("the run's|{tests}|environment")),
+            planned(Stage::Docbuild, the_runs.clone()),
+            planned(Stage::Clippy, the_runs),
             (
-                Stage::Docbuild,
-                "the run's|the run's|environment".to_owned(),
+                Stage::Clippy,
+                protocol_need(&machine),
+                format!("the run's|{panics}|environment"),
             ),
         ] {
             let job = Job {
@@ -1512,7 +1540,7 @@ mod tests {
                 work: Work::Legacy {
                     arguments: Vec::new(),
                 },
-                need: need_of(stage, Tier::Feature, &machine),
+                need,
                 why: String::new(),
                 handed: &[],
             };
@@ -1544,7 +1572,8 @@ mod tests {
             assert_eq!(
                 std::fs::read_to_string(&slot.log).expect("its log"),
                 format!("{said}\n"),
-                "{stage}"
+                "{stage}, {:?}",
+                need.build
             );
         }
     }

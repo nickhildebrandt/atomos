@@ -279,13 +279,15 @@ desktop. It is set in one place, the job environment the driver builds,
 which every program a job starts for its work is started with -- a stage
 of `ci/legacy.sh`, cargo (rustfmt among it), the fuzz targets the replay
 runs; the Git, Vale and sha256sum a job of the driver's own process starts
-are the driver's, and ask no bus. A test of the driver stands
-in a listening system bus and holds that a job never reaches it. contract, clippy,
-docbuild, effect and package build in cargo's target directory; affected,
-mechanism and the release tier's flakes the test programs in
-`target/tests`, stage 2's flakes in `target/flakes`, each of which the
-driver hands them as `CARGO_TARGET_DIR`; coverage (`target/llvm-cov-continuous`),
-replay (`fuzz/target`), fuzz (`fuzz/target-afl`) and mutation each in one of
+are the driver's, and ask no bus. A test of the driver stands in a
+listening system bus and holds that a job never reaches it. contract,
+clippy's workspace pass, docbuild, effect and package build in cargo's
+target directory; affected, mechanism and the release tier's flakes the
+test programs in `target/tests`, stage 2's flakes in `target/flakes`,
+clippy's pass over the compositor's protocol code in
+`target/clippy-panics`, each of which the driver hands them as
+`CARGO_TARGET_DIR`; coverage (`target/llvm-cov-continuous`), replay
+(`fuzz/target`), fuzz (`fuzz/target-afl`) and mutation each in one of
 their own; the rest build nothing. The plan names every directory a stage
 builds in. The release tier's coverage, which boots the machines of
 `ci/coverage-machines.tsv`, and the release tier's flakes stage, 42 rounds
@@ -316,18 +318,29 @@ swept with the rest of `target/`, under its limit. A build has a directory of it
 configuration of its own -- flags or lints cargo writes into every crate's
 fingerprint, so that two in one directory would each build everything
 again after the other: clippy's pass over the product's code
-(`target/clippy-product`) and its pass over the fuzz workspace with AFL's
-`--cfg fuzzing` (`target/clippy-fuzz`) -- or where it is the test programs',
+(`target/clippy-product`), its pass over the fuzz workspace with AFL's
+`--cfg fuzzing` (`target/clippy-fuzz`) and its job over the compositor's
+protocol code (`target/clippy-panics`) -- or where it is the test programs',
 which no other stage reads and which waited for the checks' builds before
 every test (stage2order, roadmap M0.344: on 2026-12-24 the affected tests
-started at 880 s of a 2,515 s run in the median). A second directory is
-never given only to spare a wait: that would be a second build of
-everything. Each job that runs tests runs them in places of its own: a
-temporary directory and a home below the run's temporary directory,
-removed as it ends, its toolchain and crate registry where the run keeps
-them -- the affected tests and coverage run the same tests at once, and
-must not meet in a socket, a lock or a configuration file a test chose.
-One job always runs, so one larger than the machine runs alone.
+started at 880 s of a 2,515 s run in the median). The job over the
+compositor's protocol code is handed its directory as `CARGO_TARGET_DIR`:
+in `target/` its lints, `-D clippy::indexing_slicing -D clippy::panic`,
+made the workspace's pass check 302 crates again in every warm stage 2,
+472 processor seconds (buildspeed-r3, 2026-12-29). It holds a gibibyte,
+the most its group held in a first check being 0.75 GiB, and no lock on
+`target/`, so it runs beside the contract's build and is done long before
+the script's passes start after it; in a run without the contract and
+without `--keep-going`, a failure of the script's passes during its first
+check in a new directory ends that check, and the stage is then kept in no
+history. A second directory is never given only to spare a wait: that
+would be a second build of everything. Each job that runs tests runs them
+in places of its own: a temporary directory and a home below the run's
+temporary directory, removed as it ends, its toolchain and crate registry
+where the run keeps them -- the affected tests and coverage run the same
+tests at once, and must not meet in a socket, a lock or a configuration
+file a test chose. One job always runs, so one larger than the machine
+runs alone.
 
 **Supervision.** Every program the CI starts is started by one module,
 `atomos_ci::process` (CONTRIBUTING §15.15): in a process group of its own,

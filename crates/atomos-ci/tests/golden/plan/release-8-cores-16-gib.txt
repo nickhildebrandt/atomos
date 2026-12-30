@@ -46,7 +46,7 @@ on 8 cores and 16 GiB of memory, 4 GiB kept for the machine
                                 cargo metadata of both workspaces, every test target in the stages of its suite, the driver's own program: cargo xtask job contract/suites
   22  contract/obsolete         1 core, 0.50 GiB; the release tier runs it
                                 the rows of ci/obsolete.tsv against the index, its base and the list's history, the driver's own program: cargo xtask job contract/obsolete
-  23  clippy/wayland-panics     1 core, 8 GiB, builds in target; the release tier runs it
+  23  clippy/wayland-panics     1 core, 1 GiB, builds in target/clippy-panics; the release tier runs it
                                 cargo clippy --locked -p atomos-wayland -p atomos-wayland-server --no-deps --lib -- -D clippy::indexing_slicing -D clippy::panic, started by the driver
   24  clippy/legacy             1 core, 8 GiB, builds in target, target/clippy-product and target/clippy-fuzz; the release tier runs it
                                 bash ci/legacy.sh clippy
