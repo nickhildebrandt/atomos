@@ -1,0 +1,15 @@
+[package]
+name = "atomos-netlink-compare"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A scratch comparison of atomos-netlink's own messages against netlink-packet-route; never landed"
+
+[dev-dependencies]
+atomos-ip-address = { workspace = true }
+atomos-netlink = { workspace = true }
+atomos-netlink-before = { path = "../atomos-netlink-before" }
+atomos-syscall = { workspace = true }
