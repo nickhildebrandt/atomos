@@ -108,6 +108,21 @@ impl Machine {
                 "chardev:harness".to_owned(),
             ]);
         }
+        if let Some(path) = &self.serial_loop {
+            // The listening end first: the connecting end connects as QEMU
+            // makes it, to an end already there.
+            let name = socket(&self.directory, path)?;
+            told.extend([
+                "-chardev".to_owned(),
+                format!("socket,id=loop-listening,path={name},server=on,wait=off"),
+                "-serial".to_owned(),
+                "chardev:loop-listening".to_owned(),
+                "-chardev".to_owned(),
+                format!("socket,id=loop-connecting,path={name},server=off"),
+                "-serial".to_owned(),
+                "chardev:loop-connecting".to_owned(),
+            ]);
+        }
         told.extend([
             "-chardev".to_owned(),
             format!(
