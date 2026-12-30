@@ -594,15 +594,11 @@ impl Site {
         let path = self.keeper_run.join(atomos_testkit::qemu::JOURNAL);
         let read = || -> String {
             let written = std::fs::read(&path).unwrap_or_default();
-            atomos_testkit::held_journald::exported(&String::from_utf8_lossy(&written))
+            atomos_journal_export::forwarded(&written)
                 .iter()
-                .filter(|entry| {
-                    entry
-                        .iter()
-                        .any(|(name, value)| name == "_SYSTEMD_UNIT" && value == unit)
-                })
-                .filter_map(|entry| entry.iter().find(|(name, _)| name == "MESSAGE"))
-                .flat_map(|(_, message)| [message.as_str(), "\n"])
+                .filter(|entry| entry.text("_SYSTEMD_UNIT") == Some(unit))
+                .filter_map(|entry| entry.value("MESSAGE"))
+                .flat_map(|message| [String::from_utf8_lossy(message), "\n".into()])
                 .collect()
         };
         atomos_testkit::watched::until(&self.keeper_run, Timeout::Start.duration(), || {
