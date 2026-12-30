@@ -557,7 +557,7 @@ fn said_aside(journal: &mut dyn Journal, set_aside: &[SetAside]) {
 /// the launcher's end authenticated, as the server `guid`.
 #[expect(
     clippy::disallowed_methods,
-    reason = "the broker's standard error is the launcher's own, handed on as the journal's stream the unit reads (CONTRIBUTING.md §6b, §5d rule 27)"
+    reason = "the broker's standard error is the launcher's own, handed on as the journal's stream the unit reads (CONTRIBUTING.md §6b, §5d rule 27); and the broker is the bus's supervised child, not a helper, started by the launcher itself (decision 0350)"
 )]
 fn started(broker: &Path, guid: Guid) -> Result<(Helper, PeerConnection), Error> {
     // Not blocking from its creation: the broker's filter refuses the

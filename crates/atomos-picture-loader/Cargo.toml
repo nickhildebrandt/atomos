@@ -55,8 +55,6 @@ atomos-picture = { workspace = true }
 # The one resampler: the frame sized in premultiplied linear light
 # (decision 0247 §8).
 atomos-resample = { workspace = true }
-# The request received with the frame's memory beside it.
-atomos-syscall = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }
@@ -73,6 +71,9 @@ atomos-png = { workspace = true }
 # The one definition of a median the budget's overhead and the measured
 # parts are said in (decision 0343).
 atomos-statistics = { workspace = true }
+# The tests' own calls of the kernel: a request sent with the frame's
+# memory beside it, and the filters and waits a helper is tried under.
+atomos-syscall = { workspace = true }
 # The signal that ends a helper, which a test expects (decision 0139); and
 # the workspace's one seeded stream, which the tests' noise is drawn from
 # (CONTRIBUTING.md §5d rule 28).

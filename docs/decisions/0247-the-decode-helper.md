@@ -15,7 +15,9 @@ the decode helper), [0235](0235-files-decodes-thumbnails-in-rust-and-reads-gio-s
 (no C decoder reads an untrusted image) · **Amends:**
 [0139](0139-the-desktop-s-helpers-confine-themselves.md) (`clone` for a
 thread; SC-12's kinds, §9; 2026-12-23: `fcntl` with `F_GETFD` alone, §9,
-and a helper's last line, §3)
+and a helper's last line, §3) · **Amended by:**
+[0350](0350-where-a-function-several-programs-need-lives.md) (2026-12-29:
+§2's datagrams replaced by the one framed channel)
 
 > **Amended 2026-12-26** (block jpegowner; C-FORMATS-1, one crate owns a
 > format): the helper decodes a JPEG by atomos's one JPEG decoder,
@@ -465,3 +467,33 @@ foreign crates:
 - Open, "`zune-jpeg`'s reduced decode on its fast loop ... for its authors
   or a later row": the later row is 04-jpegadopt (roadmap M22.690), whose
   target is a half-scale decode in at most half the whole decode's time.
+
+### 2026-12-29: the datagrams replaced by the one channel (decision 0350)
+
+The block helperstart, on [decision
+0350](0350-where-a-function-several-programs-need-lives.md):
+
+- §2, "a datagram socket pair of fixed binary messages, each one datagram
+  of at most 64 KiB": the client and the helper speak over
+  `atomos-confinement`'s one framed channel, a `SOCK_SEQPACKET` pair, each
+  message one record. The messages, their bytes and their readers are
+  §2's as they were -- `atomos_picture::protocol::Requests` and `Answers`
+  are their kinds of the channel: a request carries one regular file
+  beside it, the frame's memory, an answer none, each held to its longest
+  -- and the readers stay fuzzed (`read_picture_message`).
+- A request that does not read, or does not bring its one memory, ends
+  the helper's work unanswered, where it was answered by
+  `Refusal::Request`: the program sent it, so the program is broken.
+  `Refusal::Request` is gone, and a refusal of code 1 reads as no
+  answer (Files' thumbnailer refuses in a protocol of its own).
+- The helper sends its answers by `send(2)` (the channel's own way for a
+  message with no descriptor), so its list holds `sendto` and never
+  `sendmsg`: §3's "it hands over none" stays its filter's, as the breaker
+  `the_helper_hands_over_no_descriptor_whose_send_depends_on_the_persons_other_processes`
+  proves.
+- The helper is started by the parent's side (decision 0350): its
+  picture at 0, its channel at 1, the program's standard error at 2; it
+  is kept for its `Loader`'s life, as before, and started again on the
+  same picture after its end. Whether an idle time ends it is
+  24-picturehelper2's to measure.
+

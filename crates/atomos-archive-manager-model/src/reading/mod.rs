@@ -49,9 +49,9 @@ use crate::format::{self, Format};
 use crate::listing::Listing;
 use crate::protocol::{self, Answer, Mode as ReadMode, Record, Request};
 use members::{Validation, Validator};
-use session::{Interrupted, Session};
+use session::Session;
 
-pub use session::{Failure, QUIET, Reader};
+pub use session::{Breach, Failure, NAME, QUIET, Reader};
 
 /// An archive, opened and listed, and the reader that reads it.
 #[derive(Debug)]
@@ -595,7 +595,7 @@ fn answered<'s>(
 ) -> Result<Answer<'s>, Error> {
     session
         .receive(control)
-        .map_err(|interrupted| interruption(path, interrupted))
+        .map_err(|failure| interruption(path, failure))
 }
 
 /// `request` sent to the reader of the archive at `path`, unless
@@ -608,14 +608,15 @@ fn sent(
 ) -> Result<(), Error> {
     session
         .send(request, control)
-        .map_err(|interrupted| interruption(path, interrupted))
+        .map_err(|failure| interruption(path, failure))
 }
 
-/// A wait that ended with no answer, as the engine's error.
-fn interruption(path: &Path, interrupted: Interrupted) -> Error {
-    match interrupted {
-        Interrupted::Cancelled => Error::Cancelled,
-        Interrupted::Failed(failure) => Error::Reader {
+/// A wait that ended with no answer, as the engine's error: a stopped
+/// operation as such, any other as the reader's failure.
+fn interruption(path: &Path, failure: Failure) -> Error {
+    match failure {
+        Failure::Cancelled { .. } => Error::Cancelled,
+        failure => Error::Reader {
             path: path.to_owned(),
             source: failure,
         },
@@ -647,7 +648,10 @@ fn refused(path: &Path, failure: protocol::Failure) -> Error {
 fn out_of_turn(path: &Path, said: &'static str) -> Error {
     Error::Reader {
         path: path.to_owned(),
-        source: Failure::OutOfTurn { said },
+        source: Failure::Breach {
+            helper: NAME,
+            breach: Breach::OutOfTurn { said },
+        },
     }
 }
 

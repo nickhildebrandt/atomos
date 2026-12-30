@@ -242,6 +242,10 @@ fn lay_program_action(
 
 /// `path` run, as a program action runs its programs, and waited for: its
 /// exit status, or `128` and the signal that ended it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a program action's program, run as the launcher runs it: no helper of a desktop program (decision 0350)"
+)]
 fn ran(path: &Path) -> i32 {
     let Ok(mut started) = Helper::start(&Program {
         path,
@@ -262,6 +266,10 @@ fn ran(path: &Path) -> i32 {
 
 /// How many of `attempts` processes of `path` were started and held at
 /// once before one could not be.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a program action's program, run as the launcher runs it: no helper of a desktop program (decision 0350)"
+)]
 fn spawned(path: &Path, attempts: usize) -> i32 {
     let mut held = Vec::new();
     while held.len() < attempts {

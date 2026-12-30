@@ -37,6 +37,7 @@ use std::os::fd::OwnedFd;
 use atomos_archive::zip::Kind as ZipKind;
 use atomos_archive_manager_model::format::{Container, Format};
 use atomos_archive_manager_model::protocol::{Answer, MAXIMUM_MESSAGE, MemberKind, Mode, Request};
+use atomos_confinement::channel::Channel;
 use atomos_syscall::fs::{MemfdFlags, memfd_create};
 use atomos_syscall::net::{
     AddressFamily, RecvFlags, SendFlags, SocketType, recv, sendmsg, socketpair,
@@ -266,6 +267,7 @@ fn exercise(data: &[u8]) {
     // The reader serves on the main thread, the one fixed stack (C-FUZZ-1);
     // its client, the harness's own, asks from a thread beside it.
     let asking = std::thread::spawn(move || ask(&ours, length));
+    let theirs = Channel::handed(theirs);
     let _ = atomos_archive_reader::serve(&file, length, &theirs);
     drop(theirs);
     asking.join().expect("the client ended without a panic");
