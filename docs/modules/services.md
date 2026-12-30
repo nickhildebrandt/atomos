@@ -69,7 +69,7 @@ the operator ships does.
 | `services[].speaks` | list of [protocols](../schema/protocols.md) | absent | with `reachable_from` | The application protocols the program answers in, each on the ports its standard gives it: `https`. Where the software listens elsewhere, the port after a slash, `postgresql/15432`, over the protocol's own transports; a protocol with no port of its own, an `administration` interface, always with its port; software the catalogue does not describe by its transport and port, `tcp/7777`. What it speaks opens nothing by itself: it is opened on the networks `reachable_from` names and on no other, and a protocol with no network is refused. Each entry once, no port twice, and none another service or atomos's own answers on -- SSH's 22, the resolver's 53, the clock's 123, a WireGuard access's -- on any network: one program binds a port on every address the machine has |
 | `services[].reachable_from` | list of network names | absent | with `speaks` | The networks that reach what it speaks, [the one expression of reachability](../schema/README.md#reachability-has-exactly-one-expression). Each declared under `networks`; the one the internet reaches into (`internet: exposed`) makes the service public (Q-336), with a warning where it has no business there. On a network the internet is behind and does not reach into (`internet: outbound`), each port is accepted from the network's own range alone (Q-330) |
 | `services[].devices` | list of [device words](#devices) | absent | no | The devices it opens, each a word of the one vocabulary it shares with the kiosk (Q-193): `gpu`, `audio`, `microphone`, `camera`, `serial`, `kvm`, `gpio` -- and `tun`, the tunnel's device; each a grant beyond the baseline, the held finding `service-granted` ([below](#grants-beyond-the-baseline)). Each once; another word, or a device file, refused at its line; `tpm` refused naming why, as [the TPM is no service's](#no-service-holds-the-tpm) (2026-12-29). Absent, none: a `/dev` of its own |
-| `services[].capabilities` | list of capability names | absent | no | The capabilities it is granted beyond the baseline, each by the kernel's name, `CAP_NET_ADMIN`, from the program manifest's closed list ([below](#grants-beyond-the-baseline)). Each once, each the held finding `service-granted`; `CAP_NET_BIND_SERVICE`, which `speaks` derives, and one outside the list refused at its line |
+| `services[].capabilities` | list of capability names | absent | no | The capabilities it is granted beyond the baseline, each by the kernel's name, `CAP_NET_ADMIN`, from the program manifest's closed list ([below](#grants-beyond-the-baseline)). Each once, each the held finding `service-granted`; `CAP_NET_BIND_SERVICE`, which `speaks` derives, one outside the list, and `CAP_SYS_RAWIO` with no device beside it refused at its line |
 | `services[].families` | list of address families | absent | no | The address families it opens beside its network's, `AF_NETLINK`, `AF_PACKET`, `AF_PPPOX`, `AF_BLUETOOTH`, `AF_ALG` ([below](#grants-beyond-the-baseline)). Each once, each the held finding `service-granted` |
 | `services[].root` | `true` | absent | no | That it runs as root, full root and said so: the critical held finding `service-as-root` ([below](#grants-beyond-the-baseline)). Written only as `true`; `false`, which says nothing, refused |
 | `services[].credentials` | list | absent | no | The secrets it is handed as it starts, in its own credentials directory ([Credentials](#credentials)) |
@@ -301,12 +301,30 @@ memory all run. A service whose program is an interpreter, or that updates
 itself by scripts, is held by D-30 to nothing of that: what it runs is its
 own, and its grants are acknowledged knowing it.
 
-**Its exposure.** Each grant raises the unit's score in `systemd-analyze
-security`; the services claim holds the running unit to its ceiling
-(`services:confined/<name>`). A grant's own share of the score is the
-unit builder's derivation of the ceiling from the walls it writes
-(roadmap M4.116); until it lands, a service with a grant is held to the
-ceiling of a service without one, 2.0, and exceeds it.
+**Its exposure.** Each grant opens a check of `systemd-analyze security`
+and so raises the unit's score: a capability its bounding set's check (and
+the ambient capabilities'), a family its own, a device the machine's `/dev`
+under the closed policy, root the account's. The unit builder derives the
+unit's ceiling from the walls it writes, grants among them, by the one
+derivation every unit of the image has (`X-AtomosExposure=`, roadmap
+M4.116), and the running machine holds the unit to exactly that ceiling
+(`services:confined/<name>`): a service granted root or `CAP_SYS_ADMIN` is
+held at the score its grants make, which its acknowledgement accepts, and
+a wall taken from it on the machine is red. The risk analysis of `atomos
+doc` shows each service of the project's with its ceiling beside the one it
+would have granted nothing, so that what the acknowledged grants cost is
+read where they are answered.
+
+`CAP_SYS_RAWIO` stands only beside a device word, and alone it is refused
+at its line (the coordinator's ruling of 2026-12-30): what it is for -- a
+command passed through to a disk, a register, memory -- goes through a
+device, and `PrivateDevices=`, which a service granted no device has, takes
+it out of the bounding set again. Beside the device it is for, the unit
+gives up the private `/dev`, as every device word does, and the device
+policy opens that one device by name; the exposure this costs is the
+ceiling the risk analysis shows. Port input and output of its own
+(`@raw-io`) is never opened for a service of the project's: a program that
+needs it is a question with that program's name.
 
 ## Credentials
 
@@ -335,6 +353,11 @@ the service's own credentials directory, `$CREDENTIALS_DIRECTORY/auth-key`
 and gone when it stops. Never in the image, its environment or its command.
 A reference the vault does not hold is refused by `validate`, as every
 `vault:` reference is; the unit starts after the keyring.
+
+A service granted root is handed no credential, refused at the
+credential's line: the keyring takes a process of root's that asks it for
+systemd setting a unit's credentials up, and so gives a unit of root's none
+(CONTRIBUTING §12b). Grant it the capabilities it needs instead of root.
 
 ## What its program makes at its first start
 
@@ -612,7 +635,7 @@ where it does not.
 | `services:steady/<name>` | L3 | Its manager started it again on its own no time in the boot (`NRestarts`), each run asked having lasted ten seconds, from the boot's first ask of it on, the restarts the test's own acts made it forget counted -- a program that ends and is restarted runs at every single ask, and is no service ([`unit-steady`](../boot/testd.md#the-file-it-reads)) | As its kind is: a drop-in the test image carries, copied over the unit, ending each run three seconds after it starts (`RuntimeMaxSec=`), which `Restart=on-failure` starts again; taken away, and the manager's count forgotten |
 | `services:listens/<name>/<transport>/<port>` | L3 | A listener of the unit's is at each port `speaks` declares -- a TCP socket listening, a UDP socket bound and not connected -- of its own processes, or of the socket unit that starts it, which the answer names ([`unit-listens`](../boot/testd.md#the-file-it-reads)) | The unit stopped, and started again |
 | `services:command/<name>` | L2 | systemd runs the program the file names, every word of it | A drop-in with another program, taken away again |
-| `services:confined/<name>` | L3 | `systemd-analyze security` scores the unit under 2.0 | A drop-in setting the baseline back to systemd's defaults |
+| `services:confined/<name>` | L3 | `systemd-analyze security` scores the unit at most at the ceiling its unit says (`X-AtomosExposure=`), its grants among its walls | A drop-in setting the baseline back to systemd's defaults |
 | `services:package/<name>` | L2 | dpkg says the package is installed | dpkg's database told it is removed, and put back |
 | `services:reads/<name><path>` | L2 | The path is among what the unit reads | A drop-in emptying the list |
 | `services:device/<name>/<word>` | L2 | The word's first file or class is in the unit's device policy | A drop-in emptying the policy's list |

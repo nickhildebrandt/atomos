@@ -16,8 +16,8 @@ use atomos_doc_model::{
     Count, Design, Disordered, Document, EmergencyContacts, Factor, Finding, Flow, FlowClass, Gap,
     Instances, Language, Level, List, Listing, Machine, MachineClaims, MachineProtection,
     MachineRisk, Part, Parts, Presence, ProtectionCell, ProtectionLayer, ProtectionMatrix, Reach,
-    RiskAnalysis, Scale, Severity, Sha512, Site, SoftwareInventory, SystemContext, TestEvidence,
-    Text, Tier,
+    RiskAnalysis, Scale, ServiceExposure, Severity, Sha512, Site, SoftwareInventory, SystemContext,
+    TestEvidence, Text, Tier,
 };
 use atomos_json::Value;
 use atomos_json::canonical::{self, EXACT, Integer};
@@ -158,12 +158,23 @@ fn analyses() -> impl Strategy<Value = RiskAnalysis> {
         lists(findings).prop_map(Listing::Of),
         texts().prop_map(Listing::None),
     ];
-    let machines = (texts(), severities(), lists(factors), findings).prop_map(
-        |(machine, level, factors, findings)| MachineRisk {
+    let services =
+        (texts(), counts(), counts()).prop_map(|(service, ceiling, ungranted)| ServiceExposure {
+            service,
+            ceiling,
+            ungranted,
+        });
+    let services = prop_oneof![
+        lists(services).prop_map(Listing::Of),
+        texts().prop_map(Listing::None),
+    ];
+    let machines = (texts(), severities(), lists(factors), findings, services).prop_map(
+        |(machine, level, factors, findings, services)| MachineRisk {
             machine,
             level,
             factors,
             findings,
+            services,
         },
     );
     let scale = (counts(), counts(), prop::sample::select(Tier::ALL.to_vec())).prop_map(
@@ -591,7 +602,7 @@ fn every_risk() -> RiskAnalysis {
             Answer::Unacknowledged(said("held")),
         ),
     ];
-    let risk = |machine, findings| MachineRisk {
+    let risk = |machine, findings, services| MachineRisk {
         machine: said(machine),
         level: Severity::Low,
         factors: one(Factor {
@@ -600,10 +611,23 @@ fn every_risk() -> RiskAnalysis {
             why: said("on the internet"),
         }),
         findings,
+        services,
     };
     let risks = vec![
-        risk("gw01", Listing::Of(List::new(findings).expect("two"))),
-        risk("ws01", Listing::None(said("no finding"))),
+        risk(
+            "gw01",
+            Listing::Of(List::new(findings).expect("two")),
+            Listing::Of(one(ServiceExposure {
+                service: said("tunnel"),
+                ceiling: Count::from(23_u32),
+                ungranted: Count::from(19_u32),
+            })),
+        ),
+        risk(
+            "ws01",
+            Listing::None(said("no finding")),
+            Listing::None(said("no service")),
+        ),
     ];
     RiskAnalysis {
         scale: Scale {
@@ -822,14 +846,14 @@ fn a_document_in_a_form_the_model_never_writes_is_refused() {
     let control = r#""control":{"language":"en","organisation":"o","project":"p","title":"t"}"#;
     let tail = r#"]},"schema":"urn:atomos:schema:doc:1"}"#;
     let right = format!(
-        r#"{{"design":{{{control},"parts":[{{"risk_analysis":{{"present":{{"machines":[{{"factors":[{{"about":"a","weight":1,"why":"w"}}],"findings":{{"none":"n"}},"level":"low","machine":"m"}}],"scale":{{"machines":1,"people":1,"tier":"micro"}}}}}}}}{tail}"#
+        r#"{{"design":{{{control},"parts":[{{"risk_analysis":{{"present":{{"machines":[{{"factors":[{{"about":"a","weight":1,"why":"w"}}],"findings":{{"none":"n"}},"level":"low","machine":"m","services":{{"none":"s"}}}}],"scale":{{"machines":1,"people":1,"tier":"micro"}}}}}}}}{tail}"#
     );
     assert!(atomos_doc_model::read(right.as_bytes()).is_ok(), "{right}");
     // The record `control` as an array of its members in their order.
     let array = right.replace(control, r#""control":["o","t","p","en"]"#);
     // The word `micro` as an object holding nothing.
     let object = right.replace(r#""tier":"micro""#, r#""tier":{"micro":null}"#);
-    for (form, offset, column) in [(array, 21, 22), (object, 276, 277)] {
+    for (form, offset, column) in [(array, 21, 22), (object, 300, 301)] {
         let refused = atomos_doc_model::read(form.as_bytes());
         assert!(
             matches!(
