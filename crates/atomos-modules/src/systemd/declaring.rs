@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A service's own unit, declared (decision 0275 point 3; roadmap M3.325,
+//! its first part): [`service`], the constructor a module declares a
+//! service's unit through, and [`laid`], how this module lays what is
+//! realised of its kinds.
+//!
+//! **One compiler, one writer.** The unit is the one [`super::install`]
+//! writes: compiled from the program's manifest by the same rendering
+//! (its walls by `atomos_program_manifest::Walls`, the baseline and the
+//! unit's own directives), every value already systemd's text -- a meant
+//! `%` said `%%` by the one quoting (`atomos_unit_file::written`) -- and
+//! declared as a resource of the kind unit through this module's frame,
+//! its enablements beside it. Composition's realiser says it typed and
+//! renders nothing; this module renders it and places it as it places every
+//! unit, through [`super::write_unit`] and the tree's grant, when the
+//! engine lays what was realised ([`laid`], registered with this module's
+//! framing). No source but this module renders a unit (M3.340).
+//!
+//! **What waits for M3.325's second part** is refused, never declared
+//! otherwise: a socket's unit, a console's holder, the agents' keymap
+//! drop-in, a profile's loader, and a service run as root, whose reason its
+//! unit carries for the build's audit as a comment. A declared unit carries
+//! no comment: its sections are directives alone, and what a comment of the
+//! rendering explains -- the baseline decided by atomos -- is said where the
+//! rendering is.
+
+use atomos_composition::Resource;
+use atomos_composition::realise::{Body, Entry};
+use atomos_composition::resource::{Content, Enablement, Mode, Sections, Start, Unit, Value};
+use atomos_modulekit::declare::Declarations;
+use atomos_modulekit::module::{Error, ModuleId};
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_objects::{DirectiveName, Name, NormalPath, SectionName, UnitName};
+use atomos_program_manifest::User;
+use atomos_unit_file::written::Line;
+
+use super::{
+    BASE, Service, asking, console, doing, enable_own, file_of, link_unit, online, profile,
+    render, sayable, serving, text_or_refusal, unit_of, write_unit,
+};
+use crate::systemfile::{self, SystemFile};
+
+/// The handle of a service's unit declared through [`service`]: proof that
+/// the unit was declared, through this module's frame, and its name -- what
+/// a bus's file names in `SystemdService=`. Only [`service`] makes one.
+///
+/// ```compile_fail
+/// # fn forged(name: atomos_objects::UnitName) -> atomos_modules::systemd::UnitRef {
+/// atomos_modules::systemd::UnitRef { name }
+/// # }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnitRef {
+    /// The unit's name.
+    name: UnitName,
+}
+
+impl UnitRef {
+    /// The unit's name.
+    #[must_use]
+    pub fn name(&self) -> &UnitName {
+        &self.name
+    }
+}
+
+/// Declare `service`'s unit for the module whose declarations `out`
+/// gathers: the unit, compiled from its program's manifest as
+/// [`super::install`] compiles it, and an enablement for each target that
+/// wants it, through this module's frame as the instance of its program's
+/// name; and a system service's `AppArmor` profile, compiled from the same
+/// manifest, as a system file beside it.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for what [`super::install`] refuses of a service
+/// that leaves nothing in the tree before it -- what a unit cannot say, a
+/// boot held on the network, a user of the moment that would leave
+/// something behind --, for what waits for M3.325's second part (a socket,
+/// a console's holder, the agents' keymap, a profile's loader, root), and
+/// where the vocabulary refuses a name, a directive or a line.
+pub fn service(out: &mut Declarations<'_>, service: &Service) -> Result<UnitRef, Error> {
+    let named = format!("the {} service", service.program.name);
+    if let Some(problem) = undeclarable(service)
+        .or_else(|| sayable::unsayable(service))
+        .or_else(|| serving::unsayable_serving(service))
+        .or_else(|| online::holds_the_boot_on_the_network(service))
+        // A declared service's module writes nothing of its own beside it:
+        // the tree it would read a script of is empty.
+        .or_else(|| sayable::left_behind(&Rootfs::new(), service))
+    {
+        return Err(Error::Unsupported {
+            module: super::ID,
+            problem: format!("{named}: {problem}"),
+        });
+    }
+    let profile = profile::compiled(service)?;
+    let unit = render(service);
+    // Refused as its text would be, before anything is declared.
+    text_or_refusal(&unit, &named)?;
+    let sections = sections_of(unit.sections())?;
+    let name = UnitName::read(&file_of(service)).map_err(Error::vocabulary(super::ID, "the unit"))?;
+    let wanted = service
+        .activation
+        .wanted_by()
+        .into_iter()
+        .map(|target| {
+            UnitName::read(target)
+                .map(Start::WantedBy)
+                .map_err(Error::vocabulary(super::ID, "the target that wants it"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let instance = Name::read(&service.program.name)
+        .map_err(Error::vocabulary(super::ID, "the service's name"))?;
+    out.within(&BASE, Some(instance), |out| {
+        out.declare(Resource::Unit(Unit {
+            name: name.clone(),
+            sections,
+        }));
+        for start in wanted {
+            out.declare(Resource::Enablement(Enablement {
+                unit: name.clone(),
+                start,
+            }));
+        }
+        if let Some(profile) = &profile {
+            declare_file(out, profile)?;
+        }
+        Ok(UnitRef { name })
+    })
+}
+
+/// What of `service` a declared unit cannot carry until M3.325's second
+/// part, said, if anything.
+fn undeclarable(service: &Service) -> Option<String> {
+    let waits = |what: &str| {
+        Some(format!(
+            "{what}, which a declared unit carries once roadmap M3.325's second part lands: \
+             install it as a unit written for the module until then"
+        ))
+    };
+    if service.socket_unit().is_some() {
+        return waits("its socket's unit");
+    }
+    if console::console_holder(service).is_some() {
+        return waits("its console's holder");
+    }
+    if asking::asks_the_agents(&service.program) {
+        return waits("the agents' drop-in after the keymap");
+    }
+    if profile::loader(service).is_some() {
+        return waits("the unit that loads its enforced profile");
+    }
+    if matches!(service.program.user, User::Root(_)) {
+        return waits("root's reason, which its unit carries as a comment for the build's audit");
+    }
+    None
+}
+
+/// The sections of `parts`, a rendered unit's, as a unit is declared: each
+/// directive its name and its value, said as the rendering said it; a
+/// comment and a blank line, which a declared unit carries none of, left
+/// out.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where the vocabulary refuses a section's or a
+/// directive's name or a value.
+fn sections_of(parts: &[atomos_unit_file::written::Part]) -> Result<Sections, Error> {
+    let mut sections = Sections::new();
+    for part in parts {
+        let section = SectionName::read(part.name())
+            .map_err(Error::vocabulary(super::ID, "a section's name"))?;
+        let directives = sections.entry(section).or_default();
+        for line in part.lines() {
+            let Line::Directive { name, value } = line else {
+                continue;
+            };
+            directives.push((
+                DirectiveName::read(name)
+                    .map_err(Error::vocabulary(super::ID, "a directive's name"))?,
+                Value::text(
+                    atomos_objects::Line::read(value)
+                        .map_err(Error::vocabulary(super::ID, "a directive's value"))?,
+                ),
+            ));
+        }
+    }
+    Ok(sections)
+}
+
+/// Declare `file`, rendered here, as a system file: its header and its
+/// lines, the bytes [`systemfile::install`] writes.
+fn declare_file(out: &mut Declarations<'_>, file: &SystemFile) -> Result<(), Error> {
+    let path = NormalPath::read(&file.path).map_err(Error::vocabulary(super::ID, "the path"))?;
+    let text = format!(
+        "{}{}",
+        atomos_composition::header(&file.because),
+        file.contents
+    );
+    let lines = text
+        .lines()
+        .map(|line| atomos_objects::Line::read(line).map(Value::text))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(Error::vocabulary(super::ID, "a line of the file"))?;
+    systemfile::system_file(out, path, Content::Lines(lines)).map(|_| ())
+}
+
+/// Lay `entry`, realised of a kind this module owns, at `path` as
+/// `module`'s write (`atomos_modulekit::declare::Framing::laid_by`): a unit
+/// rendered here and written as every unit is ([`write_unit`]: refused
+/// where systemd would read it otherwise, headed, placed by the tree's
+/// grant and noted in its record of units); a link that enables a unit
+/// made as this module makes one, its line in the image's preset with it
+/// ([`enable_own`]), and any other link of systemd's directories by
+/// [`link_unit`].
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for an entry that is neither a unit nor a link,
+/// or one not `root`'s, or a unit's not `0644`; what its rendering and its
+/// writing refuse; [`Error::Tree`], naming the path.
+pub(super) fn laid(
+    rootfs: &mut Rootfs,
+    module: ModuleId,
+    path: &NormalPath,
+    entry: &Entry,
+) -> Result<(), Error> {
+    let at = path.text();
+    let unlaid = |why: &str| Error::Unsupported {
+        module: super::ID,
+        problem: format!("{at}: {why}, which the unit module does not lay"),
+    };
+    if (entry.uid, entry.gid) != (0, 0) {
+        return Err(unlaid("an entry not root's"));
+    }
+    match &entry.body {
+        Body::Unit(parts) => {
+            if entry.mode != Mode::READ_BY_ALL {
+                return Err(unlaid("a unit of another mode than 0644"));
+            }
+            let file = at.rsplit('/').next().unwrap_or(at);
+            let because = file.strip_suffix(".service").map_or_else(
+                || format!("the unit {file}"),
+                |name| format!("the {name} service"),
+            );
+            let contents = text_or_refusal(&unit_of(parts.iter().cloned()), &because)?;
+            write_unit(
+                rootfs,
+                &SystemFile {
+                    path: at.to_owned(),
+                    contents,
+                    because,
+                },
+            )
+        }
+        Body::Link(target) => {
+            let what = format!("linking {at} to {}", target.text());
+            let enables = at
+                .rsplit('/')
+                .nth(1)
+                .is_some_and(|by| by.ends_with(".wants") || by.ends_with(".requires"));
+            if enables {
+                enable_own(rootfs, module, (at, target.text()), what)
+            } else {
+                link_unit(rootfs, at, target.text()).map_err(doing(what))
+            }
+        }
+        Body::File(_) | Body::Directory => Err(unlaid("neither a unit nor a link")),
+    }
+}
