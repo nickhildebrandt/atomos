@@ -46,6 +46,14 @@ fn the_program_asked_anything_else_says_how_it_is_run() {
         &["cluster-pods", "10.42.0.0", "0"],
         &["cluster-pods", "10.42.0.0/16", "soon"],
         &["cluster-pods", "10.42.0.0/16", "0", "more"],
+        &["cluster-tasks"],
+        &["cluster-tasks", "/sys/fs/cgroup"],
+        &[
+            "cluster-tasks",
+            "/sys/fs/cgroup",
+            "/var/log/containers",
+            "more",
+        ],
     ] {
         let out = run(arguments);
         assert_eq!(out.status.code(), Some(2), "{arguments:?}");
@@ -53,7 +61,8 @@ fn the_program_asked_anything_else_says_how_it_is_run() {
             String::from_utf8_lossy(&out.stderr),
             "usage: atomos-node ship-journal | ship-metrics | observe-isolation | \
              observe-overlap | cluster-authorities | cluster-join \
-             founder|member <address>... | cluster-pods <range> <seconds>\n"
+             founder|member <address>... | cluster-pods <range> <seconds> | cluster-tasks <pods' \
+             group> <pods' logs>\n"
         );
     }
 }
@@ -124,6 +133,27 @@ fn the_observer_of_overlaps_without_its_settings_does_not_start() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(
         said.contains("/etc/atomos/overlap cannot be read"),
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-BOOT-226. Technique: fault-injection. Oracle: specification.
+#[test]
+fn the_watch_of_the_pods_tasks_that_cannot_go_on_ends_and_says_why() {
+    // A file is no group to watch the pods' groups below.
+    let file = tempfile::NamedTempFile::new().expect("a file");
+    let root = file.path().join("kubepods");
+    let out = run(&[
+        "cluster-tasks",
+        root.to_str().expect("a path that is text"),
+        "/var/log/containers",
+    ]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.starts_with(
+            "<3>[pod-tasks-unwatched] the pods' tasks are watched no more, as watching "
+        ),
         "{said}"
     );
 }

@@ -329,6 +329,33 @@ pub static UNIT_RESTARTS: Threshold = Threshold {
     readers: &[],
 };
 
+/// How often a pod was refused a task at its bound.
+pub static POD_TASKS_REFUSED: Threshold = Threshold {
+    name: "pod-tasks-refused",
+    quantity: "how often a pod of the cluster was refused a task at its bound",
+    measure: Measure::Count,
+    worse: Worse::Higher,
+    notice: None,
+    warning: Some(Bound {
+        at: Exact::whole(1),
+        remedy: Action::said(
+            "A program in the pod starts processes or threads beyond its bound, and each one \
+             past it fails: the pod's own logs say which, and its program is bounded in the \
+             application or given more memory.",
+        ),
+    }),
+    fault: None,
+    window: "the count since the pod's group was made",
+    source: "decision 0152 as amended 2026-12-28: a pod holds at most a quarter of the pods' \
+             tasks, and one refusal is already a program that does not do what it asked for",
+    vectors: &[
+        (Exact::whole(0), Fine),
+        (Exact::whole(1), Warning),
+        (Exact::whole(100_000), Warning),
+    ],
+    readers: &[],
+};
+
 /// Every row, in the order of their page.
 pub static THRESHOLDS: &[&Threshold] = &[
     &POOL_ROOM_USED,
@@ -340,6 +367,7 @@ pub static THRESHOLDS: &[&Threshold] = &[
     &IO_STALL_SHARE,
     &BATTERY_CHARGE,
     &UNIT_RESTARTS,
+    &POD_TASKS_REFUSED,
 ];
 
 /// The row named `name`.

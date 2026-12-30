@@ -908,6 +908,7 @@ pub(crate) fn every_claim_of_the_member_held(said: &str) {
         "k3s:pod_sources",
         "k3s:pods_resolver",
         "k3s:granted_devices",
+        "k3s:pods_tasks",
         "storage:owned/var/lib/rancher/k3s",
     ];
     for claim in claims {
