@@ -4,10 +4,12 @@
 //! ([`Upstreams`]), and the network's answer to it ([`Network`]) --
 //! crates.io's sparse index and its downloads fetched with `curl`, as the
 //! toolchain's snapshot fetches Rust's manifests, a repository kept as a
-//! bare clone of Git's own between runs, an archive unpacked by `tar`, and
-//! every file's SHA-256 atomos's one, taken in the driver
-//! ([`crate::digest`]) in the form `ci/adopted/` keeps them
-//! in. The driver starts each program through its one module that starts
+//! bare clone of Git's own between runs, and an archive read in memory by
+//! atomos's own tar reader within its bounds and never unpacked
+//! ([`super::archive`]); every file's SHA-256 atomos's one, taken in the
+//! driver ([`crate::digest`]) of the bytes the archive held, in the form
+//! `ci/adopted/` keeps them in, nothing of an archive written to disk.
+//! The driver starts each program through its one module that starts
 //! programs ([`crate::process`]) and links no network client of its own
 //! (decision 0200): until a fetch of the product's own reaches the driver
 //! (decision 0200's bridge, block cirust7), these are its fetches.
@@ -17,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use super::archive::{self, Contents, Packing};
 use super::feeds::{self, Commit, Entry, Tag};
 use crate::process::Program;
 
@@ -272,51 +275,6 @@ impl Network {
         self.fetched.borrow_mut().insert(url.to_owned());
         Ok(place)
     }
-
-    /// The files of the directory `root`, by their paths beneath it, each
-    /// a regular file; a link or any other kind is refused, never followed.
-    fn files(root: &Path, what: &str) -> Result<Files, Unread> {
-        let mut paths = Vec::new();
-        walk(root, "", &mut paths, what)?;
-        Self::digested(root, &paths, what)
-    }
-
-    /// The files `paths` beneath `root`, each with the SHA-256 of its bytes
-    /// ([`sha256_of`]).
-    fn digested(root: &Path, paths: &[String], what: &str) -> Result<Files, Unread> {
-        let mut files = Files::new();
-        for path in paths {
-            let bytes = std::fs::read(root.join(path)).map_err(unread_by(what))?;
-            files.insert(
-                path.clone(),
-                File {
-                    digest: crate::digest::of_bytes(&bytes),
-                    bytes,
-                },
-            );
-        }
-        Ok(files)
-    }
-
-    /// The archive `archive` unpacked into a directory of its own named
-    /// `name`, by `tar`.
-    fn unpacked(&self, archive: &Path, name: &str, what: &str) -> Result<PathBuf, Unread> {
-        let into = self.scratch(name);
-        std::fs::create_dir(&into).map_err(unread_by(what))?;
-        let said = Program::new("tar")
-            .args([
-                "--extract",
-                "--no-same-owner",
-                "--no-same-permissions",
-                "--file",
-            ])
-            .arg(archive)
-            .arg("--directory")
-            .arg(&into)
-            .output(LOCAL)
-            .map_err(unread_by(what))?;
-        succeeded(said, what).map(|_| into)
-    }
 }
 
 impl Upstreams for Network {
@@ -338,26 +296,18 @@ impl Upstreams for Network {
         if !Self::get(&url, &to)? {
             return Err(Unread::new(&url, "the server holds no such file"));
         }
-        let packed = std::fs::read(&to).map_err(unread_by(&url))?;
+        // No larger than a feed: what `curl` fetches no more of.
+        let packed = held(&to, feeds::MAX_FEED as u64, &url)?;
         if crate::digest::of_bytes(&packed) != checksum {
             return Err(Unread::new(
                 &url,
                 format!("it is not the file of SHA-256 {checksum}"),
             ));
         }
-        let into = self.unpacked(&to, &format!("{name}-{version}"), &url)?;
-        let inside = format!("{name}-{version}/");
-        let files = Self::files(&into, &url)?;
-        files
-            .into_iter()
-            .map(|(path, file)| match path.strip_prefix(&inside) {
-                Some(within) => Ok((within.to_owned(), file)),
-                None => Err(Unread::new(
-                    &url,
-                    format!("{path} is outside the crate's one directory"),
-                )),
-            })
-            .collect()
+        let top = format!("{name}-{version}");
+        let contents =
+            archive::read(&packed, Packing::Crate { top: &top }).map_err(unread_by(&url))?;
+        Ok(digested(contents))
     }
 
     fn tags(&self, url: &str) -> Result<Vec<Tag>, Unread> {
@@ -424,20 +374,21 @@ impl Upstreams for Network {
             return Ok(Files::new());
         }
         let name = format!("tree-{}-{revision}", clone_name(url));
-        let archive = self.scratch(&format!("{name}.tar"));
+        let written = self.scratch(&format!("{name}.tar"));
         let mut arguments = vec![
             "archive".to_owned(),
             "--format=tar".to_owned(),
             "--output".to_owned(),
         ];
-        arguments.push(archive.display().to_string());
+        arguments.push(written.display().to_string());
         arguments.push(revision.to_owned());
         arguments.push("--".to_owned());
         arguments.extend(paths.iter().map(|path| format!(":(literal){path}")));
         let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
         git(Some(&place), &arguments, &[], CLONE, &what)?;
-        let into = self.unpacked(&archive, &name, &what)?;
-        Self::files(&into, &what)
+        let packed = held(&written, archive::EXPANDED_BYTES, &what)?;
+        let contents = archive::read(&packed, Packing::Tree).map_err(unread_by(&what))?;
+        Ok(digested(contents))
     }
 
     fn answers_at(&self, url: &str) -> Result<String, Unread> {
@@ -507,37 +458,32 @@ pub(crate) fn unread_by<E: std::error::Error + 'static>(
     move |error| Unread::new(what, atomos_error::said(&error))
 }
 
-/// Every regular file beneath `directory`, by its path from the root the
-/// walk began at (`prefix` the path of `directory`), into `paths`; what
-/// cannot be walked, unread as `what`.
-fn walk(directory: &Path, prefix: &str, paths: &mut Vec<String>, what: &str) -> Result<(), Unread> {
-    let mut entries: Vec<std::fs::DirEntry> = std::fs::read_dir(directory)
-        .and_then(Iterator::collect)
-        .map_err(unread_by(what))?;
-    entries.sort_by_key(std::fs::DirEntry::file_name);
-    for entry in entries {
-        let name = entry.file_name();
-        let name = name
-            .to_str()
-            .ok_or_else(|| Unread::new(what, format!("a name beneath {prefix:?} is no UTF-8")))?;
-        let path = format!("{prefix}{name}");
-        let kind = entry.file_type().map_err(unread_by(what))?;
-        if kind.is_dir() {
-            walk(&entry.path(), &format!("{path}/"), paths, what)?;
-        } else if kind.is_file() {
-            let size = entry.metadata().map_err(unread_by(what))?.len();
-            if !usize::try_from(size).is_ok_and(|size| size <= super::feeds::MAX_FEED) {
-                return Err(Unread::new(
-                    what,
-                    format!("{path} is larger than {} bytes", super::feeds::MAX_FEED),
-                ));
-            }
-            paths.push(path);
-        } else {
-            return Err(Unread::new(what, format!("{path} is no regular file")));
-        }
+/// The bytes of the file at `path`, read whole where it is no larger than
+/// `most`, and refused before any of it is held where it is; what cannot be
+/// read, unread as `what`.
+fn held(path: &Path, most: u64, what: &str) -> Result<Vec<u8>, Unread> {
+    let size = std::fs::metadata(path).map_err(unread_by(what))?.len();
+    if size > most {
+        return Err(Unread::new(
+            what,
+            format!("it is {size} bytes, more than the {most} it may be"),
+        ));
     }
-    Ok(())
+    std::fs::read(path).map_err(unread_by(what))
+}
+
+/// Each file of `contents` with the SHA-256 of its bytes, atomos's one
+/// ([`crate::digest`]): taken in the driver's own process of the bytes the
+/// archive held, so that nothing of an archive is written to disk and no
+/// program is started for a file.
+fn digested(contents: Contents) -> Files {
+    contents
+        .into_iter()
+        .map(|(path, bytes)| {
+            let digest = crate::digest::of_bytes(&bytes);
+            (path, File { digest, bytes })
+        })
+        .collect()
 }
 
 /// The last lines a program said on its standard error, on one line.
@@ -583,15 +529,21 @@ mod tests {
     //! The network as the watch reads it, against stand-ins of the test's
     //! own: crates.io's index and downloads served over HTTP on the
     //! loopback, and a Git repository by its `file://` URL -- the programs
-    //! the watch starts (`curl`, Git, `tar`) run for real, and nothing
-    //! leaves the machine.
+    //! the watch starts (`curl`, Git) run for real, and nothing
+    //! leaves the machine. A `.crate` is written by the
+    //! workspace's tar writer and compressed by its one encoder, as Cargo
+    //! packs one.
 
     use std::collections::BTreeMap;
     use std::io::{BufRead as _, BufReader, Write as _};
     use std::net::TcpListener;
     use std::path::Path;
 
-    use super::{Files, Network, Upstreams, clone_name, index_path, wanted};
+    use atomos_archive::tar::Header;
+
+    use super::super::archive::Contents;
+    use super::super::archive::tests::{file, gzip, tar};
+    use super::{Files, Network, Upstreams, clone_name, digested, held, index_path, wanted};
     use crate::process::Program;
 
     /// A program run to its end in `directory`, its output.
@@ -644,46 +596,34 @@ mod tests {
         address
     }
 
-    /// A `.crate` of `files` as crates.io serves one -- a gzip of a tar of
-    /// them beneath `<directory>/` -- and its SHA-256.
-    fn packed(scratch: &Path, directory: &str, files: &[(&str, &str)]) -> (Vec<u8>, String) {
-        let root = scratch.join("packing");
-        for (path, text) in files {
-            let path = root.join(directory).join(path);
-            std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
-            std::fs::write(path, text).expect("written");
-        }
-        ran(
-            &root,
-            "tar",
-            &["--create", "--gzip", "--file", "../packed.crate", directory],
-        );
-        std::fs::remove_dir_all(&root).expect("removed");
-        let bytes = std::fs::read(scratch.join("packed.crate")).expect("read");
+    /// A `.crate` of `members` as crates.io serves one -- a gzip of a tar
+    /// of them, each a header and its data, by the workspace's writer and
+    /// encoder -- and its SHA-256.
+    fn packed(members: &[(Header<'_>, &[u8])]) -> (Vec<u8>, String) {
+        let bytes = gzip(&tar(members));
         let digest = crate::digest::of_bytes(&bytes);
         (bytes, digest)
     }
 
-    /// Verifies: REQ-DEP-269, REQ-DEP-274.
-    /// Technique: partition -- crates.io's index: an entry served, none
+    /// Verifies: REQ-DEP-269, REQ-DEP-274, REQ-DEP-289. Technique: partition. Oracle: specification.
+    ///
+    /// crates.io's index: an entry served, none
     /// (404), a server error, an entry out of its form; a `.crate` served
     /// and its files read beneath its one directory with their SHA-256 --
     /// FIPS 180-4's of "abc" (example B.1) -- one of another checksum, one
     /// not served, one with a file outside its directory, one that is no
-    /// archive.
+    /// archive, one with a link to `/etc/hostname`, each unread with why.
     #[test]
     fn crates_io_is_read_through_its_index_and_its_downloads() {
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
-        let (good, checksum) = packed(
-            scratch.path(),
-            "lib-1.0.0",
-            &[("src/a.rs", "fn a() {}\n"), ("Cargo.toml", "abc")],
-        );
-        let (stray, stray_checksum) = packed(scratch.path(), "other", &[("a", "a")]);
-        let linking = scratch.path().join("packing/lib-4.0.0");
-        std::fs::create_dir_all(&linking).expect("made");
-        std::os::unix::fs::symlink("/etc/hostname", linking.join("link")).expect("linked");
-        let (linked, linked_checksum) = packed(scratch.path(), "lib-4.0.0", &[]);
+        let (good, checksum) = packed(&[
+            (Header::directory(b"lib-1.0.0/"), b""),
+            file("lib-1.0.0/src/a.rs", b"fn a() {}\n"),
+            file("lib-1.0.0/Cargo.toml", b"abc"),
+        ]);
+        let (stray, stray_checksum) = packed(&[file("other/a", b"a")]);
+        let (linked, linked_checksum) =
+            packed(&[(Header::symlink(b"lib-4.0.0/link", b"/etc/hostname"), b"")]);
         let entry = format!(
             "{{\"name\":\"lib\",\"vers\":\"1.0.0\",\"cksum\":\"{checksum}\",\"yanked\":false,\"pubtime\":\"2026-12-20T10:00:00Z\"}}\n"
         );
@@ -751,65 +691,69 @@ mod tests {
                 .release("lib", "2.0.0", &stray_checksum)
                 .expect_err("unread")
                 .why
-                .contains("outside the crate's one directory")
+                .contains("outside the archive's one top directory")
         );
         // The file served is the one its SHA-256 names, and no archive: it
-        // passes the checksum and is refused as it is unpacked.
+        // passes the checksum and is refused as it is read.
         let no_archive = crate::digest::of_bytes(b"no archive");
         let refused = network
             .release("lib", "3.0.0", &no_archive)
             .expect_err("unread");
-        assert!(!refused.why.contains("not the file"), "{refused:?}");
+        assert!(refused.why.contains("its gzip is refused"), "{refused:?}");
+        let refused = network
+            .release("lib", "4.0.0", &linked_checksum)
+            .expect_err("unread");
         assert!(
-            network
-                .release("lib", "4.0.0", &linked_checksum)
-                .expect_err("unread")
-                .why
-                .contains("is no regular file")
+            refused.why.contains(
+                "lib-4.0.0/link is a symbolic link, and the watch reads regular files alone"
+            ),
+            "{refused:?}"
         );
     }
 
-    /// Verifies: REQ-DEP-274.
-    /// Technique: partition -- the files of a tree unpacked: none, read as
-    /// none; a name that is no UTF-8 and a file larger than a feed, each
-    /// the source unread.
+    /// Verifies: REQ-DEP-274, REQ-DEP-289. Technique: boundary, fault-injection. Oracle: specification.
+    ///
+    /// A file at its bound read whole and one a byte past it refused before
+    /// it is read; a file not there, unread; an archive's files digested
+    /// in the driver, each by its bytes alone -- FIPS 180-4's SHA-256 of
+    /// nothing and of "abc" (the empty message, and example B.1) -- a
+    /// member's name that climbs among them, a name and nothing more; no
+    /// file, no digest.
     #[test]
-    fn a_tree_s_files_are_named_in_utf_8_and_bounded() {
-        use std::os::unix::ffi::OsStrExt as _;
+    fn a_file_is_held_within_its_bound_and_digested_in_the_driver() {
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
-        let place = |name: &str| {
-            let place = scratch.path().join(name);
-            std::fs::create_dir(&place).expect("made");
-            place
-        };
+        let four = scratch.path().join("four");
+        std::fs::write(&four, "four").expect("written");
+        assert_eq!(held(&four, 4, "four").expect("held"), b"four");
         assert_eq!(
-            Network::files(&place("empty"), "empty").expect("read"),
-            Files::new()
+            held(&four, 3, "four").expect_err("refused").why,
+            "it is 4 bytes, more than the 3 it may be"
         );
-        let odd = place("odd");
-        std::fs::write(odd.join(std::ffi::OsStr::from_bytes(b"\xff")), "x").expect("written");
-        assert!(
-            Network::files(&odd, "odd")
-                .expect_err("unread")
-                .why
-                .contains("is no UTF-8")
+        assert!(held(&scratch.path().join("gone"), 4, "gone").is_err());
+        let (nothing, abc) = (
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
         );
-        let large = place("large");
-        std::fs::File::create(large.join("big"))
-            .and_then(|file| {
-                file.set_len(u64::try_from(super::super::feeds::MAX_FEED + 1).expect("a size"))
-            })
-            .expect("made");
-        assert!(
-            Network::files(&large, "large")
-                .expect_err("unread")
-                .why
-                .contains("big is larger than")
+        let contents: Contents = [("../climbing", ""), ("a", "abc"), ("b/c", "abc")]
+            .into_iter()
+            .map(|(path, text)| (path.to_owned(), text.as_bytes().to_vec()))
+            .collect();
+        let files = digested(contents);
+        let digests: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(path, file)| (path.as_str(), file.digest.as_str()))
+            .collect();
+        assert_eq!(
+            digests,
+            [("../climbing", nothing), ("a", abc), ("b/c", abc)]
         );
+        assert_eq!(files["b/c"].bytes, b"abc");
+        assert_eq!(digested(Contents::new()), Files::new());
     }
 
-    /// Verifies: REQ-DEP-269.
-    /// Technique: scenario -- a repository by its URL, cloned once a run:
+    /// Verifies: REQ-DEP-269, REQ-DEP-289. Technique: scenario. Oracle: specification.
+    ///
+    /// A repository by its URL, cloned once a run:
     /// its tags (an annotated one read through to its commit, a light one),
     /// its commits after one with the paths each changed, unquoted where
     /// not ASCII, its files at a
@@ -890,6 +834,12 @@ mod tests {
         assert_eq!(
             files.keys().collect::<Vec<_>>(),
             ["NEWS", "lib/quirc.c", "other.c"]
+        );
+        // Read from `git archive`'s tar with its commit's name, each file's
+        // SHA-256 that of its bytes, "1.0\n".
+        assert_eq!(
+            files["NEWS"].digest,
+            "5717e7c840171019a4eeab5b79a7f894a4986eaff93d04ec5b12c9a189f594bf"
         );
         let files = network
             .tree(&url, "v1.1", &["lib/quirc.c".to_owned()])
