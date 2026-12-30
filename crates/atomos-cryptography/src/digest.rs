@@ -1394,6 +1394,28 @@ mod tests {
         );
     }
 
+    /// Verifies: RFC 4034, 5.1.4. Technique: known answer. Oracle: IANA's
+    /// published trust anchor of the root zone (`root-anchors.xml`).
+    /// The root's KSK-2017, flags 257, protocol 3, RSA/SHA-256 (algorithm
+    /// 8), digests under the root's name to the DS IANA publishes for it,
+    /// tag 20326: the owner's name first, then the key's RDATA.
+    #[test]
+    fn a_delegation_signer_s_digest_is_the_one_iana_publishes_for_the_root_s_key() {
+        let public = crate::base64::decode(
+            "AwEAAaz/tAm8yTn4Mfeh5eyI96WSVexTBAvkMgJzkKTOiW1vkIbzxeF3+/4RgWOq7HrxRixHlFlExOLAJr5emLvN7SWXgnLh4+B5xQlNVz8Og8kvArMtNROxVQuCaSnIDdD5LKyWbRd2n9WGe2R8PzgCmr3EgVLrjyBxWezF0jLHwVN8efS3rCj/EWgvIWgb9tarpVUDK/b58Da+sqqls3eNbuv7pr+eoZG+SrDK6nWeL3c6H5Apxz7LjVc1uTIdsIXxuOLYA4/ilBmSVIzuDWfdRUfhHdY6+cn8HFRm+2hM8AnXGXws9555KrUB5qihylGa8subX2Nn6UwNR1AkUTV74bU=",
+        )
+        .expect("base64");
+        let root = [0u8];
+        let dnskey = [&[1u8, 1, 3, 8][..], &public].concat();
+        assert_eq!(
+            hex::encode(standard(
+                Standard::DelegationSigner,
+                &[&root[..], &dnskey].concat()
+            )),
+            "e06d44b80b8f1d39a95c0b0d7c65d08458e880409bbc683457104237c7f8ec8d"
+        );
+    }
+
     /// Technique: known answer, FIPS 180-2's example C.1, and a breaker --
     /// the same pin over other bytes; oracle: FIPS 180-2's SHA-512, which a
     /// content digest of SHA-512 and a pin read back both are, and a pin

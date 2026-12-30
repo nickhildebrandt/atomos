@@ -566,7 +566,7 @@ mod tests {
     /// The world as `atomos test` signs it.
     fn world() -> (Zone, String) {
         let world =
-            atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
+            atomos_test_image::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
         (Zone::read(&world.zone).expect("read"), world.anchor)
     }
 
@@ -620,7 +620,7 @@ mod tests {
     fn a_world_served_where_this_machine_has_no_address_says_why_it_cannot() {
         // 192.0.2.1 is TEST-NET-1 (RFC 5737): no machine has it.
         let world =
-            atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
+            atomos_test_image::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
         let why = serve(std::net::Ipv4Addr::new(192, 0, 2, 1), &world.zone, None)
             .expect_err("no address to bind");
         assert!(
@@ -930,26 +930,23 @@ mod tests {
     /// The world signed for a run whose resolvers prove `proven`: its zone,
     /// a server presenting its certificate, and its authority, PEM.
     fn certified_for(proven: &str) -> (Zone, Server, String) {
-        let world = atomos_engine::world::signed_naming(
+        let world = atomos_test_image::world::signed_naming(
             std::time::SystemTime::now(),
             &[],
             &[],
             &[proven.to_owned()],
         )
         .expect("signed");
-        let key = world
-            .clock
-            .find("-----BEGIN PRIVATE KEY-----")
-            .expect("its key after it");
+        let certified = world.certified.as_ref().expect("certified");
         let server = Server::presenting(
-            &world.clock.as_bytes()[..key],
-            &world.clock.as_bytes()[key..],
+            certified.certificate.as_bytes(),
+            certified.key.expose_secret().as_bytes(),
         )
         .expect("a server");
         (
             Zone::read(&world.zone).expect("read"),
             server,
-            atomos_engine::world::authority().expect("the world's authority"),
+            atomos_test_image::world::authority().expect("the world's authority"),
         )
     }
 
@@ -1178,7 +1175,7 @@ mod tests {
             temporary.path().join("k.pem"),
         );
         let world =
-            atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
+            atomos_test_image::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
         // Port 53 of an address this machine has not: never reached, the
         // certificate refused first.
         let address = std::net::Ipv4Addr::new(192, 0, 2, 1);
@@ -1270,7 +1267,7 @@ mod tests {
                 };
                 let name = read.questions[0].name.to_string().to_ascii_lowercase();
                 let _ = said.send(name.clone());
-                if name == atomos_engine::world::BOGUS {
+                if name == atomos_test_image::world::BOGUS {
                     for record in &mut read.additionals {
                         if let Data::Other {
                             kind: TYPE_OPT,
@@ -1305,7 +1302,7 @@ mod tests {
         // of the refusal, the name asked and the reason's code in its name,
         // goes to the agent through the world.
         let world =
-            atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
+            atomos_test_image::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
         let temporary = tempfile::Builder::new()
             .prefix("atomos-testd-reports-")
             .tempdir()
@@ -1313,7 +1310,7 @@ mod tests {
         let asked_with = |told: &str| {
             let (upstream, asked) = served_naming_an_agent(Zone::read(&world.zone).expect("read"));
             let (mut unbound, port) = started(temporary.path(), upstream, told);
-            let refused = dig(port, atomos_engine::world::BOGUS);
+            let refused = dig(port, atomos_test_image::world::BOGUS);
             // A name asked after it, answered: by then the resolver has done
             // what it does after a refusal.
             let after = dig(port, atomos_config::expectations::world::REACHED.0);
@@ -1327,7 +1324,7 @@ mod tests {
             asked.try_iter().collect::<Vec<String>>()
         };
         let needed: Vec<String> = [
-            atomos_engine::world::BOGUS,
+            atomos_test_image::world::BOGUS,
             atomos_config::expectations::world::REACHED.0,
         ]
         .iter()
@@ -1351,7 +1348,7 @@ mod tests {
             "{}server:\n    dns-error-reporting: yes\n",
             world.anchor
         ));
-        let report = format!("_er.1.{}.6._er.{AGENT}", atomos_engine::world::BOGUS);
+        let report = format!("_er.1.{}.6._er.{AGENT}", atomos_test_image::world::BOGUS);
         assert!(reported.contains(&report), "{reported:?}");
     }
 
@@ -1362,7 +1359,7 @@ mod tests {
         // an address, a name that is not there, a type a name does not have
         // and a name above a name, each proven.
         let world =
-            atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
+            atomos_test_image::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
         let port = served(Zone::read(&world.zone).expect("read"));
         // The anchor as BIND writes one: the key itself, from the zone --
         // its flags, protocol and algorithm, and the key in quotes.
@@ -1393,7 +1390,7 @@ mod tests {
         let out = atomos_testkit::run::command("delv")
             .args(["@127.0.0.1", "-p", &port.to_string(), "-a"])
             .arg(&anchors)
-            .args(["+root=.", atomos_engine::world::BOGUS, "A"])
+            .args(["+root=.", atomos_test_image::world::BOGUS, "A"])
             .output()
             .expect("delv runs");
         let printed = String::from_utf8_lossy(&out.stdout).into_owned()
@@ -1436,7 +1433,7 @@ mod tests {
             assert!(printed.contains(said), "{name} {kind}: {printed}");
         }
         // And trusting another key, nothing is.
-        let other = atomos_engine::world::signed_by(&[7; 32], std::time::SystemTime::now())
+        let other = atomos_test_image::world::signed_by(&[7; 32], std::time::SystemTime::now())
             .expect("signed");
         let theirs = other
             .master
@@ -1568,9 +1565,9 @@ mod tests {
         anchor: &str,
     ) -> (String, String, String) {
         let (mut fresh, port) = started(at, upstream, anchor);
-        let cached = dig(port, &format!("+cd {}", atomos_engine::world::BOGUS));
-        let refused = dig(port, atomos_engine::world::BOGUS);
-        let explained = dig(port, atomos_engine::world::BOGUS);
+        let cached = dig(port, &format!("+cd {}", atomos_test_image::world::BOGUS));
+        let refused = dig(port, atomos_test_image::world::BOGUS);
+        let explained = dig(port, atomos_test_image::world::BOGUS);
         let _ = fresh.kill();
         let _ = fresh.wait();
         (cached, refused, explained)
@@ -1645,7 +1642,7 @@ mod tests {
         // claim's question finds no reason in the answer: the claim catches
         // its breaker.
         let (mut unbound, port) = started(at, upstream, &format!("{anchor}server:\n    ede: no\n"));
-        let unexplained = dig(port, atomos_engine::world::BOGUS);
+        let unexplained = dig(port, atomos_test_image::world::BOGUS);
         let _ = unbound.kill();
         let _ = unbound.wait();
         assert_eq!(
@@ -1675,7 +1672,7 @@ mod tests {
         // (Q-186): one the world places, one at a private network's
         // address, which the guard refuses -- each read as the prober reads
         // what `dig` says.
-        let world = atomos_engine::world::signed_naming(
+        let world = atomos_test_image::world::signed_naming(
             std::time::SystemTime::now(),
             &["clock.example.net".to_owned()],
             &[
@@ -1688,7 +1685,7 @@ mod tests {
             &[],
         )
         .expect("signed");
-        let other = atomos_engine::world::signed_by(&[7; 32], std::time::SystemTime::now())
+        let other = atomos_test_image::world::signed_by(&[7; 32], std::time::SystemTime::now())
             .expect("signed");
         let upstream = served(Zone::read(&world.zone).expect("read"));
         let temporary = tempfile::Builder::new()
@@ -1708,12 +1705,12 @@ mod tests {
             // A name the world has not: not under `invalid.`, which Unbound
             // answers itself (RFC 6761) and so authenticates nothing of.
             let nowhere = asked("nowhere.example");
-            let bogus = asked(atomos_engine::world::BOGUS);
+            let bogus = asked(atomos_test_image::world::BOGUS);
             // Asked again with checking disabled, after it was refused: the
             // forgery comes through, which `dns:refuses_forgeries` takes as
             // the proof that the world reached the resolver at all (RFC
             // 4035, section 3.2.2).
-            let unchecked = asked(&format!("+cd {}", atomos_engine::world::BOGUS));
+            let unchecked = asked(&format!("+cd {}", atomos_test_image::world::BOGUS));
             let named = asked("wiki.example.org");
             let rebound = asked("intranet.example.org");
             // The name the world rebinds, as `dns:refuses_rebinding` asks it:

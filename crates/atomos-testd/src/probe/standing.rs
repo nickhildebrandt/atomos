@@ -12,7 +12,7 @@ use std::time::Duration;
 use super::clock::Keeping;
 use super::lookup::{a_card, found_by_card, looked_up};
 use super::ssh::keys;
-use super::world::{Beyond, timekept, zone};
+use super::world::{Beyond, Certified, timekept, zone};
 use super::{
     ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, arrival, card, itself, port, run,
 };
@@ -29,7 +29,7 @@ impl Prober {
         sides: Vec<Side>,
         claims: &[Claim],
         beyond: &Beyond,
-        (clock, authority, provider, logins): (&str, &str, &str, &str),
+        (certified, authority, provider, logins): (&Certified, &str, &str, &str),
         devices: Vec<Device>,
         transcript: &crate::transcript::Transcript,
     ) -> Result<Self, String> {
@@ -92,10 +92,10 @@ impl Prober {
         prober.internet()?;
         // The world's pages before its resolvers: a name the world answers
         // is one whose server was started first (stage 3 at 758cedc9).
-        prober.paged(&beyond.pages, clock)?;
-        prober.worldly(&beyond.resolvers, clock)?;
-        prober.clocked(&beyond.clocks, clock)?;
-        prober.provide(provider, clock)?;
+        prober.paged(&beyond.pages, certified)?;
+        prober.worldly(&beyond.resolvers, certified)?;
+        prober.clocked(&beyond.clocks, certified)?;
+        prober.provide(provider, certified)?;
         transcript.say("TESTD probing: on every wire, waiting for the machine");
         // Then the networks it is a client on, which wait for the machine.
         for index in joined {

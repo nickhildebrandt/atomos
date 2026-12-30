@@ -35,8 +35,8 @@ use atomos_config::expectations::world::CLOCKS;
 /// The names the claims ask about, and what the world answers each with:
 /// the claims' own, so that what they ask and what answers are one list.
 use atomos_config::expectations::world::NAMES;
-use atomos_cryptography::Refused;
 use atomos_cryptography::certificate::{self, Certificate, Issuer, Purpose, Request, Role, Serial};
+use atomos_cryptography::digest;
 use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_cryptography::tls::trust::Hashed;
 // The record types the zone holds, by the numbers DNS's one codec names
@@ -46,6 +46,8 @@ use atomos_dns::message::{
     TYPE_SOA as SOA,
 };
 use atomos_dns::name::Name;
+use atomos_engine::moment;
+use atomos_secret::SecretString;
 
 /// The name served with its signature broken.
 pub const BOGUS: &str = atomos_config::expectations::world::FORGED.0;
@@ -85,8 +87,8 @@ const ALGORITHM: u8 = 15;
 const BEFORE: Duration = Duration::from_hours(1);
 const AFTER: Duration = Duration::from_hours(30 * 24);
 
-/// The world's zone, signed, three ways.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The world's zone, signed, three ways, and what its servers present.
+#[derive(Debug, Clone)]
 pub struct World {
     /// What the prober is handed and serves: a record a line, `<owner>
     /// <type> <ttl> <rdata in hex>`, the owner with its final dot and the
@@ -99,12 +101,25 @@ pub struct World {
     pub master: String,
     /// What the prober serves the world's clock with, and the provider the
     /// machine keeps its domain with, its pages and its resolvers over TLS:
-    /// a certificate for every server the world was asked to serve -- the
-    /// time servers the machine keeps time from, the provider's, and the
-    /// names the resolvers prove -- signed by the test world's authority
-    /// ([`authority`]), and its key -- PEM, the certificate first. Empty
-    /// where it serves none.
-    pub clock: String,
+    /// the certificate for every server the world was asked to serve and
+    /// its key, each its own field ([`Certified`]). None where it serves
+    /// none.
+    pub certified: Option<Certified>,
+}
+
+/// The certificate the world's servers present and its key, apart: what
+/// the prober is handed as two files, and what a test that stands a server
+/// of the world presents.
+#[derive(Debug, Clone)]
+pub struct Certified {
+    /// The certificate, PEM: for every server the world was asked to serve
+    /// -- the time servers the machine keeps time from, the provider's, and
+    /// the names the resolvers prove -- by its name, or by its address as
+    /// an IP address, signed by the test world's authority ([`authority`]).
+    pub certificate: String,
+    /// Its key, PKCS #8 PEM, made for the run: in a box that wipes it and
+    /// prints nothing of it.
+    pub key: SecretString,
 }
 
 /// What signing could not do.
@@ -158,13 +173,13 @@ pub fn signed_naming(
     proven: &[String],
 ) -> Result<World, Error> {
     let mut world = signed_with(SEED, now, &placed(served, names))?;
-    let mut certified = served.to_vec();
+    let mut presented = served.to_vec();
     for name in proven {
-        if !certified.contains(name) {
-            certified.push(name.clone());
+        if !presented.contains(name) {
+            presented.push(name.clone());
         }
     }
-    world.clock = clock(now, &certified)?;
+    world.certified = certified(now, &presented)?;
     Ok(world)
 }
 
@@ -242,7 +257,7 @@ fn signed_with(
         zone,
         anchor: anchored(&dnskey),
         master,
-        clock: String::new(),
+        certified: None,
     })
 }
 
@@ -289,10 +304,8 @@ fn placed(clocks: &[String], names: &[(String, Option<Ipv4Addr>)]) -> Vec<(Strin
 /// [`Error`] where OpenSSL could not make or read the certificate.
 pub fn authority_looked_up_as() -> Result<String, Error> {
     let pem = authority()?;
-    let root = Hashed::read(pem.as_bytes()).map_err(|error| Error {
-        what: "reading the authority's certificate",
-        why: atomos_error::said(&error),
-    })?;
+    let root =
+        Hashed::read(pem.as_bytes()).map_err(failed("reading the authority's certificate"))?;
     Ok(root.name(0))
 }
 
@@ -329,10 +342,10 @@ pub fn authority() -> Result<String, Error> {
 /// The certificate the world's servers serve with, and its key: for every
 /// name and address in `clocks` -- the time servers, and the domain's
 /// provider -- from a little before `now` to well after it, signed by the
-/// world's authority. Nothing where `clocks` is empty.
-fn clock(now: SystemTime, clocks: &[String]) -> Result<String, Error> {
+/// world's authority. None where `clocks` is empty.
+fn certified(now: SystemTime, clocks: &[String]) -> Result<Option<Certified>, Error> {
     if clocks.is_empty() {
-        return Ok(String::new());
+        return Ok(None);
     }
     let signer = clock_key()?;
     let issued_by = Certificate::read_pem(authority()?.as_bytes())
@@ -366,8 +379,10 @@ fn clock(now: SystemTime, clocks: &[String]) -> Result<String, Error> {
             )
         })
         .map_err(failed("certifying the world's clock"))?;
-    let key = key.pem().map_err(failed("writing the clock's key"))?;
-    Ok(pem_of(&certificate)? + key.expose_secret())
+    Ok(Some(Certified {
+        certificate: pem_of(&certificate)?,
+        key: key.pem().map_err(failed("writing the clock's key"))?,
+    }))
 }
 
 /// The key of the world's authority, from its seed.
@@ -389,8 +404,8 @@ fn key_of(seed: &[u8; 32]) -> Result<PrivateKey, Error> {
 /// says one: a DS record of the key's tag, its algorithm and the SHA-256 of
 /// the key (RFC 4034, 5).
 fn anchored(dnskey: &[u8]) -> String {
-    let digest = atomos_cryptography::digest::standard(
-        atomos_cryptography::digest::Standard::DelegationSigner,
+    let digest = digest::standard(
+        digest::Standard::DelegationSigner,
         &[Name::root().wire(), dnskey].concat(),
     );
     format!(
@@ -400,11 +415,12 @@ fn anchored(dnskey: &[u8]) -> String {
     )
 }
 
-/// What OpenSSL could not do, while doing `what`.
-fn failed(what: &'static str) -> impl Fn(Refused) -> Error {
+/// What could not be done -- by OpenSSL, or a name not read -- while doing
+/// `what`, said with every cause under it.
+fn failed<Cause: std::error::Error>(what: &'static str) -> impl Fn(Cause) -> Error {
     move |error| Error {
         what,
-        why: error.to_string(),
+        why: atomos_error::said(&error),
     }
 }
 
@@ -465,10 +481,7 @@ fn named(
 fn name(text: &str) -> Result<Name, Error> {
     text.parse::<Name>()
         .map(|name| name.lowercased())
-        .map_err(|error| Error {
-            what: "naming a record",
-            why: atomos_error::said(&error),
-        })
+        .map_err(failed("naming a record"))
 }
 
 /// `name` as a zone file writes an owner: with its final dot.
@@ -568,8 +581,8 @@ fn signatures(
             text: format!(
                 "{} {ALGORITHM} {labels} {TTL} {} {} {tag} . {}",
                 name_of(kind),
-                crate::moment::compact(expiration),
-                crate::moment::compact(inception),
+                moment::compact(expiration),
+                moment::compact(inception),
                 atomos_cryptography::base64::encode(&signature)
             ),
             owner,
@@ -610,7 +623,6 @@ fn rdlength(data: &[u8]) -> u16 {
     u16::try_from(data.len()).unwrap_or(u16::MAX)
 }
 
-/// A type's name, as a zone file writes it.
 /// What the prober holds to as the provider the machine keeps its domain
 /// with (Q-135, Q-170): the terms it is handed -- the domain, how it takes an
 /// update, with the secret the test's copy of the vault holds, and where it
@@ -705,6 +717,7 @@ pub fn provided(
     Ok(Provided { terms, hosts })
 }
 
+/// A type's name, as a zone file writes it.
 fn name_of(kind: u16) -> &'static str {
     match kind {
         A => "A",
@@ -719,14 +732,16 @@ fn name_of(kind: u16) -> &'static str {
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     use atomos_cryptography::certificate::{self, Certificate};
-    use atomos_cryptography::key::PrivateKey;
+    use atomos_cryptography::key::{PrivateKey, PublicKey};
     use atomos_dns::name::Name;
 
     use super::{
-        A, ANCHOR, AUTHORITY_FROM, BOGUS, NSEC, RRSIG, absolute, authority, bitmap, clock_key,
-        key_tag, name, placed, provided, signed, signed_by, signed_naming,
+        A, ANCHOR, AUTHORITY_FROM, BOGUS, NSEC, RRSIG, World, absolute, authority,
+        authority_looked_up_as, bitmap, clock_key, key_tag, name, placed, provided, signed,
+        signed_by, signed_naming,
     };
 
     #[test]
@@ -941,20 +956,38 @@ mod tests {
             "10.0.0.123".to_owned(),
         ];
         let world = signed(std::time::SystemTime::now(), &clocks).expect("signed");
-        let at = world
-            .clock
-            .find("-----BEGIN PRIVATE KEY-----")
-            .expect("the key after the certificate");
+        // What is shown for debugging holds the certificate and no key.
+        let shown = format!("{world:?}");
+        assert!(
+            shown.contains("BEGIN CERTIFICATE") && !shown.contains("PRIVATE KEY"),
+            "{shown}"
+        );
+        let certified = world.certified.expect("certified");
         let certificate =
-            Certificate::read_pem(&world.clock.as_bytes()[..at]).expect("a certificate");
-        let key = PrivateKey::read_pem(&world.clock.as_bytes()[at..]).expect("a key");
+            Certificate::read_pem(certified.certificate.as_bytes()).expect("a certificate");
+        let key = PrivateKey::read_pem(certified.key.expose_secret().as_bytes()).expect("a key");
         assert!(certificate.certifies(&key), "the key is the certificate's");
+        // The certificate alone in its field, and the key alone in its.
+        assert_eq!(
+            certified.certificate.matches("-----BEGIN ").count(),
+            1,
+            "{}",
+            certified.certificate
+        );
+        assert!(
+            certified
+                .key
+                .expose_secret()
+                .starts_with("-----BEGIN PRIVATE KEY-----\n")
+                && certified.key.expose_secret().matches("-----BEGIN ").count() == 1,
+            "one key, and nothing besides"
+        );
         // Every server by the name it is asked by, and the address by an
         // address, as the `openssl` command reads them.
         assert_eq!(certificate.dns_names(), clocks[..2]);
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("clock.pem");
-        std::fs::write(&path, &world.clock[..at]).expect("written");
+        std::fs::write(&path, &certified.certificate).expect("written");
         let text = atomos_testkit::run::command("openssl")
             .args(["x509", "-noout", "-ext", "subjectAltName", "-in"])
             .arg(&path)
@@ -971,7 +1004,7 @@ mod tests {
         let authority =
             Certificate::read_pem(authority().expect("certified").as_bytes()).expect("it");
         let verified = certificate::verify(&certificate, &[], &[authority], None);
-        assert!(verified.is_ok(), "{verified:?}: {}", world.clock);
+        assert!(verified.is_ok(), "{verified:?}: {}", certified.certificate);
         // The names in the zone, each where the world places it; the address
         // needs none.
         for (owner, address) in [
@@ -989,11 +1022,11 @@ mod tests {
         }
         assert!(!world.master.contains("10.0.0.123"), "{}", world.master);
         // And a machine that keeps time from nothing has no clock.
-        assert_eq!(
+        assert!(
             signed(std::time::SystemTime::now(), &[])
                 .expect("signed")
-                .clock,
-            ""
+                .certified
+                .is_none()
         );
     }
 
@@ -1014,7 +1047,9 @@ mod tests {
             ],
         )
         .expect("signed");
-        let certificate = Certificate::read_pem(world.clock.as_bytes()).expect("one");
+        let certificate =
+            Certificate::read_pem(world.certified.expect("certified").certificate.as_bytes())
+                .expect("one");
         assert_eq!(
             certificate.dns_names(),
             ["ptbtime1.ptb.de", "dns.quad9.net"]
@@ -1024,10 +1059,12 @@ mod tests {
         // same: the prober serves them with it.
         let now = std::time::SystemTime::now();
         let alone = signed_naming(now, &[], &[], &["dns.quad9.net".to_owned()]).expect("signed");
-        assert!(
-            alone.clock.contains("-----BEGIN PRIVATE KEY-----"),
-            "{}",
-            alone.clock
+        let certified = alone.certified.as_ref().expect("certified");
+        assert_eq!(
+            Certificate::read_pem(certified.certificate.as_bytes())
+                .expect("a certificate")
+                .dns_names(),
+            ["dns.quad9.net"]
         );
         assert_eq!(alone.zone, signed(now, &[]).expect("signed").zone);
     }
@@ -1095,7 +1132,7 @@ mod tests {
             "{}",
             world.master
         );
-        assert!(world.clock.is_empty(), "a name is no server of the time");
+        assert!(world.certified.is_none(), "a name is no server of the time");
     }
 
     #[test]
@@ -1177,5 +1214,186 @@ mod tests {
         assert!(out.status.success(), "{said}\n{}", world.master);
         assert!(said.contains("Zone fully signed"), "{said}");
         assert!(said.contains("ED25519: KSKs: 1 active"), "{said}");
+    }
+
+    /// A moment the tests sign at: 2027-01-15 08:00:00 UTC.
+    const AT: u64 = 1_800_000_000;
+
+    /// The data of the record `owner` `kind` the prober is handed, its
+    /// data beginning with `starts` in hex.
+    fn data(world: &World, owner: &str, kind: u16, starts: &str) -> Vec<u8> {
+        let prefix = format!("{owner} {kind} 3600 {starts}");
+        let line = world
+            .zone
+            .lines()
+            .find(|line| line.starts_with(&prefix))
+            .unwrap_or_else(|| panic!("{prefix} in:\n{}", world.zone));
+        hex::decode(line.rsplit(' ').next().expect("its data")).expect("hex")
+    }
+
+    /// Verifies: RFC 4034, 3.1 and 3.1.8.1; RFC 8080, 4. Technique: known
+    /// answer. Oracle: specification -- the data signed written out from
+    /// the RFC's layout, apart from the code that signs.
+    /// A name's address is signed under the zone's key, valid from an hour
+    /// before the run to thirty days after it, over the record in its
+    /// canonical form; the bogus name's signature the prober serves fails,
+    /// and the honest one the zone file holds verifies.
+    #[test]
+    fn a_name_s_signature_verifies_under_the_zone_s_key_over_its_record_as_the_rfc_writes_it() {
+        let world = signed(UNIX_EPOCH + Duration::from_secs(AT), &[]).expect("signed");
+        // The zone's key: flags 257, protocol 3, Ed25519, its 32 bytes.
+        let dnskey = data(&world, ".", 48, "0101030f");
+        let public: [u8; 32] = dnskey[4..].try_into().expect("an Ed25519 key");
+        let key = PublicKey::ed25519(&public).expect("the zone's key");
+        // What a signature over `owner`'s address signed: its RRSIG's data
+        // but the signature, then the record -- the owner's name, type A,
+        // class IN, the TTL, four bytes of data and the address.
+        let signed_over = |owner: &str, wire: &[u8], header: &[u8]| {
+            let address = data(&world, owner, 1, "");
+            assert_eq!(address.len(), 4, "{owner}");
+            [
+                header,
+                wire,
+                &[0, 1, 0, 1, 0, 0, 0x0e, 0x10, 0, 4],
+                &address,
+            ]
+            .concat()
+        };
+        let rrsig = data(&world, "rebinding.example.", 46, "0001");
+        let (header, signature) = rrsig.split_at(19);
+        // Type A, Ed25519, two labels, the TTL; valid to thirty days after
+        // the run, from an hour before it; the key's tag, the anchor's;
+        // signed by the root.
+        let expiration = u32::try_from(AT + 30 * 24 * 3600).expect("in range");
+        let inception = u32::try_from(AT - 3600).expect("in range");
+        assert_eq!(
+            header,
+            [
+                &[0, 1, 15, 2][..],
+                &3600u32.to_be_bytes(),
+                &expiration.to_be_bytes(),
+                &inception.to_be_bytes(),
+                &24_709u16.to_be_bytes(),
+                &[0],
+            ]
+            .concat()
+        );
+        assert!(
+            key.verify(
+                &signed_over(
+                    "rebinding.example.",
+                    b"\x09rebinding\x07example\x00",
+                    header
+                ),
+                signature
+            ),
+            "the signature over rebinding.example's address"
+        );
+        // The bogus name's: what the prober serves fails; the zone file's
+        // verifies.
+        let bogus = format!("{BOGUS}.");
+        let wire = name(BOGUS).expect("a name").wire().to_vec();
+        let forged = data(&world, &bogus, 46, "0001");
+        let over = signed_over(&bogus, &wire, &forged[..19]);
+        assert!(!key.verify(&over, &forged[19..]), "the forged signature");
+        let honest = world
+            .master
+            .lines()
+            .find(|line| line.starts_with(&format!("{bogus}\t3600\tIN\tRRSIG\tA ")))
+            .and_then(|line| line.rsplit(' ').next())
+            .and_then(|text| atomos_cryptography::base64::decode(text).ok())
+            .expect("the honest signature");
+        assert!(key.verify(&over, &honest), "the honest signature");
+    }
+
+    /// Verifies: RFC 4034, 3.1.8.1 (a signature covers one set). Technique:
+    /// metamorphic -- the same world at the same moment with one name more.
+    /// Oracle: Ed25519 signs deterministically (RFC 8032), so a set whose
+    /// records are the same is signed the same.
+    /// A signature covers its owner's records of its type and no other:
+    /// a name more changes no signature of another set but the chain's.
+    #[test]
+    fn a_signature_covers_its_own_set_alone() {
+        let now = UNIX_EPOCH + Duration::from_secs(AT);
+        let without = signed(now, &[]).expect("signed");
+        let with =
+            signed_naming(now, &[], &[("more.example".to_owned(), None)], &[]).expect("signed");
+        let signatures = |world: &World, of: &str| -> Vec<String> {
+            world
+                .master
+                .lines()
+                .filter(|line| line.contains("\tRRSIG\t") && line.contains(of))
+                .map(str::to_owned)
+                .collect()
+        };
+        for set in [
+            "\tRRSIG\tSOA ",
+            "\tRRSIG\tNS ",
+            "\tRRSIG\tDNSKEY ",
+            "\tRRSIG\tA ",
+        ] {
+            let before = signatures(&without, set);
+            let after = signatures(&with, set);
+            assert!(!before.is_empty(), "{set}");
+            for line in &before {
+                assert!(after.contains(line), "{line} changed with a name more");
+            }
+        }
+        // The chain is other sets, re-signed where they change: the name
+        // before the new one in canonical order names it next, and its
+        // NSEC's signature is another.
+        let listed_nsec = |world: &World| {
+            signatures(world, "\tRRSIG\tNSEC ")
+                .into_iter()
+                .find(|line| line.starts_with("listed.example.\t"))
+                .expect("listed.example's NSEC signed")
+        };
+        assert_ne!(listed_nsec(&without), listed_nsec(&with));
+    }
+
+    /// Verifies: RFC 4034, 4.1.2. Technique: known answer. Oracle:
+    /// specification.
+    /// Each NSEC lists its owner's own types, the signature's and its own,
+    /// and no other name's.
+    #[test]
+    fn a_name_s_chain_link_names_its_own_types_alone() {
+        let world = signed(SystemTime::now(), &[]).expect("signed");
+        for line in [
+            ".\t3600\tIN\tNSEC\tbogus.example. NS SOA RRSIG NSEC DNSKEY",
+            "bogus.example.\t3600\tIN\tNSEC\tlisted.example. A RRSIG NSEC",
+        ] {
+            assert!(
+                world.master.lines().any(|held| held == line),
+                "{line} in:\n{}",
+                world.master
+            );
+        }
+    }
+
+    /// Verifies: Q-150, the name `openssl rehash` gives the authority.
+    /// Technique: known answer. Oracle: OpenSSL's own command, `openssl
+    /// x509 -subject_hash`, which names the file a lookup in a directory of
+    /// certificates finds: `<hash>.0`.
+    /// The authority is looked up by the hash OpenSSL computes of its
+    /// subject, whatever writes its name.
+    #[test]
+    fn the_world_s_authority_is_looked_up_by_the_hash_of_its_subject() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("authority.pem");
+        std::fs::write(&path, authority().expect("certified")).expect("written");
+        let hashed = atomos_testkit::run::command("openssl")
+            .args(["x509", "-subject_hash", "-noout", "-in"])
+            .arg(&path)
+            .output()
+            .expect("openssl runs");
+        assert!(hashed.status.success(), "{hashed:?}");
+        let hash = String::from_utf8_lossy(&hashed.stdout).trim().to_owned();
+        assert_eq!(
+            authority_looked_up_as().expect("named"),
+            format!("{hash}.0")
+        );
+        // And the name the test image's layer carries it under
+        // (tests/fitted.rs).
+        assert_eq!(hash, "2e4a99b4");
     }
 }

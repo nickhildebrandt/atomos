@@ -1667,7 +1667,9 @@ claim was asked, and the machine is let go after.
 
 Handed another machine's claims, networks and wires through QEMU's firmware
 configuration device — `opt/de.ts13.atomos/claims`, `networks`, `wires`, `world`
-where the machine expects anything of it, `zone`, the world's names, and
+where the machine expects anything of it, `zone`, the world's names,
+`certificate` and `certificate-key`, the certificate the world's servers
+present and its key, where it serves any over TLS, and
 `authority`, the instance's root, where the test found one in the keys
 directory (Q-198), `devices`, the files of the devices it joins as, where
 the build wrote any there (Q-159), `logins`, the private halves of the SSH
@@ -2181,7 +2183,9 @@ It serves with a certificate `atomos test` makes for the run: every server's
 name, or its address as an IP address, signed by the test world's authority —
 Ed25519, from a seed in atomos's source as the zone's key is, and so the same
 certificate at every run, its digest held by a test. The prober is handed the
-certificate and its key as one more file, `clock`. A test image's time
+certificate and its key as two more files, `certificate` and
+`certificate-key`, each read as it is written, and none where the world
+serves nothing over TLS. A test image's time
 service trusts the authority beside every authority the machine trusts, by
 a drop-in of the test's over its unit,
 `/etc/systemd/system/atomos-time.service.d/95-atomos-test-world.conf`, whose
