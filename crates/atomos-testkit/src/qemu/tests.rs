@@ -865,8 +865,8 @@ fn a_summary_torn_on_the_console_is_read_whole_and_one_really_cut_is_red() {
     std::fs::write(
         workspace.path().join("serial.log"),
         format!(
-            "[    0.000000] secureboot: Secure boot enabled\n{}[   32.244018] clocksource: Long \
-             readout interval\n{}\n",
+            "{}{}[   32.244018] clocksource: Long readout interval\n{}\n",
+            kernel_started("enabled"),
             &summary[..40],
             &summary[40..]
         ),
