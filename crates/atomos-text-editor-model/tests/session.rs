@@ -11,9 +11,10 @@
 use atomos_json::{Value, json};
 use atomos_text_editor_model::session::{
     DRAFTS_DIRECTORY, Draft, DraftId, Drafts, Encoding, Error, FILE_NAME, Full, History, Item,
-    LARGEST_FILE, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_TITLE, LONGEST_URI, Language,
-    LanguageId, MOST_DRAFTS, MOST_PAGES, MOST_RECENTS, MOST_WINDOWS, Malformed, Page, Position,
-    Recent, Selection, SpellingLanguage, State, Title, Uri, Window, frequent_languages, read,
+    LARGEST_FILE, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_STAMP, LONGEST_TITLE, LONGEST_URI,
+    Language, LanguageId, MOST_DRAFTS, MOST_PAGES, MOST_RECENTS, MOST_WINDOWS, Malformed, Page,
+    Position, Recent, Selection, SpellingLanguage, Stamp, State, Title, Uri, Window,
+    frequent_languages, read,
 };
 use proptest::prelude::*;
 
@@ -60,12 +61,13 @@ fn window(pages: Vec<Page>, active: bool) -> Window {
     }
 }
 
-/// A draft listed with a time.
+/// A draft listed with a time, the stamp of its file where it has one.
 fn draft(number: u64, name: Option<&str>, stashed: i64) -> Draft {
     Draft {
         id: draft_id(number),
         title: Some(word("A title")),
         uri: name.map(uri),
+        stamp: name.map(|_| word("1765000000:0 42 2049:131")),
         stashed,
         remnant: false,
     }
@@ -86,6 +88,7 @@ fn full_session() -> State {
             id: draft_id(9),
             title: Some(word("Shopping \"list\"\n\u{1}")),
             uri: None,
+            stamp: None,
             stashed: 150,
             remnant: true,
         })
@@ -155,8 +158,8 @@ fn refusal(value: &Value) -> Error {
 
 mod words {
     use super::{
-        DraftId, Encoding, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_TITLE, LONGEST_URI,
-        LanguageId, Malformed, SpellingLanguage, Title, Uri, draft_id, word,
+        DraftId, Encoding, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_STAMP, LONGEST_TITLE,
+        LONGEST_URI, LanguageId, Malformed, SpellingLanguage, Stamp, Title, Uri, draft_id, word,
     };
 
     #[test]
@@ -277,6 +280,37 @@ mod words {
                 longest: LONGEST_ENCODING
             })
         );
+    }
+
+    #[test]
+    fn a_stamp_is_printable_ascii_neither_empty_nor_too_long() {
+        for text in ["1765000000:123456 42 2049:131", "\"5f3a-1c\"", "~"] {
+            let parsed: Stamp = word(text);
+            assert_eq!(parsed.as_str(), text);
+            assert_eq!(parsed.to_string(), text);
+            assert_eq!(String::from(parsed), text);
+        }
+        let longest: Stamp = word(&"9".repeat(LONGEST_STAMP));
+        assert_eq!(longest.as_str().len(), LONGEST_STAMP);
+        assert_eq!("".parse::<Stamp>(), Err(Malformed::Empty));
+        assert_eq!(
+            "9".repeat(LONGEST_STAMP + 1).parse::<Stamp>(),
+            Err(Malformed::TooLong {
+                longest: LONGEST_STAMP
+            })
+        );
+        for (text, offset) in [
+            ("12\t34", 2),
+            ("12\n", 2),
+            ("r\u{e9}vision", 1),
+            ("\u{7f}", 0),
+        ] {
+            assert_eq!(
+                text.parse::<Stamp>(),
+                Err(Malformed::Character { offset }),
+                "{text:?}"
+            );
+        }
     }
 
     #[test]
@@ -405,7 +439,12 @@ mod reading_and_writing {
         );
         assert_eq!(
             keys(&value["drafts"][0]),
-            ["id", "remnant", "stashed", "title", "uri"]
+            ["id", "remnant", "stamp", "stashed", "title", "uri"]
+        );
+        assert_eq!(value["drafts"][0]["stamp"], json!(null));
+        assert_eq!(
+            value["drafts"][1]["stamp"],
+            json!("1765000000:0 42 2049:131")
         );
         assert_eq!(value["drafts"][0]["remnant"], json!(true));
         assert_eq!(value["drafts"][1]["remnant"], json!(false));
@@ -504,6 +543,28 @@ mod reading_and_writing {
         }
     }
 
+    /// Verifies: roadmap M22.737. Technique: a draft written before the
+    /// stamp was listed, its field left out. Oracle: specification -- the
+    /// draft is read without a stamp, which its restore counts as a file
+    /// changed: nothing is taken as unchanged that was not compared.
+    #[test]
+    fn a_draft_listed_without_a_stamp_is_read_as_one_of_none() {
+        let mut value = written_value(&full_session());
+        value
+            .pointer_mut("/drafts/1")
+            .and_then(Value::as_object_mut)
+            .unwrap_or_else(|| panic!("a second draft"))
+            .remove("stamp");
+        let state =
+            read_value(&value).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let stamps: Vec<_> = state
+            .drafts
+            .iter()
+            .map(|draft| draft.stamp.clone())
+            .collect();
+        assert_eq!(stamps, [None, None]);
+    }
+
     #[test]
     fn an_absent_optional_value_reads_as_none() {
         let mut value = written_value(&full_session());
@@ -556,10 +617,10 @@ mod reading_and_writing {
 
 mod bounds_and_meaning {
     use super::{
-        Error, LARGEST_FILE, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_TITLE, LONGEST_URI,
-        Language, MOST_DRAFTS, MOST_PAGES, MOST_RECENTS, MOST_WINDOWS, Page, Position, Selection,
-        State, Value, draft, draft_id, full_session, json, page, read, refusal, window, word,
-        written, written_value,
+        Error, LARGEST_FILE, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_STAMP, LONGEST_TITLE,
+        LONGEST_URI, Language, MOST_DRAFTS, MOST_PAGES, MOST_RECENTS, MOST_WINDOWS, Page, Position,
+        Selection, State, Value, draft, draft_id, full_session, json, page, read, refusal, window,
+        word, written, written_value,
     };
 
     #[test]
@@ -824,10 +885,13 @@ mod bounds_and_meaning {
             state.windows.push(opened);
         }
         let title: super::Title = word(&"\u{1}".repeat(LONGEST_TITLE));
+        // Every byte of the longest stamp written with a backslash before it.
+        let stamp: super::Stamp = word(&"\"".repeat(LONGEST_STAMP));
         for number in 0..MOST_DRAFTS {
             let mut listed = draft(number as u64, None, i64::MIN);
             listed.title = Some(title.clone());
             listed.uri = Some(long_uri(number));
+            listed.stamp = Some(stamp.clone());
             state
                 .drafts
                 .stash(listed)
@@ -1279,6 +1343,7 @@ mod drafts {
             id: draft_id(1),
             title: Some(word("Renamed")),
             uri: Some(uri("a")),
+            stamp: Some(word("\"revision 7\"")),
             stashed: 30,
             remnant: true,
         };
@@ -1425,6 +1490,7 @@ fn any_state() -> impl Strategy<Value = State> {
         (
             proptest::option::of("\\PC{1,12}"),
             proptest::option::of(any_uri()),
+            proptest::option::of("[ -~]{1,40}"),
             any::<i64>(),
             any::<bool>(),
         ),
@@ -1472,12 +1538,13 @@ fn any_state() -> impl Strategy<Value = State> {
                 }
                 state.windows.push(opened);
             }
-            for (title, uri, stashed, remnant) in drafts {
+            for (title, uri, stamp, stashed, remnant) in drafts {
                 number += 1;
                 let listed = Draft {
                     id: draft_id(number),
                     title: title.map(|text| word(&text)),
                     uri,
+                    stamp: stamp.map(|text| word(&text)),
                     stashed,
                     remnant,
                 };

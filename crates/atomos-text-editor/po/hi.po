@@ -88,8 +88,14 @@ msgstr "डिस्क पर फाइल बदल गई है"
 msgid "The file has been changed by another program."
 msgstr "फाइल को किसी अन्य प्रोग्राम द्वारा बदल दिया गया है।"
 
+msgid "Your changes were not saved: another program changed the file since you opened or saved it."
+msgstr ""
+
 msgid "_Discard Changes and Reload"
 msgstr "परिवर्तन त्यागें और पुनः लोड करें (_D)"
+
+msgid "Save a _Copy"
+msgstr ""
 
 msgid "Document Restored"
 msgstr "दस्तावेज़ बहाल"

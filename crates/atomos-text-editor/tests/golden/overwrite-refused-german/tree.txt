@@ -1,0 +1,9 @@
+Generic GtkBox [named]
+  Generic GtkBox
+    Label GtkLabel "Datei wurde auf dem Datentr\u{e4}ger ge\u{e4}ndert" [named]
+    Label GtkLabel "Die Datei wurde durch ein anderes Programm ge\u{e4}ndert." [named]
+    Label GtkLabel "Ihre \u{c4}nderungen wurden nicht gespeichert: Ein anderes Programm hat die Datei ge\u{e4}ndert, seit Sie sie ge\u{f6}ffnet oder gespeichert haben." [named]
+  Button GtkButton "\u{c4}nderungen verwerfen und _neu laden" [named]
+    Label GtkLabel "\u{c4}nderungen verwerfen und _neu laden" [named]
+  Button GtkButton "Eine Kopie _speichern" [named]
+    Label GtkLabel "Eine Kopie _speichern" [named]

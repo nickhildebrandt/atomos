@@ -96,8 +96,14 @@ msgstr "Il file sul disco è cambiato"
 msgid "The file has been changed by another program."
 msgstr "Il file è stato modificato da un altro programma."
 
+msgid "Your changes were not saved: another program changed the file since you opened or saved it."
+msgstr ""
+
 msgid "_Discard Changes and Reload"
 msgstr "_Scarta modifiche e ricarica"
+
+msgid "Save a _Copy"
+msgstr ""
 
 msgid "Document Restored"
 msgstr "Documento ripristinato"
