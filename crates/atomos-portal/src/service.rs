@@ -378,20 +378,26 @@ impl Portal {
             }
         };
         let result = match trash::trashed(file, &app, &self.places.data) {
-            Ok(name) => {
+            // The app and the act, never the file's name: no document's
+            // name enters the journal (D-20261230-0006-2).
+            Ok(_) => {
                 journal.say(
                     Priority::Info,
                     &PORTAL_FILE_TRASHED,
-                    format_args!("{app} trashed a file, as {name}"),
+                    format_args!("{app} trashed a file"),
                 );
                 1_u32
             }
+            // The cause by its kind, never the path the error names: no
+            // document's name enters the journal (D-20261230-0006-2).
             Err(error) => {
-                let error = said(&error);
                 journal.say(
                     Priority::Notice,
                     &PORTAL_FILE_NOT_TRASHED,
-                    format_args!("{app} asked to trash a file, and it was not: {error}"),
+                    format_args!(
+                        "{app} asked to trash a file, and it was not: {}",
+                        error.cause()
+                    ),
                 );
                 0
             }

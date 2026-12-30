@@ -7924,7 +7924,7 @@ Start the app as the desktop starts it -- from the overview, or by its desktop f
 
 ### What it says
 
-The app the entry names handed the portal a file, and the portal moved it to the person's trash under the name the entry says, from which the person may put it back.
+The app the entry names handed the portal a file, and the portal moved it to the person's trash, from which the person may put it back. The entry does not name the file: no document's name enters the journal.
 
 ### What to do
 

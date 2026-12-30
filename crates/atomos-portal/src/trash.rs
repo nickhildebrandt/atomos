@@ -116,6 +116,31 @@ pub enum Error {
     Crowded(PathBuf),
 }
 
+impl Error {
+    /// Why the file was not trashed, by the cause's kind alone: what the
+    /// journal says, which names no path -- no document's name enters the
+    /// journal (D-20261230-0006-2) -- where the error itself names the file
+    /// or the trash for its caller.
+    #[must_use]
+    pub const fn cause(&self) -> &'static str {
+        match self {
+            Self::Undescribed => "the call carries no descriptor of the index it names",
+            Self::Descriptor(_) => "the descriptor could not be looked at",
+            Self::Link => "the descriptor is a link itself (O_PATH with O_NOFOLLOW)",
+            Self::WriteOnly => "the descriptor is opened for writing alone",
+            Self::Unwritable(_) => "it may not write the file it handed over",
+            Self::Unresolved => "the file has no path the portal reaches",
+            Self::Moved(_) => {
+                "the file is no longer the one handed over, or its directory cannot be opened"
+            }
+            Self::Trash { .. } => "the trash could not be made or opened",
+            Self::Elsewhere => "the file is on another file system than the person's trash",
+            Self::Unmoved(..) => "the file could not be moved to the trash",
+            Self::Crowded(_) => "the trash has no free name for the file",
+        }
+    }
+}
+
 /// `file` -- where the call carried one -- moved to the trash under `data`
 /// (`$XDG_DATA_HOME`) for `app`: the name it has there.
 ///
