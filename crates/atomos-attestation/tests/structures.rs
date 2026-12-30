@@ -14,7 +14,7 @@ use atomos_attestation::credential::{self, Unmade};
 use atomos_attestation::endorsement::{Template, certificate, differences};
 use atomos_attestation::public::{CFB, Kdf, Parameters, Public, Scheme, Symmetric};
 use atomos_cryptography::digest::{self, Sha2, TpmDigest};
-use atomos_cryptography::key::{Kind, PrivateKey};
+use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_cryptography::public_key::{self, Curve};
 use proptest::prelude::*;
 
@@ -724,11 +724,28 @@ fn a_certificate_is_cut_from_its_index_s_padding_by_its_own_length() {
     }
 }
 
+/// The profile's RSA template `template` (L-1, H-6, H-7) as a key of it:
+/// the modulus of a key of its size, `bits`, made here, the exponent left
+/// nought.
+fn rsa_endorsement(template: Template, bits: RsaBits) -> Public {
+    let (modulus, _) = PrivateKey::generate(Kind::Rsa(bits))
+        .and_then(|key| key.public())
+        .expect("a key")
+        .rsa_components()
+        .expect("RSA");
+    let mut endorsement = template.public();
+    if let Parameters::Rsa { modulus: kept, .. } = &mut endorsement.parameters {
+        *kept = modulus;
+    }
+    endorsement
+}
+
 /// Verifies: REQ-TPM-26. Technique: partition. Oracle: specification (TPM
 /// 2.0 Part 2, §11.4.6's `TPM2B_ID_OBJECT` and §11.4.33's
-/// `TPM2B_ENCRYPTED_SECRET`).
+/// `TPM2B_ENCRYPTED_SECRET`: an ECC key's point, an RSA key's OAEP
+/// ciphertext as long as its modulus).
 #[test]
-fn a_credential_is_made_only_for_an_ecc_storage_key_and_marshalled_as_the_tpm_takes_it() {
+fn a_credential_is_made_for_an_ecc_or_rsa_storage_key_and_marshalled_as_the_tpm_takes_it() {
     let private = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
     let mut endorsement = Template::EccP384.public();
     if let Parameters::Ecc { x, y, .. } = &mut endorsement.parameters {
@@ -754,11 +771,20 @@ fn a_credential_is_made_only_for_an_ecc_storage_key_and_marshalled_as_the_tpm_ta
         Err(Unmade::Endorsement(why)) => why,
         other => panic!("refused for the endorsement key: {other:?}"),
     };
-    assert_eq!(
-        refusal(&Template::Rsa2048.public()),
-        "it is an RSA key, whose credential's seed RSA-OAEP encrypts, and atomos's OpenSSL \
-         binding offers no RSA-OAEP yet (decision 0261's follow-up, before Setup's bundle)"
-    );
+    // The profile's RSA keys: L-1 under SHA-256, H-6 and H-7 under
+    // SHA-384, each credential's encrypted seed as long as the modulus.
+    for (template, size, bits, digest) in [
+        (Template::Rsa2048, RsaBits::B2048, 2048, 32),
+        (Template::Rsa3072, RsaBits::B3072, 3072, 48),
+        (Template::Rsa4096, RsaBits::B4096, 4096, 48),
+    ] {
+        let rsa = rsa_endorsement(template, size);
+        let made = credential::make(&rsa, &name, &[5; 16]).expect("made");
+        let (blob, encrypted) = credential::halves(&made.blob, &made.encrypted).expect("halves");
+        assert_eq!(blob.len(), 2 + digest + 2 + 16, "{template:?}");
+        assert_eq!(encrypted.len(), bits / 8, "{template:?}");
+        assert!(credential::make(&rsa, &name, &vec![5; digest + 1]).is_err());
+    }
     let mut p521 = endorsement.clone();
     if let Parameters::Ecc { curve, .. } = &mut p521.parameters {
         *curve = 0x0005;
@@ -796,6 +822,64 @@ fn a_credential_is_made_only_for_an_ecc_storage_key_and_marshalled_as_the_tpm_ta
     ));
     assert!(credential::halves(&[0x00, 0x01], &made.encrypted).is_err());
     assert!(credential::halves(&made.blob, &[0x00]).is_err());
+}
+
+/// Verifies: REQ-TPM-26. Technique: boundary. Oracle: specification (the EK
+/// Credential Profile's RSA templates: 2048, 3072 and 4096 bits, the
+/// exponent 65537, the unique field a template leaves noughts or empty).
+#[test]
+fn an_rsa_template_or_key_of_another_size_or_exponent_is_refused_before_the_cryptography() {
+    let name = [0x00, 0x0b, 1, 2, 3];
+    let refusal = |public: &Public| match credential::make(public, &name, &[1]) {
+        Err(Unmade::Endorsement(why)) => why,
+        other => panic!("refused for the endorsement key: {other:?}"),
+    };
+    // L-1's template leaves its modulus noughts, the high range's empty:
+    // as long as its size but a smaller key's, and of no size.
+    for template in [Template::Rsa2048, Template::Rsa3072] {
+        assert_eq!(
+            refusal(&template.public()),
+            "its modulus is not of the size it names: a template's, no key's",
+            "{template:?}"
+        );
+    }
+    let l1 = rsa_endorsement(Template::Rsa2048, RsaBits::B2048);
+    // A key's modulus a byte short of the size it names, its top bit set.
+    let mut short = l1.clone();
+    if let Parameters::Rsa { modulus, .. } = &mut short.parameters {
+        modulus.truncate(255);
+    }
+    assert_eq!(
+        refusal(&short),
+        "its modulus is not of the size it names: a template's, no key's"
+    );
+    let mut rsa1024 = l1.clone();
+    if let Parameters::Rsa { bits, modulus, .. } = &mut rsa1024.parameters {
+        *bits = 1024;
+        modulus.truncate(128);
+    }
+    assert_eq!(
+        refusal(&rsa1024),
+        "it is an RSA key of another size than 2048, 3072 and 4096 bits"
+    );
+    for odd in [3, 65_535, 65_539] {
+        let mut other = l1.clone();
+        if let Parameters::Rsa { exponent, .. } = &mut other.parameters {
+            *exponent = odd;
+        }
+        assert_eq!(
+            refusal(&other),
+            "it is an RSA key of another public exponent than 65537",
+            "{odd}"
+        );
+    }
+    // Nought and 65537 spelled out are the same exponent.
+    let mut spelled = l1.clone();
+    if let Parameters::Rsa { exponent, .. } = &mut spelled.parameters {
+        *exponent = 65_537;
+    }
+    assert!(credential::make(&spelled, &name, &[1]).is_ok());
+    assert!(credential::make(&l1, &name, &[1]).is_ok());
 }
 
 /// Verifies: REQ-TPM-28. Technique: boundary. Oracle: specification (TPM

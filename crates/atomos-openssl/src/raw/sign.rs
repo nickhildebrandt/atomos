@@ -62,9 +62,9 @@ use std::ptr;
 
 use crate::error::{ErrorStack, Refusal};
 use crate::hash::MessageDigest;
-use crate::ossl_param::{OsslParamArrayRef, OsslParamBuilder};
+use crate::ossl_param::OsslParamBuilder;
 use crate::pkey::{HasPrivate, HasPublic, PKeyRef};
-use crate::pkey_ctx::NonceType;
+use crate::pkey_ctx::{NonceType, set_param};
 use crate::raw::foreign::ForeignTypeRef;
 use crate::raw::sys as ffi;
 use crate::rsa::Padding;
@@ -101,47 +101,6 @@ impl fmt::Debug for Signer<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Signer").finish_non_exhaustive()
     }
-}
-
-/// The parameter `name`, held in `params`, set on the key's context
-/// `context` (`EVP_PKEY_CTX_settable_params`, `OSSL_PARAM_locate_const`,
-/// `EVP_PKEY_CTX_set_params`). OpenSSL ignores a parameter the key's
-/// scheme does not know and answers success (`OSSL_PARAM(3)`); the crate asks
-/// the scheme's settable parameters first, so that a parameter is either
-/// set or refused, never dropped.
-///
-/// # Safety
-///
-/// `context` is the live key context of a signer or a verifier, reached
-/// through its `&mut`.
-// SAFETY: OS-3: the caller's contract: a live context, used by one caller.
-unsafe fn set_param(
-    context: *mut ffi::EVP_PKEY_CTX,
-    name: &'static CStr,
-    params: &OsslParamArrayRef,
-) -> Result<(), ErrorStack> {
-    // SAFETY: OS-3: the caller's contract. OpenSSL answers the operation's
-    // own constant list, which lives as long as its provider, or null for
-    // an operation that takes no parameter.
-    let settable = unsafe { ffi::EVP_PKEY_CTX_settable_params(context) };
-    let known = !settable.is_null() && {
-        // SAFETY: OS-3: the list is live, as above, and ends in OpenSSL's
-        // own end marker. OS-7: the name is a C string.
-        let found = unsafe { ffi::OSSL_PARAM_locate_const(settable, name.as_ptr()) };
-        !found.is_null()
-    };
-    if !known {
-        // An operation of no parameters may queue why; the answer is the
-        // refusal.
-        drop(ErrorStack::get());
-        return Err(ErrorStack::refused(Refusal::Unsettable(
-            name.to_str().unwrap_or("a parameter"),
-        )));
-    }
-    // SAFETY: OS-3: the caller's contract; the parameters are live for the
-    // call, and OpenSSL copies what it keeps of them.
-    cvt(unsafe { ffi::EVP_PKEY_CTX_set_params(context, params.as_ptr()) })?;
-    Ok(())
 }
 
 /// The name of ML-DSA's context string parameter (FIPS 204, section 5.2).
@@ -681,7 +640,7 @@ impl<'a> Verifier<'a> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::collections::BTreeMap;
     use std::path::Path;
 
@@ -882,14 +841,21 @@ mod tests {
         assert!(verifier.set_rsa_padding(Padding::PKCS1).is_err());
     }
 
-    /// `openssl` run with `arguments` in `directory`: the reference signer
-    /// of a scheme this binding only verifies.
-    fn openssl(directory: &Path, arguments: &[&str]) {
-        let done = atomos_testkit::run::command("openssl")
+    /// `openssl` run with `arguments` in `directory`, whatever its exit:
+    /// the reference implementation the binding's tests hold it to -- the
+    /// signer of a scheme this binding only verifies, the decryption of a
+    /// seed it encrypts (`tpm_credential`).
+    pub(crate) fn openssl_run(directory: &Path, arguments: &[&str]) -> std::process::Output {
+        atomos_testkit::run::command("openssl")
             .args(arguments)
             .current_dir(directory)
             .output()
-            .expect("openssl runs");
+            .expect("openssl runs")
+    }
+
+    /// `openssl` run with `arguments` in `directory`, and ended well.
+    fn openssl(directory: &Path, arguments: &[&str]) {
+        let done = openssl_run(directory, arguments);
         assert!(
             done.status.success(),
             "openssl {arguments:?}: {}",
