@@ -511,6 +511,7 @@ BREAKERS=(
     "check_host_tools|breaker_host_tools_unpinned|-|cargo-frobnicate, which ci/tools.tsv does not list"
     "check_property_names|breaker_property_names_twin|-|round_trips names another test or module too"
     "check_property_names|breaker_property_names_held|-|round_trips_once holds round_trips"
+    "check_property_names|breaker_property_names_quoted|-|round_trips_once holds round_trips"
     "check_test_steps|breaker_test_steps_uncounted|-|was not refused, saying: cargo ran 2 program(s), and its runner recorded 1"
     "check_test_steps|breaker_test_steps_doc_tests|-|was not refused, saying: doc tests are run by rustdoc"
     "check_test_steps|breaker_test_steps_without_cargo|-|was not refused, saying: could not be recorded: its command runs no cargo test"
@@ -4713,16 +4714,30 @@ core_paths() {
 # another test's path holds -- its name, the same name included, or a
 # module's -- would skip that one too; such a pair is said instead, on a
 # line of its own that starts with CLASH. Two property tests of one name
-# clash with nothing: both are skipped, as both should be.
+# clash with nothing: both are skipped, as both should be. Only the code is
+# read: a comment, a string or a character is blanked first, so that a
+# brace or a `fn` it spells neither ends a block nor names a test.
 property_tests() {
     python3 - "$REPO_ROOT" <<'PYEOF'
 import pathlib
 import re
 import sys
 
+LITERAL = re.compile(
+    r"//[^\n]*"
+    r"|/\*.*?\*/"
+    r"|(?<![A-Za-z0-9_])b?r(#*)\".*?\"\1"
+    r"|(?<![A-Za-z0-9_])b?\"(?:\\.|[^\"\\])*\""
+    r"|(?<![A-Za-z0-9_])b?'(?:\\u\{[0-9A-Fa-f]+\}|\\.|[^'\\\n])'",
+    re.DOTALL,
+)
+
 names, others = set(), set()
 for path in sorted(pathlib.Path(sys.argv[1]).glob("crates/**/*.rs")):
-    text = path.read_text(encoding="utf-8")
+    text = LITERAL.sub(
+        lambda found: re.sub(r"[^\n]", " ", found.group(0)),
+        path.read_text(encoding="utf-8"),
+    )
     blocks = []
     for start in re.finditer(r"proptest!\s*\{", text):
         depth, end = 0, start.end() - 1
@@ -4763,7 +4778,8 @@ check_property_names() {
 }
 
 # The property names' breakers: a fixed test of a property test's own name,
-# and one whose name holds it.
+# one whose name holds it, and the same behind a string whose brace, read
+# as code, would end the block before the property it holds.
 breaker_property_names_twin() {
     mkdir -p "$1/crates/atomos-alpha/src" "$1/crates/atomos-alpha/tests"
     printf 'proptest! {\n    #[test]\n    fn round_trips(value in 0u8..) {}\n}\n' >"$1/crates/atomos-alpha/src/lib.rs"
@@ -4774,6 +4790,13 @@ breaker_property_names_twin() {
 breaker_property_names_held() {
     mkdir -p "$1/crates/atomos-alpha/src"
     printf 'proptest! {\n    #[test]\n    fn round_trips(value in 0u8..) {}\n}\n#[test]\nfn round_trips_once() {}\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
+    check_property_names
+}
+
+breaker_property_names_quoted() {
+    mkdir -p "$1/crates/atomos-alpha/src"
+    printf 'proptest! {\n    #[test]\n    fn spelled(value in "}") {}\n    #[test]\n    fn round_trips(value in 0u8..) {}\n}\n#[test]\nfn round_trips_once() {}\n' \
         >"$1/crates/atomos-alpha/src/lib.rs"
     check_property_names
 }
