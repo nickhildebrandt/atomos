@@ -100,11 +100,6 @@ pub(crate) struct Drawing {
     /// its memory -- and the session started again with it, the apps
     /// opened again after it.
     pub(crate) compositor: bool,
-    /// The kernel's transparent huge pages for the run, where not as the
-    /// image sets them (`/sys/kernel/mm/transparent_hugepage/enabled`):
-    /// `never` keeps khugepaged from filling a sparse heap with huge pages
-    /// while the actions repeat, so that what they grow is theirs alone.
-    pub(crate) huge_pages: Option<&'static str>,
     /// How long the idle session is watched.
     pub(crate) idle: Duration,
     /// How many times each action is repeated.
@@ -120,7 +115,6 @@ pub(crate) const AS_THE_IMAGE: Drawing = Drawing {
     apps: &[],
     executable: false,
     compositor: false,
-    huge_pages: None,
     idle: Duration::from_secs(600),
     repeats: REPEATS,
 };
@@ -134,22 +128,8 @@ pub(crate) const ALL_ON_LLVMPIPE: Drawing = Drawing {
     apps: &[],
     executable: true,
     compositor: true,
-    huge_pages: None,
     idle: Duration::from_secs(120),
     repeats: 40,
-};
-
-/// GTK and Mesa as the image sets them, the kernel making no transparent
-/// huge pages: the actions' own growth.
-pub(crate) const NO_HUGE_PAGES: Drawing = Drawing {
-    name: "as the image sets it, no transparent huge pages",
-    shell: &[],
-    apps: &[],
-    executable: false,
-    compositor: false,
-    huge_pages: Some("never"),
-    idle: Duration::from_secs(120),
-    repeats: REPEATS,
 };
 
 /// GSK's GL renderer on Mesa's llvmpipe for the shell, the apps as the
@@ -160,7 +140,6 @@ pub(crate) const LLVMPIPE: Drawing = Drawing {
     apps: &[],
     executable: true,
     compositor: false,
-    huge_pages: None,
     idle: Duration::from_secs(60),
     repeats: 40,
 };
@@ -469,13 +448,6 @@ pub(crate) fn the_shell_s_memory_measured(
         .iter()
         .map(|part| atomos_peer::unit::session_part(atomos_programs::SHELL.name, part))
         .collect();
-    if let Some(huge) = drawing.huge_pages {
-        as_root(
-            port,
-            root,
-            &format!("echo {huge} > /sys/kernel/mm/transparent_hugepage/enabled"),
-        );
-    }
     drawn_as(machine, (port, key, root), &parts, drawing);
     let uid = as_root(port, root, "id -u ada").trim().to_owned();
     let slice = atomos_peer::unit::session_slice(
