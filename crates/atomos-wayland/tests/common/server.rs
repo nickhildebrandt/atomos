@@ -786,7 +786,13 @@ impl ShellHandler for Server {
 
     fn move_window_to_workspace(&mut self, _window: u32, _index: u32) {}
 
-    fn set_overview_areas(&mut self, _windows: Option<Area>, _strip: Option<Area>) {}
+    fn set_overview_areas(
+        &mut self,
+        _windows: Option<Area>,
+        _strip: Option<Area>,
+        _dock: Option<Area>,
+    ) {
+    }
 
     fn click_switcher_application(&mut self, _window: u32) {}
 
