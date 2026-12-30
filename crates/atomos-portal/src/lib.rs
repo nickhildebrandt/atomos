@@ -25,6 +25,21 @@
 //!   ([`dconf`], [`schemas`], [`gvdb`], [`gvariant`]).
 //! - [`trash`], `org.freedesktop.portal.Trash` 1: a file moved to the
 //!   person's trash by its descriptor.
+//! - [`network`], `org.freedesktop.portal.NetworkMonitor` 3: whether the
+//!   machine has a way out, from the kernel's links and routes, and
+//!   whether it reaches a host.
+//! - [`proxy`], `org.freedesktop.portal.ProxyResolver` 1: the proxy a URI
+//!   is reached through -- none, until a machine is given one.
+//! - [`memory`], `org.freedesktop.portal.MemoryMonitor` 1: a warning when
+//!   the machine runs short of memory, from the kernel's pressure stall
+//!   information.
+//! - [`power`], `org.freedesktop.portal.PowerProfileMonitor` 1: whether
+//!   the machine saves power, from atomos's power service.
+//!
+//! The last four are those GLib takes from the portal under
+//! `GIO_USE_PORTALS=1`, which every development environment sets
+//! (decision 0298): served so that an environment's GLib programs are
+//! answered, where a portal that serves none of them leaves them offline.
 //!
 //! The portals that wait for a person -- the file chooser, opening a link
 //! or a file, a location allowed, a screen picked -- answer through request
@@ -40,7 +55,9 @@
 //! ## The process
 //!
 //! One thread on one connection ([`service`]), through atomos's own D-Bus
-//! client (`atomos-dbus`, decision 0150): no GLib, no executor. It runs as
+//! client (`atomos-dbus`, decision 0150), waiting in atomos's one event
+//! loop (`atomos-event-loop`) on the bus and on what it follows of the
+//! machine: no GLib, no executor. It runs as
 //! the person's `atomos-portal.service` in `session.slice`, the unit the
 //! compositor's privileged interfaces (roadmap M22.10) let ask for a
 //! picture of the screen.
@@ -53,6 +70,10 @@ pub mod dconf;
 pub mod gvariant;
 pub mod gvdb;
 pub mod handle;
+pub mod memory;
+pub mod network;
+pub mod power;
+pub mod proxy;
 pub mod request;
 pub mod schemas;
 pub mod service;

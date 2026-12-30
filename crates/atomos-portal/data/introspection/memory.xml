@@ -1,0 +1,6 @@
+  <interface name="org.freedesktop.portal.MemoryMonitor">
+    <signal name="LowMemoryWarning">
+      <arg type="y" name="level"/>
+    </signal>
+    <property name="version" type="u" access="read"/>
+  </interface>

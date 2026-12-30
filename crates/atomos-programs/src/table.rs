@@ -719,7 +719,7 @@ pub const PORTAL: Program = Program {
     data: &[],
     desktop: false,
     set: None,
-    needs: &[],
+    needs: &[&POWER],
     packages: &[],
     opens: &[],
     reach: Reach::BuiltOnly,

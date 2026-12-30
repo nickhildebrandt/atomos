@@ -33,8 +33,9 @@ use std::fmt;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_power_interface::profile::Profile;
+
 use crate::machine::{self, Driver, Machine, Policy};
-use crate::profile::Profile;
 
 /// One knob's value: the file, relative to sysfs, and what is written.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -299,8 +300,9 @@ pub fn apply(sysfs: &Path, row: &[Setting]) -> Vec<Applied> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_power_interface::profile::Profile;
+
     use super::{bias, boost, platform, preference};
-    use crate::profile::Profile;
 
     #[test]
     fn balanced_alone_leans_to_saving_on_battery() {

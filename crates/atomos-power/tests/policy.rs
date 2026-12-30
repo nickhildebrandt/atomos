@@ -6,9 +6,11 @@
 //! the low battery's hold is placed at 20 % or less on battery and never
 //! held on mains, and nothing the hardware does not offer is ever in force.
 
-use atomos_power::policy::{Battery, Hold, Policy, Refused};
-use atomos_power::profile::Profile;
-use atomos_power::supply::{Battery as Charge, Supply};
+use atomos_power::policy::{Battery, Hold, Policy};
+use atomos_power::supply::Supply;
+use atomos_power_interface::Refusal;
+use atomos_power_interface::profile::Profile;
+use atomos_power_interface::state::Battery as Charge;
 use proptest::prelude::*;
 
 /// One thing that happens to the policy.
@@ -78,7 +80,7 @@ proptest! {
                         prop_assert_ne!(policy.battery(), Battery::Held);
                         prop_assert_eq!(policy.chosen(), profile);
                     }
-                    Err(refused) => prop_assert_eq!(refused, Refused::NotOffered(profile)),
+                    Err(refused) => prop_assert_eq!(refused, Refusal::NotOffered(profile)),
                 },
                 Event::Hold(call, profile) => {
                     let placed = policy.hold(call, Hold {

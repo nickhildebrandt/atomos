@@ -23,6 +23,7 @@ use std::path::Path;
 
 use atomos_catalogue::runtime::evaluate::battery_low;
 use atomos_catalogue::status::Verdict;
+use atomos_power_interface::state::Battery;
 
 /// The longest `uevent` file read: the kernel's own buffer for one
 /// (`UEVENT_BUFFER_SIZE`) is 2,048 bytes.
@@ -230,15 +231,6 @@ fn amount(said: (Option<u64>, Option<u64>)) -> Option<Amount> {
         (Some(now), Some(full)) if full > 0 => Some(Amount { now, full }),
         _ => None,
     }
-}
-
-/// The machine's batteries, taken together.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Battery {
-    /// How full they are, in percent; none where none says.
-    pub percent: Option<u8>,
-    /// Whether one of them is being charged.
-    pub charging: bool,
 }
 
 /// What powers the machine.

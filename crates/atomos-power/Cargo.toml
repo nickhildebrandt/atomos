@@ -42,15 +42,16 @@ atomos-event-loop = { workspace = true }
 # What it says, as every program in an image says it, and systemd told it
 # is ready.
 atomos-journal = { workspace = true }
-# A call's parameters and the state the interface carries.
+# The parameters of a reply it sends.
 atomos-json = { workspace = true }
-# Its interface's name, its socket's and its errors', built from atomos's
-# namespace (decision 0319).
-atomos-namespace = { workspace = true }
 # Who connected, named by the kernel: the user of the process at the
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).
 atomos-peer = { workspace = true }
+# Its interface, shared with every reader: the description and socket,
+# the profiles, the calls read and the state written (CONTRIBUTING §5d
+# rule 4).
+atomos-power-interface = { workspace = true }
 # The serving loop: its socket's connections accepted and capped, each a
 # source of the loop, the stop signal and systemd told (decision 0136
 # point 2).
@@ -64,7 +65,7 @@ atomos-syscall-process = { workspace = true }
 # The start of poweroff.target, through the one client of systemd's
 # manager.
 atomos-systemd-client = { workspace = true }
-# The interface de.ts13.atomos.Power: Varlink, atomos's own (decision 0136).
+# The serving of de.ts13.atomos.Power: Varlink, atomos's own (decision 0136).
 atomos-varlink = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068), and what its service interface says it is.
@@ -72,6 +73,9 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The names of systemd's manager, which a test's stand-in answers as
+# (decision 0319).
+atomos-namespace = { workspace = true }
 # The case of a stop signal listed and run with libtest's arguments and
 # output, on the one thread it needs (decision 0104).
 atomos-test-harness = { workspace = true }

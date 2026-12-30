@@ -128,13 +128,13 @@ mod tests {
     /// (decision 0202); a page calling elsewhere is said once as a service
     /// not there and never asked again (decision 0217 as amended
     /// 2026-12-24). Technique: equivalence of the two places. Oracle: the
-    /// power service's own constant (`atomos_power::program::SOCKET`).
+    /// power service's interface's constant (`atomos_power_interface::SOCKET`).
     #[test]
     fn the_power_page_calls_the_socket_the_power_service_serves() {
-        assert_eq!(POWER, atomos_power::program::SOCKET);
+        assert_eq!(POWER, atomos_power_interface::SOCKET);
         assert_eq!(
             Sources::machine().power,
-            std::path::Path::new(atomos_power::program::SOCKET)
+            std::path::Path::new(atomos_power_interface::SOCKET)
         );
     }
 

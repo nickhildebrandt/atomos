@@ -489,6 +489,10 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`portal-trash-caller-unknown`](#portal-trash-caller-unknown) | `atomos-portal` | A file was not trashed, as the caller could not be told |
 | [`portal-file-trashed`](#portal-file-trashed) | `atomos-portal` | A file was moved to the trash |
 | [`portal-file-not-trashed`](#portal-file-not-trashed) | `atomos-portal` | A file an app asked to be trashed was not |
+| [`portal-caller-refused`](#portal-caller-refused) | `atomos-portal` | A call of the portal was refused, as its caller could not be told |
+| [`portal-network-unread`](#portal-network-unread) | `atomos-portal` | The portal could not read the machine's network |
+| [`portal-memory-unwatched`](#portal-memory-unwatched) | `atomos-portal` | The portal does not follow the machine's memory pressure |
+| [`portal-power-unfollowed`](#portal-power-unfollowed) | `atomos-portal` | The portal does not follow the machine's power profile |
 | [`print-service-not-started`](#print-service-not-started) | `atomos-printd` | The print service could not start |
 | [`print-socket-lost`](#print-socket-lost) | `atomos-printd` | The print service lost its socket |
 | [`print-connection-turned-away`](#print-connection-turned-away) | `atomos-printd` | A connection to the print service was turned away |
@@ -6655,6 +6659,54 @@ The app the entry names handed the portal a file to move to the trash, and it wa
 ### What to do
 
 Where the trash is on another file system, delete the file instead, or move it to that disk's own trash. Otherwise read the reason: a file the app may not write is not the app's to trash.
+
+## portal-caller-refused
+
+**A call of the portal was refused, as its caller could not be told.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0b09f8f6aafc4814af2896c8311828f0`
+
+### What it says
+
+The portal answers whether the machine has a network, whether it reaches a host and which proxy a URI is reached through to every caller it can tell by the unit it runs in, as the bus and the kernel say it: an app, a development environment, or a process of the person's own. This caller could not be told, for the reason the entry says: the bus did not answer, it runs as another user, or in no app's unit where apps run. The call was refused as AccessDenied.
+
+### What to do
+
+Start the program as the desktop starts it -- from the overview, by its desktop file, or inside its environment -- so that it runs in a unit of its own.
+
+## portal-network-unread
+
+**The portal could not read the machine's network.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=065e1d41960a48daa2613d8a91486c9f`
+
+### What it says
+
+The portal tells programs whether the machine has a way to the networks beyond it from the kernel's links and routes, which it reads again at each change the kernel announces. They could not be read, for the reason the entry says, and the portal answers as it last read them -- the network unavailable, where it never read them -- until a reading succeeds.
+
+### What to do
+
+Read the kernel's refusal the entry names: the portal needs a route netlink socket, which every process may open.
+
+## portal-memory-unwatched
+
+**The portal does not follow the machine's memory pressure.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9de9b392a69c40bf9de826c40fc69efd`
+
+### What it says
+
+The portal warns programs when the machine runs short of memory, by triggers written into the kernel's pressure stall information, the machine's /proc/pressure/memory. Its unit shows it no /proc but its processes (ProcSubset=pid), so systemd opens that one file for it once a level and hands the descriptors by their names (OpenFile=), and the portal arms a trigger on each. A level's descriptor was not had or its trigger could not be armed, for the reason the entry says, and the warning of that level is not given while the portal runs; or the unit handed a descriptor the portal does not take, which it closed.
+
+### What to do
+
+Where the entry says no descriptor was handed, or what the unit handed could not be taken, the portal runs without its unit's OpenFile= lines: start it by its unit, which names /proc/pressure/memory once a level. Where every level says no descriptor though the portal ran by its unit, the kernel keeps no pressure stall information: use one built with CONFIG_PSI and not booted with psi=0. Where the entry names a descriptor that is not of /proc, that names no level, that came twice, or one the kernel refused to be written (EBADF), the unit's OpenFile= lines are not atomos's: restore its unit. Where the kernel refused the trigger itself, the entry says its answer: a kernel before Linux 6.5 refuses one whose file a process without CAP_SYS_RESOURCE opened, which the system's manager is not.
+
+## portal-power-unfollowed
+
+**The portal does not follow the machine's power profile.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fcd384da6874423ab068b9816593a95b`
+
+### What it says
+
+The portal tells programs whether the machine saves power from the state atomos's power service says, which it subscribes to. The subscription could not be made, or ended, for the reason the entry says, and the portal tells programs that power is not saved. A subscription the service had answered is made again at once; one that could not be made, or that ended before the service's first answer, is not, until the portal starts again.
+
+### What to do
+
+Read the power service's entries: atomos-power.socket starts it when the portal connects, and fails past its start limit.
 
 ## print-service-not-started
 

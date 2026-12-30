@@ -106,6 +106,9 @@ wayland-client = { workspace = true }
 # daemon's reader of de.ts13.atomos.Power is held to, and the service itself
 # run on a test's machine -- the contract, in no build of the daemon.
 atomos-power = { workspace = true }
+# The power service's interface (CONTRIBUTING §5d rule 4): the profiles,
+# the batteries and the held-back performance the played states carry.
+atomos-power-interface = { workspace = true }
 # The program's tests, listed and run with libtest's arguments and output
 # by a main of their own (decision 0104).
 atomos-test-harness = { workspace = true }

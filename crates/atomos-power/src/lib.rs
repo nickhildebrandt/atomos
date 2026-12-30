@@ -9,7 +9,6 @@
 //! `src/main.rs`; this library is what its tests and the fuzz targets
 //! `read_power_supply` and `read_power_call` link.
 //!
-//! - [`profile`]: the three profiles;
 //! - [`machine`]: what the hardware lets them change, found under sysfs;
 //! - [`row`]: a profile's value of every knob, written and read back;
 //! - [`supply`]: the power supplies, read, and taken together;
@@ -19,8 +18,9 @@
 //!   done -- decided, nothing done;
 //! - [`poweroff`]: the machine powered off, by systemd's manager over the
 //!   system bus;
-//! - [`interface`]: the calls of `de.ts13.atomos.Power`, read, and the state
-//!   it carries;
+//! - [`interface`]: the state the service says of `de.ts13.atomos.Power`,
+//!   whose description, calls and state's form are
+//!   `atomos-power-interface`'s;
 //! - [`server`]: the socket and its connections;
 //! - [`program`]: the service's loop.
 //!
@@ -36,7 +36,6 @@ pub mod interface;
 pub mod machine;
 pub mod policy;
 pub mod poweroff;
-pub mod profile;
 pub mod program;
 pub mod row;
 pub mod server;

@@ -360,9 +360,12 @@ atomos-network-plan = { path = "../crates/atomos-network-plan" }
 # `read_nftables_table`; decision 0360); a WireGuard device's dump
 # (`read_wireguard_device`; roadmap M21.10).
 atomos-netlink = { path = "../crates/atomos-netlink" }
-# A power supply's uevent file (`read_power_supply`) and the calls on the
-# power service's socket (`read_power_call`), as atomos-power reads them.
+# A power supply's uevent file (`read_power_supply`), as atomos-power
+# reads it.
 atomos-power = { path = "../crates/atomos-power" }
+# The calls on the power service's socket (`read_power_call`), as its
+# interface crate reads them for the service.
+atomos-power-interface = { path = "../crates/atomos-power-interface" }
 # The Public Suffix List, read (`read_public_suffix_list`), and the drive of
 # the DHCP client the suffixes it refuses (`drive_dhcp4_client`).
 atomos-publicsuffix = { path = "../crates/atomos-publicsuffix" }

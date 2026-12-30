@@ -1,0 +1,4 @@
+  <interface name="org.freedesktop.portal.PowerProfileMonitor">
+    <property name="power-saver-enabled" type="b" access="read"/>
+    <property name="version" type="u" access="read"/>
+  </interface>

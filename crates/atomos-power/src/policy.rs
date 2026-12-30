@@ -21,7 +21,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::profile::Profile;
+use atomos_power_interface::Refusal;
+use atomos_power_interface::profile::Profile;
+
 use crate::supply::Supply;
 
 /// A program's hold of a profile.
@@ -47,17 +49,6 @@ pub enum Battery {
     /// Ended by a person's choice while the battery is low, and not placed
     /// again until the machine has been on mains.
     Declined,
-}
-
-/// Why a choice or a hold is refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// The hardware does not offer the profile.
-    #[error("this machine offers no {0} profile")]
-    NotOffered(Profile),
-    /// `balanced` held: it is what no hold means.
-    #[error("{0} cannot be held, only power-saver and performance")]
-    NotHeld(Profile),
 }
 
 /// What changed when the supply changed.
@@ -150,10 +141,10 @@ impl Policy {
     ///
     /// # Errors
     ///
-    /// [`Refused::NotOffered`], where the hardware does not offer it.
-    pub fn choose(&mut self, profile: Profile) -> Result<Vec<u64>, Refused> {
+    /// [`Refusal::NotOffered`], where the hardware does not offer it.
+    pub fn choose(&mut self, profile: Profile) -> Result<Vec<u64>, Refusal> {
         if !self.offered.contains(&profile) {
-            return Err(Refused::NotOffered(profile));
+            return Err(Refusal::NotOffered(profile));
         }
         self.chosen = profile;
         if self.battery == Battery::Held {
@@ -166,13 +157,13 @@ impl Policy {
     ///
     /// # Errors
     ///
-    /// [`Refused`], where its profile is `balanced` or not offered.
-    pub fn hold(&mut self, call: u64, hold: Hold) -> Result<(), Refused> {
+    /// [`Refusal`], where its profile is `balanced` or not offered.
+    pub fn hold(&mut self, call: u64, hold: Hold) -> Result<(), Refusal> {
         if hold.profile == Profile::Balanced {
-            return Err(Refused::NotHeld(hold.profile));
+            return Err(Refusal::NotHeld(hold.profile));
         }
         if !self.offered.contains(&hold.profile) {
-            return Err(Refused::NotOffered(hold.profile));
+            return Err(Refusal::NotOffered(hold.profile));
         }
         self.holds.insert(call, hold);
         Ok(())
@@ -207,9 +198,12 @@ impl Policy {
 
 #[cfg(test)]
 mod tests {
-    use super::{Battery, Hold, Policy, Refused, Turn};
-    use crate::profile::Profile;
-    use crate::supply::{Battery as Charge, Supply};
+    use atomos_power_interface::Refusal;
+    use atomos_power_interface::profile::Profile;
+    use atomos_power_interface::state::Battery as Charge;
+
+    use super::{Battery, Hold, Policy, Turn};
+    use crate::supply::Supply;
 
     fn draining(percent: u8) -> Supply {
         Supply {
@@ -260,15 +254,15 @@ mod tests {
         );
         assert_eq!(
             policy.hold(1, held(Profile::Balanced)),
-            Err(Refused::NotHeld(Profile::Balanced))
+            Err(Refusal::NotHeld(Profile::Balanced))
         );
         assert_eq!(
             policy.hold(1, held(Profile::Performance)),
-            Err(Refused::NotOffered(Profile::Performance))
+            Err(Refusal::NotOffered(Profile::Performance))
         );
         assert_eq!(
             policy.choose(Profile::Performance),
-            Err(Refused::NotOffered(Profile::Performance))
+            Err(Refusal::NotOffered(Profile::Performance))
         );
         assert_eq!(policy.offered(), [Profile::PowerSaver, Profile::Balanced]);
     }

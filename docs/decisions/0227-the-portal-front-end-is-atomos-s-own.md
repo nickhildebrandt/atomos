@@ -6,7 +6,7 @@ first slice; the rest in M22.98, M22.99 and M22.107) · **Paragraphs:** §3,
 **Amended by:** [0298](0298-development-environments.md) (2026-12-24: the
 caller kind "environment", handed a file's own path only where it sees the
 same file there); the owner's D-20261226-1638 (2026-12-27: `contrast`
-always 0)
+always 0); block envportals (2026-12-30: four monitors served)
 
 > **Superseded in part 2026-12-23** (Nick, 07:20, 08:02 and 08:22;
 > D-20261223-0720-3, D-20261223-0802, D-20261223-0822): the service manager
@@ -46,6 +46,91 @@ always 0)
 > and the theme's name is the person's as stored -- never GNOME's
 > `HighContrast`, which GNOME's back end names where `high-contrast` is
 > set. The key is still served: programs from outside atomos read it.
+
+> **Amended 2026-12-30** (block envportals, roadmap M22.44 in part,
+> [`REQ-ENV-39`](../specification/environments.md)): the portal serves
+> `org.freedesktop.portal.NetworkMonitor` (version 3),
+> `org.freedesktop.portal.ProxyResolver` (version 1),
+> `org.freedesktop.portal.MemoryMonitor` (version 1) and
+> `org.freedesktop.portal.PowerProfileMonitor` (version 1), because GLib
+> takes those four from the portal once `GIO_USE_PORTALS=1` is set and the
+> portal's name has an owner -- measured on GLib 2.84.4: before this,
+> every network monitor read "no network" forever, every proxy lookup
+> failed and with it every `GSocketClient` connection, and the memory and
+> power monitors stayed silent. The network's state is the kernel's links
+> and routes through one route-netlink subscription; a proxy lookup
+> answers `direct://` while no managed proxy setting exists; low memory is
+> three pressure-stall triggers, armed by atomos's one trigger
+> (`atomos_hardware::pressure::Trigger`, the coordinator's ruling of
+> 2026-12-30), privileged because systemd opens their file -- the kernel
+> judges a trigger by its file's opener (`file->f_cred`), and wakes a
+> privileged one for its stall alone, so its first wake-up warns and a
+> machine at rest tells no program memory is low (measured on a build VM
+> on 2026-12-30: no wake-up of a privileged trigger with no stall, where an
+> unprivileged one woke twice; the trigger's own documentation); the
+> power saver is `atomos-power`'s
+> profile ([decision 0202](0202-atomos-s-own-power-service.md)). Their methods carry
+> nothing a caller may not know of the machine it runs on, so each is
+> answered for every caller the portal can tell -- the host, an app, an
+> environment -- and a caller it cannot tell is refused (`AccessDenied`)
+> and said in the journal (`PORTAL_CALLER_REFUSED`), never answered
+> silently. Their properties, like every interface's `version`, are read
+> without a caller's question.
+>
+> What the portal's unit must give it for these four (the coordinator's
+> rulings of 2026-12-30 05:40; for block 00-sessionaccounts, which writes
+> the unit):
+>
+> - **`AF_NETLINK`** among its `RestrictAddressFamilies=`, beside
+>   `AF_UNIX`: the kernel's links and routes are read and asked on route
+>   netlink sockets.
+> - **The power service's socket**, `/run/atomos-power/de.ts13.atomos.Power`,
+>   reachable (`AF_UNIX`; its `/run` not hidden over that path).
+> - **The machine's memory pressure file, handed by systemd** (the
+>   coordinator's ruling of 2026-12-30 on the block's second fix round,
+>   option (ii)): `OpenFile=/proc/pressure/memory:memory-pressure-low:graceful`,
+>   `…:memory-pressure-medium:graceful` and
+>   `…:memory-pressure-critical:graceful` -- three lines, as the kernel
+>   takes one trigger an open file; `graceful`, so that on a kernel without
+>   pressure stall information the unit still starts, every other portal
+>   served, and the portal says each level it cannot warn of -- with
+>   `ProcSubset=pid` kept and nothing of `/proc` lifted: the manager opens
+>   the file before the unit's `/proc` shows its processes alone and hands
+>   each descriptor by its name (`LISTEN_FDNAMES`), which the portal takes
+>   at its start (`atomos_portal::memory::handed`) and arms
+>   (`atomos_hardware::pressure::Trigger::arm_handed`, its opener
+>   privileged). Shown on a build VM under the baseline
+>   (`ProtectControlGroups=yes` among it): a descriptor handed by
+>   `OpenFile=` arrives open to be read and written, and the trigger is
+>   armed through it. A descriptor that is not of `/proc`, names no level
+>   or comes twice is closed and said. Started without those lines, the
+>   portal says `PORTAL_MEMORY_UNWATCHED` once a level, and its remedy
+>   names them.
+>
+> **Why the machine's pressure and not the person's slice** (the
+> coordinator's ruling 1 asked for the person's own group first; measured
+> on build VMs, Linux 6.12, the block's second fix round). A group's
+> `memory.pressure` says that the group's own tasks waited, not that
+> memory is short: a person's idle programs whose memory a neighbouring
+> group took (420 MB to 153 MB) showed no microsecond of their own stall
+> and their trigger woke nothing; one reading its working set meanwhile
+> stalled 0.48 s in 25 s and woke its trigger once; a trigger on the group
+> told the person's own thrashing program (11 wake-ups in 35 s), which the
+> program knows without it. GLib's `GMemoryMonitor` asks the machine's
+> question -- let caches go so as to leave room for others --, which an
+> idle program's caches answer, so the group's file would warn least where
+> the warning helps most. Reaching it is no reason either way: the
+> baseline's `ProtectControlGroups=yes` refuses opening a group's file to
+> write (`EROFS`, measured), and `OpenFile=` would hand it as it hands the
+> machine's file now.
+
+> The network is read from the kernel alone, not from the Network
+> Manager's model where that runs (the coordinator's ruling of 2026-12-30
+> 05:40): the model holds no connectivity and no metered yet; connectivity
+> is "full" or "local" until the model's check (roadmap M21.14) gives a
+> verdict, which the portal then takes -- limited, captive and metered
+> with it. GLib itself is held to these answers: an oracle test runs
+> Debian's GLib against the portal (`glib_`, `ci/oracles.tsv`).
 
 ## Context
 

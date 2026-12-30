@@ -7,8 +7,8 @@
 //! where the test has it. It is started on a socket it binds, or on one
 //! the test bound before it, as systemd hands the service the socket it
 //! held. Every state and every reply is written by the power service's own
-//! code (`atomos_power::interface`, decision 0202): no copy of its schema
-//! is kept here.
+//! code (`atomos_power::interface`, in atomos-power-interface's form;
+//! decision 0202): no copy of its schema is kept here.
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -17,19 +17,20 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 
-use atomos_json::Value;
 use atomos_power::critical::{AGAIN, Critical, HOLD, Moment};
-use atomos_power::interface::{State, refusal};
-use atomos_power::policy::{Policy, Refused};
-use atomos_power::profile::Profile;
-use atomos_power::supply::{Battery, Supply};
+use atomos_power::interface::state;
+use atomos_power::policy::Policy;
+use atomos_power::supply::Supply;
+use atomos_power_interface::Refusal;
+use atomos_power_interface::profile::Profile;
+use atomos_power_interface::state::{Battery, State};
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::message::Reply;
 
 /// What the test has the service do.
 pub(crate) enum Order {
     /// Send this state to the subscriber.
-    State(Value),
+    State(State),
     /// Send this, as it is, to the subscriber.
     Raw(Vec<u8>),
     /// End the subscriber's connection.
@@ -53,19 +54,19 @@ pub(crate) struct Power {
 /// A laptop's state, as the power service writes it: on mains or not, at
 /// `percent`, charging or not, every profile offered and balanced chosen --
 /// power-saver placed for a low battery by the service's own policy.
-pub(crate) fn laptop(mains: bool, percent: u8, charging: bool) -> Value {
+pub(crate) fn laptop(mains: bool, percent: u8, charging: bool) -> State {
     stated(Profile::Balanced, mains, percent, charging)
 }
 
 /// The same laptop on its battery at `percent`, the person having chosen
 /// power-saver.
-pub(crate) fn saving(percent: u8) -> Value {
+pub(crate) fn saving(percent: u8) -> State {
     stated(Profile::PowerSaver, false, percent, false)
 }
 
 /// The state the power service writes of a laptop whose person chose
 /// `chosen`.
-fn stated(chosen: Profile, mains: bool, percent: u8, charging: bool) -> Value {
+fn stated(chosen: Profile, mains: bool, percent: u8, charging: bool) -> State {
     let supply = Supply {
         mains,
         battery: Some(Battery {
@@ -77,14 +78,13 @@ fn stated(chosen: Profile, mains: bool, percent: u8, charging: bool) -> Value {
     // decides it from the same reading.
     let mut critical = Critical::new(HOLD, AGAIN);
     critical.read(supply, Moment::BOOT);
-    State::of(
+    state(
         &Policy::new(chosen, Profile::ALL.to_vec(), supply),
         &[],
         &[],
         false,
         critical.powering_off(),
     )
-    .0
 }
 
 /// `reply` as the wire carries it, with its NUL.
@@ -96,8 +96,8 @@ pub(crate) fn wired(reply: &Reply) -> Vec<u8> {
 
 /// `state` as the service's reply to a subscriber: the last where it does
 /// not continue.
-pub(crate) fn replied(state: Value, continues: bool) -> Vec<u8> {
-    let mut reply = State(state).wire();
+pub(crate) fn replied(state: &State, continues: bool) -> Vec<u8> {
+    let mut reply = state.reply();
     reply.continues = continues;
     wired(&reply)
 }
@@ -105,7 +105,7 @@ pub(crate) fn replied(state: Value, continues: bool) -> Vec<u8> {
 /// An error the service answers, as it writes it: a profile it does not
 /// offer.
 pub(crate) fn answered_an_error() -> Vec<u8> {
-    wired(&refusal(Refused::NotOffered(Profile::Performance)))
+    wired(&Refusal::NotOffered(Profile::Performance).reply())
 }
 
 impl Power {
@@ -194,7 +194,7 @@ fn serve(
         accepted(listener, subscribed, calls, &mut newest);
         match orders.try_recv() {
             Ok(Order::State(state)) => {
-                let bytes = replied(state, true);
+                let bytes = replied(&state, true);
                 if let Some(stream) = &mut newest {
                     let _ = stream.write_all(&bytes);
                 }

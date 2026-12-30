@@ -50,6 +50,9 @@ use atomos_error::said;
 use atomos_event_loop::RegistrationToken;
 use atomos_journal::Priority;
 use atomos_json::Map;
+use atomos_power_interface::call::{Called, Request, called};
+use atomos_power_interface::state::State;
+use atomos_power_interface::{DEFINITION, LONGEST};
 use atomos_serving::{Caps, Conversation, HighWater, Place, Queued, Turn};
 use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
 use atomos_syscall_process::Errno;
@@ -57,7 +60,6 @@ use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
 use atomos_varlink::service::{Failure, Info};
 
-use crate::interface::{self, Called, DEFINITION, LONGEST, Request, State, refusal};
 use crate::policy::{Hold, Policy};
 
 /// Who may change the profile, in order: root, and the person in front of
@@ -251,7 +253,7 @@ fn read(id: u64, caller: &mut Caller, round: &mut Round<'_>) -> Result<bool, Err
             let Message::Call(call) = received.message else {
                 return Err(Error::Reply);
             };
-            match interface::called(&call) {
+            match called(&call) {
                 Ok(incoming) => dispatch(id, caller, incoming, round),
                 Err(failure) if call.oneway => round.notes.push((
                     Priority::Notice,
@@ -282,12 +284,12 @@ fn dispatch(id: u64, caller: &mut Caller, incoming: Called, round: &mut Round<'_
     } = incoming;
     let reply = match request {
         Request::Service(call) => info().answer(&call),
-        Request::State => Some(round.state.wire()),
+        Request::State => Some(round.state.reply()),
         Request::Subscribe => {
             if more {
                 caller.stream = Some(Stream::Subscribed);
             }
-            let mut reply = round.state.wire();
+            let mut reply = round.state.reply();
             reply.continues = more;
             Some(reply)
         }
@@ -305,7 +307,7 @@ fn dispatch(id: u64, caller: &mut Caller, incoming: Called, round: &mut Round<'_
             Some(Failure::PermissionDenied.reply())
         }
         Request::SetProfile(profile) => Some(match round.policy.choose(profile) {
-            Err(refused) => refusal(refused),
+            Err(refused) => refused.reply(),
             Ok(ended) => {
                 round.served.changed = true;
                 round.served.chose = true;
@@ -325,7 +327,7 @@ fn dispatch(id: u64, caller: &mut Caller, incoming: Called, round: &mut Round<'_
                 uid: caller.peer.user().uid(),
             };
             Some(if let Err(refused) = round.policy.hold(id, hold) {
-                refusal(refused)
+                refused.reply()
             } else {
                 round.served.changed = true;
                 caller.stream = Some(Stream::Holding);
@@ -534,7 +536,7 @@ impl Server {
             return;
         }
         self.published = Some(state.clone());
-        let reply = state.wire();
+        let reply = state.reply();
         let length = reply.json().len();
         let mut behind = BTreeMap::new();
         for (id, caller) in &mut self.callers {

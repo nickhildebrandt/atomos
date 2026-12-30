@@ -14,7 +14,8 @@ use std::process::ExitCode;
 
 use atomos_event_loop::Signals;
 use atomos_journal::notify::Told;
-use atomos_power::program::{Kernel, Pace, Places, SOCKET, serve};
+use atomos_power::program::{Kernel, Pace, Places, serve};
+use atomos_power_interface::SOCKET;
 use atomos_syscall_process::process::{Signal, kill_process};
 use atomos_test_harness::{Threads, Trial};
 

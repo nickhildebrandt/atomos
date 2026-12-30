@@ -6,9 +6,8 @@
 
 mod common;
 
-use atomos_power::supply::{
-    Amount, Battery, Kind, Scope, Source, Status, Supply, Unread, listed, read,
-};
+use atomos_power::supply::{Amount, Kind, Scope, Source, Status, Supply, Unread, listed, read};
+use atomos_power_interface::state::Battery;
 use proptest::prelude::*;
 
 /// The owner's low battery, the oracle of `Supply::low` (Q-631, P-5): 20 %

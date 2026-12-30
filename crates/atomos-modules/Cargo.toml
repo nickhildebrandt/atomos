@@ -332,6 +332,9 @@ atomos-oci = { workspace = true }
 # linking it, as the dyndns module's are -- linked, its Varlink would turn
 # features on beneath the command line's epoch.
 atomos-power = { workspace = true }
+# The power service's socket, its interface's, which the sleep module's
+# socket unit listens on (decision 0202).
+atomos-power-interface = { workspace = true }
 # What a recipe installs, by its kinds -- a file, a link, a directory --
 # as the systemd recipe's outputs are read.
 atomos-recipe = { workspace = true }

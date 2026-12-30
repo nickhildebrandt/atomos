@@ -30,7 +30,9 @@ use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 use common::bus::{Bus, PATIENCE, refusal};
-use common::portal::{call, directory, fixture, places, running_in, said, serving, serving_after};
+use common::portal::{
+    answer, call, directory, fixture, places, running_in, said, serving, serving_after,
+};
 
 /// The Settings portal's interface.
 const SETTINGS: ReverseDomainName =
@@ -39,14 +41,6 @@ const SETTINGS: ReverseDomainName =
 /// The Trash portal's interface.
 const TRASH: ReverseDomainName =
     ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Trash");
-
-/// The one value of the answer to `call`.
-fn answer(connection: &mut Connection, call: &Message) -> Value {
-    let answer = connection
-        .call(call, PATIENCE)
-        .unwrap_or_else(|error| panic!("answered: {}", atomos_error::said(&error)));
-    answer.body().expect("a body")[0].clone()
-}
 
 /// The value of `key` in `namespace`, as `ReadOne` answers it.
 fn read_one(connection: &mut Connection, namespace: &str, key: &str) -> Value {

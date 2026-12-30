@@ -12,7 +12,8 @@
 use std::time::Duration;
 
 use atomos_power::critical::{AGAIN, Critical, HOLD, Moment, Phase, SLEEP, Turn};
-use atomos_power::supply::{Battery, EMPTY, Supply};
+use atomos_power::supply::{EMPTY, Supply};
+use atomos_power_interface::state::Battery;
 use proptest::prelude::*;
 
 /// On battery at `percent`.

@@ -2,8 +2,8 @@
 
 //! What the portal's integration tests share, a topic a file of its own
 //! (§5d rule 30): a bus of the test's own, the portal serving on a bus
-//! over the fixtures, and a portal that asks, through the request and
-//! session objects.
+//! over the fixtures, a portal that asks, through the request and session
+//! objects, and atomos's power service stood in for.
 
 #![expect(
     dead_code,
@@ -13,3 +13,4 @@
 pub(crate) mod asking;
 pub(crate) mod bus;
 pub(crate) mod portal;
+pub(crate) mod power;

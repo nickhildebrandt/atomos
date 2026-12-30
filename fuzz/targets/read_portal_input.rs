@@ -46,7 +46,7 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::specified;
 use atomos_dbus::value::Value;
 use atomos_peer::unit;
-use atomos_portal::call::{self, Call, Method, RequestMethod, SessionMethod};
+use atomos_portal::call::{self, Call, Method, Question, RequestMethod, SessionMethod};
 use atomos_portal::dconf::{Profile, Source};
 use atomos_portal::handle::{self, TOKEN_LENGTH};
 use atomos_portal::settings::SCHEMAS;
@@ -255,6 +255,12 @@ fn call(rest: &[u8]) {
                 Method::ReadOne { old: true, .. } => "Read",
                 Method::ReadOne { old: false, .. } => "ReadOne",
                 Method::TrashFile { .. } => "TrashFile",
+                Method::Network(Question::Available) => "GetAvailable",
+                Method::Network(Question::Metered) => "GetMetered",
+                Method::Network(Question::Connectivity) => "GetConnectivity",
+                Method::Network(Question::Status) => "GetStatus",
+                Method::Network(Question::CanReach { .. }) => "CanReach",
+                Method::Lookup { .. } => "Lookup",
             }
         ),
         Call::Request(path, method) => {

@@ -1151,6 +1151,23 @@ pub fn route_message(route: &KernelRoute) -> RouteMessage {
     message
 }
 
+/// The kernel asked which way it sends a packet to `address` (rtnetlink(7)'s
+/// `RTM_GETROUTE` of one host, what `ip route get` asks): the route it
+/// chose -- its rules and tables read as for any packet --, answered as a
+/// route [`route`] reads, its destination `address` alone; refused with
+/// `ENETUNREACH` or `EHOSTUNREACH` where no route leads there.
+#[must_use]
+pub fn route_to(address: IpAddr) -> RouteNetlinkMessage {
+    let host = Prefix::host(address);
+    let mut message = RouteMessage::default();
+    message.header.address_family = address_family(host.family());
+    message.header.destination_prefix_length = host.length();
+    message
+        .attributes
+        .push(RouteAttribute::Destination(written_address(address)));
+    RouteNetlinkMessage::GetRoute(message)
+}
+
 /// `rule` written as the kernel is asked to make it -- the one writer of
 /// what [`rule`] reads as [`ObservedRule::Marked`]: a rule that asks its
 /// table, by its whole mark where it has one, of its maker's protocol.
@@ -1351,7 +1368,7 @@ mod tests {
         BridgePort, Congestion, InetSetting, KernelKind, KernelLink, KernelNeighbour, KernelRoute,
         KernelRule, LONGEST_CONGESTION_NAME, ObservedRule, UNICAST, VlanMembership, WiderRule,
         add_vlan, add_vxlan, address, bridge_vlans, link, link_in, neighbour, observed, port_vlans,
-        remove_link, remove_vlan, route, route_message, rule, set_bridge_port, set_inet,
+        remove_link, remove_vlan, route, route_message, route_to, rule, set_bridge_port, set_inet,
     };
     use crate::attributes::Malformed;
     use crate::{Heard, Requests};
@@ -2030,6 +2047,35 @@ mod tests {
         fn a_route_written_is_read_back_as_it_was(written in written_routes()) {
             prop_assert_eq!(u8::from(RouteType::Unicast), UNICAST);
             prop_assert_eq!(route(&route_message(&written)), Some(written));
+        }
+    }
+
+    /// Verifies: REQ-NETLINK-6. Technique: partition -- each family.
+    /// Oracle: specification (rtnetlink(7): `RTM_GETROUTE` asks the route to
+    /// the destination `RTA_DST` names, its length the family's whole
+    /// address, as iproute2's `ip route get` asks it).
+    #[test]
+    fn the_way_to_one_address_is_asked_by_that_address_alone() {
+        for (address, length, family) in [
+            ("192.0.2.7", 32, AddressFamily::Inet),
+            ("2001:db8::7", 128, AddressFamily::Inet6),
+        ] {
+            let address: IpAddr = address.parse().expect("an address");
+            let RouteNetlinkMessage::GetRoute(asked) = route_to(address) else {
+                panic!("a route asked for, not {:?}", route_to(address));
+            };
+            assert_eq!(asked.header.address_family, family);
+            assert_eq!(asked.header.destination_prefix_length, length);
+            assert_eq!(
+                asked.attributes,
+                [RouteAttribute::Destination(match address {
+                    IpAddr::V4(address) => RouteAddress::Inet(address),
+                    IpAddr::V6(address) => RouteAddress::Inet6(address),
+                })]
+            );
+            let read = route(&asked).expect("read as a route");
+            assert_eq!(read.destination, atomos_ip_address::Prefix::host(address));
+            assert_eq!((read.gateway, read.link), (None, None));
         }
     }
 

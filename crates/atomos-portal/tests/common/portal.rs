@@ -4,15 +4,19 @@
 //! `tests/fixtures/settings/`: the person's dconf database `user.db`, the
 //! site's `site.db` with its lock, and the test schemas.
 
+use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
+use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
+use atomos_hardware::pressure::Opener;
 use atomos_journal::Recording;
 use atomos_namespace::ReverseDomainName;
 use atomos_portal::call::PATH;
 use atomos_portal::dconf;
+use atomos_portal::memory::Level;
 use atomos_portal::service::{NAME, Places, Portal};
 
 use super::bus::{Bus, PATIENCE};
@@ -35,9 +39,16 @@ pub(crate) fn fixture(name: &str) -> PathBuf {
 /// manager in `group`, below `user@<uid>.service`: the caller told as the
 /// test says, wherever the test itself runs.
 pub(crate) fn running_in(home: &Path, group: &str) -> PathBuf {
+    placed(home, std::process::id(), group)
+}
+
+/// The process `pid` placed in `group` of the person's session beside the
+/// test's own: the processes' files of `home` where its control group is
+/// read ([`running_in`]).
+pub(crate) fn placed(home: &Path, pid: u32, group: &str) -> PathBuf {
     let uid = atomos_syscall::process::getuid().as_raw();
     let processes = home.join("processes");
-    let process = processes.join(std::process::id().to_string());
+    let process = processes.join(pid.to_string());
     std::fs::create_dir_all(&process).expect("made");
     std::fs::write(
         process.join("cgroup"),
@@ -83,7 +94,34 @@ pub(crate) fn places(home: &Path) -> Places {
         desktops: vec!["atomos".to_owned()],
         data: home.join(".local/share"),
         processes: running_in(home, HOST),
+        // The machine's own, opened once a level as the unit's service
+        // manager hands it, which every process may write a trigger of a
+        // two-second window into -- by the tests, unprivileged, whose
+        // first four wake-ups the trigger does not judge --, and which
+        // tells nothing until memory runs short.
+        pressure: handed(Path::new("/proc/pressure/memory")),
+        opener: Opener::Unprivileged,
+        power: super::power::stood_in(home, "balanced").socket,
     }
+}
+
+/// The file at `path` opened to be read and written once for each level,
+/// as the portal's unit hands the machine's memory pressure file
+/// (`OpenFile=`).
+pub(crate) fn handed(path: &Path) -> Vec<(Level, File)> {
+    Level::ALL
+        .into_iter()
+        .map(|level| {
+            let file = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(path)
+                .unwrap_or_else(|error| {
+                    panic!("{}: {}", path.display(), atomos_error::said(&error))
+                });
+            (level, file)
+        })
+        .collect()
 }
 
 /// The portal serving on `bus` over `places`, its settings read and its
@@ -129,6 +167,14 @@ pub(crate) fn said(journal: &Recording, message: &atomos_journal::message::Messa
         .into_iter()
         .map(|entry| entry.text.clone())
         .collect()
+}
+
+/// The one value of the answer to `call`.
+pub(crate) fn answer(connection: &mut Connection, call: &Message) -> Value {
+    let answer = connection
+        .call(call, PATIENCE)
+        .unwrap_or_else(|error| panic!("answered: {}", atomos_error::said(&error)));
+    answer.body().expect("a body")[0].clone()
 }
 
 /// A call of `member` of `interface` on the portal's object, holding `body`.

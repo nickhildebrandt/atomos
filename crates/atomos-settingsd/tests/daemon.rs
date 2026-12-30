@@ -1023,7 +1023,7 @@ fn an_error_or_a_last_reply_after_a_state_is_subscribed_to_again_the_battery_kep
     // the service writes the last, ends it.
     let power = machine.power.as_ref().expect("the power service");
     power.order(Power::State(laptop(false, 15, false)));
-    power.order(Power::Raw(replied(laptop(false, 4, false), false)));
+    power.order(Power::Raw(replied(&laptop(false, 4, false), false)));
     machine.journal.awaited(
         &SETTINGSD_POWER_SUBSCRIBED_AGAIN,
         "the power service's subscription ended (it ended the subscription): subscribed again at once",

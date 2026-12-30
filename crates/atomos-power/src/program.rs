@@ -94,6 +94,9 @@ use atomos_error::said;
 use atomos_event_loop::{Generic, Interest, LoopHandle, PostAction, Readiness};
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
+use atomos_power_interface::SOCKET;
+use atomos_power_interface::profile::Profile;
+use atomos_power_interface::state::State;
 use atomos_serving::{Ended, Served, Serving};
 use atomos_syscall::net::Waiting as Blocking;
 use atomos_syscall::net::netlink::uevent::{self, Announcement, Heard};
@@ -105,17 +108,13 @@ use atomos_syscall_process::process::Signal;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::critical::{self, Critical, Moment};
-use crate::interface::State;
+use crate::interface;
 use crate::machine::{self, Machine};
 use crate::policy::{Battery, Policy, Turn};
 use crate::poweroff;
-use crate::profile::Profile;
 use crate::row::{self, Applied, Setting};
 use crate::server::{self, Server};
 use crate::supply::{self, Supply};
-
-/// The service's socket, `de.ts13.atomos.Power`, in its runtime directory.
-pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-power", "Power");
 
 /// Where the profile the person chose is kept across restarts, in the
 /// service's state directory.
@@ -622,7 +621,7 @@ impl Service {
 
     /// The state the interface says.
     fn state(&self) -> State {
-        State::of(
+        interface::state(
             &self.policy,
             &self.machine.degraded(&self.places.sysfs),
             self.written
@@ -1089,11 +1088,12 @@ mod tests {
     use std::os::unix::net::UnixDatagram;
 
     use atomos_journal::Priority;
+    use atomos_power_interface::state::Battery;
     use atomos_syscall::net::netlink::uevent::{self, Announcement, Heard, Refusal};
 
     use super::{Error, Kernel, of_a_supply, told};
     use crate::critical::{HOLD, Turn};
-    use crate::supply::{Battery, Supply};
+    use crate::supply::Supply;
 
     #[test]
     fn one_buffer_of_the_longest_announcement_is_kept_for_every_read() {

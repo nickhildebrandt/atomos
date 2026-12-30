@@ -179,6 +179,7 @@ members = [
     "crates/atomos-system-monitor-model",
     "crates/atomos-system-monitor",
     "crates/atomos-power",
+    "crates/atomos-power-interface",
     "crates/atomos-pulseaudio",
     "crates/atomos-system-settings-model",
     "crates/atomos-system-settings",
@@ -752,6 +753,7 @@ atomos-tpm-model = { path = "crates/atomos-tpm-model", version = "0.1.0" }
 atomos-signer = { path = "crates/atomos-signer", version = "0.1.0" }
 atomos-polkit-agent-model = { path = "crates/atomos-polkit-agent-model", version = "0.1.0" }
 atomos-power = { path = "crates/atomos-power", version = "0.1.0" }
+atomos-power-interface = { path = "crates/atomos-power-interface", version = "0.1.0" }
 atomos-pppoe = { path = "crates/atomos-pppoe", version = "0.1.0" }
 atomos-provider-simulator = { path = "crates/atomos-provider-simulator", version = "0.1.0" }
 atomos-qemu = { path = "crates/atomos-qemu", version = "0.1.0" }

@@ -268,6 +268,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-jpeg | no -- every module held through its public interface, by the tests of `tests/`, as the decode helper and the PDF engine decode a JPEG through it | yes | yes | yes |
 | atomos-varlink | yes | yes | yes | yes |
 | atomos-power | yes | yes | yes | yes |
+| atomos-power-interface | yes | no -- a call and a state, read and written, held by its unit tests and its example; the service's tests and the portal's hold them as each writes and reads them over a socket | yes | yes |
 | atomos-network-pppoe | yes | yes | yes | yes |
 | atomos-secret-service | yes | yes | yes | yes |
 | atomos-publicsuffix | no -- one reader and two questions, held through its public interface by the tests of `tests/` against Debian's list | yes | yes | yes |

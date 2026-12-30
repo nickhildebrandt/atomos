@@ -1,0 +1,13 @@
+{
+  "defaults": true,
+  "profile": "balanced",
+  "chosen": "balanced",
+  "profiles": [],
+  "holds": [],
+  "lowBattery": false,
+  "poweringOff": true,
+  "degraded": ["lap-detected", "high-operating-temperature"],
+  "mains": true,
+  "battery": {"charging": false},
+  "unmet": []
+}

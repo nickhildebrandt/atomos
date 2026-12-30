@@ -4,7 +4,9 @@
 //! frame sent out of it leaves it ([`transmitting`]); and the cards a test
 //! makes there, down: a wire's two ends ([`wire`]) and a card of a kind
 //! that needs nothing but its name ([`made`]); an address put on one
-//! ([`addressed`]), one brought up ([`up`]), and its MTU set ([`mtu`]).
+//! ([`addressed`]), a route made by one ([`routed`]), one brought up
+//! ([`up`]) and down ([`down`]), its carrier taken and given back
+//! ([`carrier`]), and its MTU set ([`mtu`]).
 //!
 //! **Why a test waits.** A card up says `IFF_RUNNING` before it has a queue
 //! its frames leave by. A wire's end (veth(4)) is made with its carrier on,
@@ -39,7 +41,9 @@ use std::os::unix::process::CommandExt as _;
 use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::time::Instant;
 
-use atomos_netlink::route::{self, KernelLink, LINK_ANNOUNCEMENTS};
+use atomos_netlink::route::{
+    self, KernelLink, KernelRoute, LINK_ANNOUNCEMENTS, UNICAST, route_message,
+};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::MemfdFlags;
 use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
@@ -50,7 +54,7 @@ use atomos_syscall_process::process::{Pid, Signal};
 use netlink_packet_core::{NLM_F_CREATE, NLM_F_EXCL};
 use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags, AddressMessage};
 use netlink_packet_route::link::{
-    InfoData, InfoKind, InfoVeth, LinkAttribute, LinkInfo, LinkMessage,
+    InfoData, InfoKind, InfoVeth, LinkAttribute, LinkFlags, LinkInfo, LinkMessage,
 };
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
@@ -364,6 +368,90 @@ pub fn up(name: &str) -> Result<(), Error> {
         )
         .map_err(failed(name, "brought up"))
 }
+
+/// The card `name` brought down: its routes the kernel takes away with it.
+///
+/// # Errors
+///
+/// [`Error`] where no card of the name is there, or the kernel refused.
+pub fn down(name: &str) -> Result<(), Error> {
+    let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;
+    let card = asked(&mut kernel, name)?;
+    let mut message = LinkMessage::default();
+    message.header.index = card.index;
+    message.header.change_mask = LinkFlags::Up;
+    kernel
+        .asked(RouteNetlinkMessage::SetLink(message), 0, drop)
+        .map_err(failed(name, "brought down"))
+}
+
+/// The card `name`'s carrier taken away or given back, as a cable pulled
+/// or put in: the card stays up, and the kernel keeps its IPv4 routes,
+/// marked `linkdown`. A dummy card takes it; a card whose driver has no
+/// carrier of its own to set refuses it.
+///
+/// # Errors
+///
+/// [`Error`] where no card of the name is there, or the kernel refused.
+pub fn carrier(name: &str, carrier: bool) -> Result<(), Error> {
+    let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;
+    let card = asked(&mut kernel, name)?;
+    let mut message = LinkMessage::default();
+    message.header.index = card.index;
+    message
+        .attributes
+        .push(LinkAttribute::Carrier(u8::from(carrier)));
+    kernel
+        .asked(RouteNetlinkMessage::SetLink(message), 0, drop)
+        .map_err(failed(
+            name,
+            if carrier {
+                "given its carrier"
+            } else {
+                "its carrier taken"
+            },
+        ))
+}
+
+/// A route to `destination`, a prefix written as `192.0.2.0/24`, through
+/// `gateway` -- on the link alone where
+/// there is none -- leaving by the card `name`, made in the main table as
+/// an administrator's static route.
+///
+/// # Errors
+///
+/// [`Error`] where `destination` is no prefix, no card of the name is
+/// there, or the kernel refused the route: one there already, a gateway it
+/// reaches by no route.
+pub fn routed(name: &str, destination: &str, gateway: Option<IpAddr>) -> Result<(), Error> {
+    let made = format!("a route to {destination} made by it");
+    let destination = destination.parse().map_err(failed(name, &made))?;
+    let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;
+    let card = asked(&mut kernel, name)?;
+    let route = KernelRoute {
+        table: MAIN,
+        destination,
+        gateway,
+        link: Some(card.index),
+        metric: 0,
+        protocol: STATIC,
+        kind: UNICAST,
+        congestion: None,
+    };
+    kernel
+        .asked(
+            RouteNetlinkMessage::NewRoute(route_message(&route)),
+            NLM_F_CREATE | NLM_F_EXCL,
+            drop,
+        )
+        .map_err(failed(name, &made))
+}
+
+/// The kernel's main routing table (`RT_TABLE_MAIN`).
+const MAIN: u32 = 254;
+
+/// The protocol of a route an administrator made (`RTPROT_STATIC`).
+const STATIC: u8 = 4;
 
 /// `address` with its prefix of `length` bits put on the card `name`:
 /// one of IPv6 without duplicate detection, a card of a test's own having

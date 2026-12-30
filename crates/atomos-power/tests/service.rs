@@ -30,9 +30,9 @@ use std::time::{Duration, Instant};
 
 use atomos_journal::notify::{SHORTEST_BEAT, Told};
 use atomos_json::{Map, Value, json};
-use atomos_power::interface::{LONGEST, NOT_HELD, NOT_OFFERED};
-use atomos_power::program::{Error, Kernel, Pace, Places, SOCKET, names_a_supply, serve};
+use atomos_power::program::{Error, Kernel, Pace, Places, names_a_supply, serve};
 use atomos_power::server::{PER_USER, reserving};
+use atomos_power_interface::{LONGEST, NOT_HELD, NOT_OFFERED, SOCKET};
 use atomos_syscall::net::netlink::uevent::Announcement;
 use atomos_testkit::peers::Written;
 use atomos_testkit::timeout::Timeout;
