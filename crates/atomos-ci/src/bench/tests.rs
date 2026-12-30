@@ -106,6 +106,13 @@ impl Planted {
         self
     }
 
+    /// Answering as [`OPERATED`] first, as a project that needs an
+    /// operator is asked.
+    fn operated(mut self) -> Self {
+        self.timed = format!("{OPERATED}\n{}", self.timed);
+        self
+    }
+
     /// Keeping a processor busy for `count` turns of a loop before it
     /// ends: some fifty thousand a hundredth of a second, the kernel's
     /// tick.
@@ -525,12 +532,11 @@ fn runs_of_one_version_that_found_the_cache_differently_are_not_judged() {
 }
 
 #[test]
-fn a_failed_candidate_fails_and_a_failed_before_or_an_outstanding_scenario_is_said() {
+fn a_failed_candidate_fails_and_a_failed_before_is_said() {
     // Technique: fault injection, each side's run failing. Oracle: the
     // exit statuses -- 1 for the candidate's failure, 4 for what could
-    // not be compared and is not the candidate's, and none changed by
-    // a scenario that waits for its row -- left-out.tsv's fixed causes,
-    // which the bench stage says as skips, and outstanding.tsv's rows.
+    // not be compared and is not the candidate's -- and left-out.tsv's
+    // fixed causes, which the bench stage says as skips.
     let root = tempfile::tempdir().expect("a directory");
     let good = Planted::new("0", 0).checkout(&root.path().join("good"));
     let broken = Planted::new("0", 1).checkout(&root.path().join("broken"));
@@ -558,24 +564,6 @@ fn a_failed_candidate_fails_and_a_failed_before_or_an_outstanding_scenario_is_sa
             "{name}"
         );
     }
-    let (status, file) = benched(&asked(
-        &root.path().join("f"),
-        (&good, &good),
-        &["lobby-cold", "office-test"],
-    ));
-    assert_eq!(
-        status, 0,
-        "a scenario that waits for its row changes no status"
-    );
-    assert_eq!(file("left-out.tsv"), "scenario\tcause\n");
-    assert!(
-        file("outstanding.tsv").starts_with(
-            "scenario\tcarrier\twhy\noffice-test\tM15.145\tthe office's machines name no socket"
-        ),
-        "{}",
-        file("outstanding.tsv")
-    );
-    assert!(!file("runs.tsv").contains("office-test"));
     let missing = root.path().join("nothing");
     let (status, _) = benched(&asked(&root.path().join("g"), (&missing, &good), &[]));
     assert_eq!(status, 1, "a version with no programs");
@@ -839,6 +827,11 @@ fn machine(root: &Path, at: &str, processor: &str, kept: Kept) -> PathBuf {
 /// [`machine`], its test exiting `status`: 1, a test whose claims did not
 /// all hold.
 fn tested_machine(root: &Path, at: &str, (processor, kept): (&str, Kept), status: u8) -> PathBuf {
+    testing((processor, kept), status).checkout(&root.join(at))
+}
+
+/// [`tested_machine`]'s `atomos`, its checkout not laid out yet.
+fn testing((processor, kept): (&str, Kept), status: u8) -> Planted {
     let route = r#"printf '[\n{"name":"Test kiosk01.efi","cat":"route","ph":"X","ts":0,"dur":5,"pid":1,"tid":1}' > "$ATOMOS_TIMINGS""#;
     let said = [
         format!("TESTD measured started 5000000000 {processor}"),
@@ -894,7 +887,6 @@ fn tested_machine(root: &Path, at: &str, (processor, kept): (&str, Kept), status
         .then(&format!(
             r#"{console}[ "$verb" = test ] && exit {status}; exit 0"#
         ))
-        .checkout(&root.join(at))
 }
 
 /// Verifies: REQ-CI-802. Technique: decision-table. Oracle: specification.
@@ -1278,8 +1270,9 @@ fn every_comparison_of_every_scenario_says_the_images_quantities_still_awaited()
     // versions that hold the lobby alone. Oracle: Q-322 -- what is not
     // measured is said, by its row, never passed -- outstanding.tsv
     // with each of decision 0059's images' quantities that waits, and
-    // the status no waiting changes (4 here: the other projects'
-    // scenarios are not compared, as their examples are missing).
+    // nothing else, and the status no waiting changes (4 here: the other
+    // projects' scenarios are not compared, as their examples are
+    // missing).
     let root = tempfile::tempdir().expect("a directory");
     let planted = machine(root.path(), "one", "1000000000", Kept::Once);
     let (status, file) = benched(&asked(&root.path().join("a"), (&planted, &planted), &[]));
@@ -1296,9 +1289,15 @@ fn every_comparison_of_every_scenario_says_the_images_quantities_still_awaited()
             awaited.name
         );
     }
-    assert!(
-        outstanding.contains("office-test\tM15.145\t"),
+    assert_eq!(
+        outstanding.lines().count(),
+        1 + super::scenario::AWAITED.len(),
         "{outstanding}"
+    );
+    assert!(
+        file("left-out.tsv").contains(&format!("office-test\t{}\n", super::UNSEEDED)),
+        "a scenario no example of the versions holds is left out, never outstanding: {}",
+        file("left-out.tsv")
     );
     assert!(
         file("verdicts.tsv").contains("lobby-test\tfirst\tmachine-start-cpu\t"),
@@ -1596,8 +1595,8 @@ fn the_synthetic_project_is_written_where_asked_and_never_over_a_directory() {
 fn a_scenario_measured_without_its_row_of_the_candidate_s_table_is_refused() {
     // Technique: fault injection, the candidate's row taken out.
     // Oracle: C-BUDGETS-1 -- every scenario has its row -- and the
-    // bench's refusal, before anything is laid out; a scenario that
-    // waits for a row of the roadmap needs none.
+    // bench's refusal, before anything is laid out; every other scenario
+    // planned with its own row's bound.
     let root = tempfile::tempdir().expect("a directory");
     let version = Planted::new("0", 0).checkout(&root.path().join("version"));
     let table = version.join(atomos_conformance::budgets::LIST);
@@ -1622,14 +1621,18 @@ fn a_scenario_measured_without_its_row_of_the_candidate_s_table_is_refused() {
             .is_some_and(|said| said.contains("lobby-cold")),
         "{refused:?}"
     );
-    let waiting = super::scenario::ALL
+    let others: Vec<&'static super::Scenario> = super::scenario::ALL
         .iter()
-        .find(|scenario| scenario.outstanding.is_some())
-        .expect("a scenario waits for a row");
-    assert!(matches!(
-        super::planned(&[waiting], &asked).as_deref(),
-        Ok([super::Planned::Waiting(..)])
-    ));
+        .filter(|scenario| scenario.name != "lobby-cold")
+        .collect();
+    let planned = super::planned(&others, &asked).expect("every other row is there");
+    assert!(
+        planned
+            .iter()
+            .map(|(scenario, _)| scenario.name)
+            .eq(others.iter().map(|scenario| scenario.name)),
+        "each in its order"
+    );
 }
 
 #[test]
@@ -1779,7 +1782,15 @@ fn the_command_line_reads_as_its_usage_says() {
         "{listed}"
     );
     assert!(
-        listed.contains("not measured until M15.145: the office's machines"),
+        listed.lines().any(|line| line.starts_with("office-test ")
+            && line.ends_with(
+                " atomos test gw01 --settings gw01.settings.yaml --settings files.settings.yaml \
+                 --leave-out breaking --leave-out disturbing --yes --cache <cache>"
+            )),
+        "{listed}"
+    );
+    assert!(
+        listed.contains("not measured until M0.682: a machine with a pool is tested now"),
         "{listed}"
     );
     assert!(listed.contains(" --locked "), "{listed}");
@@ -1844,9 +1855,7 @@ fn studio_refusals(more: &str) -> [String; 2] {
 /// A planted version in `root` with the repository's studio, operated
 /// by [`OPERATED`], its validation refusing as `refused` says.
 fn studio(root: &Path, refused: &[String; 2]) -> PathBuf {
-    let checkout = Planted::new("0", 0)
-        .timed(&format!("{OPERATED}\n{TIMED}"))
-        .checkout(root);
+    let checkout = Planted::new("0", 0).operated().checkout(root);
     let project = checkout.join("examples/studio");
     let said = crate::process::Program::new("cp")
         .arg("-a")
@@ -1934,6 +1943,95 @@ fn a_version_that_asks_beyond_the_operator_s_data_fails_only_as_the_candidate() 
     ));
     assert_eq!(status, 1);
     assert_eq!(file("runs.tsv"), "", "stopped before any run");
+}
+
+/// What the office's `atomos validate` refuses, round by round, as the
+/// data of [`atomos_example_operation::OFFICE`] answers it: the two
+/// machines' choices and the file server's receiver, then the gateway's
+/// vault entry.
+const OFFICE_REFUSALS: [&str; 2] = [
+    "error[choice-not-written]: ./gw01.atomos.yaml: `updates.reachable_from` is not \
+     written\nerror[choice-not-written]: ./files.atomos.yaml: it is not \
+     written\nerror[finding-not-acknowledged]: ./files.atomos.yaml: warning[unbuilt-receiver] \
+     holds the build\n",
+    "error: ./gw01.atomos.yaml:52:16: networks.pppoe.password: the vault holds no entry called \
+     \"pppoe-isp\"\n",
+];
+
+/// Verifies: REQ-CI-6207, REQ-CI-802. Technique: scenario. Oracle: specification.
+#[test]
+fn the_office_s_gateway_is_tested_beside_its_file_server_each_bound_by_its_own_file() {
+    // Technique: scenario, the office operated and its gateway tested by
+    // a planted `atomos` whose test keeps the machine under test's
+    // console. Oracle: roadmap M15.145 and the manual's "Each machine
+    // its own settings" -- a settings file for each machine written
+    // beside the project, by name and text, and `atomos test gw01` given
+    // each once, the seed as every measured run; the tested seed made
+    // from the office's build, which binds nothing -- and the bench's
+    // rules for a test: the gateway's start read and judged.
+    let root = tempfile::tempdir().expect("a directory");
+    let version = testing(("1000000000", Kept::Once), 0)
+        .operated()
+        .checkout(&root.path().join("version"));
+    let project = version.join("examples/office");
+    let said = crate::process::Program::new("cp")
+        .arg("-a")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/office"))
+        .arg(&project)
+        .output(atomos_testkit::timeout::Timeout::Start.duration())
+        .expect("copied");
+    assert!(said.exit.success());
+    for (round, refusals) in OFFICE_REFUSALS.iter().enumerate() {
+        std::fs::write(project.join(format!("refused.{round}")), refusals).expect("written");
+    }
+    let (status, file) = benched(&asked(root.path(), (&version, &version), &["office-test"]));
+    assert_eq!(status, 0, "{}{}", file("left-out.tsv"), file("runs.tsv"));
+    assert_eq!(
+        file("outstanding.tsv"),
+        "scenario\tcarrier\twhy\n",
+        "a comparison asked for by name says what waits only where every scenario is asked"
+    );
+    assert!(
+        file("verdicts.tsv").contains("office-test\tfirst\tmachine-start-cpu\t"),
+        "{}",
+        file("verdicts.tsv")
+    );
+    for word in ["before", "candidate"] {
+        let copy = root.path().join("into").join(word).join("projects/office");
+        for settings in atomos_example_operation::OFFICE_SETTINGS {
+            assert_eq!(
+                std::fs::read_to_string(copy.join(settings.file)).expect("written"),
+                settings.text,
+                "{word}: {}",
+                settings.file
+            );
+        }
+        let asked = std::fs::read_to_string(copy.join("asked.log")).expect("its runs");
+        let commands: Vec<&str> = asked
+            .lines()
+            .filter(|line| line.starts_with("build") || line.starts_with("test"))
+            .collect();
+        let tested = "test gw01 --settings gw01.settings.yaml --settings files.settings.yaml \
+                      --leave-out breaking --leave-out disturbing --yes --cache ";
+        assert!(
+            commands.len() >= 2 + 6,
+            "{word}: the seed, the tested seed and six runs: {commands:?}"
+        );
+        assert!(
+            commands[0].starts_with("build --yes --cache "),
+            "{word}: the office's seed, as it ships: {commands:?}"
+        );
+        assert!(
+            commands[1..].iter().all(|line| line.starts_with(tested)),
+            "{word}: {commands:?}"
+        );
+        assert!(
+            asked
+                .lines()
+                .any(|line| line.starts_with("admin init . bench ")),
+            "{word}: operated"
+        );
+    }
 }
 
 /// Measurement 0403's A/A: the kiosk's image started twenty times by one

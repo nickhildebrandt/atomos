@@ -91,7 +91,8 @@ atomos-elf = { workspace = true }
 atomos-error = { workspace = true }
 # How the bench operates the examples that build only with an
 # administrator: one data, which the effect stage's test of each example
-# founds it by too (roadmap M15.116). A leaf of nothing of the project.
+# founds it by too (roadmap M15.116), and the office's settings files its
+# office-test binds each machine by. A leaf of nothing of the project.
 atomos-example-operation = { workspace = true }
 # The desktop's fluidity harness (decision 0225): what each of its commands
 # does, which `cargo xtask frametrace` gives its grammar. No crate of the

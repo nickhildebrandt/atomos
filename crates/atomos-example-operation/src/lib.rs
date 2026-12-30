@@ -289,6 +289,44 @@ pub const COMPANY: Operation = Operation {
     entries: &[],
 };
 
+/// A settings file an example's operator writes for one machine of it, to
+/// build or test the machine bound to its cards (docs/settings.md, "The
+/// name"): its name, beside the project's file, and what it says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Settings {
+    /// Its name, beside the project's file.
+    pub file: &'static str,
+    /// What it says.
+    pub text: &'static str,
+}
+
+/// The office's settings files, as its operator writes them to test it
+/// (examples/office/atomos.project.yaml): a file for each machine, its name
+/// and each network it is on bound untagged to a card of its own, by the
+/// PCI slot of QEMU's first bus that `atomos test` puts the card in (Q-052,
+/// Q-119) -- the gateway's `private`, `external` and `admin`, the file
+/// server's `private`. The office's machines are installed and name no
+/// socket, so that only these bind them: without them `atomos test` refuses
+/// the gateway before it is built, as it would not boot it (roadmap
+/// M3.198). The one table of them: atomos-cli's test of the office bound by
+/// `atomos test` and the bench's `office-test` both write these.
+pub const OFFICE_SETTINGS: [Settings; 2] = [
+    Settings {
+        file: "gw01.settings.yaml",
+        text: "hostname: gw01\n\
+               networks:\n  \
+               - network: private\n    socket: pci-0000:00:10.0\n    tagged: false\n  \
+               - network: external\n    socket: pci-0000:00:11.0\n    tagged: false\n  \
+               - network: admin\n    socket: pci-0000:00:13.0\n    tagged: false\n",
+    },
+    Settings {
+        file: "files.settings.yaml",
+        text: "hostname: files\n\
+               networks:\n  \
+               - network: private\n    socket: pci-0000:00:12.0\n    tagged: false\n",
+    },
+];
+
 /// Every example operated, by its directory under `examples/`.
 pub const EXAMPLES: [(&str, &Operation); 3] = [
     ("company", &COMPANY),
@@ -311,7 +349,7 @@ mod tests {
 
     use std::path::Path;
 
-    use super::{Change, EXAMPLES, STUDIO, of};
+    use super::{Change, EXAMPLES, OFFICE_SETTINGS, STUDIO, of};
 
     /// A socket bound in the place of the line that names its network, as
     /// a stateless machine's build asks for one.
@@ -477,6 +515,74 @@ mod tests {
         assert_eq!(
             SOCKET.placed(),
             "In place of the `- network: staff` line of "
+        );
+    }
+
+    /// Verifies: REQ-CI-6207. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_office_s_settings_bind_every_network_of_each_of_its_machines() {
+        // Technique: partition, each machine of the office against the
+        // repository. Oracle: the office's files as they ship -- a settings
+        // file for every machine of the project and for nothing else, each
+        // `hostname` the machine's name and its file named after it, and
+        // the networks it binds those the machine's file says it is on,
+        // each once, so that `atomos test` refuses none as on no socket
+        // (roadmap M3.198) -- and the slots `atomos test` puts a card in, of
+        // the first bus from 02 to 1e (atomos-qemu's `FIRST_SLOT` and
+        // `LAST_SLOT`; the 1f after it is the ICH9 chipset's), no two
+        // networks of a machine on one.
+        let office = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/office");
+        let listed = |text: &str, prefix: &str| -> Vec<String> {
+            text.lines()
+                .filter_map(|line| line.trim_start().strip_prefix(prefix))
+                .map(str::to_owned)
+                .collect()
+        };
+        let mut machines: Vec<String> = std::fs::read_dir(&office)
+            .expect("the office's directory")
+            .filter_map(|entry| {
+                let name = entry.expect("an entry").file_name();
+                name.to_str()?
+                    .strip_suffix(".atomos.yaml")
+                    .map(str::to_owned)
+            })
+            .collect();
+        machines.sort();
+        let mut hosts: Vec<String> = Vec::new();
+        for settings in OFFICE_SETTINGS {
+            let host = settings
+                .text
+                .strip_prefix("hostname: ")
+                .and_then(|text| text.split_once('\n'))
+                .map(|(host, _)| host)
+                .expect("a name first");
+            hosts.push(host.to_owned());
+            assert_eq!(settings.file, format!("{host}.settings.yaml"));
+            let machine = std::fs::read_to_string(office.join(format!("{host}.atomos.yaml")))
+                .expect("the machine's file");
+            let mut on = listed(&machine, "- network: ");
+            let mut bound = listed(settings.text, "- network: ");
+            assert_eq!(bound.len(), on.len(), "{host}: each network once");
+            on.sort();
+            bound.sort();
+            assert_eq!(bound, on, "{host}");
+            let mut slots = listed(settings.text, "socket: pci-0000:00:");
+            assert!(
+                slots.iter().all(|slot| slot
+                    .strip_suffix(".0")
+                    .and_then(|device| u8::from_str_radix(device, 16).ok())
+                    .is_some_and(|device| (0x02..=0x1e).contains(&device))),
+                "{host}: {slots:?}"
+            );
+            let count = slots.len();
+            slots.sort();
+            slots.dedup();
+            assert_eq!((slots.len(), count), (bound.len(), bound.len()), "{host}");
+        }
+        hosts.sort();
+        assert_eq!(
+            hosts, machines,
+            "a file for every machine of the office, and no other"
         );
     }
 }

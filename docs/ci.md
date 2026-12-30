@@ -1543,6 +1543,7 @@ version's failure:
 | `office-archive-move` | all but `steps` | every step again with the recipes kept: what an archive move costs while the step cache's keys follow the archive's whole state |
 | `office-kernel-update` | all but `steps`, `recipes` | every step again, OpenZFS compiled again |
 | `lobby-test` | everything, the prober built | `atomos test` of the kiosk's image, its breaking and disturbances left out; judged by the programs' processor time and by what coming up took the kiosk's image itself: the processor time its machine spent until its test daemon started (below) |
+| `office-test` | everything, the prober and both machines built | `atomos test gw01 --settings gw01.settings.yaml --settings files.settings.yaml`, its breaking and disturbances left out: the gateway built by its test and booted with the file server beside it, each bound by its own settings file; judged as `lobby-test`, the start and memory the gateway's, the programs' processor time the whole command's, the two machines' builds from the cache among it |
 
 `office-archive-move` stands for an archive move by emptying `steps/`: it
 cannot tell a step whose packages did not change from one whose did, and so
@@ -1582,18 +1583,26 @@ networks, so no build is refused for it. This is the bench's stand-in for
 the assistant's commands (roadmap M3.61) -- `--set`, `--acknowledge`,
 `--secret <entry>=-` -- which its writes become once they land.
 
-**What is not measured yet.** `office-test` waits for roadmap M15.145: the
-office's machines name no socket, and the bench builds and tests them
-without the settings files that bind each -- which `atomos build` and
-`atomos test` take for each machine of a project since M3.198, each file
-going to the machine its `hostname` names, and the bench's measures take
-one for each machine once M15.145 is done -- so that the gateway, tested,
-has no card its image knows. It is
-listed in every run and said as not measured, never as
-passed or left out; it changes no exit status, and is written to
-`outstanding.tsv` with its row. The scenarios' own test holds every such
-entry to a row of the roadmap that is not done and turns red once it is,
-so that the entry cannot outlive its reason.
+**Each machine its own settings.** A scenario names the settings files
+its command is given, and the bench writes each beside the version's copy
+of the project before anything runs, as an operator writes one for each
+machine ([each machine its own
+settings](../manual/src/concepts/projects-machines-and-settings.md#each-machine-its-own-settings),
+roadmap M15.145): the lobby's kiosk is built with its name,
+`kiosk01.settings.yaml`, and the office's gateway is tested with
+`gw01.settings.yaml` and `files.settings.yaml`, each machine's networks
+bound to the PCI slots QEMU's cards are put in. The office's machines are
+installed and name no socket, so that without them `atomos test` refuses
+the gateway before it is built; the office's builds bind nothing, as an
+installed machine's networks are its installer's. An image built already is tested
+with none: its build's settings bound it.
+
+**What is not measured yet.** Every scenario is measured. The images'
+quantities no scenario measures yet (below) are listed in every run and
+said as not measured, never as passed or left out; each changes no exit
+status, and is written to `outstanding.tsv` with its row. The scenarios'
+own test holds every such entry to a row of the roadmap that is not done
+and turns red once it is, so that the entry cannot outlive its reason.
 
 **Each run** is the version's `atomos` started in its project, as a person
 starts it, with `ATOMOS_TIMINGS` naming its [timeline](../manual/src/concepts/how-atomos-speaks.md#the-timeline):
@@ -1775,11 +1784,11 @@ allows holds `main`, and each row is the owner's to consent to (Q-322):
 | `bench: <scenario> not compared: the archive moved between the two versions' seeds` | their lock lists pin unlike states |
 | `bench: <scenario> not compared: measured, not judged: the runs of one version found the cache differently` | runs that did unlike work |
 
-A scenario that waits for a row of the roadmap is said as a skip of its
-own, `bench: <scenario> not measured until <row>: <why>` -- today
-`office-test`, until M15.145, and the images' quantities no scenario can
-measure yet (below) -- as the release tier's outstanding stage says
-what is not built yet.
+A quantity that waits for a row of the roadmap is said as a skip of its
+own, `bench: <scenario> not measured until <row>: <why>`, by the name of
+the scenario it will be measured under -- the images' quantities no
+scenario can measure yet (below) -- as the release tier's outstanding
+stage says what is not built yet.
 
 **The images.** Decision 0059 measures in stage 3, beside atomos's own
 speed, the images' -- "start time, memory, size, databases, web services,
@@ -1800,12 +1809,12 @@ M22.165).
 
 | Quantity | How | Gated |
 | --- | --- | --- |
-| The start | `lobby-test`: the kiosk's image booted by its test, its consoles kept (`ATOMOS_TEST_CONSOLES`), and the daemon's readings read from the machine under test's transcript, `image.transcript` ([what coming up took](boot/testd.md#what-coming-up-took)): `machine-start-cpu`, the processor time the machine spent until its test daemon started -- the boot to `multi-user.target`, before any claim, and whatever had started beside it by then; the kiosk's browser, wanted by its compositor and not by that target, may be starting still, so that its own start counts in part, and the A/A says how much that spreads the runs -- and `machine-start`, the kernel's monotonic clock then; `machine-ready-cpu` and `machine-ready`, the same once every claim was answered and the machine settled, what the claims made it do among it | `machine-start-cpu`, beside the programs' processor time, against a least change of its own, 10 %: on a shared build VM the same build twice was judged slower in no split of its runs. The gate is coarse: a guest's processor time is not proof against the host's load as a program's is -- its kernel counts as busy the time its processors were kept waiting, and the same image's start spread from 5.7 to 11.8 seconds -- so that a start half again as slow was judged slower in 12 % of the splits, twice as slow in 73 %, three times in all ([measurement 0403](measurements/0403-the-noise-of-an-image-s-start.md)); the others said |
+| The start | `lobby-test` and `office-test`: the kiosk's image and the office's gateway booted by their tests, their consoles kept (`ATOMOS_TEST_CONSOLES`), and the daemon's readings read from the machine under test's transcript, `image.transcript` ([what coming up took](boot/testd.md#what-coming-up-took)): `machine-start-cpu`, the processor time the machine spent until its test daemon started -- the boot to `multi-user.target`, before any claim, and whatever had started beside it by then; the kiosk's browser, wanted by its compositor and not by that target, may be starting still, so that its own start counts in part, and the A/A says how much that spreads the runs -- and `machine-start`, the kernel's monotonic clock then; `machine-ready-cpu` and `machine-ready`, the same once every claim was answered and the machine settled, what the claims made it do among it | `machine-start-cpu`, beside the programs' processor time, against a least change of its own, 10 %: on a shared build VM the same build twice was judged slower in no split of its runs. The gate is coarse: a guest's processor time is not proof against the host's load as a program's is -- its kernel counts as busy the time its processors were kept waiting, and the same image's start spread from 5.7 to 11.8 seconds -- so that a start half again as slow was judged slower in 12 % of the splits, twice as slow in 73 %, three times in all ([measurement 0403](measurements/0403-the-noise-of-an-image-s-start.md)). The gateway's start spreads wider: its A/A on a loaded build VM (roadmap M15.145, 2026-12-30), the same build as both versions in six rounds, read 14.6 to 23.6 seconds over twelve runs while the host's other work kept 39 to 60 of its 64 threads busy, x0.972 with a 99 % interval of [0.759, 1.293], undecided -- so the same 10 % tells a far larger change of the gateway's start than of the kiosk's, and no record of its splits stands as 0403 does for the kiosk; the others said |
 | The memory | the same runs: `machine-memory`, the proportional set size of every service and scope together once every claim was answered, each unit's in `readings.tsv` | said |
 | The size | every cold build: `bytes:<machine>`, the bytes of the UKI and of each part of the image beside it -- the boot loader, the system image and its verity partition -- that the run wrote, the images in the run's copy of the project removed before it so that what its seed built is not counted | said |
 | Databases | awaited, `databases`: a fixed workload of atomos's own against a project's PostgreSQL, the processor time a transaction gated, until roadmap M5.9 runs PostgreSQL | -- |
 | Web services | awaited, `web-services`: a fixed corpus of requests to a served workload, the processor time a request gated, requests a second and their latency's percentiles said, until M5.87 runs a workload (the reverse proxy's plans are superseded, M1.4) | -- |
-| Input and output | awaited, `pool-io`: sequential and random reads and writes on a machine's pool, the processor time a mebibyte gated, until M15.145 lets the bench bind each machine of a project by its own settings file, as a machine with a pool, an installed one, is bound | -- |
+| Input and output | awaited, `pool-io`: sequential and random reads and writes on a machine's pool, the processor time a mebibyte gated, until M0.682 has the test daemon read and write a fixed workload on it -- since M15.145 a machine with a pool is tested, the office's gateway, each of the office's machines bound by its own settings file | -- |
 | Network | awaited, `network`: throughput and round trips over virtio between two guests, the processor time a mebibyte gated, until M0.437 wires two guests by the kernel in a network namespace of the run's own -- through `atomos test`'s switch in user space a throughput would measure the switch | -- |
 
 A run of a test whose machine's start cannot be read -- no console
@@ -1861,7 +1870,7 @@ each unit's `pss_bytes` -- and each image's
 `image_bytes` a cold build wrote), `verdicts.tsv` (a scenario's pass,
 measure, its unit, medians, factor, interval, verdict -- bytes are `larger`
 or `smaller` -- and whether it gates), `left-out.tsv` and
-`outstanding.tsv` (a scenario not measured, its row and why), each written
+`outstanding.tsv` (an awaited quantity not measured, by the scenario it will be measured under, its row and why), each written
 again after every scenario, and each run's log and timeline under
 `runs/<scenario>/<round>-<version>/`; the seeds and the archive's copy,
 gigabytes each, and the operator's keys are removed at the end.
@@ -1889,10 +1898,7 @@ and why:
 - **Not built yet**, and on roadmap M15.49's row: a kept `bench.tsv` with
   the rule that a median above the least change three runs in a row is said
   even where no interval is; each run's peak memory, in a scope of its own; the
-  stage held back while another tier boots machines on the VM; and the
-  office gateway's test, which waits for the bench to bind each machine of a
-  project by its own settings file (M15.145; the lobby's kiosk is tested in
-  its place).
+  stage held back while another tier boots machines on the VM.
 - **The keys** of the examples' machines are made by `openssl`, as `atomos
   init` makes them, not by atomos's own code: the CI's driver links neither
   the engine nor any C library (decision 0200), and a key the product
