@@ -304,7 +304,8 @@ fn languages(tree: &Tree) -> Vec<Finding> {
     };
     let mut findings = Vec::new();
     for (app, po) in apps {
-        let bless = format!("write it with `cargo xtask bless {app} translations`");
+        let bless =
+            format!("write it with `cargo xtask build golden --package {app} --test translations`");
         match &po.linguas {
             None => findings.push(finding(
                 po.catalogues.first().map_or(app, |(path, _)| path),
@@ -868,7 +869,8 @@ mod tests {
         assert!(found.contains(&format!(
             "crates/atomos-alpha/po/LINGUAS:0:0: names [\"de\", \"fr\", \"ja\"], where every app \
              ships the desktop's languages, {desktop} (atomos_gettext::languages, \
-             D-20261227-2016): write it with `cargo xtask bless atomos-alpha translations` (R9.5)"
+             D-20261227-2016): write it with `cargo xtask build golden --package atomos-alpha \
+             --test translations` (R9.5)"
         )));
         assert!(found.contains(
             &"crates/atomos-alpha/po/ja.po:0:0: is a catalogue of \"ja\", which the desktop does \
@@ -895,8 +897,8 @@ mod tests {
             said(&LANGUAGES_RULE, 1),
             [
                 "crates/atomos-alpha/po/de.po:0:0: atomos-alpha has catalogues and no po/LINGUAS, \
-                 the list of the desktop's languages it ships: write it with `cargo xtask bless \
-                 atomos-alpha translations` (R9.5)"
+                 the list of the desktop's languages it ships: write it with `cargo xtask build \
+                 golden --package atomos-alpha --test translations` (R9.5)"
             ]
         );
     }

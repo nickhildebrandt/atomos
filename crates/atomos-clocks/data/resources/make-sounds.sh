@@ -8,7 +8,7 @@
 # as the default serial is random), and the timer's data/sounds/complete.oga
 # copied as it is, all into sounds/ beside this script. A developer's step,
 # run when upstream's sounds change and never by a build; then
-# `cargo xtask bless --ignored atomos-clocks window
+# `cargo xtask build golden --ignored --package atomos-clocks --test window
 # the_compiled_resource_is_glib_s` compiles the resource again.
 #
 #     data/resources/make-sounds.sh /path/to/gnome-clocks-51.0

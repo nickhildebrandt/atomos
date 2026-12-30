@@ -225,8 +225,8 @@ fn the_list_of_what_each_example_machine_installs_is_its_plan_s() {
         let names: Vec<&str> = names.into_iter().collect();
         writeln!(written, "{machine}\t{}", names.join(" ")).expect("a string takes it");
     }
-    // A change that is meant is blessed (`cargo xtask bless atomos-modules
-    // installs`), its diff read, and the program behaviour catalogue
+    // A change that is meant is blessed (`cargo xtask build golden --package
+    // atomos-modules --test installs`), its diff read, and the program behaviour catalogue
     // generated again from it (docs/build/program-behaviour.md).
     atomos_testkit::golden::held(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(EXAMPLE_INSTALLS),

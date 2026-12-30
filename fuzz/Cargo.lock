@@ -369,6 +369,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-methods",
  "atomos-archive-read",
+ "atomos-arguments",
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-checksum",
@@ -399,6 +400,7 @@ dependencies = [
  "atomos-toolchain-file",
  "atomos-tsv",
  "atomos-uri",
+ "atomos-version",
  "hex",
  "jiff",
  "jobserver",
@@ -609,6 +611,7 @@ dependencies = [
 name = "atomos-conformance"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-error",
@@ -2674,6 +2677,7 @@ dependencies = [
 name = "atomos-programs"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-namespace",
 ]
 

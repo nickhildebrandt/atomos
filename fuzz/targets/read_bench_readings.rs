@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the machine under test said coming up took, as `cargo xtask bench`
+//! What the machine under test said coming up took, as `cargo xtask scenario verify`
 //! reads it from the console `atomos test` keeps (roadmap M0.44,
 //! docs/boot/testd.md "What coming up took"): any bytes a serial line
 //! carried -- the kernel's and systemd's lines among the daemon's, a line

@@ -13,7 +13,7 @@
 //! released, is the release VM's package of the programs a stage-3 run
 //! tested and names that run, and names as its subjects exactly the
 //! artefacts of its list, with their sums ([`released`]). Two builds of one
-//! commit compared, as `release compare` does, each attest the list both
+//! commit compared, as `release verify` does, each attest the list both
 //! wrote and name the same version and lock list ([`attested`]).
 
 use std::fmt;
@@ -33,7 +33,7 @@ pub const STATEMENT: &str = "https://in-toto.io/Statement/v1";
 pub const PREDICATE: &str = "https://slsa.dev/provenance/v1";
 
 /// What kind of build it is: a nightly release of atomos, as made by
-/// `cargo xtask release build`.
+/// `cargo xtask build release`.
 pub const BUILD_TYPE: &str = "urn:atomos:release:nightly";
 
 /// The beginning of a builder's ID; its host name follows.
@@ -546,7 +546,7 @@ pub fn released(sums: Sums, statement: Statement, commit: &str) -> Result<Releas
 }
 
 /// Two builds' statements checked against the commit they built and the
-/// list both wrote, as `release compare` checks them: each attests the
+/// list both wrote, as `release verify` checks them: each attests the
 /// list, and both name the same version and lock list.
 ///
 /// # Errors
@@ -648,7 +648,7 @@ mod tests {
 
     /// A build on `host`: the release VM's package of tested programs in
     /// the reference surroundings, naming its run; any other a rebuild in
-    /// the changed ones, naming none, as `release build` makes them.
+    /// the changed ones, naming none, as `build release` makes them.
     fn made(host: &str) -> Made {
         let release = host == "atomos-build4";
         Made {

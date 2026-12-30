@@ -93,7 +93,7 @@ dpkg --validate-version "$debian_version" 2>/dev/null || {
     exit 1
 }
 # The revision the programs say (decision 0068), computed here as
-# `cargo xtask release programs` states it to cargo below: the changelog
+# `cargo xtask build programs` states it to cargo below: the changelog
 # says it by the same definition of a tree with changes.
 stated="$(python3 -I ci/revision.py "$REPO_ROOT")" || {
     echo "release-package: the revision cannot be stated; ci/revision.py says why above" >&2
@@ -111,7 +111,7 @@ export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct HEAD)}"
 export LC_ALL=C.UTF-8 TZ=UTC
 umask 022
 
-# The programs, by the effect stage's one entry point (`cargo xtask release
+# The programs, by the effect stage's one entry point (`cargo xtask build
 # programs`, decision 0318): asked again, it builds nothing where they were
 # tested -- with --unchanged it fails, naming what cargo would compile anew:
 # the package would hold programs nobody tested -- and lays the atomos
@@ -119,8 +119,8 @@ umask 022
 # cargo builds them.
 unchanged=(--unchanged)
 [ "$compile" -eq 0 ] || unchanged=()
-cargo xtask release programs "${unchanged[@]}" >&2 || {
-    echo "release-package: the programs could not be built as a release builds them (cargo xtask release programs, above)" >&2
+cargo xtask build programs "${unchanged[@]}" >&2 || {
+    echo "release-package: the programs could not be built as a release builds them (cargo xtask build programs, above)" >&2
     exit 1
 }
 # The packages of every program the package carries -- beside the command

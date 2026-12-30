@@ -9,14 +9,14 @@
 //! the shell script, a cargo, or the driver's own work -- the repository's
 //! rules, the commit messages, the secrets scan, the manual's style, the
 //! replay of the fuzz targets' corpora, the deps stage's jobs -- run by the
-//! driver's own program as a job of its own (`cargo xtask job <id>`,
+//! driver's own program as a job of its own (`cargo xtask __job <id>`,
 //! [`crate::task`]), so that every job can be ended, and every job's
 //! processor time is the kernel's account of it when it is reaped
 //! ([`crate::process::Started::processor`]): what its processes spent of
 //! the processor, never the clock's, which counts every wait on a loaded
 //! machine (CONTRIBUTING §5d rule 45). Work on a thread of the driver could
 //! be neither. So is the judging of a test job's tests, which starts as the
-//! job's program ends (`cargo xtask verdict`, [`crate::verdict::program`]):
+//! job's program ends (`cargo xtask __verdict`, [`crate::verdict::program`]):
 //! held to what is left of the job's deadline, its processor time the
 //! job's, the job's outcome what its verdict makes it.
 //!
@@ -38,11 +38,12 @@
 //! start and end, each failing case a property test kept during the run
 //! ([`kept_cases`]), and each place under the crates that could not be read
 //! for them, which fails the run but takes no job's outcome with it --, the
-//! plan as `--plan` says it, and each job's log, whole -- and the QEMU
+//! plan as `-n` (`--dry-run`) says it, and each job's log, whole -- and the QEMU
 //! tests' records, which the test harness writes there; the last
 //! [`KEPT_RUNS`] runs' directories are kept, the older removed as a run
 //! starts, and the records of a week ago with them ([`pruned`]). A job that
-//! failed is started again alone by `cargo xtask ci <stage>`.
+//! failed is started again alone by its tier's verb, `cargo xtask test <stage>`
+//! for one of stage 2's.
 
 use std::fs::File;
 use std::io::Write as _;
@@ -442,7 +443,7 @@ pub struct Setting<'a> {
     /// The repository's root.
     pub root: &'a Path,
     /// The driver's own program, which runs the driver's own work as a job
-    /// of its own (`cargo xtask job <id>`).
+    /// of its own (`cargo xtask __job <id>`).
     pub driver: &'a Path,
     /// The run's directory.
     pub directory: &'a Path,
@@ -735,7 +736,7 @@ fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
                 done: None,
                 relayed: 0,
                 judging: judging(job, setting),
-                verdict: named(setting.directory, &id, crate::verdict::program::VERDICT),
+                verdict: named(setting.directory, &id, crate::verdict::program::EXTENSION),
                 places: None,
             }
         })
@@ -750,7 +751,7 @@ pub(crate) fn named(directory: &Path, id: &str, extension: &str) -> PathBuf {
 
 /// The judging of the tests of `job`, where it runs the workspace's test
 /// programs as a stage of the shell script: the driver's own program
-/// (`cargo xtask verdict`, [`crate::verdict::program`]) but for its share
+/// (`cargo xtask __verdict`, [`crate::verdict::program`]) but for its share
 /// of the job's deadline; none for any other job.
 fn judging(job: &Job, setting: &Setting<'_>) -> Option<Program> {
     // The stages that run the workspace's own tests, a test of seconds
@@ -763,7 +764,7 @@ fn judging(job: &Job, setting: &Setting<'_>) -> Option<Program> {
         );
     tests.then(|| {
         let program = Program::new(setting.driver)
-            .arg(crate::verdict::program::TASK)
+            .arg(crate::verdict::program::VERDICT.name)
             .arg(job.id())
             .arg(setting.root)
             .arg(setting.directory);
@@ -800,7 +801,7 @@ pub(crate) fn written(mut log: File, lines: &[String]) {
 }
 
 /// A job started: its program, in a group of its own -- the driver's own
-/// work its own program's job (`cargo xtask job <id>`), told where to say
+/// work its own program's job (`cargo xtask __job <id>`), told where to say
 /// what it skipped, as a stage of the shell script is, and how much work it
 /// did; a test harness on threads of its own given as many as the `cores`
 /// the allotment counts it for (`RUST_TEST_THREADS`, which libtest and
@@ -1470,7 +1471,7 @@ fn closed(events: &mut File, root: &Path) -> Result<(), std::io::Error> {
 
 /// What a stage of the shell script wrote of its part into `division` --
 /// each target's division and the tests it ran of it, as `cargo xtask
-/// parts select` and `parts ran` write them -- each a line of the events
+/// __parts select` and `__parts ran` write them -- each a line of the events
 /// with its job: `{"event":"divided","job":...}` or `{"event":"ran",...}`
 /// as it was written. A line that is neither, or a file that cannot be
 /// read, is a `divided` line of its text or why, which the verdict over the
@@ -2456,7 +2457,7 @@ mod tests {
         assert_eq!(
             program(&job, &slot, &setting, 1).said(),
             "systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes -- \
-             /bin/atomos-xtask job flakes/rounds"
+             /bin/atomos-xtask __job flakes/rounds"
         );
     }
 

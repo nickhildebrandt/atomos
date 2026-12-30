@@ -26,7 +26,7 @@
 //!   them (its first input is after the claim began).
 //! - **What starts the apps anew and what acts in the session** is said by
 //!   [`crate::command::Claim`] and [`crate::capture::Topic`].
-//!   `cargo xtask hardware` asks the same before it copies the program:
+//!   `cargo xtask machine` asks the same before it copies the program:
 //!   the crate's `data/guards` holds the mark, the wait and both lists, and
 //!   each side is held to it by a test of its own.
 
@@ -482,7 +482,7 @@ mod tests {
 
     /// The mark, the wait and which claims act in the session or start the
     /// apps anew are the ones `data/guards` says, which the controller,
-    /// `cargo xtask hardware`, is held to as well.
+    /// `cargo xtask machine`, is held to as well.
     #[test]
     fn the_guards_are_the_ones_the_controller_is_held_to() {
         use crate::capture::Topic;

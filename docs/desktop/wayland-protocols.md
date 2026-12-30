@@ -22,7 +22,7 @@ crates/atomos-wayland-protocols/
   src/generated/               the code: never edited by hand
 
 crates/atomos-wayland-scanner/  the generator: wayland-scanner 0.31.11, adopted
-crates/atomos-manual-build/src/wayland.rs  cargo xtask generate [--check] wayland | wayland update
+crates/atomos-manual-build/src/wayland.rs  cargo xtask build generated wayland, validate generated wayland, protocol update
 ci/generated.tsv               its row: the code, the generator and the XML it is generated from
 ```
 
@@ -32,7 +32,7 @@ ci/generated.tsv               its row: the code, the generator and the XML it i
                              generate (both sides) + prettyplease v
                                                        src/generated/**
                                                                  |
-  cargo xtask generate --check (stage 2): generated again == checked in
+  stage 2, cargo xtask validate generated: generated again == checked in
 ```
 
 A protocol of atomos's own -- `atomos_desktop_shell_v1`, between the compositor
@@ -118,7 +118,7 @@ differs from upstream, and why:
 
 ## Regenerating and updating
 
-`cargo xtask generate` writes the code from the pinned XML, as it writes
+`cargo xtask build generated` writes the code from the pinned XML, as it writes
 every generated file of the repository (`ci/generated.tsv`), each file of
 the XML first held to its SHA-256: the files that differ are written,
 the ones no longer generated removed -- those first: a symbolic link
@@ -126,9 +126,9 @@ where generated code belongs is such a file, and goes before anything is
 written, so nothing is written through it; a file is replaced, never
 written through; and the directory itself may be no link. A change of the
 generator is made together with the code it regenerates. `cargo xtask
-generate --check` compares the same way and writes nothing.
+validate generated` compares the same way and writes nothing.
 
-`cargo xtask wayland update` pins each project's newest release. It
+`cargo xtask protocol update` pins each project's newest release. It
 knows where each publishes: wayland and wayland-protocols under GitLab's
 `wayland` group as `.tar.xz`, and wlroots -- whose `protocol/` directory
 carries input-method-v2 and virtual-keyboard-v1, the input method's
@@ -160,7 +160,7 @@ diff is landed.
 
 - Stage 2 runs `atomos-manual-build`'s test
   `every_generated_file_of_the_repository_is_what_its_generator_writes`,
-  the product's part of `cargo xtask generate --check`, on the repository,
+  the product's part of `cargo xtask validate generated`, on the repository,
   which fails on a file edited, added or left behind, or XML that is not
   the file pinned; its test of a workspace of its own makes each happen.
 - Every file the scanner writes opens with the mark `@generated`, and
@@ -171,7 +171,7 @@ diff is landed.
 - `tests/every_construct.rs` compiles and lints the code of a protocol of
   the tests' own that says everything a protocol can, so that a construct
   no protocol atomos speaks uses yet still builds. Its code is generated
-  like the crate's own, `cargo xtask generate every-construct`, and held
+  like the crate's own, `cargo xtask build generated every-construct`, and held
   to its generator by the same comparison in stage 2.
 - No crate but `wayland-client` can depend on `wayland-scanner`, and none
   on `wayland-protocols`: cargo-deny's bans (`deny.toml`) refuse it. The

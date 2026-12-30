@@ -32,7 +32,7 @@
 //! stopping early, or measuring on, never makes a verdict more likely
 //! wrong than its 95 % say. Each run records the two e-values it stopped
 //! at ([`EVIDENCE_AGAINST_WITHIN`], [`EVIDENCE_AGAINST_ABOVE`]), which
-//! `cargo xtask hardware` multiplies with those of the claim's runs before
+//! `cargo xtask machine` multiplies with those of the claim's runs before
 //! it on the machine and image, so that a run again after a red continues
 //! the test rather than looking at a fresh one.
 //!
@@ -509,7 +509,7 @@ fn percentiles(sample: &Sample, point: i64, judged: &BudgetSequence) -> Vec<Meas
 
 /// The measure of the run's stopped e-value against the 95th percentile
 /// being within the budget: its natural logarithm in thousandths, rounded
-/// down, which `cargo xtask hardware` multiplies with the runs before it on
+/// down, which `cargo xtask machine` multiplies with the runs before it on
 /// the machine and image (decision 0343).
 pub const EVIDENCE_AGAINST_WITHIN: &str = "evidence-against-within";
 

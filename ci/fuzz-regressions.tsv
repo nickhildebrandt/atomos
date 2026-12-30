@@ -5,7 +5,7 @@
 # it, its bytes escaped: the input's file among the router's results,
 # crashes/<target>/<name> or corpus/<target>/<name>; the test, as
 # <file>::<function> from the repository's root; and what the input is.
-# Written by whoever writes the test. `cargo xtask continuous import`
+# Written by whoever writes the test. `cargo xtask __continuous import`
 # closes such an input's row of ci/fuzz-crashes.tsv only once the test a
 # row here names is there -- its file is, and defines it under #[test] -- and
 # keeps the row, a task, until then.

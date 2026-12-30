@@ -7,8 +7,8 @@
      documentation says to change a theme, but two, each an override of a
      rule of mdBook's that CONTRIBUTING 8a names: the system's font, as no
      font is loaded, and the underline of a link in the text. `cargo xtask
-     manual check` fails any other override, and either of the two gone.
-   - `cargo xtask manual check` holds each correction to apply: the
+     validate manual` fails any other override, and either of the two gone.
+   - `cargo xtask validate manual` holds each correction to apply: the
      variable is one mdBook sets in that theme. A correction that no longer
      applies fails the check
      (`crates/atomos-manual-build/src/manual/theme.rs`).

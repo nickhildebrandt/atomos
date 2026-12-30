@@ -11,8 +11,8 @@
 //! which is which.
 //!
 //! A step's recording pass asks cargo for these messages on its standard
-//! output (`ci/legacy.sh`, `test_step_recorded`), and `cargo xtask programs
-//! targets <recorded> <messages>` writes each program's target into the
+//! output (`ci/legacy.sh`, `test_step_recorded`), and `cargo xtask
+//! __programs targets RECORDED MESSAGES` writes each program's target into the
 //! recording ([`targeted`]); the judging names a failed test by the lists'
 //! one identity of a test from it
 //! ([`atomos_conformance::lists::identity::TestIdentity`]). A program cargo

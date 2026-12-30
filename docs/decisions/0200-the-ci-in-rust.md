@@ -70,16 +70,17 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 
 | Crate | Holds | Links |
 | --- | --- | --- |
-| `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-archive`, `atomos-archive-decoder`, `atomos-archive-methods`, `atomos-archive-read`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-gettext`, `atomos-image-names`, `atomos-intake`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-terminal-text`, `atomos-test-world`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-uri`; `hex`, `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
-| `atomos-archive-decoder` | each compression a stream is read in, decoded by Debian's libraries within a bound of what it expands to: the gzip of a kept run's consoles, which `cargo xtask claims` reads; one decoder for the whole tree, for which the driver pays its C libraries' build, about six seconds cold (amendment of 2026-12-28) | `atomos-archive-methods`; `brotli-decompressor`, `bzip2`, `flate2`, `liblzma`, `thiserror`, `zstd` |
+| `atomos-xtask` | the one entry, `cargo xtask <command>`: the tiers `validate`, `test` and `publish`, `validate times`, `component verify`, `setup` and `doctor`, and `build manual`, `build desktop`, `build site` and `build oracles` handed on | `atomos-ci` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-archive`, `atomos-archive-decoder`, `atomos-archive-methods`, `atomos-archive-read`, `atomos-arguments`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-gettext`, `atomos-image-names`, `atomos-intake`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-terminal-text`, `atomos-test-world`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-uri`, `atomos-version`; `hex`, `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
+| `atomos-archive-decoder` | each compression a stream is read in, decoded by Debian's libraries within a bound of what it expands to: the gzip of a kept run's consoles, which `cargo xtask __claims counted` reads; one decoder for the whole tree, for which the driver pays its C libraries' build, about six seconds cold (amendment of 2026-12-28) | `atomos-archive-methods`; `brotli-decompressor`, `bzip2`, `flate2`, `liblzma`, `thiserror`, `zstd` |
 | `atomos-archive-methods` | the one name of each compression method and its settings, which the decoder reads by and the encoder writes by: types alone, no code of either (the coordinator's ruling R1 of 2026-12-27) | nothing |
 | `atomos-archive` | a tar member's kind and the one checked name of an archive's member ([decision 0135](0135-tar-and-zip-are-atomos-s-own.md) §7), which the upstream watch names each member of an upstream's archive by (amendment of 2026-12-30; roadmap M24.101) | `atomos-archive-encoder`, `atomos-archive-methods`, `atomos-checksum`; `thiserror` |
 | `atomos-archive-encoder` | each compression a stream is written in, by the one encoder, by which the writers' crate writes ZIP's method 8, Deflate (the coordinator's ruling R1 of 2026-12-27; amendment of 2026-12-30, roadmap M24.101) | `atomos-archive-methods`; `brotli`, `bzip2`, `flate2`, `liblzma`, `zstd` |
 | `atomos-archive-read` | atomos's own tar reader, by which the upstream watch reads a crate's `.crate` and a Git revision's archive in memory within its bounds, never unpacked by a program (amendment of 2026-12-30; roadmap M24.101); a RAR self-extractor's ELF stub told by its first bytes, by the one reader of ELF | `atomos-archive`, `atomos-archive-decoder`, `atomos-archive-methods`, `atomos-checksum`, `atomos-elf`; `jiff`, `thiserror` |
+| `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long beneath a command tree declared as data, from which the help, the completion and the surface are written; `cargo xtask`'s tree and the conformance checks over it (decision 0285; amendment of 2026-12-29) | `thiserror` |
 | `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-checksum`, amendment of 2026-12-26); a manifest and the lock moved to `atomos-cargo-workspace` (amendment of 2026-12-28) | `atomos-checksum`, `atomos-json`, `atomos-tsv`; `thiserror` |
 | `atomos-cargo-workspace` | a manifest, the lock and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28); the origin a manifest declares (amendment of 2026-12-30), its repository's URL read by the one reader of URI references | `atomos-cargo`, `atomos-uri`; `thiserror`, `toml` |
-| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-cargo-workspace`, `atomos-error`, `atomos-gettext`, `atomos-lexical-path`, `atomos-roadmap`, `atomos-tree-digest`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`, `atomos-xml`; `hex`, `jiff`, `memchr`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
+| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-arguments`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-error`, `atomos-gettext`, `atomos-lexical-path`, `atomos-roadmap`, `atomos-tree-digest`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`, `atomos-xml`; `hex`, `jiff`, `memchr`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
 | `atomos-debian` | Debian's own formats, read once: dpkg's status among them, which the host's tools are read from ([decision 0273](0273-debian-s-formats-read-once.md)) | `thiserror` |
 | `atomos-diff` | the difference of two sequences and the unified format of two texts' ([decision 0387](0387-one-difference-of-sequences-atomos-diff.md)), by whose longest common subsequence a fold's merge matches each side's rows to the base's | nothing |
 | `atomos-directories` | a person's directories, read once: the XDG Base Directory places and the user directories of `user-dirs.dirs` (amendment of 2026-12-27; roadmap M22.621) | `thiserror` |
@@ -92,12 +93,12 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-intake` | the intake rule of the one upstream watch (roadmap M24.9), one pure function, by which the watch, the snapshot and the toolchain's pin judge an upstream's release; and the one reader of Google's listing of Chromium's releases (roadmap M4.257, amendment of 2026-12-28) | `atomos-json`, `jiff`, `serde`, `thiserror` |
 | `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
 | `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary; its I/O is its purpose | `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror` |
-| `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table | `atomos-namespace` |
+| `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table; the words of the one build of every program, declared once and read by the one reader of command lines (amendment of 2026-12-29, the command spelled by the standard) | `atomos-arguments`, `atomos-namespace` |
 | `atomos-secret-patterns` | the secrets scan of one file and the one redaction of evidence (decision 0059), which the secrets stage and the admission run, by its feature `scan`; and whether a text holds a private key, the one judgement of it (roadmap M0.604) | `memchr`, `regex` |
 | `atomos-statistics` | the statistics every measurement atomos judges is said in, by which the judge of times, the bench and the hardware's records judge | `thiserror` |
 | `atomos-synthetic` | the synthetic heavy user project (decision 0279 section 4), a pure function of its scale, which the bench plans | `atomos-checksum` |
 | `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27); a process's limits, `getrlimit`, `setrlimit`, `prlimit`, `Resource` and `Rlimit` (amendment of 2026-12-28); the workspace's one seeded generator, `random::Seeded`, moved from `atomos-cryptography` so that the flakes' draws and the statistics' tests take it too (amendment of 2026-12-29) | `bitflags`, `libc`, `thiserror` |
-| `atomos-test-world` | the line formats `atomos test` and the prober share, the audit record, and the archive a run is handed, unpacked by the one decoder: one definition for both sides, which `cargo xtask claims` reads a run's answers with | `atomos-archive-decoder`, `atomos-archive-methods`; `hex`, `thiserror` |
+| `atomos-test-world` | the line formats `atomos test` and the prober share, the audit record, and the archive a run is handed, unpacked by the one decoder: one definition for both sides, which `cargo xtask __claims counted` reads a run's answers with | `atomos-archive-decoder`, `atomos-archive-methods`; `hex`, `thiserror` |
 | `atomos-toolchain-file` | the one reader of the toolchain's pin, `rust-toolchain.toml`: rustup's file, not Cargo's (amendment of 2026-12-24) | `atomos-cargo`; `thiserror` |
 | `atomos-tsv` | tab-separated values, read once: a table's form, the columns its reader declares once, its rows read and written by it, and the repository's lists' declaration and rows (amendment of 2026-12-26) | `thiserror` |
 | `atomos-checksum` | the CRCs and the one FNV-1a, its 64 bits and its 128, which the resolved features' inputs, the flakes' seed and the synthetic project's fingerprint are hashed by (amendments of 2026-12-26 and 2026-12-29) | nothing |
@@ -118,6 +119,8 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-lexical-path` | a path made lexically normal, one answer for each case, by which the driver and the rules resolve a joined path (amendment of 2026-12-28, M0.516) | nothing |
 | `atomos-namespace` | the one namespace every name atomos coins is in (decision 0319), whose names the table of programs is spelled with | nothing |
 | `atomos-uri` | RFC 3986's URI references, their authority, their query and percent-encoding, read once, by which the archive bench takes an address, the workspace's reader the repository's URL a manifest's origin declares, and the repository's rules the address an attribution says a mend was offered at ([decision 0366](0366-one-percent-encoding-and-one-file-uri.md), amended 2026-12-29) | `thiserror` |
+| `atomos-version` | the one line every program says to `--version`, the workspace's version and the commit it was built from ([decision 0068](0068-every-program-names-its-commit.md)), which `cargo xtask --version` says (amendment of 2026-12-29, roadmap M3.221) | `atomos-error`, `atomos-revision`, both its build script's alone |
+| `atomos-revision` | the revision a build is made from, as the tooling states it, read and its form held by atomos-version's build script alone (decision 0068) | `thiserror` |
 
 *Amended 2026-12-22 ([decision 0273](0273-debian-s-formats-read-once.md)):*
 the driver links three leaves beyond the table's first list --
@@ -951,6 +954,7 @@ every caller names them in `atomos-syscall-process`, and a crate whose
 tests lower a limit depends on it. The count of `unsafe` sites under the
 `raw` modules does not change: one call and one `Zeroable` moved, none
 added.
+
 ## Amendment of 2026-12-25: the tests admitted from the jobserver, their build a directory of its own (M0.344)
 
 Block stage2order, roadmap M0.344 (D-20261224-0545-5: look for speed to
@@ -1192,3 +1196,72 @@ the statistics' and the bench's tests among them -- draws from it, as
 fills no bytes; what must stay secret is still `atomos-cryptography`'s.
 The flakes' seed is hashed by `atomos-checksum`'s FNV-1a, as before: its
 draws are those it drew before, byte for byte.
+
+## Amendment of 2026-12-29: the command spelled by the command-line standard (M3.221, block toolsgrammar2)
+
+The CI stays this program; its command is spelled as
+[the command-line standard](../cli/standard.md) spells a program's
+commands ([decision 0285](0285-the-command-line-standard.md); the owner's
+decision of 2026-12-23, D-20261223-0659-4: one reader of command lines in
+all of atomos, GNU's). `cargo xtask` is read by `atomos-arguments` from a
+tree declared as data (`atomos_ci::task::grammar`), from which its help
+and its surface are written, and a word it does not take is refused in
+GNU's words before anything is done. Wherever this record writes `cargo
+xtask ci`, read the verb of the tier:
+
+- **The tier is the verb.** `cargo xtask validate` is stage 1, the commit
+  tier; `cargo xtask test` stage 2, the feature tier; `cargo xtask
+  publish` stage 3, the release tier, in place of `ci --tier <tier>`.
+  `cargo xtask test <stage>...` runs the stages named alone, in no tier,
+  as `ci <stage>...` did, their times kept as stages named alone were (D10
+  above): the CI's stages keep their names -- `claims`, `coverage`,
+  `acceptance`, `stage-one` and every other.
+- **`-n/--dry-run` says the plan** and runs nothing, in place of
+  `--plan`; `cargo xtask stage list` lists the stages and their tiers, in
+  place of `--list`; `cargo xtask format [<path>...]` writes the form the
+  rules hold, in place of `fix` (once `--fix`);
+  `cargo xtask build coverage-gaps` writes the list of gaps, in place of
+  `coverage --write-gaps`.
+- **The commit stage is handed its input by name:** `test --message
+  <FILE> commit`, which the commit hook runs, or `test --commits <RANGE>
+  commit`, in place of a positional told apart by its content (CLI-024).
+- **A command that judges is `validate <what>`, one that writes what is
+  generated from the tree `build <what>`** (the coordinator's ruling,
+  2026-12-28): `validate generated`, `validate golden`, `validate derived`,
+  `validate features`, `validate fold`, `validate schedule`, `validate
+  times`; `build generated`, `build golden`, `build derived` (once
+  `derive` and `fold derived`), `build features`, `build binding`, `build
+  unicode`, `build part-times`, `build release`, `build programs`. What
+  shows is a noun with its verb: `history add` and `history show` (once
+  `keep` and `stage-one`), `evidence create` (once `withhold`), `base
+  show`.
+- **A test of a run's record runs again** as `cargo xtask test --record
+  <RUN> --only <TEST>`, in place of `cargo xtask rerun`.
+- **The host:** `cargo xtask doctor` says what the host lacks, in place of
+  `setup --check` (Q-318); `cargo xtask setup` installs it and writes the
+  fold's merge drivers, and `setup control-groups` lays a run's control
+  groups, `setup corpus` the PDF corpus's files a gate reads (once
+  `pdf-lab lay`).
+- **The steps no person types** are hidden and begin with `__` (CLI-006):
+  a job of the driver's own (`__job <id>`), and what the shell script's
+  stages ask of the driver (`__claims`, `__coverage`, `__acceptance`,
+  `__deadlines`, `__suites`, `__gating`, `__conservation`, `__shares`,
+  `__control-groups enter`, `__corpus`, ...).
+- **`--version` says what every program says** ([decision
+  0068](0068-every-program-names-its-commit.md)): the name, the workspace's
+  version and the commit the build was stated from, by `atomos-version`,
+  which the driver links for that line alone, its build script's
+  `atomos-revision` with it (the table above).
+- **The words of the one build of every program** (`build programs`,
+  [decision 0318](0318-one-build-for-every-image.md)) are declared once,
+  as `atomos-arguments` flags in `atomos-programs` (`built_by`), and read
+  by the one reader of command lines in the driver's tree and in the
+  README's test alike.
+
+The stages, the tiers and the exit codes stay, as decision 0424's point 4
+has them: 0 passed, 1 failed, 2 every failure classified by its run, 4
+something skipped, 3 the command line is wrong (the standard's 2, which
+26-clicontract's exit enum turns, with every reader of the codes named in
+roadmap M3.221's row). No
+former spelling is kept (decision 0082): a former word is refused as any
+word the tree does not know, and nothing is warned of as former.

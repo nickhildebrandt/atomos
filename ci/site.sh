@@ -12,7 +12,7 @@
 #   ci/site.sh [--url <address>] [--release <directory>]
 #              [--impressum <file>] [--draft]
 #
-# Every argument goes to `cargo xtask site build` as it is: the address the
+# Every argument goes to `cargo xtask build site` as it is: the address the
 # site is published at (a placeholder without one), the release the
 # download page offers, the Impressum's text file kept outside the
 # repository, and --draft to look at a figure not measured yet as its gap.
@@ -31,5 +31,5 @@ stated="$(python3 -I ci/revision.py "$checkout")"
 day="${stated#*ATOMOS_COMMIT_DATE=}"
 
 ci/manual-diagrams.sh
-cargo xtask manual build
-cargo xtask site build --date "$day" "$@"
+cargo xtask build manual
+cargo xtask build site --date "$day" "$@"

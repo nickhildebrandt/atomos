@@ -17,7 +17,7 @@
 //!    which makes the namespaces and keeps the capabilities a user
 //!    namespace gives its creator, over that namespace alone, and turns
 //!    into
-//! 2. the stage, `cargo xtask programs enter`, which brings the loopback up
+//! 2. the stage, `cargo xtask __programs enter`, which brings the loopback up
 //!    (`ip link set lo up`) and keeps the ephemeral ports to a range where
 //!    one is asked ([`made`]), and starts the program through
 //! 3. util-linux's `setpriv --inh-caps=-all --ambient-caps=-all`, which
@@ -28,12 +28,15 @@
 //! (`ci/machine-bound.tsv`), and the tests behind the `network` feature,
 //! run on it: started through the stage alone, which makes no namespace.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_arguments::{Argument, Flag, FromArgument, Invocation, Kind, Unreadable};
+
 use super::bound::Network;
 use crate::process::Program;
+use crate::task::{self, Misread};
 
 /// util-linux's `unshare`, which makes the namespaces.
 pub const UNSHARE: &str = "/usr/bin/unshare";
@@ -44,17 +47,15 @@ pub const SETPRIV: &str = "/usr/bin/setpriv";
 /// iproute2's `ip`, which brings the loopback up.
 pub const IP: &str = "/usr/sbin/ip";
 
-/// The task of the driver's own the stage of step 2 is
-/// ([`super::stage::enter`]).
-pub const ENTER: [&str; 2] = ["programs", "enter"];
-
 /// How long the loopback's `ip` may take.
 const LOOPBACK: Duration = Duration::from_secs(60);
 
 /// The file of the ephemeral ports' range of the network a process is in.
-const PORTS: &str = "/proc/sys/net/ipv4/ip_local_port_range";
+const PORT_RANGE: &str = "/proc/sys/net/ipv4/ip_local_port_range";
 
-/// The ephemeral ports a program's network is kept to: `low` to `high`.
+/// The ephemeral ports a program's network is kept to: `low` to `high`,
+/// the one range of ports of the driver's commands -- the stage's and the
+/// flakes stage's (`--ports`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ports {
     /// The lowest.
@@ -63,11 +64,75 @@ pub struct Ports {
     pub high: u16,
 }
 
+impl FromArgument for Ports {
+    /// `LOW-HIGH`, its low end not above its high: an inverted range is
+    /// refused here, by name, before the kernel is handed it.
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        word.to_str()
+            .and_then(|said| said.split_once('-'))
+            .and_then(|(low, high)| Some((low.parse().ok()?, high.parse().ok()?)))
+            .filter(|(low, high): &(u16, u16)| low <= high)
+            .map(|(low, high)| Self { low, high })
+            .ok_or_else(|| Unreadable::because("no range of ports, LOW-HIGH, LOW not above HIGH"))
+    }
+}
+
+/// `--network`: the network a program runs in, of the driver's commands
+/// that start one -- the stage's and the flakes stage's.
+pub static NETWORK: Flag = Flag::long(
+    "network",
+    "the network it runs in: own, a user and a network namespace of its own with the loopback \
+     alone, or machine, the machine's",
+)
+.takes(Argument::choice::<Network>("NETWORK"));
+
+/// `--ports`: the ephemeral ports of a network of its own.
+pub static PORTS: Flag = Flag::long(
+    "ports",
+    "the ephemeral ports of a network of its own, LOW to HIGH; the kernel's where none are named",
+)
+.takes(Argument::new("LOW-HIGH", Kind::Text).read_as::<Ports>());
+
+/// `--runner`: the runner the stage binds itself to.
+pub static RUNNER: Flag = Flag::long(
+    "runner",
+    "the process ID of the runner the stage binds itself to, whose end ends it; bound to none \
+     where none is named",
+)
+.takes(Argument::new("ID", Kind::Number).read_as::<u32>());
+
+/// `flag` as a command line writes it, `--` and its long name.
+fn spelled(flag: &Flag) -> OsString {
+    format!("--{}", flag.long.unwrap_or_default()).into()
+}
+
+/// What a command that starts a program says where `--ports` is named
+/// with the machine's network, whose ports are the machine's.
+pub const UNPAIRED: &str = "--ports names the ephemeral ports of a network of its own, not of \
+                            --network machine";
+
+/// The network and ports `invocation` names, `default` where it names no
+/// network; none where it names ports for the machine's network
+/// ([`UNPAIRED`]).
+///
+/// # Errors
+///
+/// [`Misread`]: the tree declares [`NETWORK`] or [`PORTS`] otherwise.
+pub fn asked(
+    invocation: &Invocation,
+    default: Network,
+) -> Result<Option<(Network, Option<Ports>)>, Misread> {
+    let network = task::optional(invocation, &NETWORK)?.unwrap_or(default);
+    let ports: Option<Ports> = task::optional(invocation, &PORTS)?;
+    Ok((network == Network::Own || ports.is_none()).then_some((network, ports)))
+}
+
 /// The program `program`, handed `arguments`, as the runner whose ID is
 /// `runner` starts it in `network` through `driver`, the driver's own
 /// program: the words of the one command, the first the program the
-/// runner starts. A runner that is none binds nothing: the flakes stage's,
-/// whose programs `timeout` starts, and ends.
+/// runner starts, the stage of step 2 the driver's command
+/// [`super::ENTER`] ([`super::stage::enter`]). A runner that is none binds
+/// nothing: the flakes stage's, whose programs `timeout` starts, and ends.
 #[must_use]
 pub fn command(
     driver: &Path,
@@ -92,29 +157,26 @@ pub fn command(
         );
     }
     words.push(driver.as_os_str().to_owned());
-    words.extend(ENTER.map(OsString::from));
-    words.push(
-        runner
-            .map_or_else(|| "-".to_owned(), |runner| runner.to_string())
-            .into(),
-    );
-    words.push(network.word().into());
-    words.push(
-        ports
-            .map_or_else(
-                || "-".to_owned(),
-                |ports| format!("{}-{}", ports.low, ports.high),
-            )
-            .into(),
-    );
+    words.extend([super::PROGRAMS.name, super::ENTER.name].map(OsString::from));
+    if let Some(runner) = runner {
+        words.extend([spelled(&RUNNER), runner.to_string().into()]);
+    }
+    words.extend([spelled(&NETWORK), network.word().into()]);
+    if let Some(ports) = ports {
+        words.extend([
+            spelled(&PORTS),
+            format!("{}-{}", ports.low, ports.high).into(),
+        ]);
+    }
     words.push("--".into());
     words.push(program.into());
     words.extend(arguments.iter().map(OsString::from));
     words
 }
 
-/// What `programs enter` was handed: `<runner> own|machine <low>-<high>|-
-/// -- <program> [<argument>...]`.
+/// What `__programs enter` was handed: `[--runner ID] --network
+/// own|machine [--ports LOW-HIGH] -- PROGRAM [ARGUMENT...]`, as its tree
+/// reads it ([`super::ENTER`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entered {
     /// The runner's ID, where it binds the program to its runner.
@@ -125,37 +187,6 @@ pub struct Entered {
     pub ports: Option<Ports>,
     /// The program and its arguments.
     pub program: Vec<String>,
-}
-
-/// `arguments` read as `programs enter` takes them; none where they are no
-/// such words.
-#[must_use]
-pub fn entered(arguments: &[String]) -> Option<Entered> {
-    let [runner, network, ports, separator, program @ ..] = arguments else {
-        return None;
-    };
-    if separator != "--" || program.is_empty() {
-        return None;
-    }
-    let ports = match ports.as_str() {
-        "-" => None,
-        range => {
-            let (low, high) = range.split_once('-')?;
-            Some(Ports {
-                low: low.parse().ok()?,
-                high: high.parse().ok()?,
-            })
-        }
-    };
-    Some(Entered {
-        runner: match runner.as_str() {
-            "-" => None,
-            runner => Some(runner.parse().ok()?),
-        },
-        network: Network::of(network)?,
-        ports,
-        program: program.to_vec(),
-    })
 }
 
 /// Where a program runs, as a person reads it.
@@ -182,7 +213,7 @@ pub enum Unmade {
         said: String,
     },
     /// The ephemeral ports could not be kept to their range.
-    #[error("{PORTS} could not be written")]
+    #[error("{PORT_RANGE} could not be written")]
     Ports(#[source] std::io::Error),
 }
 
@@ -208,7 +239,8 @@ pub fn made(entered: &Entered) -> Result<Vec<String>, Unmade> {
         });
     }
     if let Some(ports) = entered.ports {
-        std::fs::write(PORTS, format!("{} {}\n", ports.low, ports.high)).map_err(Unmade::Ports)?;
+        std::fs::write(PORT_RANGE, format!("{} {}\n", ports.low, ports.high))
+            .map_err(Unmade::Ports)?;
     }
     let mut words = vec![
         SETPRIV.to_owned(),
@@ -222,17 +254,20 @@ pub fn made(entered: &Entered) -> Result<Vec<String>, Unmade> {
 
 #[cfg(test)]
 mod tests {
-    use std::ffi::OsString;
+    use std::ffi::{OsStr, OsString};
     use std::path::Path;
 
-    use super::{Entered, Network, Ports, command, entered};
+    use atomos_arguments::FromArgument;
+
+    use super::{Network, Ports, command};
 
     fn words(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()
     }
 
     /// Verifies: REQ-CI-613. Technique: partition. Oracle: specification.
-    /// Own and machine, with ports and without: the module's steps.
+    /// Own and machine, with a runner and ports and without: the module's
+    /// steps, the stage named by its options.
     #[test]
     fn a_program_is_started_through_the_namespace_s_steps_or_the_stage_alone() {
         let own = command(
@@ -254,10 +289,13 @@ mod tests {
             "--keep-caps",
             "--",
             "/driver",
-            "programs",
+            "__programs",
             "enter",
+            "--runner",
             "7",
+            "--network",
             "own",
+            "--ports",
             "40000-41023",
             "--",
             "/test",
@@ -269,7 +307,7 @@ mod tests {
         assert_eq!(own, expected);
         let machine = command(
             Path::new("/driver"),
-            Some(7),
+            None,
             Network::Machine,
             None,
             "/test",
@@ -278,59 +316,41 @@ mod tests {
         assert_eq!(
             machine,
             [
-                "/driver", "programs", "enter", "7", "machine", "-", "--", "/test"
+                "/driver",
+                "__programs",
+                "enter",
+                "--network",
+                "machine",
+                "--",
+                "/test"
             ]
             .map(OsString::from)
             .to_vec()
         );
     }
 
-    /// Verifies: REQ-CI-613. Technique: syntax. Oracle: relation.
-    /// The stage's words read back as the runner writes them, and each
-    /// production broken once.
+    /// Verifies: REQ-CI-613. Technique: boundary -- a range of one port,
+    /// the whole range, an inverted range and words of no range. Oracle:
+    /// specification (`LOW-HIGH`, LOW not above HIGH, each a port).
     #[test]
-    fn the_stage_reads_what_the_runner_hands_it_and_refuses_anything_else() {
-        let handed: Vec<String> = command(
-            Path::new("/driver"),
-            Some(7),
-            Network::Own,
-            Some(Ports { low: 1, high: 2 }),
-            "/test",
-            &words(&["a"]),
-        )
-        .iter()
-        .skip(9)
-        .map(|word| word.to_string_lossy().into_owned())
-        .collect();
+    fn a_range_of_ports_is_read_low_to_high_and_an_inverted_one_refused() {
+        let read = |word: &str| Ports::from_argument(OsStr::new(word)).ok();
         assert_eq!(
-            entered(&handed),
-            Some(Entered {
-                runner: Some(7),
-                network: Network::Own,
-                ports: Some(Ports { low: 1, high: 2 }),
-                program: words(&["/test", "a"]),
+            read("40000-40000"),
+            Some(Ports {
+                low: 40_000,
+                high: 40_000
             })
         );
         assert_eq!(
-            entered(&words(&["-", "machine", "-", "--", "/test"]))
-                .map(|entered| (entered.runner, entered.ports)),
-            Some((None, None))
+            read("0-65535"),
+            Some(Ports {
+                low: 0,
+                high: 65_535
+            })
         );
-        assert_eq!(
-            command(Path::new("/driver"), None, Network::Own, None, "/test", &[])[9],
-            OsString::from("-")
-        );
-        for refused in [
-            &["7", "own", "-", "--"][..],
-            &["7", "own", "-", "-", "/test"],
-            &["7", "world", "-", "--", "/test"],
-            &["seven", "own", "-", "--", "/test"],
-            &["7", "own", "1", "--", "/test"],
-            &["7", "own", "a-2", "--", "/test"],
-            &["7", "own", "1-b", "--", "/test"],
-            &["7", "own"],
-        ] {
-            assert_eq!(entered(&words(refused)), None, "{refused:?}");
+        for refused in ["41023-40000", "1", "a-2", "1-b", "1-65536", "-", ""] {
+            assert_eq!(read(refused), None, "{refused}");
         }
     }
 }

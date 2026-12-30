@@ -5,7 +5,7 @@
 //! D-20261224-0010): what is signed is the one build's list of sums, checked
 //! against its statement and the commit.
 //!
-//! **The seam** ([`sign`], `cargo xtask release sign <exchange>`) is the one
+//! **The seam** ([`sign`], `cargo xtask __release sign EXCHANGE`) is the one
 //! program the release key is opened for: its unit
 //! (`ci/jobs/atomos-release-sign.service`) has systemd open both private
 //! halves -- a file the owner keeps (D-20261223-0652-2), held as encrypted
@@ -19,7 +19,7 @@
 //! what it checked ([`Release`]) and what it wrote of it, and nothing it was
 //! told.
 //!
-//! **The lane** ([`request`], `cargo xtask release request`) runs beside it
+//! **The lane** ([`request`], `cargo xtask __release request`) runs beside it
 //! as the lane's account: the same checks first, so that a build that does
 //! not attest the commit is said without asking the key; then, as the lane
 //! reads the repository, the statement's version and lock list held to the
@@ -30,7 +30,7 @@
 //! and each signature verified against the project's public half in the
 //! repository.
 //!
-//! **Two builds compared** ([`compared`], `cargo xtask release compare`):
+//! **Two builds compared** ([`compared`], `cargo xtask release verify`):
 //! the tool that shows whether two builds of one commit made the same bytes
 //! -- a test of repeatability, never a condition of the signature -- with
 //! `diffoscope`'s report on the first artefact that differs kept where it
@@ -312,7 +312,7 @@ pub fn agreed(first: &Built, second: &Built, commit: &str) -> Result<Agreed, Ref
     Ok(agreed)
 }
 
-/// Two builds' directories compared, as `cargo xtask release compare`
+/// Two builds' directories compared, as `cargo xtask release verify`
 /// does: the list they agree on, the commit both built; or the refusal,
 /// kept with `diffoscope`'s report on the first artefact that differs in
 /// `evidence` where one is named ([`evidence::kept`]).

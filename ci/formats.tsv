@@ -7,7 +7,7 @@
 # read the format through it, and the decision that makes it the one owner.
 #
 # A library is refused by cargo-deny to every crate but its owners:
-# `cargo xtask fix` writes its entry into deny.toml's `[bans] deny`,
+# `cargo xtask format` writes its entry into deny.toml's `[bans] deny`,
 # its `wrappers` the owner, the foreign crates that build on the library
 # (`foreign:`, a dependency's own concern), the crates whose tests take it
 # as their reference and the fuzz project where its row's targets use it

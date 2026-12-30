@@ -17,7 +17,7 @@
 //! Every manifest is believed only as the Rust project signs it (decision
 //! 0045, Q-283): fetched with its detached signature, and handed to the
 //! engine's own reader, which the driver links none of (decision 0200), as
-//! a program of its own -- `cargo xtask rust verify`, the copy the jobs'
+//! a program of its own -- `cargo xtask rust-release verify`, the copy the jobs'
 //! install laid beside the task program, or a checkout's own, built first
 //! -- whose one line of JSON names the release ([`Release`]). A stable
 //! release older than the newest one recorded is refused: a signed
@@ -38,7 +38,7 @@
 //! ([`BELIEVED`]): the hashes of the artefacts a toolchain of it is made
 //! of. Where rustup installs a release on a machine -- the release the
 //! tree pins, before a gate runs under it -- what it installed is held to
-//! that record ([`as_recorded`]; `cargo xtask schedule check toolchain-snapshot
+//! that record ([`as_recorded`]; `cargo xtask validate schedule toolchain-snapshot
 //! <release>`): rustup checks each download against the manifest it
 //! fetches, over TLS alone, and keeps that manifest beside what it
 //! installed, so a toolchain whose kept manifest names the record's hash
@@ -88,19 +88,19 @@ pub const GATED: &str = "gated";
 /// The word what the refresh says begins with where a person must act.
 pub const ATTENTION: &str = "attention:";
 
-/// The program that holds `cargo xtask rust verify`, and the name of the
+/// The program that holds `cargo xtask rust-release verify`, and the name of the
 /// copy the jobs' install lays beside the task program.
 pub const VERIFIER: &str = "atomos-manual-build";
 
-/// `cargo xtask rust verify` as the copy the jobs' install laid in
+/// `cargo xtask rust-release verify` as the copy the jobs' install laid in
 /// `libexec` runs it: the scheduled job's, which keeps no checkout.
 #[must_use]
 pub fn installed(libexec: &Path) -> Verifier {
-    Verifier::Built(Program::new(libexec.join(VERIFIER)).args(["rust", "verify"]))
+    Verifier::Built(Program::new(libexec.join(VERIFIER)).args(["rust-release", "verify"]))
 }
 
-/// `cargo xtask rust verify` as a checkout at `root` runs it: built there
-/// first, as `cargo xtask rust` builds it, by cargo.
+/// `cargo xtask rust-release verify` as a checkout at `root` runs it:
+/// built there first, by cargo.
 #[must_use]
 pub fn checkout(root: &Path) -> Verifier {
     Verifier::Checkout(Program::cargo().current_dir(root))
@@ -113,8 +113,9 @@ pub const BUILDING: Duration = Duration::from_hours(1);
 /// What believes a release's manifest.
 #[derive(Debug, Clone)]
 pub enum Verifier {
-    /// A program built already: `cargo xtask rust verify`, to which the
-    /// manifest's and its signature's paths are added.
+    /// A program built already: `cargo xtask rust-release verify`, to which
+    /// the signature's path, after `--signature`, and the manifest's are
+    /// added.
     Built(Program),
     /// A checkout's own, built by this cargo in its working directory
     /// before the refresh asks it.
@@ -627,8 +628,9 @@ fn published(
     }
     let said = verifier
         .clone()
-        .arg(&manifest)
+        .arg("--signature")
         .arg(&signature)
+        .arg(&manifest)
         .output(REFRESHING)
         .map_err(|source| Error::Fetched {
             what: "the verifier's word on a release's manifest",
@@ -689,9 +691,8 @@ pub fn refresh(place: &Path, sources: &Sources) -> Result<Vec<String>, Error> {
 fn verifier_of(sources: &Sources) -> Result<Program, Error> {
     Ok(match &sources.verifier {
         Verifier::Built(verifier) => verifier.clone(),
-        Verifier::Checkout(cargo) => {
-            Program::new(built(cargo.clone()).map_err(Error::Unbuilt)?).args(["rust", "verify"])
-        }
+        Verifier::Checkout(cargo) => Program::new(built(cargo.clone()).map_err(Error::Unbuilt)?)
+            .args(["rust-release", "verify"]),
     })
 }
 
@@ -864,13 +865,13 @@ fn taken(
         ),
         Some(record) => format!(
             "{ATTENTION} the candidate of Rust {} was built again ({}): what ran under the one \
-             before does not count; cargo xtask ci candidate runs the tree under this one",
+             before does not count; cargo xtask test candidate runs the tree under this one",
             candidate.said,
             differing(record, candidate).join(", ")
         ),
         None => format!(
             "{ATTENTION} Rust {} is signed on {}, the release's own build before its day: \
-             cargo xtask ci candidate runs the tree under it, and the pin commit waits for the \
+             cargo xtask test candidate runs the tree under it, and the pin commit waits for the \
              release",
             candidate.said, sources.candidates
         ),
@@ -937,10 +938,10 @@ cp "$file" "$output" && printf 200
     /// The verifier as the tests' own: a manifest whose signature says
     /// `signed` is believed, and said as it is -- the server's manifests
     /// are the releases' records -- and any other refused, in the words of
-    /// `cargo xtask rust verify`; the two paths its last arguments, after
-    /// `rust verify` where it was built from a checkout.
+    /// `cargo xtask rust-release verify`; the signature's path after
+    /// `--signature`, and the manifest's last.
     const VERIFIER: &str = r#"#!/bin/bash
-manifest=${@: -2:1} signature=${@: -1}
+manifest=${@: -1} signature=${@: -2:1}
 [ "$(cat "$signature")" = signed ] || { echo "error: $manifest is not a release of Rust's as its project signs one: its manifest: a signature by no key of the keyring" >&2; exit 1; }
 cat "$manifest"
 "#;
@@ -1146,7 +1147,7 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
             said[1],
             format!(
                 "{ATTENTION} Rust 1.101.0 (0123abcde 2026-12-22) is signed on https://dev-static.test, \
-                 the release's own build before its day: cargo xtask ci candidate runs the tree \
+                 the release's own build before its day: cargo xtask test candidate runs the tree \
                  under it, and the pin commit waits for the release"
             )
         );
@@ -1195,7 +1196,7 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
             format!(
                 "{ATTENTION} the candidate of Rust 1.101.0 (0123abcde 2026-12-22) was built again \
                  (rustc x86_64-unknown-linux-gnu: bbbbbbbbbbbb then cccccccccccc): what ran under \
-                 the one before does not count; cargo xtask ci candidate runs the tree under this one"
+                 the one before does not count; cargo xtask test candidate runs the tree under this one"
             )
         );
         assert_eq!(fixture.recorded().as_ref(), Some(&respun));

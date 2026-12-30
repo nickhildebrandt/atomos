@@ -1,5 +1,5 @@
 # The bounds of the hardware harness's command line, which the program
-# refuses past and `cargo xtask hardware` refuses before it asks a machine,
+# refuses past and `cargo xtask machine` refuses before it asks a machine,
 # and the idle claims' times in seconds -- their rest where none is given,
 # the longest wait for a desktop's blanking, the settling after the touch --
 # which the controller sizes its looks at a resting machine by: the

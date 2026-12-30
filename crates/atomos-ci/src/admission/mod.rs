@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A run of acceptance tests admitted by the memory their machines are
-//! given: `cargo xtask acceptance`, the effect stage's runner of its tests
+//! given: `cargo xtask __acceptance`, the effect stage's runner of its tests
 //! (Q-188, Q-288), the measurements' and the release tier's machines'
 //! alike.
 //!
@@ -68,7 +68,7 @@
 //! and its name, one thread -- in its crate's directory, what it says
 //! written to `<results>/<test>.log`. Where the stage laid its run in
 //! control groups (`atomos_ci::control_groups`), it is born in its group
-//! under `tests/` (`cargo xtask control-groups exec`), is told its group
+//! under `tests/` (`cargo xtask __control-groups enter`), is told its group
 //! under `builds/`, its two groups' memory is read every [`LOOK`] --
 //! what they hold that the kernel cannot give back at once
 //! (`atomos_syscall_process::control_group::Group::memory_held`), never
@@ -116,12 +116,14 @@ use std::process::ExitCode;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
+use atomos_arguments::{Argument, Arity, Command, Invocation, Kind, Operand};
 use atomos_output::Output;
 use atomos_syscall_process::control_group::Group;
 
 use crate::control_groups;
 use crate::history::{self, Fields};
 use crate::process::{Program, Started};
+use crate::task::{Misread, grammar, operand};
 use broker::{Broker, Event};
 use ledger::{Account, Free, Ledger, Refusal, Ticket};
 
@@ -152,7 +154,7 @@ pub const BUILDS: &str = "ATOMOS_ACCEPTANCE_BUILDS";
 pub const CASE: &str = "ATOMOS_ACCEPTANCE_CASE";
 
 /// The variable a test is told the root of Debian's pinned programs in, as
-/// the stage laid them out (`cargo xtask oracles lay`, decision 0077) and
+/// the stage laid them out (`cargo xtask build oracles`, decision 0077) and
 /// named them to the runner, which `atomos_testkit::oracle::ENVIRONMENT`
 /// reads: handed on to every test where the stage named one (REQ-CI-570).
 pub const ORACLES: &str = "ATOMOS_ORACLES";
@@ -252,7 +254,7 @@ pub struct Run {
     /// The scope the stage laid its control groups in, where it did.
     pub scope: Option<PathBuf>,
     /// The program a test is born in its group by: the driver itself,
-    /// `control-groups exec`.
+    /// `__control-groups enter`.
     pub driver: PathBuf,
     /// The crate's directory, where each test runs.
     pub directory: PathBuf,
@@ -529,9 +531,9 @@ impl Runner<'_> {
             .map_err(|error| atomos_error::said(&error));
         let program = match &run.scope {
             Some(scope) => Program::new(&run.driver)
-                .args(["control-groups", "exec"])
+                .args(["__control-groups", "enter"])
                 .arg(scope)
-                .args([test.name.as_str(), "--"])
+                .arg(test.name.as_str())
                 .arg(&run.binary)
                 .args(arguments),
             None => Program::new(&run.binary).args(arguments),
@@ -1031,43 +1033,139 @@ fn written(run: &Run, test: &str, done: &str) -> Result<(), Error> {
     std::fs::write(&path, done).map_err(|source| Error::Unwritten(test.to_owned(), path, source))
 }
 
-/// What a misused `acceptance` says.
-pub const USAGE: &str = "acceptance takes <memory> <tier> <jobs> <scope|-> <directory> <binary> \
-                         <results> [--ignored], each test's deadline in seconds and its name on \
-                         standard input, a tab between, a line each";
+/// `__acceptance`: the effect stage's runner of its acceptance tests,
+/// which the stage starts and no person types (CLI-006); the tests named on
+/// standard input, each its deadline in seconds and its name, a tab
+/// between, a line each.
+pub static ACCEPTANCE: Command = Command {
+    shown: false,
+    flags: &[&grammar::IGNORED],
+    operands: &[
+        Operand::new(
+            Argument::new("MEMORY", Kind::Path),
+            Arity::One,
+            "the history of what each test held",
+        ),
+        Operand::new(
+            Argument::new("TIER", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "the tier the history keeps the runs under",
+        ),
+        Operand::new(
+            Argument::new("JOBS", Kind::Number).read_as::<usize>(),
+            Arity::One,
+            "how many tests may run at once",
+        ),
+        Operand::new(
+            Argument::new("SCOPE", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "the control group laid for the run, or - for none",
+        ),
+        Operand::new(
+            Argument::new("DIRECTORY", Kind::Path),
+            Arity::One,
+            "the run's directory",
+        ),
+        Operand::new(
+            Argument::new("BINARY", Kind::Path),
+            Arity::One,
+            "the test program",
+        ),
+        Operand::new(
+            Argument::new("RESULTS", Kind::Path),
+            Arity::One,
+            "where each test's result is written",
+        ),
+    ],
+    exits: grammar::TASK_EXITS,
+    ..Command::named(
+        "__acceptance",
+        "Run the acceptance tests named on standard input, by their machines' memory",
+    )
+};
 
-/// `cargo xtask acceptance <memory> <tier> <jobs> <scope|-> <directory>
-/// <binary> <results> [--ignored]`: the tests named on standard input run
+/// `cargo xtask __acceptance <MEMORY> <TIER> <JOBS> <SCOPE> <DIRECTORY>
+/// <BINARY> <RESULTS> [--ignored]`: the tests named on standard input run
 /// ([`run`]) in the room this process's own control group and the host
 /// leave ([`room`]), each estimated by the history of what it held in
-/// `<memory>` ([`needs`]); answers the most that ran at once.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
-    let (asked, ignored) = match words.as_slice() {
-        [asked @ .., "--ignored"] => (asked, true),
-        asked => (asked, false),
-    };
-    let [memory, tier, jobs, scope, directory, binary, results] = asked else {
-        output.error(USAGE);
-        return ExitCode::from(crate::task::USAGE);
-    };
-    let Ok(jobs) = jobs.parse::<usize>() else {
-        output.error(USAGE);
-        return ExitCode::from(crate::task::USAGE);
-    };
+/// `<MEMORY>` ([`needs`]); answers the most that ran at once. A line of
+/// standard input that is no test's deadline and name fails it.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub(crate) fn started(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let memory: PathBuf = operand(invocation, 0)?;
+    let tier: String = operand(invocation, 1)?;
+    let jobs: usize = operand(invocation, 2)?;
+    let scope: String = operand(invocation, 3)?;
+    let directory: PathBuf = operand(invocation, 4)?;
+    let binary: PathBuf = operand(invocation, 5)?;
+    let results: PathBuf = operand(invocation, 6)?;
+    let ignored = invocation.flag(&grammar::IGNORED);
+    Ok(acceptance(
+        &Asked {
+            memory,
+            tier,
+            jobs,
+            scope,
+            directory,
+            binary,
+            results,
+            ignored,
+        },
+        output,
+    ))
+}
+
+/// What `__acceptance` was asked, its words read.
+struct Asked {
+    /// The history of what each test held.
+    memory: PathBuf,
+    /// The tier the history keeps the runs under.
+    tier: String,
+    /// How many tests may run at once.
+    jobs: usize,
+    /// The control group laid for the run, or `-`.
+    scope: String,
+    /// The run's directory.
+    directory: PathBuf,
+    /// The test program.
+    binary: PathBuf,
+    /// Where each test's result is written.
+    results: PathBuf,
+    /// The ignored tests alone.
+    ignored: bool,
+}
+
+/// `__acceptance`'s work, its words read.
+fn acceptance(asked: &Asked, output: &Output) -> ExitCode {
+    let Asked {
+        memory,
+        tier,
+        jobs,
+        scope,
+        directory,
+        binary,
+        results,
+        ignored,
+    } = asked;
     let mut listed = String::new();
     let tests = std::io::Read::read_to_string(&mut std::io::stdin(), &mut listed)
         .ok()
         .and_then(|_| listed.lines().map(test).collect::<Option<Vec<Test>>>());
     let Some(tests) = tests else {
-        output.error(USAGE);
-        return ExitCode::from(crate::task::USAGE);
+        output.error(
+            "__acceptance reads each test's deadline in seconds and its name on standard input, \
+             a tab between, a line each",
+        );
+        return ExitCode::FAILURE;
     };
-    let history = match history::read(Path::new(memory)) {
+    let history = match history::read(memory) {
         Ok(read) => {
             // Its level begins anew where it was of an older form, said once.
             if read.left_behind
-                && let Some(said) = history::begun_anew(&[Path::new(memory)])
+                && let Some(said) = history::begun_anew(&[memory.as_path()])
             {
                 output.note(&said);
             }
@@ -1089,14 +1187,14 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
             ))
         })
         .map(|(driver, host, (placed, told))| Run {
-            jobs,
+            jobs: *jobs,
             host,
-            scope: (*scope != "-").then(|| PathBuf::from(scope)),
+            scope: (scope != "-").then(|| PathBuf::from(scope)),
             driver,
-            directory: PathBuf::from(directory),
-            binary: PathBuf::from(binary),
-            results: PathBuf::from(results),
-            ignored,
+            directory: directory.clone(),
+            binary: binary.clone(),
+            results: results.clone(),
+            ignored: *ignored,
             sockets: std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
             placed,
             told,
@@ -1176,7 +1274,7 @@ pub enum Unplaced {
 /// loader's path ([`LIBRARY_PATH`]), then those cargo's configuration may
 /// give ([`atomos_cargo::configuration::ENVIRONMENT`]) -- what a process
 /// the driver starts on its way to a test hands on of its own environment
-/// (`cargo xtask flakes enter`).
+/// (`cargo xtask __flakes enter`).
 pub fn placed_names() -> impl Iterator<Item = &'static str> {
     PLACED
         .into_iter()
@@ -1488,8 +1586,8 @@ fn handed(directory: &Path, binary: &Path) -> Result<Handed, Unplaced> {
 }
 
 /// `program`, which a process of the driver's becomes or starts on its way
-/// to a test program (`cargo xtask flakes enter`, `cargo xtask
-/// control-groups exec`), handed on of this process's own environment what
+/// to a test program (`cargo xtask __flakes enter`, `cargo xtask
+/// __control-groups enter`), handed on of this process's own environment what
 /// [`as_cargo_runs`] handed it by name -- what cargo tells a program of its
 /// package ([`crate::flakes::enter::CARGO_TOLD`]) and what was placed
 /// ([`placed_names`]) -- which `crate::process` would otherwise withhold

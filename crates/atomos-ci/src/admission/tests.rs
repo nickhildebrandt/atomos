@@ -104,13 +104,13 @@ fn named(name: &str) -> Test {
 }
 
 /// A driver in `here` that bears a test in its groups, as `cargo xtask
-/// control-groups exec` does, writing `<test>.born` where it does.
+/// __control-groups enter` does, writing `<test>.born` where it does.
 fn driver_in(here: &Path) -> PathBuf {
     let driver = here.join("driver");
     atomos_testkit::executable::write(
         &driver,
-        "#!/bin/sh\n[ \"$1 $2 $5\" = 'control-groups exec --' ] || exit 9\n\
-         printf '%s\\n' \"$4\" >\"$4.born\"\nshift 5\nexec \"$@\"\n",
+        "#!/bin/sh\n[ \"$1 $2\" = '__control-groups enter' ] || exit 9\n\
+         printf '%s\\n' \"$4\" >\"$4.born\"\nshift 4\nexec \"$@\"\n",
         0o755,
     );
     driver

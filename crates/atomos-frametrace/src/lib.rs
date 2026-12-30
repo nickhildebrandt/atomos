@@ -4,8 +4,8 @@
 //! 0225; desktop-quality FL-3, FL-14, FL-15, FL-20 to FL-22): whether every
 //! frame of an animation reached the screen, judged by the kernel alone.
 //!
-//! The library holds the harness whole; `cargo xtask frametrace` gives its
-//! commands ([`command`]) their grammar, as every tool of the project lives
+//! The library holds the harness whole; `cargo xtask trace`, `animation`,
+//! `latency` and `frame` give its commands ([`command`]) their grammar, as every tool of the project lives
 //! in the CI folder. Its fuzz targets and the desktop's QEMU suites
 //! (roadmap M22.32) link it, and the suites' tests write their scenes with
 //! [`scene`]; no crate of a build depends on it.

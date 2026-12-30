@@ -1,47 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask generate [--check] [<name>...]`: every generated file of the
-//! repository written again by the one command (STD-STRUCT-15, STD-UNI-05),
-//! each by the command `ci/generated.tsv` names for it; `--check` writes
-//! nothing and fails where a file is not what its command writes now.
+//! `cargo xtask build generated [<GENERATOR>...]`: every generated file of
+//! the repository written again by the one command (STD-STRUCT-15,
+//! STD-UNI-05), each by the command `ci/generated.tsv` names for it; `cargo
+//! xtask validate generated [<GENERATOR>...]` writes nothing and fails where
+//! a file is not what its command writes now.
 //!
 //! The registry is read as the conformance rule C-GENERATED-1 reads it
-//! ([`atomos_conformance::generated::registered`]), and each row's
-//! generator is run where it is one of the tree's:
+//! ([`atomos_conformance::generated::registered`]), each row's command of
+//! `cargo xtask` read by the driver's tree as a person's would be, and each
+//! row's generator is run where it is one of the tree's:
 //!
 //! - the driver's own, which it writes without the product: `cargo xtask
-//!   generate host-tools`, `docs/host-tools.md` from `ci/tools.tsv`
-//!   ([`crate::tools::page`]); `cargo xtask generate dependencies`,
+//!   build generated host-tools`, `docs/host-tools.md` from `ci/tools.tsv`
+//!   ([`crate::tools::page`]); `cargo xtask build generated dependencies`,
 //!   `docs/dependencies.md` from the locks, the manifests and
 //!   `ci/dependencies.tsv` ([`atomos_conformance::dependencies::page`]),
 //!   which the `deps` stage's rule C-DEPS-1 holds the page to in stage 1;
-//!   and `cargo xtask generate development-machine`, the figures of
+//!   and `cargo xtask build generated development-machine`, the figures of
 //!   `docs/development-machine.md` from the measurement it cites
 //!   ([`crate::development_machine::page`]);
-//! - every other `cargo xtask generate <name>`: handed to
-//!   `atomos-manual-build`, which links the product the driver does not,
-//!   told which names are the driver's so that it holds the rest of the
-//!   registry to its own generators;
-//! - `cargo xtask bless [--ignored] <package> <test> ...`: that test, run
-//!   with `ATOMOS_BLESS=1` to write its files ([`crate::bless`]), or
-//!   without it under `--check`, where it fails on a file it would write
-//!   otherwise.
+//! - every other `cargo xtask build generated <GENERATOR>`: handed to
+//!   `atomos-manual-build` as `__generate`, which links the product the
+//!   driver does not, told which names are the driver's so that it holds
+//!   the rest of the registry to its own generators;
+//! - `cargo xtask build golden [--ignored] --package <CRATE> --test <TEST>
+//!   ...`: that test, run with `ATOMOS_BLESS=1` to write its files
+//!   ([`crate::bless`]), or without it under `validate`, where it fails on
+//!   a file it would write otherwise.
 //!
-//! Generators named after the options run alone, each a `cargo xtask
-//! generate <name>` some row names; with none named, every row's command
-//! runs, and a row written from outside the tree -- an upstream's data, a
-//! package, the network -- is said with its command, and not run: a row
-//! that names no tree's generator, or one whose check is its own (`held:`),
-//! whichever command writes it. A run that writes
-//! lists every file it changed, as `cargo xtask bless` lists a test's,
+//! Generators named run alone, each one some row names; with none named,
+//! every row's command runs, and a row written from outside the tree -- an
+//! upstream's data, a package, the network -- is said with its command, and
+//! not run: a row that names no tree's generator, or one whose check is its
+//! own (`held:`), whichever command writes it; a row derived where a tree
+//! is put together (`derived:`) is said too, and left to `cargo xtask build
+//! derived` ([`crate::derive`]). A run that writes lists every file it
+//! changed, as `cargo xtask build golden` lists a test's,
 //! once, in `target/bless/written.tsv`: the list a build machine's files
 //! are brought back by (decision 0252).
 //!
 //! Verifies: STD-STRUCT-15, STD-UNI-05.
 
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
 
+use atomos_arguments::{Argument, Arity, Command, Environment, Example, Invocation, Kind, Operand};
 use atomos_conformance::dependencies::{self, Licences};
 use atomos_conformance::generated::{REGISTRY, Registered, registered};
 use atomos_output::{Outcome, Output};
@@ -50,13 +55,74 @@ use crate::bless::{self, Test};
 use crate::deps::metadata;
 use crate::development_machine::{self, Malformed};
 use crate::process::Program;
+use crate::task::grammar::{NAME, PROGRAM, TASK_EXITS};
+use crate::task::{Misread, operands};
 use crate::tools;
 
-/// The command of a generator of `cargo xtask generate`, before its name.
-const GENERATE: &str = "cargo xtask generate ";
+/// The command of a generator of `cargo xtask build generated`, before its
+/// name.
+const GENERATE: &str = "cargo xtask build generated ";
 
-/// The command of a test that writes its files, before its words.
-const BLESS: &str = "cargo xtask bless ";
+/// The hidden command of `atomos-manual-build` the product's generators
+/// are handed to.
+const HANDED: &str = "__generate";
+
+/// The generators named, or every one: the operand of both commands.
+/// A generator's name is no word of the grammar's: the registry's rows,
+/// `ci/generated.tsv`, are the one place generators are named, and the run
+/// refuses a name none of them gives ([`Error::Unknown`]), so that a new
+/// generator needs no line here.
+const GENERATORS: Operand = Operand::new(
+    Argument::new("GENERATOR", Kind::Name("generator")).read_as::<String>(),
+    Arity::Any,
+    "a generator, as a row of ci/generated.tsv names it; every row's command where none is named",
+);
+
+/// `build generated`: every generated file written again, attached beneath
+/// `build`.
+pub static BUILD_GENERATED: Command = Command {
+    description: "Runs the command ci/generated.tsv names for each generated file of the tree: \
+                  the driver's own pages, the product's generators by atomos-manual-build, and \
+                  every test that writes its golden files, each once. A file written from \
+                  outside the tree is named with its command and not run. Every file the run \
+                  changed is listed in target/bless/written.tsv, as build golden lists a test's. \
+                  A file derived where a tree is put together is named, and left to build \
+                  derived.",
+    operands: &[GENERATORS],
+    examples: &[
+        Example {
+            line: "cargo xtask build generated",
+            says: "every generated file of the tree written again",
+        },
+        Example {
+            line: "cargo xtask build generated vocabulary",
+            says: "what Vale reads of the manual's terminology written again, alone",
+        },
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "generated",
+        "Write every generated file again by its generator, or those named",
+    )
+};
+
+/// `validate generated`: every generated file compared with what its
+/// generator writes, attached beneath `validate`.
+pub static VALIDATE_GENERATED: Command = Command {
+    description: "Runs what build generated runs, writing nothing: each generator compares its \
+                  files, and each test that writes golden files runs without writing them, \
+                  failing where a file differs.",
+    operands: &[GENERATORS],
+    examples: &[Example {
+        line: "cargo xtask validate generated host-tools",
+        says: "the page of the host's tools held to ci/tools.tsv",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "generated",
+        "Compare every generated file with what its generator writes",
+    )
+};
 
 /// The generator of the page of the host's tools, the driver's own.
 pub const HOST_TOOLS: &str = "host-tools";
@@ -89,7 +155,7 @@ impl Driver {
         Self::DevelopmentMachine,
     ];
 
-    /// Its word, as `cargo xtask generate` takes it.
+    /// Its word, as `cargo xtask build generated` takes it.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
@@ -97,6 +163,12 @@ impl Driver {
             Self::Dependencies => DEPENDENCIES,
             Self::DevelopmentMachine => DEVELOPMENT_MACHINE,
         }
+    }
+
+    /// The driver's own generator `name` names, where it names one.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|driver| driver.word() == name)
     }
 
     /// The page it writes.
@@ -129,7 +201,7 @@ impl Driver {
     }
 }
 
-/// A command line of `generate`, read.
+/// What `build generated` or `validate generated` asks, read.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Asked {
     /// Write nothing; fail where a file differs.
@@ -138,31 +210,17 @@ pub struct Asked {
     pub names: Vec<String>,
 }
 
-/// What is wrong with a command line of `generate`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misused {
-    /// An option it does not take, or `--check` twice.
-    #[error("generate takes --check once, then the names of generators: not {0}")]
-    Option(String),
-}
-
-/// A command line of `generate`, read.
+/// What the command `invocation` names asks: `build generated` or
+/// `validate generated`.
 ///
 /// # Errors
 ///
-/// An option other than one `--check`.
-pub fn read_command(arguments: &[String]) -> Result<Asked, Misused> {
-    let mut asked = Asked::default();
-    for word in arguments {
-        if word == "--check" && !asked.check {
-            asked.check = true;
-        } else if word.starts_with('-') {
-            return Err(Misused::Option(word.clone()));
-        } else {
-            asked.names.push(word.clone());
-        }
-    }
-    Ok(asked)
+/// [`Misread`]: the tree and this reading of it disagree.
+pub fn asked(invocation: &Invocation) -> Result<Asked, Misread> {
+    Ok(Asked {
+        check: std::ptr::eq(invocation.command(), &raw const VALIDATE_GENERATED),
+        names: operands(invocation, 0)?,
+    })
 }
 
 /// Why the generated files were not written or compared.
@@ -184,7 +242,7 @@ pub enum Error {
     Unregistered(Driver),
     /// A row's command verifies a list, and writes nothing.
     #[error(
-        "{path}: `{generator}` verifies what a bless wrote and writes nothing: name the test \
+        "{path}: `{generator}` verifies what a test wrote and writes nothing: name the test \
          that writes the file"
     )]
     Verifying {
@@ -193,17 +251,21 @@ pub enum Error {
         /// Its generator.
         generator: String,
     },
-    /// A row's test is no command line of `bless`.
-    #[error("{path}: `{generator}` is no test `cargo xtask bless` runs")]
-    Untestable {
+    /// A row's command of `cargo xtask` that the driver's tree refuses.
+    #[error("{path}: `{generator}` is no command line {NAME} takes")]
+    Unreadable {
         /// The row's path.
         path: String,
         /// Its generator.
         generator: String,
-        /// Why.
+        /// What the tree refuses of it.
         #[source]
-        source: bless::Misused,
+        source: Box<atomos_arguments::Error>,
     },
+    /// A row's command the tree takes, which the driver reads otherwise:
+    /// a fault of the driver's, which names what it misread.
+    #[error(transparent)]
+    Misread(#[from] Misread),
     /// The list of the host's tools.
     #[error(transparent)]
     Tools(#[from] tools::Error),
@@ -255,13 +317,14 @@ fn joined(findings: &[atomos_conformance::Finding]) -> String {
         .join("; ")
 }
 
-/// What a run of `generate` does, from the registry: each part said
-/// before anything runs.
+/// What a run of `build generated` or `validate generated` does, from the
+/// registry:
+/// each part said before anything runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     /// The driver's own generators it runs, in [`Driver::ALL`]'s order.
     pub driver: Vec<Driver>,
-    /// What `atomos-manual-build generate` is told after the driver's
+    /// What `atomos-manual-build __generate` is told after the driver's
     /// names, where it is run at all: the generators named, or none for
     /// every one.
     pub product: Option<Vec<String>>,
@@ -270,53 +333,112 @@ pub struct Plan {
     /// The rows written from outside the tree: each path, and its command.
     pub outside: Vec<(String, String)>,
     /// The rows derived where a tree is put together, `derived:`: each
-    /// path, which `cargo xtask derive` writes ([`crate::derive`]).
+    /// path, which `cargo xtask build derived` writes ([`crate::derive`]).
     pub derived: Vec<String>,
+}
+
+/// What writes a row's file, as its command of `cargo xtask` says, read by
+/// the driver's tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Writer {
+    /// `build generated`: the generators it names.
+    Generators(Vec<String>),
+    /// `build golden`: the test that writes the file.
+    Test(Test),
+    /// Another command of the tree.
+    Other,
+}
+
+/// The command `row` names, read by the driver's tree from its words after
+/// the program's name, split at spaces as a person's command line is
+/// split: nothing where it is no command of `cargo xtask`.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] for a command line the tree refuses,
+/// [`Error::Verifying`] for one that verifies a list and writes nothing.
+fn row_command(row: &Registered) -> Result<Option<Writer>, Error> {
+    let Some(rest) = row
+        .generator
+        .strip_prefix(NAME)
+        .and_then(|rest| rest.strip_prefix(' '))
+    else {
+        return Ok(None);
+    };
+    let words: Vec<OsString> = rest.split_whitespace().map(OsString::from).collect();
+    let invocation = match atomos_arguments::read(&PROGRAM, &words, &Environment::default()) {
+        Ok(atomos_arguments::Asked::Run(invocation)) => invocation,
+        Ok(atomos_arguments::Asked::Help(_) | atomos_arguments::Asked::Version) => {
+            return Ok(Some(Writer::Other));
+        }
+        Err(source) => {
+            return Err(Error::Unreadable {
+                path: row.path.clone(),
+                generator: row.generator.clone(),
+                source: Box::new(source),
+            });
+        }
+    };
+    if std::ptr::eq(invocation.command(), &raw const BUILD_GENERATED) {
+        return Ok(Some(Writer::Generators(operands(&invocation, 0)?)));
+    }
+    let command = invocation.command();
+    if !std::ptr::eq(command, &raw const bless::BUILD_GOLDEN)
+        && !std::ptr::eq(command, &raw const bless::VALIDATE_GOLDEN)
+    {
+        return Ok(Some(Writer::Other));
+    }
+    match bless::asked(&invocation)? {
+        bless::Asked::Update(test) => Ok(Some(Writer::Test(test))),
+        bless::Asked::Verify { .. } => Err(Error::Verifying {
+            path: row.path.clone(),
+            generator: row.generator.clone(),
+        }),
+    }
 }
 
 /// What `asked` makes of the registry's `rows`.
 ///
 /// # Errors
 ///
-/// [`Error::Unknown`] for a name no row gives; [`Error::Unregistered`]
-/// where no row names a generator of the driver's own; [`Error::Untestable`]
-/// for a test that is no command line of `bless`.
+/// [`Error::Unknown`] for a generator no row names;
+/// [`Error::Unregistered`] where no row names a generator of the driver's
+/// own; [`Error::Unreadable`] and [`Error::Verifying`] for a row whose
+/// command of `cargo xtask` the tree refuses, or that writes nothing.
 pub fn plan(rows: &[Registered], asked: &Asked) -> Result<Plan, Error> {
-    let mut names: Vec<&str> = Vec::new();
+    let mut read = Vec::with_capacity(rows.len());
     for row in rows {
-        if let Some(name) = row.generator.strip_prefix(GENERATE)
-            && !names.contains(&name)
-        {
-            names.push(name);
+        read.push((row, row_command(row)?));
+    }
+    let mut names: Vec<String> = Vec::new();
+    for (_, command) in &read {
+        if let Some(Writer::Generators(named)) = command {
+            for name in named {
+                if !names.contains(name) {
+                    names.push(name.clone());
+                }
+            }
         }
     }
     if let Some(missing) = Driver::ALL
         .into_iter()
-        .find(|driver| !names.contains(&driver.word()))
+        .find(|driver| !names.iter().any(|name| name == driver.word()))
     {
         return Err(Error::Unregistered(missing));
     }
-    if let Some(name) = asked
-        .names
-        .iter()
-        .find(|name| !names.contains(&name.as_str()))
-    {
+    if let Some(name) = asked.names.iter().find(|name| !names.contains(name)) {
         return Err(Error::Unknown {
             name: name.clone(),
             known: names.join(", "),
         });
     }
     let every = asked.names.is_empty();
-    let product: Vec<String> = asked
-        .names
-        .iter()
-        .filter(|name| {
-            Driver::ALL
-                .iter()
-                .all(|driver| driver.word() != name.as_str())
-        })
-        .cloned()
-        .collect();
+    let mut product: Vec<String> = Vec::new();
+    for name in &asked.names {
+        if Driver::named(name).is_none() && !product.contains(name) {
+            product.push(name.clone());
+        }
+    }
     let mut plan = Plan {
         driver: Driver::ALL
             .into_iter()
@@ -330,37 +452,16 @@ pub fn plan(rows: &[Registered], asked: &Asked) -> Result<Plan, Error> {
     if !every {
         return Ok(plan);
     }
-    for row in rows {
-        if row.generator.starts_with(GENERATE) {
-            continue;
-        }
-        if row.derived {
-            plan.derived.push(row.path.clone());
-            continue;
-        }
-        let Some(words) = row.generator.strip_prefix(BLESS).filter(|_| !row.held) else {
-            plan.outside.push((row.path.clone(), row.generator.clone()));
-            continue;
-        };
-        let words: Vec<String> = words.split(' ').map(str::to_owned).collect();
-        let test = match bless::read_command(&words) {
-            Ok(bless::Command::Bless(test)) => test,
-            Ok(bless::Command::Verify { .. }) => {
-                return Err(Error::Verifying {
-                    path: row.path.clone(),
-                    generator: row.generator.clone(),
-                });
+    for (row, command) in read {
+        match command {
+            Some(Writer::Generators(_)) => {}
+            _ if row.derived => plan.derived.push(row.path.clone()),
+            Some(Writer::Test(test)) if !row.held => {
+                if !plan.tests.contains(&test) {
+                    plan.tests.push(test);
+                }
             }
-            Err(source) => {
-                return Err(Error::Untestable {
-                    path: row.path.clone(),
-                    generator: row.generator.clone(),
-                    source,
-                });
-            }
-        };
-        if !plan.tests.contains(&test) {
-            plan.tests.push(test);
+            _ => plan.outside.push((row.path.clone(), row.generator.clone())),
         }
     }
     Ok(plan)
@@ -588,15 +689,32 @@ pub fn dependencies(root: &Path, licences: &Licences, write: bool) -> Result<boo
 }
 
 /// What runs the parts of a plan that start programs: the product's
-/// generators, handed their arguments, and a test, written or held.
+/// generators, handed their words, and a test, written or held.
 pub(crate) struct Runners<'a> {
-    /// `atomos-manual-build` with these arguments: whether it passed.
-    pub(crate) product: &'a dyn Fn(&[String]) -> Result<bool, Error>,
+    /// `atomos-manual-build` with these words: whether it passed.
+    pub(crate) product: &'a dyn Fn(&[OsString]) -> Result<bool, Error>,
     /// The test, with its files written where `true`: whether it passed.
     pub(crate) test: &'a dyn Fn(&Test, bool) -> Result<bool, Error>,
     /// The licences Cargo's metadata says, which the page of the
     /// dependency tables is written with.
     pub(crate) licences: &'a dyn Fn() -> Result<Licences, Error>,
+}
+
+/// The words `atomos-manual-build` is handed for `names` -- every one of
+/// its generators where none is named -- written, or compared where
+/// `check`: its hidden command, the verb, and the driver's own generators,
+/// whose rows are not its to hold.
+#[must_use]
+pub fn handed(check: bool, names: &[String]) -> Vec<OsString> {
+    let mut words: Vec<OsString> = vec![
+        OsString::from(HANDED),
+        OsString::from(if check { "verify" } else { "build" }),
+    ];
+    for driver in Driver::ALL {
+        words.extend([OsString::from("--driver"), OsString::from(driver.word())]);
+    }
+    words.extend(names.iter().map(OsString::from));
+    words
 }
 
 /// `asked` run on the repository at `root`, its parts said to `output`:
@@ -606,7 +724,7 @@ pub(crate) struct Runners<'a> {
 ///
 /// The registry not read or not in agreement with what was asked, or a
 /// part that could not run.
-pub(crate) fn run(
+pub(crate) fn generated(
     root: &Path,
     asked: &Asked,
     output: &Output,
@@ -629,15 +747,7 @@ pub(crate) fn run(
         output.outcome(outcome, page, said);
     }
     if let Some(names) = &plan.product {
-        let mut arguments = vec!["generate".to_owned()];
-        if asked.check {
-            arguments.push("--check".to_owned());
-        }
-        for driver in Driver::ALL {
-            arguments.extend(["--driver".to_owned(), driver.word().to_owned()]);
-        }
-        arguments.extend(names.iter().cloned());
-        held &= (runners.product)(&arguments)?;
+        held &= (runners.product)(&handed(asked.check, names))?;
     }
     for test in &plan.tests {
         let passed = (runners.test)(test, !asked.check)?;
@@ -648,7 +758,7 @@ pub(crate) fn run(
             } else {
                 Outcome::Failed
             },
-            &format!("{BLESS}{}", said(test)),
+            &test.command(),
             if passed { "" } else { "the test failed" },
         );
     }
@@ -659,14 +769,15 @@ pub(crate) fn run(
     }
     for path in &plan.derived {
         output.note(&format!(
-            "{path}: derived where a tree is put together; `cargo xtask derive` writes it"
+            "{path}: derived where a tree is put together; `cargo xtask build derived` writes it"
         ));
     }
     Ok(held)
 }
 
-/// [`run`], and where it writes, every file it changed listed once, as
-/// `cargo xtask bless` lists a test's ([`bless::listed_since`]), and said.
+/// [`generated`], and where it writes, every file it changed listed once,
+/// as `cargo xtask build golden` lists a test's
+/// ([`bless::listed_since`]), and said.
 fn listed_around(
     root: &Path,
     asked: &Asked,
@@ -678,7 +789,7 @@ fn listed_around(
     } else {
         Some(bless::changed(root)?)
     };
-    let held = run(root, asked, output, runners)?;
+    let held = generated(root, asked, output, runners)?;
     let Some(before) = before else {
         return Ok(held);
     };
@@ -692,42 +803,21 @@ fn listed_around(
     Ok(held)
 }
 
-/// The words `bless` is told for `test`.
-fn said(test: &Test) -> String {
-    let mut words = Vec::new();
-    if test.ignored {
-        words.push("--ignored");
-    }
-    words.push(&test.package);
-    words.push(&test.test);
-    words.extend(test.filters.iter().map(String::as_str));
-    words.join(" ")
-}
-
-/// `cargo xtask generate ...`.
-pub fn task(arguments: &[String], output: &Output) -> ExitCode {
-    let asked = match read_command(arguments) {
-        Ok(asked) => asked,
-        Err(error) => {
-            output.error(&atomos_error::said(&error));
-            return ExitCode::from(crate::task::USAGE);
-        }
-    };
+/// `cargo xtask build generated` and `validate generated`, run in the
+/// repository the working directory is in: 0 where every part held, 1
+/// otherwise.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let asked = asked(invocation)?;
     let here = std::env::current_dir().unwrap_or_default();
     let root = match crate::repository::root(&here) {
         Ok(root) => root,
         Err(error) => {
             output.error(&atomos_error::said(&error));
-            return ExitCode::FAILURE;
+            return Ok(ExitCode::FAILURE);
         }
     };
-    let product = |arguments: &[String]| -> Result<bool, Error> {
-        let exit = Program::cargo()
-            .args(["run", "--quiet", "--package", "atomos-manual-build", "--"])
-            .args(arguments)
-            .current_dir(&root)
-            .run_in_place()?;
-        Ok(exit.status() == 0)
+    let product = |words: &[OsString]| -> Result<bool, Error> {
+        Ok(crate::task::manual::handed(words, output) == ExitCode::SUCCESS)
     };
     let test = |test: &Test, write: bool| -> Result<bool, Error> {
         Ok(test.program(&root, write).run_in_place()?.status() == 0)
@@ -738,46 +828,50 @@ pub fn task(arguments: &[String], output: &Output) -> ExitCode {
         test: &test,
         licences: &metadata,
     };
-    match listed_around(&root, &asked, output, &runners) {
+    Ok(match listed_around(&root, &asked, output, &runners) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(error) => {
             output.error(&atomos_error::said(&error));
             ExitCode::FAILURE
         }
-    }
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+    use std::ffi::OsString;
 
+    use atomos_arguments::{Asked as Read, Environment, Refusal};
     use atomos_conformance::generated::registered;
     use atomos_output::Output;
 
     use super::{
-        Asked, Driver, Error, HOST_TOOLS, Licences, Misused, Plan, Runners, dependencies,
-        development_machine, host_tools, metadata, plan, read_command, run,
+        Asked, Driver, Error, Licences, Plan, Registered, Runners, Writer, asked, dependencies,
+        development_machine, generated, handed, host_tools, metadata, plan, row_command,
     };
     use crate::bless::Test;
 
-    fn words(line: &str) -> Vec<String> {
-        line.split_whitespace().map(str::to_owned).collect()
-    }
-
     /// The registry of a test's own: a row of each kind.
     const ROWS: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\t[derived:]\twhy\n\
-        docs/host-tools.md\tcargo xtask generate host-tools\tci/tools.tsv\tthe page\n\
-        docs/dependencies.md\tcargo xtask generate dependencies\tci/dependencies.tsv\tthe tables\n\
-        docs/development-machine.md\tcargo xtask generate development-machine\tdocs/measurements/0527-one-ordinary-machine.md\tpart: tail\tthe figures\n\
-        docs/r.md\tcargo xtask generate requirements\tcrates/c/src/r.rs\tpart: tail\tthe table\n\
-        manual/a.txt\tcargo xtask generate vocabulary\tmanual/t.yaml\tthe words\n\
-        crates/a/po/a.pot\tcargo xtask bless a translations\tcrates/a/\tthe template\n\
-        crates/a/po/LINGUAS\tcargo xtask bless a translations\tcrates/a/po/\tthe list\n\
-        crates/p/data/l.tsv\tcargo xtask bless --ignored p oracle the_table\tl.xml\tthe table\n\
-        crates/p/data/u.tsv\tcargo xtask bless --ignored p upstream all\tu.xml\theld: all\tthe data\n\
+        docs/host-tools.md\tcargo xtask build generated host-tools\tci/tools.tsv\tthe page\n\
+        docs/dependencies.md\tcargo xtask build generated dependencies\tci/dependencies.tsv\tthe tables\n\
+        docs/development-machine.md\tcargo xtask build generated development-machine\tdocs/measurements/0527-one-ordinary-machine.md\tpart: tail\tthe figures\n\
+        docs/r.md\tcargo xtask build generated requirements\tcrates/c/src/r.rs\tpart: tail\tthe table\n\
+        manual/a.txt\tcargo xtask build generated vocabulary\tmanual/t.yaml\tthe words\n\
+        crates/a/po/a.pot\tcargo xtask build golden --package a --test translations\tcrates/a/\tthe template\n\
+        crates/a/po/LINGUAS\tcargo xtask build golden --package a --test translations\tcrates/a/po/\tthe list\n\
+        crates/p/data/l.tsv\tcargo xtask build golden --ignored --package p --test oracle --only the_table\tl.xml\tthe table\n\
+        crates/p/data/u.tsv\tcargo xtask build golden --ignored --package p --test upstream --only all\tu.xml\theld: all\tthe data\n\
+        crates/u/data/w.tsv\tcargo xtask build unicode --files ucd/\tucd/\theld: its own\tthe widths\n\
         Cargo.lock\tcargo update\tCargo.toml\theld: --locked\tthe lock\n\
-        crates/e/data/f.tsv\tcargo xtask features regenerate\tCargo.lock\tderived: pure\tthe features\n";
+        crates/e/data/f.tsv\tcargo xtask build features\tCargo.lock\tderived: pure\tthe features\n";
+
+    /// The generators' names `given`, as the command line reads them.
+    fn names(given: &[&str]) -> Vec<String> {
+        given.iter().map(|name| (*name).to_owned()).collect()
+    }
 
     fn translations() -> Test {
         Test {
@@ -797,29 +891,166 @@ mod tests {
         }
     }
 
+    /// The words of `line`, read by the driver's tree: what `build
+    /// generated`'s or `validate generated`'s handler reads of them, or the
+    /// reader's refusal.
+    fn command(line: &str) -> Result<Asked, atomos_arguments::Error> {
+        let words: Vec<OsString> = line.split_whitespace().map(OsString::from).collect();
+        match atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &Environment::default(),
+        )? {
+            Read::Run(invocation) => {
+                Ok(asked(&invocation).expect("the tree and the reading agree"))
+            }
+            other => panic!("{line}: {other:?}"),
+        }
+    }
+
+    /// Verifies: STD-STRUCT-15, CLI-020, CLI-021, CLI-027. Technique:
+    /// partition (each verb; no generator, one, several, one by a prefix)
+    /// and a refusal per kind (a name of no generator, an option neither
+    /// command takes, a former spelling). Oracle: specification (the
+    /// grammar of `build generated` and `validate generated` as the module
+    /// declares it, decision 0285).
     #[test]
-    fn the_command_line_is_check_once_and_names() {
-        assert_eq!(read_command(&[]), Ok(Asked::default()));
+    fn a_command_line_of_generated_names_its_verb_and_the_generators() {
+        assert_eq!(command("build generated").expect("read"), Asked::default());
         assert_eq!(
-            read_command(&words("--check vocabulary wayland")),
-            Ok(Asked {
+            command("validate generated vocabulary wayland").expect("read"),
+            Asked {
                 check: true,
-                names: words("vocabulary wayland"),
-            })
+                names: names(&["vocabulary", "wayland"]),
+            }
+        );
+        // A generator's name is the registry's, read whole as it is given:
+        // the run holds it to the rows (`Error::Unknown`).
+        assert_eq!(
+            command("build generated host-tools every-construct s3").expect("read"),
+            Asked {
+                check: false,
+                names: names(&["host-tools", "every-construct", "s3"]),
+            }
+        );
+        let error = command("validate generated --all").expect_err("refused");
+        assert_eq!(error.status, crate::task::USAGE);
+        assert!(
+            matches!(error.refusal, Refusal::Scan(_)),
+            "{:?}",
+            error.refusal
+        );
+        for former in [
+            "generate",
+            "generate --check",
+            "file regenerate",
+            "file verify host-tools",
+        ] {
+            let error = command(former).expect_err(former);
+            assert!(
+                matches!(
+                    error.refusal,
+                    Refusal::UnknownCommand { .. } | Refusal::Scan(_)
+                ),
+                "{former}: {:?}",
+                error.refusal
+            );
+        }
+    }
+
+    /// Verifies: STD-STRUCT-15. Technique: partition (a row whose command
+    /// the tree answers by its help, by its version). Oracle:
+    /// specification (a command that writes nothing names no writer of the
+    /// driver's: another's, as a command of another program is).
+    #[test]
+    fn a_row_whose_command_is_answered_by_help_or_version_names_another_writer() {
+        for generator in [
+            "cargo xtask --version",
+            "cargo xtask build generated --help",
+        ] {
+            let row = Registered {
+                path: "docs/x.txt".to_owned(),
+                generator: generator.to_owned(),
+                held: false,
+                derived: false,
+            };
+            assert_eq!(
+                row_command(&row).expect(generator),
+                Some(Writer::Other),
+                "{generator}"
+            );
+        }
+    }
+
+    /// Verifies: CLI-020, STD-STRUCT-15. Technique: exhaustive (every
+    /// generator of the repository's registry). Oracle: the registry,
+    /// `ci/generated.tsv`, the one place generators are named: each name a
+    /// row gives is read by the command line as it is and planned, the
+    /// driver's own among them, and a name no row gives is refused by the
+    /// run, naming the registry's.
+    #[test]
+    fn every_generator_is_named_by_the_registry_alone() {
+        let registry = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../ci/generated.tsv"
+        ))
+        .expect("the registry read");
+        let rows = registered(&registry);
+        let mut named: Vec<String> = rows
+            .iter()
+            .filter_map(|row| row.generator.strip_prefix("cargo xtask build generated "))
+            .map(str::to_owned)
+            .collect();
+        named.sort_unstable();
+        named.dedup();
+        for driver in Driver::ALL {
+            assert!(named.iter().any(|name| name == driver.word()), "{driver:?}");
+            assert_eq!(Driver::named(driver.word()), Some(driver));
+        }
+        for name in &named {
+            let asked = command(&format!("validate generated {name}")).expect(name);
+            assert_eq!(asked.names, std::slice::from_ref(name));
+            assert!(plan(&rows, &asked).is_ok(), "{name}");
+        }
+        assert!(matches!(
+            plan(
+                &rows,
+                &command("validate generated no-generator-of-the-registry").expect("read")
+            ),
+            Err(Error::Unknown { .. })
+        ));
+        assert_eq!(Driver::named("vocabulary"), None);
+    }
+
+    /// Verifies: STD-STRUCT-15. Technique: partition (the hidden command's
+    /// verb; no generator named and several). Oracle: specification (the
+    /// words `atomos-manual-build`'s `__generate` takes, the driver's own
+    /// generators named by `--driver`).
+    #[test]
+    fn the_product_is_handed_its_verb_the_driver_s_generators_and_the_names() {
+        let said = |words: Vec<OsString>| {
+            words
+                .iter()
+                .map(|word| word.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(
+            said(handed(false, &[])),
+            "__generate build --driver host-tools --driver dependencies --driver \
+             development-machine"
         );
         assert_eq!(
-            read_command(&words("--check --check")),
-            Err(Misused::Option("--check".to_owned()))
-        );
-        assert_eq!(
-            read_command(&words("--all")),
-            Err(Misused::Option("--all".to_owned()))
+            said(handed(true, &names(&["vocabulary", "s3"]))),
+            "__generate verify --driver host-tools --driver dependencies --driver \
+             development-machine vocabulary s3"
         );
     }
 
     /// Partition of what is asked: nothing named (every row's command, a
     /// test's row held by a check of its own among those written from
-    /// outside), the driver's generator alone, the product's alone, both.
+    /// outside, and another command of the tree), the driver's generator
+    /// alone, the product's alone, both.
     #[test]
     fn a_plan_runs_every_row_s_command_or_the_generators_named_alone() {
         let rows = registered(ROWS);
@@ -832,25 +1063,30 @@ mod tests {
                 outside: vec![
                     (
                         "crates/p/data/u.tsv".to_owned(),
-                        "cargo xtask bless --ignored p upstream all".to_owned()
+                        "cargo xtask build golden --ignored --package p --test upstream --only all"
+                            .to_owned()
+                    ),
+                    (
+                        "crates/u/data/w.tsv".to_owned(),
+                        "cargo xtask build unicode --files ucd/".to_owned()
                     ),
                     ("Cargo.lock".to_owned(), "cargo update".to_owned())
                 ],
                 derived: vec!["crates/e/data/f.tsv".to_owned()],
             }
         );
-        let named = |names: &str| {
+        let named = |given: &[&str]| {
             plan(
                 &rows,
                 &Asked {
                     check: false,
-                    names: words(names),
+                    names: names(given),
                 },
             )
             .expect("planned")
         };
         assert_eq!(
-            named(HOST_TOOLS),
+            named(&["host-tools"]),
             Plan {
                 driver: vec![Driver::HostTools],
                 product: None,
@@ -860,78 +1096,95 @@ mod tests {
             }
         );
         assert_eq!(
-            named("vocabulary"),
+            named(&["vocabulary", "vocabulary"]),
             Plan {
                 driver: Vec::new(),
-                product: Some(words("vocabulary")),
+                product: Some(names(&["vocabulary"])),
                 tests: Vec::new(),
                 outside: Vec::new(),
                 derived: Vec::new(),
             }
         );
         assert_eq!(
-            named("requirements host-tools").product,
-            Some(words("requirements"))
+            named(&["requirements", "host-tools"]).product,
+            Some(names(&["requirements"]))
         );
         assert_eq!(
-            named("dependencies requirements").driver,
+            named(&["dependencies", "requirements"]).driver,
             vec![Driver::Dependencies]
         );
     }
 
-    /// What a plan refuses: a name no row gives, a registry without the
-    /// driver's own generator, and a test that is no command of `bless`.
+    /// What a plan refuses: a generator no row names, a registry without
+    /// the driver's own generator, a row's command the tree refuses, and a
+    /// row that verifies and writes nothing.
     #[test]
-    fn a_plan_refuses_a_name_of_none_a_registry_without_the_page_and_an_untestable_row() {
+    fn a_plan_refuses_a_name_of_none_a_registry_without_the_page_and_an_unreadable_row() {
         let rows = registered(ROWS);
         let refused = plan(
             &rows,
             &Asked {
                 check: true,
-                names: words("tools"),
+                names: names(&["wayland"]),
             },
         )
         .expect_err("refused");
         assert_eq!(
             refused.to_string(),
-            "`tools` is no generator a row of ci/generated.tsv names: host-tools, dependencies, \
+            "`wayland` is no generator a row of ci/generated.tsv names: host-tools, dependencies, \
              development-machine, requirements, vocabulary"
         );
         let without = ROWS.replace(
-            "cargo xtask generate host-tools",
-            "cargo xtask generate page",
+            "cargo xtask build generated host-tools",
+            "cargo xtask build generated vocabulary",
         );
         assert!(matches!(
             plan(&registered(&without), &Asked::default()),
             Err(Error::Unregistered(Driver::HostTools))
         ));
         let without = ROWS.replace(
-            "cargo xtask generate dependencies",
-            "cargo xtask generate tables",
+            "cargo xtask build generated dependencies",
+            "cargo xtask build generated requirements",
         );
         let refused = plan(&registered(&without), &Asked::default()).expect_err("refused");
         assert_eq!(
             refused.to_string(),
-            "ci/generated.tsv names no file `cargo xtask generate dependencies` writes: its row \
-             is docs/dependencies.md's"
+            "ci/generated.tsv names no file `cargo xtask build generated dependencies` writes: \
+             its row is docs/dependencies.md's"
         );
-        for broken in ["cargo xtask bless a --features qemu", "cargo xtask bless a"] {
-            let rows = ROWS.replace("cargo xtask bless a translations", broken);
+        for broken in [
+            "cargo xtask build golden --package a --test translations --features qemu",
+            "cargo xtask build golden --package a",
+            "cargo xtask bless a translations",
+            "cargo xtask golden regenerate --package a --test translations",
+            "cargo xtask build generated --check",
+        ] {
+            let rows = ROWS.replace(
+                "cargo xtask build golden --package a --test translations",
+                broken,
+            );
             let refused = plan(&registered(&rows), &Asked::default()).expect_err("refused");
             assert!(
-                matches!(refused, Error::Untestable { .. }),
+                matches!(&refused, Error::Unreadable { source, .. } if source.status == crate::task::USAGE),
                 "{broken}: {refused:?}"
+            );
+            assert!(
+                refused
+                    .to_string()
+                    .ends_with(&format!("`{broken}` is no command line cargo xtask takes")),
+                "{}",
+                atomos_error::said(&refused)
             );
         }
         let rows = ROWS.replace(
-            "cargo xtask bless a translations",
-            "cargo xtask bless --verify list",
+            "cargo xtask build golden --package a --test translations",
+            "cargo xtask validate golden --list list",
         );
         let refused = plan(&registered(&rows), &Asked::default()).expect_err("refused");
         assert_eq!(
             refused.to_string(),
-            "crates/a/po/a.pot: `cargo xtask bless --verify list` verifies what a bless wrote and \
-             writes nothing: name the test that writes the file"
+            "crates/a/po/a.pot: `cargo xtask validate golden --list list` verifies what a test \
+             wrote and writes nothing: name the test that writes the file"
         );
     }
 
@@ -989,8 +1242,12 @@ mod tests {
         let tested = RefCell::new(Vec::new());
         let product_passes = RefCell::new(true);
         let test_passes = RefCell::new(true);
-        let product = |arguments: &[String]| -> Result<bool, Error> {
-            handed.borrow_mut().push(arguments.join(" "));
+        let product = |words: &[OsString]| -> Result<bool, Error> {
+            let words: Vec<String> = words
+                .iter()
+                .map(|word| word.to_string_lossy().into_owned())
+                .collect();
+            handed.borrow_mut().push(words.join(" "));
             Ok(*product_passes.borrow())
         };
         let test = |test: &Test, write: bool| -> Result<bool, Error> {
@@ -1008,7 +1265,7 @@ mod tests {
             names: Vec::new(),
         };
         assert!(
-            !run(root, &checked, &output, &runners).expect("ran"),
+            !generated(root, &checked, &output, &runners).expect("ran"),
             "no page yet"
         );
         // Each page that differs said as a check that failed.
@@ -1023,17 +1280,17 @@ mod tests {
             !root.join("docs/dependencies.md").exists(),
             "nothing written"
         );
-        assert!(run(root, &Asked::default(), &output, &runners).expect("ran"));
+        assert!(generated(root, &Asked::default(), &output, &runners).expect("ran"));
         assert!(host_tools(root, false).expect("compared"));
         assert!(dependencies(root, &Licences::new(), false).expect("compared"));
         assert!(development_machine(root, false).expect("compared"));
-        assert!(run(root, &checked, &output, &runners).expect("ran"));
+        assert!(generated(root, &checked, &output, &runners).expect("ran"));
         assert_eq!(
             handed.borrow().as_slice(),
             [
-                format!("generate --check {DRIVERS}"),
-                format!("generate {DRIVERS}"),
-                format!("generate --check {DRIVERS}"),
+                format!("__generate verify {DRIVERS}"),
+                format!("__generate build {DRIVERS}"),
+                format!("__generate verify {DRIVERS}"),
             ]
         );
         assert_eq!(
@@ -1061,22 +1318,22 @@ mod tests {
         assert!(host_tools(root, false).expect("compared"));
         // A failure of the product's or of a test's is the run's.
         *product_passes.borrow_mut() = false;
-        assert!(!run(root, &checked, &output, &runners).expect("ran"));
+        assert!(!generated(root, &checked, &output, &runners).expect("ran"));
         *product_passes.borrow_mut() = true;
         *test_passes.borrow_mut() = false;
-        assert!(!run(root, &checked, &output, &runners).expect("ran"));
+        assert!(!generated(root, &checked, &output, &runners).expect("ran"));
         // Named generators alone: the product told the names after the
         // driver's, and no test run.
         tested.borrow_mut().clear();
         handed.borrow_mut().clear();
         let named = Asked {
             check: true,
-            names: vec!["vocabulary".to_owned()],
+            names: names(&["vocabulary"]),
         };
-        assert!(run(root, &named, &output, &runners).expect("ran"));
+        assert!(generated(root, &named, &output, &runners).expect("ran"));
         assert_eq!(
             handed.borrow().as_slice(),
-            [format!("generate --check {DRIVERS} vocabulary")]
+            [format!("__generate verify {DRIVERS} vocabulary")]
         );
         assert!(tested.borrow().is_empty());
     }
@@ -1088,7 +1345,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
         let (output, _kept) = Output::kept(false);
-        let never = |_: &[String]| -> Result<bool, Error> { Ok(true) };
+        let never = |_: &[OsString]| -> Result<bool, Error> { Ok(true) };
         let untested = |_: &Test, _: bool| -> Result<bool, Error> { Ok(true) };
         let none = || -> Result<Licences, Error> { Ok(Licences::new()) };
         let runners = Runners {
@@ -1097,12 +1354,12 @@ mod tests {
             licences: &none,
         };
         assert!(matches!(
-            run(root, &Asked::default(), &output, &runners),
+            generated(root, &Asked::default(), &output, &runners),
             Err(Error::Unread(_))
         ));
         workspace(root);
         std::fs::create_dir(root.join("docs/host-tools.md")).expect("made");
-        let refused = run(root, &Asked::default(), &output, &runners).expect_err("refused");
+        let refused = generated(root, &Asked::default(), &output, &runners).expect_err("refused");
         assert_eq!(refused.to_string(), "writing docs/host-tools.md failed");
         std::fs::remove_file(root.join("ci/tools.tsv")).expect("removed");
         assert!(matches!(host_tools(root, false), Err(Error::Tools(_))));

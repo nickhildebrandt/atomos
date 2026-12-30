@@ -556,7 +556,7 @@ fn the_reference_s_administrators_keys_are_not_near_their_day() {
     assert!(
         reminded.as_ref().is_ok_and(Vec::is_empty),
         "the reference's administrators' keys near or past their day: run \
-         cargo xtask bless atomos-cli admin \
+         cargo xtask build golden --package atomos-cli --test admin \
          the_reference_s_administrators_are_those_atomos_admin_writes -- {reminded:?}"
     );
 }

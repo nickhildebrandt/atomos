@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask restructure` as a person types it: the task reaches the
+//! `cargo xtask layout`, `build layout`, `validate layout` and `build
+//! branch` as a person types them: the task reaches the
 //! repository's move, and a command line it does not take is refused with
-//! the usage status and what it takes; and the program held as temporary
-//! code, to go by its day.
+//! the usage status and the pointer to the help; and the program held as
+//! temporary code, to go by its day.
 
 use atomos_testkit::run::Run;
 
@@ -13,20 +14,24 @@ const XTASK: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 /// The repository's list of temporary code, held by the lists' rule C-LISTS-1.
 const TEMPORARY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/temporary-code.tsv");
 
-/// Verifies: REQ-CI-597. Technique: partition. Oracle: specification.
-/// `restructure` without a command, and with one it does not know, ends
-/// with the usage status 3 and names the commands it takes -- the task's
-/// own word reaches the move, not the driver's list of stages.
+/// Verifies: REQ-CI-597, REQ-ARG-2 (decision 0285). Technique: partition.
+/// Oracle: specification. `layout` without a command, with one it does not
+/// know, and the former word `restructure`, each end with the usage status
+/// 3 and say what is wrong -- the task's own word reaches the move, not the
+/// driver's list of stages -- and `layout --help` names its commands,
+/// `build --help` and `validate --help` the move's beneath them.
 #[test]
 fn the_task_reaches_the_move_and_refuses_a_command_it_does_not_take() {
     for (words, said) in [
+        (&["layout"][..], "cargo xtask: missing command"),
+        (&["layout", "undo"], "cargo xtask: unknown command 'undo'"),
         (
-            &["restructure"][..],
-            "restructure takes plan, apply, compare, paths or carry, not \"\"",
+            &["restructure", "plan"],
+            "cargo xtask: unknown command 'restructure'",
         ),
         (
-            &["restructure", "undo"],
-            "restructure takes plan, apply, compare, paths or carry, not \"undo\"",
+            &["layout", "regenerate"],
+            "cargo xtask: unknown command 'regenerate'",
         ),
     ] {
         let output = Run::new(XTASK)
@@ -36,6 +41,24 @@ fn the_task_reaches_the_move_and_refuses_a_command_it_does_not_take() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(3), "{words:?}: {stderr}");
         assert!(stderr.contains(said), "{words:?}: {stderr}");
+    }
+    for (verb, commands) in [
+        ("layout", &["show", "why"][..]),
+        ("build", &["layout", "branch"]),
+        ("validate", &["layout"]),
+    ] {
+        let output = Run::new(XTASK)
+            .args([verb, "--help"])
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(output.status.code(), Some(0), "{verb}: {stdout}");
+        for command in commands {
+            assert!(
+                stdout.contains(&format!("\n  {command} ")),
+                "{verb} {command}: {stdout}"
+            );
+        }
     }
 }
 

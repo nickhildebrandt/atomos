@@ -42,12 +42,12 @@ person's data.
 ### A job that stopped
 
 1. For a job that keeps a snapshot (`advisory-snapshot`,
-   `toolchain-snapshot`): `cargo xtask schedule check <job>` says whether
+   `toolchain-snapshot`): `cargo xtask validate schedule` given the job says whether
    its snapshot is current and whether its timer runs the program
    checking; it refuses every other job, which keeps no snapshot. A timer
    running an older copy is installed again: `cargo xtask schedule
    install`.
-2. For every job: `cargo xtask schedule run <job>` runs it at once, and
+2. For every job: `cargo xtask schedule run` given the job runs it at once, and
    its output names why it failed; the timer's own runs are in the user
    journal of the machine it runs on (`journalctl --user -u
    atomos-<job>.service`, the unit [the scheduled
@@ -58,14 +58,14 @@ person's data.
 
 ### A new machine
 
-1. Set it up in one step: `cargo xtask setup --check` says what it lacks
+1. Set it up in one step: `cargo xtask doctor` says what it lacks
    of `ci/tools.tsv`, `cargo xtask setup` installs it, `ci/host-setup.sh`
    does what needs the system.
 2. `cargo xtask schedule install` writes the timers of the jobs that run
    there; `cargo xtask schedule run advisory-snapshot` and `cargo xtask
    schedule run toolchain-snapshot` make its snapshots current before its
    first stage.
-3. Run stage 1 on it once (`cargo xtask ci`) before it judges anything.
+3. Run stage 1 on it once (`cargo xtask validate`) before it judges anything.
 
 ### The machines' end on 2027-02-28
 
@@ -86,11 +86,11 @@ after that day, and the steps of "A new machine" are what moves each.
 
 ## Checks after
 
-- `cargo xtask schedule check advisory-snapshot` and `cargo xtask
-  schedule check toolchain-snapshot` on a machine that keeps them, and
-  `cargo xtask schedule run <job>` ending 0 for each other job moved;
-- `cargo xtask schedule code <checkout>`: the job's program is built from
-  the schedule's code the checkout holds;
+- `cargo xtask validate schedule advisory-snapshot` and `cargo xtask
+  validate schedule toolchain-snapshot` on a machine that keeps them, and
+  `cargo xtask schedule run` given each other job moved ending 0;
+- `cargo xtask validate schedule --checkout <checkout>`: the job's
+  program is built from the schedule's code the checkout holds;
 - stage 1 on a new machine ends 0;
 - the job's next run is good, and `ci/continuous-jobs.tsv` records it.
 
@@ -111,7 +111,7 @@ its undo. A job installed wrongly is installed again.
 - the timers `cargo xtask schedule install` writes, from
   `atomos_ci::schedule`, and [the scheduled jobs](../ci.md#scheduled-jobs)
   written from it;
-- `ci/continuous-jobs.tsv`, written by `cargo xtask continuous import`;
+- `ci/continuous-jobs.tsv`, written by `cargo xtask __continuous import`;
 - `ci/tools.tsv` for a tool a machine needs;
 - the service's record (the block upkeepregister).
 
@@ -119,7 +119,7 @@ its undo. A job installed wrongly is installed again.
 
 - Stages 1 and 2 fail on a snapshot older than a day: the snapshot's
   timer has stopped on that machine.
-- `cargo xtask schedule check` says the timer runs a program that is not
+- `cargo xtask validate schedule` says the timer runs a program that is not
   this one.
 - `ci/continuous-jobs.tsv`: the fuzzing has recorded no campaign, and the
   mutants' last good run is 2026-12-13.
