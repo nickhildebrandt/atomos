@@ -480,7 +480,7 @@ pictures:
   - id: files-actions-menu
     source: crates/atomos-cli/tests/golden/desktop/files-actions-menu.ppm.gz
     alt: "Files in the folder Acted, inside selected; its menu: Open, Open in New Tab, Open in New Window, Open in Console, Cut, Copy, Rename, Star, Move to Trash."
-    caption: "The Console's Open in Console stands in the menu's second group, after the ways Files opens the folder, as an action another app offers on a folder."
+    caption: "Opened from the keyboard, the menu stands at the selected folder. The Console's Open in Console stands in its second group, after the ways Files opens the folder, as an action another app offers on a folder."
   - id: files-rename
     source: crates/atomos-files/tests/golden/rename/window.png
     alt: "The Rename File dialog over the folder project: the field New Filename holds notes.txt with notes selected, over a Rename button."
