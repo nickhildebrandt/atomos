@@ -1,0 +1,5 @@
+# PropertyValueAliases-18.0.0.txt
+# @missing: 0000..10FFFF; Bidi_Paired_Bracket; <none>
+bpt; o ; Open
+ccc; 0; NR ; Not_Reordered
+sc ; Zinh ; Inherited ; Qaai
