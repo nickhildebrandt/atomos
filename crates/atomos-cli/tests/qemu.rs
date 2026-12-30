@@ -311,6 +311,10 @@ mod disks_held;
 // (D-20261226-1715).
 #[path = "qemu/emergency.rs"]
 mod emergency;
+// What NetworkManager reads and writes of the kernel under its drop-in
+// (the brief procsubset, item 2).
+#[path = "qemu/networks_read.rs"]
+mod networks_read;
 
 use std::path::Path;
 
