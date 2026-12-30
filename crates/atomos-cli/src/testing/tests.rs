@@ -555,6 +555,9 @@ fn the_members_of_the_cluster_beside_the_machine_are_set_apart_and_the_hub_alone
         },
     };
     let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let names = |members: &[StartedBeside]| {
+        Ok(members.iter().map(|member| member.name).collect::<Vec<_>>())
+    };
     let pulled = |boot: &super::Boot<'_>| {
         told.lock().expect("not poisoned").clear();
         let started = |name| StartedBeside {
@@ -562,16 +565,17 @@ fn the_members_of_the_cluster_beside_the_machine_are_set_apart_and_the_hub_alone
             told: std::sync::Arc::clone(&told),
         };
         let running = vec![started("db2"), started("node3"), started("keeper")];
-        boot.pulled_meanwhile(running, None, |members| {
+        let hub_asked = |members: &[StartedBeside]| {
             let until =
                 std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
             while told.lock().expect("not poisoned").is_empty() {
                 assert!(std::time::Instant::now() < until, "the hub was never asked");
                 std::thread::yield_now();
             }
-            Ok(members.iter().map(|member| member.name).collect::<Vec<_>>())
-        })
-        .expect("the test and the asking ended well")
+            names(members)
+        };
+        boot.pulled_meanwhile(running, None, hub_asked, |_| Ok(()))
+            .expect("the test and the asking ended well")
     };
     assert_eq!(pulled(&boot), ["db2", "node3"]);
     let asked = told.lock().expect("not poisoned").clone();
@@ -584,8 +588,7 @@ fn the_members_of_the_cluster_beside_the_machine_are_set_apart_and_the_hub_alone
         carried: &alone,
         ..boot
     };
-    let none: [&str; 0] = [];
-    assert_eq!(pulled(&boot), none);
+    assert_eq!(pulled(&boot), Vec::<&str>::new());
     let asked = told.lock().expect("not poisoned").clone();
     assert!(asked.iter().all(|name| *name == "keeper"), "{asked:?}");
     // No hub: the test comes to what it came to, its members set apart
@@ -602,9 +605,7 @@ fn the_members_of_the_cluster_beside_the_machine_are_set_apart_and_the_hub_alone
         told: std::sync::Arc::clone(&told),
     }));
     let came = boot
-        .pulled_meanwhile(running, None, |members| {
-            Ok(members.iter().map(|member| member.name).collect::<Vec<_>>())
-        })
+        .pulled_meanwhile(running, None, names, |_| Ok(()))
         .expect("the test came to what it came to");
     assert_eq!(came, ["db2", "keeper"]);
     assert!(told.lock().expect("not poisoned").is_empty());
