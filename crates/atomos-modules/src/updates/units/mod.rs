@@ -166,13 +166,14 @@ fn shell(script: &str) -> Command {
 }
 
 /// What the units that reach the TPM share: its resource manager their one
-/// device -- `/dev/tpmrm0`, which Debian's `tpm-udev` gives the group `tss`
-/// (0660), opened as its member rather than by a capability that passes
-/// every file's mode -- leaving what they read in `directory` of `/run`,
-/// kept past their run for the writer, which is shown it read-only.
+/// device -- `/dev/tpmrm0`, which Debian's `tpm-udev` gives the group
+/// [`crate::systemd::TPM_GROUP`] (0660), opened as its member rather than by
+/// a capability that passes every file's mode -- leaving what they read in
+/// `directory` of `/run`, kept past their run for the writer, which is
+/// shown it read-only.
 fn reaching_the_tpm(mut program: ProgramManifest, directory: &str) -> ProgramManifest {
     program.devices = vec![Device::Tpm];
-    program.groups = vec!["tss".to_owned()];
+    program.groups = vec![crate::systemd::TPM_GROUP.to_owned()];
     program.directories.runtime = vec![directory.trim_start_matches("/run/").to_owned()];
     program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     program

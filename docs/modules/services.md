@@ -68,7 +68,7 @@ the operator ships does.
 | `services[].command` | program | — | yes | [A program to run](../schema/rules.md#values): a list, the program by its absolute path, then each argument as the program receives it -- no shell reads it. It runs in the foreground: systemd keeps it, and what it writes to its standard output and error is the journal's. Refused: a PostgreSQL server -- `postgres`, `postmaster`, or `pg_ctl`, `pg_ctlcluster` or `pg_createcluster`, which start one -- by its file name wherever it lies, as PostgreSQL runs only through CloudNativePG in k3s (Q-362, [M5.9](../planning/roadmap.md)); a PostgreSQL package nothing starts stays a package |
 | `services[].speaks` | list of [protocols](../schema/protocols.md) | absent | with `reachable_from` | The application protocols the program answers in, each on the ports its standard gives it: `https`. Where the software listens elsewhere, the port after a slash, `postgresql/15432`, over the protocol's own transports; a protocol with no port of its own, an `administration` interface, always with its port; software the catalogue does not describe by its transport and port, `tcp/7777`. What it speaks opens nothing by itself: it is opened on the networks `reachable_from` names and on no other, and a protocol with no network is refused. Each entry once, no port twice, and none another service or atomos's own answers on -- SSH's 22, the resolver's 53, the clock's 123, a WireGuard access's -- on any network: one program binds a port on every address the machine has |
 | `services[].reachable_from` | list of network names | absent | with `speaks` | The networks that reach what it speaks, [the one expression of reachability](../schema/README.md#reachability-has-exactly-one-expression). Each declared under `networks`; the one the internet reaches into (`internet: exposed`) makes the service public (Q-336), with a warning where it has no business there. On a network the internet is behind and does not reach into (`internet: outbound`), each port is accepted from the network's own range alone (Q-330) |
-| `services[].devices` | list of [device words](#devices) | absent | no | The devices it opens, each a word of the one vocabulary it shares with the kiosk (Q-193): `gpu`, `audio`, `microphone`, `camera`, `serial`, `tpm`, `kvm`, `gpio` -- `tun` refused, as no service could make a tunnel. Each once; another word, or a device file, refused at its line. Absent, none: a `/dev` of its own |
+| `services[].devices` | list of [device words](#devices) | absent | no | The devices it opens, each a word of the one vocabulary it shares with the kiosk (Q-193): `gpu`, `audio`, `microphone`, `camera`, `serial`, `kvm`, `gpio` -- `tun` refused, as no service could make a tunnel. Each once; another word, or a device file, refused at its line; `tpm` refused naming why, as [the TPM is no service's](#no-service-holds-the-tpm) (2026-12-29). Absent, none: a `/dev` of its own |
 | `services[].requires` | list of service names | absent | no | The other services of the project's it requires: it is started after each, not where one fails to start, and stopped or restarted with one that is on purpose. Each a service the file declares, once, never itself; requirements that go round are refused, naming the way round |
 | `services[].reads` | list of absolute paths | absent | no | The paths it reads beyond the system's own files: each has to be there for the service to start, and is waited for where a mount brings it. Read-only, as everything is to it. Refused: `/`; anything under `/etc`, `/usr` -- every service reads those already, read-only, so naming one does nothing -- `/boot`, `/home` and `/root` -- hidden from every service -- `/proc`, `/sys`, `/dev`, `/run`, `/tmp` and `/var/tmp` -- the kernel's or the boot's, made anew, or a service's own already; a path with whitespace; and each path twice |
 | `services[].metrics` | block | absent | no | The endpoint the program serves its own metrics at, in Prometheus's exposition format ([Observing a workload](../../manual/src/guides/services/observe-a-workload.md)). The plane's collector reads it on the machine's loopback, so the port needs no network and no `speaks`; every series it keeps carries `workload`, `job`, `machine` and `instance` (and `site` at a site of the project), set by the collector over any the endpoint serves (`honor_labels: false`; a served label of one of those names is kept as `exported_<name>`). Absent, the workload is observed by what the platform reads of it alone |
@@ -116,11 +116,11 @@ The kiosk's grant of its card's render node is the table's `gpu`, the same
 row. What the policy admits is the device as [the program
 manifest](systemd-unit.md) names it (decision 0323), defined once: where a
 named device opens the word's files, the word is that device -- `gpu` is
-`GraphicsCompute`, `tpm` `Tpm`, `kvm` `Virtualisation`, `tun` `Tunnel`,
-the same devices atomos's own units are granted, the keyring's, the SSH
-host key's sealing's and the updater's `Tpm` among them -- and only what no
-named device holds is the word's own lines (`Word`), none of which names a
-named device's file or a class that holds one.
+`GraphicsCompute`, `kvm` `Virtualisation`, `tun` `Tunnel`, the same
+devices atomos's own units are granted -- and only what no named device
+holds is the word's own lines (`Word`), none of which names a named
+device's file or a class that holds one. The TPM's resource manager,
+`Tpm`, is no word's: [atomos's own units' alone](#no-service-holds-the-tpm).
 
 | Word | Opens | Classes (`/proc/devices`) | The policy admits | Group |
 | --- | --- | --- | --- | --- |
@@ -129,7 +129,6 @@ named device's file or a class that holds one.
 | `microphone` | `/dev/snd/pcmC<card>D<device>c`, `comprC<card>D<device>`, `hwC<card>D<device>`, and what `audio` opens: a capture opens the card's control device first | `alsa` | `char-alsa` | `audio`, `atomos-microphone` |
 | `camera` | `/dev/video<n>`, `/dev/media<n>` | `video4linux`, `media` | `char-video4linux`, `char-media` | `video` |
 | `serial` | `/dev/ttyS1` to `/dev/ttyS3`, `/dev/ttyUSB<n>`, `/dev/ttyACM<n>` | `ttyS`, `ttyUSB`, `ttyACM` | the three `ttyS` files, `char-ttyUSB`, `char-ttyACM` | `dialout` |
-| `tpm` | `/dev/tpmrm0` | `tpm` | `Tpm`: `/dev/tpmrm0` | `tss` |
 | `kvm` | `/dev/kvm` | `misc` | `Virtualisation`: `/dev/kvm` | `kvm` |
 | `tun` | `/dev/net/tun` | `misc` | `Tunnel`: `/dev/net/tun` | none: everybody's (`0666`); refused for a service, below |
 | `gpio` | `/dev/gpiochip<n>` | `gpiochip` | `char-gpiochip` | `atomos-gpio` |
@@ -139,14 +138,46 @@ every unit of atomos's (`DevicePolicy=closed`) -- admits the word's classes
 or files and nothing else; the files' owner and mode admit the word's group.
 A class is admitted where all of it is the word's; a file where the class
 holds more: `misc` holds `kvm`, `tun` and much else; `drm`'s primary node
-`card0` sets the screen's modes, which no service does; `tpm` holds the chip
-beside its resource manager; and the number of the serial lines `ttyS1` to
-`ttyS3` is the virtual consoles' too. The first serial line, `ttyS0`, is no
-service's: it is the machine's console line, on which atomos asks for the
-vault's passphrase, and a service granted it would read along. The groups are
-udev's own rules', read on Debian 13's `50-udev-default.rules` and
-`60-tpm-udev.rules` (`renderD*` `0660` `render`, `kvm` `0660`, `tun`
-`0666`, `tpmrm*` `0660` `tss`).
+`card0` sets the screen's modes, which no service does; and the number of
+the serial lines `ttyS1` to `ttyS3` is the virtual consoles' too. The first
+serial line, `ttyS0`, is no service's: it is the machine's console line, on
+which atomos asks for the vault's passphrase, and a service granted it would
+read along. The groups are udev's own rules', read on Debian 13's
+`50-udev-default.rules` (`renderD*` `0660` `render`, `kvm` `0660`, `tun`
+`0666`).
+
+### No service holds the TPM
+
+The TPM is no word of the vocabulary (Q-193 as amended by the owner's
+answer of 2026-12-29, D-20261229-2152-8: "only atomos talks to the TPM: no
+configuration word gives a service the TPM device, and services receive
+their keys through atomos"). The kernel's resource manager, `/dev/tpmrm0`,
+filters no command: whatever opens it may set the endorsement hierarchy's
+authorization, empty until then, and so stop the device's identity until
+the TPM is cleared, or lock out the lockout hierarchy's own authorization
+-- acts that need no authorization but one left empty. No use of a
+service's is known that needs the whole TPM. So `devices: [tpm]` is
+refused at its line by `validate`, saying why and the record, never read
+as another word (decision 0082). The resource manager (the program
+manifest's `Tpm`, `DeviceAllow=/dev/tpmrm0`) and its group `tss` are
+atomos's own units' alone: through a role ([decision
+0065](../decisions/0065-the-signed-pcr-policy.md)) the device signer and
+the keyring's two units that open the vault's seal; still without one, the
+SSH host key's sealing units and the updater's units that read the TPM --
+the velocity brake's clock and the minimum's floor and raise. A service's
+unit, closed by its device policy (`DevicePolicy=closed`), is admitted
+none of it, and its account is no member of `tss`.
+
+A service's keys are atomos's to give. A key in the TPM is the device
+signer's to keep, `atomos-device-signer` (roadmap M4.69), which signs
+typed requests of the purposes it knows for the units the image admits:
+today the journal's anchor alone. A purpose for a service's own key, and a
+way to hand a service a secret of the project's vault -- which the owner's
+second sentence asks for: "whatever atomos offers for secrets is usable by
+the services people build on atomos, through the project's YAML or in a
+fork" -- are not built yet. Until they are, a service keeps its keys as
+any program does, in what it keeps (`/var/lib/<name>`), which on a machine
+with a pool lies on the pool under the pool's key.
 
 **What the kernel puts in one class, the group tells apart.** ALSA's
 playback and capture devices are both `alsa`, so the policy cannot keep a
@@ -161,7 +192,7 @@ hardware-dependent device speaks to the card's own processor. `audio`
 plays through the PCM's playback devices, and does not listen. A person at the seat keeps their devices, which logind gives them
 beside the group.
 
-**`gpio` is the one word beyond Q-193's eight**, for a device on a board's
+**`gpio` is the one word beyond Q-193's list**, for a device on a board's
 GPIO pins: the kernel's GPIO character devices, which a program asks for
 lines by uAPI v2 (`GPIO_V2_GET_LINE_IOCTL`), never the retired sysfs
 interface. The kernel's own rule leaves them root's alone (`0600`) and no
@@ -436,7 +467,10 @@ kernel where a lock says so
 a GPIO file of `atomos-gpio`'s opened past both locks by `gpio` and refused
 by its group to `serial`, a file of everybody's refused to `serial` by the
 device policy, a sound card's capture read by `microphone` and refused to
-`audio` by its group, whose playback `audio` writes -- and as its account,
+`audio` by its group, whose playback `audio` writes, the TPM's resource
+manager refused to a service by its group and a file of its number,
+everybody's, by the device policy, while atomos's own unit that reads the
+TPM opens it on the same start (`updates:anchor_indices`) -- and as its account,
 in its sandbox, it writes its runtime directory and its dataset alone, its
 `/tmp`, `/var/tmp` and `/dev/shm` memory nothing outside sees. And the
 version after an update finds what the version before kept

@@ -1,0 +1,5 @@
+services.devices: tpm is no device any more: only atomos's own units talk to the TPM, and a service's keys are atomos's to give (Q-193 as amended by the owner's answer of 2026-12-29, D-20261229-2152-8). The TPM's keys are the device signer's, `atomos-device-signer` (roadmap M4.69), which keeps no key of a service's yet; take `tpm` out
+ --> gw.atomos.yaml:8:23
+  |
+8 |     devices: [******, ***]
+  |                       ^^^

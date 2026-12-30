@@ -1285,9 +1285,7 @@ fn a_service_s_devices_are_words_of_the_one_vocabulary() {
         .expect_err("refused")
         .to_string();
         assert!(
-            said.contains(
-                "expected one of gpu, audio, microphone, camera, serial, tpm, kvm, tun, gpio"
-            ),
+            said.contains("expected one of gpu, audio, microphone, camera, serial, kvm, tun, gpio"),
             "{unknown}: {said}"
         );
     }
@@ -1305,6 +1303,55 @@ fn a_service_s_devices_are_words_of_the_one_vocabulary() {
     assert_eq!(refused.problem, "a tunnel device for a service");
     assert_eq!((refused.location.line, refused.location.column), (8, 23));
     assert!(refused.remedy.contains("wireguard"), "{}", refused.remedy);
+}
+
+/// Requirement Q-193 as amended by the owner's answer of 2026-12-29
+/// (D-20261229-2152-8): only atomos's own units talk to the TPM, and a
+/// service's keys are atomos's to give -- `tpm` is no word of the
+/// vocabulary, refused at its line by `validate`, saying why, the record,
+/// and the way a service's keys come: the device signer. Technique:
+/// equivalence classes over `services[].devices` -- `tpm` alone, and
+/// beside a word that stays, which does not carry it; the words that stay
+/// and a word nobody knows are the vocabulary's test's above. Oracle: the
+/// decision's refusal, and the diagnostic `validate` shows (golden).
+#[test]
+fn a_service_naming_tpm_is_refused_at_its_line_naming_the_device_signer() {
+    use atomos_config::error::Error;
+    use atomos_config::schema::devices::TPM_REMOVED;
+    let refused = |devices: &str| {
+        let source = one(&format!("{COMMAND}    devices: {devices}\n"));
+        let refused = on(NETWORKS, &source).expect_err("refused");
+        let Error::Parse {
+            location: Some(at),
+            field,
+            message,
+            ..
+        } = &refused
+        else {
+            panic!("refused otherwise: {}", atomos_error::said(&refused));
+        };
+        assert_eq!(
+            (&**field, &**message),
+            ("services.devices", TPM_REMOVED),
+            "{devices}"
+        );
+        let shown = refused
+            .diagnostics()
+            .iter()
+            .fold(String::new(), |mut shown, said| {
+                let _ = writeln!(shown, "{}", said.rendered(&|_: &str| Some(source.clone())));
+                shown
+            });
+        ((at.line, at.column), shown)
+    };
+    assert_eq!(refused("[tpm]").0, (8, 15));
+    let (at, shown) = refused("[serial, tpm]");
+    assert_eq!(at, (8, 23));
+    atomos_testkit::golden::held(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden/services/devices-tpm.txt"),
+        shown,
+    );
 }
 
 /// Requirement M3.22 (dependencies between services): a requirement names
