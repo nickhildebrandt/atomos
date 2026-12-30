@@ -140,10 +140,13 @@ set.
   naming NTPv4; the AEAD algorithms, of which the first of the client's
   that the server has is agreed -- `AEAD_AES_SIV_CMAC_256`, which section
   5.1 makes mandatory, or `AEAD_AES_SIV_CMAC_512`; an unrecognised
-  critical record answered with Error 0, a malformed request with Error 1;
-  Server and Port Negotiation records read and passed over, as the time is
-  served on the address asked. The answer: NTPv4, the algorithm, eight
-  cookies (section 4.1.6) and End of Message;
+  critical record answered with Error 0, a malformed request with Error 1
+  -- End of Message or Next Protocol Negotiation without its critical bit
+  among it; Server and Port Negotiation records read and passed over, as
+  the time is served on the address asked. The answer: NTPv4, the
+  algorithm, eight cookies (section 4.1.6) and End of Message; to a request
+  of no algorithm the server has, NTPv4, an empty AEAD Algorithm
+  Negotiation record and End of Message (section 4.1.5), and no keys;
 - **cookies sealed under a rotated key set** (section 6, its recommended
   form): the key's identifier, a nonce of 16 bytes, and the algorithm and
   both session keys sealed under the key with `AEAD_AES_SIV_CMAC_512`, the

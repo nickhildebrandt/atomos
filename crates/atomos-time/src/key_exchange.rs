@@ -107,7 +107,7 @@ pub fn exchange(
 ///
 /// [`Error::Carried`], [`Error::Closed`] or [`Error::Answer`].
 pub fn exchanged(stream: &mut (impl Read + Write)) -> Result<Response, Error> {
-    stream.write_all(&key_exchange::request())?;
+    stream.write_all(&key_exchange::request()?)?;
     stream.flush()?;
     let mut answer = Vec::new();
     let mut chunk = [0_u8; 1024];

@@ -8,7 +8,10 @@ changes below the builder's, within them · **Paragraphs:** §3, §4, §5,
 uncertainty and the moment of the estimates (item 6's third and fourth,
 the builder's; M5.197); amended 2026-12-29, the hypervisor's clock
 taken from its first reading wherever nothing waits for it (item 4's
-last paragraph, the builder's; roadmap M0.621, measurement 0522) ·
+last paragraph, the builder's; roadmap M0.621, measurement 0522);
+amended 2026-12-29, one authenticator, a message authentication code
+told by its length, the kiss `RATE` and names written absolute (items 9
+to 11, timerefusals, M5.277) ·
 [decision 0207](0207-the-time-service.md) ·
 [decision 0125](0125-atomos-syscall.md)
 
@@ -274,6 +277,51 @@ take, and `ci/adopted/ntp-proto.units` records those units.
   whose centres lie outside each other's intervals, set nothing. A clock
   left alone a while is the lesser harm, and three operators by default
   (decision 0207) make the case rare.
+
+## Amendment of 2026-12-29 (timerefusals, roadmap M5.277)
+
+The builder's, after a security finding the coordinator ruled on: one
+hostile datagram cost the server 56 times an honest request, and the
+client 114 times.
+
+9. **One authenticator, opened at most once, and a message
+   authentication code told by its length.** A packet's fields are
+   framed whole before any authenticator is opened: a second
+   authenticator is refused at once (`packet::Error::SecondAuthenticator`;
+   RFC 8915 section 5.7, "exactly one"), so that a packet costs one
+   opening at most however many it carries -- a request with 168 of
+   them cost the server up to 806 us, and now costs 30 ns. 4 to 24 bytes
+   after the header or the last field are a message authentication code
+   (`packet::Error::MessageAuthenticationCode`), which RFC 7822 section
+   7.5.1.4 tells from an extension field by that length, refused as one
+   after a header of version 4 as of version 3. A client opens only what
+   claims to answer its request, as read in the clear
+   (`NtpPacket::claims_to_answer`: the request waited for within its
+   window, its origin timestamp the request's transmit timestamp, no
+   unique identifier in the clear another's), so that a packet anybody
+   sends costs it no opening; and it takes no time from an answer whose
+   transmit timestamp is nought (`NtpSourceAction::Untaken`, RFC 5905
+   appendix A.5.1's receive check), the source not reached by it.
+10. **A sealed kiss `RATE` keeps its source.** It slows the source, at
+    least doubling its shortest interval, and keeps it with the cookies it
+    carries -- no new key exchange while its latest answers are such
+    kisses -- but counts as no reach: RFC 5905's reference implementation
+    stops a packet of stratum 0 at its sixth test, before `reach |= 1`,
+    and a kiss gives no time, so a server that answers only `RATE` leaves
+    the selection once its reach has drained, never selected on an
+    estimate that ages with each poll, and comes back with its next timed
+    answer. Only `DENY` and `RSTR` give a server up.
+11. **A key exchange's records by their critical bit, and names written
+    absolute.** End of Message and Next Protocol Negotiation without the
+    critical bit are refused (RFC 8915 sections 4.1.1 and 4.1.2); an
+    answer is read up to 65,536 bytes, the least section 4 has a client
+    accept; no record is written whose body is longer than its length can
+    say; and a server an answer names may end with one dot, absolute
+    (RFC 1034 section 3.1; section 4.1.7), and is taken as its relative
+    form by the crate's own rule of a host's name,
+    `key_exchange::host_name`. A server answers a request of no algorithm
+    it has with NTP version 4, an empty algorithm list and End of Message
+    (section 4.1.5), and agrees no keys.
 
 ## Alternatives
 

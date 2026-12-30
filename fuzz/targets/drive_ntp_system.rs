@@ -573,7 +573,7 @@ impl World {
                     let actions = self.system.handle_source_update(id, update, moment);
                     self.carry_out(actions, number, steerer);
                 }
-                NtpSourceAction::SetTimer(_) => {}
+                NtpSourceAction::SetTimer(_) | NtpSourceAction::Untaken(_) => {}
                 NtpSourceAction::Reset => self.ask_anew(index),
                 NtpSourceAction::Demobilise => {
                     if let Some(asked) = self.asked[index].take() {

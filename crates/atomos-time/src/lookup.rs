@@ -191,32 +191,40 @@ pub enum Error {
         /// The name asked.
         name: String,
     },
+    /// No identifier could be drawn for a query (RFC 5452): nothing is
+    /// asked with one foretold, and the next round asks again.
+    #[error("no query was asked")]
+    Unrandom(#[from] atomos_cryptography::random::Unavailable),
 }
 
 /// `name`'s addresses, IPv4's then IPv6's, asked of each of `resolvers` in
-/// turn until one answers with any, each question within `within`, with
-/// checking disabled; an address as `name` is itself. `identifiers`
-/// draws each query's identifier (RFC 5452: at random).
+/// turn until one answers with any, with checking disabled, the whole
+/// lookup within `within` -- every question, every resolver and a question
+/// asked again over TCP sharing one deadline --; an address as `name` is
+/// itself. `identifiers` draws each query's identifier (RFC 5452: at
+/// random).
 ///
 /// # Errors
 ///
-/// [`Error`]: no resolver, a name DNS cannot carry, or no answer with an
-/// address -- the last resolver's reason.
+/// [`Error`]: no resolver, a name DNS cannot carry, no identifier drawn,
+/// or no answer with an address by the deadline -- the last resolver's
+/// reason.
 pub fn addresses(
     name: &str,
     resolvers: &[SocketAddr],
     within: Duration,
-    identifiers: &mut dyn FnMut() -> u16,
+    identifiers: &mut dyn FnMut() -> Result<u16, atomos_cryptography::random::Unavailable>,
 ) -> Result<Vec<IpAddr>, Error> {
     if let Ok(address) = name.parse::<IpAddr>() {
         return Ok(vec![address]);
     }
+    let deadline = Instant::now() + within;
     let mut last = None;
     for resolver in resolvers {
         let (mut found, mut failed) = (Vec::new(), None);
         for family in [Family::Ipv4, Family::Ipv6] {
-            let asked = query(name, family, identifiers())?;
-            match answered(&asked, *resolver, within) {
+            let asked = query(name, family, identifiers()?)?;
+            match answered(&asked, *resolver, deadline) {
                 Ok(given) => found.extend(given),
                 Err(error) => failed = Some(error),
             }
@@ -231,9 +239,10 @@ pub fn addresses(
     Err(last.unwrap_or(Error::Unnamed))
 }
 
-/// The answer to `asked` from the resolver at `resolver`: over UDP, and
-/// over TCP where it came back truncated.
-fn answered(asked: &Query, resolver: SocketAddr, within: Duration) -> Result<Vec<IpAddr>, Error> {
+/// The answer to `asked` from the resolver at `resolver` by `deadline`:
+/// over UDP, and over TCP where it came back truncated.
+fn answered(asked: &Query, resolver: SocketAddr, deadline: Instant) -> Result<Vec<IpAddr>, Error> {
+    let within = left(deadline)?;
     let local: SocketAddr = if resolver.is_ipv4() {
         (Ipv4Addr::UNSPECIFIED, 0).into()
     } else {
@@ -243,7 +252,7 @@ fn answered(asked: &Query, resolver: SocketAddr, within: Duration) -> Result<Vec
     socket.connect(resolver)?;
     socket.send(asked.bytes())?;
     let mut bounded = Uninterrupted::new(&socket, within);
-    bounded.set_deadline(Some(Instant::now() + within));
+    bounded.set_deadline(Some(deadline));
     let mut answer = [0_u8; LONGEST_DATAGRAM];
     // A datagram from another query's past, or another's forged, is
     // passed over until the bound is up -- the whole wait's, however many
@@ -252,7 +261,7 @@ fn answered(asked: &Query, resolver: SocketAddr, within: Duration) -> Result<Vec
         let length = bounded.received(|socket| socket.recv(&mut answer))?;
         match read(&answer[..length], asked) {
             Err(Malformed::Unasked) => {}
-            Err(Malformed::Truncated) => return over_tcp(asked, resolver, within),
+            Err(Malformed::Truncated) => return over_tcp(asked, resolver, deadline),
             other => return Ok(other?),
         }
     }
@@ -260,10 +269,10 @@ fn answered(asked: &Query, resolver: SocketAddr, within: Duration) -> Result<Vec
 
 /// The answer to `asked` over TCP (RFC 7766), each message after its
 /// length.
-fn over_tcp(asked: &Query, resolver: SocketAddr, within: Duration) -> Result<Vec<IpAddr>, Error> {
-    let stream = TcpStream::connect_timeout(&resolver, within)?;
-    let mut stream = Uninterrupted::new(stream, within);
-    stream.set_deadline(Some(Instant::now() + within));
+fn over_tcp(asked: &Query, resolver: SocketAddr, deadline: Instant) -> Result<Vec<IpAddr>, Error> {
+    let stream = TcpStream::connect_timeout(&resolver, left(deadline)?)?;
+    let mut stream = Uninterrupted::new(stream, left(deadline)?);
+    stream.set_deadline(Some(deadline));
     #[expect(
         clippy::cast_possible_truncation,
         reason = "a query of one name is far shorter than the 65,535 bytes a length says"
@@ -277,6 +286,20 @@ fn over_tcp(asked: &Query, resolver: SocketAddr, within: Duration) -> Result<Vec
     let mut answer = vec![0_u8; usize::from(u16::from_be_bytes(length))];
     stream.read_exact(&mut answer)?;
     Ok(read(&answer, asked)?)
+}
+
+/// What is left of a lookup until `deadline`.
+///
+/// # Errors
+///
+/// [`Error::Unasked`] of the kind `TimedOut` where nothing is left: the
+/// lookup's bound is up, and nothing more is asked.
+fn left(deadline: Instant) -> Result<Duration, Error> {
+    let left = deadline.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Err(Error::Unasked(std::io::ErrorKind::TimedOut.into()));
+    }
+    Ok(left)
 }
 
 /// The resolvers `text`, a `resolv.conf(5)`, names, in its order: each

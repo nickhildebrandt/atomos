@@ -37,6 +37,12 @@ const SHORTEST: usize = 16;
 /// The shortest last field without an authenticator after it.
 const SHORTEST_LAST: usize = 28;
 
+/// How long a message authentication code is (RFC 7822 section 7.5.1.4;
+/// RFC 5905 section 7.3): a key identifier of 4 bytes, alone in a crypto-NAK,
+/// and a digest of up to 20 -- shorter than any last extension field
+/// ([`SHORTEST_LAST`]), by which the section tells the two apart.
+pub(super) const MESSAGE_AUTHENTICATION_CODE: std::ops::RangeInclusive<usize> = 4..=24;
+
 /// One extension field, as NTS knows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExtensionField {
@@ -195,7 +201,9 @@ impl Fields {
     /// The fields of `packet` after its header of `header` bytes, the
     /// authenticator opened with `key`. Where it did not open, or there is
     /// no key to open it with, the fields are said all the same, every one
-    /// of them untrusted, and `false` beside them.
+    /// of them untrusted, and `false` beside them. The fields are framed
+    /// whole first ([`framed`]), so that a packet that is refused for its
+    /// framing costs no opening.
     pub(super) fn read(
         packet: &[u8],
         header: usize,
@@ -203,27 +211,64 @@ impl Fields {
     ) -> Result<(Self, bool), Error> {
         let mut fields = Self::default();
         let mut authentic = true;
-        let mut offset = header;
-        while offset < packet.len() {
-            let raw = Raw::read(&packet[offset..])?;
-            if raw.type_id == AUTHENTICATOR {
-                let opened = match key {
-                    Some(key) => open(&raw, &packet[..offset], key)?,
-                    None => None,
-                };
-                match opened {
-                    Some(encrypted) => {
-                        fields.encrypted.extend(encrypted);
-                        fields.authenticated.append(&mut fields.untrusted);
-                    }
-                    None => authentic = false,
-                }
-            } else {
+        for (offset, raw) in framed(packet, header)? {
+            if raw.type_id != AUTHENTICATOR {
                 fields.untrusted.push(ExtensionField::decoded(&raw)?);
+                continue;
             }
-            offset += raw.length;
+            let opened = match key {
+                Some(key) => open(&raw, &packet[..offset], key)?,
+                None => None,
+            };
+            match opened {
+                Some(encrypted) => {
+                    fields.encrypted = encrypted;
+                    fields.authenticated = std::mem::take(&mut fields.untrusted);
+                }
+                None => authentic = false,
+            }
         }
         Ok((fields, authentic))
+    }
+}
+
+/// The fields of `packet` after its header of `header` bytes, each beside
+/// where it begins, framed before any is opened: refused where a message
+/// authentication code follows the header or the last field ([`trailing`])
+/// and at a second authenticator (RFC 8915 section 5.7: a packet carries
+/// exactly one), so that a packet costs one opening at most, however many
+/// it carries.
+fn framed(packet: &[u8], header: usize) -> Result<Vec<(usize, Raw<'_>)>, Error> {
+    let mut raws = Vec::new();
+    let mut authenticated = false;
+    let mut offset = header;
+    while offset < packet.len() {
+        let left = packet.len() - offset;
+        if left < SHORTEST_LAST {
+            return Err(trailing(left));
+        }
+        let raw = Raw::read(&packet[offset..])?;
+        if raw.type_id == AUTHENTICATOR && std::mem::replace(&mut authenticated, true) {
+            return Err(Error::SecondAuthenticator);
+        }
+        let length = raw.length;
+        raws.push((offset, raw));
+        offset += length;
+    }
+    Ok(raws)
+}
+
+/// Why `left` bytes after a packet's header or its last field, fewer than
+/// a last field takes ([`SHORTEST_LAST`]), are no field: a message
+/// authentication code where they are as long as one is
+/// ([`MESSAGE_AUTHENTICATION_CODE`]) -- RFC 7822 section 7.5.1.4 tells
+/// one from an extension field by its length so --, and a field cut
+/// short otherwise.
+pub(super) fn trailing(left: usize) -> Error {
+    if MESSAGE_AUTHENTICATION_CODE.contains(&left) {
+        Error::MessageAuthenticationCode { length: left }
+    } else {
+        Error::Length
     }
 }
 
@@ -499,6 +544,33 @@ mod tests {
         }
     }
 
+    /// A field of no type NTS names, 28 bytes in all: the shortest last
+    /// field (RFC 7822 section 7.5.1.4).
+    fn last() -> Vec<u8> {
+        [[0x20_u8, 0x05, 0, 28].as_slice(), [0; 24].as_slice()].concat()
+    }
+
+    /// The bytes of an authenticator sealed under `key` over `associated`,
+    /// its nonce of 16 bytes and `padding` words of additional padding
+    /// after the ciphertext of `plaintext`.
+    fn authenticator(key: &Key, associated: &[u8], plaintext: &[u8], padding: usize) -> Vec<u8> {
+        let nonce = [3u8; 16];
+        let sealed = key.seal(&nonce, associated, plaintext).expect("sealed");
+        let mut value = vec![0, 16];
+        value.extend_from_slice(&u16::try_from(sealed.len()).expect("short").to_be_bytes());
+        value.extend_from_slice(&nonce);
+        value.extend_from_slice(&sealed);
+        value.resize(value.len().next_multiple_of(4) + 4 * padding, 0);
+        let mut out = Vec::new();
+        ExtensionField::Unknown {
+            type_id: AUTHENTICATOR,
+            value,
+        }
+        .write(&mut out, 0)
+        .expect("written");
+        out
+    }
+
     /// Verifies: REQ-TIME-151, REQ-TIME-214. Technique: syntax. Oracle: specification.
     #[test]
     fn malformed_framing_is_refused() {
@@ -507,24 +579,139 @@ mod tests {
             // A header cut short.
             vec![0x01, 0x04, 0],
             // A length under the header's.
-            vec![0x01, 0x04, 0, 2],
+            [[0x01, 0x04, 0, 2].as_slice(), &[0; 24]].concat(),
             // A length no multiple of four.
-            vec![0x01, 0x04, 0, 6, 0, 0],
+            [[0x01, 0x04, 0, 6].as_slice(), &[0; 24]].concat(),
             // A length beyond the packet.
-            vec![0x01, 0x04, 0, 16, 0, 0, 0, 0],
-            // An authenticator too short for its lengths.
-            vec![0x04, 0x04, 0, 4],
-            // An authenticator whose nonce runs past it.
-            vec![0x04, 0x04, 0, 8, 0, 16, 0, 0],
+            [[0x01, 0x04, 0, 32].as_slice(), &[0; 24]].concat(),
+            // An authenticator too short for its lengths, before the last
+            // field.
+            [[0x04, 0x04, 0, 4].as_slice(), &last()].concat(),
+            // One whose nonce runs past it.
+            [[0x04, 0x04, 0, 8, 0, 16, 0, 0].as_slice(), &last()].concat(),
             // One whose sealed bytes run past it.
-            vec![0x04, 0x04, 0, 12, 0, 0, 0, 16, 0, 0, 0, 0],
+            [
+                [0x04, 0x04, 0, 12, 0, 0, 0, 16, 0, 0, 0, 0].as_slice(),
+                &last(),
+            ]
+            .concat(),
         ] {
             let error = Fields::read(&packet, 0, Some(&key)).expect_err("malformed");
             assert!(matches!(error, Error::Length), "{packet:?}");
         }
-        let placeholder = [0x03, 0x04, 0, 8, 0, 1, 0, 0];
+        // A placeholder holding more than zeros, before the last field.
+        let placeholder = [[0x03, 0x04, 0, 8, 0, 1, 0, 0].as_slice(), &last()].concat();
         let error = Fields::read(&placeholder, 0, Some(&key)).expect_err("not zeros");
         assert!(matches!(error, Error::Placeholder));
+    }
+
+    /// What reading `packet`'s fields after a header of 48 bytes made of
+    /// it: read, or the refusal.
+    fn outcome(packet: &[u8], key: Option<&Key>) -> &'static str {
+        match Fields::read(packet, 48, key) {
+            Ok(_) => "read",
+            Err(Error::Length) => "cut short",
+            Err(Error::MessageAuthenticationCode { .. }) => "mac",
+            Err(Error::SecondAuthenticator) => "second authenticator",
+            Err(Error::Nested) => "nested",
+            Err(_) => "another refusal",
+        }
+    }
+
+    /// Verifies: REQ-TIME-6. Technique: boundary. Oracle: specification.
+    ///
+    /// What follows a header, or the last field, by its length -- RFC 7822
+    /// section 7.5.1.4 tells a message authentication code from an
+    /// extension field by it: nothing, read; 1 to 3 bytes, cut short; 4
+    /// (a key identifier alone, a crypto-NAK) to 24 (a key identifier and
+    /// SHA-1's digest), a message authentication code, refused as one at
+    /// both ends and with 5, 16 and 20 between; 25 to 27, cut short, no
+    /// field being so long; 28, the shortest last field, read. After the
+    /// header and after a field alike, read with a key and without.
+    #[test]
+    fn what_follows_the_last_field_is_told_a_message_authentication_code_by_its_length() {
+        let key = key();
+        for (left, expected) in [
+            (0, "read"),
+            (1, "cut short"),
+            (3, "cut short"),
+            (4, "mac"),
+            (5, "mac"),
+            (16, "mac"),
+            (20, "mac"),
+            (24, "mac"),
+            (25, "cut short"),
+            (27, "cut short"),
+            (28, "read"),
+        ] {
+            let tail = if left == 28 { last() } else { vec![0xAB; left] };
+            for (place, packet) in [
+                ("the header", [[0x23_u8; 48].as_slice(), &tail].concat()),
+                (
+                    "a field",
+                    [[0x23_u8; 48].as_slice(), &last(), &tail].concat(),
+                ),
+            ] {
+                for keyed in [None, Some(&key)] {
+                    assert_eq!(
+                        outcome(&packet, keyed),
+                        expected,
+                        "after {place}, {left} bytes, keyed {}",
+                        keyed.is_some()
+                    );
+                }
+            }
+        }
+        let mac = [[0x23_u8; 48].as_slice(), &[0xAB; 20]].concat();
+        let error = Fields::read(&mac, 48, None).expect_err("a MAC");
+        assert!(matches!(
+            error,
+            Error::MessageAuthenticationCode { length: 20 }
+        ));
+        assert!(
+            error
+                .to_string()
+                .contains("message authentication code of 20 bytes")
+        );
+    }
+
+    /// Verifies: REQ-TIME-151. Technique: boundary. Oracle: specification.
+    ///
+    /// The authenticators a packet carries, by their count: none and one
+    /// read, two and more refused at the second (RFC 8915 section 5.7:
+    /// exactly one) -- before any is opened, which the first shows: sealed
+    /// over a plaintext holding an authenticator, it is refused as nested
+    /// where it is opened alone, and as a second authenticator where one
+    /// follows it, whose framing is read first.
+    #[test]
+    fn a_packet_carries_one_authenticator_and_is_refused_at_the_second_before_any_opens() {
+        let key = key();
+        let header = [0x23_u8; 48];
+        let sealed = |count: usize| {
+            let mut packet = header.to_vec();
+            for _ in 0..count {
+                let one = authenticator(&key, &packet, &[], 0);
+                packet.extend_from_slice(&one);
+            }
+            packet.extend_from_slice(&last());
+            packet
+        };
+        for (count, expected) in [
+            (0, "read"),
+            (1, "read"),
+            (2, "second authenticator"),
+            (3, "second authenticator"),
+            (168, "second authenticator"),
+        ] {
+            let packet = sealed(count);
+            assert_eq!(outcome(&packet, Some(&key)), expected, "{count} keyed");
+            assert_eq!(outcome(&packet, None), expected, "{count} unkeyed");
+        }
+        let inner = [[0x04_u8, 0x04, 0, 4].as_slice(), &[0; 24]].concat();
+        let nested = [header.as_slice(), &authenticator(&key, &header, &inner, 0)].concat();
+        assert_eq!(outcome(&nested, Some(&key)), "nested");
+        let then_another = [nested.as_slice(), &authenticator(&key, &nested, &[], 0)].concat();
+        assert_eq!(outcome(&then_another, Some(&key)), "second authenticator");
     }
 
     /// Verifies: REQ-TIME-151. Technique: syntax. Oracle: specification.

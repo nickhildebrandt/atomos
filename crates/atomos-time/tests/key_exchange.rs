@@ -53,7 +53,7 @@ fn served(server: Server, reply: Vec<u8>) -> (SocketAddr, JoinHandle<Option<Key>
         let mut tls = server
             .accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
             .ok()?;
-        let request = key_exchange::request();
+        let request = key_exchange::request().expect("written");
         let mut asked = vec![0_u8; request.len()];
         tls.read_exact(&mut asked).ok()?;
         assert_eq!(asked, request);
@@ -361,7 +361,7 @@ fn an_answer_is_read_to_its_end_however_it_trickles_in() {
     };
     let response = exchanged(&mut stream).expect("read");
     assert_eq!(response.cookies.len(), 2);
-    assert_eq!(stream.written, key_exchange::request());
+    assert_eq!(stream.written, key_exchange::request().expect("written"));
     assert_eq!(stream.at, agreeing(None, None).len());
 }
 

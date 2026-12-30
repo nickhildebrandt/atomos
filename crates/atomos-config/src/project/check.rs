@@ -115,8 +115,8 @@ impl Project {
         let time_servers: Vec<&str> = self
             .time
             .iter()
-            .flat_map(|time| time.value.servers.iter())
-            .map(|server| server.value.as_str())
+            .flat_map(|time| time.value.named())
+            .map(|(_, name)| name)
             .collect();
         crate::schema::cryptography::validate(path, &self.cryptographic_exceptions, &time_servers)?;
         self.check_tests(path)

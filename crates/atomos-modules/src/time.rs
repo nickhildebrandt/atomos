@@ -278,10 +278,12 @@ impl Legacy for Time {
         let routers = atomos_config::schema::time::routers(config);
         // The project's servers; none where it names none, and no machine
         // of it reaches the internet (decision 0100).
+        // Each in the form it is asked in: a name written absolute, with
+        // its final dot, as its relative form.
         let servers: Vec<&str> = time
             .iter()
-            .flat_map(|time| &time.servers)
-            .map(|server| server.value.as_str())
+            .flat_map(|time| time.named())
+            .map(|(_, server)| server)
             .collect();
         let kept = |summary: String| {
             systemd::Failed::carried(

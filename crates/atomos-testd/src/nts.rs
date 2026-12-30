@@ -187,7 +187,7 @@ fn exchanged(
             unsynchronised: false,
         },
     )?;
-    tls.write_all(&key_exchange::request())?;
+    tls.write_all(&key_exchange::request()?)?;
     tls.flush()?;
     let mut answer = Vec::new();
     let mut chunk = [0_u8; 1024];
@@ -645,10 +645,12 @@ mod tests {
                 key(Direction::ClientToServer),
                 key(Direction::ServerToClient),
             );
-            let mut answer = Request::Ntpv4(algorithm).answer(&match wrong {
-                Wrong::Cookieless => Vec::new(),
-                _ => vec![vec![7_u8; 64]],
-            });
+            let mut answer = Request::Ntpv4(algorithm)
+                .answer(&match wrong {
+                    Wrong::Cookieless => Vec::new(),
+                    _ => vec![vec![7_u8; 64]],
+                })
+                .expect("written");
             named(&mut answer, wrong);
             if let Wrong::Closing = wrong {
                 answer.truncate(4);
