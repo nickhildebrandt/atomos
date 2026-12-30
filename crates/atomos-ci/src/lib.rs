@@ -198,7 +198,6 @@ pub mod style;
 pub mod suites;
 pub mod sweep;
 pub mod sysroot;
-pub mod takeover;
 pub mod task;
 pub mod test_steps;
 pub mod times;
