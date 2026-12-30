@@ -37,7 +37,7 @@ use super::telling::{
 use super::{
     ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, Beside, Besides, Boot, Carried, Ends, FLOODS,
     MACHINE_STARTED, Neighbour, PROBER_MEMORY, PROBER_STARTED, PROBING, STANDING, Shadow, Wiring,
-    disturbing, measuring, plan, pulling, qemu, report, steps, switch,
+    disturbing, measuring, on_the_image, plan, pulling, qemu, report, steps, switch,
 };
 
 /// The machine `name` of the project, which `carried` describes, as its
@@ -1181,7 +1181,7 @@ impl Again {
                     prober,
                     "the prober",
                     "the summary of what it asked",
-                    PROBING,
+                    on_the_image(PROBING, qemu::Clock::under_test()),
                     "TESTD probed ",
                     |said| report::summed_up(said, "TESTD probed "),
                 )
@@ -1381,7 +1381,7 @@ pub(super) fn asked_by_both(
                 prober,
                 "the prober",
                 "the summary of what it asked",
-                PROBING,
+                on_the_image(PROBING, qemu::Clock::under_test()),
                 "TESTD probed ",
                 |said| {
                     telling.heard(said, &mut running);

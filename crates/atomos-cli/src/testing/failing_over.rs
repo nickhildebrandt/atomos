@@ -263,6 +263,10 @@ mod tests {
     }
 
     impl Asked for Scripted {
+        fn clock(&self) -> crate::testing::qemu::Clock {
+            crate::testing::qemu::Clock::Real
+        }
+
         fn said(&self) -> Result<String, Error> {
             Ok(self.done.join("\n"))
         }

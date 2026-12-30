@@ -116,3 +116,50 @@ fn a_machine_that_does_not_settle_after_a_step_fails_it_naming_the_claim_that_di
         assert!(collapsed.contains(part), "{part}:\n{said}");
     }
 }
+
+/// Verifies: REQ-TEST-889, roadmap M0.78 (the review of its block,
+/// finding 3). Technique: an end-to-end test of `atomos test` on the real
+/// clock, whose test's step crashes every service of the machine's own.
+/// Oracles: systemd's count of each operator's service started again
+/// after it ended unasked (`NRestarts`), which a crash of the services the
+/// daemon names leaves at one or more and nothing else in the world of the
+/// test does; the step's own line, which holds only where every derived
+/// claim that held before it held again in the round after it; and the
+/// prober's answer of the service's port after it.
+#[test]
+fn a_step_crashes_every_service_of_the_machine_s_own_and_the_machine_comes_back() {
+    let at = workspace();
+    let configuration = changed_in_its_project(&at, STEPPED, |fixture| {
+        let (head, _) = fixture.split_once("tests:\n").expect("the fixture's tests");
+        format!(
+            "{head}tests:\n  - name: {CRASHED}\n    steps:\n      - disturb: crash\n      - \
+             command: [/bin/sh, -c, 'for unit in answers spare; do test \"$(systemctl show -P \
+             NRestarts $unit.service)\" -ge 1 || exit 1; done']\n      - latency: tcp/8080\n        \
+             within: 2s\n        from: lan\nkeyboard: us\nlocale: C.UTF-8\n"
+        )
+    });
+    let (said, passed) = atomos_test_told(
+        &configuration,
+        &at,
+        &["--leave-out", "breaking", "--leave-out", "disturbing"],
+        &[],
+    );
+    assert!(
+        passed,
+        "a machine whose services crashed did not come back:\n{said}"
+    );
+    assert!(
+        said.contains(&format!("Take tests:{CRASHED} in a world of its own")),
+        "{said}"
+    );
+    for step in 1..=3 {
+        assert_eq!(
+            held_when_first_told(&said, &format!("tests:{CRASHED}/{step}")),
+            1,
+            "{CRASHED}/{step}:\n{said}"
+        );
+    }
+}
+
+/// The test of steps that crashes the machine's services.
+const CRASHED: &str = "every-service-crashed-comes-back";
