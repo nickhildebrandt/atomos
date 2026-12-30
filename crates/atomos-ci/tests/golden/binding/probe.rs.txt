@@ -3,6 +3,8 @@
 // probe.list, over the sysroot's fixture 1, its pin 0aaa: do not edit; change probe.list and run it
 // (decision 0422 section 7.2).
 
+//! atomos's own.
+//!
 //! The header probe of what Fixture's binding writes by hand: each
 //! item of `probe.list`, said by a C program over the headers the binding
 //! is generated from and by the Rust side, held line by line by

@@ -3,6 +3,8 @@
 // probe.list, over libssl-dev 3.5.10-1~deb13u1: do not edit; change probe.list and run it
 // (decision 0422 section 7.2).
 
+//! atomos's own.
+//!
 //! The header probe of what OpenSSL's binding writes by hand: each
 //! item of `probe.list`, said by a C program over the headers the binding
 //! is generated from and by the Rust side, held line by line by
@@ -87,8 +89,10 @@ int main(void) {
   PROBE("const SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS value", SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS);
   PROBE("const SSL_OP_IGNORE_UNEXPECTED_EOF value", SSL_OP_IGNORE_UNEXPECTED_EOF);
   PROBE("const SSL_OP_NO_COMPRESSION value", SSL_OP_NO_COMPRESSION);
+  PROBE("const SSL_OP_NO_RX_CERTIFICATE_COMPRESSION value", SSL_OP_NO_RX_CERTIFICATE_COMPRESSION);
   PROBE("const SSL_OP_NO_SSLv3 value", SSL_OP_NO_SSLv3);
   PROBE("const SSL_OP_NO_TICKET value", SSL_OP_NO_TICKET);
+  PROBE("const SSL_OP_NO_TX_CERTIFICATE_COMPRESSION value", SSL_OP_NO_TX_CERTIFICATE_COMPRESSION);
   PROBE("const SSL_OP_SAFARI_ECDHE_ECDSA_BUG value", SSL_OP_SAFARI_ECDHE_ECDSA_BUG);
   PROBE("const SSL_OP_TLSEXT_PADDING value", SSL_OP_TLSEXT_PADDING);
   return 0;
@@ -111,8 +115,16 @@ int main(void) {
         ("SSL_OP_DONT_INSERT_EMPTY_FRAGMENTS", "<openssl/ssl.h>:377"),
         ("SSL_OP_IGNORE_UNEXPECTED_EOF", "<openssl/ssl.h>:365"),
         ("SSL_OP_NO_COMPRESSION", "<openssl/ssl.h>:394"),
+        (
+            "SSL_OP_NO_RX_CERTIFICATE_COMPRESSION",
+            "<openssl/ssl.h>:448",
+        ),
         ("SSL_OP_NO_SSLv3", "<openssl/ssl.h>:425"),
         ("SSL_OP_NO_TICKET", "<openssl/ssl.h>:383"),
+        (
+            "SSL_OP_NO_TX_CERTIFICATE_COMPRESSION",
+            "<openssl/ssl.h>:447",
+        ),
         ("SSL_OP_SAFARI_ECDHE_ECDSA_BUG", "<openssl/ssl.h>:364"),
         ("SSL_OP_TLSEXT_PADDING", "<openssl/ssl.h>:363"),
     ];
@@ -182,11 +194,17 @@ int main(void) {
         ("const SSL_OP_NO_COMPRESSION value", || {
             crate::raw::header_macros::SSL_OP_NO_COMPRESSION.to_string()
         }),
+        ("const SSL_OP_NO_RX_CERTIFICATE_COMPRESSION value", || {
+            crate::raw::header_macros::SSL_OP_NO_RX_CERTIFICATE_COMPRESSION.to_string()
+        }),
         ("const SSL_OP_NO_SSLv3 value", || {
             crate::raw::header_macros::SSL_OP_NO_SSLv3.to_string()
         }),
         ("const SSL_OP_NO_TICKET value", || {
             crate::raw::header_macros::SSL_OP_NO_TICKET.to_string()
+        }),
+        ("const SSL_OP_NO_TX_CERTIFICATE_COMPRESSION value", || {
+            crate::raw::header_macros::SSL_OP_NO_TX_CERTIFICATE_COMPRESSION.to_string()
         }),
         ("const SSL_OP_SAFARI_ECDHE_ECDSA_BUG value", || {
             crate::raw::header_macros::SSL_OP_SAFARI_ECDHE_ECDSA_BUG.to_string()
