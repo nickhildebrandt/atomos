@@ -6,12 +6,13 @@
 //! the [`tpm_commands`] it was given, the [`monitor`] it is asked over,
 //! QMP, its [`serial`] line followed as QEMU writes it, the [`directory`]
 //! it is started in, which its sockets are named in, the [`verdict`] its
-//! kernel says of Secure Boot, held to what its variables say, and the
+//! kernel says of Secure Boot, held to what its variables say, the
 //! [`reservation`] of the memory machines are given, held while they run
-//! where their run admits machines by what they are given; and a recorded
-//! disk's [`write_log`], every write, flush and discard its device handed
-//! QEMU, and the disk rebuilt from it to each point a power cut may leave
-//! it at.
+//! where their run admits machines by what they are given; its
+//! [`launch`]: the machine started with its TPM, and the one wait for what
+//! it says; and a recorded disk's [`write_log`], every write, flush and
+//! discard its device handed QEMU, and the disk rebuilt from it to each
+//! point a power cut may leave it at.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -27,15 +28,19 @@
 //! loop's one watch of the file system, and its end, by its pidfd -- and on
 //! `atomos-syscall`, which reads away what else the wait listens to.
 //!
-//! It starts nothing: the one file that starts QEMU and its TPM for `atomos
-//! test` is `atomos-cli`'s, and the harness's driver is the harness's. Both
-//! start them by the absolute paths here and never along `PATH`, and both
-//! tell QEMU what a machine is by [`machine::Machine::arguments`] alone --
-//! the one place in the project QEMU's options are written.
+//! It starts a machine's programs, and nothing else: [`launch::launch`] is
+//! the one launch of a machine, which `atomos test` (§15.9) and the
+//! harness's driver both ask for -- its TPM manufactured and emulated by
+//! the absolute paths and the words [`tpm`] says, then QEMU started by its
+//! absolute path, never along `PATH`, told what a machine is by
+//! [`machine::Machine::arguments`] alone, the one place in the project
+//! QEMU's options are written. What the machine says both sides wait for
+//! by [`launch::Launched::watch`] alone.
 
 #![forbid(unsafe_code)]
 
 pub mod directory;
+pub mod launch;
 pub mod machine;
 pub mod monitor;
 pub mod reservation;

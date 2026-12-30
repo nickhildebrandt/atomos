@@ -129,7 +129,7 @@ impl super::Machine {
         let Some(bus) = self.monitors.as_mut() else {
             return;
         };
-        bus.joined(self.guest.id(), Timeout::Start.duration());
+        bus.joined(self.launched.pid(), Timeout::Start.duration());
         // Its bus is its monitors': where it has one, it has them.
         let plugged = described
             .monitors
@@ -139,8 +139,8 @@ impl super::Machine {
             bus.told(head, monitor);
         }
         if described.start == Start::Running {
-            let run =
-                Qmp::connect(&self.qmp).and_then(|mut qmp| qmp.execute(r#"{"execute":"cont"}"#));
+            let run = Qmp::connect(self.launched.monitor())
+                .and_then(|mut qmp| qmp.execute(r#"{"execute":"cont"}"#));
             run.unwrap_or_else(|error| panic!("not let run: {}", atomos_error::said(&error)));
         }
     }
