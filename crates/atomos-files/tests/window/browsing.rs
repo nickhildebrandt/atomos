@@ -95,6 +95,10 @@ pub(crate) fn browsing_tests() -> Vec<Test> {
             context_menus,
         ),
         Test::new(
+            "browsing_opens_the_selection_s_menu_from_the_keyboard_at_its_item",
+            keyed_menu_at_the_item,
+        ),
+        Test::new(
             "browsing_opens_the_place_s_menu_over_an_empty_folder",
             empty_folder_menu,
         ),
@@ -1317,6 +1321,72 @@ fn context_menus() {
     points_into(&menu, &list);
     super::menu_closed(&menu, &window);
     window.destroy();
+}
+
+/// The selection's context menu opened from the keyboard -- Shift+F10, the
+/// Menu key, the action they are bound to -- points at the item selected,
+/// as GNOME Files's does, in the grid and in the list: not at the view's
+/// middle, where it lay apart from the item it is for (the coordinator,
+/// 2026-12-30, on the Console's acceptance picture). The item chosen is the
+/// view's last, which lies neither at its middle nor at its start; the
+/// oracle is the item's own cell, found by the name it shows.
+fn keyed_menu_at_the_item() {
+    let project = AtHome::project();
+    let window = window_in(project.path());
+    let shown = names(&window);
+    let chosen = shown.last().unwrap_or_else(|| panic!("no item")).clone();
+    select(&window, &[chosen.as_str()]);
+    let grid: gtk::Widget = part::<gtk::GridView>(&window, "grid").upcast();
+    act(&window, "win.context-menu", None);
+    let menu = super::popover(&window);
+    points_into(
+        &menu,
+        &named_in(
+            &grid,
+            &chosen,
+            atomos_files::grid_cell::GridCell::static_type(),
+        ),
+    );
+    super::menu_closed(&menu, &window);
+    act(&window, "win.view", Some(&"list-view".to_variant()));
+    let list: gtk::Widget = part::<gtk::ColumnView>(&window, "list").upcast();
+    until("the list is laid out", || list.height() > 0);
+    act(&window, "win.context-menu", None);
+    let menu = super::popover(&window);
+    // The list's row spans its width: the menu points at the row's middle,
+    // level with the item's name.
+    let name = named_in(&list, &chosen, gtk::Label::static_type());
+    let (_, at) = menu.pointing_to();
+    let bounds = menu
+        .parent()
+        .and_then(|host| name.compute_bounds(&host))
+        .unwrap_or_else(|| panic!("the name is not in the menu's host"));
+    assert!(
+        (f64::from(bounds.y())..f64::from(bounds.y() + bounds.height()))
+            .contains(&f64::from(at.y())),
+        "the menu points at {at:?}, the name is {bounds:?}"
+    );
+    points_into(&menu, &list);
+    super::menu_closed(&menu, &window);
+    window.destroy();
+}
+
+/// The widget of `kind` under `view` that holds the label showing `name`,
+/// the label itself where `kind` is a label's.
+fn named_in(view: &gtk::Widget, name: &str, kind: glib::Type) -> gtk::Widget {
+    super::descendants(view)
+        .into_iter()
+        .filter(WidgetExt::is_mapped)
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .find(|label| label.label() == name)
+        .and_then(|label| {
+            if kind == gtk::Label::static_type() {
+                Some(label.upcast())
+            } else {
+                label.ancestor(kind)
+            }
+        })
+        .unwrap_or_else(|| panic!("no {kind} shows {name} in {view:?}"))
 }
 
 /// The place's context menu over the page of an empty folder, by a
