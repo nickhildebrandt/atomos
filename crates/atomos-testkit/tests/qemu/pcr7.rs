@@ -8,7 +8,9 @@
 //! event log and PCRs are read by a probe the UKI's initramfs starts, and
 //! held to `atomos_attestation::event_log`: each log replays to the PCRs
 //! its start read, and PCR 7 predicted from the first start's log and the
-//! update's new KEK and db is the PCR 7 the second start reads.
+//! update's new KEK and db is the PCR 7 the second start reads. The probe
+//! hands both over on its port (`atomos_testkit::qemu::probe_data`), never
+//! on the console, whose log QEMU now and then writes a byte of twice.
 //!
 //! What the two starts give is the oracle of the attestation crate's own
 //! tests of the update case: run with `--nocapture`, the test prints each
@@ -30,7 +32,7 @@ use atomos_image::initramfs::{Content as Entry, Initramfs};
 use atomos_image::signature_list::{self, List, Signature, X509};
 use atomos_qemu::machine;
 use atomos_qemu::variables::{AUTHENTICATED_KEYS, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE};
-use atomos_testkit::qemu::{Firmware, Machine, described, esp, plain, workspace};
+use atomos_testkit::qemu::{Firmware, Machine, described, esp, plain, probe_data, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::{Parts, firmware, reported, uki_of};
@@ -50,17 +52,20 @@ const MICROSOFT: [u8; 16] = [
 const READ: [u32; 17] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 23];
 
 /// What the probe does: the PCRs of the SHA-256 bank as the kernel reads
-/// them, and the firmware's event log, whole, as hexadecimal.
+/// them, a line `<PCR> <value>` each, and the firmware's event log, whole,
+/// each handed over on the probe's port as a piece of its own, `pcrs` and
+/// `events` (`probe_data::SEND`).
 const PROBE: &str = r#"#!/bin/busybox sh
 B=/bin/busybox
 $B mount -t proc proc /proc
 $B mount -t sysfs sys /sys
+$B mount -t devtmpfs dev /dev
 $B mount -t securityfs securityfs /sys/kernel/security
 for n in 0 1 2 3 4 5 6 7 8 9 11 12 13 14 15 16 23; do
-  echo "PROBE pcr$n $($B cat /sys/class/tpm/tpm0/pcr-sha256/$n)"
-done
-echo "PROBE events $($B hexdump -v -e '1/1 "%02x"' /sys/kernel/security/tpm0/binary_bios_measurements)"
-echo PROBE done
+  echo "$n $($B cat /sys/class/tpm/tpm0/pcr-sha256/$n)"
+done > /pcrs
+$B cat /sys/kernel/security/tpm0/binary_bios_measurements > /events
+/bin/send pcrs /pcrs && /bin/send events /events && echo PROBE done
 $B poweroff -f
 "#;
 
@@ -156,28 +161,55 @@ fn read_at_its_start(
         &machine::Machine {
             memory: machine::mebibytes(1024),
             disks: vec![esp(&at.join("esp"))],
+            ports: vec![probe_data::port(at)],
             ..described(at)
         },
     );
     let said = plain(&machine.finished(Timeout::Boot.duration()));
-    let probe = reported(&said);
     assert!(
-        probe.contains_key("done"),
+        reported(&said).contains_key("done"),
         "the {name} start did not reach the probe's end:\n{said}"
     );
+    let unreceived = |error: &probe_data::Error| {
+        format!(
+            "the {name} start's probe: {}\n{said}",
+            atomos_error::said(error)
+        )
+    };
+    let pieces = probe_data::received(at).unwrap_or_else(|error| panic!("{}", unreceived(&error)));
+    let handed = |piece: &str| {
+        pieces
+            .piece(piece)
+            .unwrap_or_else(|error| panic!("{}", unreceived(&error)))
+    };
+    let listed = std::str::from_utf8(handed("pcrs")).expect("the PCRs as text");
+    let read: std::collections::BTreeMap<u32, &str> = listed
+        .lines()
+        .map(|line| {
+            let (pcr, value) = line
+                .split_once(' ')
+                .unwrap_or_else(|| panic!("no PCR and its value in {line:?} of {listed:?}"));
+            let pcr = pcr.parse().unwrap_or_else(|error| {
+                panic!(
+                    "{pcr:?} of {listed:?} is no PCR's number: {}",
+                    atomos_error::said(&error)
+                )
+            });
+            (pcr, value)
+        })
+        .collect();
     let pcrs: Vec<(u32, [u8; 32])> = READ
         .iter()
         .map(|pcr| {
-            let value = probe
-                .get(format!("pcr{pcr}").as_str())
-                .unwrap_or_else(|| panic!("the {name} start read no PCR {pcr}:\n{said}"));
-            let bytes: [u8; 32] = atomos_hexadecimal::decode_either_case(value.trim())
+            let value = read
+                .get(pcr)
+                .unwrap_or_else(|| panic!("the {name} start read no PCR {pcr}: {read:?}"));
+            let bytes: [u8; 32] = atomos_hexadecimal::decode_either_case(value)
                 .unwrap_or_else(|why| panic!("PCR {pcr} of the {name} start, {value}: {why}"));
             (*pcr, bytes)
         })
         .collect();
-    let events = atomos_hexadecimal::decode_either_case::<Vec<u8>>(probe["events"].trim())
-        .expect("the log as hexadecimal");
+    let events = handed("events").to_vec();
     for (pcr, value) in &pcrs {
         println!(
             "RECORDED {name} pcr{pcr} {}",
@@ -234,6 +266,12 @@ fn pcr_7_after_the_2023_certificate_update_is_the_one_the_log_of_the_start_befor
         .unwrap();
     fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
         .unwrap();
+    fs.add(
+        probe_data::SENDER,
+        0o755,
+        Entry::File(probe_data::SEND.as_bytes().to_vec()),
+    )
+    .unwrap();
     for directory in ["proc", "sys", "dev"] {
         fs.add(directory, 0o755, Entry::Directory).unwrap();
     }
