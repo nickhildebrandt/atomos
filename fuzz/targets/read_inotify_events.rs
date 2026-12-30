@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-SYSCALL-116. Technique: fuzz, property. Oracle: invariant.
+//!
 //! The events a read of an inotify(7) descriptor returns, as
 //! atomos-syscall's `fs::inotify` reads them for every watch of the file
 //! system (§7: every parser boundary): each `struct inotify_event`'s watch,
 //! mask, cookie and name's length, the name to its first NUL -- read into
-//! events or refused where they stop being events, never a panic, no event
-//! shorter than its header and no name with a NUL in it; and the events
-//! read, written again as the kernel writes them, read as the same events.
+//! events or refused where they stop being events (a record cut in its
+//! header or its name, a name without its NUL), at a byte within them,
+//! never a panic, no event shorter than its header and no name with a NUL
+//! in it; and the events read, written again as the kernel writes them,
+//! read as the same events.
 //!
 //! Checksums: none.
 
 use atomos_syscall::fs::inotify::{self, Event};
+use atomos_syscall::malformed::Malformed;
 
 /// The length of a `struct inotify_event` before its name.
 const HEADER: usize = 16;
@@ -41,8 +46,18 @@ fn written(events: &[Event]) -> Vec<u8> {
 
 /// One run: the bytes as one read's events, and those events again.
 fn exercise(data: &[u8]) {
-    let Ok(events) = inotify::read(data) else {
-        return;
+    let events = match inotify::read(data) {
+        Ok(events) => events,
+        Err(
+            Malformed::Header { at, .. } | Malformed::Cut { at, .. } | Malformed::Record { at, .. },
+        ) => {
+            assert!(at < data.len(), "refused at {at} of {} bytes", data.len());
+            return;
+        }
+        Err(other) => panic!(
+            "a refusal no reader of inotify's events makes: {}",
+            atomos_error::said(&other)
+        ),
     };
     assert!(
         events.len() * HEADER <= data.len(),

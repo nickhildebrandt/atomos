@@ -84,6 +84,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_syscall::fs::inotify::{Event, EventFlags, WatchFlags};
 use atomos_syscall::fs::{AtFlags, CWD, Dir, Mode, OFlags, StatxFlags};
+use atomos_syscall::malformed::Unreadable;
 use atomos_syscall::path::Argument;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
@@ -345,8 +346,10 @@ impl FileWatch {
     /// # Errors
     ///
     /// What the kernel answered where it refuses to read the inotify
-    /// descriptor, which no state of the file system makes it do.
-    fn dispatched(&mut self) -> Result<(Vec<FileChange>, bool), Errno> {
+    /// descriptor, and bytes it read that are no events as the kernel
+    /// writes them: neither of which any state of the file system makes
+    /// it do.
+    fn dispatched(&mut self) -> Result<(Vec<FileChange>, bool), Unreadable> {
         let Self {
             subscription,
             directory,
@@ -375,14 +378,14 @@ impl FileWatch {
 }
 
 /// What a watch of files could not read as it processed its events: a
-/// read the kernel refused, which no state of the file system makes it
-/// do. The watch's own error ([`EventSource::Error`]), the cause of the
+/// read the kernel refused or bytes that are no events, which no state of
+/// the file system makes it do. The watch's own error ([`EventSource::Error`]), the cause of the
 /// loop's [`Error::Source`].
 #[derive(Debug, thiserror::Error)]
 pub enum Unread {
     /// The read of the thread's inotify instance.
-    #[error("the kernel refused to read the file watch's inotify instance")]
-    Events(#[source] Errno),
+    #[error("the file watch's inotify instance could not be read")]
+    Events(#[source] Unreadable),
     /// The read of the wakeup the watch sends itself.
     #[error("the file watch's own wakeup could not be read")]
     Wakeup(#[source] io::Error),
@@ -517,9 +520,9 @@ impl Directory {
 /// the queue read empty after it, has no second to come.
 fn settle(
     held: &mut Vec<Event>,
-    mut read: impl FnMut(&mut Vec<Event>) -> Result<bool, Errno>,
+    mut read: impl FnMut(&mut Vec<Event>) -> Result<bool, Unreadable>,
     wait: impl FnOnce() -> bool,
-) -> Result<Settled, Errno> {
+) -> Result<Settled, Unreadable> {
     let mut emptied = read(held)?;
     let mut waited_for = 0;
     if emptied && open_rename(held, 0).is_some() {
@@ -777,6 +780,7 @@ mod tests {
 
     use atomos_syscall::fs::inotify::{Event, EventFlags};
     use atomos_syscall::fs::{AtFlags, CWD};
+    use atomos_syscall::malformed::Unreadable;
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
     use atomos_syscall_process::replacement::{self, Existing, Name};
@@ -795,24 +799,33 @@ mod tests {
     /// and the loop's error carries it as its own type.
     #[test]
     fn a_read_the_watch_could_not_make_is_its_own_error_with_its_cause() {
-        let events = Unread::Events(Errno::BADF);
+        let events = Unread::Events(Unreadable::Kernel(Errno::BADF));
         let wakeup = Unread::Wakeup(std::io::Error::from(std::io::ErrorKind::UnexpectedEof));
         assert_eq!(
             [&events, &wakeup].map(ToString::to_string),
             [
-                "the kernel refused to read the file watch's inotify instance",
+                "the file watch's inotify instance could not be read",
                 "the file watch's own wakeup could not be read",
             ]
         );
-        let cause = std::error::Error::source(&events).map(ToString::to_string);
-        assert_eq!(cause, Some(Errno::BADF.to_string()));
+        let causes: Vec<String> =
+            std::iter::successors(std::error::Error::source(&events), |cause| cause.source())
+                .map(ToString::to_string)
+                .collect();
+        assert_eq!(
+            causes,
+            [
+                "the kernel refused the read".to_owned(),
+                Errno::BADF.to_string()
+            ]
+        );
         let error = Error::source(events);
         let carried = std::error::Error::source(&error)
             .and_then(|cause| cause.downcast_ref::<Unread>())
             .map(ToString::to_string);
         assert_eq!(
             carried.as_deref(),
-            Some("the kernel refused to read the file watch's inotify instance")
+            Some("the file watch's inotify instance could not be read")
         );
     }
 
@@ -897,7 +910,7 @@ mod tests {
         held: &mut Vec<Event>,
         reads: Vec<(Vec<Event>, bool)>,
         waits: Option<bool>,
-    ) -> Result<Settled, Errno> {
+    ) -> Result<Settled, Unreadable> {
         let mut reads = reads.into_iter();
         settle(
             held,
@@ -1118,8 +1131,12 @@ mod tests {
         );
         assert_eq!(held, []);
         // The kernel's refusal.
-        let refused = settle(&mut held, |_| Err(Errno::INVAL), || true);
-        assert_eq!(refused, Err(Errno::INVAL));
+        let refused = settle(
+            &mut held,
+            |_| Err(Unreadable::Kernel(Errno::INVAL)),
+            || true,
+        );
+        assert_eq!(refused, Err(Unreadable::Kernel(Errno::INVAL)));
     }
 
     /// Verifies: REQ-WATCH-3, REQ-WATCH-5, REQ-WATCH-6. Technique:

@@ -25,6 +25,7 @@ use atomos_node::journal::cursor::Cursor;
 use atomos_node::journal::file::Entry;
 use atomos_syscall::event::{self, PollFd, PollFlags};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+use atomos_syscall::malformed::Unreadable;
 use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
 use atomos_syscall_process::Errno;
 
@@ -67,6 +68,9 @@ pub enum Error {
     /// The clock, the directories' watch or the wait for it failed.
     #[error("the journal could not be waited for")]
     Waited(#[source] Errno),
+    /// What the directories' watch told could not be read.
+    #[error("what the journal's watch told could not be read")]
+    Unread(#[source] Unreadable),
 }
 
 /// What a read handed over.
@@ -220,7 +224,8 @@ impl Journals {
     ///
     /// # Errors
     ///
-    /// [`Error::Waited`] where inotify refused the watch or the wait.
+    /// [`Error::Waited`] where inotify refused the watch or the wait, and
+    /// [`Error::Unread`] where what it told could not be read.
     pub fn first(
         &mut self,
         wanted: &dyn Fn(&Entry) -> bool,
@@ -236,7 +241,7 @@ impl Journals {
                 break Some(entry);
             }
             let left = bound.saturating_sub(started.elapsed());
-            if left.is_zero() || !told(&watch, left).map_err(Error::Waited)? {
+            if left.is_zero() || !told(&watch, left)? {
                 break None;
             }
         };
@@ -276,20 +281,12 @@ fn microseconds(time: Timespec) -> u64 {
 
 /// Whether `watch` told anything within `left`: what it told read away,
 /// so that the next wait waits for what comes after.
-fn told(watch: &OwnedFd, left: Duration) -> Result<bool, Errno> {
+fn told(watch: &OwnedFd, left: Duration) -> Result<bool, Error> {
     let mut ready = [PollFd::new(watch, PollFlags::IN)];
     // Readable, or `left` passed: what was told is read either way, and a
     // descriptor that does not wait has nothing where nothing was.
-    let _ready = event::poll(&mut ready, Some(&Timespec::from(left)))?;
-    let mut buffer = [0_u8; 4096];
-    let mut told = false;
-    loop {
-        if let Err(error) = atomos_syscall::io::read(watch, &mut buffer) {
-            // Read to its end: nothing more to tell.
-            return (error == Errno::AGAIN).then_some(told).ok_or(error);
-        }
-        told = true;
-    }
+    let _ready = event::poll(&mut ready, Some(&Timespec::from(left))).map_err(Error::Waited)?;
+    Ok(inotify::drained(watch, drop).map_err(Error::Unread)? > 0)
 }
 
 /// A boot's or a machine's id, as the kernel writes it -- 32 hexadecimal
@@ -309,6 +306,7 @@ mod tests {
 
     use atomos_node::journal::file::{Entry, File};
     use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+    use atomos_syscall::malformed::Unreadable;
     use atomos_syscall_process::Errno;
 
     use super::{BATCH, BATCHES, BOOT_ID, Error, JOURNALS, Journals, MACHINE_ID};
@@ -448,7 +446,12 @@ mod tests {
         inotify::add_watch(&listed, journal.as_path(), WatchFlags::CLOSE_NOWRITE).expect("watched");
         let writer = std::thread::spawn(move || {
             let mut buffer = [0_u8; 4096];
-            atomos_syscall::io::read(&listed, &mut buffer).expect("told");
+            let told = inotify::read_events(&listed, &mut buffer).expect("told");
+            assert!(
+                told.iter()
+                    .all(|event| event.mask.contains(inotify::EventFlags::CLOSE_NOWRITE)),
+                "{told:?}"
+            );
             std::fs::write(journal.join("system.journal"), written).expect("written");
         });
         let wanted = |entry: &Entry| entry.seqnum == first;
@@ -487,6 +490,11 @@ mod tests {
         assert_eq!(
             atomos_error::said(&Error::Waited(Errno::INTR)),
             "the journal could not be waited for: Interrupted system call (os error 4)"
+        );
+        assert_eq!(
+            atomos_error::said(&Error::Unread(Unreadable::Kernel(Errno::BADF))),
+            "what the journal's watch told could not be read: the kernel refused the read: Bad \
+             file descriptor (os error 9)"
         );
     }
 }

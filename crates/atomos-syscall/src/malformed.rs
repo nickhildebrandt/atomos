@@ -4,9 +4,9 @@
 //!
 //! Bytes the kernel writes that are not what it writes: the one refusal of
 //! every reader of this crate that takes records apart by safe code --
-//! fanotify's events, a directory's entries, DRM's events and a socket's
-//! address (CONTRIBUTING §6a: no silent end). A message's control data is
-//! walked, not refused: every input has a meaning there
+//! fanotify's and inotify's events, a directory's entries, DRM's events
+//! and a socket's address (CONTRIBUTING §6a: no silent end). A message's
+//! control data is walked, not refused: every input has a meaning there
 //! (`net::ControlMessages::of`).
 //!
 //! A reader that meets such bytes says where, and what they said, rather
@@ -79,7 +79,8 @@ pub enum Malformed {
         expected: u8,
     },
     /// A record's length is shorter than its own header or than what it
-    /// holds says, or runs past the record that holds it.
+    /// holds says, or runs past the record that holds it; or what it holds
+    /// is not whole within it, as a name without its NUL.
     #[error(
         "a record at byte {at} is {length} bytes long, which its header, its content or what holds it does not allow"
     )]

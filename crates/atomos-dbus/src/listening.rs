@@ -173,11 +173,10 @@ mod tests {
 
     use std::ffi::OsString;
     use std::os::fd::OwnedFd;
-    use std::os::unix::ffi::OsStringExt as _;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
-    use atomos_syscall::fs::inotify::WatchFlags;
+    use atomos_syscall::fs::inotify::{self, WatchFlags};
     use atomos_syscall::fs::{AtFlags, CWD, Timestamps};
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
@@ -207,9 +206,7 @@ mod tests {
 
     /// What `watch` was told so far, read without waiting: each event's
     /// mask and name, the name empty for an event of a watched file or
-    /// directory itself -- `struct inotify_event` (inotify(7)): its watch,
-    /// its mask, a cookie and its name's length, then the name padded with
-    /// NULs.
+    /// directory itself.
     ///
     /// A test judges the events of the names it makes, never that nothing
     /// at all was told: while the watches are laid, each directory on the
@@ -220,18 +217,13 @@ mod tests {
         let mut told = Vec::new();
         let mut buffer = [0_u8; 4096];
         while was_told(watch) {
-            let read = atomos_syscall::io::read(watch, &mut buffer).expect("read");
-            let mut events = buffer.get(..read).expect("within the buffer");
-            while let Some((header, rest)) = events.split_first_chunk::<16>() {
-                let [_, _, _, _, m0, m1, m2, m3, _, _, _, _, l0, l1, l2, l3] = *header;
-                let mask = WatchFlags::from_bits_retain(u32::from_ne_bytes([m0, m1, m2, m3]));
-                let length =
-                    usize::try_from(u32::from_ne_bytes([l0, l1, l2, l3])).expect("a length");
-                let name = rest.get(..length).expect("the name, whole");
-                let name = name.split(|byte| *byte == 0).next().unwrap_or_default();
-                told.push((mask, OsString::from_vec(name.to_vec())));
-                events = rest.get(length..).expect("the next event");
-            }
+            let events = inotify::read_events(watch, &mut buffer).expect("read");
+            told.extend(events.into_iter().map(|event| {
+                (
+                    WatchFlags::from_bits_retain(event.mask.bits()),
+                    event.name.unwrap_or_default(),
+                )
+            }));
         }
         told
     }

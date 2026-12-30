@@ -162,8 +162,10 @@ impl Device {
     /// nothing watched after that, since nothing brings it.
     fn opened(&mut self) -> Result<Hypervisor, Unread> {
         let watch = match self.named.take() {
-            Some(named) => atomos_time_record::waiting::drained(&named)
-                .map(|()| named)
+            // What was made is asked of the device's directory, not of the
+            // events.
+            Some(named) => inotify::drained(&named, drop)
+                .map(|_| named)
                 .map_err(std::io::Error::from),
             None => watched(&self.path),
         };
