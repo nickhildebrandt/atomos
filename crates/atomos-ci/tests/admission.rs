@@ -21,7 +21,7 @@ use std::sync::mpsc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use atomos_ci::admission::room::Host;
-use atomos_ci::admission::{BROKER, OVERRAN, Run, Test, run};
+use atomos_ci::admission::{BROKER, OVERRAN, Run, Starts, Test, run};
 use atomos_ci::machine::Kernel;
 use atomos_qemu::reservation::{Beside, Error, Reservation};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
@@ -207,7 +207,8 @@ fn a_test_killed_in_the_shared_window() {
 struct Came {
     /// Its name.
     name: String,
-    /// What its `.done` says: status, seconds, mebibytes, seconds waited.
+    /// What its `.done` says: status, seconds, mebibytes, seconds waited,
+    /// seconds of the processor.
     done: Vec<String>,
 }
 
@@ -285,9 +286,12 @@ fn run_admitted(
         scope: None,
         driver: binary.clone(),
         directory: directory.to_owned(),
-        binary,
+        starts: Starts::Tests {
+            binary,
+            ignored: false,
+        },
         results: directory.to_owned(),
-        ignored: false,
+        kept_free: None,
         sockets: None,
         placed: Vec::new(),
         told: atomos_ci::admission::Told::new(),

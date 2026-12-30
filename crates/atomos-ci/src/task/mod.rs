@@ -147,6 +147,7 @@
 //!   and `intrusion-rules ...` -- handed to `atomos-manual-build`, which links
 //!   the product the driver does not.
 
+mod again;
 mod readiness;
 
 use std::ffi::OsString;
@@ -173,6 +174,7 @@ use crate::run::{self, Done, Outcome, Setting};
 use crate::snapshot::{self, Snapshots};
 use crate::times::{self, STAGES};
 use crate::tools;
+use again::{quiet_within, quieted};
 use readiness::{Readiness, ready};
 
 /// A usage error's status.
@@ -1243,14 +1245,28 @@ fn mutation_job(
 }
 
 /// The work the run of `plan` in the repository at `root` asks of its
-/// stages, for their deadlines: what the caller's variables ask, and the
+/// stages, for their deadlines: what the caller's variables ask, the fuzz
+/// stage's campaign as long as its runs take it ([`work_asked`]), and the
 /// units the mutation stage judges where the plan holds it.
 fn work_of(plan: &Plan, root: &Path) -> deadline::Work {
-    let mut work = deadline::Work::asked(plan.tier, |name| std::env::var(name).ok());
+    let mut work = work_asked(plan);
     if plan.jobs.iter().any(|job| job.stage == Stage::Mutation) {
         let named = std::env::var(crate::base::VARIABLE).ok();
         work.units = crate::mutation::units_at_most(root, plan.tier, named.as_deref());
     }
+    work
+}
+
+/// The work the run asks of its stages ([`deadline::Work::asked`]), the
+/// fuzz stage's campaign as long as its runs take it: the campaign times
+/// the host's processors over the cores the stage is granted, the
+/// machine's (`crate::fuzzing::stretched`).
+fn work_asked(plan: &Plan) -> deadline::Work {
+    let mut work = deadline::Work::asked(plan.tier, |name| std::env::var(name).ok());
+    let available = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let host = crate::fuzzing::shared(&crate::machine::Told::from_environment(), available)
+        .unwrap_or(plan.machine.cores);
+    work.campaign = crate::fuzzing::stretched(work.campaign, (host, plan.machine.cores));
     work
 }
 
@@ -1474,112 +1490,6 @@ fn environment_of(plan: &Plan, history: &Path, directory: &Path) -> Vec<(String,
     environment.extend(kept_from_the_machine());
     environment.extend(placing(directory));
     environment
-}
-
-/// How long the driver waits for a loaded machine to be quiet, to run a
-/// whole commit tier over stage 1's bound again ([`times::again_quiet`]),
-/// unless the caller says otherwise ([`inputs::QUIET_WITHIN`]): twenty
-/// minutes, a run's six times over, long enough for the queue runs of a
-/// build VM to move on.
-const QUIET_WITHIN: Duration = Duration::from_mins(20);
-
-/// The most of the processors' time, in thousandths, that may run anything
-/// while a machine is quiet enough to run a whole commit tier once more:
-/// below 60 %, over a window as the budgets stage measures it (the
-/// coordinator's ruling 4 of 2026-12-30).
-const AGAIN_MOST_BUSY: u64 = 599;
-
-/// Why the driver waits for no quiet machine: the caller named the wait in
-/// no whole number of minutes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{variable}={0} names no whole number of minutes to wait for a quiet machine",
-    variable = inputs::QUIET_WITHIN
-)]
-struct Unwaitable(String);
-
-/// How long the driver waits for a loaded machine to be quiet: the whole
-/// minutes `named` ([`inputs::QUIET_WITHIN`]) says, [`QUIET_WITHIN`] where
-/// it is not set.
-///
-/// # Errors
-///
-/// [`Unwaitable`], with what it says, where it names no whole number of
-/// minutes.
-fn quiet_within(named: Option<OsString>) -> Result<Duration, Unwaitable> {
-    let Some(named) = named else {
-        return Ok(QUIET_WITHIN);
-    };
-    named
-        .to_str()
-        .and_then(|minutes| minutes.trim().parse::<u64>().ok())
-        .map(|minutes| Duration::from_secs(minutes.saturating_mul(60)))
-        .ok_or_else(|| Unwaitable(named.to_string_lossy().into_owned()))
-}
-
-/// Whether the machine came to be quiet -- busy below 60 % of its
-/// processors' time over a window ([`AGAIN_MOST_BUSY`]), measured by
-/// `measure` as the budgets stage measures it ([`quiet::waited_below`]) --
-/// within `within`, said to `output`; not where the run was interrupted,
-/// the wait's minutes named none ([`quiet_within`]), or the machine's time
-/// could not be read: no event says that a machine is quiet, and the
-/// window is the measurement's own span.
-fn quieted(
-    output: &Output,
-    interrupted: &Arc<AtomicI32>,
-    within: Result<Duration, Unwaitable>,
-    measure: &mut dyn FnMut() -> Result<quiet::Window, quiet::Error>,
-) -> bool {
-    if interrupted.load(Ordering::SeqCst) != 0 {
-        return false;
-    }
-    let within = match within {
-        Ok(within) => within,
-        Err(unwaitable) => {
-            output.error(&format!(
-                "{}: this run's verdict stands",
-                atomos_error::said(&unwaitable)
-            ));
-            return false;
-        }
-    };
-    if within.is_zero() {
-        output.error(&format!(
-            "the commit tier spent more than its bound on a machine loaded above {} a core, \
-             and the driver is to wait for no quiet machine ({}=0): this run's verdict stands",
-            times::LOADED,
-            inputs::QUIET_WITHIN
-        ));
-        return false;
-    }
-    output.note(&format!(
-        "the commit tier spent more than its bound on a machine loaded above {} a core: \
-         run once more as the machine is quiet, before it counts (decision 0279)",
-        times::LOADED
-    ));
-    let mut measured = || {
-        if interrupted.load(Ordering::SeqCst) == 0 {
-            measure()
-        } else {
-            Err(quiet::Error::Ended)
-        }
-    };
-    let until = std::time::Instant::now() + within;
-    match quiet::waited_below(
-        until,
-        AGAIN_MOST_BUSY,
-        &mut |said| output.note(said),
-        &mut measured,
-    ) {
-        Ok(_) => true,
-        Err(error) => {
-            output.error(&format!(
-                "{}: this run's verdict stands",
-                atomos_error::said(&error)
-            ));
-            false
-        }
-    }
 }
 
 /// The change's base as the caller's `ATOMOS_AFFECTED_BASE` names it,

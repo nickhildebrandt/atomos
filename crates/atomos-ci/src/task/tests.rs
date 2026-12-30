@@ -254,7 +254,7 @@ fn a_run_s_bound_is_its_jobs_deadlines_together() {
             })
             .fold(Duration::ZERO, Duration::saturating_add)
     };
-    let wait = super::QUIET_WITHIN;
+    let wait = super::again::QUIET_WITHIN;
     let feature = planned(&Asked {
         tier: Some(Tier::Feature),
         ..Asked::default()
@@ -2381,7 +2381,7 @@ fn a_run_over_its_bound_on_a_loaded_machine_counts_by_its_run_once_more() {
 fn the_minutes_to_wait_for_a_quiet_machine_are_read_or_refused() {
     use std::ffi::OsString;
 
-    assert_eq!(super::quiet_within(None), Ok(super::QUIET_WITHIN));
+    assert_eq!(super::quiet_within(None), Ok(super::again::QUIET_WITHIN));
     assert_eq!(
         super::quiet_within(Some(OsString::from(" 5 "))).map(|within| within.as_secs()),
         Ok(300)
@@ -2393,7 +2393,7 @@ fn the_minutes_to_wait_for_a_quiet_machine_are_read_or_refused() {
     for unread in ["5m", "-1", ""] {
         assert_eq!(
             super::quiet_within(Some(OsString::from(unread))),
-            Err(super::Unwaitable(unread.to_owned()))
+            Err(super::again::Unwaitable(unread.to_owned()))
         );
     }
 }
@@ -2418,7 +2418,7 @@ fn the_wait_for_a_quiet_machine_is_judged_by_its_busy_share() {
         most: MOST_BUSY,
     };
     let interrupted = Arc::new(AtomicI32::new(0));
-    let long = Ok(super::QUIET_WITHIN);
+    let long = Ok(super::again::QUIET_WITHIN);
     let (output, kept) = Output::kept(false);
     let mut windows = vec![window(599), window(600)];
     assert!(super::quieted(
@@ -2449,7 +2449,7 @@ fn the_wait_for_a_quiet_machine_is_judged_by_its_busy_share() {
     assert!(!super::quieted(
         &output,
         &interrupted,
-        Err(super::Unwaitable("5m".to_owned())),
+        Err(super::again::Unwaitable("5m".to_owned())),
         &mut || Ok(window(0))
     ));
     assert!(

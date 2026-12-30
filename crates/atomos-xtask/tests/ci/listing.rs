@@ -287,8 +287,9 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
         let done = std::fs::read_to_string(directory.path().join("real_world::asks.done"))
             .expect("its end written");
         let fields: Vec<&str> = done.split_whitespace().collect();
+        let spent = fields.get(4).and_then(|spent| spent.parse::<f64>().ok());
         assert!(
-            matches!(fields.as_slice(), ["0", _, "-", "0.000"]),
+            matches!(fields.as_slice(), ["0", _, "-", "0.000", _]) && spent.is_some(),
             "{done}"
         );
         let log = std::fs::read_to_string(directory.path().join("real_world::asks.log"))
