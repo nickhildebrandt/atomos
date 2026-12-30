@@ -1127,7 +1127,7 @@ fn index_key(sha256: &str) -> String {
 /// ran it -- the facility, its environment and its sandbox, which the
 /// recipe's own key cannot see (decision 0056) -- and the key the recipe
 /// worked out of its own code and inputs.
-fn recipe_key(key: &[u8; 32]) -> String {
+pub(crate) fn recipe_key(key: &[u8; 32]) -> String {
     named("atomos recipe result", &[&crate::epoch::RECIPES, key])
 }
 

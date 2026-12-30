@@ -640,9 +640,11 @@ pub fn keep(cache: &Cache, key: &[u8; 32], result: &Rootfs) {
 
 #[cfg(test)]
 mod tests {
+    use atomos_cache::places::{BLOBS, RECIPES};
     use atomos_modulekit::facility::Pinned;
     use atomos_modulekit::sandbox::Refusal;
     use atomos_oci::digest::Digest;
+    use atomos_testkit::read_only::{ReadOnly, directories};
 
     use super::{fetched, given};
     use crate::index::Catalogue;
@@ -910,44 +912,53 @@ mod tests {
 
     #[test]
     fn a_store_that_cannot_keep_costs_a_fetch_or_a_build_and_fails_nothing() {
-        use std::os::unix::fs::PermissionsExt as _;
         let log = atomos_testkit::heard::listen();
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
         // A result kept whole that is no layer: read, and built again.
-        cache
-            .keep_recipe_result(&[4; 32], b"no layer")
-            .expect("kept");
-        assert!(super::built(&cache, &[4; 32]).is_none(), "nothing read");
-        // Each place read-only, and every folder of entries in it: an entry
-        // is kept in the folder its key's first two hexadecimal digits name,
-        // and the result kept above made one, which the key kept below
-        // shares where the cache's epoch hashes both alike -- one epoch in
-        // 256. Where entries are written before they are kept stays
-        // writable: a fetch arrives there, and is not kept.
-        for place in ["blobs", "recipes"] {
-            let at = directory.path().join(place);
-            std::fs::create_dir_all(&at).expect("its place");
-            let mut folders = vec![at.clone()];
-            for entry in std::fs::read_dir(&at).expect("its folders") {
-                let path = entry.expect("a folder of it").path();
-                let of_entries =
-                    path.file_name()
-                        .and_then(|name| name.to_str())
-                        .is_some_and(|name| {
-                            name.len() == 2 && name.bytes().all(|byte| byte.is_ascii_hexdigit())
-                        });
-                if path.is_dir() && of_entries {
-                    folders.push(path);
-                }
-            }
-            for folder in folders {
-                std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o500))
-                    .expect("read-only");
-            }
-        }
+        let first = [4; 32];
+        cache.keep_recipe_result(&first, b"no layer").expect("kept");
+        assert!(super::built(&cache, &first).is_none(), "nothing read");
+        // The result built later under a key of the first's folder -- the
+        // folder of its key's first two characters, which the first made --
+        // which a store that left that folder writable would keep.
+        let shard = |key: &[u8; 32]| crate::store::recipe_key(key)[..2].to_owned();
+        let second = (1..=u16::MAX)
+            .map(|counted| {
+                let mut key = [3; 32];
+                key[..2].copy_from_slice(&counted.to_le_bytes());
+                key
+            })
+            .find(|key| shard(key) == shard(&first))
+            .expect("a key in the first's folder");
         let hash = atomos_cryptography::digest::content(b"release");
         let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
+        // Every folder of either store read-only but the one each writes a
+        // result in before it is kept, which it must write to build or to
+        // fetch at all -- and in which nothing is kept, as it holds no
+        // folder of a key's: the first's folder among the read-only ones,
+        // so that it, and no folder of staging's, refuses the second.
+        let recipes = directory.path().join(RECIPES);
+        let staging = recipes.join("staging");
+        let first_folder = recipes.join(shard(&first));
+        let mut found = directories(&recipes).expect("its folders");
+        found.sort();
+        assert_eq!(
+            found,
+            [recipes.clone(), first_folder.clone(), staging],
+            "the store, the first's folder, and staging"
+        );
+        let blobs = directory.path().join(BLOBS);
+        let arrival = cache
+            .arriving(Retention::Collected, &digest)
+            .expect("a place to arrive in");
+        let arrival = arrival.parent().expect("its folder").to_owned();
+        assert_eq!(
+            directories(&blobs).expect("its folders"),
+            [blobs.clone(), arrival],
+            "nothing kept in it yet"
+        );
+        let read_only = ReadOnly::of([recipes, first_folder, blobs]).expect("read-only");
         let pinned = Pinned {
             url: "https://example.org/release.tar.gz",
             sha256: &sha256,
@@ -972,8 +983,8 @@ mod tests {
         assert_eq!(cache.blob(&digest, None), None, "nothing kept");
         let mut result = atomos_modulekit::rootfs::Rootfs::new();
         result.write("/out", b"built", 0o644).expect("written");
-        super::keep(&cache, &[3; 32], &result);
-        assert!(super::built(&cache, &[3; 32]).is_none(), "nothing kept");
+        super::keep(&cache, &second, &result);
+        assert!(super::built(&cache, &second).is_none(), "nothing kept");
         // Each said with why, every cause under it (§5d rule 39).
         let heard: Vec<String> = log.heard().into_iter().map(|(_, line)| line).collect();
         let said = |start: &str| {
@@ -990,7 +1001,7 @@ mod tests {
         assert!(
             said(&format!(
                 "a result built under {}: not kept",
-                hex::encode([3; 32])
+                hex::encode(second)
             ))
             .contains("Permission denied"),
             "{heard:?}"
@@ -1000,21 +1011,15 @@ mod tests {
         assert_eq!(
             said(&format!(
                 "a result kept under {}: unread",
-                hex::encode([4; 32])
+                hex::encode(first)
             )),
             &format!(
                 "a result kept under {}: unread, built again: {}",
-                hex::encode([4; 32]),
+                hex::encode(first),
                 atomos_error::said(&unread)
             )
         );
-        for place in ["blobs", "recipes"] {
-            std::fs::set_permissions(
-                directory.path().join(place),
-                std::fs::Permissions::from_mode(0o700),
-            )
-            .expect("its own again, to be removed");
-        }
+        drop(read_only);
     }
 
     #[test]

@@ -35,6 +35,7 @@ use atomos_modulekit::module::Module;
 use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::sources::Sources;
 use atomos_test_harness::Threads;
+use atomos_testkit::read_only::{ReadOnly, directories};
 use atomos_testkit::served::Served;
 
 use common::modules::{AddsAnAccount, Writes};
@@ -1381,21 +1382,13 @@ fn unknown_package(work: &Path) {
 }
 
 fn cache_unkept(work: &Path) {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let served = Served::start(&fixtures());
     let (cache, lock) = empty_cache(work);
-    // A cache that reads and keeps nothing more: every directory of it.
-    let directories: Vec<PathBuf> = walk(&work.join("cache"));
-    for directory in &directories {
-        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o555))
-            .expect("made read-only");
-    }
+    // A cache that keeps nothing more: every directory of it read-only.
+    let read_only = ReadOnly::every_directory_of(&work.join("cache")).expect("read-only");
     let outcome = a_whole_build(work, &cache, Building::of(served.root(), lock));
-    for directory in &directories {
-        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o755))
-            .expect("made writable again, for the directory to go");
-    }
+    // Writable again, for the directory to go.
+    drop(read_only);
     let built = finished(&outcome);
     let unstored: Vec<&str> = built
         .report
@@ -1413,22 +1406,6 @@ fn cache_unkept(work: &Path) {
         "{unstored:?}"
     );
     assert_eq!(built.report.ran, [LAYING, INSTALLING, "write marks"]);
-}
-
-/// Every directory under `root`, itself included, deepest last.
-fn walk(root: &Path) -> Vec<PathBuf> {
-    let mut found = vec![root.to_owned()];
-    let mut at = 0;
-    while let Some(directory) = found.get(at).cloned() {
-        at += 1;
-        for entry in std::fs::read_dir(&directory).expect("a directory") {
-            let entry = entry.expect("an entry");
-            if entry.file_type().expect("a kind").is_dir() {
-                found.push(entry.path());
-            }
-        }
-    }
-    found
 }
 
 fn archive_never_answered(work: &Path) {
@@ -1695,7 +1672,7 @@ fn two_hours_pass(work: &Path) {
         if !directory.is_dir() {
             continue;
         }
-        for folder in walk(&directory) {
+        for folder in directories(&directory).expect("its folders") {
             for entry in std::fs::read_dir(&folder).expect("a directory") {
                 let path = entry.expect("an entry").path();
                 if path.is_file() {
