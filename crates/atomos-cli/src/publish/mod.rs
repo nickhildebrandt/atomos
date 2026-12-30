@@ -65,6 +65,7 @@ mod following;
 pub(crate) mod kept;
 pub(crate) mod link;
 mod receiver;
+pub(crate) mod stick;
 pub(crate) mod store;
 
 use std::path::Path;
@@ -440,6 +441,7 @@ pub(crate) fn published(
         key: asked.key,
         planned: asked.planned,
         on_quorum: asked.on_quorum,
+        carrier: Carrier::Push,
     };
     let mut follows = report.published.as_ref().map(|last| last.statement);
     for hop in &hops {
@@ -461,11 +463,17 @@ pub(crate) fn published(
         }
     }
     output.note(&format!("{name} runs {}, marked good", target.version));
-    for unpruned in store.pruned(&target.version) {
-        let warning = store::unpruned(name, &target.version, unpruned.as_ref());
+    pruned(&store, name, &target.version, output);
+    Ok(target.version)
+}
+
+/// `store` of the machine `name` pruned behind `version` ([`Store::pruned`]):
+/// what it cannot take away is a warning, never an error.
+fn pruned(store: &Store, name: &str, version: &str, output: &Output) {
+    for unpruned in store.pruned(version) {
+        let warning = store::unpruned(name, version, unpruned.as_ref());
         output.finding(warning.entry, &warning.text);
     }
-    Ok(target.version)
 }
 
 /// The machine's report before anything is pushed: of the machine
@@ -541,6 +549,44 @@ fn held_to(report: &Report, (project, machine): (&str, &str)) -> Result<(), Erro
     Ok(())
 }
 
+/// How a signed version reaches its machine: the two ways (decision 0098).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Carrier {
+    /// Pushed by `atomos publish`.
+    Push,
+    /// Laid on the machine's installer stick by `atomos installer write`
+    /// (Q-471).
+    Stick,
+}
+
+impl Carrier {
+    /// What carries a version approved, once the approval is complete.
+    const fn once_approved(self) -> &'static str {
+        match self {
+            Self::Push => "`atomos publish` pushes it",
+            Self::Stick => "`atomos installer write` lays it on the stick",
+        }
+    }
+
+    /// The days a manifest signed before must have left to be carried
+    /// again: a push is taken at once, a stick may lie in a drawer
+    /// ([`stick::DAYS_LEFT`]).
+    const fn days_left(self) -> i64 {
+        match self {
+            Self::Push => 0,
+            Self::Stick => stick::DAYS_LEFT,
+        }
+    }
+
+    /// What is not done before.
+    const fn nothing(self) -> &'static str {
+        match self {
+            Self::Push => "nothing is pushed before",
+            Self::Stick => "nothing is written before",
+        }
+    }
+}
+
 /// Who publishes what to whom, and how.
 struct Publishing<'a> {
     /// The project's file.
@@ -559,6 +605,8 @@ struct Publishing<'a> {
     planned: bool,
     /// The word on the cluster's quorum each hop's writer is handed.
     on_quorum: OnQuorum,
+    /// How the version reaches the machine.
+    carrier: Carrier,
 }
 
 /// Whether each version published here is marked security-critical, its
@@ -587,7 +635,7 @@ fn pushed(
     output: &Output,
 ) -> Result<[u8; 32], Error> {
     let machine = publishing.whose.1;
-    let signed = signed_for(store, publishing, (hop, follows), output)?;
+    let (signed, _) = signed_for(store, publishing, (hop, follows), output)?;
     let statement = atomos_cryptography::digest::content(&signed);
     // What the machine runs is not known again until it settled on the
     // hop: a run cut off, or a hop that falls back, leaves no report older
@@ -630,7 +678,8 @@ fn pushed(
 /// any approval naming it, stays; otherwise one signed now, counted as
 /// the machine will count it against the one published before, said and
 /// recorded ([`crate::brake::counted`]), and put in place -- or held back
-/// as [`store::PLANNED`] until approved, and nothing pushed.
+/// as [`store::PLANNED`] until approved, and nothing pushed. Answers its
+/// bytes, and the last day a machine takes it on.
 ///
 /// # Errors
 ///
@@ -641,7 +690,7 @@ fn signed_for(
     publishing: &Publishing<'_>,
     (hop, follows): (&Hop, Option<[u8; 32]>),
     output: &Output,
-) -> Result<Vec<u8>, Error> {
+) -> Result<(Vec<u8>, Day), Error> {
     let (project_name, machine) = publishing.whose;
     let directory = store.root();
     let today = Day::today();
@@ -658,28 +707,35 @@ fn signed_for(
         }
         kept => kept,
     };
-    // Signed for this hop before, not past its day, and following what
-    // the machine took last -- or taken by it before a cut: pushed as it
-    // is.
+    // Signed for this hop before, not past its day -- for a stick, with
+    // the days left a stick is carried for -- and following what the
+    // machine took last, or taken by it before a cut: pushed or carried
+    // as it is. A stick, written where no machine is asked what it took,
+    // carries the one kept whatever it follows.
+    let carried_until = today.days_later(publishing.carrier.days_left());
     let this_hop = |publication: &kept::Publication| {
         let manifest = &publication.manifest;
         let statement = atomos_cryptography::digest::content(&publication.bytes);
         (manifest.project.as_str(), manifest.machine.as_str()) == (project_name, machine)
             && manifest.version == hop.version
             && manifest.requires == hop.requires
-            && (manifest.follows == follows || Some(statement) == follows)
-            && manifest.expires >= today
+            && (publishing.carrier == Carrier::Stick
+                || manifest.follows == follows
+                || Some(statement) == follows)
+            && manifest.expires >= carried_until
     };
     let before = read_kept(store::MANIFEST)?;
     if let Some(published) = before.as_ref().filter(|before| this_hop(before)) {
-        return Ok(published.bytes.clone());
+        return Ok((published.bytes.clone(), published.manifest.expires));
     }
     let waiting = || {
         format!(
             "{} of {machine} is held back until an approval names its acts: `atomos approve \
-             --machine {machine}` shows them and signs, and `atomos publish` pushes it once the \
-             approval is complete -- nothing is pushed before",
-            hop.version
+             --machine {machine}` shows them and signs, and {} once the approval is complete -- \
+             {}",
+            hop.version,
+            publishing.carrier.once_approved(),
+            publishing.carrier.nothing()
         )
     };
     anyhow::ensure!(
@@ -712,7 +768,7 @@ fn signed_for(
     }
     store::put(directory, &signed, counted.held_back)?;
     anyhow::ensure!(!counted.held_back, "{}", waiting());
-    Ok(signed.into_bytes())
+    Ok((signed.into_bytes(), manifest.expires))
 }
 
 /// How a machine is waited for.
@@ -952,4 +1008,4 @@ impl Waiting<'_> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

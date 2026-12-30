@@ -434,7 +434,47 @@ pub(crate) fn administrator_key(asking: &Asking) -> Result<PrivateKey, Error> {
     // A renewal cut short by a crash, whose journal is beside the key,
     // finished before the key is read.
     crate::reading::finished_beside(&file)?;
-    let written = match std::fs::read_to_string(&file) {
+    let key = key_at(&file, asking)?;
+    *opened = Some(key.clone());
+    Ok(key)
+}
+
+/// [`administrator_key`] where the person has one, and none -- nothing
+/// asked -- where no key is where it is looked for: what a command that
+/// does part of its work without the key asks (`atomos installer write`,
+/// whose stick then installs and carries no signed version).
+///
+/// # Errors
+///
+/// As [`administrator_key`], but for a key that is not there.
+pub(crate) fn administrator_key_if_there(asking: &Asking) -> Result<Option<PrivateKey>, Error> {
+    key_if_at(&key_file()?, asking)
+}
+
+/// [`administrator_key_if_there`], the key looked for at `file`.
+fn key_if_at(file: &Path, asking: &Asking) -> Result<Option<PrivateKey>, Error> {
+    let mut opened = asking
+        .opened
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(key) = opened.as_ref() {
+        return Ok(Some(key.clone()));
+    }
+    crate::reading::finished_beside(file)?;
+    match std::fs::symlink_metadata(file) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        there => {
+            there.with_context(|| format!("reading {}", file.display()))?;
+        }
+    }
+    let key = key_at(file, asking)?;
+    *opened = Some(key.clone());
+    Ok(Some(key))
+}
+
+/// The administrator's key at `file`, opened with its passphrase.
+fn key_at(file: &Path, asking: &Asking) -> Result<PrivateKey, Error> {
+    let written = match std::fs::read_to_string(file) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => anyhow::bail!(
             "there is no administrator key at {}: `atomos admin init <your name>` makes one, \
              and an administrator of the project admits it with `atomos admin add`",
@@ -443,10 +483,7 @@ pub(crate) fn administrator_key(asking: &Asking) -> Result<PrivateKey, Error> {
         read => read.with_context(|| format!("reading {}", file.display()))?,
     };
     let passphrase = Asking::kept(&asking.key, KEY_PASSPHRASE)?;
-    let key = PrivateKey::read(&written, &passphrase)
-        .with_context(|| format!("opening {}", file.display()))?;
-    *opened = Some(key.clone());
-    Ok(key)
+    PrivateKey::read(&written, &passphrase).with_context(|| format!("opening {}", file.display()))
 }
 
 /// The question opening the project's vault is a step of a route by.
