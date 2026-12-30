@@ -11,7 +11,7 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, keyed in `atomos-objects`'s owned objects, a machine's catalogue of declarations in one canonical text with its digest, and the realisers' interface, each kind's realisation read through one view and held to its resource's footprint (M3.137), each kind's realiser's epoch worked out of the code its module reaches, and the content key of a computed resource and of a command (M15.78); and the judgement over claimants (decision 0276, M3.167): where two holders' claims meet and what follows, one finding a root cause -- pure, no input or output"
 [package.metadata.atomos]
-domain = "build"
+domain = "foundation"
 
 [package.metadata.atomos.origin]
 kind = "own"

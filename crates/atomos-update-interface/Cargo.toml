@@ -9,7 +9,7 @@ rust-version.workspace = true
 description = "The grammar an update's manifest is written in (decisions 0067 and 0098): a name of the project's, a version as a build writes one and a SHA-256 in hexadecimal, read once for the updater and the rollout alike"
 
 [package.metadata.atomos]
-domain = "machine"
+domain = "foundation"
 
 [package.metadata.atomos.origin]
 kind = "own"
