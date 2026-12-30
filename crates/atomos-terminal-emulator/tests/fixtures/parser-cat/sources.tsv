@@ -1,0 +1,37 @@
+# VTE 0.80.1's files its parser-cat is built from, as VTE's src/meson.build
+# lists its sources (`parser_cat_sources`), and every header they include
+# but config.h, which the tests write, and the command tables, which VTE's
+# own generator, data/vte/parser-seq.py, made in generated/ (its
+# make-fixtures.sh, which records them in generated/made.tsv). The oracle tests of tests/parser.rs build parser-cat
+# from them, as VTE builds it and as VTE's library parses, and hold the
+# emulator's parser to both. Each file was taken on 2026-12-29 from the
+# release archive the second column names, whose SHA-256 as published is
+# the third, from where in it the fourth says, and is carried byte for
+# byte; its SHA-256 is the fifth, which tests/sources.rs holds the file to.
+# The files are VTE's, under the licence each names: LGPL-3.0-or-later,
+# parser-cat.cc GPL-3.0-or-later, utf8.cc and utf8.hh the MIT licence; the
+# crate's ATTRIBUTION.md names them.
+# Tab-separated: the file, beside this record; the release archive; its
+# SHA-256 as published; the file's path in the archive; the file's SHA-256.
+cxx-utils.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/cxx-utils.hh	e92c929a4ac032d4a9af7c0729d046c077c63d09518dc08fa3ab356a6e97d869
+debug.cc	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/debug.cc	908cc87692961c2b0b2f92a87ebb633b24d19e4d60932d50785f2bd982f0b829
+debug.h	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/debug.h	3ad9343da7327507b6dd4c934a83e4022c0fe44839b18aeccbe33e9ab9f5c05b
+glib-glue.cc	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/glib-glue.cc	011d66b94917019e733d59dd13ac0c1dae94ef2b1fed38825a0a5092c86caccf
+glib-glue.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/glib-glue.hh	f6d78dc0fd8f6b05cd509c72f6b587cddbbd8e87ed96aebc1bb578de83740123
+libc-glue.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/libc-glue.hh	4c4617b3e2b05be0678b4fc3cea74845bddff4fa7924cd9892e3674f974b655c
+parser-arg.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/parser-arg.hh	8166330d8a6c979be4d834e92023d6670fa5e6173dab164ddc8afc850b4e625f
+parser-cat.cc	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/parser-cat.cc	d07ed4dc888b2ce83c152dfd6053fcb19c85b5548e9424a32b68d5b042d3cfa6
+parser-charset-tables.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/parser-charset-tables.hh	907bd8609b99fc64469933cf83a4f255ebe27bc0b11c6bd2315fd764a9d2199d
+parser-charset.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/parser-charset.hh	585172de10e53a91a3febad7ec0935c274e3c4f3f4b4f0517a052760908e7d9e
+parser-decsgr.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/parser-decsgr.hh	abb1440456a7e64557f81360d5ebfdb07625cd59f1f3a75f8bbf11cd731c8bea
+parser-glue.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/parser-glue.hh	8cbfb7426c1fe0729389a81427c0f6cf26f1228b8d2644fb7d554d67b79fb6a9
+parser-osc.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/parser-osc.hh	b67f14655c343609ec797d54748f6d727c88a9c0e0937999788889eb25012ee5
+parser-reply.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/parser-reply.hh	58830a0ba23ec0ac59fd3def7743281de96dc12a72b9825108fde701bb07340f
+parser-sgr.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/parser-sgr.hh	6feb0e836eba01c391ee07a3b51f01ccd8d2ff53d050bc1d8640f4474c9c014c
+parser-string.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/parser-string.hh	a5a1e9db3c63ac6f84b16206f302ed25d538b0038f04fd1ff961c02dcda0a798
+parser.cc	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/parser.cc	117e296e0097f1dd079325786187048596c52734b447a6d2b8f77e0dce84023d
+parser.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/parser.hh	c9af613356f63485c64a29bd16c41f0ff554635802654f7bbaf25df2af0dc07b
+std-glue.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/std-glue.hh	e49d03dde5162667a1034c74b81c1cc351e271eb83916d9213219bb53d829fbb
+utf8.cc	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/utf8.cc	018c0aa445f7329137ae130a1428eecc4e35b65b7487baf4957fcfbb6b774cb7
+utf8.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/utf8.hh	557f19d11b07b9d028328c95100c9ad97308c008bd542b2e36cad9c3e2bdb88c
+vtedefines.hh	https://download.gnome.org/sources/vte/0.80/vte-0.80.1.tar.xz	0cdbd0e983afd9d22e065e323a743160072bf64b453e00b15edbe6f2dcdda46c	vte-0.80.1/src/vtedefines.hh	3b217fb3d7ca186f845f5d1c2b150fc59e3f3b3d8dd70fe9ceb285abbf8cd1bb
