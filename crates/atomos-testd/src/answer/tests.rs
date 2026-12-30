@@ -228,6 +228,11 @@ fn the_kinds_of_the_daemon_s_own_modules_are_answered_through_the_dispatch() {
             &["atomos-none0"],
             "atomos-none0 is not there",
         ),
+        (
+            "answers-anew",
+            &["a..example", "192.0.2.7"],
+            "\"a..example\" is no name to ask",
+        ),
     ] {
         let Answer::Failed(said) = about(&claim(kind, fields)) else {
             panic!("{kind} cannot hold here");

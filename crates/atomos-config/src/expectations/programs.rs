@@ -455,6 +455,12 @@ fn checked(check: &Check, found: &mut BTreeSet<String>) -> Result<(), Unread> {
         }
         Check::IngressVlanRemade { remaking, .. } => shell_runs(remaking, found),
         Check::Unbuilt { claim, .. } => checked(claim, found),
+        // The daemon asks the name anew as `dig` is asked, the name
+        // forgotten first by atomos's own client (`answers-anew`).
+        Check::AnswersAnew { .. } => {
+            found.insert("dig".to_owned());
+            Ok(())
+        }
         _ => Ok(()),
     }
 }

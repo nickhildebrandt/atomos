@@ -700,7 +700,12 @@ fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation
 
     // And the one that catches the whole thing from the other side: a query
     // for a name nobody here serves is answered, which is only true if the
-    // forwarding works end to end.
+    // forwarding works end to end -- asked anew, what the resolver kept of
+    // the name forgotten first, so that it holds only where the resolver
+    // reaches its servers now: asked again after each of `atomos test`'s
+    // disturbances of a way out -- its provider hung up, its cables
+    // pulled, the world's resolvers gone -- the claim that a way out cut
+    // and back leaves it answering (measurement 0440).
     let reload = format!("systemctl reload {RESOLVER_UNIT}");
     out.push(Expectation {
         // Nothing asked beyond the machine reaches anyone, and what the
@@ -716,15 +721,9 @@ fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation
         id: "dns:answers_for_the_world".to_owned(),
         level: Level::Four,
         origin: block.clone(),
-        check: Check::CommandOutputContains {
-            argv: vec![
-                "dig".to_owned(),
-                "+time=3".to_owned(),
-                "+tries=1".to_owned(),
-                "+short".to_owned(),
-                REACHED.to_owned(),
-            ],
-            needle: answered(world::REACHED),
+        check: Check::AnswersAnew {
+            name: REACHED.to_owned(),
+            answer: answered(world::REACHED),
         },
     });
 

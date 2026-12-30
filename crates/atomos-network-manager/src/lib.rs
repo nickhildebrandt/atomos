@@ -33,6 +33,8 @@
 //!   generation's changes.
 //! - [`transaction`]: the fixed change order, its barriers with the
 //!   firewall's writer, coalescing and hold-downs.
+//! - [`resolver`]: the resolver told when a way out is up again, so that
+//!   it forgets what it learnt while the way was gone.
 //! - [`snapshot`]: the model kept across a restart, in systemd's
 //!   file-descriptor store.
 //! - [`program`]: the service -- transactions started by announcements,
@@ -73,6 +75,7 @@ pub mod profile;
 pub mod program;
 pub mod reconciler;
 pub mod renewal;
+pub mod resolver;
 pub mod scope;
 pub mod server;
 pub mod snapshot;

@@ -136,8 +136,9 @@ fn escaped() -> Name {
 /// The commands told, by this client and then by Debian's: four zones read
 /// again -- loaded, unknown, broken, and one with a space in its name --
 /// a lease's name and its reverse added, with a name whose label holds a
-/// space, a dot, a `;`, a line's end and a byte past ASCII, and a name no
-/// record has taken away.
+/// space, a dot, a `;`, a line's end and a byte past ASCII, a name no
+/// record has taken away, a name forgotten, and the flushes beside the
+/// infrastructure's that a way out's return tells.
 fn commands() -> Vec<Command> {
     let name = |text: &str| -> Name { text.parse().expect("a name") };
     let reloads = [
@@ -169,6 +170,14 @@ fn commands() -> Vec<Command> {
                 },
             ]),
             Command::LocalDatasRemove(vec![name("gone.test")]),
+            // A name forgotten, as a claim asks one anew, and what a way
+            // out's return tells it beside the infrastructure's flush,
+            // which has a test of its own: each answered as its own client
+            // is answered.
+            Command::Flush(name("address.loaded.example")),
+            Command::FlushRequestlist,
+            Command::FlushNegative,
+            Command::FlushBogus,
         ])
         .collect()
 }
@@ -227,6 +236,10 @@ fn unbound_answers_each_command_as_it_answers_its_own_client() {
             Reply::Refused("error failed to read broken.example\n".to_owned()),
             // A zone whose file is not there yet reads as empty, as a feed
             // never fetched does.
+            Reply::Done,
+            Reply::Done,
+            Reply::Done,
+            Reply::Done,
             Reply::Done,
             Reply::Done,
             Reply::Done,
@@ -326,7 +339,12 @@ fn expected(command: &Command) -> Reply {
             "broken.example" => Reply::Refused("error failed to read broken.example\n".to_owned()),
             _ => Reply::Done,
         },
-        Command::LocalDatas(_) | Command::LocalDatasRemove(_) => Reply::Done,
+        Command::Flush(_)
+        | Command::FlushBogus
+        | Command::FlushNegative
+        | Command::FlushRequestlist
+        | Command::LocalDatas(_)
+        | Command::LocalDatasRemove(_) => Reply::Done,
         // Not among them: a view's zone and its record, the reload, a flush
         // and the list of zones have a test of their own, and a status
         // changes from one asking to the next.

@@ -3163,6 +3163,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-harness",
  "atomos-testkit",
+ "atomos-unbound-control",
  "atomos-user-database",
  "atomos-varlink",
  "atomos-version",

@@ -39,6 +39,7 @@ use atomos_network_manager::program::{
     Announcements, NET, Places, Surroundings, Waiting, run, serve,
 };
 use atomos_network_manager::reconciler::Reconciler;
+use atomos_network_manager::resolver;
 use atomos_network_manager::server::{Asked, Asking};
 use atomos_network_manager::snapshot::{Kept, sealed};
 use atomos_network_manager::transaction::{Layers, Transactions};
@@ -1496,6 +1497,10 @@ fn a_card_plugged_in_after_the_service_is_ready_is_made_on_udev_s_event() {
                     keeper: &mut Keeping::default(),
                     profiles: None,
                     engines: &mut Engines::new(Box::new(Hosting::default()), []),
+                    // No resolver on this machine: its socket is not there.
+                    resolver: &mut resolver::Unbound {
+                        socket: directory.path().join("unbound-control"),
+                    },
                 },
                 &mut journal,
                 Some(2),
