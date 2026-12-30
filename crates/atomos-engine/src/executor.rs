@@ -25,8 +25,9 @@
 //! module's own write, which the run holds to every rule a step is held to
 //! (`crate::run`).
 
-use atomos_composition::realise::{Body, Identifiers, Patch, Refusal, View};
+use atomos_composition::realise::{Body, Entry as Made, Identifiers, Patch, Refusal, View};
 use atomos_composition::realisers::Realisers;
+use atomos_composition::resource::Mode;
 use atomos_composition::{Claim, Resource};
 use atomos_cryptography::digest::{content, framed};
 use atomos_modulekit::download::Pin;
@@ -34,7 +35,7 @@ use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_modulekit::sandbox::Refusal as Unhad;
 use atomos_modulekit::sources::{Source, Sources};
-use atomos_objects::{Aggregate, Name, NormalPath, ProjectPath};
+use atomos_objects::{Aggregate, Name, NormalPath, ProjectPath, TreePath};
 
 /// How the build hands a download's bytes: by its name and pin, held to
 /// the pin.
@@ -72,11 +73,13 @@ struct Tree<'a, 'given> {
 }
 
 impl Tree<'_, '_> {
-    /// The text of the file at `path` in the tree, where it is one.
-    fn text(&self, path: &str) -> Option<String> {
+    /// The tree's account databases, read by their one reader; none, with
+    /// why, where a line is no entry.
+    fn accounts(&mut self) -> Option<atomos_accounts::tables::Tables> {
         self.image
-            .read(path)
-            .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+            .accounts()
+            .map_err(|unread| self.unanswered(atomos_error::said(&unread)))
+            .ok()
     }
 
     /// Note why a read had no answer.
@@ -89,20 +92,16 @@ impl Tree<'_, '_> {
 
 impl View for Tree<'_, '_> {
     fn account(&mut self, name: &Name) -> Option<Identifiers> {
-        let passwd = self.text("/etc/passwd")?;
-        atomos_accounts::passwd::entries(&passwd)
-            .find(|entry| entry.name == name.text())
-            .map(|entry| Identifiers {
-                uid: entry.uid,
-                gid: entry.gid,
-            })
+        let tables = self.accounts()?;
+        tables.user(name.text()).map(|entry| Identifiers {
+            uid: entry.uid,
+            gid: entry.gid,
+        })
     }
 
     fn group(&mut self, name: &Name) -> Option<u32> {
-        let group = self.text("/etc/group")?;
-        atomos_accounts::group::entries(&group)
-            .find(|entry| entry.name == name.text())
-            .map(|entry| entry.gid)
+        let tables = self.accounts()?;
+        tables.group(name.text()).map(|entry| entry.gid)
     }
 
     fn path(&mut self, path: &NormalPath) -> Option<[u8; 32]> {
@@ -115,6 +114,36 @@ impl View for Tree<'_, '_> {
             Content::HardLink(target) => {
                 framed("atomos realised path", &[b"hard link", target.as_bytes()])
             }
+        })
+    }
+
+    fn entry(&mut self, path: &NormalPath) -> Option<Made> {
+        let entry = self.image.entry(path.text())?;
+        let body = match &entry.content {
+            Content::File(bytes) => Body::File(bytes.clone()),
+            Content::Directory => Body::Directory,
+            Content::Symlink(target) => Body::Link(TreePath::built(target.clone())),
+            Content::HardLink(target) => {
+                self.unanswered(format!("{path} is a hard link to /{target}"));
+                return None;
+            }
+        };
+        // Permission bits alone, which a mode of four octal digits holds.
+        let Some(mode) = u16::try_from(entry.mode)
+            .ok()
+            .and_then(|bits| Mode::new(bits).ok())
+        else {
+            self.unanswered(format!(
+                "{path} has the mode {:o}, which no entry has",
+                entry.mode
+            ));
+            return None;
+        };
+        Some(Made {
+            body,
+            mode,
+            uid: entry.owner.uid,
+            gid: entry.owner.gid,
         })
     }
 
@@ -333,6 +362,10 @@ mod tests {
                 },
             )
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // A mode beyond the permission bits, which no entry of a patch has.
+        image
+            .put("/opt/odd", Entry::file(b"odd".to_vec(), 0o100_644))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         image
     }
 
@@ -451,6 +484,38 @@ mod tests {
         assert_eq!(tree.listing(&path("/srv/none")), None);
         assert!(tree.absent(&path("/srv/none")));
         assert!(!tree.absent(&path("/srv/a")));
+        // An entry whole: a file, a directory, a link; none where nothing
+        // is; and none, with the reason kept, for what no entry is.
+        let made = |body: Body, bits: u16| Made {
+            body,
+            mode: mode(bits),
+            uid: 0,
+            gid: 0,
+        };
+        assert_eq!(
+            tree.entry(&path("/srv/a")),
+            Some(made(Body::File(b"a".to_vec()), 0o644))
+        );
+        assert_eq!(
+            tree.entry(&path("/srv/below")).map(|entry| entry.body),
+            Some(Body::Directory)
+        );
+        assert_eq!(
+            tree.entry(&path("/srv/link")).map(|entry| entry.body),
+            Some(Body::Link(TreePath::built("/srv/a".to_owned())))
+        );
+        assert_eq!(tree.entry(&path("/srv/none")), None);
+        assert_eq!(tree.unanswered, Vec::<String>::new());
+        assert_eq!(tree.entry(&path("/srv/hard")), None);
+        assert_eq!(tree.entry(&path("/opt/odd")), None);
+        assert_eq!(
+            tree.unanswered,
+            [
+                "/srv/hard is a hard link to /srv/a".to_owned(),
+                "/opt/odd has the mode 100644, which no entry has".to_owned()
+            ]
+        );
+        tree.unanswered.clear();
         let project_path = |text: &str| {
             ProjectPath::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         };

@@ -111,8 +111,8 @@ opens, and **the browser** it opens in, offline.
   and closed (0700), at every start before the session, and which the
   compositor judges by the object as it starts. The
   session starts once the home is mounted (`RequiresMountsFor=`). The session's unit is a step of its
-  own, which reads the account database: it is written once the account
-  is made.
+  own, which reads the person's account: it is written once the accounts'
+  composer has made the account.
   **How the compositor is told where the session is:** by systemd's own
   interfaces and its command line, never by the session's variables. The
   unit starts `/usr/lib/atomos/atomos-compositor --bus
@@ -196,9 +196,10 @@ opens, and **the browser** it opens in, offline.
   start, 100 ms after its crash, comes before the login screen's second:
   one start of its three. A compositor that cannot start puts the consoles back on the
   screen, as the person's session does. The greeter's program and the
-  login daemon's are the Desktop root's. A step of its own makes the
-  account, writes the PAM service and the units, the login screen's once
-  the account's id is known.
+  login daemon's are the Desktop root's. The module declares the
+  account, which the accounts' composer makes; a step of its own, after
+  it, writes the PAM service and the units, the login screen's by the
+  account's id as the image has it.
 - **The session's end** (roadmap M0.200): the person logs out as logind
   ends every session -- logind's `TerminateSession` for her own session,
   which logind grants its own account. The machine's shutdown ends it
@@ -702,9 +703,12 @@ the environment, the person's units and the alarm service's, the Secret
 Service's and the search service's units and files;
 [`systemd-unit`](systemd-unit.md) writes the session's unit and the
 session manager's under the baseline, the broker's and the scan
-service's services and sockets, and the feed's; the module makes the
-scan service's account as [`account`](account.md) makes one, after its
-accounts; [`memory`](memory.md), which the desktop needs on its machine and
+service's services and sockets, and the feed's; the module declares the
+accounts of its own services -- the drawing unit's, the grant of realtime
+scheduling's, the scan service's, the login screen's and the search
+feed's, each where it lays the service -- through
+[`account`](account.md)'s constructors, and the accounts' composer makes
+them; [`memory`](memory.md), which the desktop needs on its machine and
 which comes first ([`atomos module show desktop`](../../manual/src/concepts/how-a-configuration-is-checked.md#modules-pulled-in)),
 installs what opens a login session in logind; the [firewall](firewall.md)
 lets the scan service's browse's answers in. The desktop's programs -- the
@@ -1221,7 +1225,8 @@ the account another id; and the scan service -- its unit's directives, its
 reach held to the service's own lists, its stream socket enabled for
 `sockets.target`, its account, no link that wants it, and nothing of it
 without the block -- where the configuration claims it and the program
-says it is; and the oracle
+says it is; the accounts of its services declared exactly where it plans
+their steps, over every choice of applications, and made by the build; and the oracle
 `systemd_analyze_scores_the_scan_service_under_its_ceiling`, which the
 `mechanism` stage runs, scores the unit as the build writes it under the
 ceiling its claim holds the machine to.

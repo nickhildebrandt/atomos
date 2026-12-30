@@ -988,6 +988,60 @@ fn bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_de
     );
 }
 
+/// The names of the accounts the drivers' legacy part declares for the
+/// machine `source` of a project of `blocks`.
+fn drivers_accounts(blocks: &str, source: &str) -> Vec<String> {
+    common::accounts::declared_accounts(
+        &atomos_modules::drivers::Drivers,
+        &common::on(blocks, source),
+    )
+    .into_iter()
+    .map(|(name, _)| name)
+    .collect()
+}
+
+/// Requirement: the drivers module declares the account of each daemon it
+/// runs as a user of its own -- the supplicant's where the machine has a
+/// wireless card, bluetoothd's where it has Bluetooth -- and no other
+/// (decision 0243 point 9, roadmap M22.104 and M3.207). Technique:
+/// equivalence partitioning over the categories, each alone, together and
+/// none. Oracle: the step the module plans for the same configuration --
+/// a wireless card's country among its inputs -- and the categories
+/// written.
+#[test]
+fn each_daemon_s_account_is_declared_where_its_category_is_chosen() {
+    use atomos_config::schema::hardware::{BLUETOOTH_ACCOUNT, SUPPLICANT_ACCOUNT};
+    use atomos_modulekit::module::Legacy as _;
+
+    let blocks = sited_in("Europe/Vienna");
+    for (source, bluetooth) in [
+        ("", false),
+        ("hardware: [audio]\n", false),
+        ("hardware: [wifi]\n", false),
+        ("hardware: [bluetooth]\n", true),
+        ("hardware: [audio, bluetooth, wifi]\n", true),
+    ] {
+        let steps = atomos_modules::drivers::Drivers
+            .steps(
+                &common::on(&blocks, source),
+                &atomos_modulekit::material::Generated::default(),
+            )
+            .expect("its steps");
+        let wireless = steps.iter().any(|step| step.inputs.contains_key("country"));
+        let mut expected = Vec::new();
+        if bluetooth {
+            expected.push(BLUETOOTH_ACCOUNT);
+        }
+        if wireless {
+            expected.push(SUPPLICANT_ACCOUNT);
+        }
+        let mut declared = drivers_accounts(&blocks, source);
+        declared.sort();
+        assert_eq!(declared, expected, "{source}");
+        assert_eq!(wireless, source.contains("wifi"), "{source}");
+    }
+}
+
 /// How long the test's bus is waited for, and each answer on it.
 const BUS_PATIENCE: std::time::Duration = atomos_testkit::timeout::Timeout::Answer.duration();
 

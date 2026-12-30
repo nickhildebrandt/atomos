@@ -27,6 +27,10 @@
 //! without a screen, the build reading an image's tree, a service on the
 //! machine and the test daemon read the same lines by the same code.
 //!
+//! A tree's four databases are read together, and added to together, by
+//! one reader and writer ([`tables`]): the build reads an image's accounts
+//! through it, and the accounts' composer adds to them through it.
+//!
 //! What a system declares its accounts in, sysusers.d(5), is read here too
 //! ([`sysusers`]), with the four databases its declarations make: the
 //! base an image is laid from carries them as `systemd-sysusers` would
@@ -39,6 +43,7 @@ pub mod name;
 pub mod passwd;
 pub mod person;
 pub mod sysusers;
+pub mod tables;
 
 /// An entry's name and its own id: a user's uid in passwd(5), a group's
 /// gid in group(5) -- the first and the third field of either.
@@ -86,8 +91,8 @@ impl Database {
     #[must_use]
     pub fn path(self) -> &'static str {
         match self {
-            Self::Passwd => "/etc/passwd",
-            Self::Group => "/etc/group",
+            Self::Passwd => tables::PASSWD,
+            Self::Group => tables::GROUP,
         }
     }
 

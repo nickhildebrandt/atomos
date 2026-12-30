@@ -160,6 +160,13 @@ pub trait View {
     /// none where nothing is.
     fn path(&mut self, path: &NormalPath) -> Option<[u8; 32]>;
 
+    /// What is at `path` in the tree, whole -- a file with its bytes, its
+    /// mode and its owner by number -- or none where nothing is
+    /// ([`Read::Path`] again: what is there decides its digest): what a
+    /// composer adds to, the accounts' to the databases the base and its
+    /// packages hold.
+    fn entry(&mut self, path: &NormalPath) -> Option<Entry>;
+
     /// The names in the directory at `path` ([`Read::Listing`]), in their
     /// order, or none where it is no directory.
     fn listing(&mut self, path: &NormalPath) -> Option<Vec<String>>;
@@ -212,6 +219,10 @@ impl View for Nothing {
     }
 
     fn path(&mut self, _: &NormalPath) -> Option<[u8; 32]> {
+        None
+    }
+
+    fn entry(&mut self, _: &NormalPath) -> Option<Entry> {
         None
     }
 
@@ -323,6 +334,11 @@ impl View for Recording<'_> {
     fn path(&mut self, path: &NormalPath) -> Option<[u8; 32]> {
         self.reads.insert(Read::Path(path.clone()));
         self.inner.path(path)
+    }
+
+    fn entry(&mut self, path: &NormalPath) -> Option<Entry> {
+        self.reads.insert(Read::Path(path.clone()));
+        self.inner.entry(path)
     }
 
     fn listing(&mut self, path: &NormalPath) -> Option<Vec<String>> {

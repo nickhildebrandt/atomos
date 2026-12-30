@@ -35,7 +35,8 @@ What the build writes:
   cells of `ci/oracles.tsv` its test holds to the record's path, in one
   commit (the host's `clang-19` of `ci/tools.tsv` is 04-basesdk's to
   replace).
-- **The account** `atomos-ingress` and **its BPF file system**,
+- **The account** `atomos-ingress`, declared by the module and made by the
+  accounts' composer, and **its BPF file system**,
   `run-atomos\x2dingress-bpf.mount` at `/run/atomos-ingress/bpf`
   (`nodev,nosuid,noexec`, mode 0750, owned by the account): the program,
   its tables and each port's link are pinned there and outlive the runs
@@ -294,7 +295,7 @@ advertisements are the ruleset's.
 compiler's package the record names into it as it installs an image's
 packages, every one from the verified indexes;
 [`systemd-unit`](systemd-unit.md) writes the unit under its baseline,
-and [`account`](account.md) the system account. `atomos-ingress` is put
+and [`account`](account.md) declares the system account and makes it. `atomos-ingress` is put
 into the image by the build, as every program atomos ships is.
 
 ## Declared ports

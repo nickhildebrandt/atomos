@@ -1647,6 +1647,22 @@ fn every_owner_is_root_or_an_account_and_a_group_the_image_defines() {
             atomos_error::said(&carries)
         );
     }
+    // A line that is no entry: the C library reads past it, so the
+    // databases are refused whole rather than judged without it.
+    let unread = accounted("etc/passwd", Entry::file("root:x:0:0:root:/root\n", 0o644));
+    let Err(audit::Carries::Accounts { why }) = audit::fit_to_ship(&unread) else {
+        panic!("a line that is no entry is refused");
+    };
+    assert_eq!(
+        *why,
+        atomos_accounts::tables::Unread::Entry {
+            file: atomos_accounts::tables::PASSWD,
+            source: atomos_accounts::Malformed {
+                line: 1,
+                source: atomos_accounts::Error::Passwd(atomos_accounts::passwd::Error::Fields(6)),
+            },
+        }
+    );
 }
 
 /// Verifies: REQ-BUILD-711. Technique: partition, one class per rule a

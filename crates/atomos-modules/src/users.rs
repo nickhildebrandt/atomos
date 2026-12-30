@@ -41,27 +41,23 @@
 use atomos_config::expectations::authorised_keys;
 use atomos_config::schema::{Config, SshUser, at};
 use atomos_modulekit::build::Build;
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
+use atomos_objects::Name;
 
-use crate::account::{self, Account};
+use crate::account;
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("users");
-
-/// What separates the groups in a step's inputs.
-///
-/// A group name cannot contain a comma — the group file is comma-separated
-/// and would not survive one — so this cannot collide with a name.
-const GROUP_SEPARATOR: char = ',';
 
 /// The module.
 #[derive(Debug)]
 pub struct Users;
 
-/// The accounts in the order they are made in: the configuration's one
+/// The accounts in the order they are declared in: the configuration's one
 /// order of them ([`atomos_config::schema::in_order`]), which `validate`
 /// refuses a circle of before any build.
 fn in_order(
@@ -81,78 +77,18 @@ impl Module for Users {
         ID
     }
 
-    fn after(&self) -> &'static [ModuleId] {
-        // The account module has to be registered, or "these accounts are
-        // created through it" is only a comment.
-        &[account::ID]
-    }
-
     fn legacy(&self) -> Option<&dyn Legacy> {
         Some(self)
     }
 }
 
 impl Legacy for Users {
+    /// The keys, each account's a step of its own: a key is what an
+    /// operator changes most about an account, and on its own it is a step
+    /// the plan can put last, where changing it runs nothing else again
+    /// (Q-106). The accounts themselves are declared ([`Legacy::declare`]).
     fn steps(&self, config: &Config, generated: &Generated) -> Result<Vec<Step>, Error> {
-        // Every account first, and then the keys, each a step of its own: a
-        // key is what an operator changes most about an account, and on its
-        // own it is a step the plan can put last, where changing it runs
-        // nothing else again (Q-106).
-        // Each account's id, of its entry alone (Q-125, amended 2026-12-24):
-        // in the step, because a different id is a different account.
-        let mut steps: Vec<Step> = in_order(&config.users)?
-            .into_iter()
-            .map(|user| {
-                let step = Step::new(
-                    ID,
-                    format!(
-                        "Create {}: {}",
-                        if user.is_a_service() {
-                            "service account"
-                        } else {
-                            "user account"
-                        },
-                        user.name.value
-                    ),
-                    crate::limits::WRITES,
-                );
-                // The four account files it reads to choose its ids and
-                // writes its lines into, and a person's home.
-                let step = account::DATABASES.iter().fold(step, |step, file| {
-                    step.reads(Place::path(file)).writes(Place::path(file))
-                });
-                let step = match user.home() {
-                    Some(home) => step.writes(Place::path(home)),
-                    None => step,
-                };
-                // Everything that decides the account, and nothing else.
-                step.with("name", &user.name.value)
-                    // What kind of account it is, because it decides six
-                    // things at once (§12b) and a step that looked the same
-                    // for both would be one the cache could answer with the
-                    // wrong one.
-                    .with(
-                        "kind",
-                        if user.is_a_service() {
-                            "service"
-                        } else {
-                            "person"
-                        },
-                    )
-                    .with("shell", user.login_shell())
-                    .with("id", atomos_config::accounts::id(user).to_string())
-                    .with(
-                        "groups",
-                        user.groups
-                            .iter()
-                            .map(|group| group.value.as_str())
-                            .collect::<Vec<_>>()
-                            .join(&GROUP_SEPARATOR.to_string()),
-                    )
-                    .declared("users", at(&user.name))
-            })
-            .collect();
-
+        let mut steps: Vec<Step> = Vec::new();
         // Every account the `ssh` block lets in, root among them: its keys
         // are in the step because a key that changed is a step that changed --
         // leaving them out would let a build serve an image whose
@@ -165,6 +101,7 @@ impl Legacy for Users {
                 continue;
             }
             let name = &granted.user.value;
+            let account = Name::read(name).map_err(Error::vocabulary(ID, "an account's name"))?;
             steps.push(
                 Step::new(
                     ID,
@@ -178,8 +115,9 @@ impl Legacy for Users {
                     ),
                     crate::limits::WRITES,
                 )
-                // The account, from where creating it wrote it.
-                .reads(Place::path(account::PASSWD))
+                // The account, whose own group the keys' file is given:
+                // read once the accounts' composer has made it.
+                .reading_account(&account)
                 .writes(Place::path(authorised_keys(name)))
                 .with("name", name)
                 .with("keys", keys)
@@ -189,50 +127,29 @@ impl Legacy for Users {
         Ok(steps)
     }
 
-    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let rootfs = &mut *build.image;
+    /// Every account the `users` block declares, in the configuration's one
+    /// order of them (`in_order`): a person's or a service's, each with
+    /// what its kind decides at once (§12b) -- six things that come from one
+    /// call -- in the groups it joins, at the id its entry writes or else
+    /// the one its name leads to, of its entry alone (Q-125, amended
+    /// 2026-12-24), so that a different id is a different account.
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        for user in in_order(&config.users)? {
+            account::of_user(out, user)?;
+        }
+        Ok(())
+    }
 
+    /// A step of keys: they let in as the account they name, which the
+    /// accounts' composer made before it.
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let missing = |what: &str| Error::Unsupported {
             module: ID,
             problem: format!("a step with no {what} in it, which the planner does not produce"),
         };
         let name = step.inputs.get("name").ok_or_else(|| missing("name"))?;
-
-        // A step that says what kind of account it is creates one; the other
-        // kind of step lets keys in.
-        let Some(kind) = step.inputs.get("kind") else {
-            let keys = step.inputs.get("keys").ok_or_else(|| missing("keys"))?;
-            return account::authorise(rootfs, name, &split(keys, '\n'));
-        };
-
-        let shell = step.inputs.get("shell").ok_or_else(|| missing("shell"))?;
-        let id: u32 = step
-            .inputs
-            .get("id")
-            .and_then(|id| id.parse().ok())
-            .ok_or_else(|| missing("id"))?;
-        let groups = step.inputs.get("groups").map_or_default(String::as_str);
-
-        let account = match kind.as_str() {
-            // Six things decided in one call rather than assembled here (§12b):
-            // a system id, a group of its own, no password, no shell, no home,
-            // and nothing that could log in.
-            "service" => Account::declared_service(name.clone()),
-            "person" => Account::person(name.clone()).with_shell(shell.clone()),
-            other => {
-                return Err(Error::Unsupported {
-                    module: ID,
-                    problem: format!(
-                        "a step for an account of kind {other:?}, which the planner does not \
-                         produce -- an account is a person's or a service's"
-                    ),
-                });
-            }
-        }
-        .in_groups(split(groups, GROUP_SEPARATOR))
-        .wanting(id);
-
-        account::install(rootfs, &account).map(|_| ())
+        let keys = step.inputs.get("keys").ok_or_else(|| missing("keys"))?;
+        account::authorise(build.image, name, &split(keys, '\n'))
     }
 }
 
@@ -290,8 +207,8 @@ fn material_name(account: &str) -> String {
 
 /// The parts of a joined input, with nothing for an empty one.
 ///
-/// `"".split(c)` yields one empty piece, which would become an account in a
-/// group with no name.
+/// `"".split(c)` yields one empty piece, which would become a key that is
+/// nothing.
 fn split(value: &str, separator: char) -> Vec<String> {
     value
         .split(separator)

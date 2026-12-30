@@ -1765,6 +1765,33 @@ impl Rootfs {
         }
     }
 
+    /// The image's four account databases, read whole by their one reader
+    /// ([`atomos_accounts::tables`], roadmap M3.207): an empty text where
+    /// nothing is at a database's path. What every question of the build
+    /// about the image's accounts and groups is asked of.
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_accounts::tables::Unread`] for a database that is no file
+    /// or no text, and for a line that is no entry.
+    pub fn accounts(
+        &self,
+    ) -> Result<atomos_accounts::tables::Tables, atomos_accounts::tables::Unread> {
+        use atomos_accounts::tables::{FILES, Tables, Unread};
+        let mut texts: [String; 4] = Default::default();
+        for (text, file) in texts.iter_mut().zip(FILES) {
+            *text = match self.entry(file).map(|entry| &entry.content) {
+                None => String::new(),
+                Some(Content::File(bytes)) => {
+                    String::from_utf8(bytes.clone()).map_err(|_| Unread::Text { file })?
+                }
+                Some(_) => return Err(Unread::NoFile { file }),
+            };
+        }
+        let [passwd, group, shadow, gshadow] = &texts;
+        Tables::read(passwd, group, shadow, gshadow)
+    }
+
     /// The entry at a path, if there is one and it can be reached.
     #[must_use]
     pub fn entry(&self, path: &str) -> Option<&Entry> {

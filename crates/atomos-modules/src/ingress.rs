@@ -26,9 +26,10 @@
 //!   command, no shell, no header of the environment's (`-nostdinc`): the
 //!   same sources and the same compiler give the same bytes, kept under that
 //!   key for the next build.
-//! - **The account** `atomos-ingress`, which owns what is pinned, and **its
-//!   BPF file system** at `/run/atomos-ingress/bpf`, its own (`0750`), where
-//!   the program, its tables and its links outlive the runs that made them.
+//! - **The account** `atomos-ingress`, which owns what is pinned -- declared
+//!   here and made by the accounts' composer --, and **its BPF file system**
+//!   at `/run/atomos-ingress/bpf`, its own (`0750`), where the program, its
+//!   tables and its links outlive the runs that made them.
 //! - **The units**, each through the unit module and under its baseline, one
 //!   job each (decision 0086):
 //!   - `atomos-ingress.service` loads the program and pins it: a oneshot
@@ -119,18 +120,20 @@ use atomos_ingress_definition::units::{
     card_device, card_instance, card_name, device, instance, network_words,
 };
 use atomos_modulekit::build::Build;
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::facility::{Facility, Made, Package, Recipe, Source};
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::recipes::XdpIngress;
-use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::rootfs::{Owner, Rootfs};
 use atomos_modulekit::step::Step;
+use atomos_objects::Name;
 use atomos_program_manifest::{
     Backoff, Capability, Directories, Exception, Kind, Network, ProgramManifest, Restart, User,
 };
 
-use crate::account::{self, Account};
+use crate::account;
 use crate::apt;
 use crate::systemd::{self, Service, Stage};
 use crate::systemfile::{self, SystemFile};
@@ -253,9 +256,9 @@ impl Module for Ingress {
 
     fn after(&self) -> &'static [ModuleId] {
         // The environment is laid and given its compiler as an image's
-        // packages are, the account made as every account is, and the units
-        // written through the unit module.
-        &[apt::ID, account::ID, systemd::ID]
+        // packages are, the account declared as every account is, and the
+        // units written through the unit module.
+        &[apt::ID, systemd::ID]
     }
 
     /// `atomos-ingress`, everyone's to run.
@@ -269,7 +272,7 @@ impl Module for Ingress {
     /// For a machine with an interface to attach the XDP program to
     /// (decision 0086): the condition its units are written on.
     fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
-        !atomos_config::ingress::attachments(config).is_empty()
+        attached(config).is_some()
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -277,13 +280,21 @@ impl Module for Ingress {
     }
 }
 
+/// The networks the program is attached for, on a machine with an
+/// interface to attach it to (decision 0086); none elsewhere, where nothing
+/// of it is written. The one condition of its step, its units' program and
+/// its account.
+fn attached(config: &Config) -> Option<Vec<Attachment>> {
+    let attachments = atomos_config::ingress::attachments(config);
+    (!attachments.is_empty()).then_some(attachments)
+}
+
 impl Legacy for Ingress {
     /// One step, on a machine with an interface to attach to.
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
-        let attachments = atomos_config::ingress::attachments(config);
-        if attachments.is_empty() {
+        let Some(attachments) = attached(config) else {
             return Ok(Vec::new());
-        }
+        };
         let cards = atomos_config::ingress::cards(config);
         let said: Vec<String> = attachments.iter().map(ToString::to_string).collect();
         let step = systemd::Failed::carried(
@@ -297,12 +308,11 @@ impl Legacy for Ingress {
             ),
             config,
         );
-        // The four account files it reads to choose the account's ids and
-        // writes its lines into.
-        let step = account::DATABASES.iter().fold(step, |step, file| {
-            step.reads(Place::path(file)).writes(Place::path(file))
-        });
-        let step = systemd::presets::deciding(step);
+        // The account, whose ids own the pins' file system: read once the
+        // accounts' composer has made it.
+        let owner = Name::read(atomos_config::accounts::INGRESS.name)
+            .map_err(Error::vocabulary(ID, "the account's name"))?;
+        let step = systemd::presets::deciding(step.reading_account(&owner));
         let devices = card_devices(&attachments, &cards)?;
         let step = units(&attachments, &cards)?
             .iter()
@@ -334,6 +344,15 @@ impl Legacy for Ingress {
             .with("cards", cards.join(" "))
             .with("sources", hex::encode(sources_hash()));
         Ok(vec![step])
+    }
+
+    /// The account that owns what is pinned, where the step is planned
+    /// (`attached`, roadmap M3.207).
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        if attached(config).is_some() {
+            account::service(out, &atomos_config::accounts::INGRESS)?;
+        }
+        Ok(())
     }
 
     /// The step, by the compiler `atomos-ingress-definition`'s record names.
@@ -395,15 +414,12 @@ impl Ingress {
             let laid = build.image.write(path, VLAN_OFFLOAD_TEXT.as_bytes(), 0o644);
             laid.map_err(|error| Error::tree(ID, "the VLAN offload's drop-in", error))?;
         }
-        let ids = account::install(
-            build.image,
-            &Account::service(&atomos_config::accounts::INGRESS),
-        )?;
+        let owner = pinner(build.image)?;
         systemd::bpf(
             build.image,
             ID,
             PINS,
-            (ids.uid, ids.gid),
+            (owner.uid, owner.gid),
             "The XDP ingress program's pins",
         )?;
         for service in units(&attachments, &cards)? {
@@ -456,6 +472,24 @@ impl Ingress {
             },
         )
     }
+}
+
+/// The account that owns what is pinned, as the image has it: the accounts'
+/// composer made it before the step.
+///
+/// # Errors
+///
+/// [`Error::Accounts`] where the image's account databases do not read;
+/// [`Error::Unsupported`] where the image has no such account.
+fn pinner(image: &Rootfs) -> Result<Owner, Error> {
+    let name = atomos_config::accounts::INGRESS.name;
+    account::owner(image, name)?.ok_or_else(|| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "the image has no account {name:?} to own the program's pins: the accounts' \
+             composer makes it before this step"
+        ),
+    })
 }
 
 /// That the environment's package of `compiler` is the release the record
@@ -1329,7 +1363,7 @@ mod tests {
         step: &Step,
         pinned: Option<&str>,
     ) -> (Result<(), Error>, Rootfs) {
-        let mut image = Rootfs::new();
+        let mut image = accounted();
         let (sources, written) = (Sources::new("."), Written::default());
         let mut build = Build {
             image: &mut image,
@@ -1349,6 +1383,28 @@ mod tests {
             None => Ingress.run(step, &mut build),
         };
         (done, image)
+    }
+
+    /// A tree whose databases hold the account that owns what is pinned,
+    /// user id 7 and its group 8, as the accounts' composer writes it.
+    fn accounted() -> Rootfs {
+        let name = atomos_config::accounts::INGRESS.name;
+        let mut image = Rootfs::new();
+        image
+            .write(
+                atomos_accounts::tables::PASSWD,
+                format!("{name}:x:7:8:{name}:/nonexistent:/usr/sbin/nologin\n").as_bytes(),
+                0o644,
+            )
+            .expect("written");
+        image
+            .write(
+                atomos_accounts::tables::GROUP,
+                format!("{name}:x:8:\n").as_bytes(),
+                0o644,
+            )
+            .expect("written");
+        image
     }
 
     fn said(result: Result<(), Error>) -> String {
@@ -1466,12 +1522,8 @@ mod tests {
             atomos_ingress_definition::layout::PINS_MOUNT
         ));
         assert!(mount.contains("\nType=bpf\n"), "{mount}");
-        assert!(
-            text("/etc/passwd")
-                .lines()
-                .any(|line| line.starts_with("atomos-ingress:")),
-            "the account"
-        );
+        // Its owner the account, by the ids the image gives it.
+        assert!(mount.contains(",mode=0750,uid=7,gid=8"), "{mount}");
         // Its interface's appearance is its device's to answer: the device
         // upholds the unit. No card is a bond's: udev is given no rule.
         assert_eq!(image.read(super::NAMING), None);
@@ -2045,6 +2097,37 @@ mod tests {
             },
         );
         assert!(said(done).contains("the compiler made no ingress.o"));
+    }
+
+    #[test]
+    fn the_pins_are_refused_where_the_image_has_no_account_to_own_them() {
+        // The composer has not run: no account to own the pins, and the
+        // error says so rather than giving them to root.
+        let workshop = Workshop::default();
+        let mut image = Rootfs::new();
+        let (sources, written) = (Sources::new("."), Written::default());
+        let done = Ingress::laid(
+            &step(Some("1:lan=early")),
+            &mut Build {
+                image: &mut image,
+                sources: &sources,
+                sandbox: &Machine(Some(&workshop)),
+                written: &written,
+            },
+            &atomos_ingress_definition::layout::Compiler {
+                object_sha256: &digest(COMPILED_BYTES),
+                ..COMPILER
+            },
+        );
+        let refused = said(done);
+        assert!(
+            refused.contains("the accounts' composer makes it"),
+            "{refused}"
+        );
+        assert!(
+            refused.contains(atomos_config::accounts::INGRESS.name),
+            "{refused}"
+        );
     }
 
     #[test]

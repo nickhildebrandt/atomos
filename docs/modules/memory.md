@@ -101,7 +101,8 @@ of the account, its manager among it. The account a seat session runs its
 programs as -- a desktop session's person, a kiosk's account -- holds what
 every login together may instead, protected as they are: a step of the
 [desktop](desktop.md) or the [kiosk](kiosk.md) module lays it once the
-account is made, through this module's one function for it, as its slice's
+accounts' composer has made the account, through this module's one function
+for it, as its slice's
 name is the id the image gives it, which must be the id the plan named
 ([measurement 0193](../measurements/0193-the-memory-of-a-desktop-session.md)).
 

@@ -123,13 +123,14 @@ files:
 /// The modules that plan no step of their own: base modules, which the
 /// module that knows why asks through Rust (`kea::hand_out`,
 /// `systemd::install`), so that what they write is in the tree of the steps
-/// of others -- each with why.
+/// of others -- each with why. The account module is none since roadmap
+/// M3.207: it declares the accounts' owner on every machine, whose
+/// declared action is a step of its own.
 const BASE: &[(&str, &str)] = &[
     (
         "system-file",
         "files are asked for through systemfile::install",
     ),
-    ("account", "accounts are asked for through account::install"),
     (
         "signer",
         "the signer is asked for through signer::install, by the module whose unit asks it",

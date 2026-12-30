@@ -71,8 +71,7 @@ pub struct Assembled {
     pub lock: Option<crate::lock::Lock>,
     /// The system itself.
     pub rootfs: Rootfs,
-    /// The ids of the finished tree's accounts, and the ones the project's
-    /// lock list kept for the declared ones as the build started.
+    /// The ids of the finished tree's accounts.
     pub ids: accounts::Ids,
     /// The cryptographic material this build produced, which the caller has to
     /// hand to the operator: the image is only half of what a build delivers
@@ -179,10 +178,18 @@ pub enum Error {
     Held(Box<atomos_config::error::Error>),
 
     /// A declared account's id is held by one the image already had, on a
-    /// machine whose files outlive it, or the project's lock list kept
-    /// another for it (REQ-PERM-184, REQ-PERM-185) -- said at its line.
+    /// machine whose files outlive it (REQ-PERM-184) -- said at its line.
     #[error(transparent)]
     Accounts(Box<atomos_config::error::Error>),
+
+    /// The finished tree's account databases do not read.
+    #[error("the finished image's account databases")]
+    AccountsUnread(#[source] Box<atomos_accounts::tables::Unread>),
+
+    /// The finished tree gives one identifier to two declared accounts or
+    /// groups, which the lock list cannot keep.
+    #[error("the finished image's declared accounts and groups")]
+    KeptTwice(#[source] atomos_composition::identifiers::Doubled),
 
     /// A step failed.
     #[error(transparent)]
@@ -444,6 +451,12 @@ pub enum Error {
     /// A download a step wants could not be pinned ([`crate::download`]).
     #[error(transparent)]
     Download(#[from] crate::download::Error),
+}
+
+impl From<atomos_accounts::tables::Unread> for Error {
+    fn from(unread: atomos_accounts::tables::Unread) -> Self {
+        Self::AccountsUnread(Box::new(unread))
+    }
 }
 
 /// What a build needs that no configuration can say.
@@ -964,7 +977,7 @@ fn held(
     // a warning of their own, and every package would otherwise be said to
     // be missing from indexes nobody has.
     let told = about_the_tree(&packages, seconds_now(), !assembled.catalogue.is_empty());
-    let accounts = manifest::Accounts::of(&assembled.rootfs);
+    let accounts = manifest::Accounts::of(&assembled.rootfs)?;
     assembled.warnings.extend(told);
     accounts::accounts_held(config, delivery.file, &assembled.ids)?;
     // Every finding is raised by now.
@@ -2047,7 +2060,7 @@ fn assembled(
         &supply.catalogue,
         (&supply.upstream, &pins),
     )?;
-    let (ids, lock) = accounts::of_the_tree(config, &rootfs, locking.as_ref(), lock);
+    let (ids, lock) = accounts::of_the_tree(&plan, &rootfs, locking.as_ref(), lock)?;
     said_of_the_steps(&report, started.elapsed());
     // What this build could not keep before its steps ran goes with what its
     // steps could not keep: one list, said in one place.

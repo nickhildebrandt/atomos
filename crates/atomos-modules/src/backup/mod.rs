@@ -72,19 +72,23 @@ pub mod programs;
 use std::fmt::Write as _;
 
 use atomos_backup_moment::keeping::{DATASETS, EVERY, SETTINGS};
+use atomos_config::accounts::{
+    BACKUP_ENDPOINT, BACKUP_RECEIVERS, BACKUP_RESTORE, BACKUP_SNAPSHOT, BACKUP_THIN,
+};
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::backup::{
-    ALLOWED_SIGNERS, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, NAMESPACE, ORDERS, Order,
-    PORT, RESTORE_ACCOUNT, SNAPSHOT_ACCOUNT, THIN_ACCOUNT, THIN_UNIT, check_unit, fetch_unit,
-    host_entry, mark_unit, marker_directory, order_check_unit, order_fetch_unit,
-    order_restart_unit, pull_entry, pull_unit, release_unit, restore_entry, restore_unit,
-    signer_entry, snapshot_unit,
+    ALLOWED_SIGNERS, Backup as Block, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, NAMESPACE,
+    ORDERS, Order, PORT, RESTORE_ACCOUNT, SNAPSHOT_ACCOUNT, Source, THIN_ACCOUNT, THIN_UNIT,
+    check_unit, fetch_unit, host_entry, mark_unit, marker_directory, order_check_unit,
+    order_fetch_unit, order_restart_unit, pull_entry, pull_unit, release_unit, restore_entry,
+    restore_unit, signer_entry, snapshot_unit,
 };
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit, key_unit};
 use atomos_config::schema::vault::GIVE;
 use atomos_cryptography::policy::SSH;
 use atomos_modulekit::build::Build;
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
@@ -99,7 +103,7 @@ use self::programs::{
     MARK_PROGRAM, MARKED, PROGRAMS, PULL_PROGRAM, RELEASE_PROGRAM, RESTORE_PROGRAM,
     SNAPSHOT_PROGRAM, SOURCES, THIN_PROGRAM, program,
 };
-use crate::account::{self, Account};
+use crate::account;
 use crate::apt::{self, Request};
 use crate::systemd::{self, First, Service, Stage, Timer};
 use crate::systemfile::{self, SystemFile};
@@ -152,7 +156,7 @@ impl Module for Backup {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+        &[systemfile::ID, systemd::ID, apt::ID]
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -217,7 +221,7 @@ impl Legacy for Backup {
         }
         if let Some(holding) = &backup.holding {
             step = step.with("holding", holding.pool.clone());
-            for source in &holding.sources {
+            for source in pulled_machines(backup) {
                 step = step.with(
                     format!("{SOURCE}{}", source.name),
                     format!(
@@ -234,33 +238,28 @@ impl Legacy for Backup {
         Ok(vec![step])
     }
 
+    /// The backup's accounts, where the image carries the backup -- the
+    /// condition its step is planned on: the snapshots', the thinning's and
+    /// the restore's; on a hub the account each machine it pulls is
+    /// received as; and the endpoint's, whose shell is the endpoint's one
+    /// program (roadmap M3.207).
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        let Some(backup) = config.backup_carried() else {
+            return Ok(());
+        };
+        for own in [&BACKUP_SNAPSHOT, &BACKUP_THIN, &BACKUP_RESTORE] {
+            account::service(out, own)?;
+        }
+        for source in pulled_machines(backup) {
+            account::of_family(out, &BACKUP_RECEIVERS, &source.account)?;
+        }
+        account::restricted(out, &BACKUP_ENDPOINT, ENDPOINT_PROGRAM)?;
+        Ok(())
+    }
+
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let inputs = Inputs::read(step)?;
         apt::install(build, &Request::of(PACKAGES)?)?;
-        let mut accounts: Vec<Account> = [
-            &atomos_config::accounts::BACKUP_SNAPSHOT,
-            &atomos_config::accounts::BACKUP_THIN,
-            &atomos_config::accounts::BACKUP_RESTORE,
-        ]
-        .into_iter()
-        .map(Account::service)
-        .collect();
-        if let Some(held) = &inputs.held {
-            for source in &held.sources {
-                accounts.push(Account::of_family(
-                    &atomos_config::accounts::BACKUP_RECEIVERS,
-                    source.account,
-                )?);
-            }
-        }
-        for made in &accounts {
-            account::install(build.image, made)?;
-        }
-        account::install(
-            build.image,
-            &Account::service(&atomos_config::accounts::BACKUP_ENDPOINT)
-                .restricted_to(ENDPOINT_PROGRAM),
-        )?;
         for (path, text) in PROGRAMS {
             build
                 .image
@@ -307,8 +306,18 @@ impl Legacy for Backup {
     }
 }
 
+/// The machines a hub pulls, each received as an account of its own: none
+/// where the machine holds no backups. The one list of the step's machines
+/// and of the receiving accounts.
+fn pulled_machines(backup: &Block) -> &[Source] {
+    backup
+        .holding
+        .as_ref()
+        .map_or(&[][..], |holding| holding.sources.as_slice())
+}
+
 /// What the step says it does: snapshots and their pull, or pulling.
-fn said(config: &Config, backup: &atomos_config::schema::backup::Backup) -> String {
+fn said(config: &Config, backup: &Block) -> String {
     match (&backup.to, &backup.holding) {
         (Some(hub), _) => format!(
             "Snapshot the pools for {} to pull: {}",
