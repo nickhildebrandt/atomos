@@ -203,6 +203,45 @@ impl Tpm {
         signed
     }
 
+    /// `digest` signed by the key `pair`, loaded under the persistent
+    /// `parent`, its USER role by its empty authorization in an HMAC
+    /// session salted by the parent: a key with `userWithAuth` and no
+    /// policy, whose one gate is who may open the TPM. ECDSA on `curve`, the
+    /// signature as its two integers, big-endian.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unfit`] for a digest of another length than `curve` signs;
+    /// [`Error::Refused`] where the TPM refuses -- among it a key whose
+    /// USER role asks a policy: no policy is walked, so no refusal is said
+    /// as a policy's.
+    pub fn sign_with_empty_authorization(
+        &mut self,
+        parent: u32,
+        pair: &KeyPair,
+        curve: Curve,
+        digest: &[u8],
+    ) -> Result<(Vec<u8>, Vec<u8>), Error> {
+        if digest.len() != curve.digest_length() {
+            return Err(Error::Unfit(format!(
+                "a digest of {} bytes, where {curve} signs one of {}",
+                digest.len(),
+                curve.digest_length()
+            )));
+        }
+        let parent_handle = self.kept(parent)?;
+        let key = self.load(parent, pair)?;
+        let signed = self
+            .session(parent_handle, SessionType::Hmac)
+            .and_then(|session| {
+                let signed = self.signed(key, session, curve, digest, refused);
+                self.flushed(SessionHandle::from(session).into());
+                signed
+            });
+        self.flushed(key.into());
+        signed
+    }
+
     /// One attempt of [`Self::sign`]: a session started, walked through
     /// `policy`, and `digest` signed in it.
     fn signed_once(
@@ -216,7 +255,7 @@ impl Tpm {
         let session = self.session(parent, SessionType::Policy)?;
         let signed = self
             .walked(session, policy)
-            .and_then(|()| self.signed(key, session, curve, digest));
+            .and_then(|()| self.signed(key, session, curve, digest, refused_in_policy));
         self.flushed(SessionHandle::from(session).into());
         signed
     }
@@ -422,13 +461,17 @@ impl Tpm {
         <[u8; 32]>::try_from(digest.value()).map_err(|_| Error::Unmarshalled("a SHA-256 digest"))
     }
 
-    /// `TPM2_Sign` of `digest` by `key`, authorised by `session`.
+    /// `TPM2_Sign` of `digest` by `key`, authorised by `session`, the TPM's
+    /// refusal said by `answered`: as a policy's where a policy authorises
+    /// the key ([`refused_in_policy`]), as any command's where its empty
+    /// authorization does ([`refused`]).
     fn signed(
         &mut self,
         key: KeyHandle,
         session: AuthSession,
         curve: Curve,
         digest: &[u8],
+        answered: fn(&'static str, tss_esapi::Error) -> Error,
     ) -> Result<(Vec<u8>, Vec<u8>), Error> {
         let digest = Digest::try_from(digest.to_vec()).map_err(|why| refused("TPM2_Sign", why))?;
         let hashing = super::object::hashing(curve);
@@ -451,7 +494,7 @@ impl Tpm {
                     validation,
                 )
             })
-            .map_err(|why| refused_in_policy("TPM2_Sign", why))?;
+            .map_err(|why| answered("TPM2_Sign", why))?;
         match signature {
             Signature::EcDsa(signature) => Ok((
                 signature.signature_r().value().to_vec(),

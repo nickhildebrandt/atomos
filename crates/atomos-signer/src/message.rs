@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the anchor key signs, built by the signer itself from the typed
+//! What the signer's keys sign, built by the signer itself from the typed
 //! fields of a request -- never bytes a caller hands it to sign.
 //!
-//! Every message begins with its purpose's domain prefix, a text and a
-//! nought: `atomos journal boot start v1\0`. So a signature of one is never
-//! one of another purpose's, nor a TPM's attestation, whose structure
-//! (`TPMS_ATTEST`) begins with `TPM_GENERATED_VALUE`, `0xff544347`, and the
-//! prefix with the letter `a`. The fields follow in a fixed layout: the
-//! boot's ID (16 bytes), the anchor count (8, big-endian), and the epoch
-//! key's public half, its length (2, big-endian) first. Whoever verifies a
-//! journal's anchor builds the same bytes from the same fields
-//! ([`boot_start`]).
+//! **The anchor key's.** Every message begins with its purpose's domain
+//! prefix, a text and a nought: `atomos journal boot start v1\0`. So a
+//! signature of one is never one of another purpose's, nor a TPM's
+//! attestation, whose structure (`TPMS_ATTEST`) begins with
+//! `TPM_GENERATED_VALUE`, `0xff544347`, and the prefix with the letter `a`.
+//! The fields follow in a fixed layout: the boot's ID (16 bytes), the
+//! anchor count (8, big-endian), and the epoch key's public half, its
+//! length (2, big-endian) first. Whoever verifies a journal's anchor builds
+//! the same bytes from the same fields ([`boot_start`]).
+//!
+//! The brake log's checkpoint key's message is the ledger's note of a
+//! checkpoint, built where the key is (`atomos_tpm::checkpoint::message`).
 
 use crate::protocol::{BootStart, LARGEST_EPOCH_KEY, Unread};
 

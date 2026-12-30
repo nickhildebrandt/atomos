@@ -639,6 +639,7 @@ dependencies = [
  "anyhow",
  "atomos-activation",
  "atomos-archive",
+ "atomos-attestation",
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-bluetooth",
@@ -1334,10 +1335,12 @@ dependencies = [
 name = "atomos-device-signer"
 version = "0.1.0"
 dependencies = [
+ "atomos-attestation",
  "atomos-cryptography",
  "atomos-error",
  "atomos-init",
  "atomos-journal",
+ "atomos-ledger",
  "atomos-peer",
  "atomos-serving",
  "atomos-signer",

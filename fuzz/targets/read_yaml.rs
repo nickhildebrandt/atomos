@@ -45,8 +45,8 @@ use atomos_json::Value as Json;
 use atomos_text_location::{Location, Span};
 use atomos_yaml::events::{self, Event, Notation, Style};
 use atomos_yaml::{
-    Construct, Error, Expected, Found, Kind, LONGEST_KEY, LONGEST_NAMED_WORD, MOST_BYTES, MOST_DEPTH,
-    MOST_VALUES, Resolution, Shape, Spanned, elsewhere, resolution,
+    Construct, Error, Expected, Found, Kind, LONGEST_KEY, LONGEST_NAMED_WORD, MOST_BYTES,
+    MOST_DEPTH, MOST_VALUES, Resolution, Shape, Spanned, elsewhere, resolution,
 };
 use serde::Deserialize;
 

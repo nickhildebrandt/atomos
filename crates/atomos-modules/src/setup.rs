@@ -68,7 +68,8 @@ const TARGET: Target<'static> = Target {
     because: "atomos Setup (roadmap M8.24)",
 };
 
-/// atomos Setup's install program's service, by its name.
+/// atomos Setup's install program's service, by its name: the unit the
+/// device signer admits to make keys (`atomos_signer::admission::INSTALLATION`).
 const SERVICE: &str = "atomos-setup";
 
 /// What atomos Setup's install program links beside the C library, as
@@ -309,8 +310,20 @@ impl Legacy for Setup {
 mod tests {
     use atomos_modulekit::rootfs::Rootfs;
 
-    use super::{EFIVARS, SETUP_TARGET, TARGET};
+    use super::{EFIVARS, SERVICE, SETUP_TARGET, TARGET};
     use crate::systemd::outside_setup;
+
+    #[test]
+    fn setup_s_unit_is_the_one_the_signer_admits_to_make_keys() {
+        // Requirement: REQ-TPM-33, a key made at the installation alone.
+        // Technique: example. Oracle: the signer's one name of Setup's
+        // installation unit, the one unit an operation that makes a key is
+        // admitted to (`atomos_signer::admission::INSTALLATION`).
+        assert_eq!(
+            format!("{SERVICE}.service"),
+            atomos_signer::admission::INSTALLATION
+        );
+    }
 
     #[test]
     fn a_unit_is_kept_out_of_setup_by_the_parameter_atomos_init_admits() {

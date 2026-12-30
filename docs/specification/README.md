@@ -1102,7 +1102,7 @@ at the rates that measurement assumes.
 | crates/atomos-device-signer/ | major | M4.69; REQ-TPM-12 | the one program that uses a TPM-held key; its critical modules are named one by one |
 | crates/atomos-device-signer/src/lib.rs | major | M4.69 | declares the modules |
 | crates/atomos-device-signer/src/main.rs | major | M4.69; REQ-TPM-12 | starts the signer as its socket hands it on |
-| crates/atomos-device-signer/src/operations.rs | critical | [0065](../decisions/0065-the-signed-pcr-policy.md), amended 2026-12-23; REQ-TPM-4; REQ-TPM-8; REQ-TPM-15; REQ-TPM-16 | the anchor key made, checked and signing a boot's start; a fault signs for another boot or outside the moment |
+| crates/atomos-device-signer/src/operations.rs | critical | [0065](../decisions/0065-the-signed-pcr-policy.md), amended 2026-12-23; REQ-TPM-4; REQ-TPM-8; REQ-TPM-15; REQ-TPM-16; REQ-TPM-31; REQ-TPM-32 | the anchor key made, checked and signing a boot's start, the brake log's key made and signing its checkpoints, the attestation key made and quoting; a fault signs for another boot or outside the moment |
 | crates/atomos-device-signer/src/program.rs | major | M4.69; REQ-TPM-12 | the program's start and end; a failure stops the signer, visibly |
 | crates/atomos-device-signer/src/serving.rs | critical | M4.69; [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); REQ-TPM-9 | each caller judged by its pidfd against the admissions; a fault signs for a caller the image never admitted |
 | crates/atomos-directories/ | major | M22.621; REQ-DIRECTORIES-1; REQ-DIRECTORIES-2; REQ-DIRECTORIES-3; REQ-DIRECTORIES-4; REQ-DIRECTORIES-5; REQ-DIRECTORIES-6; REQ-DIRECTORIES-7 | where every program finds a person's directories; a place found wrongly puts files or state where nobody looks, visibly and recoverably, and the file it reads is the person's own |
@@ -1255,6 +1255,7 @@ at the rates that measurement assumes.
 | crates/atomos-epoch/src/tokens.rs | critical | CONTRIBUTING §13 | Rust source read as the tokens its paths need; a misread drops a module from the epoch |
 | crates/atomos-epoch/src/workspace.rs | critical | CONTRIBUTING §13 | the workspace's crates as a build links them; a crate missed leaves its change out of the epoch |
 | crates/atomos-tpm/src/attestation.rs | critical | M18.4; REQ-TPM-25; REQ-TPM-27 | the attestation key, its quotes and certifications; a fault makes a key that signs what the TPM did not make |
+| crates/atomos-tpm/src/checkpoint.rs | critical | [0097](../decisions/0097-the-velocity-brake.md); M4.69; REQ-TPM-32 | the velocity brake log's checkpoint key, made and held to its attributes, and the checkpoint it signs, written under the brake log's origin; a fault keeps a key that can leave the TPM, or another purpose's, as the brake's, or signs another log's checkpoint |
 | crates/atomos-tpm/src/credential.rs | critical | M18.4; REQ-TPM-26 | a verifier's credential opened by the TPM for the attestation key; a fault proves a key in a TPM it is not in |
 | crates/atomos-tpm/src/endorsement.rs | critical | M18.4; REQ-TPM-24 | the endorsement key and its maker's certificate; a fault names a TPM by a key its maker did not certify |
 | crates/atomos-tpm/src/note.rs | critical | M18.4; REQ-TPM-29 | a usage key as the ledger's second signer of notes; a fault signs a note under another namespace, or with another key than its verifier key names |
@@ -2465,11 +2466,11 @@ at the rates that measurement assumes.
 | crates/atomos-shell-model/ | major | [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md) | the desktop shell's engine without a screen; a provider's items read bounded |
 | crates/atomos-shell/ | major | [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md); [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md) | the desktop shell's top bar, overview, dock and switcher; a failure ends one component, which the compositor starts again |
 | crates/atomos-signer/ | major | M4.69 | the signer's protocol and its callers' side; its critical modules are named one by one |
-| crates/atomos-signer/src/admission.rs | critical | M4.69; REQ-TPM-9 | the image's admissions of a unit to an operation; a misread admits a unit to signing |
+| crates/atomos-signer/src/admission.rs | critical | M4.69; REQ-TPM-9; REQ-TPM-33 | the image's admissions of a unit to an operation, a key made by Setup's installation unit alone; a misread admits a unit to signing or to making a key |
 | crates/atomos-signer/src/client.rs | critical | M4.69; REQ-TPM-7; REQ-TPM-9 | the caller's side of the protocol; a fault takes an answer that is not the one asked |
 | crates/atomos-signer/src/lib.rs | major | M4.69 | declares the modules |
 | crates/atomos-signer/src/message.rs | critical | [0065](../decisions/0065-the-signed-pcr-policy.md), amended 2026-12-23; REQ-TPM-8 | the bytes the anchor key signs, never a caller's; a fault lets a caller choose what is signed |
-| crates/atomos-signer/src/protocol.rs | critical | M4.69; REQ-TPM-7 | the typed, versioned records; a misread is taken as a request |
+| crates/atomos-signer/src/protocol.rs | critical | M4.69; REQ-TPM-7; REQ-TPM-30 | the typed, versioned records and the one table of purposes; a misread is taken as a request |
 | crates/atomos-sound-recorder-model/ | major | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md), amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | the Sound Recorder's model without a screen |
 | crates/atomos-sound-recorder-model/src/age.rs | major | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md), amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | how long ago, as a row says it |
 | crates/atomos-sound-recorder-model/src/clock.rs | major | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md), amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | a duration as shown |

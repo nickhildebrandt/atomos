@@ -101,6 +101,48 @@ policy key of its own. Such a key is not the anchor key the journal holds
 from its first boot: what tells the two apart is that first boot's genesis,
 the identity's to prove. Nothing signed in the moment is touched by it.
 
+## The brake log's checkpoint key
+
+The key that signs the velocity brake's log on the ESP ([decision
+0097](../decisions/0097-the-velocity-brake.md)): each checkpoint of the
+log, as C2SP's tlog-checkpoint writes it, under the ledger's namespace and
+the ledger's ECDSA signature type (`atomos_ledger::key`). The TPM makes it
+through the device signer's `brake-checkpoint.create`, for Setup's
+installation unit alone, and the caller keeps its blob, as the anchor
+key's; D-20261227-1526-11 has it made once, at the machine's installation.
+The key and the signer's two operations are built, and no program asks for
+them yet. **An open weakness until then:** the brake log's writer still
+signs with the composite seed it keeps on the ESP (`EFI/atomos/brake.key`),
+which a copy of the ESP signs with as well. The writer's move onto this
+key -- and the purpose's new name with it, as the owner's answer to brk-1
+keeps none of the brake's state on the ESP -- is 01-brakestateless's, item
+4 (its addendum of 2026-12-30; roadmap M4.69).
+
+| Attribute | Set | Why |
+| --- | --- | --- |
+| `fixedTPM`, `fixedParent`, `sensitiveDataOrigin` | yes | it never leaves this TPM, so a copy of the ESP signs nothing, and a kept key that loads was made here |
+| `sign` | yes | it signs the digest of the checkpoint the signer writes itself |
+| `userWithAuth` | yes | its empty authorisation, and no policy: the log is written whenever an update is judged, in every phase and on every boot path, so no PCR binds it; its gate is who may open the TPM -- the signer alone -- and whom the signer admits |
+| `noDA` | yes | a lockout must not stop the brake |
+| `adminWithPolicy`, `restricted`, `decrypt` | no | no policy, it signs digests the signer builds, and it decrypts nothing |
+
+The set is no other key's of atomos's -- the anchor key and the usage keys
+have `userWithAuth` clear and a policy, the attestation key is
+`restricted` -- so a kept key of one is refused as another's, and so is a
+key that can leave the TPM, named by its attributes
+(`atomos_tpm::checkpoint::check`). The request names no text to sign: the
+tree's size and root and the two extensions, and the signer writes the
+brake log's origin, `atomos-brake`, and the note itself
+(`atomos_tpm::checkpoint::message`).
+
+What its signature proves: that this machine's TPM signed the checkpoint,
+through a unit the image admits; a copy of the ESP elsewhere signs
+nothing, which a copy of the seed does. Not proven: that the machine ran
+its own image when it signed -- the key has no PCR policy, so another
+system booted on the same machine, with the TPM and the ESP, can sign; nor
+that the log is the one the brake wrote, which the anchor's count binds
+(decision 0097, "The anchor binds the ledger's count, not its content").
+
 ## The device's identity
 
 The objects that let a verifier -- the project's certificate authority, a
@@ -287,11 +329,24 @@ It signs nothing a caller names. Its operations are typed:
 | `journal-anchor.create` | nothing | a new anchor key: the halves to keep, its public half (`SubjectPublicKeyInfo`, DER) and its TPM name |
 | `journal-anchor.check` | a kept key | its public half, where it is the anchor key this TPM made under this image's moment |
 | `journal-anchor.sign-boot-start` | a kept key, the boot ID, the anchor count, the epoch key's public half | an ECDSA signature, DER, over `atomos journal boot start v1`, a nought, and the three -- the boot ID asked for must be the running boot's |
+| `brake-checkpoint.create` | nothing | a new checkpoint key of the brake log: the halves to keep and its public half |
+| `brake-checkpoint.sign-checkpoint` | a kept key, the tree's size and root, `anchored` and `pruned` where the log has them | an ECDSA signature, DER, over the ledger's namespace and the brake log's checkpoint, its origin `atomos-brake` -- pruned at most at its size |
+| `attestation.create` | nothing | a new attestation key: the halves to keep and its public area (`TPM2B_PUBLIC`), which a verifier reads its Name and scheme from |
+| `attestation.quote` | a kept key, the PCRs of the SHA-256 bank (one to all 24), qualifying data of at most 32 bytes (a verifier's nonce; a SHA-256-only TPM takes 34) | the TPM's `TPM2B_ATTEST` and `TPMT_SIGNATURE` |
+
+Each purpose -- `journal-anchor`, `brake-checkpoint`, `attestation` -- has
+its byte on the socket and its word, and each operation its own within its
+purpose, in one table (`atomos_signer::protocol::Purpose`), each written
+once and never given to another, also after the one it named is gone. A
+kept key is held to its purpose's attributes before it is used.
 
 The request is one record of a versioned, bounded format
 (`atomos_signer::protocol`), its reader fuzzed. Who may ask what is a list
 the image carries, `/usr/lib/atomos/signer/admitted` -- one line per unit of
-the system's manager and operation -- and the caller is judged by its pidfd
+the system's manager and operation; an operation that makes a key
+(`*.create`) is admitted to Setup's installation unit,
+`atomos-setup.service`, alone, and a list that admits one to another unit
+stops the signer, naming the unit and the operation -- and the caller is judged by its pidfd
 and the unit it runs in (`atomos_peer::Caller`), never by a bare process ID.
 A caller off the list, a process in no unit of the system's manager, a
 person's session: each is refused, and the journal says who asked for what

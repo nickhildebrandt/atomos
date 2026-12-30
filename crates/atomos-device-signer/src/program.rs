@@ -143,7 +143,7 @@ mod tests {
             )]
         );
         // Admissions, and no socket handed on (EBADF): said, status 1.
-        std::fs::write(&admitted, "a.service journal-anchor.create\n").expect("written");
+        std::fs::write(&admitted, "a.service journal-anchor.check\n").expect("written");
         let (status, said) = ran(
             &admitted,
             Err(std::io::Error::from_raw_os_error(9)),

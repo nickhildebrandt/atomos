@@ -2,10 +2,15 @@
 
 //! The device signer on a booted machine (roadmap M4.69, decision 0065 as
 //! amended 2026-12-23): the journal's anchor key made and a boot's start
-//! signed in the moment, by a unit the image admits; the same key refused
-//! once the moment has ended; a unit the image admits to nothing refused --
-//! under the signer's unit as it ships, with its whole hardening; and the
-//! TPM's device given to the signer through its role.
+//! signed in the moment, by a stand-in of Setup's installation unit, which
+//! alone the signer makes keys for; the same key refused once the moment
+//! has ended; a unit the image admits to nothing refused, and one admitted
+//! to quote refused a key's making -- under the signer's unit as it ships,
+//! with its whole hardening; the TPM's device given to the signer through
+//! its role; the attestation key made in the machine's TPM, its quote of
+//! PCR 7 and 11 held to what the boot measured, replayed from its logs
+//! (roadmap M18.4's key half, tpmkeys' deferred claim); and no key of the
+//! signer's able to leave the TPM, one made able to refused at load.
 //!
 //! No module asks the signer yet -- the journal's sealer is the first
 //! (03-sealer) --, so the test stands in for one (decision 0065's
@@ -16,10 +21,13 @@
 //! ([`atomos_test_image::fitting::Laid`]) -- the signer's account among the
 //! image's, its admissions, its socket and unit, decision 0065's barrier.
 //! What the test lays of its own: the signer's program, built in the release
-//! profile; its three callers' units, each `atomos-testd ask-signer`; and a
-//! unit that lists the services given the TPM's device. The
-//! libraries the signer is linked against the image installs as the
-//! module's step would: by its configuration's `packages`.
+//! profile; its five callers' units, each `atomos-testd ask-signer` -- the
+//! first laid as Setup's installation unit, over the image's own, which
+//! starts in Setup alone; and a unit that lists the services given the
+//! TPM's device. The libraries the signer is linked against the image
+//! installs as the module's step would: by its configuration's `packages`;
+//! and beside them `tpm2-tools`, which make the keys the signer is to
+//! refuse, outside it.
 //!
 //! One boot answers every claim here: each test reads what it said.
 
@@ -48,9 +56,10 @@ use crate::{
 /// Where the units are.
 const UNITS: &str = "/etc/systemd/system";
 
-/// The test's caller in the moment: admitted to make the key and sign a
-/// boot's start.
-const EARLY: &str = "atomos-test-signer-early.service";
+/// The test's stand-in for Setup's installation unit, in the moment:
+/// admitted to make the anchor key and sign a boot's start, and to make the
+/// attestation key -- as the image may admit no other unit to make a key.
+const INSTALLATION: &str = atomos_signer::admission::INSTALLATION;
 
 /// The test's caller after the moment: admitted to check the key and sign.
 const LATE: &str = "atomos-test-signer-late.service";
@@ -58,14 +67,45 @@ const LATE: &str = "atomos-test-signer-late.service";
 /// A unit of the test's the image admits to nothing.
 const STRANGER: &str = "atomos-test-signer-stranger.service";
 
+/// The test's caller of the attestation key: admitted to quote by it alone.
+const ATTESTER: &str = "atomos-test-signer-attester.service";
+
+/// The test's caller of the brake log's checkpoint key: admitted to sign a
+/// checkpoint, handing the signer keys `tpm2_create` made outside it.
+const EXPORTER: &str = "atomos-test-signer-exporter.service";
+
 /// A unit of the test's that lists the units given the TPM's device.
 const ROLES: &str = "atomos-test-signer-roles.service";
+
+/// The storage parent the signer makes its keys under, which systemd puts
+/// at the TCG's storage root key handle (`atomos_tpm::parent::HANDLE`).
+const STORAGE_PARENT: u32 = 0x8100_0001;
 
 /// What it says before the list.
 const LISTED: &str = "SIGNER roles: every service and the devices it is allowed";
 
-/// Where the early caller keeps the key it was handed, for the late one.
+/// Where the installation's stand-in keeps the anchor key it was handed,
+/// for the late caller.
 const KEPT_KEY: &str = "/run/atomos-test-signer/kept";
+
+/// Where it keeps the attestation key it was handed, for the attester.
+const KEPT_ATTESTING: &str = "/run/atomos-test-signer/attesting";
+
+/// Where the exporter's keys are made.
+const EXPORTED: &str = "/run/atomos-test-signer-exporter";
+
+/// The checkpoint key's attributes (`atomos_tpm::checkpoint::ATTRIBUTES`),
+/// as `tpm2_create` names them.
+const CHECKPOINT_ATTRIBUTES: &str =
+    "fixedtpm|fixedparent|sensitivedataorigin|userwithauth|noda|sign";
+
+/// The same less `fixedTPM` and `fixedParent`: a key the TPM may duplicate
+/// out of itself (TPM 2.0 Part 1 §27.2).
+const EXPORTABLE_ATTRIBUTES: &str = "sensitivedataorigin|userwithauth|noda|sign";
+
+/// `TPMA_OBJECT`'s `fixedTPM` and `fixedParent` (TPM 2.0 Part 2 §8.3.2):
+/// the attributes that keep an object in the TPM, with its parent.
+const FIXED: u32 = (1 << 1) | (1 << 4);
 
 /// The account files of the image a module's account is written into.
 const ACCOUNTS: [(&str, u32); 4] = [
@@ -105,6 +145,32 @@ fn a_unit_admitted_to_nothing_is_refused_and_the_admitted_ones_answered() {
     assert!(
         said.contains("SIGNER late checked: "),
         "the admitted unit answered:\n{}",
+        tail(said)
+    );
+}
+
+/// Verifies: REQ-TPM-33. Technique: scenario. Oracle: specification.
+///
+/// On a machine, a key is made for Setup's installation unit alone: its
+/// stand-in has the anchor key and the attestation key made, and a unit
+/// admitted to quote by the attestation key, asking to make one, is
+/// refused, by name -- the breaker of an image that let any unit admitted
+/// to an attestation key's use make one anew.
+#[test]
+fn a_key_is_made_for_the_installation_alone_and_another_unit_s_asking_refused() {
+    let said = console();
+    for made in ["SIGNER early created: ", "SIGNER attesting area "] {
+        assert!(
+            said.contains(made),
+            "the installation's key made:\n{}",
+            tail(said)
+        );
+    }
+    let refused = signer_line(said, "SIGNER attest create refused: ");
+    assert!(
+        refused.contains(ATTESTER)
+            && refused.contains("asked for attestation.create, and is not admitted to it"),
+        "{refused}\n{}",
         tail(said)
     );
 }
@@ -190,6 +256,209 @@ fn the_tpm_s_device_is_given_to_the_signer_through_its_role() {
     }
 }
 
+/// Verifies: REQ-TPM-31, REQ-TPM-27, REQ-TPM-28. Technique: scenario.
+/// Oracle: specification (TPM 2.0 Part 2 §10.12.12 `TPMS_QUOTE_INFO`; the
+/// firmware's log replayed, PFP §10; systemd's log of its measurements,
+/// the TCG's canonical event log in JSON, replayed; tpmkeys' brief: "a
+/// booted machine's swtpm yields an AK, a quote over PCR 7 and 11 that
+/// verifies against the measured boot").
+///
+/// On the booted machine's TPM, through the signer: the attestation key
+/// made under the storage key for the installation's stand-in, and its
+/// quote of PCR 7 and 11 asked by another unit over the test's fresh
+/// qualifying data, read by the one reader, signed by that key, carrying
+/// that data, selecting PCR 7 and 11 of the SHA-256 bank, its digest the
+/// one of PCR 7 as the firmware's log replays it and PCR 11 as the
+/// firmware's log -- the stub's events -- and systemd's log of its
+/// measurements replay it, each held to what the TPM read.
+#[test]
+fn the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them() {
+    use atomos_attestation::attest::{Attest, Attested, PcrSelection, Signature};
+    use atomos_attestation::public::Public;
+
+    let said = console();
+    let field = |name: &str| -> Vec<u8> {
+        let line = signer_line(said, &format!("SIGNER attest {name} "));
+        let value = line.rsplit(' ').next().unwrap_or_default();
+        hex::decode(value).unwrap_or_else(|why| panic!("{name}: {why}\n{line}"))
+    };
+    let area = Public::read_sized(&area(said, "attesting"))
+        .unwrap_or_else(|why| panic!("the key's public area: {why}"));
+    let attested = field("attested");
+    // What the key signed: the `TPMS_ATTEST` inside its size.
+    let (attest, signed) =
+        Attest::read_sized(&attested).unwrap_or_else(|why| panic!("the quote: {why}"));
+    let signature = Signature::read(&field("signature"))
+        .unwrap_or_else(|why| panic!("the quote's signature: {why}"));
+    assert!(
+        signature.verifies(&area, signed),
+        "the quote is not signed by the attestation key the signer made"
+    );
+    assert_eq!(attest.extra_data, field("qualifying"));
+    let Attested::Quote { selection, digest } = &attest.attested else {
+        panic!("no quote: {:?}", attest.attested);
+    };
+    assert_eq!(selection, &[PcrSelection::of(0x000B, &[7, 11])]);
+    // PCR 7 as the firmware's log replays it, held to the value the TPM
+    // read; PCR 11 as the stub's events in that log replay it -- the UKI's
+    // sections, measured before the firmware's boot services ended -- and
+    // then every measurement systemd made into it from the initrd on, as
+    // its own log keeps them, held to the value the TPM read too.
+    let read = |pcr: u32| -> [u8; 32] {
+        let value = field(&format!("pcr {pcr}"));
+        <[u8; 32]>::try_from(value.as_slice()).unwrap_or_else(|_| panic!("PCR {pcr}: {value:?}"))
+    };
+    let log = atomos_attestation::event_log::read(&in_parts(said, "events"))
+        .unwrap_or_else(|why| panic!("the firmware's log: {why}"));
+    let verified = log
+        .verify(&[(7, read(7))])
+        .unwrap_or_else(|why| panic!("the log held to PCR 7: {why}"));
+    let seven = verified.pcrs().value(7).expect("PCR 7 is the firmware's");
+    let stub = verified.pcrs().value(11).expect("PCR 11 is replayed");
+    let (eleven, measurements) = measured_on(stub, 11, &in_parts(said, "measures"));
+    assert!(
+        measurements > 0,
+        "systemd's log names no measurement into PCR 11"
+    );
+    assert_eq!(
+        hex::encode(eleven),
+        hex::encode(read(11)),
+        "PCR 11 replayed of the stub's events and systemd's {measurements} measurements is not \
+         the one the TPM read"
+    );
+    let (curve, _, _) = area.point().expect("an ECC key");
+    let mut values = seven.to_vec();
+    values.extend_from_slice(&eleven);
+    assert_eq!(
+        digest,
+        &curve.digest(&values),
+        "the quote's digest is not the boot's PCR 7 and 11 as replayed"
+    );
+    eprintln!(
+        "signer: the attestation key on {curve:?} quoted PCR 7 {} and 11 {}, {measurements} of \
+         systemd's measurements in it",
+        hex::encode(seven),
+        hex::encode(eleven)
+    );
+}
+
+/// Verifies: REQ-TPM-32, REQ-TPM-4, REQ-TPM-31. Technique: scenario.
+/// Oracle: specification (TPM 2.0 Part 1 §27.2: an object without
+/// `fixedTPM` and `fixedParent` may be duplicated out of the TPM; Part 2
+/// §8.3.2). The brief's claim `signer:key-not-exported` and its breaker.
+///
+/// On the booted machine's TPM: the anchor key and the attestation key the
+/// signer made each keep `fixedTPM` and `fixedParent`; and of two keys
+/// `tpm2_create` made outside the signer to the brake log's checkpoint key's
+/// template, the one made without them -- able to leave the TPM -- is
+/// refused at load, naming its attributes, and the one made to it signs.
+#[test]
+fn no_key_of_the_signer_s_can_leave_the_tpm_and_one_made_to_is_refused_at_load() {
+    use atomos_attestation::public::Public;
+
+    let said = console();
+    for (mode, key) in [("early", "anchor key"), ("attesting", "attestation key")] {
+        let area = Public::read_sized(&area(said, mode))
+            .unwrap_or_else(|why| panic!("the {key}'s public area: {why}"));
+        assert_eq!(
+            area.attributes & FIXED,
+            FIXED,
+            "the {key} can leave the TPM: its attributes are {:#010x}",
+            area.attributes
+        );
+    }
+    let refused = signer_line(said, "SIGNER exporter exportable refused: ");
+    assert!(
+        refused.contains(
+            "is not the brake log's checkpoint key: its attributes are 0x00040460, not \
+             0x00040472"
+        ),
+        "{refused}\n{}",
+        tail(said)
+    );
+    assert!(
+        said.contains("SIGNER exporter fixed signed"),
+        "the key made to the template signs:\n{}",
+        tail(said)
+    );
+}
+
+/// The public area of the key `mode`'s unit said it was handed.
+fn area(said: &str, mode: &str) -> Vec<u8> {
+    let line = signer_line(said, &format!("SIGNER {mode} area "));
+    let value = line.rsplit(' ').next().unwrap_or_default();
+    hex::decode(value).unwrap_or_else(|why| panic!("{mode}'s area: {why}\n{line}"))
+}
+
+/// `pcr` of the SHA-256 bank from `from` on, extended by every measurement
+/// into it that systemd's log of its measurements, `measures`, records --
+/// records of the TCG's canonical event log in JSON, each after an ASCII
+/// record separator (RFC 7464) --, and how many it records.
+fn measured_on(from: [u8; 32], pcr: u64, measures: &[u8]) -> ([u8; 32], usize) {
+    use atomos_json::Value;
+
+    let mut value = from;
+    let mut count = 0;
+    for record in measures
+        .split(|byte| *byte == 0x1e)
+        .filter(|record| !record.trim_ascii().is_empty())
+    {
+        let record: Value = atomos_json::from_slice(record).unwrap_or_else(|why| {
+            panic!(
+                "a record of systemd's: {why}: {}",
+                String::from_utf8_lossy(record)
+            )
+        });
+        if record.get("pcr").and_then(Value::as_u64) != Some(pcr) {
+            continue;
+        }
+        let digest = record
+            .get("digests")
+            .and_then(Value::as_array)
+            .and_then(|digests| {
+                digests
+                    .iter()
+                    .find(|digest| digest.get("hashAlg").and_then(Value::as_str) == Some("sha256"))
+            })
+            .and_then(|digest| digest.get("digest"))
+            .and_then(Value::as_str)
+            .and_then(|digest| hex::decode(digest).ok())
+            .and_then(|digest| <[u8; 32]>::try_from(digest).ok())
+            .unwrap_or_else(|| {
+                panic!("a measurement into PCR {pcr} of no SHA-256 digest: {record:?}")
+            });
+        value = atomos_image::pcr::extend(&value, &digest);
+        count += 1;
+    }
+    (value, count)
+}
+
+/// The log `name` as the attester said it: its parts in order, numbered
+/// from nought, as long as it said the log was.
+fn in_parts(said: &str, name: &str) -> Vec<u8> {
+    let part = format!("SIGNER attest {name} ");
+    let length = signer_line(said, &format!("SIGNER attest {name}-length "));
+    let length: usize = length
+        .rsplit(' ')
+        .next()
+        .and_then(|length| length.parse().ok())
+        .unwrap_or_else(|| panic!("no length of the log: {length}"));
+    let mut log = Vec::with_capacity(length);
+    for (expected, line) in said
+        .lines()
+        .filter_map(|line| line.find(&part).map(|at| &line[at + part.len()..]))
+        .enumerate()
+    {
+        let (part, bytes) = line
+            .split_once(' ')
+            .unwrap_or_else(|| panic!("a part of {name} unnumbered: {line}"));
+        assert_eq!(part, expected.to_string(), "{name}' parts out of order");
+        log.extend(hex::decode(bytes).unwrap_or_else(|why| panic!("{name} {part}: {why}")));
+    }
+    assert_eq!(log.len(), length, "{name} said in part");
+    log
+}
+
 /// The first line of `said` that holds `start`, from it on.
 fn signer_line(said: &str, start: &str) -> String {
     said.lines()
@@ -203,11 +472,12 @@ fn signer_line(said: &str, start: &str) -> String {
 fn booted_with_the_signer() -> String {
     let at = workspace();
     // The libraries the signer is linked against installed, as the step of
-    // the module that asks the signer installs them (`signer::LINKS`).
+    // the module that asks the signer installs them (`signer::LINKS`); and
+    // the tools the exporter makes its keys with.
     let configuration =
         changed_in_its_project(&at, acceptance::login::BOUNDED_CONFIGURATION, |fixture| {
             let packages = atomos_modules::signer::LINKS.join("\n  - ");
-            format!("{fixture}packages:\n  - {packages}\n")
+            format!("{fixture}packages:\n  - {packages}\n  - tpm2-tools\n")
         });
     signing_keys(&at.join("keys"));
     build_from(&at, &configuration.display().to_string());
@@ -254,6 +524,8 @@ fn booted_with_the_signer() -> String {
             "SIGNER",
             "atomos-device-signer",
             "atomos-test-signer",
+            "atomos-setup",
+            "tpm2_create",
             "pcrphase",
         ]
         .iter()
@@ -338,48 +610,36 @@ fn read_out_of_the_system(at: &Path, path: &str) -> Vec<u8> {
     out.stdout
 }
 
-/// The callers' admissions: the early one to make the key and sign, the
-/// late one to check it and sign.
+/// The callers' admissions: the installation's stand-in to make the anchor
+/// key and sign, and to make the attestation key; the late one to check the
+/// anchor key and sign; the attester to quote; the exporter to sign a
+/// checkpoint.
 fn admissions() -> Admissions {
     Admissions::of(
         [
-            (EARLY, Operation::CreateJournalAnchor),
-            (EARLY, Operation::SignBootStart),
+            (INSTALLATION, Operation::CreateJournalAnchor),
+            (INSTALLATION, Operation::SignBootStart),
+            (INSTALLATION, Operation::CreateAttestation),
             (LATE, Operation::CheckJournalAnchor),
             (LATE, Operation::SignBootStart),
+            (ATTESTER, Operation::Quote),
+            (EXPORTER, Operation::SignCheckpoint),
         ]
         .into_iter()
         .map(|(unit, operation)| Admission::new(unit, operation).expect("a unit")),
     )
 }
 
-/// Each caller's unit, its text and the target that wants it: the early
-/// one before `sysinit.target`, after the signer's socket and systemd's
-/// early TPM units, so in the moment; the late one and the stranger once
-/// `sysinit` is measured; and the unit that lists the services given the
-/// TPM's device, after them. Root's, each caller in a PID namespace of its
-/// own; on the console; each caller handed the boot as the signer is.
-fn callers() -> [(&'static str, String, &'static str); 4] {
+/// Each caller's unit, its text and the target that wants it: the
+/// installation's stand-in before `sysinit.target`, after the signer's
+/// socket and systemd's early TPM units, so in the moment; the late one,
+/// the stranger, the attester and the exporter once `sysinit` is measured;
+/// and the unit that lists the services given the TPM's device, after them.
+/// Root's, each caller in a PID namespace of its own; on the console; each
+/// caller handed the boot as the signer is.
+fn callers() -> [(&'static str, String, &'static str); 6] {
     let testd = atomos_config::expectations::reading::TESTD;
-    let unit = |description: &str, ordering: &str, service: &str, asked: &str| {
-        format!(
-            "[Unit]\n\
-             Description={description}\n\
-             {ordering}\
-             Requires=atomos-device-signer.socket\n\
-             \n\
-             [Service]\n\
-             Type=oneshot\n\
-             RemainAfterExit=yes\n\
-             PrivatePIDs=yes\n\
-             {service}\
-             Environment={boot}=%b\n\
-             StandardOutput=journal+console\n\
-             StandardError=journal+console\n\
-             ExecStart={testd} ask-signer {asked}\n",
-            boot = atomos_signer::BOOT,
-        )
-    };
+    let asked = |mode: &str| format!("{testd} ask-signer {mode}");
     let early_after = std::iter::once("atomos-device-signer.socket")
         .chain(std::iter::once("tpm2.target"))
         .chain(atomos_modules::systemd::EARLY_TPM_UNITS)
@@ -387,62 +647,143 @@ fn callers() -> [(&'static str, String, &'static str); 4] {
         .join(" ");
     [
         (
-            EARLY,
-            unit(
-                "Ask the device signer in the moment, as a unit of the test's it admits",
+            INSTALLATION,
+            caller(
+                "Ask the device signer in the moment for the installation's keys, as the \
+                 test's stand-in of Setup's installation unit",
                 &format!(
                     "DefaultDependencies=no\nAfter={early_after}\n\
                      Before=sysinit.target systemd-pcrphase-sysinit.service\n"
                 ),
                 "RuntimeDirectory=atomos-test-signer\nRuntimeDirectoryPreserve=yes\n",
-                &format!("early {KEPT_KEY}"),
+                &[
+                    asked(&format!("early {KEPT_KEY}")),
+                    asked(&format!("attesting {KEPT_ATTESTING}")),
+                ],
             ),
             "sysinit.target",
         ),
         (
             LATE,
-            unit(
+            caller(
                 "Ask the device signer once the moment has ended, as a unit of the test's it \
                  admits",
                 &format!(
-                    "After=atomos-device-signer.socket {EARLY} systemd-pcrphase-sysinit.service\n"
+                    "After=atomos-device-signer.socket {INSTALLATION} \
+                     systemd-pcrphase-sysinit.service\n"
                 ),
                 "",
-                &format!("late {KEPT_KEY}"),
+                &[asked(&format!("late {KEPT_KEY}"))],
             ),
             "multi-user.target",
         ),
         (
             STRANGER,
-            unit(
+            caller(
                 "Ask the device signer as a unit of the test's it admits to nothing",
                 "After=atomos-device-signer.socket systemd-pcrphase-sysinit.service\n",
                 "",
-                "stranger",
+                &[asked("stranger")],
             ),
             "multi-user.target",
         ),
         (
-            ROLES,
-            format!(
-                // Not in a PID namespace of its own: a `systemctl` that sees
-                // no PID 1 of the machine's says nothing of its units.
-                "[Unit]\n\
-                 Description=List the services given the TPM's device, for the test\n\
-                 After={LATE} {STRANGER}\n\
-                 \n\
-                 [Service]\n\
-                 Type=oneshot\n\
-                 RemainAfterExit=yes\n\
-                 {MACHINE_PIDS}=it asks systemd, the first process of the machine's \
-                 namespace, of its units\n\
-                 StandardOutput=journal+console\n\
-                 StandardError=journal+console\n\
-                 ExecStart=/bin/echo '{LISTED}'\n\
-                 ExecStart=/usr/bin/systemctl show --property=Id --property=DeviceAllow \
-                 '*.service'\n"
+            ATTESTER,
+            caller(
+                "Ask the device signer to make the attestation key and to quote by the \
+                 installation's, as a unit of the test's it admits to quote",
+                // After the image's last phase before its shutdown, "ready",
+                // is measured into PCR 11: the PCR it reads is the one it
+                // had quoted.
+                &format!(
+                    "After=atomos-device-signer.socket {INSTALLATION} systemd-pcrphase.service\n"
+                ),
+                "",
+                &[asked(&format!("attest {KEPT_ATTESTING}"))],
             ),
             "multi-user.target",
         ),
+        (
+            EXPORTER,
+            caller(
+                "Hand the device signer keys made outside it to sign a brake log's \
+                 checkpoint, as a unit of the test's it admits",
+                // After systemd put the storage key at its handle.
+                "After=atomos-device-signer.socket systemd-tpm2-setup.service \
+                 systemd-pcrphase-sysinit.service\n",
+                &format!(
+                    "RuntimeDirectory={}\nEnvironment=TPM2TOOLS_TCTI=device:/dev/tpmrm0\n",
+                    EXPORTED.trim_start_matches("/run/")
+                ),
+                &[
+                    made_outside("exportable", EXPORTABLE_ATTRIBUTES),
+                    made_outside("fixed", CHECKPOINT_ATTRIBUTES),
+                    asked(&format!("exporter {EXPORTED}")),
+                ],
+            ),
+            "multi-user.target",
+        ),
+        (ROLES, roles(), "multi-user.target"),
     ]
+}
+
+/// The unit that lists the services given the TPM's device, after the
+/// callers.
+fn roles() -> String {
+    // Not in a PID namespace of its own: a `systemctl` that sees no PID 1 of
+    // the machine's says nothing of its units.
+    format!(
+        "[Unit]\n\
+         Description=List the services given the TPM's device, for the test\n\
+         After={LATE} {STRANGER} {ATTESTER} {EXPORTER}\n\
+         \n\
+         [Service]\n\
+         Type=oneshot\n\
+         RemainAfterExit=yes\n\
+         {MACHINE_PIDS}=it asks systemd, the first process of the machine's namespace, of its \
+         units\n\
+         StandardOutput=journal+console\n\
+         StandardError=journal+console\n\
+         ExecStart=/bin/echo '{LISTED}'\n\
+         ExecStart=/usr/bin/systemctl show --property=Id --property=DeviceAllow '*.service'\n"
+    )
+}
+
+/// A caller's unit: described as `description`, ordered by `ordering`,
+/// with `service`'s lines of its own, running `starts` in order. Root's, in
+/// a PID namespace of its own; on the console; handed the boot as the
+/// signer is.
+fn caller(description: &str, ordering: &str, service: &str, starts: &[String]) -> String {
+    let starts: String = starts
+        .iter()
+        .flat_map(|start| ["ExecStart=", start.as_str(), "\n"])
+        .collect();
+    format!(
+        "[Unit]\n\
+         Description={description}\n\
+         {ordering}\
+         Requires=atomos-device-signer.socket\n\
+         \n\
+         [Service]\n\
+         Type=oneshot\n\
+         RemainAfterExit=yes\n\
+         PrivatePIDs=yes\n\
+         {service}\
+         Environment={boot}=%b\n\
+         StandardOutput=journal+console\n\
+         StandardError=journal+console\n\
+         {starts}",
+        boot = atomos_signer::BOOT,
+    )
+}
+
+/// The command that makes the key `name` of `attributes` outside the
+/// signer, under the storage parent, to the checkpoint key's curve and
+/// scheme -- ECDSA on P-256 with SHA-256 --, its two halves written where
+/// the exporter reads them.
+fn made_outside(name: &str, attributes: &str) -> String {
+    format!(
+        "/usr/bin/tpm2_create -C {STORAGE_PARENT:#010x} -G ecc256:ecdsa-sha256 -a {attributes} \
+         -u {EXPORTED}/{name}.public -r {EXPORTED}/{name}.private"
+    )
 }

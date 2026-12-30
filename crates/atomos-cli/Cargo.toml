@@ -300,6 +300,10 @@ atomos-activation = { workspace = true }
 # QEMU desktop test -- its members, a set-user-ID one, one that climbs out
 # and a link out -- written by the one tar writer (decision 0135).
 atomos-archive = { workspace = true }
+# A quote of a booted machine's attestation key read and verified, and the
+# firmware's log replayed, by the one reader of the TPM's structures, in
+# the signer's QEMU test (roadmap M18.4).
+atomos-attestation = { workspace = true }
 # The recipe list every program an image carries is held to by its
 # DT_NEEDED in the effect stage (roadmap M24.8), the base line's, and the
 # bound of what it leaves unbuilt: a development dependency only (§5d

@@ -7,6 +7,7 @@
 //! image carries; the journal's anchor key ([`key`]), a signing key that
 //! signs in that moment alone and never leaves the TPM it was made in
 //! (decision 0065 as amended 2026-12-23; roadmap M18.4, M4.123); the
+//! velocity brake log's checkpoint key ([`checkpoint`], decision 0097); the
 //! vault's seal ([`vault`]); a device's own unlock key, made, kept and
 //! sealed by its installation ([`device`], D-20261224-0120); and the NV
 //! indices of decision 0094's table ([`nv`]), each held to its Name. And
@@ -23,6 +24,7 @@
 #![forbid(unsafe_code)]
 
 pub mod attestation;
+pub mod checkpoint;
 pub mod credential;
 pub mod device;
 pub mod endorsement;
