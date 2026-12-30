@@ -58,7 +58,6 @@ fn exercise(data: &[u8], lists: &[(&str, ComponentList)]) {
     };
     let compilers = Compilers {
         clang: [3; 32],
-        gcc: [4; 32],
         rust: [5; 32],
     };
     let inputs: BTreeMap<String, Digests> = recipe

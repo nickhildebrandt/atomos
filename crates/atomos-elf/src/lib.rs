@@ -802,6 +802,35 @@ pub fn relocatable(binary: &[u8], machine: u16) -> Result<Vec<Section<'_>>, Erro
     Ok(sections)
 }
 
+/// A section by its name and with its bytes, as [`sections`] reads it.
+pub type Named<'a> = (&'a [u8], &'a [u8]);
+
+/// Every section of `binary` -- a relocatable object, a program or a
+/// library for this machine -- that holds bytes in the file, by its name
+/// and with its bytes, in the order of its section headers: each without
+/// a name (the empty first one) and each of `SHT_NOBITS` passed by, as
+/// [`section()`] passes them, the table of their names among them; none
+/// where it has no section headers. What two builds of
+/// one source made is told apart by it section by section
+/// (`cargo xtask compilers`). Held to [`read`] as [`section()`] is.
+///
+/// # Errors
+///
+/// As [`section()`], [`Error::SectionOutside`] for any section's bytes
+/// past the file.
+pub fn sections(binary: &[u8]) -> Result<Vec<Named<'_>>, Error> {
+    judged(binary)?;
+    section::sections(binary)?
+        .into_iter()
+        .filter(|each| !each.name.is_empty() && each.kind != section::SHT_NOBITS)
+        .map(|each| {
+            each.bytes
+                .map(|bytes| (each.name, bytes))
+                .ok_or(Error::SectionOutside)
+        })
+        .collect()
+}
+
 /// How `binary`, a program or a library [`read`] reads, was linked to be
 /// hard to exploit: what its program headers, its dynamic section and its
 /// property note (`PT_GNU_PROPERTY`, which the loader reads) say.
