@@ -97,15 +97,14 @@ fn a_buffer_that_fits_is_read_back_row_by_row() {
     assert_eq!(rows, Rectangle::new(Point::new(0, 0), Size::new(2, 3)));
     // Three rows, the last read only to the buffer's width.
     assert_eq!(into, (4..36).collect::<Vec<u8>>());
+    // What a frame counts before it reads is what is read.
+    assert_eq!(layout.rows_length(rows), 32);
     // The rows a rectangle touches, whole: the second, from the left edge.
-    let (_, rows) = shm::read_rows(
-        &buffer,
-        Some(Rectangle::new(Point::new(1, 1), Size::new(1, 1))),
-        &mut into,
-    )
-    .expect("one row read");
+    let area = Rectangle::new(Point::new(1, 1), Size::new(1, 1));
+    let (_, rows) = shm::read_rows(&buffer, Some(area), &mut into).expect("one row read");
     assert_eq!(rows, Rectangle::new(Point::new(0, 1), Size::new(2, 1)));
     assert_eq!(into, (16..24).collect::<Vec<u8>>());
+    assert_eq!(layout.rows_length(area), 8);
     world.assert_served();
 }
 
