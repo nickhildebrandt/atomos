@@ -208,7 +208,8 @@ struct Check {
 /// 206/54 the target). Technique: budget over the checker's report of the
 /// line's configuration golden, made on a build VM (2026-12-26; again
 /// 2026-12-30, `SELinux` built, which made `LSM_MMAP_MIN_ADDR` the
-/// configuration's again, roadmap M24.103) from
+/// configuration's again, roadmap M24.103; again on 2026-12-30 from the
+/// golden with IPE, where only `CONFIG_LSM`'s quoted value changed) from
 /// `effective/linux-7.3.10.config` by kernel-hardening-checker 0.6.17.1
 /// (its release tarball, SHA-256
 /// 2383e851b44fe74c9a5db32919b897af05f022e676e8d1184cc53594bb9b344c).
