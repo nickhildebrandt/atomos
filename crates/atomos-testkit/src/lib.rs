@@ -175,6 +175,7 @@ pub mod dyndns2;
 pub mod elf;
 pub mod evidence;
 pub mod executable;
+pub mod faults;
 pub mod floats;
 pub mod golden;
 pub mod heard;

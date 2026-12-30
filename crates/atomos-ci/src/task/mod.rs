@@ -34,11 +34,13 @@
 //!   starts as a program of its own: a stage's set of the repository's
 //!   rules, the commit messages, the secrets scan, the manual's style, the
 //!   fuzz targets' corpora replayed, a job of the deps stage, the binding;
-//! - `cargo xtask gating [--ignored [--module <module>]] <ignored>` -- the
-//!   tests a stage runs of a test program, from its listing on standard
-//!   input and its `--ignored` listing in the file `ignored`: those not
-//!   ignored, or with `--ignored` the ignored alone, and with `--module`
-//!   those of the module named alone ([`crate::listing`]);
+//! - `cargo xtask gating [--ignored] <ignored>` and
+//!   `gating --measured <package> <target> <ignored>` -- the tests a stage
+//!   runs of a test program, from its listing on standard input and its
+//!   `--ignored` listing in the file `ignored`: those not ignored, or with
+//!   `--ignored` the ignored alone; with `--measured` the measurements stage's, the ignored
+//!   of the module `real_world` and those its list names of the target
+//!   ([`crate::listing`]);
 //! - `cargo xtask suites list` and `suites network|effect|measurements
 //!   [<crate>...]` -- every test of the workspace in its suite and the
 //!   stages that run it, and the targets of a suite, of the crates named or
@@ -388,11 +390,13 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 first-answer       a change's first answer: the crates it affects checked, then\n\
     \x20                    their tests run the nearest first, ending at the first red with\n\
     \x20                    the command that repeats it; stage 2 named next\n\
-    \x20 gating [--ignored [--module <module>]] <ignored>\n\
+    \x20 gating [--ignored] <ignored>,\n\
+    \x20 gating --measured <package> <target> <ignored>\n\
     \x20                    the tests a stage runs of a test program: its listing, read\n\
     \x20                    from standard input, less the --ignored listing in <ignored>;\n\
-    \x20                    with --ignored, those of the --ignored listing alone, and\n\
-    \x20                    with --module, those of the module <module> alone, none refused\n\
+    \x20                    with --ignored, those of the --ignored listing alone;\n\
+    \x20                    with --measured, the measurements stage's of the target: the\n\
+    \x20                    ignored of the module real_world and those the CI's list names\n\
     \x20 suites list, suites network|effect|measurements [<crate>...]\n\
     \x20                    every test in its suite and the stages that run it; the targets\n\
     \x20                    of a suite, of the crates named or of all, a crate or a target a line\n\
@@ -2521,44 +2525,34 @@ fn outcome_said(
     }
 }
 
-/// `cargo xtask gating [--ignored [--module <module>]] <ignored>`: the
+/// `cargo xtask gating [--ignored] <ignored>`: the
 /// names of the tests a stage runs, a line each, from a test program's
 /// `--list --format terse` on standard input and its `--list --ignored
 /// --format terse` in the file `ignored` -- those not ignored, or with
-/// `--ignored` the ignored alone, and with `--module` those of the module
-/// alone, a module of none refused (the measurements stage's, §5d rule 33).
+/// `--ignored` the ignored alone; `gating --measured <package> <target>
+/// <ignored>`, the measurements stage's of `package`'s target `target`: the
+/// ignored of the module `real_world` and those the list of
+/// [`crate::listing::NAMED`] names of it, a test named that the program
+/// does not list as ignored refused by its name (CONTRIBUTING 5d rule
+/// 33).
 fn gating(arguments: &[String], output: &Output) -> ExitCode {
-    use crate::listing::Asked;
-    let (asked, module, ignored) = match arguments {
-        // A file, never a flag: `gating --ignored` names none.
-        [ignored] if !ignored.starts_with('-') => (Asked::Gating, None, ignored),
-        [flag, ignored] if flag == "--ignored" && !ignored.starts_with('-') => {
-            (Asked::Ignored, None, ignored)
-        }
-        [flag, named, module, ignored]
-            if flag == "--ignored"
-                && named == "--module"
-                && !module.starts_with('-')
-                && !ignored.starts_with('-') =>
-        {
-            (Asked::Ignored, Some(module), ignored)
-        }
-        _ => {
-            usage_error(
-                output,
-                "gating takes the file of a program's ignored tests: \
-                 gating [--ignored [--module <module>]] <ignored>",
-            );
-            return ExitCode::from(USAGE);
-        }
+    let Some(request) = crate::listing::request(arguments) else {
+        usage_error(
+            output,
+            "gating takes the file of a program's ignored tests: \
+             gating [--ignored] <ignored>, \
+             or gating --measured <package> <target> <ignored>",
+        );
+        return ExitCode::from(USAGE);
     };
-    let ignored = match std::fs::read_to_string(ignored) {
+    let ignored = match std::fs::read_to_string(request.ignored) {
         Ok(ignored) => ignored,
         Err(error) => {
             return failed(
                 output,
                 &format!(
-                    "the ignored tests could not be read from {ignored}: {}",
+                    "the ignored tests could not be read from {}: {}",
+                    request.ignored,
                     atomos_error::said(&error)
                 ),
             );
@@ -2574,11 +2568,7 @@ fn gating(arguments: &[String], output: &Output) -> ExitCode {
             ),
         );
     }
-    let tests = crate::listing::asked(asked, &listed, &ignored).and_then(|tests| match module {
-        Some(module) => crate::listing::in_module(tests, module),
-        None => Ok(tests),
-    });
-    match tests {
+    match crate::listing::chosen(&request, &listed, &ignored) {
         Ok(tests) => {
             // A line each, none where no test runs.
             let names = tests.iter().fold(String::new(), |mut names, test| {

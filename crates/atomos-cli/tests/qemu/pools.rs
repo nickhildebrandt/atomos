@@ -421,7 +421,7 @@ fn a_router_on_a_pool_keeps_its_leases_and_its_threat_zones_through_a_reboot() {
 }
 
 #[test]
-#[ignore = "a measurement: run it with --ignored when OpenZFS's pin moves or its list of known defects is read again, with ATOMOS_OPENZFS_DEFECTS_FOR set to each load's seconds (measurement 0250)"]
+#[ignore = "a measurement: run it with --ignored when OpenZFS's pin moves or its list of known defects is read again, with ATOMOS_OPENZFS_DEFECTS_FOR set to each load's seconds; stage 3's measurements stage runs it at 600 s a load (measurement 0250)"]
 fn openzfs_s_open_defects_are_met_by_their_loads_on_a_machine_with_a_pool() {
     // Measurement 0250 (zfscheck F1): OpenZFS issues 19739, 19235 and
     // 19643 each met by the load that reproduces it, on the pooled machine
@@ -478,7 +478,7 @@ fn what_each_failmode_normalised_names_and_dev_zfs_do_is_measured_on_a_machine_w
 }
 
 #[test]
-#[ignore = "a measurement: run it with --ignored when OpenZFS's pin carries the fix of #19739 and block cloning may come back on, or what a copy costs is asked again (measurement 0348)"]
+#[ignore = "a measurement: run it with --ignored when OpenZFS's pin carries the fix of #19739 and block cloning may come back on, or what a copy costs is asked again; stage 3's measurements stage runs it (measurement 0348)"]
 fn what_a_copy_costs_with_block_cloning_on_and_off_is_measured_on_a_machine_with_a_pool() {
     // Measurement 0348: a copy of 1, 16 and 256 MiB with cloning on and
     // off, five rounds each, its time and the room it takes, printed as
@@ -487,7 +487,7 @@ fn what_a_copy_costs_with_block_cloning_on_and_off_is_measured_on_a_machine_with
 }
 
 #[test]
-#[ignore = "a measurement: run it with --ignored when what the journal's writes dirty on a full pool, or the rooms above what journald fills, are asked again (decision 0094 as amended 2026-12-25)"]
+#[ignore = "a measurement: run it with --ignored when what the journal's writes dirty on a full pool, or the rooms above what journald fills, are asked again; stage 3's measurements stage runs it (decision 0094 as amended 2026-12-25)"]
 fn the_journal_s_rooms_are_measured_where_journald_s_files_are_its_largest() {
     // Decision 0094 as amended 2026-12-25: exhaustion:disk_fill asked in
     // sixteen rounds on a pool of 12 GiB, at the least room, below it, and
@@ -497,7 +497,7 @@ fn the_journal_s_rooms_are_measured_where_journald_s_files_are_its_largest() {
 }
 
 #[test]
-#[ignore = "a measurement: run it with --ignored when journald's file size, or the journal's least room at its largest journal, is asked again (decisions 0094 and 0100 as amended 2026-12-25)"]
+#[ignore = "a measurement: run it with --ignored when journald's file size, or the journal's least room at its largest journal, is asked again; stage 3's measurements stage runs it (decisions 0094 and 0100 as amended 2026-12-25)"]
 fn what_journald_s_file_size_costs_a_reader_and_the_least_room_at_its_largest_journal_are_measured()
 {
     // Decisions 0094 and 0100 as amended 2026-12-25: a journal at
@@ -508,7 +508,7 @@ fn what_journald_s_file_size_costs_a_reader_and_the_least_room_at_its_largest_jo
 }
 
 #[test]
-#[ignore = "a measurement: run it with --ignored when exhaustion:fork_bomb's claim, its bounds or the breaking round's ask after a mend change (measurement 0456); red in 2 of 11 boots: once the base's start held at the serial console's lock (roadmap M4.248, M4.266), once a guest reset in a broken ask's flood of the kernel's out-of-memory reports (measurement 0484)"]
+#[ignore = "a measurement: run it with --ignored when exhaustion:fork_bomb's claim, its bounds or the breaking round's ask after a mend change; stage 3's measurements stage runs it (measurement 0456); red in 2 of 11 boots: once the base's start held at the serial console's lock (roadmap M4.248, M4.266), once a guest reset in a broken ask's flood of the kernel's out-of-memory reports (measurement 0484)"]
 fn the_fork_bomb_s_claim_holds_asked_again_after_its_mend_twenty_times_in_one_boot() {
     // Decision 0152's breaking round, as measurement 0456 asks it: the fork
     // bomb's claim asked, broken, mended and asked again in twenty rounds of
@@ -518,7 +518,7 @@ fn the_fork_bomb_s_claim_holds_asked_again_after_its_mend_twenty_times_in_one_bo
 }
 
 #[test]
-#[ignore = "a measurement: run it with --ignored when an exhaustion attack's claim, its bounds or the breaking round's ask after a mend change (measurement 0456)"]
+#[ignore = "a measurement: run it with --ignored when an exhaustion attack's claim, its bounds or the breaking round's ask after a mend change; stage 3's measurements stage runs it (measurement 0456)"]
 fn every_other_attack_s_claim_holds_asked_again_after_its_mend_four_times_in_one_boot() {
     // Decision 0152's breaking round, as measurement 0456 asks it: every
     // other attack of the catalogue asked, broken, mended and asked again in

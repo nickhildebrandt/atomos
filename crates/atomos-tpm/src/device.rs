@@ -112,20 +112,41 @@ pub enum Failure {
         why: std::io::Error,
     },
     /// No ESP kept the master wrap and the escrow whole: nothing is sealed
-    /// or wrapped.
+    /// or wrapped. Each place of the seal, with what the file system said
+    /// of the file of it that was not put.
     #[error(
-        "the vault's master wrap and the key's escrow were written whole on none of the {0} ESPs \
-         they were to be: the device's key is kept nowhere"
+        "the vault's master wrap and the key's escrow were written whole on none of the {count} \
+         ESPs they were to be: the device's key is kept nowhere ({said})",
+        count = .0.len(),
+        said = each_said(.0)
     )]
-    Nowhere(usize),
+    Nowhere(Vec<(PathBuf, std::io::Error)>),
     /// The seal or the key wrap was written on none of the ESPs whose
     /// master wrap and escrow were whole: the installation is not whole,
-    /// and no start opens it.
+    /// and no start opens it. How it was to be kept, and each place of the
+    /// seal with what the file system said of it.
     #[error(
-        "the device's key was {0} on none of the {1} ESPs it was to be: the installation is not \
-         whole"
+        "the device's key was {how} on none of the {count} ESPs it was to be: the installation \
+         is not whole ({said})",
+        how = .0,
+        count = .1.len(),
+        said = each_said(.1)
     )]
-    KeptNowhere(&'static str, usize),
+    KeptNowhere(&'static str, Vec<(PathBuf, std::io::Error)>),
+}
+
+/// What the file system said of each place of `lacking`, whole, one after
+/// the other: each names its file ([`vault::Unput`]); that none was given,
+/// where none was.
+fn each_said(lacking: &[(PathBuf, std::io::Error)]) -> String {
+    if lacking.is_empty() {
+        return "no ESP was given".to_owned();
+    }
+    lacking
+        .iter()
+        .map(|(_, why)| atomos_error::said(why))
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 /// The files of a device's key on the ESP whose seal is at `seal`: its
@@ -252,7 +273,7 @@ pub fn begin(
         }
     }
     if whole.is_empty() {
-        return Err(Failure::Nowhere(places.len()));
+        return Err(Failure::Nowhere(lacking));
     }
     Ok(Begun {
         vault,
@@ -270,7 +291,7 @@ fn kept_beside(seal: &Path, escrow: Option<&str>, master: &str) -> Result<(), st
     let (master_at, escrow_at) = beside(seal);
     match escrow {
         Some(escrow) => vault::put(&escrow_at, escrow.as_bytes())?,
-        None => removed(&escrow_at)?,
+        None => removed(&escrow_at).map_err(|why| vault::unput(&escrow_at, why))?,
     }
     vault::put(&master_at, master.as_bytes())
 }
@@ -340,7 +361,11 @@ impl Begun {
             ),
         };
         if !places.iter().any(|(_, result)| result.is_ok()) {
-            return Err(Failure::KeptNowhere(how, self.whole.len()));
+            let lacking = places
+                .into_iter()
+                .filter_map(|(place, result)| result.err().map(|why| (place, why)))
+                .collect();
+            return Err(Failure::KeptNowhere(how, lacking));
         }
         let places = self
             .lacking

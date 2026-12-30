@@ -612,6 +612,12 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-229. Technique: fault-injection -- a host
+    /// certificate's bytes changed field by field: its kind, nonce, key,
+    /// certificate type, id, principals, critical options, extensions,
+    /// signer, signature algorithm, and bytes after its end. Oracle:
+    /// specification (PROTOCOL.certkeys): each is refused, naming the
+    /// field.
     #[test]
     fn each_field_that_is_not_a_host_certificate_s_is_refused_by_its_name() {
         let authority = HostAuthority::made().expect("an authority");

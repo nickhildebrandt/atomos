@@ -635,7 +635,7 @@ mod tests {
     /// said at the error level at each doubling of that pause, never at
     /// each failure; once a descriptor is free, it is accepted and given
     /// its share, the run's end is said, and the unit ends with everything
-    /// given (REQ-SERVING-2). Technique: fault injection, the process's
+    /// given (REQ-SERVING-2). Technique: fault-injection, the process's
     /// table of descriptors held full in a child of its own. Oracle:
     /// accept(2)'s `EMFILE`, and atomos-serving's pauses and lines.
     #[test]

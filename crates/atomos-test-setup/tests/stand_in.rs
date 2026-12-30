@@ -347,7 +347,7 @@ fn two_installations_of_one_image_share_no_key() {
     assert!(Vault::open_on_device(&carried, &shared, copy(&first)).is_ok());
 }
 
-/// Verifies: REQ-VAULT-286. Technique: fault injection (a power cut).
+/// Verifies: REQ-VAULT-286. Technique: fault-injection (a power cut).
 /// Oracle: specification. On a machine of two ESPs, an installation cut
 /// after the escrow and the master wrap are on both and before the seal
 /// leaves no seal, so nothing opens; Setup run again makes another key,
@@ -440,7 +440,7 @@ fn a_power_cut_before_the_seal_leaves_nothing_that_opens_and_setup_again_install
     }
 }
 
-/// Verifies: REQ-VAULT-286. Technique: fault injection (a file system that
+/// Verifies: REQ-VAULT-286. Technique: fault-injection (a file system that
 /// takes the master wraps and escrows, then no seal). Oracle:
 /// specification. An installation begun whole on two ESPs whose seals
 /// cannot then be written is refused as sealed nowhere, not said
@@ -482,18 +482,24 @@ fn a_seal_written_on_no_place_is_no_installation() {
     for place in &places {
         std::fs::create_dir_all(place).expect("a directory");
     }
-    let refused = begun.end(&mut opened, &parent);
+    let refused = begun.end(&mut opened, &parent).expect_err("sealed nowhere");
     assert!(
         matches!(
-            refused,
-            Err(atomos_tpm::device::Failure::KeptNowhere("sealed", 2))
+            &refused,
+            atomos_tpm::device::Failure::KeptNowhere("sealed", lacking) if lacking.len() == 2
         ),
         "{refused:?}"
     );
+    // Each place said with its file and the system's word.
     assert_eq!(
-        atomos_tpm::device::Failure::KeptNowhere("sealed", 2).to_string(),
-        "the device's key was sealed on none of the 2 ESPs it was to be: the installation is not \
-         whole"
+        refused.to_string(),
+        format!(
+            "the device's key was sealed on none of the 2 ESPs it was to be: the installation is \
+             not whole ({0} was not put whole on its ESP: Is a directory (os error 21); {1} was \
+             not put whole on its ESP: Is a directory (os error 21))",
+            places[0].display(),
+            places[1].display()
+        )
     );
     // No seal is left for a start to open: each place lacks one.
     let found = atomos_tpm::vault::found(&places);
@@ -505,6 +511,250 @@ fn a_seal_written_on_no_place_is_no_installation() {
             .collect::<Vec<_>>(),
         places.iter().collect::<Vec<_>>()
     );
+}
+
+/// Verifies: REQ-VAULT-286, REQ-VAULT-191, REQ-VAULT-249. Technique:
+/// fault-injection -- the ESP's directory the device's files go in one the
+/// installation cannot write in: on one ESP of two, then on both. Oracle:
+/// specification
+/// (D-20261224-0120: the seal last, only on an ESP whose escrow and master
+/// wrap are whole; Q-315: the error said whole, naming the file): with one
+/// ESP refused, it is named by the file refused and the system's word,
+/// nothing is left on it, and the key is kept whole on the other; with
+/// every one refused, nothing is installed, nothing written anywhere, and
+/// each refusal is said with its file. The device's key is in no file of
+/// either ESP in the clear, and this process can dump no core.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn an_esp_the_installation_cannot_write_is_named_and_left_as_it_was() {
+    use atomos_testkit::faults::{Tree, cores_refused, holding};
+
+    assert_eq!(cores_refused().current, Some(0));
+    let directory = atomos_testkit::shallow::directory("test-setup-refused").expect("a directory");
+    let at = directory.path();
+    let image = Image::made(at);
+    let tpm = machine(&at.join("machine"));
+    let mut installing = Installing::on(&tpm, &image);
+    let places = |first: usize| {
+        [first, first + 1].map(|esp| {
+            let place = at.join(format!("esp{esp}/EFI/ATOMOS/vault/vault.tpm"));
+            std::fs::create_dir_all(place.parent().expect("its directory")).expect("made");
+            place
+        })
+    };
+    let (places, fresh) = (places(0), places(2));
+
+    // One of two refused.
+    let before = Tree::of(&at.join("esp0"));
+    let begun = installing
+        .begun(&places, &places[..1])
+        .expect("begun on the other");
+    let device_key = begun.vault().unlock_key().expose_secret().to_vec();
+    let installed = installing.ended(begun);
+    assert_eq!(
+        installed
+            .places
+            .iter()
+            .map(|(place, result)| (place, result.as_ref().map_err(std::io::Error::kind)))
+            .collect::<Vec<_>>(),
+        [
+            (&places[0], Err(std::io::ErrorKind::PermissionDenied)),
+            (&places[1], Ok(&())),
+        ]
+    );
+    // The refused one said by its file -- the escrow, the first written --
+    // and the system's word.
+    let escrow = |place: &std::path::Path| atomos_tpm::device::beside(place).1;
+    let unput = |place: &std::path::Path| {
+        format!(
+            "{} was not put whole on its ESP: Permission denied (os error 13)",
+            escrow(place).display()
+        )
+    };
+    assert_eq!(
+        installed.places[0]
+            .1
+            .as_ref()
+            .map_err(|why| atomos_error::said(why)),
+        Err(unput(&places[0]))
+    );
+    assert_eq!(Tree::of(&at.join("esp0")), before, "nothing left on it");
+    assert_eq!(opened_key(&tpm, &image, &places[1], at), device_key);
+    for esp in ["esp0", "esp1"] {
+        assert_eq!(
+            holding(&at.join(esp), &device_key),
+            Vec::<std::path::PathBuf>::new(),
+            "{esp}"
+        );
+    }
+
+    // Both of two fresh ones refused: nothing installed, nothing written.
+    // The ESPs' trees alone: the TPM's own state beside them changes as it
+    // is asked.
+    let esps = || {
+        (0..4)
+            .map(|esp| Tree::of(&at.join(format!("esp{esp}"))))
+            .collect::<Vec<_>>()
+    };
+    let before = esps();
+    let nowhere = installing.begun(&fresh, &fresh).expect_err("kept nowhere");
+    assert!(
+        matches!(&nowhere, atomos_tpm::device::Failure::Nowhere(lacking) if lacking.len() == 2),
+        "{nowhere:?}"
+    );
+    assert_eq!(
+        nowhere.to_string(),
+        format!(
+            "the vault's master wrap and the key's escrow were written whole on none of the 2 ESPs \
+             they were to be: the device's key is kept nowhere ({}; {})",
+            unput(&fresh[0]),
+            unput(&fresh[1])
+        )
+    );
+    assert_eq!(esps(), before, "nothing written");
+    // The installation before's seal where it cannot be taken away: nothing
+    // is written, on that ESP or on the other, before it is.
+    match installing.begun(&places, &places[1..]) {
+        Err(atomos_tpm::device::Failure::Unremoved { place, why }) => {
+            assert_eq!(place, places[1]);
+            assert_eq!(why.kind(), std::io::ErrorKind::PermissionDenied);
+        }
+        other => panic!("the seal before stays: {other:?}"),
+    }
+    assert_eq!(esps(), before, "nothing written");
+    assert_eq!(
+        opened_key(&tpm, &image, &places[1], at),
+        device_key,
+        "the installation before opens as it did"
+    );
+}
+
+/// Each place `failure` -- a device's key kept nowhere -- names, with what
+/// was said of the file not put there.
+fn said_nowhere(failure: Option<&atomos_tpm::device::Failure>) -> Vec<(PathBuf, String)> {
+    match failure {
+        Some(atomos_tpm::device::Failure::Nowhere(lacking)) => lacking
+            .iter()
+            .map(|(place, why)| (place.clone(), atomos_error::said(why)))
+            .collect(),
+        other => panic!("kept nowhere: {other:?}"),
+    }
+}
+
+/// Verifies: REQ-VAULT-286, REQ-VAULT-285, REQ-VAULT-249. Technique:
+/// fault-injection -- an image that carries no recovery key installed over
+/// an installation before's escrow in a directory it cannot write; and no
+/// ESP at all. Oracle: specification (D-20261224-0120: no escrow beside the
+/// seal where the image carries no recovery key; Q-315: the error said
+/// whole, naming the file): the escrow that cannot be taken away is named
+/// with the system's word, nothing is installed and nothing written; with
+/// no ESP the key is said kept nowhere, none given.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn an_escrow_before_that_stays_or_no_esp_keeps_the_key_nowhere_and_says_so() {
+    use atomos_testkit::faults::{Tree, cores_refused};
+
+    assert_eq!(cores_refused().current, Some(0));
+    let directory =
+        atomos_testkit::shallow::directory("test-setup-unescrowed").expect("a directory");
+    let at = directory.path();
+    let image = Image::made(at);
+    let tpm = machine(&at.join("machine"));
+    let mut installing = Installing::on(&tpm, &image);
+    assert_eq!(
+        installing.begun(&[], &[]).expect_err("no ESP").to_string(),
+        "the vault's master wrap and the key's escrow were written whole on none of the 0 ESPs \
+         they were to be: the device's key is kept nowhere (no ESP was given)"
+    );
+    installing.recipients.clear();
+    let place = at.join("esp0/EFI/ATOMOS/vault/vault.tpm");
+    let (_, escrow) = atomos_tpm::device::beside(&place);
+    std::fs::create_dir_all(place.parent().expect("its directory")).expect("made");
+    std::fs::write(&escrow, "an installation before's escrow").expect("written");
+    let before = Tree::of(&at.join("esp0"));
+    let refused = installing.begun(std::slice::from_ref(&place), std::slice::from_ref(&place));
+    assert_eq!(
+        said_nowhere(refused.as_ref().err()),
+        [(
+            place.clone(),
+            format!(
+                "{} was not put whole on its ESP: Permission denied (os error 13)",
+                escrow.display()
+            )
+        )]
+    );
+    assert_eq!(Tree::of(&at.join("esp0")), before, "nothing written");
+}
+
+/// An installation of an image's vault on a machine's TPM, begun as often
+/// as a test asks, each time under the moment of this start.
+struct Installing {
+    tpm: Tpm,
+    parent: atomos_tpm::parent::StorageParent,
+    carried: String,
+    image_key: Vec<u8>,
+    recipients: Vec<atomos_vault::administrator::PublicKey>,
+    moment: Moment,
+}
+
+impl Installing {
+    /// `image` to be installed on the machine whose TPM is `tpm`.
+    fn on(tpm: &Emulator, image: &Image) -> Self {
+        let key =
+            PolicyKey::read(&std::fs::read(image.policy.public()).expect("read")).expect("a key");
+        let mut opened = Tpm::open(Device::Emulator { port: tpm.port() }).expect("the TPM");
+        let parent = atomos_tpm::parent::take(&mut opened).expect("a parent");
+        let moment = Moment::new(key, opened.pcrs(&[7]).expect("PCR 7")[0]);
+        Self {
+            tpm: opened,
+            parent,
+            carried: std::fs::read_to_string(&image.vault).expect("read"),
+            image_key: std::fs::read(&image.key).expect("read"),
+            recipients: vec![image.holder.public().expect("public")],
+            moment,
+        }
+    }
+
+    /// The installation begun on `places`, the directories of the seals'
+    /// places of `unwritable` made ones it cannot write in while it is.
+    fn begun(
+        &mut self,
+        places: &[PathBuf],
+        unwritable: &[PathBuf],
+    ) -> Result<atomos_tpm::device::Begun, atomos_tpm::device::Failure> {
+        let refused = atomos_testkit::read_only::ReadOnly::of(
+            unwritable
+                .iter()
+                .map(|place| place.parent().expect("its directory").to_owned()),
+        )
+        .expect("unwritable");
+        let begun = atomos_tpm::device::begin(
+            &mut self.tpm,
+            &self.parent,
+            (
+                &self.carried,
+                UnlockKey::unsealed(&self.image_key).expect("32"),
+            ),
+            &self.recipients,
+            (places, Kept::Sealed(self.moment.clone())),
+        );
+        drop(refused);
+        begun
+    }
+
+    /// `begun` ended: the key sealed where its files are whole.
+    fn ended(&mut self, begun: atomos_tpm::device::Begun) -> atomos_tpm::device::Installed {
+        begun
+            .end(&mut self.tpm, &self.parent)
+            .expect("installed where it could be")
+    }
+}
+
+/// The device's key the seal at `place` opens to, its bytes.
+fn opened_key(tpm: &Emulator, image: &Image, place: &Path, directory: &Path) -> Vec<u8> {
+    opened(tpm, image, place, directory)
+        .expose_secret()
+        .to_vec()
 }
 
 /// Verifies: REQ-VAULT-285. Technique: partition. Oracle: specification.
@@ -637,13 +887,16 @@ fn what_keeps_it_from_installing_is_refused_by_its_kind() {
     let blocked = directory.path().join("a file");
     std::fs::write(&blocked, "where a directory goes").expect("written");
     let (result, said) = ran(&tpm, &image.words(&[blocked.join("vault.tpm")]));
-    assert!(
-        matches!(
-            result,
-            Err(Failure::Device(atomos_tpm::device::Failure::Nowhere(1)))
-        ),
-        "{result:?}"
-    );
+    let device = result.as_ref().err().and_then(|failure| match failure {
+        Failure::Device(device) => Some(device),
+        _ => None,
+    });
+    let escrow = blocked
+        .join(atomos_tpm::device::ESCROW)
+        .display()
+        .to_string();
+    let unput = format!("{escrow} was not put whole on its ESP: File exists (os error 17)");
+    assert_eq!(said_nowhere(device), [(blocked.join("vault.tpm"), unput)]);
     assert!(
         said.iter()
             .all(|(_, name, _)| *name != TEST_SETUP_INSTALLED.name),
@@ -1410,7 +1663,7 @@ fn on_a_passphrase_s_way_two_installations_of_one_image_share_no_key() {
     );
 }
 
-/// Verifies: REQ-VAULT-286. Technique: fault injection (a power cut).
+/// Verifies: REQ-VAULT-286. Technique: fault-injection (a power cut).
 /// Oracle: specification. On a passphrase's way an installation cut after
 /// the escrow and the master wrap and before the key wrap leaves no key
 /// wrap, so the image's passphrase reaches nothing -- and the key wrap of a

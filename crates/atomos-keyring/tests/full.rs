@@ -54,15 +54,30 @@ fn main() -> ExitCode {
     } else {
         mounted(&pool)
     };
-    let trials = vec![Trial::test(
-        "a_full_pool_leaves_the_held_state_and_the_file_as_they_were",
-        move || {
-            mounted.map_err(Failed::from)?;
-            a_full_pool_leaves_the_held_state_and_the_file_as_they_were(&pool);
-            Ok(())
-        },
-    )];
-    let conclusion = atomos_test_harness::run(&arguments, Threads::Asked, trials);
+    let making = pool.join("making");
+    let refused = mounted.clone();
+    let trials = vec![
+        Trial::test(
+            "a_full_pool_leaves_the_held_state_and_the_file_as_they_were",
+            move || {
+                mounted.map_err(Failed::from)?;
+                a_full_pool_leaves_the_held_state_and_the_file_as_they_were(&pool);
+                Ok(())
+            },
+        ),
+        Trial::test(
+            "a_making_on_a_full_pool_makes_nothing_and_the_next_start_with_room_makes_it",
+            move || {
+                refused.map_err(Failed::from)?;
+                a_making_on_a_full_pool_makes_nothing_and_the_next_start_with_room_makes_it(
+                    &making,
+                );
+                Ok(())
+            },
+        ),
+    ];
+    // One after the other: both fill the one pool.
+    let conclusion = atomos_test_harness::run(&arguments, Threads::Main, trials);
     // The pool gone before its directory is: a mount point is not removed.
     let _ = atomos_syscall::mount::unmount(directory.path(), UnmountFlags::DETACH);
     conclusion.exit_code()
@@ -134,16 +149,7 @@ fn a_full_pool_leaves_the_held_state_and_the_file_as_they_were(pool: &Path) {
     let mut model = BTreeMap::from([("ssh_host_ed25519_key", &b"the first key"[..])]);
     let before = std::fs::read(&file).expect("the file");
 
-    // The rest of the pool filled, until the system says it is full.
-    let filler = pool.join("filler");
-    let mut filling = std::fs::File::create(&filler).expect("a filler");
-    let full = loop {
-        if let Err(full) = filling.write_all(&[0xa5; 4096]) {
-            break full;
-        }
-    };
-    assert_eq!(full.kind(), std::io::ErrorKind::StorageFull, "{full}");
-    drop(filling);
+    let filler = filled(pool);
 
     for name in ["ssh_host_ed25519_key", "peer_member"] {
         let refused = kept
@@ -167,4 +173,76 @@ fn a_full_pool_leaves_the_held_state_and_the_file_as_they_were(pool: &Path) {
     model.insert("ssh_host_ed25519_key", b"the next key");
     assert!(holds_exactly(&kept, &model), "{kept:?}");
     assert!(holds_exactly(&open(), &model));
+}
+
+/// The rest of the pool `at` is part of filled by a file of its own, until
+/// the system says it is full: that file.
+fn filled(at: &Path) -> std::path::PathBuf {
+    let filler = at.join("filler");
+    let mut filling = std::fs::File::create(&filler).expect("a filler");
+    let full = loop {
+        if let Err(full) = filling.write_all(&[0xa5; 4096]) {
+            break full;
+        }
+    };
+    assert_eq!(full.kind(), std::io::ErrorKind::StorageFull, "{full}");
+    filler
+}
+
+/// Verifies: REQ-VAULT-343, REQ-VAULT-56, REQ-VAULT-249. Technique:
+/// fault-injection -- the pool full as the start whose pool's record holds
+/// the device vault planned makes it. Oracle: specification (decision 0033
+/// as amended 2026-12-27; Q-315): refused for this start as not made, the
+/// system's `ENOSPC` said with the file, nothing left in its directory; the
+/// next start, with room again, makes it.
+fn a_making_on_a_full_pool_makes_nothing_and_the_next_start_with_room_makes_it(at: &Path) {
+    use atomos_keyring::device_vault::{Failure, Kept, Refusal};
+    use atomos_testkit::faults::Tree;
+
+    let passphrase = SecretBox::new("a long passphrase".to_owned().into_boxed_str());
+    let vault = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
+    std::fs::create_dir(at).expect("the device vault's directory");
+    let file = at.join(device_vault::FILE);
+    let filler = filled(at);
+    let before = Tree::of(at);
+    let mut kept = Kept::open(
+        Place::File(file.clone()),
+        vault.device_vault_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect("not there yet");
+    let refused = kept.make().expect_err("no room");
+    assert!(
+        matches!(&refused, Failure::File { path, source }
+            if *path == file && source.kind() == std::io::ErrorKind::StorageFull),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    assert!(matches!(
+        kept.refusal(),
+        Some(Refusal::NotMade { path, why }) if *path == file && why.contains("No space left on device")
+    ));
+    assert_eq!(Tree::of(at), before, "nothing left");
+
+    std::fs::remove_file(&filler).expect("the filler gone");
+    let (made, _) = opened_or_made(
+        Place::File(file.clone()),
+        vault.device_vault_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect("made at the next start");
+    assert!(made.is_empty());
+    assert!(holds_exactly(
+        &opened_or_made(
+            Place::File(file),
+            vault.device_vault_key().expect("a key"),
+            &vault,
+            None
+        )
+        .expect("opened")
+        .0,
+        &BTreeMap::<&str, &[u8]>::new()
+    ));
 }
