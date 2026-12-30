@@ -1,0 +1,588 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Every claim a module makes is shown able to fail (Q-230,
+//! [breakers](../../../../docs/planning/breakers.md)): broken as its kind is, by
+//! its module's commands, or unbreakable and why -- for every module, in every
+//! configuration its page shows and in every example.
+//!
+//! Which kinds the daemon breaks as they are, and which it does not break at
+//! all, is the specification's to say (`docs/boot/testd.md`); the daemon is
+//! held to the same lines.
+
+use std::collections::BTreeSet;
+
+use atomos_config::expectations::{Breaker, derive, wire};
+
+use crate::common;
+use crate::common::configurations;
+use crate::common::projects::on;
+
+const SPECIFIED: &str = include_str!("../../../../docs/boot/testd.md");
+
+/// The words in backticks.
+fn quoted(text: &str) -> Vec<&str> {
+    text.split('`').skip(1).step_by(2).collect()
+}
+
+/// The kinds the daemon breaks as they are, from the specification's table,
+/// and those it says it does not break.
+fn needing_no_module() -> BTreeSet<&'static str> {
+    let mut kinds: BTreeSet<&str> = SPECIFIED
+        .lines()
+        .skip_while(|line| *line != "| Kind | Broken by |")
+        .skip(2)
+        .take_while(|line| line.starts_with('|'))
+        .flat_map(|line| quoted(line.split('|').nth(1).unwrap_or_default()))
+        .collect();
+    let from = SPECIFIED
+        .find("are not broken at all:")
+        .expect("the specification says which kinds are not broken at all");
+    let to = from + SPECIFIED[from..].find(".\n").expect("a sentence");
+    kinds.extend(quoted(&SPECIFIED[from..to]));
+    kinds
+}
+
+#[test]
+fn every_claim_of_every_module_is_broken_by_its_kind_by_its_module_or_says_why_not() {
+    let by_the_daemon = needing_no_module();
+    let configurations = configurations();
+    assert!(configurations.len() > 50, "{}", configurations.len());
+    let mut wanting = BTreeSet::new();
+    for (name, config) in &configurations {
+        for claim in derive(config) {
+            if !matches!(claim.breaker, Breaker::OfItsKind) {
+                continue;
+            }
+            let line = wire::write(std::slice::from_ref(&claim));
+            let fields: Vec<&str> = line.trim_end().split('\t').collect();
+            // A claim about what is not built is broken as the claim inside it.
+            let kind = match fields[3] {
+                "unbuilt" => fields[5],
+                kind => kind,
+            };
+            // A file the kernel keeps is not one anything writes: its kind
+            // says how to break it, and that cannot work.
+            let kept_by_the_kernel =
+                (kind.starts_with("file-") || kind == "path-is" || kind == "symlink-ends-with")
+                    && ["/proc/", "/sys/"]
+                        .iter()
+                        .any(|kernel| fields[fields.len() - 2].starts_with(kernel));
+            if kept_by_the_kernel {
+                wanting.insert(format!(
+                    "{} ({kind} of a file the kernel keeps), as {name} makes it",
+                    claim.id
+                ));
+                continue;
+            }
+            if by_the_daemon.contains(kind) {
+                continue;
+            }
+            wanting.insert(format!("{} ({kind}), as {name} makes it", claim.id));
+        }
+    }
+    assert!(
+        wanting.is_empty(),
+        "{} claim(s) whose kind the daemon does not break and whose module says nothing:\n{}",
+        wanting.len(),
+        wanting.into_iter().collect::<Vec<_>>().join("\n")
+    );
+}
+
+#[test]
+fn a_kernel_setting_is_broken_by_another_value_it_takes_and_mended_by_its_own() {
+    // `sysctl -w` refuses a word for a setting that is a number, and a breaker
+    // the kernel refuses breaks nothing: the claim holds while it is "broken".
+    // Every value a setting is held at, so that each is seen turned into
+    // another.
+    let assigned = |command: &str| -> (String, String) {
+        let pair = command
+            .strip_prefix("sysctl -q -w '")
+            .and_then(|rest| rest.strip_suffix('\''))
+            .unwrap_or_else(|| panic!("not one assignment: {command}"));
+        let (key, value) = pair.split_once('=').expect("key=value");
+        (key.to_owned(), value.to_owned())
+    };
+    let mut held = BTreeSet::new();
+    for (from, config) in configurations() {
+        for claim in derive(&config) {
+            let Breaker::Commands { breaks, mends } = &claim.breaker else {
+                continue;
+            };
+            if !mends.starts_with("sysctl -q -w '") {
+                continue;
+            }
+            let ((key, broken), (again, value)) = (assigned(breaks), assigned(mends));
+            assert_eq!(key, again, "{} in {from}", claim.id);
+            assert_ne!(
+                broken, value,
+                "{} in {from}: broken by what it holds",
+                claim.id
+            );
+            assert_eq!(
+                broken.parse::<u64>().is_ok(),
+                value.parse::<u64>().is_ok(),
+                "{} in {from}: {key} held at {value} is broken by {broken}",
+                claim.id
+            );
+            held.insert(value);
+        }
+    }
+    for value in ["0", "1", "2", "3"] {
+        assert!(
+            held.contains(value),
+            "no setting is held at {value}: {held:?}"
+        );
+    }
+}
+
+#[test]
+fn a_profile_s_breaker_keeps_and_puts_back_that_profile_s_own_keyfile() {
+    // NetworkManager keeps a profile as `<name>.nmconnection` under
+    // /etc/NetworkManager/system-connections: a breaker that changes one
+    // saves that file first and mends by loading it again, and a file of
+    // another name would be nothing to load -- the profile left broken.
+    let mut seen = 0;
+    for (from, config) in configurations() {
+        for claim in derive(&config) {
+            let Breaker::Commands { breaks, mends } = &claim.breaker else {
+                continue;
+            };
+            let profile = if let Some(rest) = breaks.split("nmcli connection modify '").nth(1) {
+                rest.split('\'').next().unwrap_or_default()
+            } else if breaks.starts_with("mv '/etc/NetworkManager/") {
+                let Some(rest) = mends.split("nmcli connection up '").nth(1) else {
+                    panic!("{} in {from}: {mends}", claim.id);
+                };
+                rest.split('\'').next().unwrap_or_default()
+            } else {
+                continue;
+            };
+            seen += 1;
+            let file = format!("'/etc/NetworkManager/system-connections/{profile}.nmconnection'");
+            assert!(
+                breaks.contains(&file) && mends.contains(&format!("nmcli connection load {file}")),
+                "{} in {from}: {breaks} / {mends}",
+                claim.id
+            );
+        }
+    }
+    assert!(seen > 10, "{seen}");
+}
+
+#[test]
+fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
+    // Run as they are written, against a copy of the four files: the account
+    // gone, or its id or its home made another -- and every file put back
+    // byte for byte. Nothing but the account named is touched.
+    let config =
+        common::projects::alone("users:\n  - name: keeper\n    service: true\n").expect("accepted");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-accounts-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let files = [
+        (
+            "passwd",
+            "root:x:0:0:root:/root:/bin/bash\nkeeper:x:998:998::/nonexistent:/usr/sbin/nologin\n",
+        ),
+        (
+            "shadow",
+            "root:*:20000:0:99999:7:::\nkeeper:!:20000::::::\n",
+        ),
+        ("group", "root:x:0:\nkeeper:x:998:\n"),
+        ("gshadow", "root:*::\nkeeper:!::\n"),
+    ];
+    let run = |command: &str| {
+        let command = command
+            .replace("/etc/", &format!("{}/etc/", at.display()))
+            .replace("/run/", &format!("{}/run/", at.display()));
+        let status = atomos_testkit::run::command("sh")
+            .args(["-c", &command])
+            .status()
+            .expect("sh runs");
+        assert!(status.success(), "{command}");
+    };
+    let passwd = || std::fs::read_to_string(at.join("etc/passwd")).expect("readable");
+    let mut seen = BTreeSet::new();
+    for claim in derive(&config) {
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            continue;
+        };
+        if !breaks.contains("/etc/passwd") {
+            continue;
+        }
+        let _ = std::fs::remove_dir_all(at.join("etc"));
+        let _ = std::fs::remove_dir_all(at.join("run"));
+        std::fs::create_dir_all(at.join("etc")).expect("made");
+        std::fs::create_dir_all(at.join("run")).expect("made");
+        for (name, text) in files {
+            std::fs::write(at.join("etc").join(name), text).expect("written");
+        }
+        run(breaks);
+        let keeper = passwd()
+            .lines()
+            .find(|line| line.starts_with("keeper:"))
+            .map(str::to_owned);
+        let expected = match claim.id.as_str() {
+            "users:exists/keeper" | "users:runs_as/keeper" => None,
+            "users:service_id/keeper" => {
+                Some("keeper:x:4242:998::/nonexistent:/usr/sbin/nologin".to_owned())
+            }
+            "users:service_home/keeper" => {
+                Some("keeper:x:998:998::/broken:/usr/sbin/nologin".to_owned())
+            }
+            other => panic!("{other} breaks the account database: {breaks}"),
+        };
+        assert_eq!(keeper, expected, "{}", claim.id);
+        assert!(
+            passwd().starts_with("root:x:0:0:root:/root:/bin/bash\n"),
+            "{}",
+            claim.id
+        );
+        run(mends);
+        for (name, text) in files {
+            assert_eq!(
+                std::fs::read_to_string(at.join("etc").join(name)).expect("readable"),
+                text,
+                "{}: {name} put back",
+                claim.id
+            );
+        }
+        seen.insert(claim.id);
+    }
+    assert_eq!(seen.len(), 4, "{seen:?}");
+}
+
+/// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+#[test]
+fn a_group_s_breaker_takes_the_account_out_of_its_members_and_its_mend_puts_it_back() {
+    // `gpasswd` is on no image (decision 0325): the breaker writes
+    // `/etc/group` itself, the account's name out of the group's members
+    // and every other member, line and file as it was.
+    let config = common::projects::alone(
+        "users:\n  - name: keeper\n    service: true\n    groups: [adm, users]\n",
+    )
+    .expect("accepted");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-members-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let group = "root:x:0:\nadm:x:4:ada,keeper,bob\nusers:x:100:keeper\nkeeper:x:998:\n";
+    let files = [
+        (
+            "passwd",
+            "keeper:x:998:998::/nonexistent:/usr/sbin/nologin\n",
+        ),
+        ("shadow", "keeper:!:20000::::::\n"),
+        ("group", group),
+        ("gshadow", "keeper:!::\n"),
+    ];
+    let run = |command: &str| {
+        let command = command
+            .replace("/etc/", &format!("{}/etc/", at.display()))
+            .replace("/run/", &format!("{}/run/", at.display()));
+        let status = atomos_testkit::run::command("sh")
+            .args(["-c", &command])
+            .status()
+            .expect("sh runs");
+        assert!(status.success(), "{command}");
+    };
+    let mut seen = BTreeSet::new();
+    for claim in derive(&config) {
+        let expected = match claim.id.as_str() {
+            "users:group/keeper/adm" => {
+                "root:x:0:\nadm:x:4:ada,bob\nusers:x:100:keeper\nkeeper:x:998:\n"
+            }
+            "users:group/keeper/users" => {
+                "root:x:0:\nadm:x:4:ada,keeper,bob\nusers:x:100:\nkeeper:x:998:\n"
+            }
+            _ => continue,
+        };
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("{}: a breaker of commands", claim.id);
+        };
+        let _ = std::fs::remove_dir_all(at.join("etc"));
+        let _ = std::fs::remove_dir_all(at.join("run"));
+        std::fs::create_dir_all(at.join("etc")).expect("made");
+        std::fs::create_dir_all(at.join("run")).expect("made");
+        for (name, text) in files {
+            std::fs::write(at.join("etc").join(name), text).expect("written");
+        }
+        run(breaks);
+        assert_eq!(
+            std::fs::read_to_string(at.join("etc/group")).expect("readable"),
+            expected,
+            "{}",
+            claim.id
+        );
+        run(mends);
+        for (name, text) in files {
+            assert_eq!(
+                std::fs::read_to_string(at.join("etc").join(name)).expect("readable"),
+                text,
+                "{}: {name} put back",
+                claim.id
+            );
+        }
+        seen.insert(claim.id);
+    }
+    assert_eq!(seen.len(), 2, "{seen:?}");
+}
+
+/// Verifies: REQ-PERM-282. Technique: partition. Oracle: specification.
+///
+/// The breaker of an account's refusal of the machine's disks adds the
+/// account to `disk`'s members in `/etc/group` -- first of none, or after
+/// those it has -- and its mend puts every file back byte for byte
+/// (decision 0300, point 4 as amended 2026-12-28): a `disk` group with no
+/// member and with one, the breaker and the mend run as written against
+/// copies of the four files.
+#[test]
+fn a_disk_refusal_s_breaker_adds_the_account_to_disk_and_its_mend_takes_it_back() {
+    let config =
+        common::projects::alone("users:\n  - name: keeper\n    service: true\n").expect("accepted");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-disk-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let run = |command: &str| {
+        let command = command
+            .replace("/etc/", &format!("{}/etc/", at.display()))
+            .replace("/run/", &format!("{}/run/", at.display()));
+        let status = atomos_testkit::run::command("sh")
+            .args(["-c", &command])
+            .status()
+            .expect("sh runs");
+        assert!(status.success(), "{command}");
+    };
+    let claim = derive(&config)
+        .into_iter()
+        .find(|claim| claim.id == "users:disks_refused/keeper")
+        .expect("keeper's disks are claimed refused");
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("{}: a breaker of commands", claim.id);
+    };
+    for (members, broken) in [("", "keeper"), ("ada", "ada,keeper")] {
+        let group = format!("root:x:0:\ndisk:x:6:{members}\nkeeper:x:998:\n");
+        let files = [
+            (
+                "passwd",
+                "keeper:x:998:998::/nonexistent:/usr/sbin/nologin\n".to_owned(),
+            ),
+            ("shadow", "keeper:!:20000::::::\n".to_owned()),
+            ("group", group),
+            ("gshadow", "keeper:!::\n".to_owned()),
+        ];
+        let _ = std::fs::remove_dir_all(at.join("etc"));
+        let _ = std::fs::remove_dir_all(at.join("run"));
+        std::fs::create_dir_all(at.join("etc")).expect("made");
+        std::fs::create_dir_all(at.join("run")).expect("made");
+        for (name, text) in &files {
+            std::fs::write(at.join("etc").join(name), text).expect("written");
+        }
+        run(breaks);
+        assert_eq!(
+            std::fs::read_to_string(at.join("etc/group")).expect("readable"),
+            format!("root:x:0:\ndisk:x:6:{broken}\nkeeper:x:998:\n"),
+            "{members:?}"
+        );
+        run(mends);
+        for (name, text) in &files {
+            assert_eq!(
+                &std::fs::read_to_string(at.join("etc").join(name)).expect("readable"),
+                text,
+                "{name} put back"
+            );
+        }
+    }
+}
+
+/// A project's network a session is dialled on, the internet reaching in.
+const DIALLED: &str = "networks:\n  - name: external\n    internet: exposed\n";
+
+/// The machine's file that dials it.
+const SESSION: &str = "networks:\n  - network: external\n    pppoe:\n      username: ISP-user\n      \
+                       password: vault:isp\nvault:\n  unlock: passphrase\n";
+
+/// What a profile's mend asks of a NetworkManager written here, and whether
+/// it held: one that brings the profile up as it is loaded, where
+/// `autoconnects`, one that brings it up when asked, where `answers`, and
+/// one that is not running at all, where neither and `running` is not.
+/// `mv` and `sleep` stand in too, the one moving nothing, the other not
+/// waiting.
+fn mended_on(
+    mends: &str,
+    (autoconnects, answers, running): (bool, bool, bool),
+) -> (Vec<String>, bool) {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-mended-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let at = temporary.path();
+    let yes = |on: bool| if on { "yes" } else { "no" };
+    for (program, body) in [
+        (
+            "nmcli",
+            format!(
+                "echo \"$*\" >> '{at}/asked'\ncase \"$*\" in\n  'general status') [ {running} = \
+                 yes ] || exit 8 ;;\n  'connection load '*) [ {auto} = yes ] && touch '{at}/up' \
+                 ;;\n  'connection up '*) [ {answers} = yes ] && touch \
+                 '{at}/up' ;;\n  '-g GENERAL.STATE connection show '*) [ -f '{at}/up' ] && echo \
+                 activated ;;\nesac\nexit 0\n",
+                at = at.display(),
+                auto = yes(autoconnects),
+                answers = yes(answers),
+                running = yes(running)
+            ),
+        ),
+        ("mv", String::new()),
+        ("sleep", String::new()),
+    ] {
+        atomos_testkit::executable::write(at.join(program), format!("#!/bin/sh\n{body}"), 0o755);
+    }
+    let held = atomos_testkit::run::command("sh")
+        .args(["-c", mends])
+        .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
+        .status()
+        .expect("sh runs")
+        .success();
+    let asked = std::fs::read_to_string(at.join("asked"))
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| !line.starts_with("-g GENERAL.STATE"))
+        .map(str::to_owned)
+        .collect();
+    (asked, held)
+}
+
+#[test]
+fn a_profile_put_back_comes_up_by_itself_and_is_asked_for_only_late() {
+    // A PPPoE session's profile taken away is put back, loaded and let dial,
+    // which NetworkManager brings up by itself: asked for at once besides, it raced
+    // the activation already begun -- two of one session, both lost.
+    let config = on(DIALLED, SESSION).expect("it assembles");
+    let claims = derive(&config);
+    let Breaker::Commands { mends, .. } = &claims
+        .iter()
+        .find(|claim| claim.id == "networks:configured/external")
+        .expect("the profile's claim")
+        .breaker
+    else {
+        panic!("a breaker of its own");
+    };
+    // As the stand-in is handed them, the shell's quotes taken off: once
+    // NetworkManager answers, a profile of the name that is not this one
+    // taken away, then this one put back.
+    let first = ["general status", "connection delete external"].map(str::to_owned);
+    let load = "connection load /etc/NetworkManager/system-connections/external.nmconnection";
+    let asked = |then: &[&str]| -> Vec<String> {
+        first
+            .iter()
+            .cloned()
+            .chain(then.iter().map(|call| (*call).to_owned()))
+            .collect()
+    };
+    // Let dial as the keyring lets it once its password is there -- the
+    // profile written not to dial by itself (decision 0032, amended
+    // 2026-12-25) -- in NetworkManager's memory alone.
+    let let_dial = "connection modify --temporary external connection.autoconnect yes";
+    // Up by itself: loaded, let dial, and nothing asked for.
+    assert_eq!(
+        mended_on(mends, (true, true, true)),
+        (asked(&[load, let_dial]), true)
+    );
+    // Not by itself: asked for once, twenty seconds on.
+    assert_eq!(
+        mended_on(mends, (false, true, true)),
+        (asked(&[load, let_dial, "connection up external"]), true)
+    );
+    // Never: the mend fails, saying the machine was not given it back.
+    let (said, held) = mended_on(mends, (false, false, true));
+    assert!(!held, "{said:?}");
+    // NetworkManager not running: asked for a minute, nothing put back.
+    let (said, held) = mended_on(mends, (true, true, false));
+    assert!(!held, "{said:?}");
+    assert_eq!(said, vec!["general status".to_owned(); 60]);
+}
+
+/// What a profile's break asks of a NetworkManager written here, whether it
+/// held, and what it said: one that lets the profile go as it is deleted,
+/// or, where it `lingers`, keeps one of its name.
+fn broken_on(breaks: &str, lingers: bool) -> (Vec<String>, bool, String) {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-broken-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let at = temporary.path();
+    for (program, body) in [
+        (
+            "nmcli",
+            format!(
+                "echo \"$*\" >> '{at}/asked'\ncase \"$*\" in\n  'connection delete '*) [ \
+                 {lingers} = true ] || touch '{at}/gone' ;;\n  '-g connection.id connection \
+                 show '*) [ -f '{at}/gone' ] && exit 10; echo external ;;\n  '-f '*) echo \
+                 'external  0-1  ppp  external' ;;\nesac\nexit 0\n",
+                at = at.display()
+            ),
+        ),
+        ("cp", String::new()),
+        ("sleep", String::new()),
+    ] {
+        atomos_testkit::executable::write(at.join(program), format!("#!/bin/sh\n{body}"), 0o755);
+    }
+    let ran = atomos_testkit::run::command("sh")
+        .args(["-c", breaks])
+        .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
+        .output()
+        .expect("sh runs");
+    let asked = std::fs::read_to_string(at.join("asked"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    (
+        asked,
+        ran.status.success(),
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+    )
+}
+
+#[test]
+fn a_profile_is_taken_away_only_once_none_of_its_name_is_left() {
+    let config = on(DIALLED, SESSION).expect("it assembles");
+    let Breaker::Commands { breaks, .. } = &derive(&config)
+        .into_iter()
+        .find(|claim| claim.id == "networks:configured/external")
+        .expect("the profile's claim")
+        .breaker
+    else {
+        panic!("a breaker of its own");
+    };
+    // Taken down, then gone as it is deleted: broken, once asked whether
+    // it is.
+    let (asked, held, _) = broken_on(breaks, false);
+    assert!(held, "{asked:?}");
+    assert_eq!(
+        asked,
+        [
+            "--wait 15 connection down external",
+            "connection delete external",
+            "-g connection.id connection show external"
+        ]
+    );
+    // One of its name left for ten seconds: not broken, and what is left
+    // said -- inside the half minute the daemon gives a breaker.
+    let (asked, held, said) = broken_on(breaks, true);
+    assert!(!held);
+    assert_eq!(
+        asked
+            .iter()
+            .filter(|call| call.starts_with("-g connection.id"))
+            .count(),
+        10
+    );
+    assert!(said.contains("external  0-1  ppp  external"), "{said}");
+}

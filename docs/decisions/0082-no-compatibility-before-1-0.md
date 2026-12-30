@@ -115,7 +115,7 @@ Kept, and why:
 
 - **Refusals that name what was removed**: the configuration's removed
   keys (`schema/removed.rs`), `target: network_boot`, acknowledgements of
-  warnings no longer raised, `address: pppoe` and `tests/spellings.rs`.
+  warnings no longer raised, `address: pppoe` and `tests/it/spellings.rs`.
   They read nothing and translate nothing; each refuses at its line with
   the reason, the form CONTRIBUTING's configuration principles ask for.
 - **What another's format fixes**: Git's SHA-1, ZFS's

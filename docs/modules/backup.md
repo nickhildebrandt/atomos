@@ -544,7 +544,7 @@ refused (`tests/build.rs`, the module's own tests). Goldens:
 `backup/hub`, `backup/pulled`.
 
 **The grammar** (`crates/atomos-config/src/schema/backup/`, and the
-properties in `crates/atomos-config/tests/properties.rs`): each field at its
+properties in `crates/atomos-config/tests/it/properties.rs`): each field at its
 boundaries -- a moment one character short and one past, each month's last
 day and the day after it, the 29th of February by the leap rule, a pool's and a
 dataset's name at their longest and one past, a GUID of 1 and of 2^64 - 1

@@ -1299,7 +1299,7 @@ beside an md superblock; each signature of its table found on its own
 waited for until its time and refused after it, two of one number, sizes
 apart and too small refused, labels cut short cleared before the creation.
 The claims' scripts, run by `sh` against stand-ins
-(`crates/atomos-config/tests/expectations/storage.rs`): the layout's vdev
+(`crates/atomos-config/tests/it/expectations/storage.rs`): the layout's vdev
 property asked of the vdev the layout names, for a mirror of two and of
 three and a RAIDZ2, and none for a pool that survives nothing; the disks
 counted as a number; the cipher,

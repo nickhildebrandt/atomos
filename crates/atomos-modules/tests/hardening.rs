@@ -529,7 +529,7 @@ fn every_setting_the_module_writes_is_one_the_running_machine_is_asked_for() {
 #[test]
 fn the_program_every_setting_is_read_back_with_is_installed_with_the_settings() {
     // Requirement: a claim's command is a program the machine has
-    // (atomos-config's tests/commands.rs names `sysctl`'s package, procps),
+    // (atomos-config's tests/it/commands.rs names `sysctl`'s package, procps),
     // and the hardening claims read every setting back with `sysctl -n` on
     // every machine -- so the module that makes them true installs it, not
     // a package that happens to depend on it (chrony did, through ucf, until
