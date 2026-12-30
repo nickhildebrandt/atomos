@@ -35,6 +35,7 @@ use atomos_files_model::reread;
 use atomos_files_model::search::{self, Hit, Query, SearchBounds};
 use atomos_files_model::starred::Starred;
 use atomos_files_model::trash::Trash;
+use atomos_system_clock::SystemClock;
 
 use crate::item::Item;
 use crate::messages::{self, said, translated};
@@ -86,12 +87,20 @@ type Read = (PathBuf, Entry, String, String);
 type Unread = String;
 
 impl Browser {
-    /// A browser of `home`'s files, showing nothing yet.
+    /// A browser of `home`'s files, showing nothing yet, its dates written
+    /// by `clock`: the machine's, or a test's.
     #[must_use]
-    pub fn new(home: &Path) -> Self {
+    pub fn new(home: &Path, clock: SystemClock) -> Self {
         let browser: Self = glib::Object::new();
         browser.imp().home.replace(home.to_path_buf());
+        browser.imp().clock.replace(clock);
         browser
+    }
+
+    /// The clock its dates are written by.
+    #[must_use]
+    pub fn clock(&self) -> SystemClock {
+        self.imp().clock.borrow().clone()
     }
 
     /// Gives the filter and the sort over the items their functions.
@@ -420,7 +429,8 @@ impl Browser {
     /// `first` batch.
     fn listed(&self, read: &[(Read, bool)], first: bool) {
         let imp = self.imp();
-        let items: Vec<Item> = read.iter().map(item_of).collect();
+        let clock = self.clock();
+        let items: Vec<Item> = read.iter().map(|read| item_of(read, &clock)).collect();
         if first {
             imp.store.splice(0, imp.store.n_items(), &items);
         } else {
@@ -446,11 +456,12 @@ impl Browser {
             return;
         }
         let mut records = imp.records.take();
+        let clock = self.clock();
         let changes = reread::changes(&records, read, path_of);
         for (position, ((_, entry, content_type, location), starred)) in &changes.changed {
             let position = u32::try_from(*position).unwrap_or(u32::MAX);
             if let Some(item) = imp.store.item(position).and_downcast::<Item>() {
-                item.reread(entry, content_type, location);
+                item.reread(entry, content_type, location, &clock);
                 item.set_starred(*starred);
                 // Said to the views as the same item again: they find its
                 // place in their order and ask its thumbnail anew, and a
@@ -462,7 +473,11 @@ impl Browser {
             imp.store
                 .remove(u32::try_from(*position).unwrap_or(u32::MAX));
         }
-        let new: Vec<Item> = changes.new.iter().map(item_of).collect();
+        let new: Vec<Item> = changes
+            .new
+            .iter()
+            .map(|read| item_of(read, &clock))
+            .collect();
         imp.store.extend_from_slice(&new);
         changes.apply(&mut records);
         imp.records.replace(records);
@@ -634,9 +649,13 @@ fn sorted<'a>(item: &Item, name: &'a str, kind: &'a str) -> Sorted<'a> {
     }
 }
 
-/// The item of what was read, `read`, starred or not.
-fn item_of(((path, entry, content_type, location), starred): &(Read, bool)) -> Item {
-    let item = Item::new(path, entry, content_type, location);
+/// The item of what was read, `read`, starred or not, its date written by
+/// `clock`.
+fn item_of(
+    ((path, entry, content_type, location), starred): &(Read, bool),
+    clock: &SystemClock,
+) -> Item {
+    let item = Item::new(path, entry, content_type, location, clock);
     item.set_starred(*starred);
     item
 }

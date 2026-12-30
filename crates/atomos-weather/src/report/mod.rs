@@ -84,7 +84,7 @@ impl Report {
         let time = |at: Option<Timestamp>| {
             at.map_or_else(Text::missing, |at| Text::Time {
                 time: at.to_zoned_datetime(zone.clone()).time(),
-                clock: clock.clone(),
+                clock,
             })
         };
         let (sunrise, sunset) = match (day.rise, day.set) {

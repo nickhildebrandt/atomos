@@ -104,6 +104,7 @@ fn nothing_found() {
         &registered(),
         &fresh_settings(),
         Scanning::at(service.socket()),
+        super::clock(),
     );
     window.present();
     assert_eq!(status_title(&window), text(messages::SEARCHING));
@@ -229,6 +230,7 @@ fn listing_refused() {
         &registered(),
         &fresh_settings(),
         Scanning::at(service.socket()),
+        super::clock(),
     );
     window.present();
     let advised =
@@ -257,6 +259,7 @@ fn serviceless() {
         &registered(),
         &fresh_settings(),
         Scanning::at(&directory.path().join("absent")),
+        super::clock(),
     );
     window.present();
     let shown = dialog_of::<adw::AlertDialog>(&window)
@@ -353,6 +356,7 @@ fn stale_answer() {
         &registered(),
         &fresh_settings(),
         Scanning::at(service.socket()),
+        super::clock(),
     );
     window.present();
     until("the office scanner is asked", || {

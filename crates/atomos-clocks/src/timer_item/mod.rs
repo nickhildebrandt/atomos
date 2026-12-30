@@ -23,11 +23,12 @@ use std::time::Duration;
 
 use atomos_clocks_interface::interface::Call;
 use atomos_clocks_model::record;
-use atomos_clocks_model::timer::{self, State, Timer};
+use atomos_clocks_model::timer::{State, Timer};
 use atomos_journal::Priority;
 use atomos_journal::message::clocks::CLOCKS_KERNEL_CLOCK_REFUSED;
 use atomos_palette::Accent;
 use atomos_system_clock::Error;
+use atomos_time_notation::duration::{self, Precision};
 use glib::subclass::prelude::*;
 
 use crate::alarm_service::AlarmService;
@@ -65,13 +66,14 @@ impl TimerItem {
         if coloured {
             imp.colour.replace(colour);
         }
-        let seconds = timer.duration;
-        // Each part is below 60, which a u8 holds.
-        let part = |value: u32| u8::try_from(value % 60).unwrap_or_default();
-        let duration = timer::countdown_text(seconds / 3600, part(seconds / 60), part(seconds));
-        let lasting = *imp.duration_label.borrow() != duration;
+        let whole = duration::running(
+            Duration::from_secs(u64::from(timer.duration)),
+            Precision::Seconds,
+            self.clock().words().radix,
+        );
+        let lasting = *imp.duration_label.borrow() != whole;
         if lasting {
-            imp.duration_label.replace(duration);
+            imp.duration_label.replace(whole);
         }
         imp.timer.replace(timer);
         if named {
@@ -167,9 +169,12 @@ impl TimerItem {
         let Some(now) = self.now() else { return };
         let (countdown, state) = {
             let timer = imp.timer.borrow();
-            let (hours, minutes, seconds) = timer.countdown(now);
             (
-                timer::countdown_text(hours, minutes, seconds),
+                duration::running(
+                    timer.countdown(now),
+                    Precision::Seconds,
+                    self.clock().words().radix,
+                ),
                 timer.state(),
             )
         };

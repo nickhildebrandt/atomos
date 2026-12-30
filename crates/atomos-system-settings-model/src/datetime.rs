@@ -49,11 +49,6 @@ pub mod messages {
     pub(crate) const HOURS_24: Message = Message::new("_24-hour");
     /// The 12-hour clock.
     pub(crate) const HOURS_12: Message = Message::new("AM / _PM");
-    /// The date and time, on a 12-hour clock: a `strftime` format, as
-    /// `GDateTime` reads it.
-    pub const NOW_12: Message = Message::new("%e %B %Y, %l:%M %p");
-    /// The date and time, on a 24-hour clock.
-    pub const NOW_24: Message = Message::new("%e %B %Y, %R");
     /// The synchronisation's row: upstream's switch's title.
     pub(crate) const AUTOMATIC: Message = Message::new("Automatic _Date &amp; Time");
     /// What keeps the clock: the port's.
@@ -140,20 +135,12 @@ impl ClockFormat {
             Self::Hours12 => "12h",
         }
     }
-
-    /// The format `now` is written in.
-    #[must_use]
-    pub const fn format(self) -> Message {
-        match self {
-            Self::Hours24 => messages::NOW_24,
-            Self::Hours12 => messages::NOW_12,
-        }
-    }
 }
 
 /// What the page shows: whether the clock is synchronised, `now` written
-/// in `format`'s [`ClockFormat::format`], the machine's time zone where it
-/// has one, and the time format, `format` active.
+/// -- by the desktop's one writer of a date with its time, on `format`'s
+/// clock --, the machine's time zone where it has one, and the time
+/// format, `format` active.
 #[must_use]
 pub fn view(
     synchronisation: Synchronisation,
@@ -226,8 +213,6 @@ pub(crate) fn all() -> Vec<Message> {
         messages::TIME_FORMAT,
         messages::HOURS_24,
         messages::HOURS_12,
-        messages::NOW_12,
-        messages::NOW_24,
         messages::AUTOMATIC,
         messages::AUTOMATIC_LINE,
         messages::SYNCHRONISED,
@@ -300,9 +285,7 @@ mod tests {
         assert_eq!(ClockFormat::default(), ClockFormat::Hours24);
         assert_eq!(ClockFormat::Hours24.word(), "24h");
         assert_eq!(ClockFormat::Hours12.word(), "12h");
-        assert_eq!(ClockFormat::Hours24.format(), messages::NOW_24);
-        assert_eq!(ClockFormat::Hours12.format(), messages::NOW_12);
-        assert_eq!(all().len(), 13);
+        assert_eq!(all().len(), 11);
     }
 
     #[test]

@@ -265,14 +265,6 @@ msgstr "_۲۴ ساعته"
 msgid "AM / _PM"
 msgstr "_صبح / عصر"
 
-#. Translators: This is the full date and time format used in 12-hour mode.
-msgid "%e %B %Y, %l:%M %p"
-msgstr "%Oe %B %OY، ⁦%Ol:%OM⁩ %p"
-
-#. Translators: This is the full date and time format used in 24-hour mode.
-msgid "%e %B %Y, %R"
-msgstr "%Oe %B %OY، ⁦%OH:%OM⁩"
-
 msgid "Automatic _Date &amp; Time"
 msgstr "_تاریخ و زمان خودکار"
 

@@ -24,8 +24,8 @@ Dialog AtomosFilesVersionsDialog
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "Aufbewahrt um 03:00" [named]
-                                        Label GtkLabel "21 bytes \u{b7} Ge\u{e4}ndert: 1 Mar 2024" [named]
+                                        Label GtkLabel "Aufbewahrt um 02\u{2236}00" [named]
+                                        Label GtkLabel "21 bytes \u{b7} Ge\u{e4}ndert: 1. M\u{e4}rz 2024" [named]
                                       Generic GtkBox
                                         Button GtkButton "Eine Kopie speichern" [named]
                                           Label GtkLabel "Eine Kopie speichern" [named]
@@ -41,8 +41,8 @@ Dialog AtomosFilesVersionsDialog
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "Aufbewahrt um 03:00" [named]
-                                        Label GtkLabel "12 bytes \u{b7} Ge\u{e4}ndert: 1 Mar 2024" [named]
+                                        Label GtkLabel "Aufbewahrt um 02\u{2236}00" [named]
+                                        Label GtkLabel "12 bytes \u{b7} Ge\u{e4}ndert: 1. M\u{e4}rz 2024" [named]
                                       Generic GtkBox
                                         Button GtkButton "Eine Kopie speichern" [named]
                                           Label GtkLabel "Eine Kopie speichern" [named]

@@ -414,8 +414,10 @@ pub(crate) const MOMENT: i64 = 1_797_845_459;
 pub(crate) static NOW: AtomicI64 = AtomicI64::new(MOMENT);
 
 /// The tests' clock: [`NOW`], in UTC.
-fn clock() -> Result<glib::DateTime, glib::BoolError> {
-    glib::DateTime::from_unix_utc(NOW.load(Ordering::SeqCst))
+fn clock() -> jiff::ZonedDateTime {
+    jiff::Timestamp::from_second(NOW.load(Ordering::SeqCst))
+        .unwrap_or(jiff::Timestamp::UNIX_EPOCH)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
 }
 
 /// Every widget under `root`, depth first.

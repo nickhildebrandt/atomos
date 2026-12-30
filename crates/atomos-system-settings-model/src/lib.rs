@@ -75,7 +75,7 @@ mod tests {
     fn the_panels_and_their_pages_list_every_message_of_theirs() {
         let all = messages();
         // The panels' 33, the Sound page's 39 (sound::all), the other
-        // pages' 62 and the waiting pages' 3.
-        assert_eq!(all.len(), 137);
+        // pages' 60 and the waiting pages' 3.
+        assert_eq!(all.len(), 135);
     }
 }

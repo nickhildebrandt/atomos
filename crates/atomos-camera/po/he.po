@@ -144,12 +144,12 @@ msgid "None"
 msgstr "ללא"
 
 #. TRANSLATORS this is time for a countdown in seconds
-msgid "3s"
-msgstr "3 שנ׳"
+msgid "3 s"
+msgstr "3 שנ׳"
 
 #. TRANSLATORS this is time for a countdown in seconds
-msgid "10s"
-msgstr "10 שנ׳"
+msgid "10 s"
+msgstr "10 שנ׳"
 
 #. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
 msgid "Photo from {date}"

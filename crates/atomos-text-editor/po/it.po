@@ -563,18 +563,6 @@ msgstr "%u di %u"
 msgid "A_bout Text Editor"
 msgstr "Informazioni _su Editor di testo"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Circa %u anno fa"
-msgstr[1] "Circa %u anni fa"
-
-msgid "About a year ago"
-msgstr "Circa un anno fa"
-
-msgid "An hour ago"
-msgstr "Un'ora fa"
-
 msgid "Clear File History?"
 msgstr "Cancellare la cronologia file?"
 
@@ -621,9 +609,6 @@ msgstr "Evidenziazione disattivata per le righe molto lunghe di questo documento
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Evidenziazione disattivata per questo documento di grandi dimensioni"
-
-msgid "Just now"
-msgstr "Adesso"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -739,10 +724,6 @@ msgstr "Ci sono documenti non salvati"
 msgid "This action cannot be undone"
 msgstr "Questa azione non può essere annullata"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Oggi"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Rimuovi spazi finali"
@@ -758,9 +739,6 @@ msgstr "Visualizza e modifica file di testo"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Ieri"
 
 msgid "Zoom In"
 msgstr "Aumenta l'ingrandimento"

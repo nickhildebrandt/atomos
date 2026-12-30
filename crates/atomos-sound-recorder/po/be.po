@@ -90,8 +90,8 @@ msgstr "Перайменаваць"
 msgid "Delete"
 msgstr "Выдаліць"
 
-msgid "Seek 10s Backward"
-msgstr "Пераматаць назад на 10 сек"
+msgid "Seek 10 s Backward"
+msgstr "Пераматаць назад на 10 сек"
 
 msgid "Play"
 msgstr "Прайграць"
@@ -99,8 +99,8 @@ msgstr "Прайграць"
 msgid "Pause"
 msgstr "Паўза"
 
-msgid "Seek 10s Forward"
-msgstr "Пераматаць уперад на 10 сек"
+msgid "Seek 10 s Forward"
+msgstr "Пераматаць уперад на 10 сек"
 
 msgid "Export"
 msgstr "Экспартаваць"
@@ -138,46 +138,6 @@ msgstr "Нічога не знойдзена"
 
 msgid "Try a different search"
 msgstr ""
-
-msgid "Yesterday"
-msgstr "Учора"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d дзень таму"
-msgstr[1] "%d дні таму"
-msgstr[2] "%d дзён таму"
-
-msgid "Last week"
-msgstr "На мінулым тыдні"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d тыдзень таму"
-msgstr[1] "%d тыдні таму"
-msgstr[2] "%d тыдняў таму"
-
-msgid "Last month"
-msgstr "У мінулым месяцы"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d месяц таму"
-msgstr[1] "%d месяцы таму"
-msgstr[2] "%d месяцаў таму"
-
-msgid "Last year"
-msgstr "За апошні год"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d год таму"
-msgstr[1] "%d гады таму"
-msgstr[2] "%d гадоў таму"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

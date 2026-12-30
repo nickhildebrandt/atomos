@@ -78,6 +78,15 @@ const APPS: [&str; 15] = [
     "../atomos-weather",
 ];
 
+/// The libraries with a catalogue of their own, by their directories under
+/// `crates/`: no app, their words shown inside the apps' windows
+/// (`atomos_programs::CATALOGUE_LIBRARIES`, roadmap M22.352); [`unlisted`]
+/// passes over them. One line each, as there.
+const LIBRARIES: &[&str] = &[
+    // The desktop's one writer of times (roadmap M22.352).
+    "atomos-time-notation",
+];
+
 /// The workspace's manifest, which lists its crates.
 const WORKSPACE: &str = "../../Cargo.toml";
 
@@ -111,15 +120,15 @@ pub(crate) fn unlisted_in(manifest: &str, has_catalogue: impl Fn(&str) -> bool) 
 }
 
 /// The crates of the workspace with a catalogue that [`APPS`] does not
-/// list: an app the corpus has no strings of. A crate added is a change to
-/// the workspace's manifest, which runs every crate's tests, this target's
-/// too.
+/// list, but for the [`LIBRARIES`]: an app the corpus has no strings of. A
+/// crate added is a change to the workspace's manifest, which runs every
+/// crate's tests, this target's too.
 pub(crate) fn unlisted() -> Vec<String> {
     let path = from_this_crate(WORKSPACE);
     let manifest = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
     unlisted_in(&manifest, |directory| {
-        from_this_crate(&format!("../{directory}/po")).is_dir()
+        !LIBRARIES.contains(&directory) && from_this_crate(&format!("../{directory}/po")).is_dir()
     })
 }
 

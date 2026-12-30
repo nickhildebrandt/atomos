@@ -302,15 +302,32 @@ pub struct Error {
 
 /// Binds `domain` to `directory` -- the directory the C library finds
 /// `<language>/LC_MESSAGES/<domain>.mo` under -- and its messages to UTF-8,
-/// whatever the locale's charset. An app calls it once, before its window is
-/// made; a test, with the directory it compiled the app's catalogues into.
+/// whatever the locale's charset; and beside it the domain of the
+/// desktop's one writer of times, `atomos-time-notation`, whose catalogues
+/// are laid in the same directory (roadmap M22.352). An app calls it once,
+/// before its window is made; a test, with the directory it compiled the
+/// app's catalogues into.
 ///
 /// # Errors
 ///
 /// [`Error`] where the domain is empty, either holds a zero byte, or the C
 /// library refuses the binding for want of memory.
 pub fn bind(domain: &str, directory: &Path) -> Result<(), Error> {
-    atomos_textdomain::bind(domain, directory).map_err(|source| Error { source })
+    for bound in [domain, atomos_time_notation::DOMAIN] {
+        atomos_textdomain::bind(bound, directory).map_err(|source| Error { source })?;
+    }
+    BINDINGS.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+    Ok(())
+}
+
+/// How many times [`bind`] bound the domains in this process: what was
+/// read of a catalogue before the last binding may be of another one.
+static BINDINGS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The count of [`bind`]'s bindings so far, which a reading kept across
+/// calls is kept by.
+pub(crate) fn bindings() -> u64 {
+    BINDINGS.load(std::sync::atomic::Ordering::Acquire)
 }
 
 /// Binds `domain` to `directory`, as [`bind`] does; where the binding is

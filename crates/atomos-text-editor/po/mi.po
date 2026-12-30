@@ -510,18 +510,6 @@ msgstr ""
 msgid "A_bout Text Editor"
 msgstr ""
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Tata ki %u tau ki muri"
-msgstr[1] "Tata ki %u tau ki muri"
-
-msgid "About a year ago"
-msgstr ""
-
-msgid "An hour ago"
-msgstr ""
-
 msgid "Clear File History?"
 msgstr ""
 
@@ -564,9 +552,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Inakuanei"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -669,9 +654,6 @@ msgstr ""
 msgid "This action cannot be undone"
 msgstr ""
 
-msgid "Today"
-msgstr ""
-
 msgid "Trim Trailing Whitespace"
 msgstr ""
 
@@ -686,9 +668,6 @@ msgstr ""
 
 msgid "Windows (CR+LF)"
 msgstr ""
-
-msgid "Yesterday"
-msgstr "Inanahi"
 
 msgid "Zoom In"
 msgstr "Topa mai"

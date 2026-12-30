@@ -1083,7 +1083,7 @@ fn verify_is_zero_for_the_right_password_alone_and_counts_with_the_greeter() {
         verified(&bed, Some("alice"), "right"),
         (
             Some(2),
-            format!("Too many failed attempts: the next is taken in {FIRST_WAIT} s.\n")
+            format!("Too many failed attempts: the next is taken in {FIRST_WAIT}\u{a0}s.\n")
         )
     );
     // No person of this machine, and no account at all.
@@ -1211,7 +1211,7 @@ fn a_program_of_the_machine_s_authenticates_through_pam_exec_and_the_daemon() {
     assert_eq!(
         said,
         [format!(
-            "Too many failed attempts: the next is taken in {FIRST_WAIT} s."
+            "Too many failed attempts: the next is taken in {FIRST_WAIT}\u{a0}s."
         )]
     );
 }

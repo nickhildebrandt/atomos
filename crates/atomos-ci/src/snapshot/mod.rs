@@ -322,12 +322,16 @@ pub struct Current {
     pub said: String,
 }
 
-/// A snapshot's age, said: `1 hour`, `3 hours`.
+/// A snapshot's age, said as a span by the one writer of a duration
+/// (`1 h`, `3 h 5 min`); an age the clock has not reached yet, within
+/// [`SKEW`], as none.
 fn hours(age: SignedDuration) -> String {
-    match age.as_hours() {
-        1 => "1 hour".to_owned(),
-        hours => format!("{} hours", hours.max(0)),
-    }
+    atomos_time_notation::duration::span(
+        std::time::Duration::try_from(age).unwrap_or_default(),
+        atomos_time_notation::duration::Precision::Seconds,
+        &atomos_gettext::English,
+        '.',
+    )
 }
 
 /// Why a snapshot is not current, judged by its stamp and its copies.
@@ -1142,31 +1146,31 @@ mod tests {
                 Some("2026-12-21T11:00:00Z"),
                 1,
                 true,
-                "the advisory snapshot was refreshed 1 hour ago",
+                "the advisory snapshot was refreshed 1\u{a0}h ago",
             ),
             (
                 Some("2026-12-20T12:00:00Z"),
                 1,
                 true,
-                "the advisory snapshot was refreshed 24 hours ago",
+                "the advisory snapshot was refreshed 1\u{a0}d ago",
             ),
             (
                 Some("2026-12-20T11:59:59Z"),
                 1,
                 false,
-                "the advisory snapshot was refreshed 24 hours ago, past",
+                "the advisory snapshot was refreshed 1\u{a0}d ago, past",
             ),
             (
                 Some("2026-12-21T13:00:00+01:00"),
                 1,
                 true,
-                "the advisory snapshot was refreshed 0 hours",
+                "the advisory snapshot was refreshed 0\u{a0}s",
             ),
             (
                 Some("2026-12-21T13:00:00Z"),
                 1,
                 true,
-                "the advisory snapshot was refreshed 0 hours",
+                "the advisory snapshot was refreshed 0\u{a0}s",
             ),
             (
                 Some("2026-12-21T13:00:01Z"),
@@ -1327,7 +1331,7 @@ mod tests {
         assert!(
             current
                 .said
-                .starts_with("the advisory snapshot was refreshed 1 hour ago (")
+                .starts_with("the advisory snapshot was refreshed 1\u{a0}h 30\u{a0}min ago (")
         );
         std::fs::create_dir_all(place.join("advisory-db-0/crates")).expect("made");
         assert!(check(Kind::Advisories, Some(place), now()).is_err());
@@ -1685,7 +1689,7 @@ mod tests {
         assert_eq!(
             current.said,
             format!(
-                "the advisory snapshot was refreshed 1 hour ago ({}); it keeps the index entries \
+                "the advisory snapshot was refreshed 1\u{a0}h ago ({}); it keeps the index entries \
                  of every version {} adopts: calloop 0.14.5, rug 1.30.0",
                 place.display(),
                 checkout.display()

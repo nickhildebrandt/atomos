@@ -76,6 +76,11 @@ atomos-shell-model = { workspace = true }
 # end opened without waiting (`O_NONBLOCK`, which the standard library does
 # not name).
 atomos-syscall = { workspace = true }
+# The clock the views date files by, which says when the time is set or
+# the zone changes: the desktop's one system clock (decision 0331).
+atomos-system-clock = { workspace = true }
+# The desktop's one scheme of ages a view dates files by (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 gio = { workspace = true }
 # A desktop entry's `DBusActivatable` key, which GIO reads for the app a
 # file opens in (decision 0238).

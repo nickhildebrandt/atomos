@@ -34,6 +34,9 @@ use atomos_files::settings;
 use atomos_files::window::Window;
 use atomos_files_model::location::Location;
 use atomos_files_model::trash::Trash;
+use atomos_system_clock::SystemClock;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 
 #[path = "window/actions.rs"]
 mod actions;
@@ -129,14 +132,29 @@ fn thumbnailer_path() -> PathBuf {
 /// mounted, `/media/stick`, the same on every machine, beside one put
 /// where a dot hides it, `/media/.hidden`, which the sidebar leaves out;
 /// and the apps of the tests' own installed, which offer actions on files;
-/// and no backup.
+/// no backup; and a clock of the tests' own ([`clock`]).
 fn machine() -> Machine {
     Machine {
         thumbnailer: thumbnailer_path(),
         mount_table: fixture("mounts").join("mountinfo"),
         installed: fixture("file-actions"),
         backup: fixture("no-backup"),
+        clock: clock(),
     }
+}
+
+/// The instant the tests' clocks stand at: 2026-12-21 10:30 UTC, a Monday.
+const NOW: Timestamp = Timestamp::constant(1_797_849_000, 0);
+
+/// A clock that stands at [`NOW`] in UTC, telling Files what happens as a
+/// test moves it, as the system's tells it.
+fn clock() -> SystemClock {
+    SystemClock::fixed(
+        NOW,
+        std::time::Duration::ZERO,
+        TimeZone::UTC,
+        atomos_files::application::told(std::rc::Rc::default()),
+    )
 }
 
 /// A fixture directory of this target's.
@@ -396,15 +414,17 @@ const FILES: [(&str, &str); 7] = [
 ];
 
 /// The time every file of the project was last changed: 2024-03-01 12:00
-/// in the zone the test runs in, which the window writes the day in -- the
-/// same day in every zone, as the goldens show it. (At 12:00 UTC it was the
-/// second of March in Kiritimati, UTC+14, and the flakes stage's zones
-/// failed the goldens.)
+/// UTC, in the zone of the tests' [`clock`], which the window writes the
+/// day in -- the first of March whatever zone the test runs in, as the
+/// goldens show it. (Placed in the process's zone instead, it was the
+/// second of March in UTC, written from Etc/GMT+12, and the flakes stage's
+/// zones failed the goldens.)
 fn changed() -> SystemTime {
-    let seconds = glib::DateTime::from_local(2024, 3, 1, 12, 0, 0.0)
-        .ok()
-        .and_then(|time| u64::try_from(time.to_unix()).ok())
-        .unwrap_or_else(|| panic!("no such time"));
+    let noon = TimeZone::UTC
+        .to_timestamp(jiff::civil::date(2024, 3, 1).at(12, 0, 0, 0))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let seconds =
+        u64::try_from(noon.as_second()).unwrap_or_else(|error| panic!("{}", said(&error)));
     SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds)
 }
 

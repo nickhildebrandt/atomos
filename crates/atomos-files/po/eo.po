@@ -533,29 +533,29 @@ msgstr ""
 msgid "They cannot be restored."
 msgstr ""
 
-#. Translators: %s is a day, such as Saturday, 9 January 2027.
+#. Translators: %s is a day, such as January 9 2027.
 msgid "It stays in its folder's earlier versions at least until %s."
 msgstr ""
 
 msgid "It stays in its folder's earlier versions."
 msgstr ""
 
-#. Translators: %s is a day, such as Saturday, 9 January 2027.
+#. Translators: %s is a day, such as January 9 2027.
 msgid "They stay in their folders' earlier versions at least until %s."
 msgstr ""
 
 msgid "They stay in their folders' earlier versions."
 msgstr ""
 
-#. Translators: the first %s is a day and a time, such as Thursday, 24 December 2026, 02:00, the second a day, such as Saturday, 9 January 2027.
+#. Translators: the first %s is a day and a time with the moment's name, such as December 24 2026, 02:00 (20261224T010000Z), the second a day, such as January 9 2027.
 msgid "It stays in its folder's earlier versions only as it was on %s, at least until %s: what changed since cannot be restored."
 msgstr ""
 
-#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+#. Translators: %s is a day and a time with the moment's name, such as December 24 2026, 02:00 (20261224T010000Z).
 msgid "It stays in its folder's earlier versions only as it was on %s: what changed since cannot be restored."
 msgstr ""
 
-#. Translators: %d is a number of files and folders, %s a day, such as Saturday, 9 January 2027.
+#. Translators: %d is a number of files and folders, %s a day, such as January 9 2027.
 msgid "%d of them stays in its folder's earlier versions at least until %s."
 msgid_plural "%d of them stay in their folders' earlier versions at least until %s."
 msgstr[0] ""
@@ -567,7 +567,7 @@ msgid_plural "%d of them stay in their folders' earlier versions."
 msgstr[0] ""
 msgstr[1] ""
 
-#. Translators: %d is a number of files and folders, %s a day, such as Saturday, 9 January 2027.
+#. Translators: %d is a number of files and folders, %s a day, such as January 9 2027.
 msgid "%d of them stays in its folder's earlier versions only as it was when last kept, at least until %s: what changed since cannot be restored."
 msgid_plural "%d of them stay in their folders' earlier versions only as they were when last kept, at least until %s: what changed since cannot be restored."
 msgstr[0] ""
@@ -647,7 +647,7 @@ msgstr ""
 msgid "No Earlier Versions"
 msgstr ""
 
-#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+#. Translators: %s is a day and a time with the moment's name, such as December 24 2026, 02:00 (20261224T010000Z).
 msgid "The oldest was kept on %s."
 msgstr ""
 
@@ -705,14 +705,14 @@ msgstr ""
 msgid "Restore"
 msgstr ""
 
-#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+#. Translators: %s is a day and a time with the moment's name, such as December 24 2026, 02:00 (20261224T010000Z).
 msgid "Restore the version of %s"
 msgstr ""
 
 msgid "Save a Copy"
 msgstr ""
 
-#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+#. Translators: %s is a day and a time with the moment's name, such as December 24 2026, 02:00 (20261224T010000Z).
 msgid "Save a copy of the version of %s"
 msgstr ""
 
@@ -727,7 +727,7 @@ msgstr ""
 msgid "Show Folder as It Was at %s"
 msgstr ""
 
-#. Translators: %s is a date or a time, such as 25 Dec or 14:05.
+#. Translators: %s is a date or a time, such as December 25, Yesterday or 14:05.
 msgid "Changed %s"
 msgstr ""
 
@@ -740,19 +740,19 @@ msgid_plural "%d items"
 msgstr[0] ""
 msgstr[1] ""
 
-#. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
+#. Translators: %s is a day and a time with the moment's name, such as December 24 2026, 02:00 (20261224T010000Z).
 msgid "This folder as it was on %s. Its files are read-only."
 msgstr ""
 
-#. Translators: the first %s is the name of a file or folder, the second a day and a time, such as Thursday, 24 December 2026, 02:00.
+#. Translators: the first %s is the name of a file or folder, the second a day and a time with the moment's name, such as December 24 2026, 02:00 (20261224T010000Z).
 msgid "Restoring “%s” as it was on %s"
 msgstr ""
 
-#. Translators: the first %s is the name of a file or folder, the second a day and a time, such as Thursday, 24 December 2026, 02:00.
+#. Translators: the first %s is the name of a file or folder, the second a day and a time with the moment's name, such as December 24 2026, 02:00 (20261224T010000Z).
 msgid "Saving a copy of “%s” as it was on %s"
 msgstr ""
 
-#. Translators: %d is a number of files and folders, %s a day and a time, such as Thursday, 24 December 2026, 02:00.
+#. Translators: %d is a number of files and folders, %s a day and a time with the moment's name, such as December 24 2026, 02:00 (20261224T010000Z).
 msgid "Saving a copy of %'d item as it was on %s"
 msgid_plural "Saving copies of %'d items as they were on %s"
 msgstr[0] ""

@@ -20,9 +20,9 @@
 //!   file only where none is, and asks for the name of a further
 //!   `attempt`, " (2)" and on, where one is;
 //! - upstream names a capture "Photo 123456" by a random number where the
-//!   local time cannot be read (`src/utils.rs:28-33`); GLib reads it on
-//!   every system the port runs on, and the fallback and its two messages
-//!   are not ported.
+//!   local time cannot be read (`src/utils.rs:28-33`); the desktop's one
+//!   clock always reads it (decision 0331), and the fallback and its two
+//!   messages are not ported.
 
 use crate::text::{PHOTO_FROM, RECORDING_FROM};
 
@@ -49,7 +49,8 @@ impl Kind {
     }
 }
 
-/// A moment of the local time, as GLib's `DateTime` gives it.
+/// A moment of the local time: the desktop's one clock's in the machine's
+/// zone (decision 0331).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Moment {
     /// The year.

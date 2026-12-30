@@ -91,8 +91,8 @@ msgstr "გადარქმევა"
 msgid "Delete"
 msgstr "წაშლა"
 
-msgid "Seek 10s Backward"
-msgstr "10 წამით უკან გადახვევა"
+msgid "Seek 10 s Backward"
+msgstr "10 წამით უკან გადახვევა"
 
 msgid "Play"
 msgstr "დაკვრა"
@@ -100,8 +100,8 @@ msgstr "დაკვრა"
 msgid "Pause"
 msgstr "დაპაუზება"
 
-msgid "Seek 10s Forward"
-msgstr "10 წამით წინ გადახვევა"
+msgid "Seek 10 s Forward"
+msgstr "10 წამით წინ გადახვევა"
 
 msgid "Export"
 msgstr "გატანა"
@@ -139,42 +139,6 @@ msgstr "შედეგების გარეშე"
 
 msgid "Try a different search"
 msgstr ""
-
-msgid "Yesterday"
-msgstr "გუშინ"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "Last week"
-msgstr "წინა კვირაში"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "Last month"
-msgstr "წინა თვეში"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] ""
-msgstr[1] ""
-
-msgid "Last year"
-msgstr "შარშან"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] ""
-msgstr[1] ""
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

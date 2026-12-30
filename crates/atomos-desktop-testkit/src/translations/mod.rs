@@ -268,13 +268,20 @@ pub fn shipped(directory: &Path) -> Result<Vec<String>, Error> {
         .collect())
 }
 
+/// The `po/` directory of the desktop's one writer of times, whose domain
+/// the kit binds beside every app's (roadmap M22.352).
+const NOTATION_PO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../atomos-time-notation/po");
+
 /// A directory to bind a domain to, made under `under` -- an integration
 /// test's `CARGO_TARGET_TMPDIR` (§5d rule 31) -- holding a PO file compiled
-/// as the catalogue of the domain in [`display::LOCALE`].
+/// as the catalogue of the domain in [`display::LOCALE`]; and beside it,
+/// as an app's installed catalogues have it, the catalogue of the same
+/// language of the desktop's one writer of times, where it has one, so
+/// that a test in a language writes its times in it too.
 ///
 /// # Errors
 ///
-/// When the PO file cannot be read, or the directory cannot be written.
+/// When a PO file cannot be read, or the directory cannot be written.
 pub fn compiled(po: &Path, domain: &str, under: &Path) -> Result<TempDir, Error> {
     let catalogue = read(po)?;
     let directory = tempfile::Builder::new()
@@ -285,6 +292,14 @@ pub fn compiled(po: &Path, domain: &str, under: &Path) -> Result<TempDir, Error>
     std::fs::create_dir_all(&messages).map_err(unwritten(&messages))?;
     let mo = messages.join(format!("{domain}.mo"));
     std::fs::write(&mo, catalogue.mo()).map_err(unwritten(&mo))?;
+    let notation = po
+        .file_name()
+        .map(|name| Path::new(NOTATION_PO).join(name))
+        .filter(|notation| notation.exists() && domain != atomos_time_notation::DOMAIN);
+    if let Some(notation) = notation {
+        let mo = messages.join(format!("{}.mo", atomos_time_notation::DOMAIN));
+        std::fs::write(&mo, read(&notation)?.mo()).map_err(unwritten(&mo))?;
+    }
     Ok(directory)
 }
 

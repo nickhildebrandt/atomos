@@ -21,11 +21,20 @@
 //! rather than GLib aborting it; where and how large a window opens is the
 //! compositor's (R23.13).
 
+use std::cell::OnceCell;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_files_model::location::Location;
+use atomos_journal::message::desktop::APP_WORK_PANICKED;
+use atomos_journal::message::files::{
+    FILES_KERNEL_CLOCK_REFUSED, FILES_ZONE_CHANGED, FILES_ZONE_NOT_FOLLOWED,
+};
+use atomos_journal::{Journal, Priority};
+use atomos_system_clock::{Event, Fault, SystemClock};
+use jiff::tz::TimeZone;
 
 use crate::history::History;
 use crate::keys;
@@ -51,8 +60,9 @@ pub const OPEN_FILE: &str = "open-file";
 pub const THUMBNAILER: &str = atomos_programs::FILES_THUMBNAILER.path;
 
 /// The files of the machine Files reads beyond a person's: the
-/// thumbnailer it starts and the mount table its drives come from.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// thumbnailer it starts and the mount table its drives come from; and its
+/// clock.
+#[derive(Debug, Clone)]
 pub struct Machine {
     /// The thumbnailer's program.
     pub thumbnailer: PathBuf,
@@ -65,20 +75,87 @@ pub struct Machine {
     /// (`atomos_backup_moment::keeping`): how often a place's earlier
     /// versions are taken and how long each stays.
     pub backup: PathBuf,
+    /// The clock the views date files by, in the machine's zone: the
+    /// desktop's one system clock (decision 0331), which tells Files when
+    /// the zone changes ([`told`]).
+    pub clock: SystemClock,
+}
+
+/// A clock at the epoch in UTC that tells no one: what a window and a
+/// browser hold between their object's construction and the moment they
+/// are given the machine's, which comes before anything reads it -- as the
+/// Clocks' faces and the shell's clock hold theirs. Its own, so that the
+/// window and its tabs are never without a clock and no reader of one has
+/// an absent case.
+#[must_use]
+pub(crate) fn unset_clock() -> SystemClock {
+    SystemClock::fixed(
+        jiff::Timestamp::UNIX_EPOCH,
+        std::time::Duration::ZERO,
+        TimeZone::UTC,
+        drop,
+    )
 }
 
 impl Machine {
     /// The running system's: the installed thumbnailer, the kernel's
-    /// table.
-    #[must_use]
-    pub fn installed() -> Self {
-        Self {
+    /// table, the system's clock -- in `zone` from the start, the machine's
+    /// as the program read it before its first window (`TimeZone::system`),
+    /// so that the first folder listed is dated in it, and then in the zone
+    /// its file names, read again off the main thread and followed.
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_system_clock::Error::Timer`] where the kernel refuses the
+    /// clock's timer.
+    pub fn installed(zone: TimeZone) -> Result<Self, atomos_system_clock::Error> {
+        let own = Rc::default();
+        let clock = SystemClock::system(zone, told(Rc::clone(&own)))?;
+        let _ = own.set(clock.clone());
+        drop(clock.reread_zone());
+        Ok(Self {
             thumbnailer: PathBuf::from(THUMBNAILER),
             mount_table: PathBuf::from(atomos_files_model::drives::MOUNT_TABLE),
             installed: PathBuf::from(atomos_shell_interface::declaration::INSTALLED),
             backup: PathBuf::from(atomos_backup_moment::keeping::DIRECTORY),
-        }
+            clock,
+        })
     }
+}
+
+/// What Files's clock, held in `own` once it is made, tells it: a change
+/// of the zone is said to the journal as the Clocks say it, and a fault as
+/// the message of what failed, with its cause; a folder listed from then on
+/// is dated in the new zone.
+/// That a window open writes its dates again at once is the UI library's
+/// requirement (roadmap M22.352).
+pub fn told(own: Rc<OnceCell<SystemClock>>) -> impl Fn(Event) + 'static {
+    move |event| match event {
+        Event::Fault(fault) => fault_said(&mut atomos_journal::Process, &fault),
+        Event::Zone => {
+            if let Some(clock) = own.get() {
+                atomos_journal::say(
+                    Priority::Info,
+                    &FILES_ZONE_CHANGED,
+                    atomos_system_clock::zone_change_said(&clock.zone()),
+                );
+            }
+        }
+        Event::Wall | Event::WallSet => {}
+    }
+}
+
+/// Says `fault` of Files's clock to `journal` as the message of what
+/// failed, with its cause: a timer or a reading refused and the zone not
+/// followed at a warning, the zone's reader's panic as every app's work's,
+/// at an error -- as the Clocks say theirs.
+fn fault_said(journal: &mut dyn Journal, fault: &Fault) {
+    let (priority, message) = match fault {
+        Fault::Arm(_) | Fault::Read(_) => (Priority::Warning, &FILES_KERNEL_CLOCK_REFUSED),
+        Fault::Unwatched(_) | Fault::Zone(_) => (Priority::Warning, &FILES_ZONE_NOT_FOLLOWED),
+        Fault::Panicked => (Priority::Error, &APP_WORK_PANICKED),
+    };
+    journal.say(priority, message, atomos_error::said(fault));
 }
 
 /// Files.
@@ -108,10 +185,28 @@ pub static PROGRAM: Program = Program {
     keyboard: Keyboard::Application,
 };
 
-/// Runs Files with the process's arguments, and returns its exit code.
+/// Runs Files with the process's arguments, and returns its exit code:
+/// 1 where the machine's clock could not be watched ([`watched`]).
 #[must_use]
 pub fn run() -> glib::ExitCode {
-    PROGRAM.run(|| application(&Machine::installed()))
+    watched(Machine::installed(TimeZone::system())).map_or(glib::ExitCode::FAILURE, |machine| {
+        PROGRAM.run(|| application(&machine))
+    })
+}
+
+/// The machine Files runs on; none, said to the journal, where its clock
+/// could not be watched.
+#[must_use]
+pub fn watched(machine: Result<Machine, atomos_system_clock::Error>) -> Option<Machine> {
+    machine
+        .inspect_err(|error| {
+            atomos_journal::say(
+                Priority::Error,
+                &FILES_KERNEL_CLOCK_REFUSED,
+                atomos_journal::failure("the clock could not be watched", error),
+            );
+        })
+        .ok()
 }
 
 /// Files's application, its options and actions in place, reading the
@@ -236,8 +331,63 @@ fn starts(
 
 #[cfg(test)]
 mod tests {
-    use super::{OPEN_FILE, SEARCH};
+    use atomos_journal::message::desktop::APP_WORK_PANICKED;
+    use atomos_journal::message::files::{FILES_KERNEL_CLOCK_REFUSED, FILES_ZONE_NOT_FOLLOWED};
+    use atomos_journal::{Priority, Recording};
+    use atomos_system_clock::Fault;
+
+    use super::{OPEN_FILE, SEARCH, fault_said};
     use crate::settings::SCHEMA;
+
+    /// Requirement: each fault of Files's clock is said as the message of
+    /// what failed, with its cause: a timer or a reading refused and the
+    /// zone not followed at a warning, the zone's reader's panic as every
+    /// app's work's, at an error (decision 0331, roadmap M22.352).
+    /// Technique: one fault of each kind said to a recording. Oracle: Files'
+    /// catalogue.
+    #[test]
+    fn each_fault_of_the_clock_is_said_as_the_message_of_what_failed() {
+        let refused = || std::io::Error::from_raw_os_error(22);
+        let unread = || {
+            "no zone"
+                .parse::<jiff::Timestamp>()
+                .expect_err("no instant")
+        };
+        let mut journal = Recording::default();
+        for fault in [
+            Fault::Arm(refused()),
+            Fault::Read(refused()),
+            Fault::Zone(unread()),
+            Fault::Unwatched(glib::Error::new(gio::IOErrorEnum::NotFound, "no file")),
+            Fault::Panicked,
+        ] {
+            fault_said(&mut journal, &fault);
+        }
+        assert_eq!(
+            journal.said(),
+            [
+                FILES_KERNEL_CLOCK_REFUSED.name,
+                FILES_KERNEL_CLOCK_REFUSED.name,
+                FILES_ZONE_NOT_FOLLOWED.name,
+                FILES_ZONE_NOT_FOLLOWED.name,
+                APP_WORK_PANICKED.name
+            ]
+        );
+        let cause = refused().to_string();
+        for entry in journal.of(&FILES_KERNEL_CLOCK_REFUSED) {
+            assert_eq!(entry.priority, Priority::Warning);
+            assert!(entry.text.contains(&cause), "{}", entry.text);
+        }
+        let zone = &journal.of(&FILES_ZONE_NOT_FOLLOWED);
+        assert_eq!(zone[0].priority, Priority::Warning);
+        assert!(
+            zone[0].text.contains(&unread().to_string()),
+            "{}",
+            zone[0].text
+        );
+        assert!(zone[1].text.contains("no file"), "{}", zone[1].text);
+        assert_eq!(journal.of(&APP_WORK_PANICKED)[0].priority, Priority::Error);
+    }
 
     /// Requirement: what the person's search service asks Files for --
     /// Files by its identifier, a result opened and the search launched,

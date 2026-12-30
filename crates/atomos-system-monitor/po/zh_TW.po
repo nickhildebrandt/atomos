@@ -362,22 +362,6 @@ msgstr "本機插座"
 msgid "unknown type"
 msgstr "不明類型"
 
-#. xgettext: weeks, days
-msgid "%uw%ud"
-msgstr "%uw 週 %ud 天"
-
-#. xgettext: days, hours (0 -> 23)
-msgid "%ud%02uh"
-msgstr "%ud 天 %02uh 小時"
-
-#. xgettext: hours (0 -> 23), minutes, seconds
-msgid "%u:%02u:%02u"
-msgstr "%u:%02u:%02u"
-
-#. xgettext: minutes, seconds, centiseconds
-msgid "%u:%02u.%02u"
-msgstr "%u:%02u.%02u"
-
 # Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Keyboard Shortcuts"
 msgstr "鍵盤快捷鍵"
@@ -755,21 +739,6 @@ msgstr "切換至程序"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "切換至檔案系統"
-
-msgid "Today %l∶%M %p"
-msgstr "今天 %p %I:%M"
-
-msgid "Yesterday %l∶%M %p"
-msgstr "昨天 %p %I:%M"
-
-msgid "%a %l∶%M %p"
-msgstr "%A %p %I:%M"
-
-msgid "%b %d %l∶%M %p"
-msgstr "%-m月%d日 %p %I:%M"
-
-msgid "%b %d %Y"
-msgstr "%Y/%m/%d"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"

@@ -77,6 +77,33 @@ fn a_command_s_label_ends_in_no_ellipsis_in_any_language() {
     assert_eq!(catalogues().ellipsized_commands(), Vec::<String>::new());
 }
 
+/// The countdown menu's items, data of the interface definition, are each
+/// countdown's length as the desktop's one writer of spans writes it
+/// (roadmap M22.352): `3 s`, `10 s`, a no-break space before the second's
+/// symbol.
+#[test]
+fn each_countdown_item_is_its_length_as_the_writer_writes_it() {
+    let window = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/data/ui/window.ui"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let lengths: Vec<String> = atomos_camera_model::countdown::Countdown::ALL
+        .into_iter()
+        .filter(|countdown| countdown.seconds() > 0)
+        .map(|countdown| {
+            atomos_time_notation::duration::span(
+                countdown.duration(),
+                atomos_time_notation::duration::Precision::Seconds,
+                &atomos_gettext::English,
+                '.',
+            )
+        })
+        .collect();
+    assert_eq!(lengths, ["3\u{a0}s", "10\u{a0}s"]);
+    for length in lengths {
+        let item = format!(">{}</attribute>", length.replace('\u{a0}', "&#160;"));
+        assert_eq!(window.matches(&item).count(), 1, "{item}");
+    }
+}
+
 /// The crate's `po/` directory, read against the template its sources make
 /// once, before any test reads it -- and under blessing written then.
 fn catalogues() -> &'static Catalogues {

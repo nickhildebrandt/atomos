@@ -91,7 +91,7 @@ msgstr ""
 msgid "Delete"
 msgstr "بیسڕەوە"
 
-msgid "Seek 10s Backward"
+msgid "Seek 10 s Backward"
 msgstr ""
 
 msgid "Play"
@@ -100,7 +100,7 @@ msgstr "لێدان"
 msgid "Pause"
 msgstr "وچان"
 
-msgid "Seek 10s Forward"
+msgid "Seek 10 s Forward"
 msgstr ""
 
 msgid "Export"
@@ -139,42 +139,6 @@ msgstr "هیچ ئەنجامێک نەدۆزرایەوە"
 
 msgid "Try a different search"
 msgstr ""
-
-msgid "Yesterday"
-msgstr "دوێنێ"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d ڕۆژ پێش ئێستا"
-msgstr[1] "%d ڕۆژ پێش ئێستا"
-
-msgid "Last week"
-msgstr "هەفتەی پێشوو"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d هەفتە پێش ئێستا"
-msgstr[1] "%d هەفتە پێش ئێستا"
-
-msgid "Last month"
-msgstr "مانگی پێشوو"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d مانگ پێش ئێستا"
-msgstr[1] "%d مانگ پێش ئێستا"
-
-msgid "Last year"
-msgstr "ساڵی پێشوو"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d ساڵ پێش ئێستا"
-msgstr[1] "%d ساڵ پێش ئێستا"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

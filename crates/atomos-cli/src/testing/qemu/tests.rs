@@ -1794,7 +1794,7 @@ fn a_program_that_does_not_end_is_stopped_once_its_patience_is_spent() {
     )
     .expect_err("it did not end")
     .to_string();
-    assert_eq!(refused, "it did not end in 0.0 s");
+    assert_eq!(refused, "it did not end in 0.0\u{a0}s");
     assert!(
         !Path::new(&format!("/proc/{pid}")).exists(),
         "stopped and waited for"

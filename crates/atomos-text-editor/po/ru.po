@@ -564,19 +564,6 @@ msgstr "%u из %u"
 msgid "A_bout Text Editor"
 msgstr "_О приложении"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Около %u года назад"
-msgstr[1] "Около %u лет назад"
-msgstr[2] "Около %u лет назад"
-
-msgid "About a year ago"
-msgstr "Около года назад"
-
-msgid "An hour ago"
-msgstr "Час назад"
-
 msgid "Clear File History?"
 msgstr "Очистить историю файлов?"
 
@@ -623,9 +610,6 @@ msgstr "Подсветка отключена из-за очень длинны�
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Подсветка отключена для этого большого документа"
-
-msgid "Just now"
-msgstr "Прямо сейчас"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -741,10 +725,6 @@ msgstr "Имеются несохранённые документы"
 msgid "This action cannot be undone"
 msgstr "Это действие не может быть отменено"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Сегодня"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Удалить пробелы в конце строк"
@@ -760,9 +740,6 @@ msgstr "Просмотр и редактирование текстовых фа
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Вчера"
 
 msgid "Zoom In"
 msgstr "Увеличить"

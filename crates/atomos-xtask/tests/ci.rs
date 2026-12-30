@@ -2825,7 +2825,7 @@ fn the_long_running_jobs_are_watched_at_a_commit() {
     );
     assert!(
         lines[1].starts_with(
-            "warning: mutation: no good run for 11 d 0 h, past the bound of 24 hours; "
+            "warning: mutation: no good run for 11\u{a0}d, past the bound of 24 hours; "
         ) && lines[1].ends_with(" (C-CONTINUOUS-1)"),
         "{said:?}"
     );

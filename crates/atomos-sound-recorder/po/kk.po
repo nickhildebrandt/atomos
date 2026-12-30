@@ -91,8 +91,8 @@ msgstr "Атын өзгерту"
 msgid "Delete"
 msgstr "Өшіру"
 
-msgid "Seek 10s Backward"
-msgstr "10 сек артқа жылжу"
+msgid "Seek 10 s Backward"
+msgstr "10 сек артқа жылжу"
 
 msgid "Play"
 msgstr "Ойнату"
@@ -100,8 +100,8 @@ msgstr "Ойнату"
 msgid "Pause"
 msgstr "Аялдату"
 
-msgid "Seek 10s Forward"
-msgstr "10 сек алға жылжу"
+msgid "Seek 10 s Forward"
+msgstr "10 сек алға жылжу"
 
 msgid "Export"
 msgstr "Экспорттау"
@@ -139,38 +139,6 @@ msgstr "Нәтижелер табылмады"
 
 msgid "Try a different search"
 msgstr ""
-
-msgid "Yesterday"
-msgstr "Кеше"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d күн бұрын"
-
-msgid "Last week"
-msgstr "Өткен аптада"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d апта бұрын"
-
-msgid "Last month"
-msgstr "Өткен айда"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d ай бұрын"
-
-msgid "Last year"
-msgstr "Былтыр"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d жыл бұрын"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

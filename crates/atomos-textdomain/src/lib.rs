@@ -5,7 +5,9 @@
 //! 0120](../../../docs/decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md));
 //! and the locale's conventions for numbers and weeks, read from the C
 //! library as GNOME reads them ([`conventions`], [decision
-//! 0331](../../../docs/decisions/0331-the-desktop-s-one-system-clock-and-the-locale-s-conventions.md)).
+//! 0331](../../../docs/decisions/0331-the-desktop-s-one-system-clock-and-the-locale-s-conventions.md));
+//! and which locale a category is in, as the environment names it
+//! ([`locale_of`], the desktop's one resolver of a category).
 //!
 //! An app of the atomos Desktop looks its messages up through GLib, which
 //! asks the C library in the app's own domain; GtkBuilder translates an
@@ -35,6 +37,7 @@
 
 #![deny(unsafe_code)]
 
+mod category;
 mod conventions;
 mod raw;
 
@@ -42,6 +45,7 @@ use std::ffi::{CStr, CString};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
+pub use category::{Category, locale_of};
 pub use conventions::{Conventions, Unread, conventions, conventions_of};
 /// The day a locale's week starts on is jiff's weekday, which every
 /// calendar of the desktop counts in.

@@ -364,6 +364,24 @@ pub struct Application {
 /// Specification's fallback theme).
 pub const ICONS: &str = "/usr/share/icons/hicolor";
 
+/// The libraries with a message domain of their own, whose catalogues every
+/// image with the atomos Desktop carries beside its programs' (roadmap
+/// M22.352), as GNOME's own libraries keep theirs: each a crate of the
+/// workspace, its `po/` shipped as a program's is, in the domain of the
+/// crate's name, at [`catalogue_place`]. One line each, so that a library
+/// joins in a line of its own.
+pub const CATALOGUE_LIBRARIES: &[&str] = &[
+    // The desktop's one writer of times (roadmap M22.352).
+    "atomos-time-notation",
+];
+
+/// The place of `domain`'s message catalogue of `language`, where the C
+/// library looks it up (decision 0105).
+#[must_use]
+pub fn catalogue_place(domain: &str, language: &str) -> String {
+    format!("/usr/share/locale/{language}/LC_MESSAGES/{domain}.mo")
+}
+
 /// The shell's parts, the roles [`SHELL`] plays, by their words: one
 /// process each, started by a system unit of its own with the person's
 /// session -- `<program>-<word>.service`, [`SHELL_UNITS`] -- and granted its role by that
@@ -610,7 +628,7 @@ impl Program {
     #[must_use]
     pub fn catalogue(&self, language: &str) -> Option<String> {
         self.carries(Datum::Catalogue)
-            .then(|| format!("/usr/share/locale/{language}/LC_MESSAGES/{}.mo", self.name))
+            .then(|| catalogue_place(self.name, language))
     }
 
     /// Whether `file`, a file name, is one of its icons: named by its

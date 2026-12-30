@@ -91,7 +91,7 @@ msgstr ""
 msgid "Delete"
 msgstr "Obriši"
 
-msgid "Seek 10s Backward"
+msgid "Seek 10 s Backward"
 msgstr ""
 
 msgid "Play"
@@ -100,7 +100,7 @@ msgstr "Pusti"
 msgid "Pause"
 msgstr "Stanka"
 
-msgid "Seek 10s Forward"
+msgid "Seek 10 s Forward"
 msgstr ""
 
 msgid "Export"
@@ -138,46 +138,6 @@ msgstr ""
 
 msgid "Try a different search"
 msgstr ""
-
-msgid "Yesterday"
-msgstr "Jučer"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "Prije %d dan"
-msgstr[1] "Prije %d dana"
-msgstr[2] "Prije %d dana"
-
-msgid "Last week"
-msgstr "Prošle sedmice"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "Prije %d sedmicu"
-msgstr[1] "Prije %d sedmice"
-msgstr[2] "Prije %d sedmica"
-
-msgid "Last month"
-msgstr "Prošlog mjeseca"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "Prije %d mjesec"
-msgstr[1] "Prije %d mjeseca"
-msgstr[2] "Prije %d mjeseci"
-
-msgid "Last year"
-msgstr "Prošla godina"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "Prije %d godinu"
-msgstr[1] "Prije %d godine"
-msgstr[2] "Prije %d godina"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

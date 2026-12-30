@@ -363,22 +363,6 @@ msgstr ""
 msgid "unknown type"
 msgstr ""
 
-#. xgettext: weeks, days
-msgid "%uw%ud"
-msgstr ""
-
-#. xgettext: days, hours (0 -> 23)
-msgid "%ud%02uh"
-msgstr ""
-
-#. xgettext: hours (0 -> 23), minutes, seconds
-msgid "%u:%02u:%02u"
-msgstr ""
-
-#. xgettext: minutes, seconds, centiseconds
-msgid "%u:%02u.%02u"
-msgstr ""
-
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -716,21 +700,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
-msgstr ""
-
-msgid "Today %l∶%M %p"
-msgstr ""
-
-msgid "Yesterday %l∶%M %p"
-msgstr ""
-
-msgid "%a %l∶%M %p"
-msgstr ""
-
-msgid "%b %d %l∶%M %p"
-msgstr ""
-
-msgid "%b %d %Y"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

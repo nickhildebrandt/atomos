@@ -90,6 +90,7 @@ mod tests {
             radix: ',',
             group_separator: Some('.'),
             first_weekday: Weekday::Monday,
+            digits: Conventions::C.digits,
         };
         assert_eq!(held(Ok(german)), german);
     }

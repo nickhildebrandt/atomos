@@ -23,12 +23,31 @@ use atomos_desktop_kit::inhibit::Inhibitor;
 use atomos_encoding::recording::Chosen;
 use atomos_encoding::unit::Unit;
 use atomos_microphones::Microphones;
+use atomos_system_clock::SystemClock;
 
 use crate::devices::{Devices, Listed};
 use crate::gallery::Capture;
 use crate::pipeline::Pipeline;
 use crate::places::Places;
 use crate::sound::Sound;
+
+/// The clock a window names its captures by: the machine's, given as the
+/// window is made; until then a clock at the epoch in UTC that tells no
+/// one, so that no reader of it has an absent case -- as Files' window
+/// holds its own.
+#[derive(Debug, Clone)]
+pub(super) struct Clock(pub(super) SystemClock);
+
+impl Default for Clock {
+    fn default() -> Self {
+        Self(SystemClock::fixed(
+            jiff::Timestamp::UNIX_EPOCH,
+            std::time::Duration::ZERO,
+            jiff::tz::TimeZone::UTC,
+            drop,
+        ))
+    }
+}
 
 /// The window's subclass.
 #[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
@@ -114,6 +133,8 @@ pub struct Window {
     pub(super) places: RefCell<Places>,
     /// The devices the cameras and the microphone come from.
     pub(super) devices: Cell<Devices>,
+    /// The clock a capture's file is named by.
+    pub(super) clock: RefCell<Clock>,
     /// The sound server's microphones, followed from the window's first
     /// frame: what a video's sound captures from.
     pub(super) microphones: Microphones,

@@ -92,6 +92,9 @@ atomos-syscall = { workspace = true }
 # The top bar clock's wall clock and zone, watched as the Clocks and the
 # alarm service watch them (rules R21.1, R22.4; decision 0331).
 atomos-system-clock = { workspace = true }
+# The top bar's clock, the live items' times and counts and the date menu's
+# dates, by the desktop's one writer of times (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # What --version says, as every program does (decision 0068).
 atomos-version = { workspace = true }
 # atomos_desktop_shell_v1's client side, generated from its XML and checked in

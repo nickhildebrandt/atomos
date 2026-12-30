@@ -92,6 +92,9 @@ atomos-test-harness = { workspace = true }
 # for its display and for its tests, the categories every test of atomos
 # waits by, never a literal (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The domain of the desktop's one writer of times, whose catalogue of a
+# test's language is laid beside the app's, as installed (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # The test world: a compositor of the server library alone, which a
 # component of the shell is started on as its unit starts it (`world`; the
 # coordinator's ruling of 2026-12-28 03:48 on leakshell): never the

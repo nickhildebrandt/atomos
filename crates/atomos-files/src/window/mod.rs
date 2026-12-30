@@ -33,6 +33,7 @@ use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::location::Mode;
 use atomos_files_model::location::{self, Location};
 use atomos_files_model::navigation::Navigation;
+use atomos_system_clock::SystemClock;
 
 use crate::application::Machine;
 use crate::browser::{Browser, State};
@@ -101,6 +102,7 @@ impl Window {
             .build();
         window.imp().thumbnails.set_helper(&machine.thumbnailer);
         let _ = window.imp().machine.set(machine.clone());
+        window.imp().clock.replace(machine.clock.clone());
         crate::file_actions::follow(&machine.installed);
         places::drives(&window);
         window.view_options_folded();
@@ -119,6 +121,17 @@ impl Window {
             &self.history(),
             &machine,
         ))
+    }
+
+    /// The clock of the window's machine, which its tabs date files by.
+    pub(crate) fn clock(&self) -> SystemClock {
+        self.imp().clock.borrow().clone()
+    }
+
+    /// The local time now by the machine's clock, as the trash
+    /// specification writes a deletion.
+    fn civil_now(&self) -> jiff::civil::DateTime {
+        self.clock().zoned().datetime()
     }
 
     /// Builds what the template cannot: the header's bindings to the
@@ -443,7 +456,7 @@ impl Window {
     /// where `opened` says.
     fn add_slot(&self, navigation: Navigation, opened: Opened) -> Slot {
         let imp = self.imp();
-        let slot = Slot::new(&self.settings(), &imp.thumbnails);
+        let slot = Slot::new(&self.settings(), &imp.thumbnails, self.clock());
         let view = &*imp.tab_view;
         let page = view.add_page(&slot, view.selected_page().as_ref());
         // The page's title, loading and tooltip follow the tab's place,

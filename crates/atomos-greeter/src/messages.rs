@@ -6,10 +6,11 @@
 //! words, or the port's.
 
 use atomos_desktop_kit::label::Label;
-use atomos_desktop_kit::translation;
+use atomos_desktop_kit::{calendar, numbers, translation};
 use atomos_gettext::Message;
 use atomos_greeter_model::conversation::Shown;
 use atomos_greeter_model::text;
+use atomos_time_notation::duration::Precision;
 
 /// The program's translation domain.
 pub const DOMAIN: &str = "atomos-greeter";
@@ -53,7 +54,13 @@ pub fn worded(shown: &Shown) -> String {
         Shown::Message(message) => translated(*message),
         Shown::Said(text) => text.clone(),
         Shown::Waiting(seconds) => {
-            atomos_gettext::filled(&translated(text::WAITING), &[text::time_left(*seconds)])
+            let left = atomos_time_notation::duration::span(
+                std::time::Duration::from_secs(*seconds),
+                Precision::Seconds,
+                &calendar::Notation,
+                numbers::radix(),
+            );
+            atomos_gettext::filled(&translated(text::WAITING), &[left])
         }
     }
 }

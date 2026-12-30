@@ -102,8 +102,8 @@ msgstr "Aldatu izena"
 msgid "Delete"
 msgstr "Ezabatu"
 
-msgid "Seek 10s Backward"
-msgstr "Bilatu 10 atzerantz"
+msgid "Seek 10 s Backward"
+msgstr "Bilatu 10 atzerantz"
 
 msgid "Play"
 msgstr "Erreproduzitu"
@@ -111,8 +111,8 @@ msgstr "Erreproduzitu"
 msgid "Pause"
 msgstr "Pausarazi"
 
-msgid "Seek 10s Forward"
-msgstr "Bilatu 10 aurrerantz"
+msgid "Seek 10 s Forward"
+msgstr "Bilatu 10 aurrerantz"
 
 msgid "Export"
 msgstr "Esportatu"
@@ -155,42 +155,6 @@ msgstr "Ez da emaitzarik aurkitu"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Try a different search"
 msgstr "Saiatu bestelako bilaketa bat"
-
-msgid "Yesterday"
-msgstr "Atzo"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "Duela egun %d"
-msgstr[1] "Duela %d egun"
-
-msgid "Last week"
-msgstr "Azken astea"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "Duela aste %d"
-msgstr[1] "Duela %d aste"
-
-msgid "Last month"
-msgstr "Azken hilabetea"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "Duela hilabete %d"
-msgstr[1] "Duela %d hilabete"
-
-msgid "Last year"
-msgstr "Azken urtea"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "Duela urte %d"
-msgstr[1] "Duela %d urte"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"
