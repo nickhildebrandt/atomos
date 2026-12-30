@@ -69,6 +69,11 @@ pub struct Session {
     /// Whether a session file that was refused could not be set aside: it
     /// is not written over while it stays in its place.
     pub(super) refused_in_place: Cell<bool>,
+    /// What windows are being opened with, each by its opening's number
+    /// ([`super::Opening`]), in the order they were taken.
+    pub(super) openings: RefCell<Vec<(u64, super::Opened)>>,
+    /// The number the next opening takes.
+    pub(super) next_opening: Cell<u64>,
 }
 
 impl Default for Session {
@@ -94,6 +99,8 @@ impl Default for Session {
             ended: Cell::new(false),
             unlisted: RefCell::new(HashSet::new()),
             refused_in_place: Cell::new(false),
+            openings: RefCell::new(Vec::new()),
+            next_opening: Cell::new(0),
         }
     }
 }

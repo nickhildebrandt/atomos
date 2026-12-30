@@ -172,6 +172,11 @@ impl Windows {
         }
         let windows = self.clone();
         let files = files.to_vec();
+        // The session keeps the files from the moment the command is taken
+        // until each is a page, or the folder pane's: a quit, or the last
+        // window's closing, while the start or the questions below are
+        // awaited keeps them for the next start.
+        let opening = self.0.session.opening(&files);
         // Held, and busy, until the window shows, as for an activation.
         let hold = self
             .0
@@ -180,17 +185,27 @@ impl Windows {
             .map(|application| (application.hold(), application.mark_busy()));
         glib::spawn_future_local(async move {
             windows.start().await;
+            // What each file is, is asked before the window is chosen or
+            // made, which then gets its pages at once: a window closed
+            // while the questions wait is not chosen, and a new one is not
+            // on the bus without them.
+            let mut asked = Vec::with_capacity(files.len());
+            for file in files {
+                asked.push((is_folder(&file).await, file));
+            }
             let window = match (new_window, windows.current()) {
                 (false, Some(window)) => window,
                 _ => windows.empty_window(),
             };
-            for file in &files {
-                if is_folder(file).await {
+            for (folder, file) in &asked {
+                if *folder {
                     window.open_folder(file);
                 } else {
                     windows.open(&window, file, None);
                 }
             }
+            // The window holds the files now.
+            drop(opening);
             let reading = standard_input.map(|stream| windows.read_standard_input(&window, stream));
             if window.pages().is_empty() {
                 windows.new_draft(&window);
@@ -223,23 +238,34 @@ impl Windows {
             }
             return;
         }
-        for kept in session.restoration().await {
+        for (kept, opening) in session.restoration().await {
             self.restore_window(&kept).await;
+            // The window holds what the session kept of it meanwhile.
+            drop(opening);
         }
         session.begin();
         self.0.starting.set(false);
     }
 
     /// Opens `kept`, a window of the session file, with the documents the
-    /// session restores for it, the one it showed raised; a window left
-    /// without them gets a new document. Its size and place are the
-    /// compositor's (decision 0361).
+    /// session restores for it, the one it showed raised, and its folder --
+    /// a page's that is a folder in its place, as the command that named it
+    /// would have; a window left without documents gets a new one. Its size
+    /// and place are the compositor's (decision 0361). The session keeps
+    /// `kept` while its documents are found.
     async fn restore_window(&self, kept: &model::Window) {
-        let window = self.empty_window();
-        if let Some(folder) = &kept.folder {
-            window.open_folder(&gio::File::for_uri(folder.as_str()));
-        }
+        // Its documents are found before the window is made, which then
+        // gets its pages at once (as a command's).
         let restored = self.0.session.restored_documents(kept).await;
+        let window = self.empty_window();
+        let folder = restored.folder.or_else(|| {
+            kept.folder
+                .as_ref()
+                .map(|folder| gio::File::for_uri(folder.as_str()))
+        });
+        if let Some(folder) = &folder {
+            window.open_folder(folder);
+        }
         let mut raised = None;
         for document in &restored.documents {
             let page = self.add_page(&window, document, true);
