@@ -227,10 +227,16 @@ still the writable layer in memory and no pool is imported
   unsynchronised: the first authenticated time still steps it once.
 - **The clock never falls behind the latest time the machine vouches
   for** ([decision 0207](../decisions/0207-the-time-service.md), amended
-  2026-12-29): once the clock is set, the quorum holds and the kernel marks
-  it synchronised, and it has stayed so an hour without a break -- so that
-  a time ahead the quorum corrects minutes later is not kept -- the
-  steerer writes the time it reads into the TPM's record beside the
+  2026-12-29 and 2026-12-30): once the clock is set, the quorum holds and
+  the kernel marks it synchronised, and the steerer has held it so itself
+  an hour of the boot's time since its last step, the mark seen at every
+  request -- a day after a step more than a day past where the boot
+  began, so that a synchronising process taken over that steps the clock
+  years ahead must hold it a day; and a time ahead the quorum corrects
+  minutes later is not kept -- and the time lies within the boot's cap
+  (where the hold began, the boot's time since and the most the steerer
+  slews in it; beyond, refused and said once), the steerer writes the
+  time it reads into the TPM's record beside the
   minimum version (`NvIndex::Vouched`, [decision
   0094](../decisions/0094-one-state-model.md)), at most once a day --
   some 3,650 writes in ten years of a true clock, the minimum counter's
@@ -245,7 +251,10 @@ still the writable layer in memory and no pool is imported
   image's horizon is said and not taken. Root lowers a time ahead by an
   operator's fault: `atomos-time vouched` prints the record,
   `atomos-time vouched forget` writes nought, and the next start takes the
-  image's date again. The synchronising process never reaches the TPM.
+  image's date again -- the way each refused key exchange of an unset
+  clock with such a floor names, beside the floor it was judged at. Root
+  signs in over SSH by key, which judges no time. The synchronising
+  process never reaches the TPM.
 
 - **The first step comes at the first answers.** A source counts from its
   first answer, its offset as uncertain as half its round trip -- within
@@ -604,16 +613,24 @@ servers are of three operators alike in each of the six orders its answers
 can come in (decision 0153). Every test of `atomos-ntp` and `atomos-time` names the
 time's requirements it verifies, `REQ-TIME-<n>`. The steerer's
 raise, the saved time and the synchroniser's stop on `SIGTERM` are
-`crates/atomos-time/src/{steering,saved}.rs`' and `tests/stopped.rs`'.
+`crates/atomos-time/src/steering/mod.rs`', `src/saved.rs`' and
+`tests/stopped.rs`'.
 The floor the machine vouches for is `src/vouched.rs`' decision table --
 no TPM, the record missing, unwritten, nought, behind the image's date,
 within its dates, past its horizon -- and its day between two writes;
-`src/steering.rs`' steps and raises held above it and the time kept once
-the clock is set and marked, a day after the last, whatever order the
-requests come in; `src/synchronise/clock.rs`' asking, once the clock
-stayed synchronised an hour without a break and hourly after, a break
-beginning the hour anew; `src/program.rs`' entries -- every refusal of a
-keeping said as the time not kept -- and `vouched [forget]`; and
+`src/steering/mod.rs`' steps and raises held above it and the time kept
+once the clock is set and marked, a day after the last, whatever order the
+requests come in; `src/steering/held.rs`' steerer's own hold and cap, a
+property over any order of steps, marks lost, requests and the boot's time
+-- no time kept before the hold or beyond the cap -- with the breakers of
+each, the hold taken from the request and the cap without the step;
+`src/synchronise/clock.rs`' asking, once the clock stayed synchronised an
+hour without a break and hourly after, a break beginning the hour anew;
+`src/synchronise/mod.rs`' way back named in a refused key exchange;
+`src/program.rs`' entries -- every refusal of a keeping said as the time
+not kept, but one asked within the day, before the hold passed or with no
+record read, and the cap's said once a boot with its figures -- and
+`vouched [forget]`; and
 `tests/program.rs`' steerer started on each record, its entries read
 back.
 

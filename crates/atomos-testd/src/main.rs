@@ -39,8 +39,11 @@
 //! own as `xdp-stopped`, which it stops and continues as the runs go on
 //! (`xdp-verdicts`), and marks its clock unsynchronised where it stands, for
 //! a claim that needs the clock not set, as `mark-unsynchronised`
-//! ([`unsynchronised`]). And, run by an operator's test of a measurement's, it
-//! times what reading the system from its slot costs, as `read-cost`
+//! ([`unsynchronised`]); and asks the time service's steerer as a
+//! synchronising process taken over would -- a step ahead, the mark, its
+//! time kept at once -- as `steer-ahead` ([`usurped`]). And, run by an
+//! operator's test of a measurement's, it times what reading the system
+//! from its slot costs, as `read-cost`
 //! ([`read_cost`]). On the machine under test, just before its first
 //! summary, it says what coming up took -- as it started and as every claim
 //! was answered, the moment and the processor time the machine had spent,
@@ -115,6 +118,7 @@ mod tracked;
 mod transcript;
 mod translated;
 mod unsynchronised;
+mod usurped;
 mod way;
 mod wireguard;
 mod woken;
@@ -649,10 +653,6 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             answer::WEIGHED,
             answer::weighed_run(rest).map(|never| match never {}),
         ),
-        // The kernel's clock marked unsynchronised where it stands, never
-        // stepped: what `updates:clock_wait_unprivileged` makes the
-        // updater's raise wait by.
-        Some(unsynchronised::VERB) => unsynchronised::mark_unsynchronised(rest),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),
@@ -676,12 +676,13 @@ fn kernel_refusal(verb: &str, rest: &[String]) -> Option<ExitCode> {
 }
 
 /// A verb answered apart from [`subcommand`]'s own -- the kernel's
-/// refusals, systemd's manager, the machine's SSH server -- how it ended,
-/// or none where `verb` names none of them.
+/// refusals, systemd's manager, the machine's SSH server, the clock -- how
+/// it ended, or none where `verb` names none of them.
 fn apart(verb: &str, rest: &[String]) -> Option<ExitCode> {
     kernel_refusal(verb, rest)
         .or_else(|| manager_verb(verb, rest))
         .or_else(|| ssh_verb(verb, rest))
+        .or_else(|| clock_verb(verb, rest))
 }
 
 /// The machine's SSH server, asked from a network as a client meets it --
@@ -708,6 +709,24 @@ fn manager_verb(verb: &str, rest: &[String]) -> Option<ExitCode> {
         ),
         manager::OUT_OF_REACH => exited(verb, manager::out_of_reach(rest)),
         manager::REACHED => exited(verb, manager::reached(rest)),
+        _ => return None,
+    })
+}
+
+/// The kernel's clock, and the time service's steerer -- how it ended, or
+/// none where `verb` names neither: the clock marked unsynchronised where
+/// it stands, never stepped, what `updates:clock_wait_unprivileged` makes
+/// the updater's raise wait by; and the steerer asked as a synchronising
+/// process taken over asks it -- a step ahead, the mark, the keeping at
+/// once -- its answers on the standard output.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the QEMU test that runs it over SSH on its standard output, never a person (CONTRIBUTING.md §6b)"
+)]
+fn clock_verb(verb: &str, rest: &[String]) -> Option<ExitCode> {
+    Some(match verb {
+        unsynchronised::VERB => unsynchronised::mark_unsynchronised(rest),
+        usurped::VERB => usurped::steer_ahead(rest, &mut std::io::stdout().lock()),
         _ => return None,
     })
 }
