@@ -8,9 +8,9 @@
 //! send it, and what is still to be done before it is published.
 //!
 //! Nothing on a page is typed twice: every number is counted in the
-//! repository or read from a measurement at this build, the key's
-//! fingerprints are computed from the keys, a release is offered only as
-//! its own sums describe it, and every claim names the roadmap rows that
+//! repository or read from a measurement at this build, a release is
+//! offered only as its own sums describe it, and every claim names the
+//! roadmap rows that
 //! build it and the decisions it was written from. The pages ask nothing
 //! of another site: no font, no script, no style, no image of anyone
 //! else's, and a Content Security Policy that allows the site's own files
@@ -286,8 +286,6 @@ struct Inputs {
     /// The pictures, by name, each as made at every width it is offered
     /// at, the narrowest first.
     pictures: BTreeMap<String, Vec<pictures::Made>>,
-    /// The release key's halves.
-    halves: Vec<release::Half>,
     /// How a release is checked, as `docs/releases.md` says it.
     checking: checking::Checking,
     /// The release, where one is given.
@@ -354,7 +352,6 @@ fn inputs(workspace: &Path, release: Option<&Path>) -> Result<Inputs, Error> {
         decisions: (claims::decided(workspace, &site.claims), pinned),
         terminals,
         pictures: made,
-        halves: release::halves(workspace)?,
         checking: checking::read(&read(&workspace.join(release::RELEASES))?).map_err(|why| {
             Error::Malformed {
                 path: workspace.join(release::RELEASES),
@@ -869,22 +866,6 @@ fn written(
 
     let grouped = |number: usize| Value::from(Count(number as u64).written(&ENGLISH));
     let common = |root: &str| {
-        let halves: Vec<Value> = inputs
-            .halves
-            .iter()
-            .map(|half| {
-                object([
-                    ("name", Value::from(half.name)),
-                    ("file", Value::from(half.file)),
-                    ("fingerprint", Value::from(half.fingerprint.as_str())),
-                    ("href", Value::from(format!("{root}download/{}", half.file))),
-                    (
-                        "source",
-                        Value::from(format!("{}docs/{}", site.files, half.file)),
-                    ),
-                ])
-            })
-            .collect();
         // How a release is checked: the paragraphs as the page of releases
         // writes them, each step's commands in the page's own frame.
         let checking = object([
@@ -1075,7 +1056,6 @@ fn written(
                     .collect::<Value>(),
             ),
             ("verity", pages::verity()),
-            ("halves", Value::from(halves)),
             ("checking", checking),
             ("release", release),
             ("holds", Value::from(holds)),
@@ -1224,7 +1204,7 @@ fn written(
         return Err(Error::Faults(faults));
     }
 
-    // Everything checked: the release, the key's halves, the assets, the
+    // Everything checked: the release, the assets, the
     // pictures and the pages written.
     if let Some(release) = &inputs.release {
         for file in &release.files {
@@ -1237,9 +1217,6 @@ fn written(
                 &bytes,
             )?;
         }
-    }
-    for half in &inputs.halves {
-        write(&public.join("download").join(half.file), &half.pem)?;
     }
     for (name, bytes) in &asset_files {
         write(&public.join(&assets[name]), bytes)?;
@@ -1416,7 +1393,7 @@ pub(crate) fn build(
     output: &Output,
 ) -> Result<(), Error> {
     let route = output.route("Build the website");
-    let reading = route.add("Read the site, count the repository, read the figures and the key");
+    let reading = route.add("Read the site, count the repository, read the figures");
     let copying = route.add(format!(
         "Copy the manual built in {} into it",
         manual.display()
@@ -1564,13 +1541,15 @@ pub(crate) mod tests {
     pub(crate) fn workspace() -> tempfile::TempDir {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        for (file, repository) in release::tests::PUBLISHED {
-            put(
-                root,
-                file,
-                &std::fs::read_to_string(repository).expect("the repository's"),
-            );
-        }
+        put(
+            root,
+            release::RELEASES,
+            &std::fs::read_to_string(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../docs/releases.md"
+            ))
+            .expect("the repository's"),
+        );
         put(root, "crates/one/Cargo.toml", "");
         put(
             root,
@@ -1634,7 +1613,7 @@ pub(crate) mod tests {
              <picture><source srcset=\"{{ pictures.later.webp }}\"><img src=\"{{ pictures.later.src }}\" \
              alt=\"{{ pictures.later.alt }}\"></picture>[{{ pictures.later.caption }}|\
              {{ pictures.window.caption }}]\
-             {{ '<x>' }}{% for half in halves %} {{ half.fingerprint }}{% endfor %}\
+             {{ '<x>' }}\
              {{ verity.root }} {{ release.version if release else 'none' }}",
         );
         put(
@@ -1825,11 +1804,6 @@ pub(crate) mod tests {
         assert_eq!(String::from_utf8(unpacked).expect("text"), start);
         assert!(brotli.len() < copy.len(), "{} {}", brotli.len(), copy.len());
         for kind in ["gz", "br"] {
-            assert!(
-                !into
-                    .join(format!("public/download/release-key-mldsa87.pem.{kind}"))
-                    .exists()
-            );
             // A file the copy would not make smaller has none.
             let script = assets
                 .keys()
@@ -1847,7 +1821,6 @@ pub(crate) mod tests {
         }
         for file in [
             "public/favicon.ico",
-            "public/download/release-key-mldsa87.pem",
             "public/manual/sub/page.css",
             "public/releases/0.1.0-nightly.1/SHA256SUMS.mldsa87.sig",
             "public/releases/0.1.0-nightly.1/CHECKS.txt",
@@ -1930,7 +1903,7 @@ pub(crate) mod tests {
         );
         pictured(&start, &into, &outcome);
         // Escaped by the environment, with no block in the template.
-        assert!(start.contains("&lt;x&gt; f4b9dbf34b0d34a3"), "{start}");
+        assert!(start.contains("&lt;x&gt;"), "{start}");
         assert!(start.ends_with(" 0.1.0-nightly.1"), "{start}");
         assert!(page("about/index.html").starts_with("<!--t|../|-->"));
         assert!(

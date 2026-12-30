@@ -111,13 +111,19 @@ reasons.
 ## Install a release
 
 A release is a Debian package for Debian 13 on amd64, published with a list
-of SHA-256 sums that carries both signatures of the release key. There is no
-public download location yet. The public halves of the release key are in
-this repository, [docs/release-key-ed25519.pem](docs/release-key-ed25519.pem)
-and [docs/release-key-mldsa87.pem](docs/release-key-mldsa87.pem). Check a
-release against them as [Releases](docs/releases.md#checking-a-release)
-says -- the keys' fingerprints, both signatures and every file's sum --
-and only then install it:
+of SHA-256 sums that the release key signs: Q-410's composite of ML-DSA-87
+and ECDSA P-384, the owner's one key, with which he signs each version
+himself (D-20261229-1147-8). There is no public download location yet, and
+no release is signed before the owner has made the key and its public half
+is committed to this repository ([Releases](docs/releases.md#making-the-key)
+says where).
+
+The test key once sealed in the test laptop's TPM, of an Ed25519 and an
+ML-DSA-87 half, is retired (D-20270102-1043-26): it signed no release of
+atomos, signs nothing any more, and its public halves are no longer in this
+repository.
+Check a release as [Releases](docs/releases.md#checking-a-release) says --
+its signatures and every file's sum -- and only then install it:
 
 ```sh
 sudo apt install ./atomos_<version>_amd64.deb
@@ -176,7 +182,7 @@ reproducible release builds and the checks.
 An atomos of your own is this repository with two files of yours -- your
 release key and your system's name -- built with the same commands; until
 a release's package is signed with that key, a maker who publishes
-packages also replaces the two `release-key-*.pem` files. The project
+packages replaces `docs/release-key.pem` as well. The project
 gives it no support ([Building your own
 atomos](docs/releases.md#building-your-own-atomos)).
 

@@ -1728,21 +1728,23 @@ mod tests {
         .expect("followed");
         // Without a release, where it is told: the download page says that
         // none is published yet and how one comes to be there, names the
-        // files every release holds, and offers nothing to download but the
-        // key.
+        // files every release holds, and offers nothing to download, not
+        // even a key (the test key is retired, D-20270102-1043-26).
         let elsewhere = target.path().join("elsewhere");
         site(Some(elsewhere.clone()), None).expect("built");
         let download =
             std::fs::read_to_string(elsewhere.join("public/download/index.html")).expect("a page");
-        assert!(
-            download.contains("<code>atomos-&lt;version&gt;.provenance.json</code>"),
-            "{download}"
-        );
-        assert!(
-            download.contains("No release is published yet. What exists today is the release key"),
-            "{download}"
-        );
-        assert!(!download.contains("Download the package"), "{download}");
+        for said in [
+            "<code>atomos-&lt;version&gt;.provenance.json</code>",
+            "No release is published yet. A release appears on this page",
+            "this page offers no key to check one with.",
+        ] {
+            assert!(download.contains(said), "{download}");
+        }
+        for unsaid in ["Download the package", "release-key-"] {
+            assert!(!download.contains(unsaid), "{download}");
+        }
+        assert!(!elsewhere.join("public/download/release-key.pem").exists());
         // A site built into the manual it is built with would empty it.
         let into = atomos_error::said(
             &site(Some(target.path().join("manual")), None).expect_err("refused"),

@@ -5,18 +5,17 @@ area: security
 
 # Verify a release
 
-Check a release against the hybrid release key and its fingerprints before
-you install it. A release carries two signatures of its list of sums, one by
-the key's Ed25519 half and one by its ML-DSA-87 half, and it is a release
-only where both hold.
+Check a release against the release key and its fingerprint before you
+install it. The release key is a composite of an ML-DSA-87 and an ECDSA
+P-384 half, and a release is one only where its signatures hold by both.
 
 ## Before you begin
 
 - Every file of the release, from the download page.
-- The release key's fingerprints, from the project's repository, where
-  `docs/releases.md` lists them in its section on the release key, rather
+- The release key's fingerprint, from the project's repository, where
+  `docs/releases.md` gives it in its section on the release key, rather
   than from the download page: the page is plain HTTP, and the
-  fingerprints are what make that harmless.
+  fingerprint is what makes that harmless.
 
 ## Check the release
 

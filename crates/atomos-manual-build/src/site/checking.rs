@@ -348,8 +348,9 @@ mod tests {
         ))
         .expect("the repository's page");
         let checking = read(&page).expect("its checks");
-        // The sums alone: the signatures are the verifier's (docs/releases.md).
-        assert_eq!(checking.steps.len(), 1);
+        // The key, its halves, the signature's halves, M' and each half
+        // verified: the composite checked by OpenSSL alone (Q-410).
+        assert_eq!(checking.steps.len(), 5);
         assert!(
             checking
                 .steps

@@ -3,7 +3,7 @@
 #
 # A release, installed as a user installs it (roadmap M2): a new Debian 13
 # machine, booted from Debian's own cloud image, is given the release's files
-# and the release key's public halves and nothing else, and runs the commands
+# and the release key's public half and nothing else, and runs the commands
 # its INSTALL.txt shows -- each line that starts with "$ ", as written, with
 # the lines that continue it -- in order, in the directory it was given them
 # in. Every command has to succeed, each output INSTALL.txt says a command
@@ -15,7 +15,7 @@
 # <package> is the release's Debian package, atomos_<version>_amd64.deb
 # (decision 0069), which INSTALL.txt installs with apt.
 # <directory> holds what a user downloads: the release's files and
-# release-key-ed25519.pem and release-key-mldsa87.pem. Exit 0: it installed
+# release-key.pem, the release key's public half. Exit 0: it installed
 # and ran. 1: something INSTALL.txt says did not hold, or atomos did not run.
 # 2: it could not run here -- a tool, KVM, or the pinned image.
 #
@@ -43,7 +43,7 @@ for tool in qemu-system-x86_64 qemu-img xorriso ssh scp ssh-keygen python3 sha25
     command -v "$tool" >/dev/null 2>&1 || { echo "release-install: $tool is not installed" >&2; exit 2; }
 done
 [ -w /dev/kvm ] || { echo "release-install: /dev/kvm is not there to use" >&2; exit 2; }
-for file in INSTALL.txt "$package" release-key-ed25519.pem release-key-mldsa87.pem; do
+for file in INSTALL.txt "$package" release-key.pem; do
     [ -f "$release/$file" ] || refused "$release has no $file"
 done
 

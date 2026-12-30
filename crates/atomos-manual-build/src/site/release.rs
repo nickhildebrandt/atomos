@@ -1,87 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the download page offers: the release key's two public halves with
-//! their fingerprints, and the release the site is built with, where one is
-//! given. The fingerprints are computed from the keys and held to the ones
-//! `docs/releases.md` publishes; a release is held to its own `SHA256SUMS`,
-//! every file it lists there and hashed as it is, before a byte of it is
-//! put on the site. Its signatures are not checked here -- that is what a
-//! reader does with the page's commands, and what the release step did
-//! before it published (docs/releases.md).
+//! What the download page offers: the release the site is built with,
+//! where one is given, held to its own `SHA256SUMS` -- every file it lists
+//! there and hashed as it is -- before a byte of it is put on the site. Its
+//! signatures are not checked here -- that is what a reader does with the
+//! page's commands, and what the release step did before it published
+//! (docs/releases.md). The page offers no key's public half: the test
+//! key's two left with its retirement (D-20270102-1043-26).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use super::{Error, failed};
 
-/// The release key's halves: the name `docs/releases.md` gives each, and
-/// its public half's file in `docs/`.
-pub(super) const HALVES: [(&str, &str); 2] = [
-    ("Ed25519", "release-key-ed25519.pem"),
-    ("ML-DSA-87", "release-key-mldsa87.pem"),
-];
-
-/// The page that publishes the fingerprints, from the workspace.
+/// The page of releases, from the workspace: how a release is checked.
 pub(super) const RELEASES: &str = "docs/releases.md";
-
-/// A half of the release key.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct Half {
-    /// Its algorithm's name.
-    pub(super) name: &'static str,
-    /// Its file's name.
-    pub(super) file: &'static str,
-    /// The SHA-256 of its DER form, in hexadecimal.
-    pub(super) fingerprint: String,
-    /// The public half, as the file holds it.
-    pub(super) pem: Vec<u8>,
-}
-
-/// The two halves in `workspace`, each fingerprinted and held to the
-/// fingerprint `docs/releases.md` publishes.
-pub(super) fn halves(workspace: &Path) -> Result<Vec<Half>, Error> {
-    let published = super::read(&workspace.join(RELEASES))?;
-    let mut halves = Vec::new();
-    for (name, file) in HALVES {
-        let path = workspace.join("docs").join(file);
-        let pem = std::fs::read(&path).map_err(failed("reading", &path))?;
-        let fingerprint = fingerprint(&pem).ok_or_else(|| Error::Malformed {
-            path: path.clone(),
-            why: "it is not one PEM public key".to_owned(),
-        })?;
-        let row = format!("| {name} | `{fingerprint}` |");
-        if !published.lines().any(|line| line == row) {
-            return Err(Error::Malformed {
-                path: workspace.join(RELEASES),
-                why: format!(
-                    "it does not publish the fingerprint of {file}, {fingerprint}, as the row \
-                     {row:?}"
-                ),
-            });
-        }
-        halves.push(Half {
-            name,
-            file,
-            fingerprint,
-            pem,
-        });
-    }
-    Ok(halves)
-}
-
-/// The SHA-256 of the DER form of the one public key `pem` holds, in
-/// hexadecimal, as `openssl pkey -pubin -outform DER | sha256sum` says it.
-fn fingerprint(pem: &[u8]) -> Option<String> {
-    let text = std::str::from_utf8(pem).ok()?;
-    let body = text
-        .trim()
-        .strip_prefix("-----BEGIN PUBLIC KEY-----")?
-        .strip_suffix("-----END PUBLIC KEY-----")?;
-    let der =
-        atomos_cryptography::base64::decode(&body.split_whitespace().collect::<String>()).ok()?;
-    (!der.is_empty())
-        .then(|| atomos_hexadecimal::encode(atomos_cryptography::digest::content(&der)))
-}
 
 /// A release, read and held to its sums.
 #[derive(Debug, PartialEq, Eq)]
@@ -271,91 +204,8 @@ pub(super) fn release(directory: &Path) -> Result<Release, Error> {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::{HALVES, RELEASES, fingerprint, halves, packaged, release};
+    use super::{packaged, release};
     use crate::site::Error;
-
-    /// The release key's public halves and the page that publishes their
-    /// fingerprints, each where a workspace has it and where the
-    /// repository's is.
-    pub(crate) const PUBLISHED: [(&str, &str); 3] = [
-        (
-            RELEASES,
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/releases.md"),
-        ),
-        (
-            "docs/release-key-ed25519.pem",
-            concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../docs/release-key-ed25519.pem"
-            ),
-        ),
-        (
-            "docs/release-key-mldsa87.pem",
-            concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../docs/release-key-mldsa87.pem"
-            ),
-        ),
-    ];
-
-    /// The repository's own keys and page, in a workspace of the test's own
-    /// where `page` is the page.
-    fn workspace(page: Option<&str>) -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        std::fs::create_dir_all(directory.path().join("docs")).expect("made");
-        for (file, repository) in PUBLISHED {
-            let published = std::fs::read_to_string(repository).expect("the repository's");
-            let written = match page {
-                Some(page) if file == RELEASES => page.to_owned(),
-                _ => published,
-            };
-            std::fs::write(directory.path().join(file), written).expect("written");
-        }
-        directory
-    }
-
-    #[test]
-    fn the_keys_are_fingerprinted_as_the_releases_page_publishes_them() {
-        let directory = workspace(None);
-        let halves = halves(directory.path()).expect("both halves");
-        assert_eq!(halves.len(), 2);
-        assert_eq!(
-            halves[0].fingerprint,
-            "f4b9dbf34b0d34a37f02dc48d7118736b2aae8d56871426fa0b86bcbe4533554"
-        );
-        assert_eq!(halves[1].name, "ML-DSA-87");
-        assert!(halves[1].pem.starts_with(b"-----BEGIN PUBLIC KEY-----"));
-    }
-
-    #[test]
-    fn a_fingerprint_the_page_does_not_publish_or_a_key_that_is_none_is_refused() {
-        let directory = workspace(Some("# Releases\n"));
-        let Err(Error::Malformed { why, .. }) = halves(directory.path()) else {
-            panic!("refused");
-        };
-        assert!(why.starts_with("it does not publish the fingerprint of release-key-ed25519.pem"));
-        std::fs::write(directory.path().join("docs").join(HALVES[0].1), "a key").expect("written");
-        let Err(Error::Malformed { why, .. }) = halves(directory.path()) else {
-            panic!("refused");
-        };
-        assert_eq!(why, "it is not one PEM public key");
-        std::fs::remove_file(directory.path().join("docs").join(HALVES[0].1)).expect("removed");
-        assert!(matches!(
-            halves(directory.path()),
-            Err(Error::File {
-                doing: "reading",
-                ..
-            })
-        ));
-        for pem in [
-            &b"\xff"[..],
-            b"-----BEGIN PUBLIC KEY-----\n!!\n-----END PUBLIC KEY-----",
-            b"-----BEGIN PUBLIC KEY-----\n-----END PUBLIC KEY-----",
-            b"-----BEGIN PUBLIC KEY-----\nAAAA\n",
-        ] {
-            assert_eq!(fingerprint(pem), None);
-        }
-    }
 
     /// A release of `files`, each listed in its sums, and the signatures.
     pub(crate) fn released(files: &[(&str, &str)]) -> tempfile::TempDir {

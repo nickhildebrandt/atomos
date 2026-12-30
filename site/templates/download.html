@@ -1,8 +1,8 @@
 {#- The download page: the release the site is built with, how to check it
     before it is installed, and the key it is checked by. Every file name,
     size and sum is the release's own, read from its files and held to its
-    signed list of sums; the fingerprints are computed from the keys at this
-    build and held to the ones docs/releases.md publishes. -#}
+    signed list of sums. The page offers no key's public half: the test
+    key's left with its retirement (D-20270102-1043-26). -#}
 {%- set package = release.package if release else "atomos_<debian-version>_amd64.deb" %}
 {%- set what = {
   "package": "The Debian package for Debian 13 on amd64: the command line, the programs it puts into the images it builds, its manual pages and shell completions, and the atomos Manual.",
@@ -21,7 +21,7 @@
   <section aria-labelledby="release-title">
     <h2 id="release-title">{% if release %}atomos {{ release.version }}{% else %}What a release holds{% endif %}</h2>
     {%- if not release %}
-    <p class="notice" data-claim="releases">No release is published yet. What exists today is the release key below, whose two fingerprints you can check now. A release appears on this page once a run of every test passes on the one build that is released: its package, each file with its size and SHA-256 sum, and the steps to check and install it. Until then, atomos is built from <a href="{{ site.repository }}">its source</a>.</p>
+    <p class="notice" data-claim="releases">No release is published yet. A release appears on this page once a run of every test passes on the one build that is released: its package, each file with its size and SHA-256 sum, and the steps to check and install it. Until then, atomos is built from <a href="{{ site.repository }}">its source</a>.</p>
     {%- endif %}
     {%- if release %}
     <p class="hero__actions">
@@ -76,17 +76,6 @@
 
   <section aria-labelledby="key-title">
     <h2 id="key-title">The release key</h2>
-    <p>Its private halves were made on the machine that signs releases and are sealed to its TPM; they open for the one service that signs a release's list of sums. The fingerprint of each public half is the SHA-256 of its DER form. The repository holds the same files, so you can compare them.</p>
-    <div class="table">
-      <table>
-        <caption class="visually-hidden">The two public halves of the release key and their fingerprints</caption>
-        <thead><tr><th scope="col">Half</th><th scope="col">Fingerprint</th><th scope="col">Public key</th></tr></thead>
-        <tbody>
-          {%- for half in halves %}
-          <tr><td>{{ half.name }}</td><td class="digest">{{ half.fingerprint }}</td><td><a href="{{ half.href }}" download>{{ half.file }}</a>, and <a href="{{ half.source }}">in the repository</a></td></tr>
-          {%- endfor %}
-        </tbody>
-      </table>
-    </div>
+    <p>Every version is signed by the project's owner himself, at his own computer, with the one release key. Its public half is published in <a href="{{ site.repository }}">the project's repository</a> as <code>docs/release-key.pem</code> once he has made it; until then no release is signed, and this page offers no key to check one with.</p>
   </section>
 </div>

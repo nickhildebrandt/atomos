@@ -78,6 +78,11 @@ pub use summary::{Summary, Table};
 /// asked it, past the step's mark and place.
 const OUTCOME_INDENT: usize = 5;
 
+/// The label before why a command failed ([`Output::error`]): where nothing
+/// is drawn, the line begins with it and a space, so that a program that
+/// runs another reads that program's last word after it.
+pub const ERROR: &str = "error:";
+
 /// What a shell reports for a command a closed pipe stopped: 128 and the
 /// signal's number, 13.
 pub const THE_READER_IS_GONE: i32 = 141;
@@ -572,7 +577,7 @@ impl Output {
     /// the last thing it says. A failure an entry names is said as that
     /// [`Output::finding`].
     pub fn error(&self, text: &str) {
-        self.labelled(&self.shared.look.bad("error:"), &escaped(text));
+        self.labelled(&self.shared.look.bad(ERROR), &escaped(text));
     }
 
     /// A label and a text, escaped both: the text's first line beside the
@@ -632,7 +637,7 @@ impl Output {
                 &record.named(),
             ));
         } else if level == log::Level::Error {
-            self.labelled(&look.bad("error:"), &message);
+            self.labelled(&look.bad(ERROR), &message);
         }
         let doing = match level {
             log::Level::Error => None,

@@ -44,15 +44,13 @@ boot menu and the firmware's boot entry follow.
    release key the programs trust is `docs/release-key.pem`, the public
    half of a composite key as one PEM block `PUBLIC KEY` (0353), read as
    the program is compiled by the one crate that verifies the release
-   index, `atomos-release-index`, and compiled in by no other. A Debian
-   package of a release is still signed with another key, the pair
+   index, `atomos-release-index`, and compiled in by no other. The pair
    `docs/release-key-ed25519.pem` and `docs/release-key-mldsa87.pem`
-   (decision 0115; a test key until D-20261222-2202's end), which the
-   release page, `INSTALL.txt`, `ci/release-install.sh` and the README
-   name: until the block 03-releasebom2 moves those places to the
-   composite key in `docs/release-key.pem`, a maker who publishes
-   packages replaces those two files too, or their release page and
-   installation check name atomos's pair. The name the system
+   this paragraph named as the key of a Debian package was the test key
+   (decision 0115), retired on 2027-01-02 and gone from the repository
+   (D-20270102-1043-26): a package is checked with `docs/release-key.pem`
+   as well (`ci/release-install.sh`), and the block 03-releasebom2 moves
+   the release page and `INSTALL.txt` to it. The name the system
    goes by is `docs/system-name`, its one line, read as the program is
    compiled by `atomos-namespace`; every place that writes the system's
    name reads it (`os-release`'s `NAME=` and `ID=`, the firmware's boot
