@@ -180,6 +180,11 @@ pub enum Rule<'a> {
     /// session slice ([`unit::session_group`]): a part of a session the
     /// image runs as a unit of its own -- the login screen.
     SessionUnit(&'a str),
+    /// A process of this system unit in the system's slice
+    /// ([`unit::system_group`]), whichever account it runs as: another
+    /// system service of an account of its own -- a person's credential
+    /// store.
+    SystemUnit(&'a str),
     /// A process of the person in front of the machine: its session in
     /// the foreground of a seat, opened at the machine.
     ActiveLocalSession,
@@ -1456,6 +1461,81 @@ mod tests {
             judged_screen(&roots, SCREEN),
             Err(Refusal::Unreadable { .. })
         ));
+    }
+
+    /// The person's credential store's unit, as the tests judge a caller
+    /// by a system unit.
+    const STORE: &str = "atomos-credentials-store@1000.service";
+
+    /// Writes that the group of the system unit `unit` lists `procs`.
+    fn system_listing(roots: &Roots, unit: &str, procs: &str) {
+        let group = roots
+            .groups
+            .join(super::unit::system_group(unit).trim_start_matches('/'));
+        std::fs::create_dir_all(&group).expect("a group");
+        std::fs::write(group.join("cgroup.procs"), procs).expect("its processes");
+    }
+
+    /// A caller judged by [`Rule::SystemUnit`] of `unit` under `roots`:
+    /// the test's own process, as the kernel names it.
+    fn judged_system(roots: &Roots, unit: &str) -> Result<super::Admitted, Refusal> {
+        let (near, _far) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        Caller::of(&near)
+            .expect("named by the kernel")
+            .admitted(roots, &[Rule::SystemUnit(unit)])
+    }
+
+    /// Verifies: REQ-SECRETS-78. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_process_of_a_system_unit_is_judged_by_its_own_group_whichever_its_account() {
+        let at = tempfile::tempdir().expect("a directory");
+        let uid = atomos_syscall::process::getuid().as_raw();
+        let own = std::process::id();
+        let roots = rooted(&at.path().join("listed"), None, &[]);
+        system_listing(&roots, STORE, &format!("7\n{own}\n"));
+        let judged = judged_system(&roots, STORE).expect("its unit's");
+        assert_eq!(judged.user().uid(), uid);
+        assert_eq!(judged.pid(), Some(own));
+        // Not listed there: another process of the unit's, the unit not
+        // running, another person's instance listing the process, and the
+        // same name in the account's session slice.
+        let expected = |unit: &str| {
+            Err(format!(
+                "process {own} of user {uid} is admitted by none of the rules: not in the \
+                 system's {unit}"
+            ))
+        };
+        let outside = |roots: &Roots, unit: &str| {
+            judged_system(roots, unit)
+                .map(|_| ())
+                .map_err(|refusal| said(&refusal))
+        };
+        let roots = rooted(&at.path().join("other"), None, &[]);
+        system_listing(&roots, STORE, "7\n");
+        assert_eq!(outside(&roots, STORE), expected(STORE));
+        let roots = rooted(&at.path().join("stopped"), None, &[]);
+        assert_eq!(outside(&roots, STORE), expected(STORE));
+        let roots = rooted(&at.path().join("another's"), None, &[]);
+        system_listing(
+            &roots,
+            "atomos-credentials-store@1001.service",
+            &format!("{own}\n"),
+        );
+        assert_eq!(outside(&roots, STORE), expected(STORE));
+        let roots = rooted(&at.path().join("session"), None, &[]);
+        let group = roots
+            .groups
+            .join(super::unit::session_group(uid, STORE).trim_start_matches('/'));
+        std::fs::create_dir_all(&group).expect("a group");
+        std::fs::write(group.join("cgroup.procs"), format!("{own}\n")).expect("listed");
+        assert_eq!(outside(&roots, STORE), expected(STORE));
+        // A unit that is no component: refused before anything is read.
+        for unit in ["", "..", "a/b.service"] {
+            assert!(
+                matches!(judged_system(&roots, unit), Err(Refusal::Unnamable { .. })),
+                "{unit:?}"
+            );
+        }
     }
 
     #[test]

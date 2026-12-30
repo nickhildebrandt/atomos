@@ -777,9 +777,9 @@ fn carried_by_atomos(interposed: &Interposed, secret: &[u8]) -> (Vec<u8>, Vec<u8
         attributes: FIXED,
         policy: pcr_7.try_into().expect("a SHA-256 digest"),
     };
-    let pair = tpm.seal(KEPT, &sealing, secret).expect("sealed");
+    let pair = tpm.seal(KEPT, &sealing, secret, None).expect("sealed");
     let opened = tpm
-        .unseal(KEPT, &pair, &[Step::Pcrs(vec![7])])
+        .unseal(KEPT, &pair, &[Step::Pcrs(vec![7])], None)
         .expect("unsealed");
     assert_eq!(opened.expose_secret(), secret);
     last_carried(interposed)

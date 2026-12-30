@@ -205,7 +205,7 @@ impl Tpm {
         let area = public_of(template)
             .marshal()
             .map_err(|why| refused("TPM2_Create", &why))?;
-        created(&self.context, parent, &area, &[])
+        created(&self.context, parent, &area, &[], &[])
     }
 
     /// `pair` loaded under the persistent `parent` (`TPM2_Load`) and its
@@ -235,18 +235,20 @@ fn described(context: &Context, object: &Object<'_>) -> Result<ObjectPublic, Err
 }
 
 /// The object of the marshalled template `area` made under the persistent
-/// `parent`, holding `data` where it is a sealed data object, in a session
-/// salted by the parent and bound to it.
+/// `parent`, holding `data` where it is a sealed data object, its
+/// authorization value `auth` (none where empty), in a session salted by
+/// the parent and bound to it.
 pub(super) fn created(
     context: &Context,
     parent: u32,
     area: &[u8],
     data: &[u8],
+    auth: &[u8],
 ) -> Result<KeyPair, Error> {
     let parent = kept(context, parent)?;
     let session = salted(context, &parent, SessionKind::Hmac)?;
     let (wrapped, public) = context
-        .create(&parent, &[Auth::Session(&session)], area, data, &[])
+        .create(&parent, &[Auth::Session(&session)], area, data, auth)
         .map_err(|why| refused("TPM2_Create", &why))?;
     Ok(KeyPair { public, wrapped })
 }
@@ -267,7 +269,7 @@ pub(super) fn load<'c>(
             &pair.wrapped,
             &pair.public,
         )
-        .map_err(|why| refused("TPM2_Load", &why))
+        .map_err(|why| super::refused_to_load(&why))
 }
 
 /// The public area of an ECDSA signing key `template` describes: its name

@@ -1474,6 +1474,7 @@ pub(crate) fn set(
     let path = &existing(config)?;
     crate::register::untouched(entry)?;
     ours(entry)?;
+    unmade(path, entry)?;
     // Typed: only where a person is at the terminal to type it.
     anyhow::ensure!(
         !matches!(given, Given::Typed) || (std::io::stdin().is_terminal() && !asking.yes()),
@@ -1597,6 +1598,35 @@ fn ours(entry: &str) -> Result<(), Error> {
     )
 }
 
+/// An entry of the vault at `path` that atomos did not make for a
+/// workload: one it made for a workload's `generated` (roadmap M5.37) --
+/// atomos's, whose generation keeps the instant it was made, as no value
+/// `--generate` drew does -- is never a person's to set, to rename or to
+/// remove: removed, the build would make it again at generation 1, and a
+/// number its workload's copies had seen would come back (Q-383). Read in
+/// the clear, before anything is asked.
+///
+/// # Errors
+///
+/// An entry atomos made for a workload, said with what changes it; a vault
+/// that does not read.
+fn unmade(path: &Path, entry: &str) -> Result<(), Error> {
+    let written = read_vault(path)?;
+    let sealed = project::read(&written).context(format!("reading {}", path.display()))?;
+    let for_a_workload = sealed.is_generated(entry)
+        && sealed
+            .generations(entry)
+            .is_some_and(|generations| generations.active().since.is_some());
+    anyhow::ensure!(
+        !for_a_workload,
+        "atomos made {entry:?}, and nobody sets, renames or removes it by hand: a value nobody \
+         chose is one nobody typed, and its generations only rise -- removed, it would be made \
+         again at generation 1. `atomos key rotate workload-secret --of {entry}` makes its next \
+         generation, and a workload that is to read another entry names it in its `generated`"
+    );
+    Ok(())
+}
+
 /// Give the entry `from` the name `to`. What references `from` has to say
 /// `to` afterwards: said where the configuration does.
 ///
@@ -1616,6 +1646,7 @@ pub(crate) fn rename(
     crate::register::untouched(to)?;
     ours(from)?;
     ours(to)?;
+    unmade(path, from)?;
     let held = names(path)?;
     renamable(config, (from, to), |name| {
         held.iter().any(|each| each == name)
@@ -1885,14 +1916,15 @@ pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<(), Error> {
 /// Destroy an entry and the secret it holds -- or, named
 /// `machines/<machine>`, a machine's compartment (`compartment_deleted`),
 /// confirmed by the machine's name: `named` is the name `--yes` was given.
+/// Never an entry atomos made for a workload ([`unmade`]).
 ///
 /// # Errors
 ///
 /// If the vault cannot be opened or written, a name with a `/` is no
 /// compartment's, there is no such entry or compartment, a compartment's
 /// deletion is not confirmed, a name is given for an entry, which no name
-/// confirms, or the entry is one the register keeps
-/// ([`crate::register::untouched`]).
+/// confirms, the entry is one the register keeps
+/// ([`crate::register::untouched`]), or atomos made it for a workload.
 pub(crate) fn delete(
     config: &Path,
     entry: &str,
@@ -1908,6 +1940,7 @@ pub(crate) fn delete(
             Compartment::named(entry).with_context(|| format!("{entry:?} names no compartment"))?;
         return compartment_deleted(config, &compartment, named, asking, output);
     }
+    unmade(path, entry)?;
     if let Some(name) = named {
         anyhow::bail!(
             "--yes={name} confirms the deletion of a machine's vault by the machine's name, and \
@@ -2120,6 +2153,27 @@ pub(crate) fn names(path: &Path) -> Result<Vec<String>, Error> {
     let written = read_vault(path)?;
     let sealed = project::read(&written).context(format!("reading {}", path.display()))?;
     Ok(sealed.names().map(str::to_owned).collect())
+}
+
+/// The generations of each entry of the project's vault at `path`,
+/// read in the clear as its names are (decision 0060 as amended
+/// 2026-12-30): none where there is no vault.
+///
+/// # Errors
+///
+/// If the file is there and cannot be read or is not a project's vault.
+pub(crate) fn generations(
+    path: &Path,
+) -> Result<atomos_config::workload::projection::Generations, Error> {
+    if !path.exists() {
+        return Ok(atomos_config::workload::projection::Generations::new());
+    }
+    let written = read_vault(path)?;
+    let sealed = project::read(&written).context(format!("reading {}", path.display()))?;
+    Ok(sealed
+        .names()
+        .filter_map(|name| sealed.generations(name).map(|kept| (name.to_owned(), kept)))
+        .collect())
 }
 
 /// The text of the vault at `path`.

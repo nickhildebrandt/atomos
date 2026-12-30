@@ -586,7 +586,7 @@ fn what_loading_an_enforced_profile_costs_the_boot_is_measured_in_pairs() {
 const CONFINED_IMAGE: &str = "atomos.test/confined:1";
 
 /// The program a member and its pod run, below the crate.
-const CONFINED: &str = "tests/qemu/enforced/confined.rs";
+const CONFINED: &str = "tests/programs/confined.rs";
 
 /// The test of the operator's own the member is given: [`CONFINED`]'s
 /// program run as root with the image's archive, k3s's program, the

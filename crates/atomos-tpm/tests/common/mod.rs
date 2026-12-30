@@ -9,6 +9,7 @@ use std::path::Path;
 use atomos_cryptography::tpm::{self, Device, Tpm};
 use atomos_testkit::tpm::{Emulator, PolicyKey as PolicyKeyFile};
 use atomos_tpm::Error;
+use atomos_tpm::parent::{self, StorageParent};
 use atomos_tpm::policy::{PolicyKey, policy_pcr};
 
 /// An image's PCR-policy key, made for the run.
@@ -43,6 +44,11 @@ pub(crate) fn opened(emulator: &Emulator) -> Tpm {
         port: emulator.port(),
     })
     .expect("the TPM answers")
+}
+
+/// The storage parent of `tpm`.
+pub(crate) fn parent_of(tpm: &mut Tpm) -> StorageParent {
+    parent::take(tpm).expect("a storage parent")
 }
 
 /// The answer the TPM refused a policy with, or a panic naming what came.

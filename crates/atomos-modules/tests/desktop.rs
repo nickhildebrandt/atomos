@@ -1975,7 +1975,9 @@ fn a_desktop_carries_the_applications_its_configuration_chooses_said_either_way(
     use atomos_modulekit::module::Legacy as _;
 
     let every = atomos_programs::applications();
-    let declared: BTreeSet<&str> = every
+    // What any program a desktop may take declares: an application's, and
+    // one every desktop takes -- the login daemon's TPM stack.
+    let declared: BTreeSet<&str> = atomos_programs::desktop()
         .iter()
         .flat_map(|program| program.packages.iter().copied())
         .collect();

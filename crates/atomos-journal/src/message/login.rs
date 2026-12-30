@@ -320,6 +320,149 @@ messages! {
                  it, mend what they name, and log in again.",
         finding: None,
     };
+
+    /// A person's store key was handed to their store.
+    LOGIN_STORE_KEY_HANDED = Message {
+        id: 0xddd7_999f_87be_40a9_8bd7_7897_0cb2_a38d,
+        name: "login-store-key-handed",
+        subject: "A person's store key is handed to their store",
+        explanation: "A person logged in or unlocked their screen with their password, \
+                      which opened their store key with this machine's TPM, and the \
+                      key went to their store, the one holder of their passwords and \
+                      keys, which said it took it. The entry names the account.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A person's store key could not be handed to their store.
+    LOGIN_STORE_KEY_NOT_HANDED = Message {
+        id: 0x9daf_a6f8_6602_44ab_abda_7bf9_1b95_290f,
+        name: "login-store-key-not-handed",
+        subject: "A person's store key could not be handed to their store",
+        explanation: "A person's password opened their store key, and the key did not \
+                      reach their store: its socket could not be reached, the process \
+                      there is not the person's store unit, or it did not say it took \
+                      the key. The person's session runs, and their passwords and keys \
+                      stay locked until the key reaches the store at their next unlock \
+                      or login. The entry names the account and why.",
+        remedy: "Read the entries of the person's store unit, \
+                 atomos-credentials-store@<uid>.service, and mend what they name; \
+                 then lock the screen and unlock it.",
+        finding: None,
+    };
+
+    /// A person's store key could not be opened or made.
+    LOGIN_STORE_KEY_NOT_OPENED = Message {
+        id: 0x1400_35ba_9a90_4ff5_803d_e66d_1148_f612,
+        name: "login-store-key-not-opened",
+        subject: "A person's store key could not be opened or made",
+        explanation: "A person's password was right, and their store key was neither \
+                      opened nor made: the TPM is in dictionary-attack lockout after \
+                      wrong passwords, could not be reached, or refused; or the key's \
+                      file could not be read, written, or is no store key. The \
+                      person's session runs without the key, and their passwords and \
+                      keys stay locked. The entry names the account and why.",
+        remedy: "Where the TPM is in lockout, wait out its recovery time and unlock \
+                 the screen again; otherwise mend what the entry names.",
+        finding: None,
+    };
+
+    /// A person's store key was sealed anew under a changed password.
+    LOGIN_STORE_KEY_RESEALED = Message {
+        id: 0xef84_c44a_1d5c_46d6_9e12_9637_f022_bf97,
+        name: "login-store-key-resealed",
+        subject: "A person's store key is sealed anew under their changed password",
+        explanation: "A person's password was changed where their store key was not \
+                      sealed anew -- on another machine, in Identity, or by a program \
+                      of this one --, so it opened nothing; the person gave the \
+                      password before, which opened it, and the key is now sealed \
+                      under the current password. The entry names the account.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A person's store key was set aside, and a new one made.
+    LOGIN_STORE_KEY_SET_ASIDE = Message {
+        id: 0xad7e_a452_03af_4665_82c3_2477_d357_e6bc,
+        name: "login-store-key-set-aside",
+        subject: "A person's store key is set aside, and a new one made",
+        explanation: "A person's password opened nothing of their store key, and the \
+                      person said they do not know the password they had before -- \
+                      their password was reset, or the one before is forgotten. The \
+                      key's file is kept aside, never deleted, so that the password \
+                      before, found again, still opens it; a new key is made under the \
+                      current password, and the store keeps its files aside as \
+                      locked, to be opened with the person's recovery code. The entry \
+                      names the account and the file kept aside.",
+        remedy: "The person opens their locked passwords and keys with their \
+                 recovery code, in Passwords and Keys.",
+        finding: None,
+    };
+
+    /// A password given as the one before opened nothing of a person's
+    /// store key.
+    LOGIN_STORE_KEY_PREVIOUS_WRONG = Message {
+        id: 0x08c7_b4a4_6f89_4457_b8f0_83fe_4dac_510b,
+        name: "login-store-key-previous-wrong",
+        subject: "A password given as the one before opened nothing of a store key",
+        explanation: "A person whose password was changed elsewhere was asked for the \
+                      password they had before, and the one they gave opened nothing \
+                      of their store key: nothing was changed, and they are asked \
+                      again. Each try is counted against the account by the one \
+                      password policy, as a guess at a password, and the TPM counts \
+                      it against its dictionary-attack protection. The entry names \
+                      the account.",
+        remedy: "Nothing, where the person tries again; many of them for one account \
+                 are guesses at its password before.",
+        finding: None,
+    };
+
+    /// A person's store key was made by another TPM: set aside, and a new
+    /// one made.
+    LOGIN_STORE_KEY_REPLACED = Message {
+        id: 0x3279_366d_50fc_4a9e_8f28_4d02_654a_039b,
+        name: "login-store-key-replaced",
+        subject: "A person's store key was sealed by another TPM, and is set aside",
+        explanation: "A security event. This machine's TPM answered that the object of \
+                      a person's store key is not its own (TPM_RC_INTEGRITY as it \
+                      was loaded): the TPM was cleared, the mainboard replaced, or \
+                      the file was brought from another machine. Nothing of it can be \
+                      opened on this TPM. The file is kept aside, never deleted, a \
+                      new store key is made under the person's password, and the \
+                      store keeps its files aside as locked, to be opened with the \
+                      person's recovery code; the person is told. The entry names \
+                      the account and the file kept aside.",
+        remedy: "Find out why the TPM changed: a clear or a replaced mainboard that \
+                 nobody of this machine did is an attack on it. The person opens \
+                 their locked passwords and keys with their recovery code, in \
+                 Passwords and Keys.",
+        finding: None,
+    };
+
+    /// A password before was not tried: the TPM's count of failures stands
+    /// at its limit; the person is let in with their store shut.
+    LOGIN_OFFLINE_TRIES_USED_UP = Message {
+        id: 0x0515_b363_ab6d_4f3e_b82e_8733_e9c6_da13,
+        name: "login-offline-tries-used-up",
+        subject: "A password before was not tried: the TPM's count of failures stands at its limit",
+        explanation: "A person whose password was changed elsewhere signed in, and the \
+                      password they had before, which nothing online vets, could not be \
+                      tried: the TPM's own count of failed passwords stood at four, or \
+                      one below the TPM's lockout where that is lower \
+                      (D-20261230-0240-6, one count, the TPM's own), so that no \
+                      sequence of guesses reaches the TPM's lockout. The count is the \
+                      whole machine's: one person's wrong tries make every other \
+                      person's guess at a password before wait too. The TPM was not \
+                      asked; the person, whose password the sign-in accepted, is let in \
+                      with their passwords and keys shut, and told to sign in again \
+                      after the wait to be asked for the password before, as the TPM \
+                      heals one failure each interval it runs. The entry names the \
+                      account, the TPM's count, its lockout and its interval, and the \
+                      seconds until the next try at the latest.",
+        remedy: "Nothing, where the person tries again later; many of them are \
+                 guesses at a password on this machine, whoever makes them.",
+        finding: None,
+    };
 }
 
 /// The field that names the account an entry is about, as `/etc/passwd`

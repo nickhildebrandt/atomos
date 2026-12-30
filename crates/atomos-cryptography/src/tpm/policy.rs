@@ -59,6 +59,8 @@ pub enum Trial {
     /// `TPM2_PolicyOR` of these branches, as [`Step::Or`]: a trial session
     /// checks no branch against the digest so far.
     Or(Vec<[u8; 32]>),
+    /// `TPM2_PolicyAuthValue`, as [`Step::AuthValue`].
+    AuthValue,
 }
 
 /// One step of a policy, in the order a session is walked through it.
@@ -73,6 +75,11 @@ pub enum Step {
     /// digest: the session's digest so far, where it is one of them,
     /// replaced by the digest of them all.
     Or(Vec<[u8; 32]>),
+    /// `TPM2_PolicyAuthValue`: the object's authorization value asked for
+    /// beside the policy, proved by the session's HMAC -- the value itself
+    /// never sent -- and a wrong one counted against the TPM's
+    /// dictionary-attack protection where the object is not `noDA`.
+    AuthValue,
 }
 
 /// The public area an RSA key outside the TPM is loaded as to check a
@@ -234,6 +241,7 @@ pub(super) fn walked(
             Step::Pcrs(pcrs) => policy_pcrs(context, session, pcrs, &[])?,
             Step::Authorise(authorization) => authorised(context, session, authorization)?,
             Step::Or(branches) => policy_or(context, session, branches)?,
+            Step::AuthValue => auth_value(context, session)?,
         }
     }
     Ok(())
@@ -361,6 +369,13 @@ fn policy_or(context: &Context, session: &Object<'_>, branches: &[[u8; 32]]) -> 
         .map_err(|why| refused_in_policy("TPM2_PolicyOR", &why))
 }
 
+/// `TPM2_PolicyAuthValue` in `session`.
+fn auth_value(context: &Context, session: &Object<'_>) -> Result<(), Error> {
+    context
+        .policy_auth_value(session)
+        .map_err(|why| refused_in_policy("TPM2_PolicyAuthValue", &why))
+}
+
 /// The rest of [`Tpm::trial`], `session` started: walked as a policy
 /// session is, each step given what it would check.
 fn tried(context: &Context, session: &Object<'_>, steps: &[Trial]) -> Result<[u8; 32], Error> {
@@ -385,6 +400,7 @@ fn tried(context: &Context, session: &Object<'_>, steps: &[Trial]) -> Result<[u8
                 })?;
             }
             Trial::Or(branches) => policy_or(context, session, branches)?,
+            Trial::AuthValue => auth_value(context, session)?,
         }
     }
     let digest = context

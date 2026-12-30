@@ -52,6 +52,7 @@ the clock moved.
    | a site's root and intermediates | `atomos_vault::authority`'s `ROOT_DAYS` and `INTERMEDIATE_DAYS` (Q-162: ten years, a year at most) | root by a command; intermediates at every boot |
    | an SSH host certificate | `atomos_vault::ssh::certificate`'s `CERTIFICATE_DAYS` and `RENEWED_DAYS` (decision 0268) | by a build that opens the vault |
    | an administrator's key | `atomos_vault::administrator`'s `YEARS` and `GRACE` (Q-389) | by a command |
+   | a workload's generated secret | none; `atomos validate` advises a rotation past the build's `generations::BOUND`, 90 days (roadmap M5.37) | when an operator asks, by a command; then by the builds that follow, a phase each |
    | a machine's TLS certificate | `atomos-cryptography`'s server `VALID_DAYS` | itself |
    | an update's manifest | `atomos_update::manifest::VALID_DAYS` | by publishing again |
    | the release index and its timestamp | `atomos_release_index::sign`'s `INDEX_LIFETIME` and `TIMESTAMP_LIFETIME` | 30 days (D-20261227-2253-10, PF5); by a release, and in a month without one as the coordinator settles (not decided yet); the timestamp goes (D-20261227-1526-9) |
@@ -110,6 +111,35 @@ blocks watchall and lifetimes; today the runtime entry
 4. Where the authority's key left with somebody, rotate with `atomos key
    rotate ssh-host-authority --at-once`: the old one is trusted no longer
    from the next build on.
+
+### A workload's generated secret
+
+1. No age rotates it by itself: a workload's own key turns when an
+   operator asks (the coordinator's ruling of 2026-12-30), as a rotation
+   ends every session the workload signed with the one before. `atomos
+   validate` says each one's generation and age, and advises its rotation
+   past 90 days.
+2. `atomos key rotate workload-secret --of <entry>` stages the next
+   generation beside the active one. From then on each build of a member
+   of the project's cluster moves the rotation one phase, the build's
+   summary saying which: made active once every member runs an image built
+   while it was staged, the workload's copies replaced one by one; the one
+   before retired once every member runs an image that presents the new
+   one. The command moves a phase too, and refuses one whose images are
+   not out yet, naming the entry.
+3. Publish every member after each phase's build. What a member runs is
+   the record of the build of the version it was published last, kept
+   where `atomos publish` keeps its versions: a member published from
+   another keys directory (`--keys`) or never published waits the phase,
+   and the build's summary says so and why. Each phase's image is a
+   version of its own, as `atomos publish` refuses a second image of one
+   version: `atomos lock update` before the build where the lock has not
+   moved (roadmap M9.78).
+4. Where the value left with somebody, rotate it the same way at once. The
+   leaked value stays active until phase 2 is published and accepted until
+   phase 3 is: two publications, which no command shortens -- a
+   counterpart that accepts the old value is one that has not yet been
+   given the new one.
 
 ### The release key's ceremony
 

@@ -91,6 +91,14 @@ fn built_from(
     asked.programs.crates(names)
 }
 
+/// What a build made for the project, beside the image: what the project
+/// derives, the vault lacking it, and what it made and rotated for the
+/// project's workloads (roadmap M5.37).
+struct ForTheProject {
+    derived: Vec<crate::derived::Made>,
+    generated: Vec<(String, crate::generations::Step)>,
+}
+
 /// Everything a build has before its route is known: the configuration read,
 /// the programs and paths checked, the cache open, the material loaded and the
 /// plan derived -- each a step the reader sees, before the count of them all.
@@ -109,8 +117,8 @@ struct Ready {
     /// What each of the programs handed is built from, by the list the
     /// release wrote beside it.
     crates: atomos_engine::sbom::crates::Lists,
-    /// What the project derives that this build made, the vault lacking it.
-    derived: Vec<crate::derived::Made>,
+    /// What this build made for the project.
+    for_the_project: ForTheProject,
     named: placing::Named,
     registry: atomos_modulekit::registry::Registry,
     /// The cache the build keeps its results in, where it is, how much it
@@ -394,6 +402,12 @@ fn ready(
     // it is read from beside the project: the root the machine trusts, the
     // key the other end of a link is configured with (M3.5).
     let derived = crate::derived::by_the_build(place, &read.config, (route, asking))?;
+    // What the build makes for the project's workloads, and the phase each
+    // one's rotation takes (roadmap M5.37): before the machine's vault is
+    // made from the project's, and before the workloads' objects are
+    // derived again with the generations it leaves.
+    let generated = crate::generations::by_the_build(place, (route, asking))?;
+    crate::generations::rederived(place, &mut read.config)?;
     if let reading::Secrets::Held { unmade, .. } = &mut read.secrets {
         unmade.clear();
     }
@@ -484,7 +498,7 @@ fn ready(
         programs,
         vaulted,
         crates,
-        derived,
+        for_the_project: ForTheProject { derived, generated },
         named,
         registry,
         cache,
@@ -772,7 +786,7 @@ pub(crate) fn build(
         programs,
         vaulted,
         crates,
-        derived,
+        for_the_project,
         named,
         registry,
         cache,
@@ -859,7 +873,7 @@ pub(crate) fn build(
                 built: &built,
                 kept_in: &kept_in,
                 signed_in: &place.shared_keys(),
-                derived: &derived,
+                for_the_project: &for_the_project,
                 written: &written,
                 why: ran_because(earlier.as_ref(), &built),
                 lock,
@@ -942,8 +956,8 @@ struct Done<'a> {
     /// The project's keys directory, which holds the db key the image is
     /// signed with (D-20261213-0062).
     signed_in: &'a Path,
-    /// What the project derives that the build made.
-    derived: &'a [crate::derived::Made],
+    /// What the build made for the project.
+    for_the_project: &'a ForTheProject,
     written: &'a [PathBuf],
     /// Why the steps that ran did, when any did.
     why: Option<Summary>,
@@ -1111,14 +1125,15 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
         built,
         kept_in,
         signed_in,
-        derived,
+        for_the_project,
         written,
         why,
         lock,
         ..
     } = done;
     let mut said = summary(display, named, *read, built, signed_in, route);
-    crate::derived::told(derived, &mut said);
+    crate::derived::told(&for_the_project.derived, &mut said);
+    crate::generations::told(&for_the_project.generated, &mut said);
     let mut tables = vec![said];
     tables.extend([why, lock].into_iter().flatten().cloned());
     if !built.material.is_empty() {

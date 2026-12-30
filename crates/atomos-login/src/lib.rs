@@ -13,7 +13,10 @@
 //! (`session`). A session's lock screen asks the same daemon whether its
 //! own person's password is right, and so does every other service of the
 //! machine's through PAM (`verify`): the console's `login` and polkit's
-//! helper; nobody else is answered (`caller`). The interface is Varlink,
+//! helper; nobody else is answered (`caller`). The password the greeter
+//! or a lock screen was answered for opens the person's store key with the
+//! machine's TPM, which goes to the person's store (`store_key`, decision
+//! 0316 point 4). The interface is Varlink,
 //! `de.ts13.atomos.Login` (`protocol`).
 //!
 //! A library beside the program so that the fuzz target reads calls as the
@@ -28,15 +31,23 @@ pub mod people;
 pub mod protocol;
 pub mod server;
 pub mod session;
+pub mod store_key;
 pub mod verify;
 
 /// The shared objects the program is linked against, beside the loader:
 /// Debian's, by the names decision 0039 gives them -- PAM's library among
-/// them (DQ-12), and OpenSSL's, whose SHA-256 the list of compromised
-/// passwords is looked up by (decision 0270).
-pub const LINKED: [&str; 4] = [
+/// them (DQ-12), OpenSSL's libcrypto, whose SHA-256 the list of
+/// compromised passwords is looked up by (decision 0270), and the TPM
+/// Software Stack a person's store key is sealed through (decision 0316
+/// point 4), with libssl, which the cryptography crate's TPM half links as
+/// the keyring's does.
+pub const LINKED: [&str; 8] = [
     "libc.so.6",
     "libcrypto.so.3",
     "libgcc_s.so.1",
     "libpam.so.0",
+    "libssl.so.3",
+    "libtss2-esys.so.0",
+    "libtss2-mu.so.0",
+    "libtss2-tctildr.so.0",
 ];

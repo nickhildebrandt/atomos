@@ -91,6 +91,10 @@ pub enum Keeper {
     /// 0245): the persons' profiles and what each learnt, and what its
     /// scheduled renewal learnt of each line it dials (roadmap M21.33).
     NetworkManager,
+    /// The login daemon, where it runs (roadmap M22.16, M6.36): each
+    /// person's one record on the machine and the machine's naming key
+    /// (decision 0316 point 4 as amended 2026-12-30).
+    Persons,
     /// The shipper of the machine's own metrics, where the journal's is
     /// kept and the machine runs a producer of them (roadmap M7.2): its
     /// buffer shares the journal's fate, as the cursor does.
@@ -602,8 +606,48 @@ pub const NETWORK: Place = Place {
     loss: Loss::Holding,
 };
 
+/// Every person's one record on the machine (decision 0316 point 4 as
+/// amended 2026-12-30, D-20261230-0108-4): R, sealed under the person's
+/// password and the machine's TPM, from which their store key and the key
+/// of their files derive, one file a person named by a MAC of their user
+/// id, and the machine's naming key beside them -- the login daemon's
+/// `atomos_login::store_key::DIRECTORY`. A backup restored onto another
+/// machine opens none of it: each needs this TPM.
+pub const PERSONS: Place = Place {
+    keeper: Keeper::Persons,
+    path: "/var/lib/atomos-persons",
+    dataset: "atomos-persons",
+    unit: Some("atomos-login.service"),
+    // The login daemon's own account, as its unit's `User=` will name it
+    // once the wiring lays it (roadmap M22.16).
+    user: "atomos-login",
+    group: "atomos-login",
+    // The daemon's alone: no person reads another's record, nor their own.
+    mode: 0o700,
+    // A record of under 3 KiB a person and the naming key, each written
+    // beside itself and renamed: the least room a place keeps.
+    reservation: LEAST_ROOM,
+    // Writers at once: one, the login daemon.
+    writers: 1,
+    // A record is made at a person's first login and has no moment until
+    // which it is to be there: the place's own outliving is what the claim
+    // asks.
+    content: None,
+    holds: "every person's one record on the machine, which their store key and the key of \
+            their files derive from, and the machine's naming key",
+    lost: "every person's record, so that each person's next login makes a new one: their \
+           store's passwords and keys and their files stay locked until their recovery code \
+           opens them -- every person's secrets out of reach at every start",
+    // Its unit names it in `StateDirectory=`: the login daemon opens a
+    // person's store on their record or not at all.
+    reach: Reach::Required,
+    // Every person's store locked at every start: everybody left
+    // unprotected.
+    loss: Loss::Holding,
+};
+
 /// Every place of the model, in the order a machine's are said.
-pub const PLACES: [Place; 9] = [
+pub const PLACES: [Place; 10] = [
     LEASES,
     FEEDS,
     CURSOR,
@@ -613,6 +657,7 @@ pub const PLACES: [Place; 9] = [
     TIMERS,
     BUFFER,
     NETWORK,
+    PERSONS,
 ];
 
 // No place keeps less than its writers' room: refused as the crate is
@@ -923,7 +968,11 @@ impl Config {
             // tree -- its account and unit come with the preview that lays
             // it (roadmap M21.3, the units), whose choice of subsystem this
             // arm then reads, and the reconciler's kept state with it.
-            Keeper::NetworkManager => false,
+            // Where the login daemon runs as a unit of its own: on no
+            // machine of this tree either -- its unit comes with the wiring
+            // that lays it (roadmap M22.16), whose arm here then reads the
+            // desktop that carries it, and the persons' records with it.
+            Keeper::NetworkManager | Keeper::Persons => false,
             // The buffer where its shipper runs -- a producer of metrics
             // there -- and the journal is kept: both share its fate.
             Keeper::Metrics => {
@@ -969,7 +1018,7 @@ impl Config {
 mod tests {
     use super::{
         BUFFER, CLOCK, CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, Loss, NETWORK, OWN_DATASETS,
-        PLACES, REBUILT, Reach, SCANNER_KEYS, TIMERS, Unkept, class,
+        PERSONS, PLACES, REBUILT, Reach, SCANNER_KEYS, TIMERS, Unkept, class,
     };
 
     #[test]
@@ -1026,6 +1075,13 @@ mod tests {
         assert!(NETWORK.kept_by("atomos-network-manager.service"));
         assert!(!NETWORK.kept_by("NetworkManager.service"));
         assert_eq!((NETWORK.mode, NETWORK.content), (0o700, None));
+        // The persons' records, the login daemon's alone, where it keeps
+        // them (decision 0316 point 4 as amended 2026-12-30).
+        assert_eq!(PERSONS.directory(), "atomos-persons");
+        assert_eq!(PERSONS.path, "/var/lib/atomos-persons");
+        assert!(PERSONS.kept_by("atomos-login.service"));
+        assert_eq!((PERSONS.mode, PERSONS.content), (0o700, None));
+        assert_eq!(class("atomos-persons"), Some(Class::Kept(&PERSONS)));
         // The clock's saved time: systemd-timesyncd's directory, the
         // synchronising account's, reached without its mount required.
         assert_eq!(CLOCK.directory(), "systemd/timesync");
@@ -1274,6 +1330,24 @@ mod tests {
             );
             assert!(!machine.keeps(super::Keeper::NetworkManager), "{source}");
             assert!(!machine.state_places().contains(&&NETWORK), "{source}");
+        }
+    }
+
+    /// Verifies: REQ-SECRETS-79. Technique: partition (a machine with a
+    /// pool, one without). Oracle: decision 0316 point 4 as amended
+    /// 2026-12-30 -- the persons' records are kept in their place on no
+    /// machine until the login daemon runs as a unit of its own (roadmap
+    /// M22.16): not one with a pool, nor one without.
+    #[test]
+    fn the_persons_records_are_kept_on_no_machine_until_the_login_daemon_runs_as_a_unit() {
+        let pooled = "pools:\n  - name: data\n    disks: 1\n    \
+                      datasets:\n      - name: srv\n        path: /srv\n";
+        for source in ["", pooled] {
+            let machine =
+                crate::recommended::on("networks:\n  - name: uplink\n    internet: none\n", source)
+                    .expect("the case reads");
+            assert!(!machine.keeps(super::Keeper::Persons), "{source}");
+            assert!(!machine.state_places().contains(&&PERSONS), "{source}");
         }
     }
 

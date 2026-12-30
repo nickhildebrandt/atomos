@@ -136,6 +136,8 @@ fn clustered() -> Config {
         address: "192.168.10.2".to_owned(),
         entered: atomos_config::error::Location { line: 1, column: 1 },
         objects: String::new(),
+        secrets: Vec::new(),
+        generations: atomos_config::workload::projection::Generations::new(),
     });
     config
 }

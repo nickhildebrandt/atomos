@@ -608,6 +608,15 @@ keys:
     source: english
     not: [encryption, tls]
 
+  - word: environment
+    sense: The variables a workload's program is started with that take a secret of the project's vault, each by its name with one source -- the path of the secret's file under `/run/secrets`, or the value itself.
+    form: mass
+    shape: entries
+    source: tool
+    reference: Compose Specification (environment)
+    not: [env, env_vars, environment_variables]
+    departure: Entries named by a mass noun where S-BLOCK-2 asks for a plural one -- the word of Compose, which a workload's maker writes, of the OCI image configuration's `Env` and of roadmap M5.89; the owner decides it (product question of 47-vaultsecrets).
+
   - word: every
     sense: How often something is done, a duration, the project's backups in whole days.
     form: determiner
@@ -710,6 +719,13 @@ keys:
     source: standard
     reference: RFC 1122
     not: [router, via, next_hop]
+
+  - word: generated
+    sense: The entries of the project's vault the build makes for a workload, each 256 random bits no person chose, and changes by overlapping generations when an operator asks.
+    form: participle
+    shape: values
+    source: english
+    not: [random, managed, auto]
 
   - word: group
     sense: A group of accounts by its name, the group owning a copied file, `root` where it is not written, or in a test a group the machine is to know.
@@ -1585,12 +1601,35 @@ keys:
     reason: Each entry permits forwarding from one network to another, which a route, an entry of a routing table, is not; M3.177 renames it `forwarding`, the kernel's forward path and OpenWrt's word, freeing 'route' for routes.
     not: [rules, policies]
 
+  - word: secret
+    sense: A workload's variable's source that gives it the value of a secret of the project's vault itself -- the held finding `secret-in-environment`.
+    form: singular
+    shape: value
+    source: english
+    not: [value_from, secret_value]
+
   - word: secret_changes
     sense: The brake's limits on secrets changed, as counts per hour or per day (`[2/h, 10/d]`), for one administrator or, under `project`, for every administrator together.
     form: plural
     shape: values
     source: atomos
     reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
+
+  - word: secret_file
+    sense: A workload's variable's source that gives it the absolute path of a file under `/run/secrets`, named by the variable, that holds a secret of the project's vault -- the `_FILE` convention of images.
+    form: singular
+    shape: value
+    source: tool
+    reference: Docker secrets (the `_FILE` convention)
+    not: [secret_path, path_to_secret]
+
+  - word: secret_files
+    sense: The secrets of the project's vault a workload reads as files under `/run/secrets` with no variable, each named by its entry.
+    form: plural
+    shape: values
+    source: tool
+    reference: Docker secrets
+    not: [mounted_secrets, secret_mounts]
 
   - word: secret_reads
     sense: The brake's limits on secrets read, as counts per hour or per day (`[20/h, 100/d]`), for one administrator or, under `project`, for every administrator together.
