@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	5dee6e881c3b7a9f
+inputs	e12329f36288df19
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -55,6 +55,7 @@ workspace	atomos-cbor 0.1.0	-
 workspace	atomos-ccitt 0.1.0	-
 workspace	atomos-checksum 0.1.0	-
 workspace	atomos-ci 0.1.0	-
+workspace	atomos-claims 0.1.0	-
 workspace	atomos-cli 0.1.0	-
 workspace	atomos-clipboard-history 0.1.0	-
 workspace	atomos-clocks 0.1.0	-
@@ -299,6 +300,7 @@ workspace	atomos-system-settings-model 0.1.0	-
 workspace	atomos-systemd-client 0.1.0	-
 workspace	atomos-template 0.1.0	-
 workspace	atomos-terminal-text 0.1.0	-
+workspace	atomos-test-handed 0.1.0	-
 workspace	atomos-test-harness 0.1.0	-
 workspace	atomos-test-image 0.1.0	-
 workspace	atomos-test-setup 0.1.0	-
@@ -712,6 +714,7 @@ workspace-tests	atomos-cbor 0.1.0	-
 workspace-tests	atomos-ccitt 0.1.0	-
 workspace-tests	atomos-checksum 0.1.0	-
 workspace-tests	atomos-ci 0.1.0	-
+workspace-tests	atomos-claims 0.1.0	-
 workspace-tests	atomos-cli 0.1.0	-
 workspace-tests	atomos-clipboard-history 0.1.0	-
 workspace-tests	atomos-clocks 0.1.0	-
@@ -956,6 +959,7 @@ workspace-tests	atomos-system-settings-model 0.1.0	-
 workspace-tests	atomos-systemd-client 0.1.0	-
 workspace-tests	atomos-template 0.1.0	-
 workspace-tests	atomos-terminal-text 0.1.0	-
+workspace-tests	atomos-test-handed 0.1.0	-
 workspace-tests	atomos-test-harness 0.1.0	-
 workspace-tests	atomos-test-image 0.1.0	-
 workspace-tests	atomos-test-setup 0.1.0	-
@@ -1540,6 +1544,7 @@ release	atomos-system-settings-model 0.1.0	-
 release	atomos-systemd-client 0.1.0	-
 release	atomos-template 0.1.0	-
 release	atomos-terminal-text 0.1.0	-
+release	atomos-test-handed 0.1.0	-
 release	atomos-test-image 0.1.0	-
 release	atomos-test-setup 0.1.0	-
 release	atomos-test-world 0.1.0	-
@@ -1967,6 +1972,7 @@ atomos-cli	atomos-syscall-process 0.1.0	-
 atomos-cli	atomos-systemd-client 0.1.0	-
 atomos-cli	atomos-template 0.1.0	-
 atomos-cli	atomos-terminal-text 0.1.0	-
+atomos-cli	atomos-test-handed 0.1.0	-
 atomos-cli	atomos-test-image 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-text-location 0.1.0	-
@@ -2230,6 +2236,7 @@ atomos-manual-build	atomos-sysroot 0.1.0	-
 atomos-manual-build	atomos-systemd-client 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
 atomos-manual-build	atomos-terminal-text 0.1.0	-
+atomos-manual-build	atomos-test-handed 0.1.0	-
 atomos-manual-build	atomos-test-image 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-text-location 0.1.0	-
