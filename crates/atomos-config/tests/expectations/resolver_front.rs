@@ -37,7 +37,8 @@ pub(super) fn a_router_serving_dns_over_tls(
 /// claimed loaded and enforcing, broken by taking the profile away and
 /// stopping the unit and mended by the one loader and a start, the unit
 /// claimed after that loader -- and the front is no debt; where the
-/// machine serves no network, it runs no front and enforces none.
+/// machine serves no network, it runs no front and enforces no profile of
+/// one.
 #[test]
 fn the_resolver_s_front_runs_under_its_profile_enforced_where_dns_over_tls_is_served() {
     use atomos_config::expectations::{
@@ -46,6 +47,7 @@ fn the_resolver_s_front_runs_under_its_profile_enforced_where_dns_over_tls_is_se
     };
     use atomos_config::machine::Subsystem;
     use atomos_config::schema::dns::SERVED_UNIT;
+    use atomos_config::schema::time::SYNCHRONISED_WAITER_UNIT;
     assert!(is_enforced(SERVED_UNIT), "{ENFORCED:?}");
     assert!(
         UNPROFILED.iter().all(|row| row.unit != SERVED_UNIT),
@@ -56,10 +58,15 @@ fn the_resolver_s_front_runs_under_its_profile_enforced_where_dns_over_tls_is_se
         atomos_config::schema::dns::served_names(&served).is_some(),
         "the router serves DNS over TLS"
     );
-    // Beside the status agent every machine runs (decision 0302).
+    // Beside the waiter of the clock synchronised and the status agent,
+    // which every machine runs (decision 0302).
     assert_eq!(
         enforced_on(&served),
-        [atomos_config::schema::telemetry::STATUS_UNIT, SERVED_UNIT]
+        [
+            SYNCHRONISED_WAITER_UNIT,
+            atomos_config::schema::telemetry::STATUS_UNIT,
+            SERVED_UNIT
+        ]
     );
     let expectations = atomos_config::expectations::derive(&served);
     let enforced = claim(

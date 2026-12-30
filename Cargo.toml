@@ -116,7 +116,6 @@ members = [
     "crates/atomos-ntp",
     "crates/atomos-time",
     "crates/atomos-time-interface",
-    "crates/atomos-time-record",
     "crates/atomos-etcd",
     "crates/atomos-hardware",
     "crates/atomos-brake",
@@ -956,7 +955,6 @@ atomos-text-editor-model = { path = "crates/atomos-text-editor-model", version =
 atomos-text-location = { path = "crates/atomos-text-location", version = "0.1.0" }
 atomos-time = { path = "crates/atomos-time", version = "0.1.0" }
 atomos-time-interface = { path = "crates/atomos-time-interface", version = "0.1.0" }
-atomos-time-record = { path = "crates/atomos-time-record", version = "0.1.0" }
 atomos-files-model = { path = "crates/atomos-files-model", version = "0.1.0" }
 atomos-document-scanner-model = { path = "crates/atomos-document-scanner-model", version = "0.1.0" }
 atomos-scanner-interface = { path = "crates/atomos-scanner-interface", version = "0.1.0" }
