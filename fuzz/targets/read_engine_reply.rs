@@ -14,14 +14,17 @@
 //! no line; its texts of 0 to 255 bytes with no control character but a
 //! tab or a line's end; its time to live 1 second at least; its
 //! capabilities each once; and no more management addresses than a frame
-//! holds. A reply refused is said, its reason of 1 to `LONGEST_REASON`
-//! bytes and no control character.
+//! holds. A line's fact is one the engine's own writer writes again into
+//! what was read (`engine::sessions`, its bounds that writer's). A reply
+//! refused is said, its reason of 1 to `LONGEST_REASON` bytes and no
+//! control character.
 //!
 //! Checksums: none.
 
 use std::collections::BTreeSet;
 
 use atomos_network_manager::engine::lldp::MOST_MANAGEMENT_ADDRESSES;
+use atomos_network_manager::engine::sessions;
 use atomos_network_manager::hosting::reply::{
     Broken, LONGEST_REASON, LONGEST_SHOWN, MOST_FACTS, NeighbourKey, Told, read,
 };
@@ -66,6 +69,10 @@ fn exercise(data: &[u8]) {
                     continue;
                 }
                 Told::Present(neighbour) => neighbour,
+                Told::Line(fact) => {
+                    assert_eq!(sessions::read(&sessions::write(fact)).as_ref(), Ok(fact));
+                    continue;
+                }
             };
             keyed(&neighbour.key);
             for shown in [&neighbour.chassis, &neighbour.port]

@@ -240,6 +240,9 @@ atomos-attestation = { workspace = true }
 # The configuration of the machine whose finished build a guest installs,
 # read as the build reads it, for what its record says the image needs.
 atomos-config = { workspace = true }
+# A PPPoE line's engines started as helpers are, and the first traced
+# (decision 0139), in the guest that dials a line (roadmap M21.9).
+atomos-confinement = { workspace = true }
 # The relationships an index's package names, as every reader of Debian's
 # formats reads them (decision 0273): the kernel the metapackage depends on.
 atomos-debian = { workspace = true }
@@ -277,13 +280,23 @@ atomos-modules = { workspace = true }
 atomos-mounts = { workspace = true }
 # The Network Manager's generic netlink, by which a guest of Debian's kernel
 # reads its simulated radios over nl80211, as the service reads them, to hold
-# them to iw (decision 0360).
+# them to iw (decision 0360); and its hosting of a PPPoE line's engines and
+# its kernel side, which a guest whose kernel has PPP runs (roadmap M21.9).
 atomos-network-manager = { workspace = true }
 # The country a guest's intended state names, for the regulatory domain the
 # reconciler writes there (REQ-NET-666).
 atomos-network-plan = { workspace = true }
+# The facts a PPPoE line's engine tells, which the guest that dials a line
+# holds the reconciler's kernel side to (roadmap M21.9).
+atomos-network-pppoe = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
+# The methods a session is authenticated by, as PPP names them: what the
+# guest that dials a line holds its line's facts to (REQ-NET-145).
+atomos-pppoe = { workspace = true }
+# The provider's simulated access concentrator a guest's line dials, on the
+# host, its card on QEMU's datagram network (Q-157).
+atomos-provider-simulator = { workspace = true }
 
 [features]
 # The parts the acceptance tests boot come from Debian's archive the first

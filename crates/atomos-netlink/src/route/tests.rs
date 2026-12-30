@@ -67,6 +67,25 @@ fn a_link_without_a_name_is_passed_over() {
     assert_eq!(link(&LinkMessage::default()), None);
 }
 
+/// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification
+/// (`IFLA_ADDRESS`: an Ethernet card's six octets; a tunnel's four of
+/// IPv4, or none).
+#[test]
+fn a_link_reads_with_its_hardware_address_where_it_is_ethernet_s() {
+    let card = [0x52, 0x54, 0, 0, 3, 1];
+    let read = |address: Vec<u8>| {
+        link(&named("x", vec![LinkAttribute::Address(address)]))
+            .expect("a link")
+            .hardware
+    };
+    assert_eq!(read(card.to_vec()), Some(card));
+    assert_eq!(read(vec![192, 0, 2, 1]), None, "a tunnel's");
+    assert_eq!(
+        link(&named("x", Vec::new())).expect("a link").hardware,
+        None
+    );
+}
+
 /// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification.
 #[test]
 fn a_card_reads_with_its_flags_and_master() {
@@ -222,6 +241,7 @@ fn of(kind: KernelKind, up: bool, carrier: bool, state: State) -> KernelLink {
     KernelLink {
         index: 2,
         name: "x".to_owned(),
+        hardware: None,
         kind,
         master: None,
         parent: None,

@@ -10,11 +10,12 @@
 mod common;
 
 use std::num::NonZeroU16;
+use std::time::Duration;
 
 use atomos_json::{Map, Value, json};
 use atomos_network_manager::engine::confinement::{allow_list, restrictions};
 use atomos_network_manager::engine::interface::{
-    DEFINITION, REFUSED, SERVE, Serve, facts, read_serve, refused, serve_call,
+    DEFINITION, Line, REFUSED, SERVE, Serve, facts, read_serve, refused, serve_call, told,
 };
 use atomos_network_manager::engine::lldp::{
     Capabilities, ChassisIdentifier, ChassisSubtype, ManagementAddress, Msap, Neighbour, Numbering,
@@ -23,6 +24,9 @@ use atomos_network_manager::engine::lldp::{
 use atomos_network_manager::engine::neighbours::Change;
 use atomos_network_manager::engine::serve;
 use atomos_network_manager::engine::slot::{CONNECTION, FIRST, Slot, UnknownSlot};
+use atomos_network_plan::{Authentication, SecretReference};
+use atomos_network_pppoe::{Established, Fact, LeftBehind};
+use atomos_pppoe::session::Id;
 use atomos_syscall::seccomp::{Argument, SystemCall};
 use atomos_varlink::message::Call;
 use atomos_varlink::service::Failure;
@@ -43,14 +47,229 @@ fn streaming_call(method: &str, parameters: Value) -> Call {
 /// Verifies: REQ-NET-10. Technique: partition. Oracle: relation.
 #[test]
 fn the_reconciler_s_call_reads_back_as_it_was_written() {
-    let written = serve_call(&name("eth0"), &[Slot::Neighbours]);
+    let written = serve_call(&name("eth0"), &[Slot::Neighbours], None);
     assert_eq!(
         read_serve(&written, 1),
         Ok(Serve {
             link: name("eth0"),
             slots: vec![Slot::Neighbours],
+            line: None,
         })
     );
+    for line in [bare_line(), full_line()] {
+        let slots = [Slot::Neighbours, Slot::Discovery, Slot::Session, Slot::Unit];
+        let written = serve_call(&name("eth0"), &slots, Some(&line));
+        assert_eq!(
+            read_serve(&written, 4),
+            Ok(Serve {
+                link: name("eth0"),
+                slots: slots.to_vec(),
+                line: Some(line),
+            })
+        );
+    }
+}
+
+/// A line with nothing kept of it.
+fn bare_line() -> Line {
+    Line {
+        network: name("uplink"),
+        hardware: [0x52, 0x54, 0, 0, 3, 1],
+        account: "atomos@provider".to_owned(),
+        password: SecretReference::try_from("pppoe_password".to_owned()).unwrap(),
+        authentication: Authentication::Chap,
+        larger_payload: false,
+        preferred: None,
+        resumed: None,
+        left_behind: None,
+    }
+}
+
+/// A line with everything the reconciler keeps of it.
+fn full_line() -> Line {
+    Line {
+        authentication: Authentication::ChapAndPap,
+        larger_payload: true,
+        preferred: Some([0x52, 0x54, 0, 0, 0x0f, 1]),
+        resumed: Some(Established {
+            session: Id::fixed::<0x42>(),
+            concentrator: [0x52, 0x54, 0, 0, 0x0f, 1],
+            name: "BNG-1".to_owned(),
+            larger_payload: true,
+            round_trip: Duration::ZERO,
+        }),
+        left_behind: Some(LeftBehind {
+            session: Id::fixed::<0x41>(),
+            concentrator: [0x52, 0x54, 0, 0, 0x0f, 2],
+        }),
+        ..bare_line()
+    }
+}
+
+/// The slots of a line, as a call names them.
+fn line_slots() -> Value {
+    json!(["discovery", "session", "unit"])
+}
+
+/// The call of [`full_line`] with its `field` written as `value`, or left
+/// out where `value` is null.
+fn line(field: &str, value: Value) -> Call {
+    let Value::Object(mut written) =
+        serve_call(&name("eth0"), &Slot::LINE, Some(&full_line())).parameters["line"].clone()
+    else {
+        panic!("a line is an object");
+    };
+    if value.is_null() {
+        written.remove(field);
+    } else {
+        written.insert(field.to_owned(), value);
+    }
+    streaming_call(
+        SERVE,
+        json!({ "link": "eth0", "slots": line_slots(), "line": Value::Object(written) }),
+    )
+}
+
+/// A call refused for its parameter `parameter`.
+fn invalid_parameter<T>(parameter: &str) -> Result<T, Failure> {
+    Err(Failure::InvalidParameter(parameter.to_owned()))
+}
+
+/// Verifies: REQ-NET-10. Technique: partition. Oracle: specification
+/// (decision 0145; RFC 2516 section 4).
+#[test]
+fn a_line_the_engine_cannot_dial_is_refused_naming_why() {
+    let slots = line_slots();
+    for (what, asked, expected) in [
+        (
+            "no network",
+            line("network", Value::Null),
+            invalid_parameter("line"),
+        ),
+        (
+            "a field not taken",
+            line("service", json!("")),
+            invalid_parameter("line"),
+        ),
+        (
+            "a network of no name",
+            line("network", json!("")),
+            invalid_parameter("line.network"),
+        ),
+        (
+            "a short address",
+            line("hardware", json!("52540000")),
+            invalid_parameter("line.hardware"),
+        ),
+        (
+            "an address in capitals",
+            line("hardware", json!("52540000030A")),
+            invalid_parameter("line.hardware"),
+        ),
+        (
+            "an account past PAP's",
+            line("account", json!("a".repeat(256))),
+            invalid_parameter("line.account"),
+        ),
+        (
+            "a password named as no entry is",
+            line("password", json!("Password")),
+            invalid_parameter("line.password"),
+        ),
+        (
+            "MS-CHAPv2",
+            line("authentication", json!("ms_chap_v2")),
+            invalid_parameter("line.authentication"),
+        ),
+        (
+            "a flag not a flag",
+            line("largerPayload", json!("yes")),
+            invalid_parameter("line.largerPayload"),
+        ),
+        (
+            "a preferred address too long",
+            line("preferred", json!("525400000f0101")),
+            invalid_parameter("line.preferred"),
+        ),
+        (
+            "a session resumed that RFC 2516 reserves",
+            line(
+                "resumed",
+                json!({ "session": 0, "concentrator": "525400000f01", "name": "", "largerPayload": false, "roundTrip": 1 }),
+            ),
+            invalid_parameter("line.resumed"),
+        ),
+        (
+            "a session left behind that RFC 2516 reserves",
+            line(
+                "leftBehind",
+                json!({ "session": 65535, "concentrator": "525400000f01" }),
+            ),
+            invalid_parameter("line.leftBehind"),
+        ),
+        (
+            "a session left behind with more",
+            line(
+                "leftBehind",
+                json!({ "session": 7, "concentrator": "525400000f01", "name": "" }),
+            ),
+            invalid_parameter("line.leftBehind"),
+        ),
+        (
+            "a session left behind not an object",
+            line("leftBehind", json!(7)),
+            invalid_parameter("line.leftBehind"),
+        ),
+        (
+            "a line not an object",
+            streaming_call(
+                SERVE,
+                json!({ "link": "eth0", "slots": slots.clone(), "line": 1 }),
+            ),
+            invalid_parameter("line"),
+        ),
+        (
+            "a line's slots without a line",
+            streaming_call(SERVE, json!({ "link": "eth0", "slots": slots.clone() })),
+            invalid_parameter("line"),
+        ),
+    ] {
+        assert_eq!(read_serve(&asked, 3), expected, "{what}");
+    }
+}
+
+/// Verifies: REQ-NET-10. Technique: partition. Oracle: specification
+/// (decision 0145, as amended 2026-12-30).
+///
+/// A line comes with its three slots, and its three slots with a line.
+#[test]
+fn a_line_without_its_three_slots_is_refused() {
+    let without_unit = serve_call(
+        &name("eth0"),
+        &[Slot::Discovery, Slot::Session],
+        Some(&full_line()),
+    );
+    assert_eq!(
+        read_serve(&without_unit, 2),
+        invalid_parameter("line"),
+        "a line without its unit"
+    );
+    let without_slots = serve_call(&name("eth0"), &[Slot::Neighbours], Some(&full_line()));
+    assert_eq!(
+        read_serve(&without_slots, 1),
+        invalid_parameter("line"),
+        "a line without its slots"
+    );
+}
+
+/// Verifies: REQ-NET-11. Technique: partition. Oracle: specification.
+#[test]
+fn a_line_s_facts_follow_the_neighbours_in_a_reply() {
+    let reply = told(&[Change::Gone(full().msap)], &[Fact::Withdrawn]);
+    assert!(reply.continues);
+    let facts = &reply.parameters["facts"];
+    assert!(facts[0].get("neighbourGone").is_some());
+    assert_eq!(facts[1], json!({ "line": { "withdrawn": {} } }));
 }
 
 /// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
@@ -468,8 +687,8 @@ fn every_slot_is_read_by_its_word_and_sits_above_the_engine_s_own_numbers() {
 
 /// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
 #[test]
-fn the_engine_s_list_sends_on_its_connection_writes_its_journal_and_copies_nothing() {
-    let list = allow_list().unwrap();
+fn a_neighbours_engine_s_list_sends_on_its_connection_writes_its_journal_and_copies_nothing() {
+    let list = allow_list(&[Slot::Neighbours]).unwrap();
     let system_call = |name: &str| name.parse::<SystemCall>().unwrap();
     for (name, argument, value) in [
         // The numbers as Linux has them: the connection systemd hands at 3,
@@ -483,7 +702,7 @@ fn the_engine_s_list_sends_on_its_connection_writes_its_journal_and_copies_nothi
         assert_eq!(conditions[0].argument, argument, "{name}");
         assert_eq!(conditions[0].values, [value].into(), "{name}");
     }
-    assert_eq!(restrictions().unwrap().len(), 3);
+    assert_eq!(restrictions(&[Slot::Neighbours]).unwrap().len(), 3);
     // Exactly these: no call that sends by an address, binds, connects,
     // sets an option, copies a descriptor, opens or starts anything.
     let listed: Vec<String> = list
@@ -509,6 +728,101 @@ fn the_engine_s_list_sends_on_its_connection_writes_its_journal_and_copies_nothi
             "recvmsg",
             "rt_sigreturn",
             "sendmsg",
+            "write",
+        ]
+    );
+}
+
+/// Verifies: REQ-NET-10, REQ-NET-179. Technique: partition. Oracle:
+/// specification (roadmap M21.6: a filter keyed by the slots served).
+#[test]
+fn a_line_engine_s_list_adds_its_sends_by_its_card_its_unit_s_one_request_and_randomness() {
+    let list = allow_list(&Slot::LINE).unwrap();
+    let system_call = |name: &str| name.parse::<SystemCall>().unwrap();
+    for (name, argument, value) in [
+        // The numbers as Linux has them: the connection systemd hands at 3,
+        // standard error at 2, F_GETFD 1 (include/uapi/asm-generic/fcntl.h).
+        ("sendmsg", Argument::First, 3),
+        ("write", Argument::First, 2),
+        ("fcntl", Argument::Second, 1),
+    ] {
+        let conditions = list.restriction(system_call(name)).expect(name);
+        assert_eq!(conditions.len(), 1, "{name}");
+        assert_eq!(conditions[0].argument, argument, "{name}");
+        assert_eq!(conditions[0].values, [value].into(), "{name}");
+    }
+    // A line's: sendto on its discovery and session slots (17, 18) naming no
+    // address, ioctl on its unit (19) asking PPPIOCGIDLE64 alone
+    // (include/uapi/linux/ppp-ioctl.h: _IOR('t', 63, struct ppp_idle64)).
+    let sendto = list.restriction(system_call("sendto")).expect("sendto");
+    assert_eq!(
+        sendto
+            .iter()
+            .map(|condition| (condition.argument, condition.values.clone()))
+            .collect::<Vec<_>>(),
+        [
+            (Argument::First, [17, 18].into()),
+            (Argument::Fifth, [0].into()),
+            (Argument::Sixth, [0].into()),
+        ]
+    );
+    let ioctl = list.restriction(system_call("ioctl")).expect("ioctl");
+    assert_eq!(
+        ioctl
+            .iter()
+            .map(|condition| (condition.argument, condition.values.clone()))
+            .collect::<Vec<_>>(),
+        [
+            (Argument::First, [19].into()),
+            (Argument::Second, [0x8010_743f].into()),
+        ]
+    );
+    assert_eq!(restrictions(&Slot::LINE).unwrap().len(), 5);
+    // A line's calls come with all three of its slots alone: two of them
+    // add none.
+    assert_eq!(
+        restrictions(&[Slot::Discovery, Slot::Session])
+            .unwrap()
+            .len(),
+        3
+    );
+    let partial = allow_list(&[Slot::Discovery, Slot::Session]).unwrap();
+    assert!(
+        partial.restriction(system_call("sendto")).is_none()
+            && !partial
+                .entries()
+                .iter()
+                .any(|entry| ["sendto", "ioctl", "getrandom"].contains(&entry.call.word())),
+        "no line's call without a line's three slots"
+    );
+    // Exactly these: no call that sends by an address, binds, connects,
+    // sets an option, copies a descriptor, opens or starts anything.
+    let listed: Vec<String> = list
+        .entries()
+        .iter()
+        .map(|entry| entry.call.to_string())
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            "brk",
+            "clock_gettime",
+            "close",
+            "exit_group",
+            "fcntl",
+            "futex",
+            "getrandom",
+            "ioctl",
+            "madvise",
+            "mmap",
+            "mremap",
+            "munmap",
+            "ppoll",
+            "recvfrom",
+            "recvmsg",
+            "rt_sigreturn",
+            "sendmsg",
+            "sendto",
             "write",
         ]
     );
