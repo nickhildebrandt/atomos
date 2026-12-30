@@ -51,7 +51,9 @@ fn weighs() -> bool {
 /// error, as a start would say it, where `program` is nowhere to be started
 /// -- a path that is no file, or a name no directory of `$PATH` holds -- so
 /// that a program not there is told apart from one that failed, though the
-/// program the daemon starts is first itself.
+/// program the daemon starts is first itself. It is told whether its
+/// machine is a virtual one ([`crate::taken::HOSTED`]), the daemon's one
+/// judgement of it.
 fn weighed(program: &str, arguments: &[&str]) -> Result<Command, std::io::Error> {
     let there = |path: &std::path::Path| path.is_file();
     let found = if program.contains('/') {
@@ -64,7 +66,9 @@ fn weighed(program: &str, arguments: &[&str]) -> Result<Command, std::io::Error>
     if !found {
         return Err(atomos_syscall_process::Errno::NOENT.into());
     }
-    Ok(weighed_by(weighs(), program, arguments))
+    let mut command = weighed_by(weighs(), program, arguments);
+    command.env(crate::taken::HOSTED, crate::taken::Watch::machine().told());
+    Ok(command)
 }
 
 /// `program` with `arguments`, started through [`ITSELF`] as [`WEIGHED`] at
@@ -294,7 +298,7 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
             let _ = child.wait();
             return Err(format!(
                 "{} did not answer within {} seconds",
-                argv.join(" "),
+                super::command(argv),
                 patience.as_secs()
             ));
         }

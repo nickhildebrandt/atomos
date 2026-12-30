@@ -35,8 +35,9 @@ use std::time::SystemTime;
 
 use anyhow::{Context as _, Error, bail};
 use atomos_config::coverage::record::{self as surface, Connection};
+use atomos_hardware::free::{self, Ticks};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
-use atomos_test_world::answer::{Answer as Line, Said, Speaker, Verdict};
+use atomos_test_world::answer::{Answer as Line, Said, Speaker, Taken, Verdict};
 use serde::Serialize;
 
 use super::report::{self, Answer, Broken, BrokenClaim, Claim};
@@ -292,6 +293,11 @@ pub(crate) struct Entry {
     /// How long asking it took, in milliseconds, where it was measured.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) duration_ms: Option<u64>,
+    /// What the machine's host took from it meanwhile, as the daemon that
+    /// answered said it: of a claim that did not hold, on a virtual machine
+    /// (roadmap M0.649). Read beside the run's [`Record::host`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) host_took: Option<HostTook>,
     /// What was asked, as the daemon that answered says it: the claim's
     /// fields, a tab between two (roadmap M0.268).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -352,6 +358,78 @@ pub(crate) struct Fault {
     pub(crate) message: String,
 }
 
+/// What a machine's host took from it while a claim was asked, in
+/// milliseconds, as the daemon that answered said it
+/// (`atomos_test_world::answer::Taken`): its processors' steal, and the
+/// time every one of them stood still, accounted to nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub(crate) struct HostTook {
+    /// The steal time of every processor together.
+    pub(crate) steal_ms: u64,
+    /// The time every processor stood still, steal not among it.
+    pub(crate) unaccounted_ms: u64,
+}
+
+impl From<Taken> for HostTook {
+    fn from(taken: Taken) -> Self {
+        Self {
+            steal_ms: taken.steal,
+            unaccounted_ms: taken.unaccounted,
+        }
+    }
+}
+
+/// The run's host's own load since the run began, as its kernel accounts
+/// it (`/proc/stat`, the one reader of `atomos_hardware::free`): beside
+/// what each machine's host took from it ([`HostTook`]), what the host that
+/// ran them did meanwhile. Its processors' ticks -- hundredths of a second
+/// -- in every state, in work (steal among it), and as steal its own host
+/// took, where it is a virtual machine itself: the share of them busy,
+/// times its processors, is how many were busy on average (roadmap
+/// M0.649).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub(crate) struct HostLoad {
+    /// Its processors, the lines `cpu<N>`.
+    pub(crate) processors: u64,
+    /// Every tick of every processor since the run began.
+    pub(crate) ticks: u64,
+    /// Those in work, steal among them.
+    pub(crate) busy_ticks: u64,
+    /// Those its own host took as steal.
+    pub(crate) steal_ticks: u64,
+}
+
+/// What the run's host had accounted at one moment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct HostAccounted {
+    ticks: Ticks,
+    steal: u64,
+}
+
+impl HostAccounted {
+    /// The host's under `root` now, where its kernel says it: both
+    /// figures of one reading of `/proc/stat`.
+    fn now(root: &Path) -> Option<Self> {
+        let stat = std::fs::read_to_string(root.join("proc/stat")).ok()?;
+        Some(Self {
+            ticks: free::ticks(&stat)?,
+            steal: free::accounted(&stat)?.steal,
+        })
+    }
+
+    /// The load from this moment to `then`, a later one of the same host:
+    /// none where they are no such two.
+    fn load_until(self, then: Self) -> Option<HostLoad> {
+        (self.ticks.processors == then.ticks.processors).then_some(())?;
+        Some(HostLoad {
+            processors: then.ticks.processors,
+            ticks: then.ticks.all.checked_sub(self.ticks.all)?,
+            busy_ticks: then.ticks.busy.checked_sub(self.ticks.busy)?,
+            steal_ticks: then.steal.checked_sub(self.steal)?,
+        })
+    }
+}
+
 /// The record of one run.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct Record {
@@ -366,6 +444,10 @@ pub(crate) struct Record {
     /// What stopped a machine's test before it answered.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) faults: Vec<Fault>,
+    /// The host's own load from the run's start to when it was last
+    /// written, where its kernel said it both times.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) host: Option<HostLoad>,
 }
 
 impl Record {
@@ -377,6 +459,7 @@ impl Record {
             stopped_ms: started,
             entries: Vec::new(),
             faults: Vec::new(),
+            host: None,
         }
     }
 }
@@ -539,6 +622,7 @@ impl Subject {
             asked_by: None,
             from: None,
             duration_ms: None,
+            host_took: None,
             asked: None,
             raw: None,
             at_ms: None,
@@ -560,6 +644,7 @@ impl Subject {
             }),
             from: line.from.clone(),
             duration_ms: line.took,
+            host_took: line.taken.map(HostTook::from),
             expected: line.expected.clone(),
             found: line.found.clone(),
             kind: entry.kind.or_else(|| line.kind.clone()),
@@ -776,6 +861,7 @@ impl Subject {
             asked,
             raw: Some(Bytes(report::said_value(&said))),
             at_ms: came.at,
+            host_took: came.taken.map(HostTook::from),
             ..self.entry(claim, Phase::Breaking)
         })
     }
@@ -862,6 +948,9 @@ struct Made {
     /// Why the stream could not be written as a line was heard, where it
     /// could not.
     unwritten: Option<anyhow::Error>,
+    /// What the run's host had accounted as the run began, where its kernel
+    /// said it.
+    host_began: Option<HostAccounted>,
 }
 
 /// The recordings this process has begun, each run's id its own however
@@ -927,6 +1016,7 @@ impl Recording {
                 pending: BTreeMap::new(),
                 ended: BTreeSet::new(),
                 unwritten: None,
+                host_began: HostAccounted::now(Path::new("/")),
             }),
         })
     }
@@ -979,7 +1069,7 @@ impl Recording {
             made.concluded(entry, now)?;
         }
         made.taken_in(entries);
-        made.record.stopped_ms = milliseconds(now);
+        made.stamped(now);
         self.written(made)
     }
 
@@ -1004,7 +1094,7 @@ impl Recording {
         made.record
             .faults
             .sort_by(|one, other| one.machine.cmp(&other.machine));
-        made.record.stopped_ms = milliseconds(now);
+        made.stamped(now);
         self.written(made)
     }
 
@@ -1035,7 +1125,7 @@ impl Recording {
         made.unwritten()?;
         let now = SystemTime::now();
         made.settled(None, now)?;
-        made.record.stopped_ms = milliseconds(now);
+        made.stamped(now);
         for mut stream in std::mem::take(&mut made.streams) {
             stream.closed(&made.record, now)?;
         }
@@ -1118,6 +1208,16 @@ impl Recording {
 }
 
 impl Made {
+    /// The record stamped as written `now`: when, and the host's own load
+    /// since the run began ([`HostLoad`]).
+    fn stamped(&mut self, now: SystemTime) {
+        self.record.stopped_ms = milliseconds(now);
+        self.record.host = self
+            .host_began
+            .zip(HostAccounted::now(Path::new("/")))
+            .and_then(|(began, now)| began.load_until(now));
+    }
+
     /// `said` by every event stream.
     fn streamed(
         &mut self,
