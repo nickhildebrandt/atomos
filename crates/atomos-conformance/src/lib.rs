@@ -139,6 +139,7 @@ mod shipped;
 pub mod spdx;
 pub mod specification;
 mod starters;
+mod structure;
 pub mod surfaces;
 pub mod syntax;
 pub mod target_gates;
@@ -167,6 +168,7 @@ pub use change::{
 };
 pub use day::Day;
 pub use markers::holds_a_marker;
+pub use structure::{Admitted, DEBTS, PENDING, Pending, settled};
 pub use testing::measured;
 pub use unsafety::{EXCEPTION_SOURCE, exception_crates};
 
@@ -715,6 +717,13 @@ pub const RULES: &[Rule] = &[
     manifests::MANIFEST_SHAPE,
     dependency_names::RULE,
     domains::DECLARED,
+    structure::tree::NAMED,
+    structure::folder::ENTRIES,
+    structure::lints::INHERITED,
+    structure::names::PROGRAMS_NAMED,
+    structure::names::FILES_NAMED,
+    structure::modules::IDENTIFIED,
+    structure::direction::PERMITTED,
     origin::RULE,
     profile::RULE,
     form::MANIFESTS,
@@ -1181,8 +1190,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        CHANGE_RULES, Case, Class, Finding, RULES, Reach, Reads, Rule, Scope, Set, Tree, flat,
-        owners, syntax,
+        CHANGE_RULES, Case, Class, DEBTS, Finding, PENDING, RULES, Reach, Reads, Rule, Scope, Set,
+        Tree, flat, owners, syntax,
     };
     use crate::syntax::Ending;
 
@@ -1353,6 +1362,13 @@ mod tests {
                 "C-MANIFEST-1",
                 "C-DEPS-4",
                 "C-CRATES-3",
+                "C-TREE-1",
+                "C-CRATES-6",
+                "C-LINTS-2",
+                "C-NAMES-5",
+                "C-NAMES-6",
+                "C-MODULES-3",
+                "C-CRATES-8",
                 "C-ORIGIN-1",
                 "C-PROFILE-1",
                 "C-CRYPTO-1",
@@ -1381,7 +1397,12 @@ mod tests {
     /// each of its breakers and passes each of its passers.
     #[test]
     fn every_rule_has_a_breaker_it_finds_and_a_passer_it_passes() {
-        for rule in RULES {
+        // The rules that wait for their row are asserted as those that run:
+        // a row switches on a rule that can fail.
+        for rule in RULES
+            .iter()
+            .chain(PENDING.iter().map(|pending| &pending.rule))
+        {
             assert!(!rule.breakers.is_empty(), "{}: no breaker", rule.id);
             assert!(!rule.passers.is_empty(), "{}: no passer", rule.id);
             assert!(!rule.places.is_empty(), "{}: reads nothing", rule.id);
@@ -1457,6 +1478,47 @@ mod tests {
             "found neither in a file of the breaker's tree nor at one of its rule's places:\n{}",
             astray.join("\n")
         );
+    }
+
+    /// Verifies: REQ-CI-595. Technique: exhaustive. Oracle: specification.
+    /// A rule that waits names the row that switches it on and says why, and
+    /// runs in no stage: no rule both runs and waits, and its skip names it.
+    #[test]
+    fn a_waiting_rule_names_its_row_and_runs_in_no_stage() {
+        assert!(!PENDING.is_empty());
+        for pending in PENDING {
+            assert!(pending.row.starts_with('M'), "{}", pending.rule.id);
+            assert!(!pending.why.is_empty(), "{}", pending.rule.id);
+            assert!(
+                RULES.iter().all(|rule| rule.id != pending.rule.id),
+                "{} both runs and waits",
+                pending.rule.id
+            );
+        }
+        assert_eq!(
+            PENDING[0].skipped(),
+            "C-TREE-2: not run until M3.82 switches it on"
+        );
+    }
+
+    /// Verifies: REQ-CI-594. Technique: exhaustive. Oracle: specification.
+    /// A debt belongs to a rule that runs, names its subject and its row,
+    /// and says why; no subject is owed twice to one rule.
+    #[test]
+    fn a_debt_belongs_to_a_rule_that_runs_and_names_its_row() {
+        for (id, debts) in DEBTS {
+            assert!(RULES.iter().any(|rule| rule.id == *id), "{id} does not run");
+            let mut subjects = BTreeSet::new();
+            for debt in *debts {
+                assert!(
+                    subjects.insert(debt.subject),
+                    "{id}: {} twice",
+                    debt.subject
+                );
+                assert!(debt.row.starts_with('M'), "{id}: {debt:?}");
+                assert!(!debt.why.is_empty(), "{id}: {debt:?}");
+            }
+        }
     }
 
     /// A rule that finds every file under `ours/`, for the registry's own

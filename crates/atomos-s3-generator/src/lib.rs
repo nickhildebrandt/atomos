@@ -19,7 +19,7 @@
 //! trimmed to what atomos serves. What differs, each where it is made:
 //!
 //! - **The inputs are pinned**: the model and the error codes' tables are
-//!   files of `atomos-s3`'s `model/`, each held to its SHA-256 before it is
+//!   files of `atomos-s3`'s `data/model/`, each held to its SHA-256 before it is
 //!   read ([`pins`]).
 //! - **What atomos does not serve is refused by name**: every operation of
 //!   the model has its rule, and an operation the pins do not serve is

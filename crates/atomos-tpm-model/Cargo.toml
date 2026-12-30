@@ -9,7 +9,7 @@ rust-version.workspace = true
 description = "atomos's NV indices in a machine's TPM 2.0 as data, linking no TPM library (roadmap M18.4, decision 0094): one type of them, each index's handle, the attributes it is defined with, its size and the Name the TPM gives it, which every program that defines, reads, writes or claims one holds it to"
 
 [package.metadata.atomos]
-domain = "machine"
+domain = "foundation"
 
 [package.metadata.atomos.origin]
 kind = "own"
