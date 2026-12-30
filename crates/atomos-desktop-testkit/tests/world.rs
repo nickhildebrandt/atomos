@@ -552,7 +552,7 @@ fn what_a_component_asks_is_said() {
     shell.close_window(3);
     shell.switch_workspace(1);
     shell.move_window_to_workspace(4, 1);
-    shell.set_overview_areas(0, 0, 0, 0, 0, 0, 0, 0);
+    shell.set_overview_areas(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     shell.click_switcher_application(5);
     shell.click_switcher_window(6);
     shell.wait_for_window(7);
@@ -574,7 +574,7 @@ fn what_a_component_asks_is_said() {
         "asked: window 3 closed",
         "asked: workspace 1 shown",
         "asked: window 4 moved to workspace 1",
-        "asked: the overview's areas None and None",
+        "asked: the overview's areas None, None and None",
         "asked: the switcher's application of window 5 clicked",
         "asked: the switcher's window 6 clicked",
         "asked: window 7 waited for",
