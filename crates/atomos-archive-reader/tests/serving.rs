@@ -26,7 +26,9 @@ use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_manager_model::format::{Container, Format};
 use atomos_archive_manager_model::protocol::{Answer, Failure, MAXIMUM_MESSAGE, Mode, Request};
 use atomos_archive_methods::Gzip;
-use atomos_archive_reader::{PROGRESS_EVERY, serve, work};
+use atomos_archive_reader::{PROGRESS_EVERY, length, serve, work};
+use atomos_confinement::channel::Channel;
+use atomos_confinement::helper::Given;
 use atomos_syscall::net::{
     AddressFamily, RecvFlags, SendFlags, SocketType, recv, sendmsg, socketpair,
 };
@@ -35,9 +37,11 @@ use atomos_testkit::timeout::Timeout;
 use common::Taken;
 
 #[test]
-fn a_request_it_cannot_take_is_refused_and_the_next_is_served() {
-    let (engine, _ended) = served(&tar_bytes(&[("a", b"a"), ("b", b"b")]));
-    // A datagram longer than a message: no request at all.
+fn a_request_over_the_bound_ends_the_work() {
+    // A datagram longer than a message breaks the one channel: refused
+    // before a byte of it is read, and the work ends there, as the engine
+    // never sends one (decision 0350).
+    let (engine, ended) = served(&tar_bytes(&[("a", b"a")]));
     sendmsg(
         &engine,
         &vec![0; MAXIMUM_MESSAGE + 1],
@@ -45,11 +49,20 @@ fn a_request_it_cannot_take_is_refused_and_the_next_is_served() {
         SendFlags::NOSIGNAL,
     )
     .expect("sent");
-    sent(&engine, &list());
+    let error = ended
+        .recv_timeout(Timeout::Answer.duration())
+        .expect("its work ended");
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
     assert_eq!(
-        Answer::read_message(&next_message(&engine)).expect("answers")[0],
-        Answer::Failed(Failure::Request)
+        error.to_string(),
+        "a message of 65537 bytes came, longer than the 65536 its kind may be"
     );
+}
+
+#[test]
+fn a_request_it_cannot_take_is_refused_and_the_next_is_served() {
+    let (engine, _ended) = served(&tar_bytes(&[("a", b"a"), ("b", b"b")]));
+    sent(&engine, &list());
     let format = listed(&answers_until_listed(&engine).answers());
     // A read before any choice.
     sent(&engine, &read(Mode::Decoded, format));
@@ -228,6 +241,10 @@ fn a_reader_whose_engine_closed_its_end_between_requests_ends_its_work_and_says_
 /// without ending it, its work ends, it says why on its standard error --
 /// a pipe of the test's -- and its exit is a call off its list.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the helper by the launcher itself with descriptors of its choosing, as the case it makes needs and the one start of a helper never does (decision 0350)"
+)]
 fn a_reader_whose_engine_closed_its_end_says_why_and_is_ended_by_its_filter() {
     use std::ffi::{OsStr, OsString};
     use std::os::fd::AsFd as _;
@@ -282,7 +299,7 @@ fn a_reader_whose_channel_the_kernel_will_not_receive_on_ends_its_work_with_the_
     // the work ends with what the kernel answered.
     let archive: File = tempfile::tempfile().expect("a file");
     let channel = OwnedFd::from(tempfile::tempfile().expect("a file"));
-    let ended = serve(&archive, 0, &channel);
+    let ended = serve(&archive, 0, &Channel::handed(channel));
     assert_eq!(
         ended.raw_os_error(),
         Some(atomos_syscall_process::Errno::NOTSOCK.raw_os_error())
@@ -350,11 +367,27 @@ fn an_entry_past_the_progress_interval_says_its_progress_between_its_data() {
 }
 
 #[test]
-fn a_reader_handed_no_descriptors_does_nothing() {
-    // Nothing to answer on: the reader's work returns at once.
-    work(&Err(std::io::Error::other(
-        "no descriptors were handed over",
-    )));
+fn a_reader_whose_archive_has_no_length_does_nothing_and_says_why() {
+    // The archive's length not read before it confined itself: nothing
+    // is served, and the work ends with why.
+    let (_engine, reader) =
+        socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a channel");
+    let given = Given {
+        input: tempfile::tempfile().expect("a file"),
+        channel: Channel::handed(reader),
+        further: Vec::new(),
+    };
+    let ended = work(&given, Err(std::io::Error::other("no length")));
+    assert_eq!(ended.to_string(), "no length");
+    // A file's length, read as the reader reads it before it confines
+    // itself.
+    let mut file: File = tempfile::tempfile().expect("a file");
+    file.write_all(b"four").expect("written");
+    let given = Given {
+        input: file,
+        ..given
+    };
+    assert_eq!(length(&given).expect("a length"), 4);
 }
 
 /// A tar archive of `files`, each a name and its bytes.
@@ -394,7 +427,7 @@ fn served(bytes: &[u8]) -> (OwnedFd, Receiver<std::io::Error>) {
         socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a channel");
     let (ended, ending) = mpsc::channel();
     std::thread::spawn(move || {
-        let _ = ended.send(serve(&file, length, &reader));
+        let _ = ended.send(serve(&file, length, &Channel::handed(reader)));
     });
     (engine, ending)
 }

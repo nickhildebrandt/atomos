@@ -49,10 +49,10 @@ use atomos_archive_manager_model::format::{Compression, Container, Format};
 use atomos_archive_manager_model::protocol::{
     self, Answer, MAXIMUM_MESSAGE, Member, MemberKind, Mode, Named, Record, Request,
 };
-use atomos_archive_manager_model::reading::{self, Failure, Reader};
+use atomos_archive_manager_model::reading::{self, Breach, Failure, Reader};
 use atomos_archive_manager_model::time::Utc;
 use atomos_archive_manager_model::writing;
-use atomos_archive_reader::{LIMITS, given, system_calls};
+use atomos_archive_reader::{LIMITS, system_calls};
 use atomos_confinement::launch::{Helper, Program};
 use atomos_confinement::layers::{
     self, Confinement, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
@@ -60,7 +60,8 @@ use atomos_confinement::layers::{
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
 use atomos_syscall::net::{
-    AddressFamily, RecvFlags, SendFlags, SocketType, recv, sendmsg, shutdown_reading, socketpair,
+    AddressFamily, RecvFlags, SendFlags, SocketType, recv, recvmsg, send, sendmsg,
+    shutdown_reading, socketpair,
 };
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
@@ -227,10 +228,11 @@ fn main() -> ExitCode {
 fn probe(arguments: &[String]) -> ! {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
     // Before any layer, as the reader takes them.
-    let given = given();
+    let given = atomos_confinement::helper::given(&[]);
     let Ok(taken) = &given else {
         std::process::exit(90)
     };
+    let length = atomos_archive_reader::length(taken);
     let channel = taken.channel.as_fd();
     let said = match lay(argument(0)) {
         Err(error) => Some(format!("layer {}", atomos_error::said(&error))),
@@ -241,7 +243,8 @@ fn probe(arguments: &[String]) -> ! {
             // filter ends it -- told to the test as the reader's end, at
             // once and with its cause, never waited out as one that hangs.
             "work" => {
-                atomos_archive_reader::work(&given);
+                let failed = atomos_archive_reader::work(taken, length);
+                atomos_confinement::layers::ended("the archive reader's work ended", &failed);
                 std::process::exit(0);
             }
             "ready" => Some("ok".to_owned()),
@@ -258,7 +261,7 @@ fn probe(arguments: &[String]) -> ! {
             }
             "descriptors" => {
                 let copies: Result<Vec<OwnedFd>, _> = (0..9)
-                    .map(|_| atomos_syscall::io::dup(&taken.archive))
+                    .map(|_| atomos_syscall::io::dup(&taken.input))
                     .collect();
                 Some(match copies {
                     Ok(_) => "ok".to_owned(),
@@ -279,24 +282,24 @@ fn probe(arguments: &[String]) -> ! {
             }
             "silent" => {
                 let mut buffer = vec![0; MAXIMUM_MESSAGE];
-                while matches!(recv(channel, &mut buffer, RecvFlags::empty()), Ok((_, came)) if came > 0)
+                while matches!(heard(channel, &mut buffer, RecvFlags::empty()), Ok((_, came)) if came > 0)
                 {
                 }
                 None
             }
             "endless" => {
                 let mut buffer = vec![0; MAXIMUM_MESSAGE];
-                if recv(channel, &mut buffer, RecvFlags::empty()).is_ok() {
+                if heard(channel, &mut buffer, RecvFlags::empty()).is_ok() {
                     let format = Answer::Format(Format {
                         container: Container::Tar,
                         compression: Compression::None,
                     });
-                    let _ = sendmsg(channel, &format.bytes(), &[], SendFlags::NOSIGNAL);
+                    let _ = send(channel, &format.bytes());
                     let mut bytes = 0_u64;
                     loop {
                         bytes = bytes.wrapping_add(1);
                         let progress = Answer::Progress { bytes }.bytes();
-                        if sendmsg(channel, &progress, &[], SendFlags::NOSIGNAL).is_err() {
+                        if send(channel, &progress).is_err() {
                             break;
                         }
                     }
@@ -316,17 +319,17 @@ fn probe(arguments: &[String]) -> ! {
                 None
             }
             "scripted" => {
-                scripted(&taken.archive, channel);
+                scripted(&taken.input, channel);
                 None
             }
             other => Some(format!("unknown action {other:?}")),
         },
     };
     if let Some(said) = said {
-        let _ = sendmsg(channel, said.as_bytes(), &[], SendFlags::NOSIGNAL);
+        let _ = send(channel, said.as_bytes());
     }
     let mut byte = [0_u8; 1];
-    while matches!(recv(channel, &mut byte, RecvFlags::empty()), Ok((_, came)) if came > 0) {}
+    while matches!(heard(channel, &mut byte, RecvFlags::empty()), Ok((_, came)) if came > 0) {}
     std::process::exit(0);
 }
 
@@ -334,7 +337,7 @@ fn probe(arguments: &[String]) -> ! {
 /// [`LIED_SIZE`] bytes, and at each read `given` bytes of data for it.
 fn lying(channel: BorrowedFd<'_>, given: usize) {
     let mut buffer = vec![0; MAXIMUM_MESSAGE];
-    if recv(channel, &mut buffer, RecvFlags::empty()).is_err() {
+    if heard(channel, &mut buffer, RecvFlags::empty()).is_err() {
         return;
     }
     let mut message = Vec::new();
@@ -358,10 +361,10 @@ fn lying(channel: BorrowedFd<'_>, given: usize) {
     ] {
         answer.write(&mut message);
     }
-    if sendmsg(channel, &message, &[], SendFlags::NOSIGNAL).is_err() {
+    if send(channel, &message).is_err() {
         return;
     }
-    while let Ok((put, came)) = recv(channel, &mut buffer, RecvFlags::empty()) {
+    while let Ok((put, came)) = heard(channel, &mut buffer, RecvFlags::empty()) {
         if came == 0 {
             return;
         }
@@ -377,7 +380,7 @@ fn lying(channel: BorrowedFd<'_>, given: usize) {
         ] {
             answer.write(&mut message);
         }
-        if sendmsg(channel, &message, &[], SendFlags::NOSIGNAL).is_err() {
+        if send(channel, &message).is_err() {
             return;
         }
     }
@@ -408,13 +411,13 @@ fn scripted(script: &File, channel: BorrowedFd<'_>) {
         match turn {
             b'X' => std::process::exit(0),
             b'U' => {
-                let _ = recv(channel, &mut buffer, RecvFlags::PEEK);
+                let _ = heard(channel, &mut buffer, RecvFlags::PEEK);
                 std::process::exit(0)
             }
             _ => {}
         }
         loop {
-            match recv(channel, &mut buffer, RecvFlags::empty()) {
+            match heard(channel, &mut buffer, RecvFlags::empty()) {
                 Ok((put, came)) if came > 0 => {
                     if !matches!(Request::read(&buffer[..put]), Ok(Request::Choose { .. })) {
                         break;
@@ -427,7 +430,7 @@ fn scripted(script: &File, channel: BorrowedFd<'_>) {
             let length = word(&mut rest);
             let (message, after) = rest.split_at(length);
             rest = after;
-            if sendmsg(channel, message, &[], SendFlags::NOSIGNAL).is_err() {
+            if send(channel, message).is_err() {
                 return;
             }
         }
@@ -616,7 +619,7 @@ fn a_listing_out_of_turn_or_cut_short_is_refused_and_the_reader_ended() -> Resul
             &Control::new()
         ),
         Err(Error::Reader {
-            source: Failure::Start(_),
+            source: Failure::Start { .. },
             ..
         })
     ) {
@@ -979,11 +982,22 @@ fn a_reader_that_cannot_be_started_again_is_said() -> Result<(), Failed> {
     std::fs::remove_file(&program).map_err(|error| common::said(&error))?;
     match reading::visit(&archive, &chosen, &Control::new(), &mut |_, _, _| Ok(())) {
         Err(Error::Reader {
-            source: Failure::Start(_),
+            source: Failure::Start { .. },
             ..
         }) => Ok(()),
         other => Err(format!("a reader gone, started again: {other:?}").into()),
     }
+}
+
+/// `recv(2)` as a helper's list has it: `recvmsg(2)`, since the channel
+/// takes its records so (`atomos_confinement::channel`); what was put into
+/// `buffer` and how long the record was.
+fn heard(
+    channel: impl std::os::fd::AsFd,
+    buffer: &mut [u8],
+    flags: RecvFlags,
+) -> Result<(usize, usize), atomos_syscall_process::Errno> {
+    recvmsg(channel, buffer, flags).map(|received| (received.length, received.full_length))
 }
 
 /// The deaf reader's work on `channel`: the first request answered with a
@@ -991,7 +1005,7 @@ fn a_reader_that_cannot_be_started_again_is_said() -> Result<(), Failed> {
 /// gathers them, then progress written for ever and nothing read.
 fn deaf(channel: BorrowedFd<'_>) {
     let mut buffer = vec![0; MAXIMUM_MESSAGE];
-    if recv(channel, &mut buffer, RecvFlags::empty()).is_err() {
+    if heard(channel, &mut buffer, RecvFlags::empty()).is_err() {
         return;
     }
     let format = Answer::Format(Format {
@@ -1020,7 +1034,7 @@ fn deaf(channel: BorrowedFd<'_>) {
     {
         let bytes = answer.bytes();
         if message.len() + bytes.len() > MAXIMUM_MESSAGE {
-            if sendmsg(channel, &message, &[], SendFlags::NOSIGNAL).is_err() {
+            if send(channel, &message).is_err() {
                 return;
             }
             message.clear();
@@ -1028,9 +1042,9 @@ fn deaf(channel: BorrowedFd<'_>) {
         message.extend_from_slice(&bytes);
     }
     let progress = Answer::Progress { bytes: 1 }.bytes();
-    let mut sent = sendmsg(channel, &message, &[], SendFlags::NOSIGNAL);
+    let mut sent = send(channel, &message);
     while sent.is_ok() {
-        sent = sendmsg(channel, &progress, &[], SendFlags::NOSIGNAL);
+        sent = send(channel, &progress);
     }
 }
 
@@ -1194,6 +1208,10 @@ struct Probe {
 }
 
 impl Probe {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test starts its probe, this binary as the helper, by the launcher itself with descriptors of its choosing, to break what the one start of a helper never does (decision 0350)"
+    )]
     fn start(arguments: &[&str]) -> Self {
         let (channel, theirs) = channel();
         let helper = started(arguments, &theirs, &nothing(), Helper::start)
@@ -1452,6 +1470,10 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
     Ok(())
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the helper by the launcher itself with descriptors of its choosing, as the case it makes needs and the one start of a helper never does (decision 0350)"
+)]
 fn the_reference_work_runs_under_the_reader_s_own_list() -> Result<(), Failed> {
     let directory = common::scratch();
     for (what, path, good) in reference(directory.path()) {
@@ -1497,6 +1519,10 @@ fn at_once() -> Duration {
 /// [`at_once`], and the exact line of its cause. A probe that waited on
 /// after its work ended was told as one that hangs, the strictest timeout
 /// later and without a cause (picturehang, 2026-12-24).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts the helper by the launcher itself with descriptors of its choosing, as the case it makes needs and the one start of a helper never does (decision 0350)"
+)]
 fn the_probe_ends_its_work_as_the_reader_s_program_does() -> Result<(), Failed> {
     let (mut said, standard_error) = std::io::pipe().expect("a pipe");
     let (ours, theirs) = channel();
@@ -1657,7 +1683,7 @@ fn a_silent_reader_is_ended_at_its_deadline_and_a_working_one_answers() -> Resul
     let took = began.elapsed();
     match silent {
         Err(Error::Reader {
-            source: Failure::Deadline { quiet: said },
+            source: Failure::Deadline { within: said, .. },
             ..
         }) if said == quiet && took >= quiet && took < Timeout::Answer.duration() => {}
         other => return Err(format!("a silent reader after {took:?}: {other:?}").into()),
@@ -1743,7 +1769,7 @@ fn a_reader_that_takes_no_request_is_ended_at_its_deadline_and_one_that_reads_ta
     let took = began.elapsed();
     match tested {
         Err(Error::Reader {
-            source: Failure::Deadline { quiet: said },
+            source: Failure::Deadline { within: said, .. },
             ..
         }) if said == quiet && took >= quiet && took < Timeout::Answer.duration() => {}
         other => return Err(format!("a deaf reader after {took:?}: {other:?}").into()),
@@ -1798,7 +1824,11 @@ fn data_beyond_or_short_of_an_entry_s_size_is_refused_and_the_reader_s_own_is_ta
     ] {
         match extracted(&Reader::at(linked(name)), name) {
             Err(Error::Reader {
-                source: Failure::OutOfTurn { said: why },
+                source:
+                    Failure::Breach {
+                        breach: Breach::OutOfTurn { said: why },
+                        ..
+                    },
                 ..
             }) if why == said => {}
             other => return Err(format!("the {name} reader's data: {other:?}").into()),

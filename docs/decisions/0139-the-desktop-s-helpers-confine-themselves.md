@@ -23,7 +23,9 @@ coordinator: coverage counted per process, settled; measurement 0243,
 roadmap M0.225); amended 2026-12-26
 [below](#amended-2026-12-26-the-calls-of-the-floor-kernel-and-the-machine-of-a-recipe-answered-by-a-listener)
 (the floor kernel's calls alone, the descriptors' and the stack's limits,
-and SC-12's one answer of a value, a recipe's machine)
+and SC-12's one answer of a value, a recipe's machine); [0350](0350-where-a-function-several-programs-need-lives.md)
+(2026-12-29: the parent's side of a helper,
+[below](#amended-2026-12-29-the-parents-side-of-a-helper-decision-0350))
 
 ## Context
 
@@ -644,3 +646,36 @@ the kernel is the same on every build machine.
   an address or a descriptor that a caller would use. A call that cannot
   be answered so is let run and fails the build when its program has
   ended, never answered from the build machine silently.
+
+## Amended 2026-12-29: the parent's side of a helper (decision 0350)
+
+The block helperstart, on [decision
+0350](0350-where-a-function-several-programs-need-lives.md). "Starting a
+helper" above says how the launcher starts one; what a program does
+around it -- the channel, the map of descriptors, the wait, the failure,
+the end -- each parent wrote for itself, four times. From this date it is
+written once, in `atomos-confinement`:
+
+- **The start** is `atomos_confinement::parent::Started::start`, with one
+  map of descriptors for every helper: **0** its input, **1** its end of
+  the one framed channel (`atomos_confinement::channel`, a
+  `SOCK_SEQPACKET` pair), **2** the parent's standard error, **3** and on
+  further typed inputs counted in `ATOMOS_HANDED`; the environment the
+  launcher's (point 4 above), written once. The launcher's
+  `Helper::start` is a row of the owners table: the parent's side calls
+  it, and the bus's launcher, whose broker is its supervised child and no
+  helper, is its one other caller in a product.
+- **The wait** is one: the channel, the helper's pidfd and the caller's
+  cancel watched together; a deadline per request, absolute or idle,
+  never asked whole again after a signal; a message sent before the
+  helper ended read before its end is said.
+- **The failure** is one type, `parent::Failure`; the helper's end by its
+  filter (`SIGSYS`) is said as such ("Starting a helper", point 4's
+  `Ending`). Every failure but a send the kernel refused ends the helper
+  and empties the channel.
+- **The helper's side** is `atomos_confinement::helper`: descriptors 0
+  and 1 taken, the helper confined, its requests served, and its work's
+  end said on standard error before its exit, the call off its list at
+  which its filter ends it -- as "the layers a helper lays" have it. A
+  helper never ends by itself otherwise.
+

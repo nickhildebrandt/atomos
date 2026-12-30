@@ -5,6 +5,7 @@ clone
 close
 exit
 fcntl  # the standard library's check, in a build with debug assertions, that a descriptor it closes is open (F_GETFD); the helper built as it ships makes none, and the filter lets it run with F_GETFD alone
+fstat
 futex
 gettid
 madvise
@@ -19,6 +20,7 @@ rseq
 rt_sigaction
 rt_sigprocmask
 sched_getaffinity
+sendto
 set_robust_list
 sigaltstack
-write
+write  # its last line, on its standard error, why its work ended (layers::ended), before its exit ends it; its other descriptors are the picture it reads, read-only, and its channel, which it writes by sendto already; taken over, it can write its parent's standard error -- the journal's stream -- as it always could
