@@ -67,6 +67,10 @@ CapabilityBoundingSet=
 UMask=0077
 KeyringMode=private
 InaccessiblePaths=-%t/systemd
+# Above what every app can leave in flight over Unix sockets, which the
+# kernel counts for all of the person's programs: so that this one goes on
+# passing descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=65536
 ReadWritePaths=%t/pulse
 SystemCallArchitectures=
 SystemCallArchitectures=native
@@ -120,6 +124,10 @@ CapabilityBoundingSet=
 UMask=0077
 KeyringMode=private
 InaccessiblePaths=-%t/systemd
+# Above what every app can leave in flight over Unix sockets, which the
+# kernel counts for all of the person's programs: so that this one goes on
+# passing descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=65536
 SystemCallArchitectures=
 SystemCallArchitectures=native
 SystemCallFilter=
@@ -182,6 +190,10 @@ CapabilityBoundingSet=
 UMask=0077
 KeyringMode=private
 InaccessiblePaths=-%t/systemd
+# Above what every app can leave in flight over Unix sockets, which the
+# kernel counts for all of the person's programs: so that this one goes on
+# passing descriptors whatever an app holds (rulebook R22.64).
+LimitNOFILE=65536
 SystemCallArchitectures=
 SystemCallArchitectures=native
 SystemCallFilter=

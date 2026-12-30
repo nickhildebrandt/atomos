@@ -14,8 +14,11 @@ mod common;
 
 use std::os::fd::AsFd as _;
 
+use atomos_syscall::net::UNREAD_DESCRIPTORS;
+use atomos_testkit::kernel_user;
 use atomos_wayland::data_device::{DATA_DEVICE_MANAGER_VERSION, DataDeviceData, DataSourceData};
 use atomos_wayland::quota;
+use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_source_v1;
 use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat as ServerSeat;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
@@ -464,6 +467,229 @@ fn the_client_given_the_focus_is_offered_the_clipboard_and_reads_it_from_the_sou
     write_and_close(fd, b"copied text");
     assert_eq!(read_all(reader), b"copied text");
     world.assert_neighbour_served(&mut theirs.neighbour);
+}
+
+/// Verifies: R22.64. Technique: scenario, state transition. Oracle: the
+/// source's `send`, and what the source writes read by the receiver.
+///
+/// A source whose client holds a message's worth of descriptors passed it
+/// unread -- DMA-BUF format tables it asked for and did not read -- is
+/// asked to `send` only once it read: the receiver's descriptor waits in
+/// the compositor meanwhile, and goes at the turn after the source's
+/// client read; the receiver reads what the source wrote.
+#[test]
+fn a_send_to_a_source_that_holds_a_message_s_worth_unread_waits_for_its_reading() {
+    let mut world = World::through_clients();
+    let ours = world.devices();
+    let _focused = world.focus_ours();
+    let source = copied(&mut world, &ours.manager, &ours.device);
+    let mut theirs = world.seated_neighbour();
+    let their_devices = world.neighbour_devices(&mut theirs);
+    let dmabuf: ZwpLinuxDmabufV1 = world.bind(4);
+    let _ = world.heard();
+    world
+        .server
+        .seat
+        .set_keyboard_focus(Some(&theirs.surface_on_server));
+    let heard = world.neighbour_heard(&mut theirs.neighbour);
+    let offer = selection_of(&heard, &their_devices.device)
+        .and_then(Selected::offer)
+        .expect("the clipboard offered to the client with the focus");
+    let queue = world.queue();
+    for _ in 0..UNREAD_DESCRIPTORS {
+        dmabuf.get_default_feedback(&queue, ());
+    }
+    world.pump_unread();
+    let (reader, writer) = pipe();
+    offer.receive("text/plain".to_owned(), writer.as_fd());
+    theirs.neighbour.sent();
+    drop(writer);
+    world.pump_unread();
+    let early = source_events(world.read(), &source.id());
+    assert!(early.is_empty(), "nothing before its reading: {early:?}");
+    let mut sends = source_events(world.heard(), &source.id());
+    assert_eq!(sends.len(), 1, "one send for one receive: {sends:?}");
+    let Some(wl_data_source::Event::Send { mime_type, fd }) = sends.pop() else {
+        panic!("the source was asked to send");
+    };
+    assert_eq!(mime_type, "text/plain");
+    write_and_close(fd, b"copied text");
+    assert_eq!(read_all(reader), b"copied text");
+    world.assert_neighbour_served(&mut theirs.neighbour);
+    assert_eq!(world.take_dropped(), []);
+}
+
+/// Verifies: R22.64. Technique: fault-injection. Oracle: unix(7),
+/// `ETOOMANYREFS`; measurement 0497.
+///
+/// The compositor survives a send of its the kernel refuses: with its
+/// user's descriptors in flight past its soft limit of open files -- a
+/// sender of this process's refused, which the test asks first -- the
+/// `send` that carries the receiver's descriptor to the source cannot be
+/// passed. The display's flush of every client goes on, serving every
+/// client; the source's events wait, and once the count falls the `send`
+/// passes, and the receiver reads what the source wrote. The test runs as
+/// a kernel user of its own, whose count no other test meets.
+#[test]
+fn a_descriptor_the_kernel_refuses_to_pass_waits_and_the_compositor_serves_on() {
+    if !kernel_user::entered(
+        "a_descriptor_the_kernel_refuses_to_pass_waits_and_the_compositor_serves_on",
+    )
+    .unwrap_or_else(|failed| panic!("{}", atomos_error::said(&failed)))
+    {
+        return;
+    }
+    let mut world = World::new();
+    let ours = world.devices();
+    let _focused = world.focus_ours();
+    let source = copied(&mut world, &ours.manager, &ours.device);
+    let mut theirs = world.seated_neighbour();
+    let their_devices = world.neighbour_devices(&mut theirs);
+    let _ = world.heard();
+    world
+        .server
+        .seat
+        .set_keyboard_focus(Some(&theirs.surface_on_server));
+    let heard = world.neighbour_heard(&mut theirs.neighbour);
+    let offer = selection_of(&heard, &their_devices.device)
+        .and_then(Selected::offer)
+        .expect("the clipboard offered to the client with the focus");
+    // The receiver's descriptor is on its way to the compositor before the
+    // count passes the process's limit: only the compositor's own send is
+    // refused.
+    let (reader, writer) = pipe();
+    offer.receive("text/plain".to_owned(), writer.as_fd());
+    theirs.neighbour.sent();
+    drop(writer);
+    let in_flight = refused_in_flight();
+    let refused = source_events(world.heard(), &source.id());
+    assert!(refused.is_empty(), "passed past the count: {refused:?}");
+    world.assert_neighbour_served(&mut theirs.neighbour);
+    world.assert_served();
+    drop(in_flight);
+    let mut sends = source_events(world.heard(), &source.id());
+    assert_eq!(sends.len(), 1, "one send for one receive: {sends:?}");
+    let Some(wl_data_source::Event::Send { mime_type, fd }) = sends.pop() else {
+        panic!("the source was asked to send");
+    };
+    assert_eq!(mime_type, "text/plain");
+    write_and_close(fd, b"copied text");
+    assert_eq!(read_all(reader), b"copied text");
+    world.assert_neighbour_served(&mut theirs.neighbour);
+}
+
+/// Verifies: R22.64. Technique: fault-injection, state-transition. Oracle:
+/// unix(7), `ETOOMANYREFS`; the backend's flush and Linux's
+/// `unix_writable`.
+///
+/// A connection whose waiting descriptors the kernel refuses is no
+/// connection that takes nothing any more: with its user's descriptors in
+/// flight past the compositor's soft limit, the source's `send`, which
+/// carries the receiver's descriptor, cannot be passed, and the look at the
+/// source's room -- as the compositor looks before it tells a part of the
+/// shell its next piece -- finds none, ends nothing, and does not await
+/// room its socket has but cannot use, so that the loop is not woken for
+/// it again and again; once the count falls, the next look passes what
+/// waited and finds room. Its breaker: the client ended at the refused
+/// flush, as one whose peer shut its reading is. The test runs as a kernel
+/// user of its own, whose count no other test meets.
+#[test]
+fn a_connection_the_kernel_refuses_descriptors_is_kept_unawaited_and_passes_them_after() {
+    if !kernel_user::entered(
+        "a_connection_the_kernel_refuses_descriptors_is_kept_unawaited_and_passes_them_after",
+    )
+    .unwrap_or_else(|failed| panic!("{}", atomos_error::said(&failed)))
+    {
+        return;
+    }
+    let mut world = World::through_clients();
+    let ours = world.devices();
+    let _focused = world.focus_ours();
+    let source = copied(&mut world, &ours.manager, &ours.device);
+    let mut theirs = world.seated_neighbour();
+    let their_devices = world.neighbour_devices(&mut theirs);
+    let _ = world.heard();
+    world
+        .server
+        .seat
+        .set_keyboard_focus(Some(&theirs.surface_on_server));
+    let heard = world.neighbour_heard(&mut theirs.neighbour);
+    let offer = selection_of(&heard, &their_devices.device)
+        .and_then(Selected::offer)
+        .expect("the clipboard offered to the client with the focus");
+    let (reader, writer) = pipe();
+    offer.receive("text/plain".to_owned(), writer.as_fd());
+    theirs.neighbour.sent();
+    drop(writer);
+    let in_flight = refused_in_flight();
+    let refused = source_events(world.heard(), &source.id());
+    assert!(refused.is_empty(), "passed past the count: {refused:?}");
+    assert_eq!(
+        world.room(),
+        (0, false),
+        "a connection the kernel refuses has no room and wakes nothing"
+    );
+    assert_eq!(world.take_dropped(), [], "no client ended for the count");
+    drop(in_flight);
+    let (room, woken) = world.room();
+    assert!(
+        room > 0 && woken,
+        "the count fallen, the send passed and room found: {room}, {woken}"
+    );
+    let mut sends = source_events(world.heard(), &source.id());
+    assert_eq!(sends.len(), 1, "one send for one receive: {sends:?}");
+    let Some(wl_data_source::Event::Send { mime_type, fd }) = sends.pop() else {
+        panic!("the source was asked to send");
+    };
+    assert_eq!(mime_type, "text/plain");
+    write_and_close(fd, b"copied text");
+    assert_eq!(read_all(reader), b"copied text");
+    world.assert_neighbour_served(&mut theirs.neighbour);
+    assert_eq!(world.take_dropped(), [], "no client ended");
+}
+
+/// The compositor's soft limit of open files in the tests whose sends the
+/// kernel refuses: systemd's default, below which nothing the test holds
+/// lies.
+const SOFT_LIMIT: u64 = 1_024;
+
+/// Descriptors held in flight past [`SOFT_LIMIT`], and this process's soft
+/// limit lowered to it, so that the kernel refuses this process a
+/// descriptor now, the compositor's sends among them -- asked of a send of
+/// its own first. In a process of a kernel user of its own
+/// ([`kernel_user::entered`]); the hoard ends with what is given back.
+fn refused_in_flight() -> kernel_user::InFlight {
+    let in_flight = kernel_user::in_flight(SOFT_LIMIT).expect("in flight past the limit");
+    let ceiling =
+        atomos_syscall_process::limit::getrlimit(atomos_syscall_process::limit::Resource::Nofile)
+            .expect("the limit")
+            .maximum;
+    atomos_syscall_process::limit::setrlimit(
+        atomos_syscall_process::limit::Resource::Nofile,
+        atomos_syscall_process::limit::Rlimit {
+            current: Some(SOFT_LIMIT),
+            maximum: ceiling,
+        },
+    )
+    .expect("the soft limit lowered");
+    let (probe, _unread) = atomos_syscall::net::socketpair(
+        atomos_syscall::net::AddressFamily::UNIX,
+        atomos_syscall::net::SocketType::STREAM,
+        None,
+    )
+    .expect("a pair");
+    let null = std::fs::File::open("/dev/null").expect("/dev/null");
+    assert_eq!(
+        atomos_syscall::net::sendmsg(
+            &probe,
+            b"x",
+            &[null.as_fd()],
+            atomos_syscall::net::SendFlags::NOSIGNAL
+        )
+        .err(),
+        Some(atomos_syscall_process::Errno::TOOMANYREFS)
+    );
+    in_flight
 }
 
 /// Verifies: R22.37. Technique: state-transition. Oracle: specification.

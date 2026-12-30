@@ -85,7 +85,7 @@
 //! and the protocol's text ("switching surface with keyboard focus within
 //! the same client doesn't mean a new selection will be sent") have it.
 
-use std::os::fd::BorrowedFd;
+use std::os::fd::{AsFd as _, BorrowedFd};
 use std::sync::{Mutex, Weak};
 
 use atomos_wayland_protocols::WireString;
@@ -174,7 +174,7 @@ impl<S: Resource> Source<S> {
 /// devices it is offered on, and the offers it makes.
 pub(crate) trait Protocol: 'static {
     /// What a client offers its data by.
-    type Source: Resource + Clone + PartialEq + std::fmt::Debug;
+    type Source: Resource + Clone + PartialEq + std::fmt::Debug + Send;
     /// What a client is offered selections on: one or more a seat.
     type Device: Resource + Clone + PartialEq + std::fmt::Debug;
     /// An offer of a source's data, made for one device.
@@ -877,6 +877,23 @@ pub(crate) fn forward<P: Protocol>(
     if !(live && offers::<P>(source, mime_type.as_str())) {
         return;
     }
+    // A descriptor: it waits where the source's client holds a message's
+    // worth passed it unread (`crate::clients::passing`), its duplicate
+    // held by the compositor until then -- or nowhere, where none can be
+    // made, as a source whose client never asks.
+    let later = || {
+        let fd = fd.try_clone_to_owned().ok()?;
+        let (source, mime_type) = (source.clone(), mime_type.clone());
+        Some(Box::new(move || sent::<P>(&source, mime_type, fd.as_fd()))
+            as crate::clients::passing::Later)
+    };
+    if crate::clients::passing::passes_now(source.client(), 1, later) {
+        sent::<P>(source, mime_type, fd);
+    }
+}
+
+/// `source` asked to `send` its data of `mime_type` into `fd`.
+fn sent<P: Protocol>(source: &Source<P::Source>, mime_type: WireString, fd: BorrowedFd<'_>) {
     match source {
         Source::Own(source) => P::send(source, mime_type, fd),
         Source::Control(source) => source.send(mime_type, fd),

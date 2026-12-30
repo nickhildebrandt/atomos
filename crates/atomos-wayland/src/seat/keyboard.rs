@@ -129,13 +129,40 @@ fn key_array(keys: &[u32]) -> Vec<u8> {
 }
 
 /// A new keyboard told what every keyboard knows: the keymap, how keys
-/// repeat, and, where its client has the focus, that it has it.
-pub(super) fn introduce(keyboard: &WlKeyboard, inner: &Inner, serials: &SerialCounter) {
-    keyboard.keymap(
-        KeymapFormat::XkbV1,
-        inner.keymap.file().as_fd(),
-        inner.keymap.size(),
-    );
+/// repeat, and, where its client has the focus, that it has it -- now, and
+/// `true`: it is one of the seat's keyboards from now on. Its keymap is a
+/// descriptor, which waits where its client holds a message's worth passed
+/// it unread, or the clients all they may ([`crate::clients::passing`]):
+/// `false` then, and the keyboard is told all of it once the keymap goes,
+/// and joins `seat`'s keyboards only then, so that no event comes to it
+/// before its keymap -- a client reads its keys by it.
+pub(super) fn introduced(
+    keyboard: &WlKeyboard,
+    inner: &Inner,
+    seat: &Arc<Mutex<Inner>>,
+    serials: &Arc<SerialCounter>,
+) -> bool {
+    let later = || {
+        let (keyboard, seat, serials) = (keyboard.clone(), Arc::clone(seat), Arc::clone(serials));
+        Some(Box::new(move || {
+            let mut inner = locked(&seat);
+            if keyboard.is_alive() {
+                told(&keyboard, &inner, &serials);
+                inner.keyboards.push(keyboard);
+            }
+        }) as crate::clients::passing::Later)
+    };
+    if !crate::clients::passing::passes_now(keyboard.client(), 1, later) {
+        return false;
+    }
+    told(keyboard, inner, serials);
+    true
+}
+
+/// `keyboard` told the keymap, how keys repeat, and, where its client has
+/// the focus, that it has it.
+fn told(keyboard: &WlKeyboard, inner: &Inner, serials: &SerialCounter) {
+    keymap_told(keyboard, &inner.keymap);
     if keyboard.version() >= wl_keyboard::EVENT_REPEAT_INFO_SINCE {
         keyboard.repeat_info(inner.repeat.rate, inner.repeat.delay);
     }
@@ -144,6 +171,11 @@ pub(super) fn introduce(keyboard: &WlKeyboard, inner: &Inner, serials: &SerialCo
     {
         enter(keyboard, surface, inner, serials.next_serial());
     }
+}
+
+/// `keyboard` told the keymap, a descriptor of `keymap`'s file.
+fn keymap_told(keyboard: &WlKeyboard, keymap: &KeymapFile) {
+    keyboard.keymap(KeymapFormat::XkbV1, keymap.file().as_fd(), keymap.size());
 }
 
 /// `keyboard` told it has the focus on `surface`, and the modifiers.
