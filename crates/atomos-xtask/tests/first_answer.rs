@@ -392,9 +392,11 @@ fn verdict(said: &Said) -> &str {
 }
 
 /// Verifies: REQ-CI-6126, REQ-CI-6128, REQ-CI-6129, REQ-CI-6130.
-/// Technique: scenario -- no change, an edit in a leaf, one in a hub, a
-/// word the task does not take, and a base that names no commit. Oracle:
-/// the crates the change affects, their tests the nearest first, stage 2's
+/// Technique: scenario -- no change, an edit in a leaf, one in a hub, the
+/// workspace's manifest changed in a comment alone and in a profile's own
+/// settings, a word the task does not take, and a base that names no
+/// commit. Oracle: the crates the change affects, as the affected stage
+/// selects them (REQ-CI-6195), their tests the nearest first, stage 2's
 /// histories left unwritten, and the driver's exit codes.
 #[test]
 fn a_change_s_crates_are_tested_the_nearest_first_and_a_green_answer_names_stage_2() {
@@ -453,13 +455,28 @@ fn a_change_s_crates_are_tested_the_nearest_first_and_a_green_answer_names_stage
         !fixture.root().join("target/test-times").exists(),
         "{said:?}"
     );
-    // The workspace's manifest, which every build reads: every crate,
-    // those that use none of the others the nearest.
+    // The workspace's manifest changed in a comment alone: no part of it
+    // that a build reads, and so no crate's.
     fixture.write("crates/hub/src/lib.rs", &library("1"));
+    let manifest = "[workspace]\nmembers = [\"crates/hub\", \"crates/leaf\", \"crates/mid\", \
+                    \"crates/top\"]\nresolver = \"3\"\n";
+    fixture.write("Cargo.toml", &format!("{manifest}# edited\n"));
+    let said = fixture.driver(&["first-answer"]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        verdict(&said).starts_with(&format!(
+            "first answer: nothing changed since {} that a crate's test reads",
+            fixture.base
+        )),
+        "{said:?}"
+    );
+    assert_eq!(fixture.order(), Vec::<String>::new());
+    // A profile's own settings, which every build reads and the resolved
+    // graph does not show: every crate, those that use none of the others
+    // the nearest.
     fixture.write(
         "Cargo.toml",
-        "[workspace]\nmembers = [\"crates/hub\", \"crates/leaf\", \"crates/mid\", \
-         \"crates/top\"]\nresolver = \"3\"\n# edited\n",
+        &format!("{manifest}\n[profile.dev]\nincremental = false\n"),
     );
     let said = fixture.driver(&["first-answer"]);
     assert_eq!(said.code, Some(0), "{said:?}");

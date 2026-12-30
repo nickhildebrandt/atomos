@@ -43,6 +43,7 @@
 //!   and the advisories of the local snapshot ([`crate::snapshot`]) --
 //!   cargo-audit over the same snapshot, and cargo-machete.
 
+pub mod closure;
 pub mod development;
 pub mod licences;
 pub mod metadata;
