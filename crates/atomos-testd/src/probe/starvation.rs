@@ -282,10 +282,6 @@ fn withstood(seen: Seen, flood: Flood) -> Answer {
     }
 }
 
-/// How long a lease Kea wrote takes at most to be known to the program:
-/// two of `atomos-ingress`'s rounds, and two seconds.
-const KNOWN_WITHIN: Duration = Duration::from_secs(12);
-
 /// How long the flood runs before the client with a lease asks again: long
 /// enough that the newcomers' budget is spent.
 const INTO_THE_FLOOD: Duration = Duration::from_secs(1);
@@ -316,64 +312,15 @@ impl Prober {
         Ok((side, itself()?))
     }
 
-    /// The client that holds a lease before a flood sent as `flood` says,
-    /// leased on `network`'s wire at `address`, and known to the machine's
-    /// ingress program: waited for its time to know it, [`KNOWN_WITHIN`] --
-    /// unless it was leased that very address and waited for since the
-    /// machine was last [`unsettled`](Prober::unsettled). A lease lasts its
-    /// twelve hours and keeps the program knowing its client, whichever card
-    /// asks for it again; one handed another address is a lease the program
-    /// has yet to read.
-    fn known(&self, (network, flood): (&str, Flood), address: Ipv4Addr, wait: &dyn Fn(Duration)) {
-        let key = (network.to_owned(), flood);
-        let known = self
-            .settled
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .known
-            .get(&key)
-            .copied();
-        if known == Some(address) {
-            return;
-        }
-        wait(KNOWN_WITHIN);
-        self.settled
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .known
-            .insert(key, address);
-    }
-
-    /// The client that holds a lease before a flood sent on `network` as
-    /// `flood` says -- each manner's own, [`Card::Known`] -- leased on the
-    /// network's wire and made known to the machine's ingress program
-    /// ([`Prober::known`]), before the flood is sent -- run by `runner`,
-    /// waited by `wait`. What fails is the flood's to say, which leases the
-    /// client again.
-    pub(super) fn made_known_on(
-        &self,
-        (network, flood): (&str, Flood),
-        (runner, wait): (SharedRunner<'_>, &dyn Fn(Duration)),
-    ) {
-        let Ok((side, _)) = self.flooding(network) else {
-            return;
-        };
-        let namespace = side.namespace.as_str();
-        let (client, made) = dhcp::client(namespace, &Card::Known(flood).written(), runner);
-        let leased = made.and_then(|()| dhcp::leased(&client, "starved", runner));
-        dhcp::left_nothing(namespace, &client, runner);
-        if let Ok(address) = leased {
-            self.known((network, flood), address, wait);
-        }
-    }
-
     /// `dhcp-flood-withstood`: the flood's own client, [`Card::Known`],
-    /// leased on `network`'s wire and known to the program
-    /// ([`Prober::known`]), then a flood there sent as
-    /// `flood` says, its card's own discovery first, the client asking again
-    /// a second into it, and a new client asking after it -- asked by
-    /// `runner`, waited by `wait`, the new client's address drawn from
-    /// `randomness`.
+    /// leased on `network`'s wire, then a flood there sent as `flood` says,
+    /// its card's own discovery first, the client asking again a second into
+    /// it, and a new client asking after it -- asked by `runner`, waited by
+    /// `wait`, the new client's address drawn from `randomness`. The lease's
+    /// acknowledgement is the event the flood waits for: Kea writes a lease
+    /// before it answers, and the ingress program reads it as Kea writes it
+    /// (`atomos-ingress clients`, woken by inotify on Kea's state directory),
+    /// well before the client asks again.
     pub(super) fn flood_withstood(
         &self,
         (network, flood): (&str, Flood),
@@ -387,14 +334,11 @@ impl Prober {
         let namespace = side.namespace.as_str();
         let asking: Runner<'_> = runner;
         let (client, made) = dhcp::client(namespace, &Card::Known(flood).written(), asking);
-        match made.and_then(|()| dhcp::leased(&client, "starved", asking)) {
-            Ok(address) => self.known((network, flood), address, wait),
-            Err(why) => {
-                dhcp::left_nothing(namespace, &client, asking);
-                return Answer::Failed(format!(
-                    "not asked: no client was leased before the flood: {why}"
-                ));
-            }
+        if let Err(why) = made.and_then(|()| dhcp::leased(&client, "starved", asking)) {
+            dhcp::left_nothing(namespace, &client, asking);
+            return Answer::Failed(format!(
+                "not asked: no client was leased before the flood: {why}"
+            ));
         }
         // What the flood printed, written by its thread, which the scope
         // joins -- a panic of its resumed there.
@@ -652,7 +596,7 @@ mod tests {
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Side, Stand};
     use super::{
-        Flood, INTO_THE_FLOOD, KNOWN_WITHIN, MARK, STARVATION, Seen, Starvation, Starved, bound,
+        Flood, INTO_THE_FLOOD, MARK, STARVATION, Seen, Starvation, Starved, bound,
         card_of_a_client, flood_discoveries, flooded, flooded_by, heard, new_client, offered,
         packet_socket, starved, withstood,
     };
@@ -721,10 +665,11 @@ mod tests {
                     .to_owned()
             )
         );
-        assert_eq!(
-            *waited.lock().expect("the list"),
-            [KNOWN_WITHIN, INTO_THE_FLOOD]
-        );
+        // The lease's acknowledgement is waited for, and nothing after it
+        // but the flood's first second: the ingress program reads a lease
+        // as Kea writes it, before Kea answers (stage 3 at c4329a0a waited
+        // twelve seconds more for two of its rounds, which it no longer has).
+        assert_eq!(*waited.lock().expect("the list"), [INTO_THE_FLOOD]);
         let asked = asked.lock().expect("the list");
         assert!(
             asked
@@ -771,73 +716,32 @@ mod tests {
     }
 
     #[test]
-    fn a_client_known_since_the_machine_settled_is_not_waited_for_again() {
-        // Made known beside the names: leased, its card taken away -- the
-        // lease stays the machine's -- and waited for once.
-        let asked = std::sync::Mutex::new(Vec::new());
-        let runner = answering("50000 64 30 12000\n", &asked);
-        let waited = std::sync::Mutex::new(Vec::new());
-        let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
-        let prober = prober(Stand::Client);
-        prober.made_known_on(("lan", Flood::MadeUp), (&runner, &wait));
-        assert_eq!(*waited.lock().expect("the list"), [KNOWN_WITHIN]);
-        assert_eq!(
-            asked.lock().expect("the list").last().map(String::as_str),
-            Some("ip -n probe0 link del ask02000000a701")
-        );
-        // Every flood after it leased the same address, and waits only for
-        // the flood (stage 3 at c4329a0a: twelve seconds of each of five).
-        let flooded = |waited_for: &[Duration]| {
-            waited.lock().expect("the list").clear();
-            let answer = prober.flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), DRAWN);
-            assert!(matches!(answer, Answer::Measured(_)), "{answer:?}");
-            assert_eq!(*waited.lock().expect("the list"), waited_for);
-        };
-        flooded(&[INTO_THE_FLOOD]);
-        flooded(&[INTO_THE_FLOOD]);
-        // A machine that may have changed since knows nobody until it has
-        // had its time again.
-        prober.unsettled_on("lan");
-        flooded(&[KNOWN_WITHIN, INTO_THE_FLOOD]);
-        prober.unsettled();
-        flooded(&[KNOWN_WITHIN, INTO_THE_FLOOD]);
-        // Nor does one that leased the client another address.
-        let elsewhere = |argv: &[&str]| -> Result<String, String> {
-            if argv.contains(&"address") && argv.contains(&"show") {
-                Ok("5: wire inet 192.168.42.151/24 brd 192.168.42.255\n".to_owned())
-            } else {
-                runner(argv)
-            }
-        };
-        waited.lock().expect("the list").clear();
-        let answer = prober.flood_withstood(("lan", Flood::MadeUp), (&elsewhere, &wait), DRAWN);
-        assert!(matches!(answer, Answer::Measured(_)), "{answer:?}");
-        assert_eq!(
-            *waited.lock().expect("the list"),
-            [KNOWN_WITHIN, INTO_THE_FLOOD]
-        );
-    }
-
-    #[test]
     fn each_flood_leases_a_client_of_its_own_and_borrows_that_one_s_source() {
         // A review of the flood claims: the spoofed flood spent the budget of the
         // client the next flood leased. Each manner's client is its own,
-        // made known on its own, and a flood that borrows a source borrows
-        // its own client's. The flood's answers within the one newcomer's
-        // budget its borrowed source is held to.
+        // leased by its own flood, which waits for that lease's
+        // acknowledgement and for nothing beside it; and a flood that
+        // borrows a source borrows its own client's. The flood's answers
+        // within the one newcomer's budget its borrowed source is held to.
         let asked = std::sync::Mutex::new(Vec::new());
         let runner = answering("50000 10 5 12000\n", &asked);
         let waited = std::sync::Mutex::new(Vec::new());
         let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
         let prober = prober(Stand::Client);
         for flood in [Flood::MadeUp, Flood::SpoofedSource, Flood::DoubleTagged] {
-            prober.made_known_on(("lan", flood), (&runner, &wait));
+            waited.lock().expect("the list").clear();
+            let answer = prober.flood_withstood(("lan", flood), (&runner, &wait), DRAWN);
+            assert!(
+                matches!(answer, Answer::Measured(_)),
+                "{flood:?}: {answer:?}"
+            );
+            assert_eq!(
+                *waited.lock().expect("the list"),
+                [INTO_THE_FLOOD],
+                "{flood:?}"
+            );
         }
-        assert_eq!(
-            *waited.lock().expect("the list"),
-            [KNOWN_WITHIN, KNOWN_WITHIN, KNOWN_WITHIN]
-        );
-        let made: Vec<String> = asked
+        let known: Vec<String> = asked
             .lock()
             .expect("the list")
             .iter()
@@ -846,57 +750,20 @@ mod tests {
                 let (hardware, _) = after.split_once(" type macvlan")?;
                 Some(hardware.to_owned())
             })
+            .filter(|hardware| hardware != "02:00:00:a7:5a:5a")
             .collect();
         assert_eq!(
-            made,
+            known,
             [
                 "02:00:00:00:a7:01",
                 "02:00:00:00:a7:02",
                 "02:00:00:00:a7:03"
             ]
         );
-        // Each known now: none waited for again.
-        waited.lock().expect("the list").clear();
-        let answer = prober.flood_withstood(
-            ("lan", Flood::SpoofedSource),
-            (&runner, &wait),
-            &[0x5a_u8, 0x5a][..],
-        );
-        assert!(matches!(answer, Answer::Measured(_)), "{answer:?}");
-        assert_eq!(*waited.lock().expect("the list"), [INTO_THE_FLOOD]);
         let frame = discovery(flooder([1, 2], 3), MARK | 3);
         assert_eq!(
             &Flood::SpoofedSource.sent(&frame)[6..12],
             &[0x02, 0, 0, 0, 0xa7, 0x02]
-        );
-    }
-
-    #[test]
-    fn a_client_not_leased_or_not_stood_beside_is_made_known_to_nobody() {
-        let waited = std::sync::Mutex::new(Vec::new());
-        let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
-        // Where the prober stands on no wire, nothing is run.
-        let nothing = |_: &[&str]| -> Result<String, String> { Err("ran".to_owned()) };
-        prober(Stand::Client).made_known_on(("wan", Flood::MadeUp), (&nothing, &wait));
-        prober(Stand::Not("no card")).made_known_on(("lan", Flood::MadeUp), (&nothing, &wait));
-        // Leased nothing: not waited for, and the flood leases and waits for
-        // it itself.
-        let refused = |argv: &[&str]| -> Result<String, String> {
-            if argv.contains(&"udhcpc") {
-                Err("no lease".to_owned())
-            } else {
-                Ok(String::new())
-            }
-        };
-        let prober = prober(Stand::Client);
-        prober.made_known_on(("lan", Flood::MadeUp), (&refused, &wait));
-        assert!(waited.lock().expect("the list").is_empty());
-        let asked = std::sync::Mutex::new(Vec::new());
-        let runner = answering("50000 64 30 12000\n", &asked);
-        prober.flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), DRAWN);
-        assert_eq!(
-            *waited.lock().expect("the list"),
-            [KNOWN_WITHIN, INTO_THE_FLOOD]
         );
     }
 

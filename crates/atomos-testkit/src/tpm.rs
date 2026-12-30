@@ -366,8 +366,12 @@ impl PolicyKey {
 pub const TPM_CC_NV_INCREMENT: u32 = 0x0000_0134;
 /// `TPM_CC_NV_Write`.
 pub const TPM_CC_NV_WRITE: u32 = 0x0000_0137;
+/// `TPM_CC_NV_Read`.
+pub const TPM_CC_NV_READ: u32 = 0x0000_014e;
 /// `TPM_CC_NV_ReadPublic`.
 pub const TPM_CC_NV_READ_PUBLIC: u32 = 0x0000_0169;
+/// `TPM_CC_StartAuthSession`.
+pub const TPM_CC_START_AUTH_SESSION: u32 = 0x0000_0176;
 /// `TPM_CC_GetCapability`.
 pub const TPM_CC_GET_CAPABILITY: u32 = 0x0000_017a;
 /// `TPM_CC_PCR_Extend`.
