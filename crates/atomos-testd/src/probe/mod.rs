@@ -873,7 +873,7 @@ impl Prober {
         match starvation::Flood::read(manner) {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the probe's pause, handed in so that its tests run without one: a \
+                reason = "debt (ci/polls.tsv): the probe's pause, handed in so that its tests run without one: a \
                           lease let become known to the ingress program, and the flood let run \
                           its first second, neither of which the machine says to the prober"
             )]
@@ -939,7 +939,7 @@ impl Prober {
             ("dhcp-alone", [from, served]) => self.heard_alone((from, served), &run),
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the probe's pause, handed in so that its tests run without one: the \
+                reason = "debt (ci/polls.tsv): the probe's pause, handed in so that its tests run without one: the \
                           router let name a lease, and its resolver asked again a second later, \
                           neither of which the router says to the prober"
             )]
@@ -948,7 +948,7 @@ impl Prober {
             }
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the probe's pause, handed in so that its tests run without one: the \
+                reason = "debt (ci/polls.tsv): the probe's pause, handed in so that its tests run without one: the \
                           router let name a lease, and its resolver asked again a second later, \
                           neither of which the router says to the prober"
             )]
@@ -973,7 +973,7 @@ impl Prober {
             // devices labelled anew each time it is asked.
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the probe's pause, handed in so that its tests run without one: the listener let join its group before the first announcement, and a device let announce itself into the flood, neither of which the machine says to the prober"
+                reason = "debt (ci/polls.tsv): the probe's pause, handed in so that its tests run without one: the listener let join its group before the first announcement, and a device let announce itself into the flood, neither of which the machine says to the prober"
             )]
             ("reflected", [protocol, announcer, listener, seen, unseen]) => self.reflected(
                 (protocol, announcer, listener),
@@ -983,7 +983,7 @@ impl Prober {
             ),
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the probe's pause, handed in so that its tests run without one: the listener let join its group before the first announcement, and a device let announce itself into the flood, neither of which the machine says to the prober"
+                reason = "debt (ci/polls.tsv): the probe's pause, handed in so that its tests run without one: the listener let join its group before the first announcement, and a device let announce itself into the flood, neither of which the machine says to the prober"
             )]
             ("reflected-under-flood", [announcer, listener, port]) => self.reflected_under_flood(
                 (announcer, listener),
@@ -1176,7 +1176,7 @@ fn answered_beside_each_other(
         for network in &planned.flooded {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the probe's pause, handed in so that its tests run without one: a \
+                reason = "debt (ci/polls.tsv): the probe's pause, handed in so that its tests run without one: a \
                           lease let become known to the ingress program, which the machine does \
                           not say to the prober"
             )]

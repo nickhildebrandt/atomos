@@ -644,7 +644,7 @@ pub(crate) fn disturbed(
 fn lived(image: &mut Running) -> Result<(), Error> {
     #[expect(
         clippy::disallowed_methods,
-        reason = "the long run itself: the machine left to itself for LIVED, the time that passes \
+        reason = "test subject: the long run itself: the machine left to itself for LIVED, the time that passes \
                   being the disturbance, which no event ends"
     )]
     std::thread::sleep(LIVED);
@@ -658,7 +658,10 @@ fn member_stopped(member: Option<&Running>) -> Result<(), Error> {
     let member =
         member.ok_or_else(|| anyhow::anyhow!("no member of its cluster is booted beside it"))?;
     member.paused(true)?;
-    #[expect(clippy::disallowed_methods, reason = "the member is gone this while")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "test subject: the member is gone this while"
+    )]
     std::thread::sleep(GONE);
     Ok(())
 }
@@ -764,7 +767,10 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         }
         Disturbance::Air => {
             aired(image, false)?;
-            #[expect(clippy::disallowed_methods, reason = "the outage is this while")]
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "test subject: the outage is this while"
+            )]
             std::thread::sleep(SILENT);
             aired(image, true)?;
             image.tell("ask")?;
@@ -1929,7 +1935,10 @@ fn served_away(what: Disturbance, prober: Option<&mut Running>) -> Result<(), Er
     let prober =
         prober.ok_or_else(|| anyhow::anyhow!("no prober serves the world it would take away"))?;
     served(prober, "gone", service)?;
-    #[expect(clippy::disallowed_methods, reason = "the outage is this while")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "test subject: the outage is this while"
+    )]
     std::thread::sleep(gone);
     served(prober, "back", service)
 }
@@ -1980,7 +1989,7 @@ fn hung_up(dialled: &[(&str, &Concentrator)]) {
     }
     #[expect(
         clippy::disallowed_methods,
-        reason = "the providers' lines kept dead for DEAD, the length of the disturbance, which no \
+        reason = "test subject: the providers' lines kept dead for DEAD, the length of the disturbance, which no \
                   event ends"
     )]
     std::thread::sleep(DEAD);

@@ -1026,7 +1026,7 @@ fn a_sweep_removes_exactly_what_the_rules_say_and_arms_what_it_keeps() {
     // The change time's clock is coarse: a tick between planting and arming.
     #[expect(
         clippy::disallowed_methods,
-        reason = "the case's subject: the change time's clock is coarse, so a tick must pass between planting and arming, and no event marks a tick"
+        reason = "test subject: the change time's clock is coarse, so a tick must pass between planting and arming, and no event marks a tick"
     )]
     std::thread::sleep(Duration::from_millis(50));
     let counts = sweep_profile(
@@ -1221,7 +1221,7 @@ fn past_its_bound_a_sweep_removes_nothing_and_arms_what_it_keeps() {
     let before = fingerprint_times(&planted.profile);
     #[expect(
         clippy::disallowed_methods,
-        reason = "the case's subject: the change time's clock is coarse, so a tick must pass between planting and arming, and no event marks a tick"
+        reason = "test subject: the change time's clock is coarse, so a tick must pass between planting and arming, and no event marks a tick"
     )]
     std::thread::sleep(Duration::from_millis(50));
     let mut budget = Budget {

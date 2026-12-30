@@ -1966,8 +1966,12 @@ and why:
   programs the release set takes its programs from.
 - **A wait is written on its event, never for a while** (C-TEST-44 and
   C-CODE-44, CONTRIBUTING §5d rule 44). clippy refuses
-  `std::thread::sleep` in every crate; a pause the code keeps says why in
-  its `expect`. A test's pause kept as a debt has its row in
+  `std::thread::sleep`, `sleep_until` and `park_timeout` in every crate;
+  a pause the code keeps names its class first in its `expect`'s reason --
+  `deadline: `, `protocol timer (<standard>, <section>): `, `sampling: `,
+  `remote backoff: `, `exhaustion backoff: `, `human time: `,
+  `test subject: ` or a debt -- and says why after it, any other start
+  refused. A test's pause kept as a debt has its row in
   `ci/pauses.tsv` (C-TEST-44); a program's own poll kept as a debt has
   its row in `ci/polls.tsv` with its owner, whose roadmap row and last
   day it carries (C-CODE-44). Each conformance rule holds its list to the

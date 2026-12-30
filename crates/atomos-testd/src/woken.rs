@@ -78,7 +78,7 @@ pub(crate) fn named(unit: &str) -> bool {
 /// The span waited out, the daemon's thread asleep for all of it.
 #[expect(
     clippy::disallowed_methods,
-    reason = "the span measured: the duration is the measurement itself, and no event ends it"
+    reason = "sampling: the span measured: the duration is the measurement itself, and no event ends it"
 )]
 pub(crate) fn paused(span: Duration) {
     std::thread::sleep(span);
