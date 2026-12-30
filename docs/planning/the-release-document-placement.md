@@ -714,7 +714,6 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M15.6: Integrity after every sandbox run
 - M15.16: Integrity checks while building
 - M15.29: The package-free image
-- M15.42: Every build in a disposable VM
 - M15.68: Dynamic verification of code loads
 - M17.6: Deviation from the planned state
 - M17.17: The attested report
@@ -750,10 +749,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M15.15: Package audit from the verified .debs
 - M15.16: Integrity checks while building
 - M15.24: Build sandbox as central facility, recipes from verified sources
-- M15.42: Every build in a disposable VM
-- M15.43: Build VM on the administrator's computer
-- M15.44: Engine image built reproducibly and signed
-- M15.46: Build VM claims with breakers
+- M15.46: Sealed build environment claims with breakers
 
 ## 20 -- Backup and restore
 
@@ -1120,7 +1116,6 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M15.25: .deb writer; bill of materials with pedigree and formulation
 - M15.27: Container images on atomos's own base layer in the same build
 - M15.29: The package-free image
-- M15.44: Engine image built reproducibly and signed
 - M15.58: The project's Debian mirror
 - M15.60: Composition record and vocabulary
 - M15.61: Resolver on the graph: why and why-not
@@ -1174,7 +1169,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M10.23: Restore test before publish
 - M10.38: The restore claims suite (fault injection in simulation)
 - M12.68: Browser geolocation; rooms as failure domains
-- M15.46: Build VM claims with breakers
+- M15.46: Sealed build environment claims with breakers
 - M15.67: Static checks of every artefact before packing
 - M15.68: Dynamic verification of code loads
 - M16.3: Every update rehearsed in simulation

@@ -33,11 +33,14 @@
 //!   restored data is thrown away with the test;
 //! - **sleep**: a machine that never sleeps runs the plane, and the jobs a
 //!   sleeping one holds move to another machine;
-//! - **`/dev/kvm`**, for builds and tests: every build runs in a disposable
-//!   VM of its own (W-1), every test is a simulation in VMs -- on a machine
+//! - **`/dev/kvm`**, for tests alone: a test is a simulation whose machines
+//!   run in VMs by their nature (D-20261230-0015-7) -- on a machine
 //!   installed on its own hardware the processor's virtualisation, which
 //!   the attestation confirms, and on a virtual machine (`target: vm`) only
-//!   by nested virtualisation, which nothing of the files promises.
+//!   by nested virtualisation, which nothing of the files promises. A build
+//!   needs none: it runs in the one sealed build environment on the
+//!   machine's own kernel, never in a VM (decision 0056 as amended
+//!   2026-12-30, the owner's D-20261230-0015 and D-20261230-0055-4).
 //!
 //! The memory the plane's machine is held to (Q-513) is the plane's own,
 //! and says nothing of what is left for a build beside it, so the model
@@ -154,8 +157,12 @@ impl Facts {
     }
 
     /// Its place in the model's order for `placement`: lower is better.
+    /// Builds and tests rank alike in their first three facts, and tests
+    /// weigh one more, so that the machine first by the tests' order is
+    /// among the first by the builds'.
     fn rank(&self, placement: Placement) -> (bool, bool, bool, bool) {
         let perimeter = !self.perimeter.is_empty();
+        let sleeps = self.sleep != Asleep::Never;
         match placement {
             // The plane's machine never sleeps once it is there: only a
             // line written against it counts.
@@ -165,17 +172,16 @@ impl Facts {
                 self.unmirrored,
                 self.sleep == Asleep::Written,
             ),
-            Placement::Builds | Placement::Tests => (
-                perimeter,
-                self.desktop,
-                self.sleep != Asleep::Never,
-                self.nested(),
-            ),
+            // A build runs in the sealed build environment on the machine's
+            // own kernel: whether its `/dev/kvm` is nested weighs nothing.
+            Placement::Builds => (perimeter, self.desktop, sleeps, false),
+            Placement::Tests => (perimeter, self.desktop, sleeps, self.nested()),
         }
     }
 
-    /// Why it is recommended for `placement`, as the refusal says it.
-    fn said(&self, placement: Placement) -> String {
+    /// Why it is recommended for each of `placements`, as the refusal says
+    /// it: the plane alone, or the builds, the tests or both on one line.
+    fn said(&self, placements: &[Placement]) -> String {
         let mut said = vec![if self.perimeter.is_empty() {
             "the internet reaches nothing of it and it serves no network".to_owned()
         } else {
@@ -188,41 +194,47 @@ impl Facts {
         if !self.desktop {
             said.push("nobody works at it in a desktop session".to_owned());
         }
-        match placement {
-            Placement::Plane => {
-                if !self.unmirrored {
-                    said.push("a pool of it is redundant".to_owned());
-                }
-                // A machine that writes `sleep: allowed` is the model's last
-                // resort: the line goes with the plane, said at once so that
-                // the choices the refusal proposes hold together.
-                said.push(if self.sleep == Asleep::Written {
-                    "it writes `sleep: allowed`, which goes once the plane is written there, as \
-                     the plane's machine never sleeps"
-                        .to_owned()
-                } else {
-                    "it never sleeps".to_owned()
-                });
+        if placements.contains(&Placement::Plane) {
+            if !self.unmirrored {
+                said.push("a pool of it is redundant".to_owned());
             }
-            Placement::Builds | Placement::Tests => {
-                said.push(match self.sleep {
-                    Asleep::Written => {
-                        "it may sleep, and a job it holds then moves to another machine".to_owned()
-                    }
-                    Asleep::Recommended => "it writes no `sleep` and provides nothing, so that \
-                                            `sleep: allowed` is recommended for it: it may \
-                                            sleep, and a job it holds then moves to another \
-                                            machine"
+            // A machine that writes `sleep: allowed` is the model's last
+            // resort: the line goes with the plane, said at once so that
+            // the choices the refusal proposes hold together.
+            said.push(if self.sleep == Asleep::Written {
+                "it writes `sleep: allowed`, which goes once the plane is written there, as \
+                 the plane's machine never sleeps"
+                    .to_owned()
+            } else {
+                "it never sleeps".to_owned()
+            });
+        } else {
+            said.push(match self.sleep {
+                Asleep::Written => {
+                    "it may sleep, and a job it holds then moves to another machine".to_owned()
+                }
+                Asleep::Recommended => "it writes no `sleep` and provides nothing, so that \
+                                        `sleep: allowed` is recommended for it: it may \
+                                        sleep, and a job it holds then moves to another \
+                                        machine"
+                    .to_owned(),
+                Asleep::Never => "it never sleeps".to_owned(),
+            });
+            if placements.contains(&Placement::Builds) {
+                said.push(
+                    "a build runs in the one sealed build environment on its own kernel and \
+                     needs no `/dev/kvm`"
                         .to_owned(),
-                    Asleep::Never => "it never sleeps".to_owned(),
-                });
+                );
+            }
+            if placements.contains(&Placement::Tests) {
                 said.push(if self.nested() {
-                    "it is a virtual machine, whose `/dev/kvm` -- every build and test runs in \
-                     VMs (W-1) -- needs its host's nested virtualisation"
+                    "it is a virtual machine, whose `/dev/kvm` -- a test's machines run in \
+                     VMs -- needs its host's nested virtualisation"
                         .to_owned()
                 } else {
-                    "it is installed on its own hardware, whose processor gives `/dev/kvm` to the \
-                     VMs every build and test runs in (W-1)"
+                    "it is installed on its own hardware, whose processor gives `/dev/kvm` \
+                     to the VMs a test's machines run in"
                         .to_owned()
                 });
             }
@@ -281,7 +293,7 @@ pub(crate) fn recommended_because(
         .find(|(entry, ..)| entry.name.value == name)
         .map_or_else(String::new, |(_, _, file)| {
             let plane = project.plane.as_ref().map(|plane| plane.value.as_str());
-            Facts::of(project, (name, file), plane).said(placement)
+            Facts::of(project, (name, file), plane).said(&[placement])
         })
 }
 
@@ -405,41 +417,42 @@ pub(crate) fn unplaced(
         (Holds::Builds, Placement::Builds),
         (Holds::Tests, Placement::Tests),
     ];
-    // Builds and tests are ranked alike, so both go where either goes: one
-    // machine, one pool, one line.
-    let mut proposed: Option<(usize, Vec<Holds>, Placement)> = None;
-    for (job, placement) in jobs {
-        let held = files
-            .iter()
-            .any(|(_, _, file)| file.pools.iter().any(|pool| pool.holds(job)));
-        if held {
-            continue;
-        }
-        let Some(machine) = best_of(project, files, placement, plane) else {
-            return Err(super::refused(
-                path,
-                at(&project.name),
-                "pools.holds",
-                (
-                    &format!(
-                        "a managed project with no single machine that has a pool to hold its {}",
-                        job.word()
-                    ),
-                    "a pool of a single machine that holds builds and one that holds tests",
-                ),
-                format!("{:?}", project.name.value),
-                "a managed project builds and tests its images on the pools of its single \
-                 machines that hold them (Q-472, roadmap M9.35): give one of them a pool, and \
-                 write `holds: [builds, tests]` on it",
-            ));
-        };
-        match &mut proposed {
-            Some((_, added, _)) => added.push(job),
-            None => proposed = Some((machine, vec![job], placement)),
-        }
-    }
-    let Some((machine, added, placement)) = proposed else {
+    let (added, placements): (Vec<Holds>, Vec<Placement>) = jobs
+        .into_iter()
+        .filter(|(job, _)| {
+            !files
+                .iter()
+                .any(|(_, _, file)| file.pools.iter().any(|pool| pool.holds(*job)))
+        })
+        .unzip();
+    let Some(first) = added.first() else {
         return Ok(());
+    };
+    // Both go where the stricter order puts them: one machine, one pool,
+    // one line. The tests' order is the builds' with one fact more
+    // (`Facts::rank`), so its first machine is among the builds' first.
+    let ranked = if placements.contains(&Placement::Tests) {
+        Placement::Tests
+    } else {
+        Placement::Builds
+    };
+    let Some(machine) = best_of(project, files, ranked, plane) else {
+        return Err(super::refused(
+            path,
+            at(&project.name),
+            "pools.holds",
+            (
+                &format!(
+                    "a managed project with no single machine that has a pool to hold its {}",
+                    first.word()
+                ),
+                "a pool of a single machine that holds builds and one that holds tests",
+            ),
+            format!("{:?}", project.name.value),
+            "a managed project builds and tests its images on the pools of its single \
+             machines that hold them (Q-472, roadmap M9.35): give one of them a pool, and \
+             write `holds: [builds, tests]` on it",
+        ));
     };
     let (entry, file_path, file) = files[machine];
     let index = project
@@ -449,7 +462,7 @@ pub(crate) fn unplaced(
         .unwrap_or_default();
     let pool = chosen_pool(&file.pools);
     let because =
-        Facts::of(project, (entry.name.value.as_reference(), file), plane).said(placement);
+        Facts::of(project, (entry.name.value.as_reference(), file), plane).said(&placements);
     let holder = (entry, file_path, &file.pools[pool]);
     // A line another choice proposes on the same pool -- `state`, of a
     // machine of several pools -- becomes one line with these words.
@@ -595,7 +608,7 @@ mod tests {
 
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
-    use super::{Holds, jobs, unplaced};
+    use super::{Holds, Placement, best, jobs, recommended_because, unplaced};
     use crate::choices::{Fill, Missing};
     use crate::error::Error;
     use crate::project::{Entry, ImageFile, Project};
@@ -1064,6 +1077,90 @@ mod tests {
                 .contains("it writes no `sleep` and provides nothing, so that `sleep: allowed`"),
             "{}",
             only.why
+        );
+    }
+
+    /// Verifies: REQ-PLANE-28. Technique: partition -- a machine installed
+    /// on its own hardware, a virtual machine whose `/dev/kvm` is nested,
+    /// and one whose file says neither, each listed before each other, for
+    /// builds and for tests. Oracle: decision 0056 as amended 2026-12-30
+    /// (no build runs in a VM, the owner's D-20261230-0015 and
+    /// D-20261230-0055-4) and D-20261230-0015-7 (a test's machines run in
+    /// VMs by their nature).
+    #[test]
+    fn builds_are_placed_without_regard_to_dev_kvm_and_tests_by_it() {
+        let hardware = format!("target: installation\n{}", pooled("", false));
+        let virtual_machine = format!("target: vm\n{}", pooled("", false));
+        let unwritten = pooled("", false);
+        let machines = [
+            ("hw", hardware.as_str()),
+            ("vm", virtual_machine.as_str()),
+            ("plain", unwritten.as_str()),
+        ];
+        for first in machines {
+            for second in machines {
+                if first.0 == second.0 {
+                    continue;
+                }
+                let managed = Managed::of(&[first, second]);
+                let files = managed.files();
+                let placed = |placement| {
+                    best(&managed.project, &files, placement, Some("gw")).expect("a machine")
+                };
+                // Builds: the first listed, whatever its `/dev/kvm`.
+                let builds = placed(Placement::Builds);
+                assert_eq!(builds, first.0, "{first:?} {second:?}");
+                let why = recommended_because(&managed.project, &files, Placement::Builds, &builds);
+                assert!(
+                    why.contains("the one sealed build environment on its own kernel"),
+                    "{why}"
+                );
+                assert!(!why.contains("VM") && !why.contains("virtual"), "{why}");
+                // Tests: a nested `/dev/kvm` after any other.
+                let tests = placed(Placement::Tests);
+                let wanted = if first.0 == "vm" { second.0 } else { first.0 };
+                assert_eq!(tests, wanted, "{first:?} {second:?}");
+                let why = recommended_because(&managed.project, &files, Placement::Tests, &tests);
+                assert!(why.contains("a test's machines run in"), "{why}");
+                assert!(!why.contains("sealed build environment"), "{why}");
+            }
+        }
+        // Where only the builds are unplaced, the virtual machine listed
+        // first takes them; where both are, the tests' order puts both on
+        // the machine of its own hardware, and the one line says why for
+        // each.
+        let tested = format!(
+            "target: installation\n{}",
+            pooled("    holds: [tests]\n", false)
+        );
+        let missing = Managed::of(&[("vm", &virtual_machine), ("nas", &tested)])
+            .unplaced()
+            .expect("a pool to propose");
+        let [line] = <[Missing; 1]>::try_from(missing).expect("one line");
+        assert_eq!(
+            line.fill,
+            Fill::Holds(1, 0, vec![Holds::Builds]),
+            "{line:?}"
+        );
+        assert!(
+            line.why.contains("sealed build environment"),
+            "{}",
+            line.why
+        );
+        let missing = Managed::of(&[("vm", &virtual_machine), ("nas", &hardware)])
+            .unplaced()
+            .expect("a pool to propose");
+        let line = on_nas(&missing);
+        assert_eq!(
+            line.fill,
+            Fill::Holds(2, 0, vec![Holds::Builds, Holds::Tests]),
+            "{line:?}"
+        );
+        assert!(
+            line.why.contains("sealed build environment")
+                && line.why.contains("installed on its own hardware"),
+            "{}",
+            line.why
         );
     }
 

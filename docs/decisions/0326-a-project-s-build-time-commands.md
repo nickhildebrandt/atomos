@@ -13,7 +13,10 @@ F2 (no `network` grant) · **Paragraphs:** §3, §11b, §11c, §12, §13, §15,
 the states of M3.191-M3.194, M15.92-M15.100 and M9.73 in the roadmap ·
 builds on 0010, 0016, 0022, 0051, 0056, 0139, 0154, 0275 · **Amended
 2026-12-26:** point 21, an in-tree `link:` or `file:` entry is the
-project's own (the coordinator, ruling on ecosystemrecipes)
+project's own (the coordinator, ruling on ecosystemrecipes) · **Amended
+2026-12-30:** points 3 and 12 and the network, no build runs in a VM (the owner's
+D-20261230-0015 and D-20261230-0055-4, decision 0056 as amended
+2026-12-30)
 
 ## Context
 
@@ -84,6 +87,11 @@ command resource with its exception of §15 (M3.147, carried by
    ([below](#the-network)), and a private service manager only if M15.94
    is ever built. What is not granted is absent from the namespace, never
    refused by a check. *Why:* §11b, "not exposed beats refused".
+   *Amended 2026-12-30* (the owner's D-20261230-0055-4;
+   [0056](0056-the-build-sandbox-a-central-facility.md) as amended
+   2026-12-30; the coordinator's ruling of 2026-12-30 14:45): no build
+   starts a VM, so roadmap M15.94's microVM is dropped and a private
+   service manager is no grant at all.
 4. **One finding per grant beyond the kind's default (D-4, D-32, 0154)**,
    `command-with-grants` on the command's line, naming every grant; an
    acknowledgement holds the digest of exactly the grants it acknowledged,
@@ -139,6 +147,14 @@ command resource with its exception of §15 (M3.147, carried by
     (M15.93). *Why:* such code otherwise gets the kernel's whole
     system-call surface (io_uring, keyctl, `AF_ALG`); a build runs in a VM
     without a network card (W-1, M15.42), so an escape reaches that VM.
+    *Amended 2026-12-30* (the owner's D-20261230-0015 and D-20261230-0055-4;
+    [0056](0056-the-build-sandbox-a-central-facility.md) as amended 2026-12-30): no build runs in a VM; a
+    build runs in the one sealed build environment on the host's kernel,
+    without a network: an escape from the sandbox reaches the build's own
+    user, who holds no key and reaches neither a network nor the signing
+    service (REQ-BUILD-780), and an escape through the kernel reaches the
+    host itself, with no VM between -- which is why every program action
+    runs under these bounds.
 13. **Where a command's bytes may land (D-11, S-4), an allow list:** in
     the objects the command claims, and in typed kinds atomos renders
     again through the same schema and policy as a person's declaration (a
@@ -243,6 +259,10 @@ command resource with its exception of §15 (M3.147, carried by
 
 A build has no network (W-1: each build in a VM without a network card,
 M15.42), and neither does a command: its namespace has loopback alone.
+*Amended 2026-12-30* (the owner's D-20261230-0055-4 and D-20261230-0015;
+[0056](0056-the-build-sandbox-a-central-facility.md) as amended 2026-12-30): a build runs in the one sealed
+build environment without a network, never in a VM; the command's own
+namespace with loopback alone stands.
 Everything a command needs arrives as a pinned download through the
 project's lock and the one content-addressed cache (Q-307), fetched by
 atomos outside the build and checked on every read, fail-closed (D-5's

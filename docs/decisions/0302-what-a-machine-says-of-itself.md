@@ -21,7 +21,7 @@ command-line standard's CLI-002 ([docs/cli/standard.md](../cli/standard.md):
 its top-level table changes with the grammar), and roadmap M3.19,
 M3.21, M3.113, M3.127, M7.16, M7.18, M17.14, M17.17, M17.31, M17.40 · **Beside it:** the block diagnoseout removes decision 0096's
 diagnostics principal and amends 0096 (D-20261223-0745) ·
-**Paragraphs:** §3, §6a, §6b, §7
+**Paragraphs:** §3, §6a, §6b, §7 · **Amended 2026-12-30:** `build` is to hold no KVM check, and `/dev/kvm` is to be said as `atomos test`'s need, under testing, not met until roadmap M17.53 (the owner's D-20261230-0015; decision 0056 as amended 2026-12-30)
 
 ## Context
 
@@ -165,7 +165,12 @@ the configuration is, naming the decision that took it
     computer, including a category `build` with the doctor's build-host
     checks (KVM, M15.43; the sandbox probe, M15.54; the cache; room), and
     for a machine of the project with `-m/--machine <name>`, over M17.17's
-    attested report.
+    attested report. *Amended 2026-12-30* (the owner's D-20261230-0015;
+    [0056](0056-the-build-sandbox-a-central-facility.md) as amended
+    2026-12-30): no build needs KVM, so `build` is to hold no KVM check and
+    `/dev/kvm` is to be reported as `atomos test`'s need, under testing
+    (REQ-CLI-142; not met until roadmap M17.53, which moves the row from
+    `build` to testing).
   - The first page always names which machine answered, and from where.
 - **Its forms:**
   - `atomos status`: the first page;

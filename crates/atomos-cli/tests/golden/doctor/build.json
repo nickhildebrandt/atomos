@@ -82,13 +82,6 @@
         "state": "reserved"
       },
       {
-        "failing": "refuses",
-        "id": "build.vm-kvm",
-        "row": "M15.43",
-        "runs": "build-start",
-        "state": "reserved"
-      },
-      {
         "failing": "warns",
         "found": "<this machine's>",
         "id": "host.cpu",

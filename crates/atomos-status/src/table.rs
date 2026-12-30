@@ -478,7 +478,9 @@ table! {
     /// build host, on the administrator's computer alone.
     BUILD: Build, "", None, Anyone, true,
         "Build", "the build host's checks";
-    /// Virtualisation for a build's tests: KVM (M15.43).
+    /// Virtualisation for `atomos test`'s machines: KVM, the requirement
+    /// `test.kvm`, which no build needs; said under build until `atomos
+    /// status` reports it under testing (roadmap M17.53).
     BUILD_VIRTUALISATION: Build, "virtualisation", None, Anyone, false,
         "Virtualisation", "/dev/kvm";
     /// The build's sandbox, probed (M15.54).

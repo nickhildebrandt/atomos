@@ -235,8 +235,9 @@ pub enum Holds {
     /// which follows.
     State,
     /// The project's builds: the cache of tens of gibibytes its images are
-    /// built from lives here, so its machine builds them (Q-472, W-1:
-    /// each build in a disposable VM of its own). A choice, written by hand
+    /// built from lives here, so its machine builds them (Q-472), each in the
+    /// one sealed build environment on the machine's own kernel, never in a
+    /// VM (decision 0056 as amended 2026-12-30). A choice, written by hand
     /// as every powerful role is (Q-394): a builder's compromise is an
     /// image's. Refused in an image project, where the administrator's
     /// computer builds, on a class and on a router pair. In a managed

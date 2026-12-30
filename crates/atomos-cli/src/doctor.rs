@@ -1019,7 +1019,6 @@ pub(crate) mod tests {
                     ("build.trust-store", "held"),
                     ("build.network", "short"),
                     ("build.threads", "reserved"),
-                    ("build.vm-kvm", "reserved"),
                     ("host.cpu", "held"),
                 ][..],
             ),
