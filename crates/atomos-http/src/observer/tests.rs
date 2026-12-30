@@ -45,6 +45,53 @@ fn requests(observed: &[Observed]) -> Vec<&super::RequestHead> {
         .collect()
 }
 
+/// The ambiguities among `observed` said of `exchange`.
+fn said_of(observed: &[Observed], exchange: usize) -> Vec<Ambiguity> {
+    observed
+        .iter()
+        .filter_map(|seen| match seen {
+            Observed::Ambiguity {
+                exchange: of,
+                ambiguity,
+                ..
+            } if usize::try_from(*of) == Ok(exchange) => Some(*ambiguity),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether `bytes` are white space alone, `u8::is_ascii_whitespace`'s: no
+/// byte of a message. The strict reader refuses them where they pass what
+/// it passes over before a start line -- one empty line before a
+/// request, none before a response -- or where a carriage return or a
+/// line feed stands without the other; the observer holds them, waiting
+/// for a start line that never comes, and at the connection's end has no
+/// message to say anything of ([`Observer::close`]). Neither reads a
+/// message there, so the two cannot read one apart.
+fn blank(bytes: &[u8]) -> bool {
+    bytes.iter().all(u8::is_ascii_whitespace)
+}
+
+/// The request heads the strict reader takes off `bytes` one after
+/// another, each where the one before it ended, where the last ended,
+/// and its refusal of the bytes after it, none where it waits for more: a
+/// request of none of the fields that frame a content has none, and what
+/// follows its head is the next request (RFC 9112 section 6.3, item 7).
+fn strictly(bytes: &[u8]) -> (Vec<Request>, usize, Option<crate::Error>) {
+    let mut heads = Vec::new();
+    let mut at = 0;
+    loop {
+        match Request::read(&bytes[at..], &crate::Limits::STANDARD) {
+            Ok(Some(whole)) => {
+                at += whole.length;
+                heads.push(whole.head);
+            }
+            Ok(None) => return (heads, at, None),
+            Err(refusal) => return (heads, at, Some(refusal)),
+        }
+    }
+}
+
 /// The contents among `observed`: exchange, sender, bytes, length.
 fn contents(observed: &[Observed]) -> Vec<(u64, Sender, Vec<u8>, u64)> {
     observed
@@ -454,6 +501,73 @@ type Line<'a> = (
     &'a [Ambiguity],
 );
 
+/// That each of `cases`, a request line and the empty line after it, is
+/// read as its method, target and version, and has said of it what it
+/// names.
+fn read_as_said(cases: &[Line<'_>]) {
+    for (line, method, target, version, said) in cases.iter().copied() {
+        let mut request = line.to_vec();
+        request.extend_from_slice(b"\r\n\r\n");
+        let observed = seen(Personality::Rfc, &request, b"");
+        let head = requests(&observed)[0];
+        assert_eq!(head.method, method, "{:?}", String::from_utf8_lossy(line));
+        assert_eq!(head.target, target, "{:?}", String::from_utf8_lossy(line));
+        assert_eq!(
+            head.version.as_deref(),
+            version,
+            "{:?}",
+            String::from_utf8_lossy(line)
+        );
+        assert_eq!(
+            ambiguities(&observed),
+            said,
+            "{:?}",
+            String::from_utf8_lossy(line)
+        );
+    }
+}
+
+/// Verifies: REQ-IDS-24. Technique: partition. Oracle: specification.
+#[test]
+fn a_request_line_of_an_empty_or_a_doubled_part_is_read_and_said() {
+    // Partition of each part empty or doubled: an empty target between
+    // two spaces, which no form of RFC 9112 section 3.2 is; an empty
+    // version after a space; a version or a method written twice, the
+    // target holding the space between them. The strict reader refuses
+    // each (request.rs).
+    let cases: [Line<'_>; 4] = [
+        (
+            b"GET  HTTP/1.1",
+            b"GET",
+            b"",
+            Some(b"HTTP/1.1"),
+            &[Ambiguity::StartLineWhiteSpace, Ambiguity::TargetInvalid],
+        ),
+        (
+            b"GET / ",
+            b"GET",
+            b"/",
+            None,
+            &[Ambiguity::StartLineWhiteSpace, Ambiguity::VersionMissing],
+        ),
+        (
+            b"GET / HTTP/1.1 HTTP/1.1",
+            b"GET",
+            b"/ HTTP/1.1",
+            Some(b"HTTP/1.1"),
+            &[Ambiguity::TargetWhiteSpace],
+        ),
+        (
+            b"GET GET / HTTP/1.1",
+            b"GET",
+            b"GET /",
+            Some(b"HTTP/1.1"),
+            &[Ambiguity::TargetWhiteSpace],
+        ),
+    ];
+    read_as_said(&cases);
+}
+
 /// Verifies: REQ-IDS-24. Technique: partition. Oracle: specification.
 #[test]
 fn a_request_line_is_read_as_a_lenient_server_reads_it() {
@@ -529,26 +643,7 @@ fn a_request_line_is_read_as_a_lenient_server_reads_it() {
             &[Ambiguity::MethodInvalid, Ambiguity::VersionUnusual],
         ),
     ];
-    for (line, method, target, version, said) in cases {
-        let mut request = line.to_vec();
-        request.extend_from_slice(b"\r\n\r\n");
-        let observed = seen(Personality::Rfc, &request, b"");
-        let head = requests(&observed)[0];
-        assert_eq!(head.method, method, "{:?}", String::from_utf8_lossy(line));
-        assert_eq!(head.target, target, "{:?}", String::from_utf8_lossy(line));
-        assert_eq!(
-            head.version.as_deref(),
-            version,
-            "{:?}",
-            String::from_utf8_lossy(line)
-        );
-        assert_eq!(
-            ambiguities(&observed),
-            said,
-            "{:?}",
-            String::from_utf8_lossy(line)
-        );
-    }
+    read_as_said(&cases);
     // Empty lines before a request are passed over (RFC 9112 section 2.2);
     // past the one a strict reader passes over, said.
     let observed = seen(Personality::Rfc, b"\r\nGET / HTTP/1.1\r\n\r\n", b"");
@@ -625,6 +720,37 @@ fn a_target_is_normalized_as_each_personality_s_server_reads_it() {
         assert_eq!(normalized(Personality::Rfc, target).0, path, "{target}");
     }
     assert_eq!(normalized(Personality::Nginx, "/a//").0, "/a/");
+}
+
+/// Verifies: REQ-IDS-24. Technique: differential. Oracle: specification.
+/// The class the request property found its oracle wrong in (kept in
+/// `tests.proptest-regressions`): an empty field line ends a head (RFC
+/// 9112 section 2.1), and the line after it begins the next request,
+/// which both readers refuse -- the observer's words are of that next
+/// request, and neither reads the bytes as one head the other reads
+/// apart.
+#[test]
+fn a_head_an_empty_field_line_ends_is_one_request_and_the_line_after_it_the_next() {
+    let bytes = b"GET / HTTP/1.1\r\n\r\nAccept: \r\n\r\n";
+    let (strict, taken, refusal) = strictly(bytes);
+    assert_eq!(
+        strict,
+        [Request::new(RequestLine::new("GET", "/").expect("a line"))]
+    );
+    assert_eq!((taken, refusal), (18, Some(crate::Error::RequestLine)));
+    let saw = seen(Personality::Rfc, bytes, b"");
+    assert_eq!(said_of(&saw, 0), []);
+    assert_eq!(requests(&saw)[0].target, b"/");
+    assert_eq!(requests(&saw)[1].method, b"Accept:");
+    assert_eq!(
+        said_of(&saw, 1),
+        [
+            Ambiguity::StartLineWhiteSpace,
+            Ambiguity::TargetInvalid,
+            Ambiguity::MethodInvalid,
+            Ambiguity::VersionMissing,
+        ]
+    );
 }
 
 /// Verifies: REQ-IDS-25. Technique: partition. Oracle: specification.
@@ -939,6 +1065,15 @@ fn a_connection_closed_within_a_message_says_so() {
     assert_eq!(ambiguities(&observed), [Ambiguity::ContentShort]);
     let observed = seen(Personality::Rfc, b"GET / HTTP/1.1\r\nHost", b"");
     assert_eq!(ambiguities(&observed), [Ambiguity::HeadUnended]);
+    // A head not ended after a request read whole is the next request's:
+    // said of the exchange it begins, never of the one before.
+    let observed = seen(
+        Personality::Rfc,
+        b"GET / HTTP/1.1\r\n\r\nGET /b HTTP/1.1\r\nHost",
+        b"",
+    );
+    assert_eq!(said_of(&observed, 0), []);
+    assert_eq!(said_of(&observed, 1), [Ambiguity::HeadUnended]);
     let observed = seen(Personality::Rfc, b"GET / HTTP/1.1\r\n\r\n\r\n", b"");
     assert_eq!(ambiguities(&observed), []);
 }
@@ -1196,7 +1331,7 @@ fn field_line() -> impl Strategy<Value = Vec<u8>> {
         prop::sample::select(vec![
             "Accept", "X-A", "a!#$", "A b", "A(b)", " A", "", "Folded",
         ]),
-        prop::sample::select(vec![": ", ":", " : ", ":\t", ""]),
+        prop::sample::select(vec![": ", ":", " : ", ":\t", "", "::"]),
         prop::collection::vec(
             prop::sample::select(vec![b'v', b' ', b'\t', 0xe4, 0x01, 0x7f, b'\r', b':']),
             0..6,
@@ -1266,25 +1401,37 @@ proptest! {
     }
 
     /// Verifies: REQ-IDS-24. Technique: property. Oracle: relation.
-    /// Whatever request head the strict reader takes, the observer reads
-    /// alike -- method, target, version, every field -- and says nothing:
-    /// both read it by the one tokenizer, the observer only reporting what
-    /// the strict reader refuses. Whatever it refuses, the observer says
-    /// something of -- but of HTTP/1.0, which the strict reader does not
-    /// speak and the observer reads as it is.
+    /// Whatever request heads the strict reader takes, one after another,
+    /// the observer reads alike -- method, target, version, every field --
+    /// and says nothing of: both read them by the one tokenizer, the
+    /// observer only reporting what the strict reader refuses. An empty
+    /// field line ends a head, and the lines after it are the next
+    /// request's. Whatever the strict reader refuses, the observer says
+    /// something of -- but HTTP/1.0, which the strict reader refuses by its
+    /// version alone and the observer reads as it is, and line ends that
+    /// hold no message ([`blank`]). Every part of the request line and
+    /// of a field line comes empty or doubled often: the target is empty in
+    /// half the lines that have no slash before it.
     #[test]
     fn a_request_head_the_strict_reader_takes_the_observer_reads_alike(
         line in (
-            prop::sample::select(vec!["GET", "POST", "M-SEARCH", "G(T", ""]),
+            prop::sample::select(vec!["GET", "POST", "M-SEARCH", "G(T", "", "GET GET"]),
             prop::sample::select(vec![" ", "  ", "\t", ""]),
-            prop::collection::vec(prop::sample::select(TARGET.to_vec()), 0..12),
-            prop::sample::select(vec![" HTTP/1.1", " HTTP/1.0", " http/1.1", "  HTTP/1.1", " HTTP/1.1 ", ""]),
+            prop::sample::select(vec!["/", ""]),
+            prop_oneof![
+                Just(Vec::new()),
+                prop::collection::vec(prop::sample::select(TARGET.to_vec()), 1..12),
+            ],
+            prop::sample::select(vec![
+                " HTTP/1.1", " HTTP/1.0", " http/1.1", "  HTTP/1.1", " HTTP/1.1 ", "", " ",
+                " HTTP/1.1 HTTP/1.1",
+            ]),
         ),
         fields in prop::collection::vec(field_line(), 0..5),
         ends in prop::sample::select(vec!["\r\n", "\n"]),
     ) {
-        let (method, gap, target, version) = line;
-        let mut bytes = format!("{method}{gap}/").into_bytes();
+        let (method, gap, slash, target, version) = line;
+        let mut bytes = format!("{method}{gap}{slash}").into_bytes();
         bytes.extend(target);
         bytes.extend_from_slice(version.as_bytes());
         bytes.extend_from_slice(b"\r\n");
@@ -1293,30 +1440,38 @@ proptest! {
             bytes.extend_from_slice(ends.as_bytes());
         }
         bytes.extend_from_slice(b"\r\n");
-        if let Ok(Some(strict)) = Request::read(&bytes, &crate::Limits::STANDARD) {
-            let saw = seen(Personality::Rfc, &bytes, b"");
-            prop_assert_eq!(ambiguities(&saw), Vec::<Ambiguity>::new());
-            let head = requests(&saw)[0];
-            prop_assert_eq!(&head.method, strict.head.method().as_bytes());
-            prop_assert_eq!(&head.target, strict.head.target().as_bytes());
+        let (strict, taken, refusal) = strictly(&bytes);
+        let saw = seen(Personality::Rfc, &bytes, b"");
+        let heads = requests(&saw);
+        for (exchange, strict) in strict.iter().enumerate() {
+            prop_assert_eq!(said_of(&saw, exchange), Vec::<Ambiguity>::new());
+            let head = heads[exchange];
+            prop_assert_eq!(&head.method, strict.method().as_bytes());
+            prop_assert_eq!(&head.target, strict.target().as_bytes());
             prop_assert_eq!(head.version.as_deref(), Some(&b"HTTP/1.1"[..]));
-            prop_assert_eq!(named(&head.fields), named_strictly(strict.head.fields()));
-        } else if version != " HTTP/1.0" {
-            let saw = seen(Personality::Rfc, &bytes, b"");
-            prop_assert!(!ambiguities(&saw).is_empty());
+            prop_assert_eq!(named(&head.fields), named_strictly(strict.fields()));
+        }
+        let spoken = strict.is_empty() && version == " HTTP/1.0" && refusal == Some(crate::Error::Version);
+        if refusal.is_some() && !spoken && !blank(&bytes[taken..]) {
+            prop_assert!(!said_of(&saw, strict.len()).is_empty());
         }
     }
 
     /// Verifies: REQ-IDS-24. Technique: property. Oracle: relation.
     /// Whatever response head the strict reader takes, the observer reads
-    /// alike -- status, reason, every field -- and says nothing; whatever
-    /// it refuses, but of HTTP/1.0, the observer says something of.
+    /// alike -- status, reason, every field -- and says nothing of, its
+    /// bytes alone: an empty field line ends the head, and what follows is
+    /// a content or the next response, not this head; whatever it
+    /// refuses, the observer says something of the first response -- but
+    /// HTTP/1.0, refused by its version alone, and line ends that hold no
+    /// message ([`blank`]). Every part of the status line comes empty
+    /// or doubled often.
     #[test]
     fn a_response_head_the_strict_reader_takes_the_observer_reads_alike(
         line in (
-            prop::sample::select(vec!["HTTP/1.1", "HTTP/1.0", " HTTP/1.1", "HTTP/1.1x"]),
+            prop::sample::select(vec!["HTTP/1.1", "HTTP/1.0", " HTTP/1.1", "HTTP/1.1x", "", "HTTP/1.1 HTTP/1.1"]),
             prop::sample::select(vec![" ", "  ", "\t", ""]),
-            prop::sample::select(vec!["200", "404", "599", "100", "2x0", "20", "600"]),
+            prop::sample::select(vec!["200", "404", "599", "100", "2x0", "20", "600", "", "200 200"]),
             prop::sample::select(vec!["", " ", "\t", "  "]),
             prop::collection::vec(prop::sample::select(vec![b'O', b'K', b' ', b'\t', 0xe4, 0x01]), 0..6),
         ),
@@ -1331,8 +1486,9 @@ proptest! {
             bytes.extend_from_slice(b"\r\n");
         }
         bytes.extend_from_slice(b"\r\n");
-        if let Ok(Some(strict)) = crate::Response::read(&bytes, &crate::Limits::STANDARD) {
-            let saw = seen(Personality::Rfc, b"GET / HTTP/1.1\r\n\r\n", &bytes);
+        let read = crate::Response::read(&bytes, &crate::Limits::STANDARD);
+        if let Ok(Some(strict)) = read {
+            let saw = seen(Personality::Rfc, b"GET / HTTP/1.1\r\n\r\n", &bytes[..strict.length]);
             prop_assert_eq!(ambiguities(&saw), Vec::<Ambiguity>::new());
             let head = saw.iter().find_map(|seen| match seen {
                 Observed::Response { head, .. } => Some(head),
@@ -1343,9 +1499,12 @@ proptest! {
             prop_assert_eq!(head.status, strict.head.status());
             prop_assert_eq!(&head.reason[..], strict.head.line().reason());
             prop_assert_eq!(named(&head.fields), named_strictly(strict.head.fields()));
-        } else if version != "HTTP/1.0" {
+        } else if read.is_err()
+            && !(version == "HTTP/1.0" && matches!(read, Err(crate::Error::Version)))
+            && !blank(&bytes)
+        {
             let saw = seen(Personality::Rfc, b"GET / HTTP/1.1\r\n\r\n", &bytes);
-            prop_assert!(!ambiguities(&saw).is_empty());
+            prop_assert!(!said_of(&saw, 0).is_empty());
         }
     }
 

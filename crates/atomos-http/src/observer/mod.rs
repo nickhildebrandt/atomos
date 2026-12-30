@@ -25,7 +25,9 @@
 //! refuses, the observer says something of -- but HTTP/1.0, which the
 //! strict reader does not speak and the observer reads as it is, and a
 //! line or a head past the strict reader's limits, which are a server's
-//! choice, not the grammar's, and within the observer's larger bounds.
+//! choice, not the grammar's, and within the observer's larger bounds,
+//! and white space that no start line follows before the connection
+//! ends, which holds no message for either to read.
 //! What the strict reader does not judge at all -- a target's escapes,
 //! which servers decode apart, two `Host` fields, a target's host other
 //! than its field's -- is said of a head it takes too.
@@ -746,6 +748,11 @@ impl Observer {
                 self.ended_content(sender, out);
             }
             State::Head if !side.held.iter().all(u8::is_ascii_whitespace) => {
+                // A request's head not ended is the next request's, said of
+                // the exchange it begins, as a head past its bound is.
+                if matches!(sender, Sender::Client) {
+                    self.client.exchange = self.next;
+                }
                 self.say(sender, Ambiguity::HeadUnended, out);
             }
             State::Head | State::Opaque => {}
