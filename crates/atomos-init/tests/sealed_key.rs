@@ -646,6 +646,7 @@ fn an_esp_keeping(files: &[(&str, &[u8])]) -> (tempfile::TempDir, std::path::Pat
         &files,
         (0, u32::try_from(BYTES / 512).expect("sectors")),
         atomos_image::sector::Size::Bytes512,
+        atomos_image::fat::Label::ESP,
     )
     .expect("a volume");
     for piece in &volume.pieces {

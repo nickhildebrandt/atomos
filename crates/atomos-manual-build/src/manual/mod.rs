@@ -12,6 +12,7 @@
 //! manual's rules in CONTRIBUTING §8a, each with what it holds.
 
 mod book;
+mod citations;
 mod commands;
 mod configuration;
 pub(crate) mod contrast;
@@ -165,6 +166,9 @@ pub(crate) fn check(
         generated.display()
     ));
     let linked = route.add("Check every link and anchor of the built pages");
+    let cited = route.add(
+        "Check that every section ci/manual-citations.tsv names is a heading of the built pages",
+    );
     let noticed = route.add(format!(
         "Check that {} names every file built that is not atomos's",
         notices::PAGE
@@ -203,6 +207,12 @@ pub(crate) fn check(
         let files = contents(tree(&first)?);
         let (found, counted) = links::broken(&files, "/");
         faults(found).map(|()| (files, counted))
+    })?;
+    route.run(cited, || {
+        faults(citations::unfound(
+            &read(Path::new(citations::LISTED))?,
+            &files,
+        ))
     })?;
     route.run(noticed, || {
         faults(notices::unnamed(

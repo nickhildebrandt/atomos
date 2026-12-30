@@ -1,7 +1,7 @@
 a whole run of the release tier, its times kept under release
 on 8 cores and 16 GiB of memory, 4 GiB kept for the machine
 
-35 jobs, started in this order as they fit:
+37 jobs, started in this order as they fit:
    1  commit/messages        1 core, 0.50 GiB; the release tier runs it
                              the block's commit messages, read with git, the driver's own program: cargo xtask job commit/messages
    2  format/rustfmt         1 core, 0.50 GiB; the release tier runs it
@@ -52,25 +52,29 @@ on 8 cores and 16 GiB of memory, 4 GiB kept for the machine
                              bash ci/legacy.sh docbuild
   25  docbuild/doctests      1 core, 8 GiB, the tests' turn, builds in target; the release tier runs it
                              cargo test --locked --doc --workspace, started by the driver
-  26  replay/corpus          1 core, 8 GiB, builds in fuzz/target; the release tier runs it
+  26  docbuild/readme        1 core, 4 GiB, the tests' turn, builds in target; the release tier runs it
+                             cargo test --locked -p atomos-cli --test readme, started by the driver
+  27  replay/corpus          1 core, 8 GiB, builds in fuzz/target; the release tier runs it
                              every fuzz target built, and run once over each committed input of its corpus, the driver's own program: cargo xtask job replay/corpus
-  27  mechanism/legacy       1 core, 16 GiB, the tests' turn, builds in target; the release tier runs it
+  28  mechanism/legacy       1 core, 16 GiB, the tests' turn, builds in target; the release tier runs it
                              bash ci/legacy.sh mechanism
-  28  coverage/legacy        8 cores, 16 GiB, the tests' turn, builds in target/llvm-cov-target; the release tier runs it
+  29  coverage/legacy        8 cores, 16 GiB, the tests' turn, builds in target/llvm-cov-target; the release tier runs it
                              bash ci/legacy.sh coverage
-  29  flakes/legacy          8 cores, 16 GiB, the tests' turn, builds in target; the release tier runs it
+  30  flakes/legacy          8 cores, 16 GiB, the tests' turn, builds in target; the release tier runs it
                              bash ci/legacy.sh flakes
-  30  effect/legacy          8 cores, 16 GiB, the tests' turn, builds in target; the release tier runs it
+  31  effect/legacy          8 cores, 16 GiB, the tests' turn, builds in target; the release tier runs it
                              bash ci/legacy.sh effect
-  31  package/legacy         1 core, 8 GiB, the tests' turn, builds in target; the release tier runs it
+  32  package/legacy         1 core, 8 GiB, the tests' turn, builds in target; the release tier runs it
                              bash ci/legacy.sh package
-  32  readme/legacy          1 core, 8 GiB, the tests' turn; the release tier runs it
-                             bash ci/legacy.sh readme
-  33  bench/legacy           8 cores, 16 GiB, the tests' turn, builds in target; the release tier runs it
+  33  readme/readme          8 cores, 16 GiB, the tests' turn, builds in target; the release tier runs it
+                             cargo test --locked -p atomos-cli --features qemu --test rehearsal -- --ignored --exact readme::the_readme_s_way_builds_packages_and_installs_atomos_on_a_new_debian_13, started by the driver
+  34  readme/slots           2 cores, 6 GiB, the tests' turn, builds in target; the release tier runs it
+                             cargo test --locked -p atomos-cli --features qemu --test rehearsal -- --ignored --exact slots::a_gate_host_s_slots_made_twice_on_a_new_debian_13_hold, started by the driver
+  35  bench/legacy           8 cores, 16 GiB, the tests' turn, builds in target; the release tier runs it
                              bash ci/legacy.sh bench
-  34  outstanding/legacy     1 core, 0.25 GiB; the release tier runs it
+  36  outstanding/legacy     1 core, 0.25 GiB; the release tier runs it
                              bash ci/legacy.sh outstanding
-  35  measurements/legacy    8 cores, 16 GiB, the tests' turn, builds in target; the release tier runs it
+  37  measurements/legacy    8 cores, 16 GiB, the tests' turn, builds in target; the release tier runs it
                              bash ci/legacy.sh measurements
 
 left out, not in the release tier:

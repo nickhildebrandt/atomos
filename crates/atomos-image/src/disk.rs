@@ -581,7 +581,12 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
     let files = booting
         .into_iter()
         .chain(layout.beside.iter().map(|file| (file.path, file.contents)));
-    let esp = fat::written(files, (esp_first, esp_sectors), layout.sector)?;
+    let esp = fat::written(
+        files,
+        (esp_first, esp_sectors),
+        layout.sector,
+        fat::Label::ESP,
+    )?;
 
     let mut partitions = vec![Partition {
         kind: Kind::EfiSystem,

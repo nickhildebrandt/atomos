@@ -8,7 +8,8 @@
 //! started in, which its sockets are named in, the [`verdict`] its kernel
 //! says of Secure Boot, held to what its variables say, and its
 //! [`launch`]: the machine started with its TPM, and the one wait for what
-//! it says.
+//! it says. One kind of machine it starts is no atomos machine, and named
+//! so: a [`foreign`] host, a vendor's cloud image the CI's rehearsals start.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -37,6 +38,7 @@
 #![forbid(unsafe_code)]
 
 pub mod directory;
+pub mod foreign;
 pub mod launch;
 pub mod machine;
 pub mod monitor;
@@ -53,6 +55,8 @@ pub mod verdict;
 pub const SECURE_FIRMWARE: &str = "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd";
 
 /// The variables of the firmware as Debian ships them: an empty store,
-/// which enrols nothing -- and which no machine starts on: each starts on
-/// what [`variables::enrolled`] makes of it (decision 0063).
+/// which enrols nothing -- and which no atomos machine starts on: each
+/// starts on what [`variables::enrolled`] makes of it (decision 0063). A
+/// [`foreign`] host alone starts on it as it is, its firmware in setup
+/// mode, as the system it runs is signed by no key of a project's.
 pub const VARIABLES: &str = "/usr/share/OVMF/OVMF_VARS_4M.fd";

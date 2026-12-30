@@ -625,6 +625,20 @@ fn an_overlay_holds_whole_clusters_of_its_disk_over_a_file_qemu_finds() {
     );
     // To the disk's end, which is whole clusters here, and nothing in it.
     qcow2::overlay(&disk(&[]), &backing(CLUSTER, bytes), &mut Vec::new()).expect("covered");
+    // Nothing covered: every byte the backing file's, and only its tables
+    // in the overlay -- a vendor's image beneath a machine's disk.
+    let mut nothing = Vec::new();
+    let packed = qcow2::overlay(&disk(&[]), &backing(0, 0), &mut nothing).expect("covered");
+    assert_eq!(packed.clusters, 0, "no cluster of its own");
+    assert_eq!(packed.bytes, u64::try_from(nothing.len()).expect("small"));
+    assert_eq!(be_u64_at(&nothing, 24), bytes, "the disk's whole size");
+    // Its L2 tables: none, as no cluster reads otherwise than from beneath.
+    let l1 = usize::try_from(be_u64_at(&nothing, 40)).expect("small");
+    let entries = usize::try_from(be_u32_at(&nothing, 36)).expect("small");
+    assert!(
+        nothing[l1..l1 + entries * 8].iter().all(|byte| *byte == 0),
+        "every L1 entry unallocated"
+    );
     // A backing file QEMU would look for beside the overlay, or by a name
     // longer than it reads.
     let long = format!("/{}", "a".repeat(1023));

@@ -19,9 +19,8 @@
 use std::path::Path;
 
 use clap::error::ErrorKind;
-use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 
-use super::manual::{blocks_of, options};
+use super::manual::{blocks_of, spans_of};
 
 /// One `atomos` command a page shows, and where.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -231,11 +230,6 @@ pub(crate) fn shown_in(text: &str, at: &str, first: usize, prompted: bool) -> Ve
         .collect()
 }
 
-/// The line of `text` that `at`, a byte of it, is on.
-fn line_at(text: &str, at: usize) -> usize {
-    text[..at].matches('\n').count() + 1
-}
-
 /// Every `atomos` command `text`, the Markdown page `page`, shows, read as
 /// the manual's pages are (`common::manual`):
 ///
@@ -250,30 +244,16 @@ fn line_at(text: &str, at: usize) -> usize {
 pub(crate) fn shown_on_page(page: &str, text: &str) -> Vec<Shown> {
     let mut found = Vec::new();
     for block in blocks_of(Path::new(page), text) {
-        let begins: usize = block
-            .at
-            .rsplit(':')
-            .next()
-            .and_then(|line| line.parse().ok())
-            .expect("a block's place ends in its line");
-        found.extend(shown_in(&block.text, page, begins + 1, false));
+        found.extend(shown_in(&block.text, page, block.line() + 1, false));
     }
-    let mut inside = false;
-    for (event, range) in Parser::new_ext(text, options()).into_offset_iter() {
-        match event {
-            Event::Start(Tag::CodeBlock(_)) => inside = true,
-            Event::End(TagEnd::CodeBlock) => inside = false,
-            Event::Code(span) if !inside => {
-                let words: Vec<String> = span.split_whitespace().map(str::to_owned).collect();
-                if words.first().is_some_and(|word| word == "atomos") {
-                    found.push(Shown {
-                        at: format!("{page}:{}", line_at(text, range.start)),
-                        words,
-                        whole: false,
-                    });
-                }
-            }
-            _ => {}
+    for (line, span) in spans_of(text) {
+        let words: Vec<String> = span.split_whitespace().map(str::to_owned).collect();
+        if words.first().is_some_and(|word| word == "atomos") {
+            found.push(Shown {
+                at: format!("{page}:{line}"),
+                words,
+                whole: false,
+            });
         }
     }
     found

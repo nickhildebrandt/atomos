@@ -88,17 +88,18 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `nghttp2-client` | Debian 13's | tests | nghttp, the HTTP/2 client of the ingress oracles |
 | `hyperfine` | Debian 13's | tests | the start-up times the desktop's measurements compare |
 | `linux-perf` | Debian 13's | tests | perf, which the measurements profile with |
-| `openssh-client` | Debian 13's | mechanism, effect | ssh and ssh-keygen: the admin key's oracle (ssh-keygen), the acceptance tests' connection to a machine under test, and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263) |
+| `openssh-client` | Debian 13's | mechanism, effect, readme, tests | ssh, scp and ssh-keygen: the admin key's oracle (ssh-keygen), the cloud module's unit test of the keys a machine is given (ssh-keygen, atomos-testkit), the acceptance tests' connection to a machine under test, the rehearsals' to the cloud image they boot (atomos-testkit's cloud), and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263) |
 | `ssh-audit` | Debian 13's | tests | the SSH server's algorithms, held to the policy by an oracle |
 | `bind9-utils` | Debian 13's | tests | dig and delv, the resolver's oracles |
 | `wireguard-tools` | Debian 13's | tests | wg, the WireGuard oracles' peer |
 | `python3-virt-firmware` | Debian 13's | tests | the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47) |
+| `python3-yaml` | Debian 13's | mechanism | PyYAML, the reader cloud-init reads a seed's user data with, which the testkit's cloud seed is held to |
 | `python3-mpmath` | Debian 13's | mechanism | mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs) |
 | `protobuf-compiler` | Debian 13's | tests | protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122) |
 | `ovmf` | Debian 13's | tests, effect, measurements, readme, bench | the firmware built for Secure Boot every machine a test starts boots on (decision 0063) |
 | `chromium` | Debian 13's | tests, docbuild | the kiosk's browser, the kiosk module's oracle (Q-109), and the browser the manual's width, colours and diagrams are checked in (Q-503) |
-| `swtpm` | Debian 13's | tests, effect, measurements, readme, bench | the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063) |
-| `swtpm-tools` | Debian 13's | tests, effect, measurements, readme, bench | swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343) |
+| `swtpm` | Debian 13's | tests, effect, measurements, bench | the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063) |
+| `swtpm-tools` | Debian 13's | tests, effect, measurements, bench | swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343) |
 | `tpm2-tools` | Debian 13's | tests | the TPM's oracle for the signed PCR policy of an image (decision 0065) |
 | `openssl` | Debian 13's | tests, bench | OpenSSL's command, with which the release's signer signs and its lane verifies, and their tests make keys of their own (decision 0115); and the signing keys of the examples' machines the bench builds, made as `atomos init` makes them (roadmap M15.49) |
 | `systemd-boot-efi` | Debian 13's | tests | Debian's stub, which the signed PCR policy is held to (decision 0065) |
@@ -113,7 +114,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `clang-19` | Debian 13's | deps | clang -E, which says which header defines each macro of atomos-openssl's binding when it is generated again (decision 0261) |
 | `clang-tools-19` | Debian 13's | deps | c-index-test, which says which header declares each item of atomos-openssl's binding when it is generated again (decision 0261) |
 | `graphviz` | Debian 13's | docbuild, package, bench | dot, which draws the manual's diagrams, in docbuild and in the manual the package carries (decision 0087) |
-| `util-linux` | Debian 13's | replay, tests | prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), and with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180) |
+| `util-linux` | Debian 13's | replay, tests | prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), and with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180); and blkid, which reads the label of a FAT volume atomos-image writes as cloud-init finds its seed by (atomos-image) |
 | `e2fsprogs` | Debian 13's | tests | debugfs, with which the coverage stage reads the measured machines' records off their shares, and mkfs.ext4, with which atomos-ci's tests/conservation.rs lays such a share (measurement 0180) |
 | `dpkg-dev` | Debian 13's | package | dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069) |
 | `mmdebstrap` | Debian 13's | package | the new Debian 13 the release package is installed on and lintian runs in (decision 0069) |

@@ -124,6 +124,45 @@ machine's vault with HKDF; a machine whose vault keeps no such key seals it to
 its TPM instead ([The SSH host key](#the-ssh-host-key)). A vault that does not open stops the machine and says why: a
 machine that starts without its secrets would serve without them.
 
+## The passphrase from a hypervisor
+
+A virtual machine whose configuration sets `vault.unlock: hypervisor` does
+not open its vault by a TPM: its hypervisor hands it the vault's passphrase
+at every start, in the systemd credential `atomos.vault`. A credential is a
+named secret systemd hands a service, as
+[systemd.exec(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html)
+describes. A hypervisor passes one in the machine's SMBIOS tables, as an
+original equipment manufacturer (OEM) string, SMBIOS type 11, that reads
+`io.systemd.credential:<name>=<value>`. systemd reads it at boot and hands
+`atomos.vault` to `atomos-keyring` alone, which opens the vault with it. One
+line break at the end of the value is not part of the passphrase. A machine
+started without the credential does not open its vault, and says on its
+console that the hypervisor passed no credential `atomos.vault`.
+
+With QEMU, pass the credential from a file:
+
+```text
+-smbios type=11,path=<file>
+```
+
+The file holds one line, `io.systemd.credential:atomos.vault=<passphrase>`,
+and only the user QEMU runs as can read it: mode `0600`, owned by that
+user. QEMU also takes the string on its command line:
+
+```text
+-smbios type=11,value=io.systemd.credential:atomos.vault=<passphrase>
+```
+
+A command line is no place for a secret, though: every user of the host can
+read it, in `ps` or in `/proc/<pid>/cmdline`, for as long as the machine
+runs. Another hypervisor passes the same string where its settings offer
+strings of SMBIOS type 11.
+
+Whoever controls the hypervisor can open this vault, and root inside the
+machine can read the passphrase from the SMBIOS tables for as long as the
+machine runs. This way is to go (decision 0063): a virtual machine is then
+to open its vault by its virtual TPM, as a PC opens its vault by its TPM.
+
 ## The SSH host key
 
 An SSH server proves who it is by signing each connection with its host key

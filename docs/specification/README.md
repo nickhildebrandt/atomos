@@ -134,11 +134,9 @@ at the rates that measurement assumes.
 | ci/manual-diagrams.sh | minor | REQ-CI-534 | the manual's diagrams drawn before the check |
 | ci/manual-layout.py | minor | REQ-CI-534 | the manual's layout and colours in a browser |
 | ci/oracles/ | critical | REQ-CI-555; REQ-CI-570 | the pinned packages the oracles ask; an unpinned program can pass an oracle no image runs |
-| ci/release-install.sh | critical | REQ-SIGN-134 | the release's check as a user makes it |
 | ci/released-ports.py | major | REQ-CI-550 | the reading of ports found free and given up |
 | ci/run-all.sh | critical | REQ-CI-343; REQ-CI-370 | the shim the hook and the gates start; it passes the status |
 | ci/skips-allowed.tsv | critical | REQ-CI-337; REQ-CI-373; REQ-CI-563 | the skips a run may make |
-| ci/slots-install.sh | major | REQ-CI-502 | the slots held to their promises |
 | ci/test-durations.tsv | major | REQ-CI-547 | the durations a test may write as its subject |
 | ci/test-programs.py | critical | REQ-CI-399; REQ-CI-400; REQ-CI-402; REQ-CI-403; REQ-CI-404; REQ-CI-405; REQ-CI-406; REQ-CI-407; REQ-CI-408; REQ-CI-409 | the test runner; a program never run or run against another build passes the gate |
 | ci/tools.tsv | major | REQ-CI-379; REQ-CI-382; REQ-CI-383 | the host's one list |
@@ -417,6 +415,8 @@ at the rates that measurement assumes.
 | crates/atomos-cli/src/validate.rs | major | [0102](../decisions/0102-the-image-s-own-command-line.md); REQ-FIREWALL-170 | atomos validate's verdict that a configuration would build; build reads it the same way, so a fault fails the build |
 | crates/atomos-cli/src/vault/mod.rs | critical | [0012](../decisions/0012-the-vault-format.md); [0019](../decisions/0019-the-vault-sealed-whole.md); REQ-VAULT-194; REQ-VAULT-196; REQ-VAULT-231; REQ-VAULT-232; REQ-VAULT-235; REQ-VAULT-236; REQ-VAULT-238; REQ-VAULT-239; REQ-VAULT-240; REQ-VAULT-241; REQ-VAULT-242; REQ-VAULT-243; REQ-VAULT-287; REQ-LOGIN-25 | makes the project's vault and puts the secrets typed into it; a fault leaks or loses a secret |
 | crates/atomos-cli/src/vault/ | critical | [0012](../decisions/0012-the-vault-format.md); [0019](../decisions/0019-the-vault-sealed-whole.md); REQ-VAULT-232; REQ-VAULT-235; REQ-VAULT-287 | the vault commands' own tests: the guard and its lock, a machine's vault in its compartment; a gap lets a vault be lost or written over unseen |
+| crates/atomos-cli/tests/rehearsal/release.rs | critical | REQ-SIGN-134 | the release's check as a user makes it |
+| crates/atomos-cli/tests/rehearsal/slots.rs | major | REQ-CI-502 | the slots held to their promises |
 | crates/atomos-clocks-alarms/ | major | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md); M22.12 | the alarm service of a person's session; a crash is restarted by the bus and said |
 | crates/atomos-clocks-alarms/src/bell.rs | major | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | part of the alarm service; a fault is visible and recoverable |
 | crates/atomos-clocks-alarms/src/clocks.rs | major | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md); [0110](../decisions/0110-the-clocks-clock-is-the-kernel-s-timers.md) | the wall and boot clocks watched by timerfd; a fault is an alarm missed, said |
@@ -1612,6 +1612,7 @@ at the rates that measurement assumes.
 | crates/atomos-pulseaudio/ | major | [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | the PulseAudio protocol the Sound page speaks; a misread packet is refused |
 | crates/atomos-qemu/ | major | [0062](../decisions/0062-an-ovmf-variable-store-of-our-own.md), amended by [0063](../decisions/0063-one-machine-type.md); [0063](../decisions/0063-one-machine-type.md); [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the hypervisor `atomos test` and the acceptance tests run machines on; a failure fails a test visibly |
 | crates/atomos-qemu/src/directory.rs | major | [0062](../decisions/0062-an-ovmf-variable-store-of-our-own.md), amended by [0063](../decisions/0063-one-machine-type.md); [0063](../decisions/0063-one-machine-type.md); [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | implements no requirement above its crate's level |
+| crates/atomos-qemu/src/foreign.rs | major | [0062](../decisions/0062-an-ovmf-variable-store-of-our-own.md), amended by [0063](../decisions/0063-one-machine-type.md); [0063](../decisions/0063-one-machine-type.md); [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | a vendor's cloud image as a foreign host -- no TPM, a store that enrols nothing; a fault fails a rehearsal visibly |
 | crates/atomos-qemu/src/launch/ | major | [0062](../decisions/0062-an-ovmf-variable-store-of-our-own.md), amended by [0063](../decisions/0063-one-machine-type.md); [0063](../decisions/0063-one-machine-type.md); [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | implements no requirement above its crate's level |
 | crates/atomos-qemu/src/lib.rs | major | [0062](../decisions/0062-an-ovmf-variable-store-of-our-own.md), amended by [0063](../decisions/0063-one-machine-type.md); [0063](../decisions/0063-one-machine-type.md); [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | implements no requirement above its crate's level |
 | crates/atomos-qemu/src/machine/ | major | [0062](../decisions/0062-an-ovmf-variable-store-of-our-own.md), amended by [0063](../decisions/0063-one-machine-type.md); [0063](../decisions/0063-one-machine-type.md); [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | implements no requirement above its crate's level |
@@ -1855,6 +1856,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/bus/ | minor | CONTRIBUTING §7 | a test's own D-Bus bus, its scripted services |
 | crates/atomos-testkit/src/case.rs | minor | M0.409 | the case a test picked as it ran, told to the run that times it |
 | crates/atomos-testkit/src/changed.rs | minor | CONTRIBUTING §5d | the change a stand-in tells, which a test's wait looks again at |
+| crates/atomos-testkit/src/cloud/ | minor | CONTRIBUTING §7; [0063](../decisions/0063-one-machine-type.md) | a vendor's cloud image booted as a foreign host, its NoCloud seed and the SSH to it |
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
 | crates/atomos-testkit/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |

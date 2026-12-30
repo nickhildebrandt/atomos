@@ -2,7 +2,10 @@
 
 **Date:** 2026-12-13 · **Status:** amended; accepted 2026-12-13 · **Amended
 by:** [0063](0063-one-machine-type.md) (2026-12-13): no machine starts on
-plain OVMF, the harness's own boots included · **Paragraphs:** §3, §5, §7,
+plain OVMF, the harness's own boots included; and (2026-12-26, roadmap
+M0.88) the foreign host, a vendor's cloud image the CI rehearses on, starts
+on the same firmware with Debian's empty store, so enforces no Secure Boot,
+and has no TPM · **Paragraphs:** §3, §5, §7,
 §15.9 · roadmap M0.47
 
 ## Context
@@ -63,7 +66,15 @@ so it is never signed with the db key ([the UKI](../output/uki.md)).
   machine whose keys hold no db key is refused before it is built, naming
   the two files that belong there (Q-137) -- `atomos init` makes no keys
   yet (M20); an image tested without `--keys`, too. `atomos test` has
-  no plain-OVMF path left.
+  no plain-OVMF path left. *(Amended 2026-12-26, decision 0063, roadmap
+  M0.88:)* every machine **of atomos's** boots so. The one machine that is
+  not atomos's, the foreign host (`atomos_qemu::foreign::Host`) -- Debian
+  13's cloud image, on which the release tier rehearses the README's
+  install, a gate host's slots and a release's install -- starts on the
+  same firmware, but with Debian's empty variable store: no key enrolled,
+  so the firmware is in setup mode and enforces nothing, as a vendor's
+  image boots under its vendor's shim and not a project's keys; and it has
+  no TPM. `atomos-qemu` still names no plain OVMF.
 - **A test run's own key signs what the test makes**: RSA-2048 (Q-202),
   self-signed, made with OpenSSL in memory
   (`atomos_engine::secure_boot::Signer::of_a_test_run`) and gone with the

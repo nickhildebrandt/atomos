@@ -11,7 +11,8 @@ alone), [0027](0027-every-disk-from-one-layout.md), Q-014, Q-034, Q-093,
 Q-323, Q-324 and [measurement
 0089](../measurements/0089-the-memory-a-large-uki-boots-in.md);
 [0062](0062-an-ovmf-variable-store-of-our-own.md) (no machine starts on
-plain OVMF) · **Amended by:**
+plain OVMF; 2026-12-26: the foreign host's empty store, no Secure Boot
+enforced, no TPM) · **Amended by:**
 [0079](0079-a-guest-s-vault-key-in-two-halves.md) (a guest's vault key also
 needs the project's half) and [0080](0080-physical-access-and-the-pin.md)
 (TPM and PIN an unlock option, never the default), and
@@ -41,6 +42,24 @@ ways)
 >   confirmed by voice 2026-12-20; roadmap M5.10).
 > - The amendment by 0079 (the project's half of a guest's vault key) is
 >   void: 0079 is superseded (2026-12-20, F8).
+
+> **Amended 2026-12-26** (roadmap M0.88; D-20261223-0720-2). One kind of
+> machine besides atomos's is named, which atomos neither supports nor
+> runs, but which its CI starts: **the foreign host**
+> (`atomos_qemu::foreign::Host`), a vendor's cloud image -- Debian 13's,
+> on which the release tier rehearses the README's install, a gate host's
+> slots and a release's install. It is the same PC on the same firmware,
+> OVMF built for Secure Boot, so `atomos-qemu` still names no other; but
+> its store is Debian's empty one, which enrols no key and so enforces no
+> Secure Boot -- a vendor's image boots under its vendor's shim, not the
+> project's keys -- and it has no TPM. Its disk is an overlay of the
+> image, its second a NoCloud seed `atomos-image`'s FAT writer makes, and
+> it is started by `atomos_qemu::launch` and watched by its one wait, as
+> every other machine is: no script starts QEMU for it any more
+> (`ci/cloud-machine.sh` is gone). "Every machine a test starts ... starts
+> on OVMF built for Secure Boot, its store enrolling the project's db
+> certificate or a run's own" holds for every atomos machine; the foreign
+> host is the one machine whose store enrols nothing.
 
 ## Context
 

@@ -1,0 +1,8 @@
+# The rehearsals the release tier's readme stage runs, each a test of the
+# target tests/rehearsal/ by its whole name there, ignored as the stage's
+# (CONTRIBUTING 5d rule 33): atomos-ci's plan runs each as a job of its
+# own (REHEARSALS), and both crates' tests hold their side to this list,
+# so that a test renamed or moved fails a test rather than leave its job a
+# run of no test.
+readme::the_readme_s_way_builds_packages_and_installs_atomos_on_a_new_debian_13
+slots::a_gate_host_s_slots_made_twice_on_a_new_debian_13_hold

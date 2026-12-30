@@ -118,6 +118,7 @@ pub(crate) fn a_disk_beside_another_system_in(
             u32::try_from(ESP.1 / per).expect("small"),
         ),
         sector,
+        atomos_image::fat::Label::ESP,
     )
     .expect("a volume");
     for piece in &volume.pieces {
@@ -843,6 +844,7 @@ fn a_laptop_s_disk(at: &Path, left: u32) -> Vec<u8> {
             u32::try_from(LAPTOP_ESP.1).expect("small"),
         ),
         atomos_image::sector::Size::Bytes512,
+        atomos_image::fat::Label::ESP,
     )
     .expect("a volume");
     for piece in &volume.pieces {
@@ -1060,14 +1062,6 @@ fn fsck_fat_finds_the_installed_esp_clean_and_mtools_reads_what_was_put() {
     );
     let disk = directory.path().join("disk.raw");
     let earlier = a_laptop_s_disk(&disk, 1143);
-    // Labelled as mkfs.fat labels a volume it names nothing: atomos's
-    // FAT writer names one in its boot sector alone, which fsck.fat
-    // takes for a fault that is not the installation's.
-    std::fs::OpenOptions::new()
-        .write(true)
-        .open(&disk)
-        .and_then(|file| file.write_all_at(b"NO NAME    ", LAPTOP_ESP.0 * 512 + 71))
-        .expect("labelled");
     let (uki_at, uki, _, _) = built(directory.path());
     let ready = prepared_here(&place, &settings, &disk);
     let spools = directory.path().join("spools");

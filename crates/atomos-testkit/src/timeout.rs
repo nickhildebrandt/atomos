@@ -46,6 +46,16 @@ pub enum Timeout {
     /// again, dialling its provider, probing another machine, its breakers
     /// run: a quarter of an hour.
     Scenario,
+    /// A rehearsal's steps on a foreign host
+    /// ([`crate::cloud::Machine`]), as a person runs them on a new
+    /// computer: the README's way to atomos on a new Debian 13 -- the host
+    /// set up, the workspace built and packaged, atomos installed -- took
+    /// 13 min 12 s whole on atomos-build10 (2026-12-27, the release tier's
+    /// readme stage). Three times that, rounded up: forty minutes. With the
+    /// machine's [`Self::Boot`] it stays below the least the readme stage's
+    /// job is given (an hour, atomos-ci's `deadline::bounds_of`), so a step
+    /// that hangs is named by the rehearsal, not ended with its job.
+    Rehearsal,
     /// `atomos test` through to its verdict: each machine of a project
     /// built, booted beside the prober and the stand-ins, every claim asked
     /// from inside and from every network, disturbed and broken -- a
@@ -71,6 +81,7 @@ impl Timeout {
             Self::Boot => Duration::from_mins(5),
             Self::Build => Duration::from_mins(10),
             Self::Scenario => Duration::from_mins(15),
+            Self::Rehearsal => Duration::from_mins(40),
             Self::Acceptance => Duration::from_hours(3),
         }
     }
@@ -96,6 +107,7 @@ mod tests {
             Timeout::Boot,
             Timeout::Build,
             Timeout::Scenario,
+            Timeout::Rehearsal,
             Timeout::Acceptance,
         ];
         for pair in categories.windows(2) {

@@ -130,6 +130,7 @@ atomos-testd	curl	filter: a_put_with_its_content_reaches_the_server	And a reques
 atomos-testd	openssl	filter: the_certificate_is_asked	And a certificate one asks for, with the prober's own arguments of OpenSSL's client, of OpenSSL's server.
 atomos-testd	nmap openssl busybox	filter: the_ports_are_asked	And what answers at all, and whether it speaks TLS: the prober's own arguments of nmap and OpenSSL's client, of busybox's and OpenSSL's servers.
 atomos-testd	openssl	filter: a_server_that_closes_or_resets_the_hello	And a server that closes or resets the hello, which is neither.
+atomos-testkit	python3/yaml	filter: the_seed_reads_as_cloud_init_reads_it	The seed a vendor's cloud image is set up from, read by PyYAML's safe_load, the reader cloud-init reads its meta-data and user-data with: every key and value as the seed means them.
 atomos-testkit	openssl	filter: a_server_whose_port_a_foreign_listener_took	A server a test starts, on a port a foreign listener took first: found ended there and started again on another, the port returned its own (§5d rule 36).
 atomos-engine	dnssec-verify	filter: dnssec_verify_finds	The world the prober serves, signed for the run (Q-151): BIND's own check of the zone, BIND's validating lookup of what the prober answers from it, and Unbound -- the validator every machine runs -- forwarding to it.
 atomos-testd	delv	filter: delv_validates	delv validates what the world answers and what it denies
@@ -148,6 +149,7 @@ atomos-dhcp	pinned busybox /usr/sbin/ip unshare	filter: busybox_s_discovery_is_r
 atomos-ingress	/usr/bin/clang-19	The XDP program as Debian's clang-19 compiles it, read by aya's reader as the loader reads it: its maps, its program, the same bytes twice, and the digest the build pins (decision 0086).
 atomos-image	/usr/sbin/mkfs.btrfs btrfs unshare	filter: mkfs_btrfs_makes_the_filesystem_the_writer_makes	The Btrfs a test stands in for a file system mounted by its label, held to the filesystem mkfs.btrfs makes, but for what the configuration decides (Q-118, M3.24).
 atomos-image	partx	filter: partx_reads_back_the_partitions	partx reads back the partition table the image crate writes
+atomos-image	/usr/sbin/blkid	filter: blkid_finds_a_volume_by_its_label	blkid, which cloud-init finds its NoCloud seed by, reads the label of a FAT volume the image crate writes from the root directory's entry and the boot sector alike
 atomos-image	/usr/sbin/sfdisk	filter: a_table_sfdisk_wrote	The slots added to a table another system's sfdisk wrote, and sfdisk's own reading of every partition afterwards (decision 0061): a group of its own, so that a machine without sfdisk skips it by name rather than failing in the crate's general group (stage 3, 2026-12-17, on a host without util-linux's fdisk package).
 atomos-image	/usr/sbin/veritysetup	filter: veritysetup_	A slot's hash tree and parity, held to veritysetup's (decision 0061): written, opened over a flipped bit, and repaired.
 atomos-image	qemu-img	filter: qemu_img	qemu-img reads the qcow2 images the image crate writes

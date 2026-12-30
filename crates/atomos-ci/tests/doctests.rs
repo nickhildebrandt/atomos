@@ -53,9 +53,11 @@ fn library(sent: Option<&str>) -> String {
 }
 
 /// The docbuild stage run over the workspace at `root`, its shell script's
-/// stage passing: each job's outcome, and the doc tests' log.
+/// stage passing: each job's outcome, and the doc tests' log -- all but the
+/// README's job, a test of atomos-cli's this workspace of stand-ins has
+/// not, which `plan`'s own tests hold.
 fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
-    let planned = plan::plan(
+    let mut planned = plan::plan(
         &Asked {
             stages: vec![Stage::Docbuild],
             ..Asked::default()
@@ -66,6 +68,12 @@ fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
             key: "builder".to_owned(),
         },
         atomos_ci::inputs::Inputs::default(),
+    );
+    planned.jobs.retain(|job| job.id() != "docbuild/readme");
+    assert_eq!(
+        planned.jobs.len(),
+        2,
+        "the script's stage and the doc tests"
     );
     let jobserver = jobserver::Client::new(2).expect("a jobserver");
     let directory = root.join(run);

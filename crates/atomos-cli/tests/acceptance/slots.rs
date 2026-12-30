@@ -2325,6 +2325,7 @@ fn another_system(at: &Path, bytes: u64) -> (Vec<u8>, u64) {
             u32::try_from(esp).expect("small"),
         ),
         Size::Bytes512,
+        atomos_image::fat::Label::ESP,
     )
     .expect("their ESP");
     for piece in &volume.pieces {

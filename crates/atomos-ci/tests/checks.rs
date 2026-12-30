@@ -239,8 +239,17 @@ const CONSTRUCTED: &[(&str, &str, &str, &str, &str)] = &[
 /// generated table; the schema's rules, tests of `atomos-config` on the serde
 /// walk, which the `coverage` stage runs whole. Its construction (M0.265):
 /// QEMU's command line a type only the machine's description makes, held by
-/// the golden of a bare machine's.
+/// the golden of a bare machine's. The README's check (M0.88): atomos-cli's
+/// `tests/readme.rs`, each property of the README a test of its own, which
+/// the docbuild stage runs as its job `docbuild/readme` -- named here by
+/// the steps a new Debian 13 runs, the heart of what the shell checked.
 const OWNED: &[(&str, &str, &str, &str)] = &[
+    (
+        "docbuild",
+        "check_readme",
+        "atomos-cli",
+        "the_readme_shows_the_steps_a_new_debian_13_runs_each_once_in_order",
+    ),
     (
         "coverage",
         "check_cache_epoch",

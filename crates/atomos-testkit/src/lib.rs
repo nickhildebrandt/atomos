@@ -2,7 +2,10 @@
 
 //! The test harness that boots an image under QEMU and reads what it says.
 //! The claims it is booted for are made in `atomos-config` and answered on the
-//! machine by `atomos-testd`; this is what gets them there. And the
+//! machine by `atomos-testd`; this is what gets them there. And a vendor's
+//! [`cloud`] image booted as a foreign host, set up by its seed and reached
+//! over SSH, for the CI's rehearsals of what a person does on a computer of
+//! their own. And the
 //! configurations tests build: the schema's pairwise [`variants`], each the
 //! project of one machine a command reads. And a server that says
 //! something before its first word, [`prefaced`]. And an [`executable`] a
@@ -91,6 +94,7 @@ pub mod budget;
 pub mod bus;
 pub mod case;
 pub mod changed;
+pub mod cloud;
 pub mod contention;
 pub mod credentials;
 pub mod elf;

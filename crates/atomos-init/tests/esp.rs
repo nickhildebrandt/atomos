@@ -69,6 +69,7 @@ fn a_disk_with_another_system_s_esp() -> (tempfile::TempDir, File) {
             u32::try_from(BYTES / 512).expect("sectors"),
         ),
         atomos_image::sector::Size::Bytes512,
+        fat::Label::ESP,
     )
     .expect("a volume");
     for piece in &volume.pieces {
@@ -1019,6 +1020,7 @@ fn a_small_esp() -> (u64, Vec<(u64, Vec<u8>)>) {
         ],
         (0, 600_000),
         atomos_image::sector::Size::Bytes512,
+        fat::Label::ESP,
     )
     .expect("a volume");
     let pieces = volume

@@ -74,7 +74,7 @@ fn write(files: &[File<'_>], sectors: u32) -> Result<Vec<u8>, Error> {
 
 /// [`write`], in sectors of `sector`'s size.
 fn write_in(files: &[File<'_>], sectors: u32, sector: Size) -> Result<Vec<u8>, Error> {
-    let volume = fat::write(files, (FIRST, sectors), sector)?;
+    let volume = fat::write(files, (FIRST, sectors), sector, fat::Label::ESP)?;
     let mut image = vec![0u8; usize::try_from(volume.bytes).expect("in memory")];
     for piece in &volume.pieces {
         let at = usize::try_from(piece.at).expect("in memory");
@@ -165,6 +165,7 @@ fn an_empty_file_has_no_cluster() {
         ],
         (FIRST, SECTORS),
         Size::Bytes512,
+        fat::Label::ESP,
     )
     .expect("a filesystem");
     // The table is in the piece the volume starts with.
@@ -209,6 +210,7 @@ fn a_file_is_handed_on_rather_than_copied_and_the_rest_is_left_out() {
         }],
         (FIRST, SECTORS),
         Size::Bytes512,
+        fat::Label::ESP,
     )
     .expect("a filesystem");
 
@@ -282,8 +284,9 @@ fn every_entry_is_dated_as_firmware_takes_a_date_and_the_same_on_every_volume() 
             dated += 1;
         }
     }
-    // EFI, BOOT, BOOTX64.EFI, Linux and the UKI, and the dots of three.
-    assert_eq!(dated, 11);
+    // The volume's label, EFI, BOOT, BOOTX64.EFI, Linux and the UKI, and the
+    // dots of three.
+    assert_eq!(dated, 12);
     // 1980-01-01: the year from 1980 in the top seven bits, then the month
     // in four and the day in five.
     let date = atomos_init::esp::shared::DATE;
@@ -518,7 +521,139 @@ fn one_path_asked_for_twice_is_refused() {
     );
 }
 
+/// Verifies a volume's label is where each reader looks for it. Technique:
+/// equivalence partitioning -- an empty volume and one with a file. Oracle:
+/// the FAT specification -- `BS_VolLab` at 71 of the boot sector and of its
+/// copy, and the root directory's entry of attribute `ATTR_VOLUME_ID`,
+/// which mkfs.fat writes first and blkid reads as `LABEL`.
+#[test]
+fn a_volume_is_named_by_its_label_in_both_boot_sectors_and_the_root_s_first_entry() {
+    let label = fat::Label::new("CIDATA").expect("a label");
+    for files in [
+        &[][..],
+        &[File {
+            path: "meta-data",
+            contents: b"instance-id: atomos\n",
+        }][..],
+    ] {
+        let volume = fat::write(files, (FIRST, SECTORS), Size::Bytes512, label).expect("a volume");
+        let head = &volume.pieces[0];
+        assert_eq!(head.at, 0, "the boot sector first");
+        // BS_VolLab, at 71 in the boot sector and in its copy at sector six.
+        for at in [0, 6 * 512] {
+            assert_eq!(&head.bytes[at + 71..at + 82], b"CIDATA     ");
+            assert_eq!(&head.bytes[at + 82..at + 90], b"FAT32   ");
+        }
+        // The root directory, the first cluster, right after both tables.
+        let root = volume
+            .pieces
+            .iter()
+            .find(|piece| piece.at == u64::try_from(head.bytes.len()).expect("in range"))
+            .expect("the root directory after the head");
+        let first = &root.bytes[..32];
+        assert_eq!(&first[..11], b"CIDATA     ");
+        assert_eq!(first[11], 0x08, "ATTR_VOLUME_ID alone");
+        assert_eq!(&first[20..22], &[0, 0], "no cluster");
+        assert_eq!(&first[26..32], &[0; 6], "no cluster and no size");
+        // One label, first: every entry after it names a file, a long
+        // name's pieces (0x0F) or the file's own.
+        assert_eq!(root.bytes.len() > 32, !files.is_empty());
+        assert!(root.bytes[32..].chunks(32).all(|entry| entry[11] != 0x08));
+    }
+    assert_eq!(label.bytes(), b"CIDATA     ");
+    assert_eq!(fat::Label::ESP.bytes(), b"ATOMOS ESP ");
+}
+
+#[test]
+fn a_label_is_what_a_short_name_holds_as_written_and_nothing_else() {
+    for held in ["CIDATA", "A", "ATOMOS ESP", "SEED-1_2", "ELEVENCHARS"] {
+        assert!(fat::Label::new(held).is_ok(), "{held:?} is a label");
+    }
+    for refused in [
+        "",
+        "cidata",
+        " CIDATA",
+        "TWELVE CHARS",
+        "SEED.1",
+        "\u{c4}RGER",
+    ] {
+        assert_eq!(
+            fat::Label::new(refused),
+            Err(Error::Label {
+                label: refused.to_owned()
+            }),
+            "{refused:?} is no label"
+        );
+    }
+}
+
 // --- what somebody else's implementation reads ------------------------
+
+/// Verifies the label is the one blkid finds a volume by -- the root
+/// directory's entry (`LABEL`), which cloud-init's search for its seed
+/// reads, and the boot sector's (`LABEL_FATBOOT`). Technique: a
+/// differential read of one volume. Oracle: reference -- util-linux's
+/// libblkid, low-level probing of the image.
+#[test]
+#[ignore = "an oracle: needs blkid, and the mechanism stage runs it"]
+fn blkid_finds_a_volume_by_its_label() {
+    let volume = fat::write(
+        &[File {
+            path: "meta-data",
+            contents: b"instance-id: atomos\n",
+        }],
+        (FIRST, SECTORS),
+        Size::Bytes512,
+        fat::Label::new("CIDATA").expect("a label"),
+    )
+    .expect("a volume");
+    let mut image = vec![0u8; usize::try_from(volume.bytes).expect("in memory")];
+    for piece in &volume.pieces {
+        let at = usize::try_from(piece.at).expect("in memory");
+        image[at..at + piece.bytes.len()].copy_from_slice(&piece.bytes);
+    }
+    let at = image_file("blkid", &image);
+    let probed = atomos_testkit::run::command("/usr/sbin/blkid")
+        .args(["-p", "-o", "export"])
+        .arg(&*at)
+        .output()
+        .unwrap_or_else(|error| panic!("blkid could not be run: {}", atomos_error::said(&error)));
+    let said = String::from_utf8_lossy(&probed.stdout);
+    assert!(probed.status.success(), "blkid: {said}");
+    for expected in ["TYPE=vfat", "LABEL=CIDATA", "LABEL_FATBOOT=CIDATA"] {
+        assert!(
+            said.lines().any(|line| line == expected),
+            "{expected}: {said}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
+fn mtools_reads_a_volume_s_label_where_its_boot_sector_holds_it() {
+    let volume = fat::write(
+        &[File {
+            path: "meta-data",
+            contents: b"instance-id: atomos\n",
+        }],
+        (FIRST, SECTORS),
+        Size::Bytes512,
+        fat::Label::new("CIDATA").expect("a label"),
+    )
+    .expect("a volume");
+    let mut image = vec![0u8; usize::try_from(volume.bytes).expect("in memory")];
+    for piece in &volume.pieces {
+        let at = usize::try_from(piece.at).expect("in memory");
+        image[at..at + piece.bytes.len()].copy_from_slice(&piece.bytes);
+    }
+    let at = image_file("label", &image);
+    let path = at.to_string_lossy().into_owned();
+    let information = mtools(&["minfo", "-i", &path]);
+    assert!(
+        information.contains("label=\"CIDATA     \""),
+        "{information}"
+    );
+}
 
 #[test]
 #[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
@@ -870,7 +1005,11 @@ fn a_tree_reads_back_as_it_was_written() {
     }
 
     let used = volume.walked();
-    assert_eq!(volume.listed(volume.root).len(), 2, "EFI and README.TXT");
+    assert_eq!(
+        volume.listed(volume.root).len(),
+        3,
+        "the volume's label, EFI and README.TXT"
+    );
     assert_eq!(
         volume.chain(volume.directory("EFI/MANY")).len(),
         2,
@@ -933,7 +1072,7 @@ fn a_volume_holds_exactly_as_much_as_it_has_clusters_for() {
                 path,
                 contents: b"",
             }));
-            fat::write(&files, (FIRST, smallest), Size::Bytes512).map(|_| ())
+            fat::write(&files, (FIRST, smallest), Size::Bytes512, fat::Label::ESP).map(|_| ())
         };
         let Err(Error::Full { clusters, .. }) = written(&probe) else {
             panic!("three hundred megabytes do not fit");
@@ -1011,6 +1150,7 @@ fn a_volume_says_the_sectors_of_its_disk_before_it_in_each_sector_size() {
             }],
             (first, sectors),
             sector,
+            fat::Label::ESP,
         )
         .expect("a filesystem");
         let head = &volume
@@ -1167,7 +1307,7 @@ fn fsck_fat_finds_a_volume_of_either_sector_size_clean() {
     // the information sector, both tables and every chain -- reading, never
     // mending (`-n`), on a volume of each sector size.
     for (sector, sectors) in [(Size::Bytes512, SECTORS), (Size::Bytes4096, LARGE_SECTORS)] {
-        let mut image = write_in(
+        let image = write_in(
             &[
                 File {
                     path: "EFI/BOOT/BOOTX64.EFI",
@@ -1182,10 +1322,8 @@ fn fsck_fat_finds_a_volume_of_either_sector_size_clean() {
             sector,
         )
         .expect("a filesystem");
-        // Labelled as mkfs.fat labels a volume it names nothing: this
-        // writer names one in its boot sector alone, which fsck.fat takes
-        // for a fault of its own kind, not of the sector size.
-        image[71..82].copy_from_slice(b"NO NAME    ");
+        // Its label as fsck.fat holds a label to be: the same in both boot
+        // sectors and the root directory's entry.
         let at = image_file("fsck", &image);
         let checked = atomos_testkit::run::command("/usr/sbin/fsck.fat")
             .args(["-n", "-v"])

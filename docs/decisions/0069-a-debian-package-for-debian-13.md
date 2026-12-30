@@ -200,7 +200,7 @@ How it is built (the builder's, within those):
   package was; and lintian's normal profile, no error and no warning. Every
   check in the machine is a command of its own under `set -e`. The release
   step installs it again on Debian's own cloud image, as `INSTALL.txt` says
-  (`ci/release-install.sh`).
+  (the rehearsal `release::` of `atomos-cli`'s `rehearsal` target).
 - **No `md5sums`:** cargo-deb 3.8.0 writes no `md5sums` control file, so
   `dpkg --verify atomos` has nothing to compare with (lintian's
   `no-md5sums-control-file`, an information). Its integrity is the signed

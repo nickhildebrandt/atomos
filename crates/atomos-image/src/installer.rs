@@ -296,6 +296,7 @@ pub fn lay_out<'a>(medium: &Medium<'a>) -> Result<Laid<'a>, Error> {
             u32::try_from(placed.esp.1).unwrap_or(u32::MAX),
         ),
         medium.sector,
+        fat::Label::ESP,
     )?;
 
     let mut partitions = vec![Partition {

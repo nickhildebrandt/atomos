@@ -171,10 +171,14 @@ the release itself, and it publishes nothing unless all of this holds:
   public keys alone: both fingerprints, both signatures, the sums, the
   package holding exactly what it declares, and every program in it the
   same bytes as the tested one.
-- **It installs as a user installs it** (`ci/release-install.sh`): a new
-  Debian 13 machine, booted from Debian's own cloud image, given the
-  download and the two keys, runs every command `INSTALL.txt` shows, as
-  written, and then `atomos --version` and `atomos validate` on an example.
+- **It installs as a user installs it**: a new Debian 13 machine, booted
+  from Debian's own cloud image, given the download and the two keys, runs
+  every command `INSTALL.txt` shows, as written, and then `atomos
+  --version` and `atomos validate` on an example. The release step runs it
+  as the rehearsal of `atomos-cli`'s `rehearsal` target, the directory of
+  the download named by `ATOMOS_RELEASE_FILES`: `cargo test --locked -p
+  atomos-cli --features qemu --test rehearsal -- --ignored --exact
+  release::a_release_installs_on_a_new_debian_13_as_its_install_txt_says`.
 - **No fuzz crash is open** on the long fuzzing runs.
 
 Only then is it moved onto the page, in one step; the page is written again,

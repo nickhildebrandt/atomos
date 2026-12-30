@@ -3,9 +3,11 @@
 //! §5d rule 33: a test that asks a program is ignored with the one reason,
 //! `an oracle: needs <programs>, and the mechanism stage runs it`, which an
 //! oracle group of the mechanism stage runs, and sits with its topic -- in
-//! no file named `*_oracle.rs`. A measurement, run by hand, is the one
-//! other form: `a measurement: run it with --ignored when <when>`. A
-//! budget of processor time (§5d rule 45) is ignored in the build measured
+//! no file named `*_oracle.rs`. A measurement, run by hand, is the
+//! second form: `a measurement: run it with --ignored when <when>`. A
+//! rehearsal -- a way the documents give, walked on a machine of its own
+//! -- is the third: `a rehearsal: <who runs it>`, the stage or the loop
+//! that does. A budget of processor time (§5d rule 45) is ignored in the build measured
 //! for coverage alone, and with its one reason: `#[cfg_attr(coverage,
 //! ignore = "a performance budget: judged in a build not measured for
 //! coverage")]` -- an ignore there for any other reason, that reason in
@@ -14,7 +16,7 @@
 //! in a crate's `tests/` but its goldens, and found as another condition
 //! elsewhere. Any other reason, and an ignore without one, is found unless
 //! `ci/ignore-reasons.tsv` names the test with why; a row whose test has
-//! one of the two forms now, or is gone, is found too, so that the list
+//! one of the three forms now, or is gone, is found too, so that the list
 //! only shrinks. A test that needs something outside the machine is behind
 //! the feature named for it once per file -- `#![cfg(feature = "...")]`
 //! before the file's first item, or `required-features` for a `harness =
@@ -24,7 +26,7 @@
 //! held to that. A test of a `harness = false` target of the atomos Desktop
 //! is ignored the same way, by `Test::ignored("<name>", "<reason>", ...)`
 //! (decision 0104), in a file of a crate's `tests/`: its name and reason are
-//! read from the call and held to the same two forms.
+//! read from the call and held to the same three forms.
 //!
 //! The oracle groups are `ci/oracles.tsv`, which the mechanism stage runs:
 //! an oracle test is named by a group of its crate that has no filter, or
@@ -72,6 +74,13 @@ const ORACLE: (&str, &str) = ("an oracle: needs ", ", and the mechanism stage ru
 /// The measurement's reason, before what says when.
 const MEASUREMENT: &str = "a measurement: run it with --ignored when ";
 
+/// A rehearsal's reason, before who runs it.
+const REHEARSAL: &str = "a rehearsal: ";
+
+/// The one target of rehearsals, from the root: the one whose tests the
+/// readme stage and the release's loop run.
+const REHEARSALS: &str = "crates/atomos-cli/tests/rehearsal/";
+
 /// A performance budget's reason, the one a test is ignored for in the
 /// build measured for coverage (§5d rule 45).
 const BUDGET: &str = "a performance budget: judged in a build not measured for coverage";
@@ -86,8 +95,9 @@ const BUDGET_FORM: &str = "a test is ignored in some builds only as a performanc
 
 /// What an ignored test's finding asks for.
 const FORMS: &str = "write #[ignore = \"an oracle: needs <programs>, and the mechanism stage \
-                     runs it\"], or \"a measurement: run it with --ignored when <when>\"; any \
-                     other reason is a row of ci/ignore-reasons.tsv with why";
+                     runs it\"], \"a measurement: run it with --ignored when <when>\" or \"a \
+                     rehearsal: <who runs it>\"; any other reason is a row of \
+                     ci/ignore-reasons.tsv with why";
 
 /// A place in a file: its line and column, from one.
 type Place = (usize, usize);
@@ -103,10 +113,10 @@ const GROUPS: (&str, &str) = (
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}5d rule 33",
-    holds: "a test is ignored as an oracle an oracle group runs or as a measurement, and a \
-            feature gates a whole file of tests/",
+    holds: "a test is ignored as an oracle an oracle group runs, as a measurement or as a \
+            rehearsal, and a feature gates a whole file of tests/",
     // Positive (decision 0279): each ignore's reason is matched against its
-    // two forms and the oracle groups, the list of the exceptions both
+    // three forms and the oracle groups, the list of the exceptions both
     // ways, and a feature's gate against the rule's written form.
     class: Class::Positive,
     set: Set::Lint,
@@ -132,6 +142,18 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     "crates/atomos-a/tests/window.rs",
                     "fn main() {\n    run(&[Test::ignored(\"a_window_opens\", \"flaky\", opens)]);\n}\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a rehearsal outside the target of rehearsals",
+            files: &[
+                GROUPS,
+                (
+                    "crates/atomos-a/tests/install.rs",
+                    "#[test]\n#[ignore = \"a rehearsal: the readme stage runs it\"]\n\
+                     fn the_readme_installs() {}\n",
                 ),
             ],
             links: &[],
@@ -273,6 +295,10 @@ pub(crate) const RULE: Rule = Rule {
                  Test::ignored(\"x\", REASON, f);\n}\n#[ignore = 1]\nfn odd() {}\n",
             ),
             (
+                "crates/atomos-cli/tests/rehearsal/readme.rs",
+                "#[test]\n#[ignore = \"a rehearsal: the readme stage runs it\"]\nfn the_readme_installs() {}\n",
+            ),
+            (
                 "crates/atomos-b/tests/golden/a/out.rs",
                 "use x;\n#[cfg(feature = \"kms\")]\nfn f() {}\n",
             ),
@@ -295,14 +321,17 @@ enum Form {
     Oracle,
     /// A measurement's: run by hand.
     Measurement,
+    /// A rehearsal's: run on a machine of its own by the stage or loop it
+    /// names.
+    Rehearsal,
     /// A performance budget's: judged in every build but the one measured
     /// for coverage.
     Budget,
 }
 
-/// The form `reason` has, where it is one of the three, word for word: on
-/// one line, the programs or the time said, starting with a character that
-/// is no whitespace; a performance budget's whole.
+/// The form `reason` has, where it is one of the four, word for word: on
+/// one line, the programs, the time or who runs it said, starting with a
+/// character that is no whitespace; a performance budget's whole.
 fn form(reason: &str) -> Option<Form> {
     if reason == BUDGET {
         return Some(Form::Budget);
@@ -318,10 +347,13 @@ fn form(reason: &str) -> Option<Form> {
     {
         return Some(Form::Oracle);
     }
+    if reason.strip_prefix(MEASUREMENT).is_some_and(said) {
+        return Some(Form::Measurement);
+    }
     reason
-        .strip_prefix(MEASUREMENT)
-        .filter(|when| said(when))
-        .map(|_| Form::Measurement)
+        .strip_prefix(REHEARSAL)
+        .filter(|who| said(who))
+        .map(|_| Form::Rehearsal)
 }
 
 /// An oracle group of the mechanism stage.
@@ -698,6 +730,16 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     let named = groups.iter().any(|group| {
                         group.crate_name == crate_name && name.contains(group.filter.as_str())
                     });
+                    if found == Form::Rehearsal && !path.starts_with(REHEARSALS) {
+                        findings.push(finding(
+                            path,
+                            place(*at),
+                            format!(
+                                "ignores {name} as a rehearsal outside {REHEARSALS}, the target \
+                                 the readme stage and the release's loop run: move it there"
+                            ),
+                        ));
+                    }
                     if found == Form::Oracle && !named {
                         findings.push(finding(
                             path,
@@ -874,10 +916,36 @@ mod tests {
         let found: Vec<Vec<String>> = RULE
             .breakers
             .iter()
-            .filter(|case| !case.name.starts_with(BUDGET_BREAKER))
+            .filter(|case| !case.name.starts_with(BUDGET_BREAKER) && case.name != REHEARSAL_BREAKER)
             .map(|case| found(&case.tree()))
             .collect();
         assert_eq!(found, expected);
+    }
+
+    /// The name of the breaker of a rehearsal outside its target, which no
+    /// legacy check had.
+    const REHEARSAL_BREAKER: &str = "a rehearsal outside the target of rehearsals";
+
+    /// Verifies a rehearsal is ignored in its one target alone. Technique:
+    /// example -- the breaker's rehearsal in a crate's tests elsewhere, and
+    /// the passer's in `crates/atomos-cli/tests/rehearsal/`. Oracle:
+    /// specification -- rule 33's third form.
+    #[test]
+    fn a_rehearsal_outside_its_target_is_found() {
+        let case = RULE
+            .breakers
+            .iter()
+            .find(|case| case.name == REHEARSAL_BREAKER)
+            .expect("the breaker");
+        assert_eq!(
+            found(&case.tree()),
+            [said(
+                "crates/atomos-a/tests/install.rs:2:1",
+                "ignores the_readme_installs as a rehearsal outside \
+                 crates/atomos-cli/tests/rehearsal/, the target the readme stage and the \
+                 release's loop run: move it there",
+            )]
+        );
     }
 
     /// The name the breaker of the performance budget's form begins with.
@@ -1008,9 +1076,10 @@ mod tests {
     /// Verifies: REQ-CI-42, REQ-CI-619. Technique: boundary (each form word
     /// for word, empty where its programs or time go, starting with a space,
     /// over two lines, the oracle's ending twice, the budget's with more or
-    /// less). Oracle: specification -- rule 33's three forms, the legacy
-    /// check's expressions `an oracle: needs \S.*, and the mechanism stage
-    /// runs it` and `a measurement: run it with --ignored when \S.*`, and
+    /// less, a rehearsal without who runs it). Oracle: specification -- rule
+    /// 33's four forms, the legacy check's expressions `an oracle: needs
+    /// \S.*, and the mechanism stage runs it` and `a measurement: run it
+    /// with --ignored when \S.*`, the rehearsal's `a rehearsal: \S.*`, and
     /// the budget's whole.
     #[test]
     fn a_reason_has_a_form_only_word_for_word() {
@@ -1038,6 +1107,14 @@ mod tests {
             ("a measurement: run it with --ignored when ", None),
             ("a measurement: run it with --ignored when \tasked", None),
             ("a measurement: run it with --ignored when asked\n", None),
+            (
+                "a rehearsal: the release tier's readme stage runs it",
+                Some(Form::Rehearsal),
+            ),
+            ("a rehearsal: ", None),
+            ("a rehearsal:  the loop runs it", None),
+            ("a rehearsal: the loop\nruns it", None),
+            ("a rehearsal the loop runs it", None),
             (
                 "a performance budget: judged in a build not measured for coverage",
                 Some(Form::Budget),
@@ -1149,7 +1226,7 @@ mod tests {
         fn a_named_oracle_added_changes_no_finding(
             // Every breaker that holds Rust of the crates, to which one
             // more file is no more than that.
-            index in proptest::sample::select(vec![0usize, 1, 2, 3, 4, 5, 7, 8]),
+            index in proptest::sample::select(vec![0usize, 1, 2, 3, 4, 5, 6, 8, 9]),
         ) {
             let base = RULE.breakers[index].tree();
             let mut grown = base.clone();

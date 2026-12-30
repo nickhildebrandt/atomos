@@ -68,6 +68,7 @@ crates/atomos-testd/src/ingress/kernel.rs	content	the XDP object's bytes, compar
 crates/atomos-testd/src/printers/mod.rs	content	a document a simulated printer took, its own bytes, said so that the acceptance holds it to the file printed
 crates/atomos-testd/src/scanners/asking.rs	content	a scanned page's own bytes, read from the descriptor the scan service hands over, said for the acceptance to hold to the scanner's
 crates/atomos-testd/src/scanners/mod.rs	content	a simulated scanner's page, its own bytes, said as it stands so that a scan of it is held to them
+crates/atomos-testkit/src/cloud/mod.rs	content	a vendor's cloud image, read in pieces, held to the SHA-256 it is pinned by, as Debian publishes its images' digests
 crates/atomos-testkit/src/executable.rs	content	a test program's bytes, whose digest names its copy
 crates/atomos-testkit/src/tpm.rs	standard	a measurement extended into a software TPM's PCR as the TPM extends one (TPM 2.0 Part 1): the SHA-256 of the event, handed to tpm2_pcrextend
 crates/atomos-tpm/src/policy.rs	standard	TPM 2.0's policy digests of PolicyPCR and PolicyAuthorize (Part 3, §23.7 and §23.16) and the PCRs' composite digest, worked out in software as the TPM computes them, held equal to systemd-creds's

@@ -103,6 +103,7 @@ fn written(
         self::esp(esp, started).into_iter(),
         (first, sectors),
         esp.sector,
+        crate::fat::Label::ESP,
     )?;
     let extents: Vec<Extent<'_>> = volume
         .pieces

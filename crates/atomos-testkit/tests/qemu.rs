@@ -1814,15 +1814,12 @@ fn another_system_s_disk(at: &Path) -> Vec<u8> {
             u32::try_from(THEIR_ESP.1).expect("small"),
         ),
         atomos_image::sector::Size::Bytes512,
+        atomos_image::fat::Label::ESP,
     )
     .expect("their ESP");
     for piece in &volume.pieces {
         write(&piece.bytes, THEIR_ESP.0 * 512 + piece.at);
     }
-    // Labelled as mkfs.fat labels a volume it names nothing: atomos's FAT
-    // writer names one in its boot sector alone, which fsck.fat takes for a
-    // fault that is not the installation's.
-    write(b"NO NAME    ", THEIR_ESP.0 * 512 + 71);
     let theirs: Vec<u8> = (0..THEIRS.1 * 512)
         .map(|n| u8::try_from((n % 251) ^ ((n >> 12) % 7)).expect("a byte"))
         .collect();

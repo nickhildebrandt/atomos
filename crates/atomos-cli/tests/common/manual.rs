@@ -80,6 +80,16 @@ pub(crate) struct Block {
 }
 
 impl Block {
+    /// The line of its page it starts at: its fence's, or an indented
+    /// block's first.
+    pub(crate) fn line(&self) -> usize {
+        self.at
+            .rsplit(':')
+            .next()
+            .and_then(|line| line.parse().ok())
+            .expect("a block's place ends in its line")
+    }
+
     /// The language its fence names: `console`.
     pub(crate) fn language(&self) -> Option<&str> {
         self.info.first().map(String::as_str)
@@ -195,6 +205,26 @@ pub(crate) fn blocks_of(page: &Path, text: &str) -> Vec<Block> {
             }
             Event::End(TagEnd::CodeBlock) => inside = false,
             Event::Start(_) => comment = None,
+            _ => {}
+        }
+    }
+    found
+}
+
+/// Every inline code span of `text`, a page, outside its blocks, with the
+/// line it begins on, counted from the first.
+#[must_use]
+pub(crate) fn spans_of(text: &str) -> Vec<(usize, String)> {
+    let mut found = Vec::new();
+    let mut inside = false;
+    for (event, range) in Parser::new_ext(text, options()).into_offset_iter() {
+        match event {
+            Event::Start(Tag::CodeBlock(_)) => inside = true,
+            Event::End(TagEnd::CodeBlock) => inside = false,
+            Event::Code(span) if !inside => found.push((
+                text[..range.start].matches('\n').count() + 1,
+                span.into_string(),
+            )),
             _ => {}
         }
     }

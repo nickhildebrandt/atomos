@@ -98,17 +98,18 @@ package	tshark	-	tests	the packets the network oracles dissect
 package	nghttp2-client	-	tests	nghttp, the HTTP/2 client of the ingress oracles
 package	hyperfine	-	tests	the start-up times the desktop's measurements compare
 package	linux-perf	-	tests	perf, which the measurements profile with
-package	openssh-client	-	mechanism,effect	ssh and ssh-keygen: the admin key's oracle (ssh-keygen), the acceptance tests' connection to a machine under test, and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263)
+package	openssh-client	-	mechanism,effect,readme,tests	ssh, scp and ssh-keygen: the admin key's oracle (ssh-keygen), the cloud module's unit test of the keys a machine is given (ssh-keygen, atomos-testkit), the acceptance tests' connection to a machine under test, the rehearsals' to the cloud image they boot (atomos-testkit's cloud), and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263)
 package	ssh-audit	-	tests	the SSH server's algorithms, held to the policy by an oracle
 package	bind9-utils	-	tests	dig and delv, the resolver's oracles
 package	wireguard-tools	-	tests	wg, the WireGuard oracles' peer
 package	python3-virt-firmware	-	tests	the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47)
+package	python3-yaml	-	mechanism	PyYAML, the reader cloud-init reads a seed's user data with, which the testkit's cloud seed is held to
 package	python3-mpmath	-	mechanism	mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs)
 package	protobuf-compiler	-	tests	protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122)
 package	ovmf	-	tests,effect,measurements,readme,bench	the firmware built for Secure Boot every machine a test starts boots on (decision 0063)
 package	chromium	-	tests,docbuild	the kiosk's browser, the kiosk module's oracle (Q-109), and the browser the manual's width, colours and diagrams are checked in (Q-503)
-package	swtpm	-	tests,effect,measurements,readme,bench	the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063)
-package	swtpm-tools	-	tests,effect,measurements,readme,bench	swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343)
+package	swtpm	-	tests,effect,measurements,bench	the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063)
+package	swtpm-tools	-	tests,effect,measurements,bench	swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343)
 package	tpm2-tools	-	tests	the TPM's oracle for the signed PCR policy of an image (decision 0065)
 package	openssl	-	tests,bench	OpenSSL's command, with which the release's signer signs and its lane verifies, and their tests make keys of their own (decision 0115); and the signing keys of the examples' machines the bench builds, made as `atomos init` makes them (roadmap M15.49)
 package	systemd-boot-efi	-	tests	Debian's stub, which the signed PCR policy is held to (decision 0065)
@@ -124,7 +125,7 @@ package	dbus-user-session	-	effect,measurements	the person's own bus, over which
 package	clang-19	-	deps	clang -E, which says which header defines each macro of atomos-openssl's binding when it is generated again (decision 0261)
 package	clang-tools-19	-	deps	c-index-test, which says which header declares each item of atomos-openssl's binding when it is generated again (decision 0261)
 package	graphviz	-	docbuild,package,bench	dot, which draws the manual's diagrams, in docbuild and in the manual the package carries (decision 0087)
-package	util-linux	-	replay,tests	prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), and with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180)
+package	util-linux	-	replay,tests	prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), and with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180); and blkid, which reads the label of a FAT volume atomos-image writes as cloud-init finds its seed by (atomos-image)
 package	e2fsprogs	-	tests	debugfs, with which the coverage stage reads the measured machines' records off their shares, and mkfs.ext4, with which atomos-ci's tests/conservation.rs lays such a share (measurement 0180)
 package	dpkg-dev	-	package	dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069)
 package	mmdebstrap	-	package	the new Debian 13 the release package is installed on and lintian runs in (decision 0069)

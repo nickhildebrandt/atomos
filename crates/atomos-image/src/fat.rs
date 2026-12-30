@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A FAT32 filesystem, for the one thing this project puts on one.
+//! A FAT32 filesystem, for what this project puts on one.
 //!
 //! Firmware reads exactly one filesystem, and this is it: an EFI System
 //! Partition with `/EFI/BOOT/BOOTX64.EFI` on it, and the UKIs systemd-boot
-//! finds under `/EFI/Linux/` (decision 0061). That is the whole requirement,
-//! and it is what makes writing FAT32 a bounded piece of work rather than an
-//! adventure:
+//! finds under `/EFI/Linux/` (decision 0061). The one other volume is the
+//! seed a vendor's cloud image is handed, which cloud-init finds by its
+//! label (`atomos_testkit::cloud`): a volume is named by a [`Label`], the
+//! ESP's or another. That is the whole requirement, and it is what makes
+//! writing FAT32 a bounded piece of work rather than an adventure:
 //!
 //! - **Long names where a name needs one.** `EFI`, `BOOT` and `BOOTX64.EFI`
 //!   are 8.3 names and are written as they are; a version's UKI,
@@ -66,6 +68,10 @@ const CLUSTER: u32 = 4096;
 /// room after them that every tool expects to be there. Counted in sectors
 /// as `mkfs.fat` counts them, of either size.
 const RESERVED: u32 = 32;
+
+/// The attribute of the root directory's entry that names the volume
+/// (the specification's `ATTR_VOLUME_ID`).
+const VOLUME_ID: u8 = 0x08;
 
 /// Two copies of the allocation table, because that is what FAT32 means.
 const TABLES: u32 = 2;
@@ -149,6 +155,49 @@ pub struct Piece<'a> {
     pub bytes: Cow<'a, [u8]>,
 }
 
+/// The name a volume is known by: eleven bytes, padded with spaces, as a
+/// FAT boot sector holds it (`BS_VolLab`) and the root directory's first
+/// entry -- where `blkid` reads it, the name a volume is found by
+/// (`LABEL=`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Label([u8; 11]);
+
+impl Label {
+    /// An EFI System Partition's: every ESP this project writes.
+    pub const ESP: Self = Self(*b"ATOMOS ESP ");
+
+    /// The label `name`, padded with spaces: 1 to 11 characters, each an
+    /// uppercase ASCII letter, a digit, a space, `-` or `_`, and no space
+    /// first -- the characters a short name takes that every reader shows
+    /// as written, uppercase as FAT keeps a label.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Label`] for any other name.
+    pub fn new(name: &str) -> Result<Self, Error> {
+        let bytes = name.as_bytes();
+        let held = (1..=11).contains(&bytes.len())
+            && bytes[0] != b' '
+            && bytes.iter().all(|byte| {
+                byte.is_ascii_uppercase() || byte.is_ascii_digit() || b" -_".contains(byte)
+            });
+        if !held {
+            return Err(Error::Label {
+                label: name.to_owned(),
+            });
+        }
+        let mut label = [b' '; 11];
+        label[..bytes.len()].copy_from_slice(bytes);
+        Ok(Self(label))
+    }
+
+    /// The label as the boot sector holds it, its padding with it.
+    #[must_use]
+    pub fn bytes(&self) -> &[u8; 11] {
+        &self.0
+    }
+}
+
 /// Why a filesystem could not be written.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
@@ -185,6 +234,16 @@ pub enum Error {
         sectors: u32,
         /// How many clusters that leaves.
         clusters: u32,
+    },
+
+    /// A label FAT cannot hold as written.
+    #[error(
+        "{label:?} is no label of a FAT volume: 1 to 11 characters, each an uppercase letter, a \
+         digit, a space, `-` or `_`, and no space first"
+    )]
+    Label {
+        /// What was given.
+        label: String,
     },
 
     /// The volume is too small for what is on it.
@@ -266,9 +325,10 @@ impl<'a> Directory<'a> {
     ///
     /// `root` because the root directory has no `.` and `..` — and an empty entry
     /// before a real one means *end of directory* to every reader, so the two
-    /// slots cannot simply be left blank.
+    /// slots cannot simply be left blank -- but its volume's label, in an
+    /// entry of its own ([`lay_out`]).
     fn clusters(&self, root: bool) -> u32 {
-        let entries = usize::from(!root) * 2 + self.entries();
+        let entries = if root { 1 } else { 2 } + self.entries();
         let bytes = u32::try_from(entries)
             .unwrap_or(u32::MAX)
             .saturating_mul(32);
@@ -356,7 +416,8 @@ fn geometry(sectors: u32, counted: Counted) -> (u32, u32) {
 
 /// Write a FAT32 filesystem of exactly `sectors` sectors, of `sector`'s
 /// size -- the disk's own logical sector -- for the partition that begins
-/// at the disk's sector `first`, which its boot sector says it is behind.
+/// at the disk's sector `first`, which its boot sector says it is behind,
+/// named `label`: [`Label::ESP`] for an EFI System Partition.
 ///
 /// # Errors
 ///
@@ -367,11 +428,13 @@ pub fn write<'a>(
     files: &[File<'a>],
     (first, sectors): (u32, u32),
     sector: sector::Size,
+    label: Label,
 ) -> Result<Volume<'a>, Error> {
     written(
         files.iter().map(|file| (file.path, file.contents)),
         (first, sectors),
         sector,
+        label,
     )
 }
 
@@ -382,6 +445,7 @@ pub(crate) fn written<'a, 'p>(
     files: impl Iterator<Item = (&'p str, &'a [u8])>,
     (first, sectors): (u32, u32),
     sector: sector::Size,
+    label: Label,
 ) -> Result<Volume<'a>, Error> {
     let counted = Counted::of(sector);
     let mut root = Directory::default();
@@ -420,13 +484,13 @@ pub(crate) fn written<'a, 'p>(
     lay_out(
         &root,
         &mut next,
-        0,
+        (0, label),
         &mut table,
         &mut pieces,
         (data_start, counted),
     );
 
-    boot_sector(&mut head, (first, sectors, counted), table_sectors);
+    boot_sector(&mut head, (first, sectors, counted), table_sectors, label);
     information_sector(&mut head, counted, (clusters, next));
 
     // Both copies, because a FAT32 volume has two and a tool that reads the
@@ -456,17 +520,19 @@ pub(crate) fn written<'a, 'p>(
 /// area starting at `data_start`, in sectors as `counted`.
 ///
 /// `parent` is the first cluster of the directory above, or zero for the root,
-/// which is what `..` points at.
+/// which is what `..` points at; the root's first entry is the volume's
+/// `label`, as `mkfs.fat` writes it: where `blkid` reads a FAT volume's
+/// label (`LABEL=`), the boot sector's being only its `LABEL_FATBOOT`.
 fn lay_out<'a>(
     directory: &Directory<'a>,
     next: &mut u32,
-    parent: u32,
+    (parent, label): (u32, Label),
     table: &mut [u32],
     pieces: &mut Vec<Piece<'a>>,
     (data_start, counted): (u32, Counted),
 ) -> u32 {
     let first = *next;
-    let entries = usize::from(parent != 0) * 2 + directory.entries();
+    let entries = if parent == 0 { 1 } else { 2 } + directory.entries();
     let own = u32::try_from(entries * 32)
         .unwrap_or(u32::MAX)
         .div_ceil(CLUSTER)
@@ -477,7 +543,9 @@ fn lay_out<'a>(
     // The children first, so that their first clusters are known when the
     // entries that point at them are written.
     let mut written: Vec<[u8; 32]> = Vec::with_capacity(entries);
-    if parent != 0 {
+    if parent == 0 {
+        written.push(labelled(label));
+    } else {
         written.push(entry(b".          ", true, first, 0));
         // `..` of a directory in the root points at cluster zero, which is how
         // FAT spells "the root" -- not at the root's own cluster number.
@@ -487,7 +555,14 @@ fn lay_out<'a>(
     // Spelled in the order laid out: the directories, then the files.
     let mut spelled = directory.spelled().into_iter();
     for (below, (short, before)) in directory.directories.values().zip(spelled.by_ref()) {
-        let at = lay_out(below, next, first, table, pieces, (data_start, counted));
+        let at = lay_out(
+            below,
+            next,
+            (first, label),
+            table,
+            pieces,
+            (data_start, counted),
+        );
         written.extend(before);
         written.push(entry(&short, true, at, 0));
     }
@@ -521,6 +596,15 @@ fn lay_out<'a>(
         bytes: Cow::Owned(written.concat()),
     });
     first
+}
+
+/// The root directory's entry of the volume's label: the label as its
+/// name, the attribute `ATTR_VOLUME_ID` alone, no cluster and no size --
+/// the times as every other entry's.
+fn labelled(label: Label) -> [u8; 32] {
+    let mut labelled = entry(label.bytes(), false, 0, 0);
+    labelled[11] = VOLUME_ID;
+    labelled
 }
 
 /// Where a cluster starts, in bytes from the start of the volume whose data
@@ -559,6 +643,7 @@ fn boot_sector(
     image: &mut [u8],
     (first, sectors, counted): (u32, u32, Counted),
     table_sectors: u32,
+    label: Label,
 ) {
     let mut boot = vec![0u8; counted.byte(1)];
     // A jump instruction and an OEM name: firmware does not run this, and a
@@ -588,7 +673,7 @@ fn boot_sector(
     boot[64] = 0x80;
     boot[66] = 0x29;
     boot[67..71].copy_from_slice(&0x4154_4F4Du32.to_le_bytes());
-    boot[71..82].copy_from_slice(b"ATOMOS ESP ");
+    boot[71..82].copy_from_slice(&label.0);
     boot[82..90].copy_from_slice(b"FAT32   ");
     boot[510] = 0x55;
     boot[511] = 0xAA;

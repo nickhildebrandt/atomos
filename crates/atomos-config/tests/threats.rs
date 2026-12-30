@@ -875,6 +875,10 @@ fn reached_by_nobody(host: &str) -> bool {
             "creativecommons.org",
             "db-ip.com",
             "atomos.ts13.de",
+            // Debian's cloud images: the address the test kit names in the
+            // command it gives a person to fetch the pinned one by hand
+            // (`atomos_testkit::cloud`), which no program fetches.
+            "cloud.debian.org",
             // `http://json-schema.org/draft-07/schema#`: a URI the draft
             // names itself by, compared as text (decision 0119).
             "json-schema.org",
