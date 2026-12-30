@@ -5,7 +5,12 @@
 //! the search entry, the workspace strip, the search's results -- the apps,
 //! then each search provider's section (decision 0262) -- and the dash.
 //! The compositor draws the windows beneath it, in the area this window
-//! leaves free and tells it after each allocation (`set_overview_areas`);
+//! leaves free and tells it after each allocation (`set_overview_areas`),
+//! and moves the dash: in from below and out below with the windows'
+//! passage, and out below while the search shows its results, back when
+//! it is emptied (the owner, 2026-12-29 20:49) -- this window keeps the
+//! dash in its place and tells the compositor where it is, and the dash
+//! takes no pointer and no keyboard while it is out;
 //! everything but its widgets is transparent, and its input region is its
 //! widgets alone, so that a click on a window's picture or on empty space
 //! reaches the compositor.
@@ -74,6 +79,14 @@ impl Overview {
             overview,
             move |state| overview.shown(state.overview())
         ));
+        // An accessible state, which GTK keeps apart from properties (R4.5):
+        // the dash out of reach while the search shows its results, its
+        // focus and its pointer with it, one widget's.
+        state.connect_searching_notify(glib::clone!(
+            #[weak]
+            overview,
+            move |state| overview.reach_dash(state.searching())
+        ));
         // Pictures handed to the compositor, which no property carries
         // (R4.5): each caption drawn where it is new or changed.
         state.captions().connect_items_changed(glib::clone!(
@@ -111,10 +124,27 @@ impl Overview {
         self.imp().region.borrow().clone()
     }
 
-    /// The areas last told the compositor: the windows' and the strip's.
+    /// The areas last told the compositor: the windows', the strip's and
+    /// the dock's.
     #[must_use]
-    pub fn areas(&self) -> Option<(Area, Area)> {
+    pub fn areas(&self) -> Option<(Area, Area, Area)> {
         self.imp().areas.get()
+    }
+
+    /// The dash: the dock's list on its background.
+    #[must_use]
+    pub fn dash(&self) -> gtk::Box {
+        self.imp().dash.get()
+    }
+
+    /// Makes the dash reachable, or not while the search shows its results
+    /// and the compositor has moved it out below: no pointer, no keyboard
+    /// focus, and nothing a screen reader tells.
+    fn reach_dash(&self, searching: bool) {
+        let dash = self.dash();
+        dash.set_can_target(!searching);
+        dash.set_can_focus(!searching);
+        dash.update_state(&[gtk::accessible::State::Hidden(searching)]);
     }
 
     /// Draws the window whole once, unseen, and holds it ready: shown from
