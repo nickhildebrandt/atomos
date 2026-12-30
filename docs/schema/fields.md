@@ -286,7 +286,7 @@ it is one of a closed set, `block` where it holds others.
 | `services.metrics.bearer_token` | fact | secret | none: its endpoint asks for no token |
 | `services.metrics.series_limit` | standard | count | 20000 series a scrape keeps, the standard (`SERIES_LIMIT`) |
 | `services.dashboards` | fact | list of text | none: the dashboard atomos makes for it alone |
-| `services.devices` | opening | list of `gpu`, `audio`, `microphone`, `camera`, `serial`, `tpm`, `kvm`, `tun`, `gpio` | none: a `/dev` of its own, with the pseudo devices alone |
+| `services.devices` | opening | list of `gpu`, `audio`, `microphone`, `camera`, `serial`, `kvm`, `tun`, `gpio` | none: a `/dev` of its own, with the pseudo devices alone |
 | `services.requires` | fact | list of text | none: it is started on its own, after nothing of the project's |
 | `vault` | feature | block | none; refused where anything needs a vault -- a secret referenced, SSH's host key on a pool, an encrypted pool, the backup's keys -- as the way decides who can open the machine's secrets |
 | `vault.unlock` | choice | `passphrase`, `tpm`, `hypervisor` | Refused: choice-not-written: the block's one field: `vault` written says how it opens |

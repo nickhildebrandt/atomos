@@ -273,11 +273,11 @@ pub enum Device {
     /// `atomos_config::schema::devices`): the sound cards, the cameras,
     /// the serial lines but the first, the GPIO controllers. A word whose
     /// files a named device opens is that device in the table -- `gpu` is
-    /// [`Device::GraphicsCompute`], `tpm` [`Device::Tpm`] -- and no word's
-    /// line names a file or a class one of [`Device::NAMED`] holds: each
-    /// device is defined once. The table is the configuration's, which
-    /// reviewed each word; this manifest, a leaf below it, carries its
-    /// lines alone.
+    /// [`Device::GraphicsCompute`], `kvm` [`Device::Virtualisation`] -- and
+    /// no word's line names a file or a class one of [`Device::NAMED`]
+    /// holds: each device is defined once. The table is the
+    /// configuration's, which reviewed each word; this manifest, a leaf
+    /// below it, carries its lines alone.
     Word(&'static [&'static str]),
 }
 

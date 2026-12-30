@@ -374,7 +374,7 @@ services:
     command: [/usr/bin/dd, if=/dev/ttyUSB0, of=/var/lib/readings/line.raw, bs=64]
     # The devices it opens, each a word of the one device vocabulary it
     # shares with the kiosk (Q-193): gpu, audio, microphone, camera,
-    # serial, tpm, kvm or gpio. Default: none, and a /dev of its own.
+    # serial, kvm or gpio. Default: none, and a /dev of its own.
     devices: [serial, gpio]
 
 # What the machine shows on its screen. Default: nothing.

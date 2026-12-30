@@ -9,10 +9,10 @@
 //! process joins (`SupplementaryGroups=`). The kiosk and every service read
 //! the same row for the same word: one grant, said once. What the policy
 //! admits is the program manifest's device (decision 0323): the named one
-//! wherever one names the word's files -- the render node, the TPM's
-//! resource manager, `/dev/kvm`, `/dev/net/tun`, the same device atomos's
-//! own units are granted -- and the word's own lines for what no named
-//! device holds, none of them naming a named device's file.
+//! wherever one names the word's files -- the render node, `/dev/kvm`,
+//! `/dev/net/tun`, the same device atomos's own units are granted -- and
+//! the word's own lines for what no named device holds, none of them naming
+//! a named device's file.
 //!
 //! ```yaml
 //! services:
@@ -42,13 +42,20 @@
 //! Changed hardware means a reboot.
 //!
 //! The list is closed, as every grant of §12 is: a device nobody named is a
-//! device nobody reviewed. `gpio` is the one word beyond Q-193's eight, for
+//! device nobody reviewed. `gpio` is the one word beyond Q-193's list, for
 //! a device on a board's GPIO pins: the kernel's GPIO character devices,
 //! whose uAPI v2 a program asks for lines by, never the retired sysfs
 //! interface.
+//!
+//! The TPM is no word's (Q-193 as amended by the owner's answer of
+//! 2026-12-29, D-20261229-2152-8): only atomos's own units talk to the chip
+//! -- the kernel's resource manager filters no command, so whatever opens it
+//! may set the endorsement's authorization or lock the lockout's out -- and
+//! a service's keys and secrets are atomos's to give. `tpm` is refused at
+//! its line, saying so ([`TPM_REMOVED`]).
 
 use atomos_program_manifest::Device as Admitted;
-use serde::Deserialize;
+use serde::de::{Deserialize, Deserializer, Error};
 
 use super::registry::{Shape, Shaped, Value, Word};
 
@@ -63,19 +70,24 @@ pub const GPIO_GROUP: &str = "atomos-gpio";
 /// (`hwC<card>D<device>`) -- apart from the playback devices' `audio`.
 pub const MICROPHONE_GROUP: &str = "atomos-microphone";
 
-/// The group the TPM's resource manager is of, `0660`, by the rule of the
-/// TPM software stack's `tpm-udev`.
-pub const TPM_GROUP: &str = "tss";
-
 /// Where udev is told which devices atomos gives a group of its own: after
 /// the distribution's own rules (`50-`, `60-`), whose group it replaces, and
 /// before `73-seat-late`, which gives a person at the seat the devices of
 /// their session beside the group.
 pub const RULES: &str = "/etc/udev/rules.d/70-atomos-devices.rules";
 
+/// What `tpm`, the word that gave a service the TPM's resource manager
+/// until the owner's answer of 2026-12-29 (D-20261229-2152-8), is refused
+/// with: only atomos's own units talk to the TPM, and the way a service's
+/// keys are to come through atomos -- the device signer -- named.
+pub const TPM_REMOVED: &str = "tpm is no device any more: only atomos's own units talk to the \
+     TPM, and a service's keys are atomos's to give (Q-193 as amended by the owner's answer of \
+     2026-12-29, D-20261229-2152-8). The TPM's keys are the device signer's, \
+     `atomos-device-signer` (roadmap M4.69), which keeps no key of a service's yet; take `tpm` \
+     out";
+
 /// A word of the vocabulary: what a service or the kiosk is granted.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Device {
     /// A graphics card's render node: computing and drawing off the screen,
     /// never the screen itself.
@@ -88,14 +100,43 @@ pub enum Device {
     Camera,
     /// The serial lines: the machine's own, and those of USB adapters.
     Serial,
-    /// The TPM, through the kernel's resource manager.
-    Tpm,
     /// Hardware virtualisation: what a virtual machine runs on.
     Kvm,
     /// The tunnel device a VPN sends its packets through.
     Tun,
     /// The GPIO controllers: the pins of a board.
     Gpio,
+}
+
+/// Every word as the configuration writes it, in the order of
+/// [`Device::ALL`]: what a word nobody knows is told to write instead.
+const WORDS: [&str; 8] = {
+    let [gpu, audio, microphone, camera, serial, kvm, tun, gpio] = VOCABULARY;
+    [
+        gpu.word,
+        audio.word,
+        microphone.word,
+        camera.word,
+        serial.word,
+        kvm.word,
+        tun.word,
+        gpio.word,
+    ]
+};
+
+/// A word of the vocabulary; `tpm` refused with why ([`TPM_REMOVED`]), never
+/// read as another word: nothing is translated before 1.0 (decision 0082).
+impl<'de> Deserialize<'de> for Device {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let word = String::deserialize(deserializer)?;
+        if word == "tpm" {
+            return Err(Error::custom(TPM_REMOVED));
+        }
+        Self::ALL
+            .into_iter()
+            .find(|device| device.word() == word)
+            .ok_or_else(|| Error::unknown_variant(&word, &WORDS))
+    }
 }
 
 impl Shaped for Device {
@@ -106,7 +147,6 @@ impl Shaped for Device {
             | Self::Microphone
             | Self::Camera
             | Self::Serial
-            | Self::Tpm
             | Self::Kvm
             | Self::Tun
             | Self::Gpio,
@@ -133,10 +173,6 @@ impl Shaped for Device {
             Word {
                 word: "serial",
                 help: "The serial lines: the machine's own, and those of USB adapters.",
-            },
-            Word {
-                word: "tpm",
-                help: "The TPM, through the kernel's resource manager.",
             },
             Word {
                 word: "kvm",
@@ -167,10 +203,10 @@ pub struct Grant {
     pub classes: &'static [&'static str],
     /// What the unit's device policy admits, as the program manifest names
     /// a device (decision 0323): the named device where one names the
-    /// word's files -- `gpu`'s render node, `tpm`'s resource manager,
-    /// `kvm` and `tun` -- so that each device is defined once, whoever is
-    /// granted it; and where none does, the word's own lines of
-    /// `DeviceAllow=` ([`Admitted::Word`]): a class, `char-<class>`, where
+    /// word's files -- `gpu`'s render node, `kvm` and `tun` -- so that each
+    /// device is defined once, whoever is granted it; and where none does,
+    /// the word's own lines of `DeviceAllow=` ([`Admitted::Word`]): a
+    /// class, `char-<class>`, where
     /// all of the class is the word's; a file where the class holds more --
     /// `ttyS`'s number the virtual consoles beside the serial lines. No
     /// word's own line names a file or class a named device holds.
@@ -183,13 +219,12 @@ pub struct Grant {
 
 impl Device {
     /// Every word, in the order the vocabulary lists them.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 8] = [
         Self::Gpu,
         Self::Audio,
         Self::Microphone,
         Self::Camera,
         Self::Serial,
-        Self::Tpm,
         Self::Kvm,
         Self::Tun,
         Self::Gpio,
@@ -204,7 +239,6 @@ impl Device {
             Self::Microphone => &MICROPHONE,
             Self::Camera => &CAMERA,
             Self::Serial => &SERIAL,
-            Self::Tpm => &TPM,
             Self::Kvm => &KVM,
             Self::Tun => &TUN,
             Self::Gpio => &GPIO,
@@ -322,16 +356,6 @@ const SERIAL: Grant = Grant {
     groups: &["dialout"],
 };
 
-/// `tpm`: the resource manager in front of the TPM -- what a program talks
-/// to, never the chip itself, `/dev/tpm0`, of the same class.
-const TPM: Grant = Grant {
-    word: "tpm",
-    opens: &["/dev/tpmrm0"],
-    classes: &["tpm"],
-    admits: Admitted::Tpm,
-    groups: &[TPM_GROUP],
-};
-
 /// `kvm`: `/dev/kvm`, a file of the `misc` class, the `kvm` group's.
 const KVM: Grant = Grant {
     word: "kvm",
@@ -363,13 +387,12 @@ const GPIO: Grant = Grant {
 };
 
 /// Every row, in the order of [`Device::ALL`].
-pub const VOCABULARY: [&Grant; 9] = [
+pub const VOCABULARY: [&Grant; 8] = [
     &GPU,
     &AUDIO,
     &MICROPHONE,
     &CAMERA,
     &SERIAL,
-    &TPM,
     &KVM,
     &TUN,
     &GPIO,
@@ -430,8 +453,11 @@ pub fn rules(granted: impl IntoIterator<Item = Device>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use serde::Deserialize as _;
+    use serde::de::value::{Error as Refused, StrDeserializer};
+
     use super::{
-        Admitted, Device, GPIO_GROUP, MICROPHONE_GROUP, OWN_GROUPS, TPM_GROUP, VOCABULARY,
+        Admitted, Device, GPIO_GROUP, MICROPHONE_GROUP, OWN_GROUPS, TPM_REMOVED, VOCABULARY, WORDS,
         own_groups, rules,
     };
 
@@ -443,9 +469,7 @@ mod tests {
     /// (`drivers/media/mc/mc-devnode.c`), `ttyS` (`drivers/tty/serial/8250`,
     /// its `uart_driver`'s `dev_name`), `ttyUSB`
     /// (`drivers/usb/serial/usb-serial.c`), `ttyACM`
-    /// (`drivers/usb/class/cdc-acm.c`), `tpm`
-    /// (`drivers/char/tpm/tpm-interface.c`, one region for the chips and
-    /// their resource managers), `misc` (`drivers/char/misc.c`) and
+    /// (`drivers/usb/class/cdc-acm.c`), `misc` (`drivers/char/misc.c`) and
     /// `gpiochip` (`drivers/gpio/gpiolib.c`).
     const KERNEL_CLASSES: &[&str] = &[
         "drm",
@@ -455,7 +479,6 @@ mod tests {
         "ttyS",
         "ttyUSB",
         "ttyACM",
-        "tpm",
         "misc",
         "gpiochip",
     ];
@@ -463,10 +486,9 @@ mod tests {
     /// The files the vocabulary admits by their path, each with its class:
     /// fixed numbers of Documentation/admin-guide/devices.txt -- the render
     /// node `226:128`, `kvm` `10:232`, `tun` `10:200`, the serial lines
-    /// `4:64` to `4:67` -- and the resource manager of the first TPM.
+    /// `4:64` to `4:67`.
     const KERNEL_FILES: &[(&str, &str)] = &[
         ("/dev/dri/renderD128", "drm"),
-        ("/dev/tpmrm0", "tpm"),
         ("/dev/kvm", "misc"),
         ("/dev/net/tun", "misc"),
         ("/dev/ttyS0", "ttyS"),
@@ -477,9 +499,16 @@ mod tests {
 
     /// The files the program manifest's named devices admit by their path
     /// and no word does, each with its class: `/dev/zfs`, a file of `misc`
-    /// (ZFS's `zfsdev_attach`, `misc_register`), and the first framebuffer,
-    /// `29:0` of Documentation/admin-guide/devices.txt.
-    const NAMED_FILES: &[(&str, &str)] = &[("/dev/zfs", "misc"), ("/dev/fb0", "fb")];
+    /// (ZFS's `zfsdev_attach`, `misc_register`), the first framebuffer,
+    /// `29:0` of Documentation/admin-guide/devices.txt, and the resource
+    /// manager of the first TPM, of `tpm` (`drivers/char/tpm/tpm-interface.c`,
+    /// one region for the chips and their resource managers), atomos's own
+    /// units' alone.
+    const NAMED_FILES: &[(&str, &str)] = &[
+        ("/dev/zfs", "misc"),
+        ("/dev/fb0", "fb"),
+        ("/dev/tpmrm0", "tpm"),
+    ];
 
     /// The machine's console line, on which the keyring's serial agent asks
     /// for the vault's passphrase.
@@ -516,13 +545,15 @@ mod tests {
 
     /// Ruling 4 of the services' fold, decision 0323: one definition of
     /// each device. A word whose files a named device of the program
-    /// manifest opens resolves to that device; a word's own lines
-    /// ([`Admitted::Word`]) name no file a named device names, no file of a
-    /// class a named device admits whole, no class that holds a named
-    /// device's file, and no slot's link. Technique: property over the
-    /// whole vocabulary against every named device ([`Admitted::NAMED`]).
-    /// Oracle: the named devices' own lines, and the kernel's classes of
-    /// their files.
+    /// manifest opens resolves to that device -- the render node, `kvm` and
+    /// `tun` are those three words' and the named devices no other word
+    /// resolves to, the TPM's resource manager none's (Q-193 as amended by
+    /// D-20261229-2152-8); a word's own lines ([`Admitted::Word`]) name no
+    /// file a named device names, no file of a class a named device admits
+    /// whole, no class that holds a named device's file, and no slot's link.
+    /// Technique: property over the whole vocabulary against every named
+    /// device ([`Admitted::NAMED`]). Oracle: the named devices' own lines,
+    /// and the kernel's classes of their files.
     #[test]
     fn no_word_spells_a_device_a_named_one_holds() {
         let named: Vec<String> = Admitted::NAMED
@@ -539,14 +570,19 @@ mod tests {
                 }
             }
         }
-        for (word, device) in [
-            (Device::Gpu, Admitted::GraphicsCompute),
-            (Device::Tpm, Admitted::Tpm),
-            (Device::Kvm, Admitted::Virtualisation),
-            (Device::Tun, Admitted::Tunnel),
-        ] {
-            assert_eq!(word.grant().admits, device, "{word}");
-        }
+        let resolved: Vec<(&str, Admitted)> = Device::ALL
+            .into_iter()
+            .filter(|word| !matches!(word.grant().admits, Admitted::Word(_)))
+            .map(|word| (word.word(), word.grant().admits))
+            .collect();
+        assert_eq!(
+            resolved,
+            [
+                ("gpu", Admitted::GraphicsCompute),
+                ("kvm", Admitted::Virtualisation),
+                ("tun", Admitted::Tunnel),
+            ]
+        );
         for word in Device::ALL {
             let Admitted::Word(lines) = word.grant().admits else {
                 assert!(
@@ -581,8 +617,10 @@ mod tests {
         }
     }
 
-    /// Q-193's words, and `gpio`: technique property over the whole table,
-    /// oracle the kernel's own class names and fixed numbers.
+    /// Q-193's words as the owner's answer of 2026-12-29 left them
+    /// (D-20261229-2152-8: the TPM is atomos's own units' alone), and
+    /// `gpio`: technique property over the whole table, oracle the kernel's
+    /// own class names and fixed numbers.
     #[test]
     fn every_word_maps_to_device_classes_the_kernel_defines() {
         let words: Vec<&str> = Device::ALL.iter().map(|word| word.word()).collect();
@@ -594,12 +632,12 @@ mod tests {
                 "microphone",
                 "camera",
                 "serial",
-                "tpm",
                 "kvm",
                 "tun",
                 "gpio"
             ]
         );
+        assert_eq!(words, WORDS);
         for (word, row) in Device::ALL.iter().zip(VOCABULARY) {
             assert_eq!(word.grant(), row, "{word}");
             assert!(!row.opens.is_empty(), "{word} documents its files");
@@ -633,8 +671,7 @@ mod tests {
     }
 
     /// Technique partition: each group atomos makes is one a word names,
-    /// and its rule gives that group, read-write to it alone; the TPM's is
-    /// the stack's.
+    /// and its rule gives that group, read-write to it alone.
     #[test]
     fn every_group_atomos_gives_a_device_is_a_word_s_and_its_rule_gives_it() {
         for (group, rule) in OWN_GROUPS {
@@ -652,7 +689,6 @@ mod tests {
             ["audio", MICROPHONE_GROUP]
         );
         assert_eq!(Device::Audio.grant().groups, ["audio"]);
-        assert_eq!(Device::Tpm.grant().groups, [TPM_GROUP]);
     }
 
     /// Technique partition over what a machine is granted: nothing of
@@ -668,7 +704,7 @@ mod tests {
                 .collect()
         };
         assert_eq!(
-            names(&[Device::Serial, Device::Tpm, Device::Kvm]),
+            names(&[Device::Serial, Device::Camera, Device::Kvm]),
             Vec::<&str>::new()
         );
         assert_eq!(rules([Device::Serial]), None);
@@ -683,5 +719,32 @@ mod tests {
             file.starts_with("# Written by atomos: the devices atomos gives a group of its own")
         );
         assert!(file.ends_with(&format!("{}\n{}\n", OWN_GROUPS[0].1, OWN_GROUPS[1].1)));
+    }
+
+    /// Q-193 as amended by the owner's answer of 2026-12-29
+    /// (D-20261229-2152-8): each word read as itself; `tpm` refused with
+    /// why, naming the device signer; any other word told the words there
+    /// are. Technique: equivalence classes -- every word that stays, `tpm`,
+    /// a word nobody knows. Oracle: the vocabulary's table and the refusal
+    /// the decision gives.
+    #[test]
+    fn each_word_is_read_as_itself_and_tpm_is_refused_naming_the_signer() {
+        let read = |word: &str| Device::deserialize(StrDeserializer::<Refused>::new(word));
+        for word in Device::ALL {
+            assert!(read(word.word()).is_ok_and(|read| read == word), "{word}");
+        }
+        let refused = read("tpm").err().map(|refused| refused.to_string());
+        assert_eq!(refused.as_deref(), Some(TPM_REMOVED));
+        for named in ["D-20261229-2152-8", "atomos-device-signer", "M4.69"] {
+            assert!(TPM_REMOVED.contains(named), "{named}");
+        }
+        let unknown = read("usb").err().map(|refused| refused.to_string());
+        assert_eq!(
+            unknown.as_deref(),
+            Some(
+                "unknown variant `usb`, expected one of `gpu`, `audio`, `microphone`, `camera`, \
+                 `serial`, `kvm`, `tun`, `gpio`"
+            )
+        );
     }
 }

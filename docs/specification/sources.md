@@ -496,7 +496,7 @@ entered by the block that adds it.
 | Q-190 | - | in force in part; superseded in part by Q-263, M21.14, M21.22 | REQ-NET-397, REQ-NET-450, REQ-NET-451, REQ-NET-452, REQ-NET-453, REQ-TIME-66 |
 | Q-191 | amended 2026-12-14 | in force in part; superseded in part by M5.4, M3.196, M21.14 | REQ-NET-399, REQ-NET-400, REQ-NET-453, REQ-NET-454, REQ-NET-455, REQ-NET-456 |
 | Q-192 | amended 2026-12-21 | in force in part; superseded in part by Q-552 | REQ-BUS-95, REQ-BUS-96, REQ-DEP-65, REQ-DEP-163, REQ-DEP-167 |
-| Q-193 | - | in force | REQ-MODULE-83, REQ-PERIPHERAL-68, REQ-PERM-54 |
+| Q-193 | amended 2026-12-29 | in force | REQ-MODULE-83, REQ-PERIPHERAL-68, REQ-PERM-54 |
 | Q-194 | - | in force | REQ-MODULE-57, REQ-MODULE-77 |
 | Q-195 | - | superseded by Q-233 | REQ-FIREWALL-25 |
 | Q-196 | - | in force | REQ-FIREWALL-53, REQ-FIREWALL-55 |
