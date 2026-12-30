@@ -310,4 +310,31 @@ pub(crate) mod tests {
             Some(atomos_config::schema::vault::KEYBOARD_OPTION.to_owned())
         );
     }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-VAULT-357. Technique: property over every word a
+        /// unit could name its way by, `pin` among them. Oracle:
+        /// D-20261230-0009 (the owner, 2026-12-30: no machine has a start
+        /// PIN) and the schema's three ways of `vault.unlock` -- `tpm`,
+        /// `passphrase` and `hypervisor`. A way none of them opens nothing
+        /// and asks nobody: the keyring's tree starts neither the keyring
+        /// nor the early unit by it, before anything is read or asked.
+        #[test]
+        fn no_way_but_the_three_the_schema_names_opens_the_vault(way in "pin|\\PC{0,24}") {
+            use atomos_keyring::command_line::{COMMAND_LINE, Role, role};
+            proptest::prop_assume!(!["tpm", "passphrase", "hypervisor"].contains(&way.as_str()));
+            let played = |words: &[&str]| {
+                atomos_testkit::command_line::started(&COMMAND_LINE, words)
+                    .ok()
+                    .and_then(|invocation| role(&invocation))
+            };
+            let keyring = played(&[way.as_str()]);
+            let held = matches!(keyring, Some(Role::Hold { .. }));
+            proptest::prop_assert!(!held, "the keyring opened by {way:?}: {keyring:?}");
+            let early = played(&["early", way.as_str()]);
+            let given = matches!(early, Some(Role::Early { .. }));
+            proptest::prop_assert!(!given, "the early unit opened by {way:?}: {early:?}");
+        }
+    }
 }

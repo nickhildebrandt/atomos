@@ -8,7 +8,9 @@ and stateless (about 18:05), and by voice on 2026-12-20 F3 and F7 (about
 (about 03:05); the KubeVirt objects, the identity's protocol and the
 instance's state places the builder's (research `stateless-ha` §2, §4);
 recorded 2026-12-25 (roadmap M5.121); amended 2026-12-26 (D-20261226-1644:
-a volume never fails over by itself); not built (roadmap M11.2, M11.4,
+a volume never fails over by itself); amended 2026-12-30
+(D-20261230-0009, the owner: no machine has a start PIN, an image on a
+foreign hypervisor included); not built (roadmap M11.2, M11.4,
 M11.6, M11.18, M11.19, M11.20) · **Supersedes:**
 [0079](0079-a-guest-s-vault-key-in-two-halves.md) (a guest's vault key in
 two halves and fencing by the standard means; its paragraphs on the PIN
@@ -68,8 +70,9 @@ machine are none:
   normal machine there, with its own disk, vault, backups and updates in
   place; only its output format differs (F9). What it keeps from the
   rules of virtual machines is the tuning for its hypervisor's virtual
-  devices (Q-340) and the PIN where its place is `open`
-  ([0080](0080-physical-access-and-the-pin.md) as amended, Q-585). A `vm`
+  devices (Q-340). Its start asks for no PIN, as no machine's does
+  ([0080](0080-physical-access-and-the-pin.md) as amended 2026-12-30,
+  D-20261230-0009; the PIN where its place was `open`, Q-585, struck). A `vm`
   machine that no workload names is such an image (roadmap M11.2).
 
 **2. Instances are replaced, never repaired in place** (the owner,
@@ -178,7 +181,8 @@ replacement (stateless-ha §2.2, §4.3).
 
 **8. Restated from decision 0079.** **No PIN on atomos's own cluster**:
 the platform is trusted ([Q-432](../QUESTIONS.md#settled), the owner,
-2026-12-14), and an instance holds no vault to open.
+2026-12-14), and an instance holds no vault to open; since 2026-12-30 no
+machine has a start PIN, in the cluster or outside it (D-20261230-0009).
 **Confidential virtual machines (AMD SEV-SNP, Intel TDX) are not
 supported** (Q-433): an instance is never protected against the host that
 runs it -- its host sees its memory -- and the documentation says so.
@@ -204,9 +208,9 @@ runs it -- its host sees its memory -- and the documentation says so.
 
 ## Consequences
 
-- A stolen or copied instance disk holds nothing: an instance has no
-  vault and no data of its own, and its acknowledged volume is the host
-  pool's ciphertext.
+- A stolen or copied instance disk holds nothing but the signed, public
+  system: an instance has no vault and no data of its own, and its
+  acknowledged volume is the host pool's ciphertext.
 - An instance's last journal entries not yet shipped are lost when it
   crashes; the manual is to say so (roadmap M7.48).
 - Updating a VM set's image never touches a running instance; a minimum

@@ -1,0 +1,3 @@
+vault:
+  unlock: tpm
+  pin: false
