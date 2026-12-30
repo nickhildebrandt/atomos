@@ -11941,30 +11941,29 @@ as authors, a checkable format is the only way to keep the history legible.
   lane count of 2026-12-20 and the public mirror of 2026-12-18 superseded
   each.)*
 - **Until 1.0, a landing is proven in two parts** ([decision
-  0438](docs/decisions/0438-landing-until-1-0.md), the owner's of
-  2026-12-29; Q-723). Before it, on the exact tree, side by side, in about
-  an hour: every commit builds, stage 1, contract, clippy, docbuild,
-  affected, and by QEMU the start set -- a machine installs, starts, signs
-  a person in, updates and falls back, keeps its data -- with the tests
-  the change brings or names and the tests of the security modules whose
-  own crate it edits (the start set's tests by name: the coordination's
-  `landing-until-1.0.start-set.tsv` until a list of the repository holds
-  them), and the count of `atomos validate` (`cargo xtask bench
-  --count-validate`) beside `develop`'s: a rise past the noise says why or
-  is mended, and one that crosses its bound from below does not land; the
-  secrets check of stage 1 always before. Evidence green on an earlier
-  tree counts where the change since cannot touch it; a run cut by its
-  deadline is no verdict. After it, on `develop`, within three landings or
-  six hours: coverage, the replay, the flakes stage, the rest of the QEMU
-  stage and stage 3 -- first the security modules' tests the change
-  reaches only through a shared crate; a real machine takes a `develop`
-  only once its effect stage ran whole with no red of installing, a disk,
-  starting, updating, falling back, data or security. A red that repeats alone within
+  0438](docs/decisions/0438-landing-until-1-0.md) points 1 and 2, the
+  owner's of 2026-12-29 and, from cut 3 on, of 2026-12-30: adopt first,
+  prove after; Q-723). Before `develop`, on the wave's last tree only:
+  the generators, the derived files and their fold check, the workspace's
+  clippy with all targets, contract, docbuild, the fuzz check, stage 1
+  with its secrets check always, and by QEMU the short start set -- a
+  machine installs, starts, signs a person in, updates and falls back,
+  keeps its data (the coordination's `landing-until-1.0.start-set.tsv`
+  until a list of the repository holds it) -- with the tests of every
+  security module whose crate a landing of the wave edits; every commit's
+  build runs beside it. After, on `develop`: affected, the rest of the
+  QEMU stage, coverage, the replay, the flakes stage, the count of
+  `atomos validate` (`cargo xtask bench --count-validate`) and stage 3 --
+  first the security modules' tests a landing reaches only through a
+  shared crate; a real machine takes a `develop` only once its effect
+  stage ran whole with no red of installing, a disk, starting, updating,
+  falling back, data or security. A red that repeats alone within
   15 minutes is run five times alone and mended if real; a long one lands,
   with its landed row in `ci/quarantine.tsv` (§10) in the same act and a
-  worker within the hour. Never lands: what does not build or start, a
-  loss of data, a security property the change itself breaks, a red that
-  reddens the other lanes, a check weakened to pass. This stands in place
+  worker within the hour. Never goes in: what does not build or start, a
+  loss of a person's data, a security property weakened or a security
+  module red, a secret, a check weakened to pass, a grant only the owner
+  gives that they have not given. This stands in place
   of "only on a stage 2 that really exited 0" for `develop` alone, never
   for a release, and **ends at 1.0, by machine**: from a workspace version
   of 1.0 no landed row stands (C-QUARANTINE-1), so no red lands with a
