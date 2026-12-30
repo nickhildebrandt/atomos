@@ -302,3 +302,45 @@ judgment; they wrote it twelve ways.
   `ProtectProc=invisible` sees no person's process); `Judged.pid` made
   optional for the user's rules (every placement's caller would carry an
   option that is never empty).
+
+## Amended 2026-12-29: a person's own service serves its person alone (proposed by block personbound, coretech-r46 B1, for the coordinator to accept)
+
+Admission was the one judge of who may call a service, and could not say
+"the caller is this service's own person": four services judged that by
+hand beside it -- the compositor (its caller's user against its own), the
+session manager (its own `GetConnectionCredentials` call and verdict), the
+console host (`same_user`) and the Secret Service's bus path --, and
+`unit::app_of` refused another user's process for the notification
+daemon, the portal and the shell, which called no admission.
+
+1. **The bound is a property of a person's own service's rule set, never a
+   kind of the rule.** A service states its rules with the person it serves,
+   `PersonService { person, rules }`, and is judged by
+   `PersonService::admitted` (a socket's caller) or
+   `PersonService::admitted_pidfd` (a bus's sender, its user the bus's
+   `UnixUserID`). Once a rule admits a caller, one whose user is not the
+   person is refused (`Refusal::Unserved`), naming the rule by its index and
+   the kind of user -- root or another --, never a value the caller sent.
+   A kind beside the others would admit more, not fewer, as the first rule
+   that admits is the verdict; the bound narrows every rule of the list
+   alike and changes no verdict on the person's own callers, so point 1's
+   order holds within it (a property test over rule lists, callers' users
+   and the person served holds it).
+2. **Who states their rules so:** the compositor (`PersonUnit` of the
+   portal, the user the bus names its sender's -- no longer its own), the
+   session manager (`SessionUnit` of the shell's top bar), the console
+   host, the Secret Service (on its bus and its socket), the notification
+   daemon, the portal and the shell's dock (`AnyUser`, which reads no file:
+   any process of the person, then placed or told as an app by
+   `unit::app_of`, which no longer judges the user). A service of the
+   machine's -- the realtime grant, whose callers are each person's sound
+   server and compositor -- states no person and is judged by
+   `Caller::admitted` and `admitted_pidfd` as before.
+3. **What it holds:** a process of another user that reaches a person's
+   own service -- root's, or another's wherever a bus or a socket lets it
+   connect -- is refused whichever rule admits it: a portal unit of root's
+   own manager calling the
+   compositor's screenshot, a top bar in root's session slice asking the
+   session manager to power off. The Secret Service refuses every bus call
+   of a process it does not serve (`AccessDenied`), where it had answered
+   it as a program it could not tell.

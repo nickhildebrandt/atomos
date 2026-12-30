@@ -216,12 +216,10 @@ pub enum Unidentified {
     /// refused, or handed over no pidfd of it.
     #[error("the bus did not say who it is")]
     Unasked(#[source] connection::Error),
-    /// It runs as another user than the person.
-    #[error("it runs as user {user}, not as the person")]
-    Stranger {
-        /// The user the bus says.
-        user: u32,
-    },
+    /// It is not admitted: of another user than the person
+    /// ([`CALLERS`]).
+    #[error("it may not call")]
+    Unadmitted(#[source] atomos_peer::Refusal),
     /// The kernel named nobody at the socket's other end.
     #[error("the kernel named no process at the socket's other end")]
     Untold(#[source] atomos_peer::Refusal),
@@ -627,7 +625,8 @@ impl Provider {
         // Remembered while there is room, and only what was told: what
         // could not be -- a bus slow to answer, a file not read -- is asked
         // again at the next call.
-        let remembered = self.known.len() < MOST_KNOWN && !matches!(program, Program::Untold(_));
+        let remembered =
+            self.known.len() < MOST_KNOWN && matches!(program, Program::Unit(_) | Program::Outside);
         self.known
             .extend(remembered.then(|| (sender.to_owned(), program.clone())));
         program
@@ -734,19 +733,18 @@ impl Provider {
     }
 }
 
-/// Who may connect to the provider's own socket (decision 0242): the
-/// person `own` alone, as the kernel names the user that connected -- a
-/// rule of atomos-peer's ([`atomos_peer::Rule::User`], decision 0216 as
-/// amended on 2026-12-23), which reads nothing of the process.
-#[must_use]
-pub fn admitted(own: u32) -> [atomos_peer::Rule<'static>; 1] {
-    [atomos_peer::Rule::User(own)]
-}
+/// Who may call the provider, on the bus and on its own socket (decision
+/// 0242): any process of the person it serves -- a rule of atomos-peer's
+/// ([`atomos_peer::Rule::AnyUser`], decision 0216 as amended on
+/// 2026-12-23) bound to the person ([`atomos_peer::PersonService`], the
+/// person's-user bound), which reads nothing of the process: the user the
+/// kernel or the bus names the caller's.
+pub const CALLERS: [atomos_peer::Rule<'static>; 1] = [atomos_peer::Rule::AnyUser];
 
 /// Why a connection to the socket is refused, if it is: the kernel could
-/// not say who `caller` is, or [`admitted`] does not admit it. As many
-/// connections as there may be ([`MOST_CONNECTIONS`]) the socket's caps
-/// hold it to as it is accepted.
+/// not say who `caller` is, or it is not the person `own` ([`CALLERS`]). As
+/// many connections as there may be ([`MOST_CONNECTIONS`]) the socket's
+/// caps hold it to as it is accepted.
 #[must_use]
 pub fn refusal(
     caller: Result<&atomos_peer::Caller, &atomos_peer::Refusal>,
@@ -755,8 +753,8 @@ pub fn refusal(
     // A rule of the user alone reads no file: the machine's places are
     // never opened.
     let judged = caller.map_err(|error| said(error)).and_then(|caller| {
-        caller
-            .admitted(&atomos_peer::Roots::machine(), &admitted(own))
+        atomos_peer::PersonService::new(own, &CALLERS)
+            .admitted(caller, &atomos_peer::Roots::machine())
             .map(drop)
             .map_err(|refusal| said(&refusal))
     });
@@ -764,24 +762,28 @@ pub fn refusal(
 }
 
 /// Where the process the bus's `credentials` of a caller name runs
-/// ([`Connection::credentials`]): a process of user `uid`, placed by its
-/// pidfd with its files under `processes`, and still there -- `None`
-/// outside the person's service manager.
+/// ([`Connection::credentials`]): a process admitted as the person `uid`'s
+/// ([`CALLERS`]), placed by its pidfd with its files under `processes`, and
+/// still there -- `None` outside the person's service manager.
 ///
 /// # Errors
 ///
-/// [`Unidentified::Stranger`] for a process of another user, and
+/// [`Unidentified::Unadmitted`] for a process of another user, and
 /// [`Unidentified::Unplaced`] where it runs could not be read.
 pub fn identified(
     credentials: &Credentials,
     uid: u32,
     processes: &Path,
 ) -> Result<Option<Placement>, Unidentified> {
-    if credentials.uid != uid {
-        return Err(Unidentified::Stranger {
-            user: credentials.uid,
-        });
-    }
+    // A rule of the user alone reads no file: the machine's places are
+    // never opened.
+    atomos_peer::PersonService::new(uid, &CALLERS)
+        .admitted_pidfd(
+            &credentials.process,
+            credentials.uid,
+            &atomos_peer::Roots::machine(),
+        )
+        .map_err(Unidentified::Unadmitted)?;
     atomos_peer::unit::placed(&credentials.process, uid, processes).map_err(Unidentified::Unplaced)
 }
 
@@ -813,6 +815,11 @@ pub fn told(identified: Result<Option<Placement>, Unidentified>) -> Program {
     match identified {
         Ok(Some(placement)) => Program::Unit(placement),
         Ok(None) => Program::Outside,
+        // Whose process the bus could not say is never served as the
+        // person's: refused as one of another user is.
+        Err(why @ (Unidentified::Unadmitted(_) | Unidentified::Unasked(_))) => {
+            Program::Unadmitted(said(&why))
+        }
         Err(why) => Program::Untold(said(&why)),
     }
 }

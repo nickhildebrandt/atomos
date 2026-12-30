@@ -3,7 +3,8 @@
 //! The messages of atomos-secret-service, a person's own Secret Service:
 //! its start and end, the connections its socket refuses, a change it
 //! could not keep, and its audit records -- every secret it handed out or
-//! kept, and every answer of the Secret portal's back end, by the item's
+//! kept, every call of a program it does not serve, and every answer of
+//! the Secret portal's back end, by the item's
 //! label or the app and by the program that asked, never the secret --
 //! said whole however many there are (decision 0256 §3).
 
@@ -168,6 +169,28 @@ messages! {
         finding: None,
     };
 
+    /// An audit record: the provider refused a call of a process it does
+    /// not serve.
+    SECRET_SERVICE_CALLER_REFUSED = Message {
+        id: 0xd919_219f_7d71_49e7_8bce_791c_7942_a7fc,
+        name: "secret-service-caller-refused",
+        subject: "The person's Secret Service refused a program it does not serve",
+        explanation: "A process called the provider on the session bus that \
+                      is not the person's -- the bus named another user's, \
+                      root's among them, or could not say whose it is --: \
+                      the person's Secret Service serves the person alone, \
+                      so the call was refused and given nothing. The entry \
+                      says why and names its connection. It is an audit \
+                      record, said however often it calls.",
+        remedy: "Where the entry says the bus did not say who the process \
+                 is -- it did not answer in time, or handed no pidfd --, \
+                 the program asks again and is told at its next call: look \
+                 at the session bus's load. Where it names another user, \
+                 find the process by its connection: no program of another \
+                 user has a reason to ask for the person's secrets.",
+        finding: None,
+    };
+
     /// An audit record: the Secret portal's back end made an app's secret.
     SECRET_SERVICE_PORTAL_SECRET_MADE = Message {
         id: 0xd075_c2d3_40ec_423e_ad88_939c_b49a_823a,
@@ -216,7 +239,8 @@ messages! {
 /// that names the program that asked, told by the unit its process runs in
 /// (`app.slice/app-org.example.App.service`); `outside` for a process
 /// outside the person's service manager, `untold` for one that could not be
-/// told, why being the entry's text's.
+/// told, `unadmitted` for one the provider does not serve
+/// ([`SECRET_SERVICE_CALLER_REFUSED`]), why being the entry's text's.
 pub const PROGRAM: FieldName = FieldName::new("ATOMOS_SECRET_SERVICE_PROGRAM");
 
 /// The field of the same entries that names the connection it asked on:
