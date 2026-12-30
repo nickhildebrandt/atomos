@@ -8,7 +8,7 @@
 //! the path construction operators, painted or used as a clip by the
 //! painting operators, and then begun anew.
 
-use atomos_paint::kurbo::{BezPath, Point};
+use atomos_geometry::{BezPath, Point};
 
 /// The current path and its current point.
 #[derive(Debug, Clone, Default)]

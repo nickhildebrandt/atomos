@@ -17,12 +17,12 @@
 mod common;
 
 use atomos_budget::{Budget, Limits as BudgetLimits, Resource};
+use atomos_geometry::{Rect, Shape};
 use atomos_pdf_font::substitute::SystemFonts;
 use atomos_pdf_font::{CharacterCode, Font, FontGlyph, GlyphId};
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::diagnostic::{Code, Diagnostic};
 use atomos_pdf_syntax::document::Document;
-use kurbo::{Rect, Shape};
 
 use common::sfnt::{
     Design, Loca, Post, font_file, font_file_with, glyf_and_loca, rectangle, rectangle_glyph,

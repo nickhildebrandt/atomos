@@ -63,6 +63,9 @@ atomos-arguments = { workspace = true }
 # and every recipe it reads, by their own plans (roadmap M24.8, decision
 # 0399 point 5).
 atomos-base-line = { workspace = true }
+# The budget a symbolic icon's path data is read and made a path under
+# (decision 0393).
+atomos-budget = { workspace = true }
 # The browser's seam protocol's Rust and C++, generated from its CDDL schema
 # (roadmap M22.701).
 atomos-cddl = { workspace = true }
@@ -101,6 +104,9 @@ atomos-engine = { features = ["bzip2"], workspace = true }
 # An error said with every cause under it, as every program says its
 # last word (§5d rule 39).
 atomos-error = { workspace = true }
+# A symbolic icon's shapes, transforms and outlines, in the one plane
+# geometry (decision 0423 point 5).
+atomos-geometry = { workspace = true }
 # The desktop's message catalogues, read and written as MO files, and
 # merged into each app's desktop entry, as msgfmt would (decision 0105).
 atomos-gettext = { workspace = true }
@@ -171,6 +177,9 @@ atomos-s3-generator = { workspace = true }
 # The cold-start card, which the manual's page "When everything was off"
 # shows as the one text its paper says too (roadmap M18.28).
 atomos-status = { workspace = true }
+# A symbolic icon's path data, read by the one reader of SVG's path data
+# and made a path, its arcs cubic curves (decision 0393).
+atomos-svg = { workspace = true }
 # A laid-out tree moved into its name, the one way
 # (atomos_syscall_process::replacement::moved); and the workspace's one
 # seeded stream, which a test's picture of noise is drawn from
@@ -215,9 +224,6 @@ image-webp = { workspace = true }
 # expiry counted in, as the one time home of atomos reckons them (decision
 # 0107).
 jiff = { workspace = true }
-# A symbolic icon's path data and shapes made the outlines the pack holds,
-# its arcs cubic curves (decision 0393).
-kurbo = { workspace = true }
 # The manual: mdBook 0.5 as a library, with its offline search (decision
 # 0070); the parser it reads Markdown with, so that a page is checked as it
 # is rendered; and the interface a preprocessor implements.

@@ -1,0 +1,71 @@
+drawn by vello_cpu 0.5.0 through atomos-paint's rasteriser (removed by 01-geometryadopt; decision 0423)
+request: Request {
+    transform: Affine(
+        [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+        ],
+    ),
+    region: Region {
+        x: 0,
+        y: 0,
+        width: 8,
+        height: 8,
+    },
+    background: [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+    ],
+    precision: Eight,
+}
+departures:
+list: DisplayList {
+    items: [
+        Item {
+            kind: Image(
+                Image {
+                    source: Pixels {
+                        identity: 50,
+                        size: (
+                            1,
+                            1,
+                        ),
+                        width: 1,
+                        height: 1,
+                        layout: G8a8,
+                        samples: [
+                            "ff80",
+                        ],
+                        ..
+                    },
+                    space: Mapped(
+                        OntoRed,
+                    ),
+                    transform: Affine(
+                        [
+                            8.0,
+                            0.0,
+                            0.0,
+                            8.0,
+                            0.0,
+                            0.0,
+                        ],
+                    ),
+                    interpolate: false,
+                    stencil: None,
+                },
+            ),
+            provenance: Provenance {
+                source: 22,
+                bytes: 22..23,
+                tag: 0,
+            },
+        },
+    ],
+}

@@ -36,7 +36,7 @@
 //! use std::sync::Arc;
 //!
 //! use atomos_budget::{Budget, Limits};
-//! use atomos_paint::kurbo::Rect;
+//! use atomos_geometry::Rect;
 //! use atomos_pdf_font::Fonts;
 //! use atomos_pdf_font::substitute::SystemFonts;
 //! use atomos_pdf_interpret::{Purpose, interpret};

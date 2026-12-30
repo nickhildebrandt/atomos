@@ -9,8 +9,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use atomos_budget::{Budget, Stop};
+use atomos_geometry::Affine;
 use atomos_resample::Raster;
-use vello_cpu::kurbo::Affine;
 
 use super::colour::ColourSpace;
 use super::paint::Paint;
@@ -34,9 +34,9 @@ pub trait Source: Send + Sync + fmt::Debug {
     /// # Errors
     ///
     /// The budget's refusal or the request's cancellation, which stop the
-    /// tile. A source whose pixels cannot be decoded answers no error but a
-    /// raster without pixels, which the rasteriser leaves out and names
-    /// as an unusable image.
+    /// work. A source whose pixels cannot be decoded answers no error but a
+    /// raster without pixels, which a drawer leaves out and names as an
+    /// unusable image.
     fn decoded(&self, width: u32, height: u32, budget: &Budget) -> Result<Raster, Stop>;
 }
 
