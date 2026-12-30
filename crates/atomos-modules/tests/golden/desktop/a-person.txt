@@ -127,13 +127,12 @@ profile "atomos-realtime" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
   # What its trace recorded it reading, executing and connecting to.
+  "/run/systemd/sessions/*" r,
+  "/run/systemd/users/[0-9]*" r,
+  "/sys/fs/cgroup/user.slice/user-[0-9]*.slice/session-*.scope/cgroup.procs" r,
+  "/sys/fs/cgroup/user.slice/user-[0-9]*.slice/user@[0-9]*.service/session.slice/pipewire-pulse.service/cgroup.procs" r,
+  "/sys/fs/cgroup/user.slice/user-[0-9]*.slice/user@[0-9]*.service/session.slice/pipewire.service/cgroup.procs" r,
   /run/systemd/sessions/ r,
-  /run/systemd/sessions/1 r,
-  /run/systemd/sessions/c1 r,
-  /run/systemd/users/36398 r,
-  /sys/fs/cgroup/user.slice/user-36398.slice/session-c1.scope/cgroup.procs r,
-  /sys/fs/cgroup/user.slice/user-36398.slice/user@36398.service/session.slice/pipewire-pulse.service/cgroup.procs r,
-  /sys/fs/cgroup/user.slice/user-36398.slice/user@36398.service/session.slice/pipewire.service/cgroup.procs r,
 }
 == /etc/apparmor.d/atomos-search-feed  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-search-feed service, compiled from its manifest as its unit is (decision 0323).

@@ -842,6 +842,35 @@ fn what_a_trace_recorded_is_read_executed_or_connected_to_once_each_in_order() {
     );
 }
 
+/// Verifies: STD-SEC-38, M4.9 (archreview-r144-9 (b)). Technique:
+/// partition. Oracle: specification (apparmor.d(5), "Globbing").
+///
+/// A traced path's tokens for a person's user ID and a login session's ID
+/// are said by their patterns, so that no profile names the person or the
+/// session its trace was recorded with; the rest of the path as itself.
+#[test]
+fn a_traced_person_or_session_is_said_by_its_pattern_never_by_its_number() {
+    let observed = [
+        Observed::Read("/run/systemd/users/%U".to_owned()),
+        Observed::Read(
+            "/sys/fs/cgroup/user.slice/user-%U.slice/session-%L.scope/cgroup.procs".to_owned(),
+        ),
+    ];
+    let profile = plain()
+        .profile(&Handed::default(), &observed)
+        .expect("a sayable profile");
+    assert_eq!(
+        grant(&profile, "What its trace recorded"),
+        [
+            file("\"/run/systemd/users/[0-9]*\"", Access::Read),
+            file(
+                "\"/sys/fs/cgroup/user.slice/user-[0-9]*.slice/session-*.scope/cgroup.procs\"",
+                Access::Read
+            ),
+        ]
+    );
+}
+
 /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification.
 #[test]
 fn a_path_is_said_as_itself_quoted_and_escaped_where_apparmor_would_read_it_otherwise() {

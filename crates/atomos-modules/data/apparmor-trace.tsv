@@ -7,7 +7,10 @@
 # rows of `read`, `execute` and `connect` (atomos_program_manifest's
 # `Observed`); a row of any other access is one the service's manifest
 # does not say yet, which no trace grants. A template's instance is said
-# of its template (`<name>@`), the instance's name in a path as `%i`. Not
+# of its template (`<name>@`), the instance's name in a path as `%i`. A
+# person's user ID and a login session's ID in a path are said as `%U` and
+# `%L`, which the unit builder compiles to patterns, so that no profile
+# names the test guest's person or session (archreview-r144-9 (b)). Not
 # edited by hand. A row: the profile, a tab, the access, a tab, what it
 # reached.
 atomos-connection-table	read	/etc/atomos/connection-share
@@ -237,12 +240,11 @@ atomos-pool-room-data	read	/usr/lib/locale/C.utf8/LC_TELEPHONE
 atomos-pool-room-data	read	/usr/lib/locale/C.utf8/LC_TIME
 atomos-power	read	/sys/class/power_supply/
 atomos-realtime	read	/run/systemd/sessions/
-atomos-realtime	read	/run/systemd/sessions/1
-atomos-realtime	read	/run/systemd/sessions/c1
-atomos-realtime	read	/run/systemd/users/36398
-atomos-realtime	read	/sys/fs/cgroup/user.slice/user-36398.slice/session-c1.scope/cgroup.procs
-atomos-realtime	read	/sys/fs/cgroup/user.slice/user-36398.slice/user@36398.service/session.slice/pipewire-pulse.service/cgroup.procs
-atomos-realtime	read	/sys/fs/cgroup/user.slice/user-36398.slice/user@36398.service/session.slice/pipewire.service/cgroup.procs
+atomos-realtime	read	/run/systemd/sessions/%L
+atomos-realtime	read	/run/systemd/users/%U
+atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/session-%L.scope/cgroup.procs
+atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user@%U.service/session.slice/pipewire-pulse.service/cgroup.procs
+atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user@%U.service/session.slice/pipewire.service/cgroup.procs
 atomos-scrub-data	read	/sys/module/zfs/features.pool/
 atomos-scrub-data	read	/sys/module/zfs/properties.dataset/
 atomos-scrub-data	read	/sys/module/zfs/properties.pool/

@@ -395,6 +395,49 @@ mod tests {
         assert!(rows.is_sorted() && rows.windows(2).all(|pair| pair[0] != pair[1]));
     }
 
+    /// Verifies: STD-SEC-38, M4.9 (archreview-r144-9 (b)). Technique:
+    /// partition over the steps a person's or a session's number stands
+    /// in. Oracle: specification (systemd.special(7): `user-UID.slice`,
+    /// `user@UID.service`; sd-login(3): sessions; file-hierarchy(7):
+    /// `/run/user/UID`).
+    ///
+    /// No row of the trace names a person's user ID or a login session's ID
+    /// -- the test guest's, which every other machine's person and session
+    /// are not: each is said by its token, which the profile compiles to a
+    /// pattern (`atomos_program_manifest::TRACED_STEPS`), so that no
+    /// profile refuses anyone else what it grants the guest's person.
+    #[test]
+    fn no_row_of_the_trace_names_a_person_or_a_session_by_its_number() {
+        let number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+        let session = |text: &str| number(text.strip_prefix('c').unwrap_or(text));
+        let between = |step: &str, before: &str, after: &str| {
+            step.strip_prefix(before)
+                .and_then(|rest| rest.strip_suffix(after))
+                .map(str::to_owned)
+        };
+        for row in TRACE.lines().filter(|line| !line.starts_with('#')) {
+            let reached = row.splitn(3, '\t').nth(2).unwrap_or_default();
+            let steps: Vec<&str> = reached.split('/').collect();
+            for (at, step) in steps.iter().enumerate() {
+                let parent = steps[..at].join("/");
+                let named = between(step, "user-", ".slice").is_some_and(|uid| number(&uid))
+                    || between(step, "user@", ".service").is_some_and(|uid| number(&uid))
+                    || between(step, "session-", ".scope").is_some_and(|id| session(&id))
+                    || (number(step) && (parent == "/run/user" || parent == "/run/systemd/users"))
+                    || (session(step) && parent == "/run/systemd/sessions");
+                assert!(!named, "{row:?} names {step:?}");
+            }
+        }
+        let realtime: Vec<&str> = TRACE
+            .lines()
+            .filter(|line| line.starts_with("atomos-realtime\t"))
+            .collect();
+        assert!(
+            realtime.contains(&"atomos-realtime\tread\t/run/systemd/users/%U"),
+            "{realtime:?}"
+        );
+    }
+
     /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification.
     ///
     /// What a step that runs no program says it writes (Q-106): the

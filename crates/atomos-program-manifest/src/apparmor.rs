@@ -215,6 +215,14 @@ pub struct Grant {
     pub rules: Vec<Rule>,
 }
 
+/// The tokens a trace writes for the steps of a path that name a person or
+/// a login session (crates/atomos-modules/data/apparmor-trace.tsv), each
+/// with the `AppArmor` pattern a profile says in its place
+/// (apparmor.d(5), "Globbing"): `%U`, a person's user ID, any step that
+/// begins with a digit, as every user ID does; `%L`, a login session's ID,
+/// any step. In a path a trace recorded, a `%` is a token's alone.
+pub const TRACED_STEPS: [(&str, &str); 2] = [("%U", "[0-9]*"), ("%L", "*")];
+
 /// An access a trace of the program recorded on a running machine: a file
 /// it read, a program it executed, or a local socket it connected to by
 /// its path -- what a manifest does not say and a profile must (Q-576:
@@ -577,6 +585,18 @@ impl Compiler<'_> {
         quoted.push_str(pattern);
         quoted.push('"');
         Ok(quoted)
+    }
+
+    /// A path a trace recorded, said: each step's token that stands for a
+    /// person's user ID or a login session's ID ([`TRACED_STEPS`]) the
+    /// pattern of every one, the rest as [`Self::said`] says it. A profile
+    /// that named the test guest's person or session would refuse everyone
+    /// else (archreview-r144-9 (b)).
+    fn said_traced(&self, path: &str) -> Result<String, Unsayable> {
+        let said = self.said(path, "")?;
+        Ok(TRACED_STEPS
+            .iter()
+            .fold(said, |said, (token, pattern)| said.replace(token, pattern)))
     }
 
     /// The rules of a tree: the path itself -- a directory, or, where
@@ -1101,7 +1121,7 @@ impl Compiler<'_> {
             };
             let rule = Rule::File {
                 owner: false,
-                path: self.said(path, "")?,
+                path: self.said_traced(path)?,
                 access,
             };
             if !rules.contains(&rule) {
