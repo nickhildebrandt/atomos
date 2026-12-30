@@ -13745,16 +13745,21 @@ keeps (the owner, 2026-12-23, D-20261223-0532; roadmap M24.47): its crates,
 `GPL-2.0-only`, each excepted for that licence by name in `deny.toml`, and
 no other crate of either graph may be. GPL-2.0-only joins no Apache-2.0
 code -- the GPL, version 2, takes in no licence with Apache-2.0's patent
-terms -- so the boundary is closed on both sides:
+terms -- so the boundary is closed but for the shared parts (the owner,
+2026-12-30, D-20261230-0011-4, which amends D-20261223-0532):
 
-- **No crate of atomos links one of the Shell's, and the Shell none of
-  atomos's**, by any edge -- normal, build or development. What both need
-  is shared as data -- a file the build reads, as the Shell reads
-  `ci/release-identity.ere` -- or across a process.
+- **No crate of atomos links one of the Shell's, and the Shell links of
+  atomos's only its shared parts** ("A shared part offered under MIT as
+  well"), each permissive in its whole graph, by any edge -- normal, build
+  or development. What else both need is shared as data -- a file the
+  build reads, as the Shell reads `ci/release-identity.ere` -- or across a
+  process.
 - **What the Shell links from crates.io has an alternative its licence
   takes in**: one of the permissive licences but Apache-2.0 and CC-BY-4.0,
   LGPL-2.1 (`-only`, `-or-later`), MPL-2.0, GPL-2.0 (`-only`,
-  `-or-later`) -- `atomos_ci::deps::licences::JOINS_SHELL`. Which crates it
+  `-or-later`) -- the licence table's column `joins_gpl2`
+  (`atomos_ci::deps::licences`), which leaves out Apache-2.0 with the LLVM
+  exception alone (D-20261230-0011-3). Which crates it
   keeps, and why each, [decision 0441](docs/decisions/0441-the-atomos-shell-s-crates-io-dependencies.md)
   says, under the coordinator's ruling 3 of 2026-12-29: one whose work std
   or a crate already in the lock does goes.
@@ -13762,11 +13767,10 @@ terms -- so the boundary is closed on both sides:
   `libm` and the dynamic linker), the compiler's runtime `libgcc_s` and
   `libpcre2-32`, nothing else, as `readelf` reads the built program's
   needed libraries (its test `linked_libraries`).
-- **The Shell answers `--version` with atomos's line** without linking
-  `atomos-version`: §5d rule 2, by the condition its licence makes, holds
-  it to state the same line from the same variables and to hold that line
-  to the form by a test -- from the day its manifest makes it a command
-  line installed; the Shell's block M1 writes the line and its test.
+- **The Shell answers `--version` through `atomos-version`**, a shared
+  part, like every installed command line (§5d rule 2); the line it still
+  writes itself from the same variables (block M1's: its `build.rs`,
+  `builtins/shared/misc.rs` and `tests/version_line.rs`) goes in block I1.
 - **Every file of the Shell says where it comes from**, as §4's rule 47
   asks of adopted code: `SPDX-License-Identifier: GPL-2.0-only`, its
   crate's `ATTRIBUTION.md` and the notice of what was changed, and when,
@@ -13775,7 +13779,8 @@ terms -- so the boundary is closed on both sides:
 **Enforcement:** the `deps` stage's graph job (`atomos-ci`'s
 `deps::licences`): a Shell crate under another licence, a crate outside it
 under GPL-2.0-only, an exception in `deny.toml` for another crate or
-licence, an edge across the boundary, and a package the Shell links with no
+licence, an edge across the boundary but the Shell's to a shared part, and a
+package the Shell links with no
 alternative its licence takes in. The libraries the built Shell needs are
 held by its own test, `atomos-aosh`'s `tests/linked_libraries.rs`.
 
