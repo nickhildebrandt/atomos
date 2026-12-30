@@ -27,6 +27,7 @@
 
 mod adversarial;
 mod io;
+mod job;
 mod mount;
 mod net;
 mod packet;
@@ -39,9 +40,10 @@ mod time;
 mod wire;
 
 /// Each topic's tests and child parts, as its module lists them.
-const TOPICS: [(&[Test], &[Part]); 11] = [
+const TOPICS: [(&[Test], &[Part]); 12] = [
     (adversarial::TESTS, adversarial::PARTS),
     (io::TESTS, io::PARTS),
+    (job::TESTS, job::PARTS),
     (mount::TESTS, mount::PARTS),
     (net::TESTS, net::PARTS),
     (packet::TESTS, packet::PARTS),
@@ -62,7 +64,8 @@ use std::process::ExitCode;
 use atomos_error::said;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::{ChildStatus, waitid_pidfd};
-use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
+use atomos_syscall::signal::SignalSet;
+use atomos_syscall::spawn::{Descriptor, ProcessGroup, pidfd_spawn};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::process::WaitIdOptions;
 use atomos_test_harness::{Failed, Threads, Trial};
@@ -247,8 +250,15 @@ pub(crate) fn ran(part: &str, start: Start<'_>) -> Result<Ended, Failed> {
         clippy::disallowed_methods,
         reason = "the test's child, this program started anew with the descriptors it maps and nothing else (ci/owners.tsv)"
     )]
-    let process = pidfd_spawn(path, &arguments, &environment, &descriptors)
-        .map_err(|error| format!("the child could not be started: {}", said(&error)))?;
+    let process = pidfd_spawn(
+        path,
+        &arguments,
+        &environment,
+        &descriptors,
+        ProcessGroup::Inherited,
+        SignalSet::empty(),
+    )
+    .map_err(|error| format!("the child could not be started: {}", said(&error)))?;
     drop(descriptors);
     drop((null, error_writer));
     let status = waited(&process)?;

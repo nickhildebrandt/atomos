@@ -26,21 +26,21 @@ License's section 4(b) asks.
 
 - `rustix:src/backend/libc/io/errno.rs` -> `src/errno.rs` -- a newtype over the number; only the constants atomos names
 - `rustix:src/backend/libc/net/netdevice.rs` -> `src/raw/netdevice.rs`
-- `rustix:src/backend/libc/process/wait.rs` -> `src/process.rs` -- the `W*` options of `WaitIdOptions`; atomos-syscall's `waitid_pidfd` takes the same
+- `rustix:src/backend/libc/process/wait.rs` -> `src/process.rs` -- the `W*` options of `WaitIdOptions`, `WSTOPPED` and `WCONTINUED` among them; atomos-syscall's `waitid_pidfd` takes the same
 - `rustix:src/backend/libc/rand/syscalls.rs` -> `src/raw/random.rs`
-- `rustix:src/backend/libc/termios/syscalls.rs` -> `src/raw/termios.rs`
+- `rustix:src/backend/libc/termios/syscalls.rs` -> `src/raw/termios.rs` -- `TCGETS2` and `TCSETS2` as it makes them on Linux, without its fallback to `TCGETS`; `tcgetpgrp`, `tcsetpgrp`, `tcgetsid`, `tcflush`, `tcdrain` and `TIOCSWINSZ` as it makes them
 - `rustix:src/fs/openat2.rs` -> `src/file.rs` -- `struct open_how` as `OpenHow`; the typed interface, of `OFlags`, `Mode` and `ResolveFlags`, is atomos-syscall's `src/fs/mod.rs`
 - `rustix:src/io/errno.rs` -> `src/errno.rs`
 - `rustix:src/net/netdevice.rs` -> `src/netdevice.rs` -- a card's flags, read and set: atomos's own
-- `rustix:src/pid.rs` -> `src/process.rs`
+- `rustix:src/pid.rs` -> `src/process.rs` -- `Pid`; beside it a process's group set and read, `setpgid`, `getpgid` and `getpgrp`, as `rustix:src/process/id.rs` names them, which atomos-syscall lists for its `getpid` and `setsid`
 - `rustix:src/process/kill.rs` -> `src/process.rs`
 - `rustix:src/process/rlimit.rs` -> `src/limit.rs`
 - `rustix:src/process/umask.rs` -> `src/process.rs` -- atomos-syscall's `process::umask` types it with `fs::Mode`
-- `rustix:src/process/wait.rs` -> `src/process.rs` -- atomos-syscall's `waitid_pidfd` is the pidfd's case
+- `rustix:src/process/wait.rs` -> `src/process.rs` -- the one `waitid` by an ID, a group, a pidfd or any child, what became of it decoded from its `si_code`; atomos-syscall's `waitid_pidfd` is the pidfd's case
 - `rustix:src/rand/getrandom.rs` -> `src/random.rs` -- no flag; `fill`, every byte, atomos's own
-- `rustix:src/signal.rs` -> `src/process.rs` -- the signals noted, the subreaper and the parent's death signal atomos's own
-- `rustix:src/termios/tc.rs` -> `src/termios.rs`
-- `rustix:src/termios/types.rs` -> `src/termios.rs`
+- `rustix:src/signal.rs` -> `src/process.rs` -- the signals noted, a signal's disposition set and read, `raise`, the subreaper and the parent's death signal atomos's own
+- `rustix:src/termios/tc.rs` -> `src/termios.rs` -- the foreground group read as `None` where a terminal has none, atomos's own
+- `rustix:src/termios/types.rs` -> `src/termios.rs` -- the settings' parts and speeds as numbers; the fields private behind methods (REQ-SYSCALL-29), the control characters by an enum of the kernel's names, and raw mode in safe code as cfmakeraw(3) defines it, atomos's own
 - `rustix:src/thread/setns.rs` -> `src/thread.rs` -- `unshare` safe, as no flag unshares the descriptor table: atomos's own
 - own -> `src/control_group/cpu_stat.rs` -- a control group's `cpu.stat`, read by atomos's own reader
 - own -> `src/control_group/memory_peak.rs` -- a control group's `memory.peak`, read by atomos's own reader
@@ -55,7 +55,7 @@ License's section 4(b) asks.
 - own -> `src/raw/file.rs` -- `openat2(2)` through `syscall(2)`, as `rustix:src/backend/libc/fs/syscalls.rs` makes it, which atomos-syscall lists for its `src/raw/fs.rs`
 - own -> `src/raw/memory.rs` -- `memfd_secret(2)`, its mappings, advice and unmapping, written from their manual pages and Linux 6.12's mm/secretmem.c; the page size by `sysconf(_SC_PAGESIZE)`, moved here from atomos-syscall's `raw/system.rs`
 - own -> `src/raw/mod.rs` -- `checked`, `owned_long` and `zeroed`, as `rustix:src/backend/libc/conv.rs` converts a call's return, which atomos-syscall lists for its `src/raw/mod.rs`
-- own -> `src/raw/process.rs` -- `kill`, `waitid`, `umask` and `prlimit` as `rustix:src/backend/libc/process/syscalls.rs` makes them, which atomos-syscall lists for its `src/raw/process.rs`; the signals noted, `wait4`, the subreaper and the parent's death signal atomos's own
+- own -> `src/raw/process.rs` -- `kill`, `waitid`, `umask`, `prlimit`, `setpgid`, `getpgid` and `getpgrp` as `rustix:src/backend/libc/process/syscalls.rs` makes them, which atomos-syscall lists for its `src/raw/process.rs`; the signals noted, a signal's disposition set and read, `raise`, `wait4`, the subreaper and the parent's death signal atomos's own
 - own -> `src/raw/thread.rs` -- `unshare` as `rustix:src/backend/libc/thread/syscalls.rs` makes it, which atomos-syscall lists for its `src/raw/thread.rs`
 - own -> `src/replacement.rs` -- a file's content replaced whole and a name moved, the one way (§5d rule 52)
 - own -> `src/temporary.rs` -- the one temporary directory of atomos's programs, removed when dropped

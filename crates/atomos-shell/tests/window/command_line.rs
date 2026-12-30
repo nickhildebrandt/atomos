@@ -13,7 +13,8 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_journal::Priority;
 use atomos_journal::message::shell::SHELL_COMPONENT_NOT_STARTED;
 use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
-use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
+use atomos_syscall::signal::SignalSet;
+use atomos_syscall::spawn::{Descriptor, ProcessGroup, pidfd_spawn};
 use atomos_syscall_process::process::{Signal, WaitIdOptions};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -149,8 +150,15 @@ pub(crate) fn started_as_a_component(arguments: &[&str], said: BorrowedFd<'_>) -
             number: 2,
         },
     ];
-    pidfd_spawn(&program, &argv, &environment, &descriptors)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    pidfd_spawn(
+        &program,
+        &argv,
+        &environment,
+        &descriptors,
+        ProcessGroup::Inherited,
+        SignalSet::empty(),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// How the process of `pidfd` ended, waited for `within` at most: killed

@@ -74,36 +74,6 @@ pub(crate) fn pidfd_send_signal(process: BorrowedFd<'_>, signal: i32) -> Result<
     .map(drop)
 }
 
-/// What `waitid(2)` said of a child: its ID -- nought where it has not
-/// ended and `WNOHANG` was asked -- how it ended (`CLD_*`) and its status:
-/// the code it exited with, or the signal that ended it.
-pub(crate) struct Waited {
-    /// `si_pid`.
-    pub(crate) pid: i32,
-    /// `si_code`.
-    pub(crate) code: i32,
-    /// `si_status`.
-    pub(crate) status: i32,
-}
-
-/// `waitid(2)` for the child a pidfd names (`P_PIDFD`).
-pub(crate) fn waitid_pidfd(process: BorrowedFd<'_>, options: i32) -> Result<Waited, Errno> {
-    let mut information: libc::siginfo_t = zeroed();
-    let id = libc::id_t::try_from(process.as_raw_fd()).map_err(|_| Errno::BADF)?;
-    // SAFETY: SC-2 for the pidfd; SC-4 -- a `siginfo_t` the call writes,
-    // all zero before, so that its ID is nought where no child was waited.
-    checked(unsafe { libc::waitid(libc::P_PIDFD, id, &raw mut information, options) })?;
-    // SAFETY: SC-4 -- the call succeeded, so the union holds the child's
-    // fields `SIGCHLD` carries, or noughts where none ended; integers,
-    // valid for any bits.
-    let (pid, status) = unsafe { (information.si_pid(), information.si_status()) };
-    Ok(Waited {
-        pid,
-        code: information.si_code,
-        status,
-    })
-}
-
 /// `pivot_root(2)`, through `syscall(2)`: glibc has no wrapper.
 pub(crate) fn pivot_root(new: &CStr, old: &CStr) -> Result<(), Errno> {
     // SAFETY: SC-1 for both paths.
@@ -192,16 +162,56 @@ pub(crate) fn sched_getaffinity(thread: i32, mask: &mut [libc::c_ulong]) -> Resu
     reason = "the handover's one exec, by its absolute path (CONTRIBUTING.md \u{a7}3, decision 0009; ci/owners.tsv)"
 )]
 pub(crate) fn execv(path: &CStr, arguments: &[&CStr]) -> Errno {
-    let vector: Vec<*const libc::c_char> = arguments
-        .iter()
-        .map(|argument| argument.as_ptr())
-        .chain(std::iter::once(std::ptr::null()))
-        .collect();
+    let vector = vector(arguments);
     // SAFETY: SC-1 for the path; SC-9 -- the vector ends with a null
     // pointer and every pointer before it is a borrowed C string, all of
     // which outlive the call. The call replaces the process or returns.
     unsafe { libc::execv(path.as_ptr(), vector.as_ptr()) };
     Errno::last()
+}
+
+/// A vector of C strings the C library reads, ended by a null pointer
+/// (SC-9), borrowed from `strings` for as long as it lives.
+fn vector(strings: &[&CStr]) -> Vec<*const libc::c_char> {
+    strings
+        .iter()
+        .map(|string| string.as_ptr())
+        .chain(std::iter::once(std::ptr::null()))
+        .collect()
+}
+
+/// `execve(2)`: this process becomes the program at `path`, its arguments
+/// `arguments` and its environment `environment`; returns only on failure.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-syscall's one exec with an explicit environment, by its absolute path (CONTRIBUTING.md \u{a7}3; ci/owners.tsv)"
+)]
+pub(crate) fn execve(path: &CStr, arguments: &[&CStr], environment: &[&CStr]) -> Errno {
+    let arguments = vector(arguments);
+    let environment = vector(environment);
+    // SAFETY: SC-1 for the path; SC-9 for both vectors, each ended by a null
+    // pointer, every pointer before it a borrowed C string, all of which
+    // outlive the call. The call replaces the process or returns.
+    unsafe { libc::execve(path.as_ptr(), arguments.as_ptr(), environment.as_ptr()) };
+    Errno::last()
+}
+
+// SAFETY: SC-17 -- a declaration, no call: glibc's own prototype of the
+// function, whose call below names the preconditions it rests on.
+unsafe extern "C" {
+    /// glibc 2.39's `pidfd_getpid(3)`: the ID of the process a pidfd names,
+    /// as its `/proc/self/fdinfo` entry says it. The `libc` crate does not
+    /// declare it; the declaration is glibc's `<sys/pidfd.h>`, word for
+    /// word.
+    fn pidfd_getpid(pidfd: libc::c_int) -> libc::pid_t;
+}
+
+/// `pidfd_getpid(3)`: the ID of the process `process` names.
+pub(crate) fn pidfd_pid(process: BorrowedFd<'_>) -> Result<i32, Errno> {
+    // SAFETY: SC-17 for the declaration; SC-2 -- a borrowed descriptor,
+    // which the C library reads the entry of; SC-16 -- no memory of ours is
+    // handed over.
+    checked(unsafe { pidfd_getpid(process.as_raw_fd()) })
 }
 
 /// `sigemptyset(3)`, then `sigaddset(3)` of each of `signals`: a set of

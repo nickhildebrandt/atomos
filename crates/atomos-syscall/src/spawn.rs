@@ -11,16 +11,25 @@
 //! and every other number is closed before the program runs, whether the
 //! parent marked it close-on-exec or not -- a descriptor a library of the
 //! parent's left open does not reach it. It starts with the environment it
-//! is given, no signal blocked and every signal's action the default, and
-//! the parent holds a pidfd of it, which names it for as long as it is
-//! open. No `PATH` is searched: the program is the file at its path.
+//! is given, no signal blocked and every signal's action the default, in
+//! the process group it is given, and the parent holds a pidfd of it,
+//! which names it for as long as it is open. No `PATH` is searched: the
+//! program is the file at its path.
+//!
+//! A job of a shell starts so: its first process in a group of its own,
+//! each next one in that group, the terminal's foreground given to it
+//! where it runs in the foreground -- each set in the child before it
+//! executes the program, so that the parent finds it so the moment the
+//! call returns, and no signal the job's group is sent can come first.
 
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
 
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Pid;
 
 use crate::raw::spawn::FileAction;
+use crate::signal::SignalSet;
 
 /// One descriptor the child is given: the parent's `source`, borrowed for
 /// the call, at `number` in the child.
@@ -32,9 +41,42 @@ pub struct Descriptor<'a> {
     pub number: RawFd,
 }
 
+/// The process group a child starts in, set in it before it executes the
+/// program (`POSIX_SPAWN_SETPGROUP`), and whether it is given its
+/// terminal's foreground (`posix_spawn_file_actions_addtcsetpgrp_np(3)`).
+#[derive(Debug, Clone, Copy, Default)]
+pub enum ProcessGroup<'a> {
+    /// This process's own: nothing changed.
+    #[default]
+    Inherited,
+    /// A group of its own, which it leads: its ID is the child's
+    /// ([`crate::process::pidfd_getpid`]).
+    Own {
+        /// The terminal -- this process's controlling terminal -- whose
+        /// foreground the group is made, where it runs in the foreground.
+        foreground: Option<BorrowedFd<'a>>,
+    },
+    /// The group of this ID, of this process's session: a job's next
+    /// process, in the group its first leads.
+    Joined {
+        /// The group's ID.
+        group: Pid,
+        /// The terminal whose foreground the group is made, where it runs in
+        /// the foreground.
+        foreground: Option<BorrowedFd<'a>>,
+    },
+}
+
 /// `pidfd_spawn(3)`: the program at `path` started as a child with
 /// `arguments` -- the first its name -- `environment` and `descriptors`
-/// alone; a pidfd of it, close-on-exec.
+/// alone, in the process group `group` says; a pidfd of it, close-on-exec.
+///
+/// The child starts with no signal blocked and every signal at its default,
+/// but those of `kept_ignored` that this process ignores, which stay
+/// ignored in it: POSIX's shell keeps the signals it was started with
+/// ignored ignored in the commands it runs (XCU 2.12; `nohup sh -c ...`).
+/// Every other caller names none ([`SignalSet::empty`]), so that its child
+/// starts clean (decision 0139 item 3, amended 2026-12-30).
 ///
 /// # Errors
 ///
@@ -42,6 +84,8 @@ pub struct Descriptor<'a> {
 /// child is started; what the C library answered: [`Errno::NOENT`] or
 /// [`Errno::ACCESS`] for a program that is not there or may not be
 /// executed -- the child's `execve` failed, and the child is gone --
+/// [`Errno::PERM`] for a group of another session, [`Errno::NOTTY`] for a
+/// terminal that is not this process's controlling terminal --
 /// [`Errno::BADF`] where a number the map needs is beyond the process's
 /// limit of descriptors: the copies are staged in the numbers just above
 /// the highest the child is given, passing over the sources, so a source
@@ -53,12 +97,32 @@ pub fn pidfd_spawn(
     arguments: &[&CStr],
     environment: &[&CStr],
     descriptors: &[Descriptor<'_>],
+    group: ProcessGroup<'_>,
+    kept_ignored: SignalSet,
 ) -> Result<OwnedFd, Errno> {
     let map: Vec<(RawFd, RawFd)> = descriptors
         .iter()
         .map(|descriptor| (descriptor.source.as_raw_fd(), descriptor.number))
         .collect();
-    crate::raw::spawn::spawn(path, arguments, environment, &actions(&map)?)
+    let (leader, foreground) = match group {
+        ProcessGroup::Inherited => (None, None),
+        ProcessGroup::Own { foreground } => (Some(0), foreground),
+        ProcessGroup::Joined { group, foreground } => {
+            (Some(group.as_raw_nonzero().get()), foreground)
+        }
+    };
+    // The foreground given first, while the terminal's number is still the
+    // parent's: the descriptors' actions after it may close it.
+    let actions: Vec<FileAction> = foreground
+        .map(|terminal| FileAction::Foreground(terminal.as_raw_fd()))
+        .into_iter()
+        .chain(actions(&map)?)
+        .collect();
+    // Every signal at its default in the child but those kept: an ignored
+    // signal left out of the set stays ignored across the `execve`, a
+    // caught one is reset to its default by it all the same.
+    let defaulted = SignalSet::every().without(kept_ignored).raw()?;
+    crate::raw::spawn::spawn(path, arguments, environment, &actions, leader, &defaulted)
 }
 
 /// The actions that leave the child's table exactly `map` -- each
@@ -123,7 +187,7 @@ mod tests {
     use atomos_syscall_process::process::WaitIdOptions;
     use proptest::prelude::{Just, Strategy as _, any, prop, proptest};
 
-    use super::{Descriptor, actions, pidfd_spawn};
+    use super::{Descriptor, ProcessGroup, SignalSet, actions, pidfd_spawn};
     use crate::process::{ChildStatus, waitid_pidfd};
     use crate::raw::spawn::FileAction;
 
@@ -132,6 +196,8 @@ mod tests {
     fn applied(mut table: BTreeMap<RawFd, u32>, actions: &[FileAction]) -> BTreeMap<RawFd, u32> {
         for action in actions {
             match *action {
+                // The terminal's foreground is no descriptor's.
+                FileAction::Foreground(_) => {}
                 FileAction::Duplicate { from, to } => {
                     let file = *table
                         .get(&from)
@@ -191,7 +257,19 @@ mod tests {
             ]
         );
         let table = BTreeMap::from([(2, 12), (high, 19)]);
-        assert_eq!(applied(table, &actions), BTreeMap::from([(0, 19), (1, 12)]));
+        assert_eq!(
+            applied(table.clone(), &actions),
+            BTreeMap::from([(0, 19), (1, 12)])
+        );
+        // The terminal's foreground given first, as `pidfd_spawn` puts it,
+        // moves no descriptor.
+        let foreground: Vec<FileAction> = std::iter::once(FileAction::Foreground(2))
+            .chain(actions.iter().copied())
+            .collect();
+        assert_eq!(
+            applied(table, &foreground),
+            BTreeMap::from([(0, 19), (1, 12)])
+        );
     }
 
     proptest! {
@@ -228,7 +306,7 @@ mod tests {
                 + 2 * i32::try_from(map.len()).expect("small");
             let low = actions.iter().all(|action| match *action {
                 FileAction::Duplicate { to, .. } => to <= bound,
-                FileAction::Close(_) | FileAction::CloseFrom(_) => true,
+                FileAction::Foreground(_) | FileAction::Close(_) | FileAction::CloseFrom(_) => true,
             });
             proptest::prop_assert!(low, "{actions:?}");
             proptest::prop_assert_eq!(applied(table, &actions), wanted);
@@ -275,6 +353,8 @@ mod tests {
                     number: 0,
                 },
             ],
+            ProcessGroup::Inherited,
+            SignalSet::empty(),
         )
         .expect("started");
         drop(theirs);
@@ -310,6 +390,8 @@ mod tests {
                 source: theirs.as_fd(),
                 number: 1,
             }],
+            ProcessGroup::Inherited,
+            SignalSet::empty(),
         );
         // The thread's mask as it was, before anything is asserted.
         pthread_sigmask(Masking::Unblock, term.without(before)).expect("restored");
@@ -346,6 +428,8 @@ mod tests {
                 source: theirs.as_fd(),
                 number: 1,
             }],
+            ProcessGroup::Inherited,
+            SignalSet::empty(),
         )
         .expect("started");
         drop(theirs);
@@ -367,7 +451,15 @@ mod tests {
     )]
     fn a_program_that_is_not_there_is_said_and_no_child_is_left() {
         assert_eq!(
-            pidfd_spawn(c"/nonexistent/atomos", &[c"atomos"], &[], &[]).map(drop),
+            pidfd_spawn(
+                c"/nonexistent/atomos",
+                &[c"atomos"],
+                &[],
+                &[],
+                ProcessGroup::Inherited,
+                SignalSet::empty()
+            )
+            .map(drop),
             Err(Errno::NOENT)
         );
         assert_eq!(
@@ -384,7 +476,9 @@ mod tests {
                         source: std::io::stdout().as_fd(),
                         number: 0,
                     },
-                ]
+                ],
+                ProcessGroup::Inherited,
+                SignalSet::empty()
             )
             .map(drop),
             Err(Errno::INVAL)

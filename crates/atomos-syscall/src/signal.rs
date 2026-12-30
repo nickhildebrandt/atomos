@@ -34,6 +34,15 @@ impl SignalSet {
         Self { members: 0 }
     }
 
+    /// Every signal a set can hold: 1 to 64 but 32 and 33, which the C
+    /// library keeps for its own threads (as `sigfillset(3)` fills it).
+    #[must_use]
+    pub const fn every() -> Self {
+        Self {
+            members: !(0b11 << 31),
+        }
+    }
+
     /// The set with `signal` in it besides.
     ///
     /// # Errors
@@ -68,7 +77,7 @@ impl SignalSet {
     }
 
     /// The set as the C library holds it.
-    fn raw(self) -> Result<libc::sigset_t, Errno> {
+    pub(crate) fn raw(self) -> Result<libc::sigset_t, Errno> {
         raw::signal::sigset(self.numbers())
     }
 
@@ -180,6 +189,24 @@ mod tests {
         );
         assert_eq!(SignalSet::default(), SignalSet::empty());
         assert_eq!(SignalSet::empty().numbers().count(), 0);
+    }
+
+    /// Verifies: REQ-SYSCALL-125, M24.63 (the starter's set of signals at their default).
+    /// Technique: boundary -- the first and last numbers, the two the C
+    /// library keeps. Oracle: signal(7) and nptl(7): signals 1 to 64, of
+    /// which glibc keeps 32 and 33 for its threads; the C library's set
+    /// read back member by member.
+    #[test]
+    fn every_signal_is_every_one_the_c_library_lets_a_set_hold() {
+        let every = SignalSet::every();
+        assert_eq!(
+            every.numbers().collect::<Vec<_>>(),
+            (1..=31).chain(34..=64).collect::<Vec<_>>()
+        );
+        assert!(every.contains(Signal::HUP) && every.contains(Signal::from_raw(64)));
+        assert!(!every.contains(Signal::from_raw(32)) && !every.contains(Signal::from_raw(33)));
+        assert_eq!(SignalSet::of_raw(&every.raw().expect("a set")), Ok(every));
+        assert_eq!(every.without(every), SignalSet::empty());
     }
 
     /// Verifies: decision 0149 §3 (the mask restored exactly: the signals a

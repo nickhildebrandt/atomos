@@ -138,7 +138,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/backend/libc/net/syscalls.rs` -> `src/raw/net.rs`
 - `rustix:src/backend/libc/net/write_sockaddr.rs` -> `src/net/address.rs`
 - `rustix:src/backend/libc/process/syscalls.rs` -> `src/raw/fs.rs` -- `chdir` and `chroot`
-- `rustix:src/backend/libc/process/syscalls.rs` -> `src/raw/process.rs` -- the pidfd calls, `pivot_root`, `setsid` and `setpriority`; its `kill`, `waitid`, `umask` and `prlimit` are atomos-syscall-process's `src/raw/process.rs`
+- `rustix:src/backend/libc/process/syscalls.rs` -> `src/raw/process.rs` -- the pidfd calls, `pivot_root`, `setsid` and `setpriority`; its `kill`, `waitid`, `umask`, `prlimit` and the process group's calls are atomos-syscall-process's `src/raw/process.rs`; `execve` (through `libc::execve`) and glibc's `pidfd_getpid` (declared by hand) atomos's own
 - `rustix:src/backend/libc/system/syscalls.rs` -> `src/raw/system.rs` -- `sethostname`; `uname` written here, the others taken from atomos-init's system calls
 - `rustix:src/backend/libc/thread/syscalls.rs` -> `src/raw/process.rs` -- `sched_setaffinity` and `sched_getaffinity`
 - `rustix:src/backend/libc/thread/syscalls.rs` -> `src/raw/thread.rs`
@@ -181,7 +181,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/process/chdir.rs` -> `src/process.rs`
 - `rustix:src/process/chroot.rs` -> `src/process.rs`
 - `rustix:src/process/id.rs` -> `src/process.rs`
-- `rustix:src/process/pidfd.rs` -> `src/process.rs` -- the wait by a pidfd atomos's own
+- `rustix:src/process/pidfd.rs` -> `src/process.rs` -- the wait by a pidfd, made by atomos-syscall-process's one `waitid`; the ID of a pidfd's process by glibc's `pidfd_getpid` atomos's own
 - `rustix:src/process/pivot_root.rs` -> `src/process.rs`
 - `rustix:src/pty.rs` -> `src/pseudo_terminal.rs` -- the multiplexer opened as a file, unlocked, and its terminal side's number read
 - `rustix:src/stdio.rs` -> `src/io.rs`
@@ -237,7 +237,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/seccomp/mod.rs` -- rustix has no seccomp (decision 0139)
 - own -> `src/seccomp/table.rs` -- the calls' names and numbers are Linux 6.12's `arch/x86/entry/syscalls/syscall_64.tbl`, as `linux-raw-sys` carries them
 - own -> `src/signal.rs` -- rustix has no `signalfd(2)`; the calls atomos-event-loop's source of signals makes, which calloop made through nix (decision 0149)
-- own -> `src/spawn.rs` -- rustix starts no program (decision 0139)
+- own -> `src/spawn.rs` -- rustix starts no program (decision 0139); a child's process group and its terminal's foreground set by glibc's spawn attributes and file actions, and the signals its caller names kept ignored (decision 0139 item 3, amended 2026-12-30)
 - own -> `src/sync_file.rs` -- written from the kernel's UAPI header `linux/sync_file.h`
 - own -> `src/uinput.rs` -- written from the kernel's UAPI headers `linux/uinput.h` and `linux/input.h`
 - own -> `src/usb.rs` -- written from the kernel's UAPI header `linux/usbdevice_fs.h` and `drivers/usb/core/devio.c`

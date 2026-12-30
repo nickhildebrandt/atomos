@@ -62,7 +62,7 @@ method	std::process::Command::new	crates/atomos-ci/src/process.rs,crates/atomos-
 method	libc::system	crates/atomos-syscall/src/raw/process.rs	where-depended	starts a program through a shell: a build depends on no program being installed (§3)
 method	libc::popen	crates/atomos-syscall/src/raw/process.rs	where-depended	starts a program through a shell: a build depends on no program being installed (§3)
 method	libc::execv	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: atomos-syscall's handover alone, by its absolute path (§3, decision 0009)
-method	libc::execve	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: a build depends on no program being installed (§3)
+method	libc::execve	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program with an explicit environment: atomos-syscall's `execve` alone, by its absolute path (§3)
 method	libc::execveat	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: a build depends on no program being installed (§3)
 method	libc::execvp	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program found on PATH: a build depends on no program being installed (§3)
 method	libc::execvpe	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program found on PATH: a build depends on no program being installed (§3)
@@ -89,9 +89,13 @@ method	libc::clone	crates/atomos-syscall/src/raw/process.rs	where-depended	makes
 # child they watch. The hardware harness's `storm` claim, copied to a
 # machine under test and never installed, starts systemd's client for its
 # units and its fork bomb's processes, each this program again (roadmap
-# M4.222, decision 0263).
+# M4.222, decision 0263). `execve`, by which a program becomes another with
+# an explicit environment, is its crate's tests' alone: each command or
+# shell that becomes another program is granted a row of its own (roadmap
+# M24.63).
 method	atomos_syscall::process::execv	crates/atomos-init/src/sys.rs,crates/atomos-syscall/tests/processes/process.rs	where-depended	becomes another program: atomos-init's handover alone, by its absolute path (§3, decision 0009)
-method	atomos_syscall::spawn::pidfd_spawn	crates/atomos-confinement/src/launch.rs,crates/atomos-greeter/tests/window/program.rs,crates/atomos-hardware-harness/src/claims/storm.rs,crates/atomos-shell/tests/window/command_line.rs,crates/atomos-syscall/src/process.rs,crates/atomos-syscall/src/spawn.rs,crates/atomos-syscall/tests/processes/main.rs,crates/atomos-testkit/src/run.rs	where-depended	starts a program of the image's own: the helpers' launcher alone, the shell's and the greeter's tests as their units start them, the tests of the testkit's watched wait, the processes test program's children, each a test's process of its own, and the hardware harness's storm, never installed (§3, decisions 0139 and 0263)
+method	atomos_syscall::process::execve	crates/atomos-syscall/tests/processes/job.rs	where-depended	becomes another program with an explicit environment: its crate's tests alone, each program that becomes another granted a row of its own (§3; roadmap M24.63)
+method	atomos_syscall::spawn::pidfd_spawn	crates/atomos-confinement/src/launch.rs,crates/atomos-greeter/tests/window/program.rs,crates/atomos-hardware-harness/src/claims/storm.rs,crates/atomos-shell/tests/window/command_line.rs,crates/atomos-syscall/src/process.rs,crates/atomos-syscall/src/spawn.rs,crates/atomos-syscall/tests/processes/job.rs,crates/atomos-syscall/tests/processes/main.rs,crates/atomos-testkit/src/run.rs	where-depended	starts a program of the image's own: the helpers' launcher alone, the shell's and the greeter's tests as their units start them, the tests of the testkit's watched wait, the processes test program's children, each a test's process of its own, and the hardware harness's storm, never installed (§3, decisions 0139 and 0263)
 # A test's directory is a tempfile::TempDir, removed when the test ends and
 # made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
 # rule 31, decision 0052). Code outside the tests that needs the system's

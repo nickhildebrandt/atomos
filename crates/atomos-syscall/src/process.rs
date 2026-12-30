@@ -11,7 +11,7 @@ use std::ffi::CStr;
 use std::os::fd::{AsFd, OwnedFd, RawFd};
 
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::process::{Pid, Signal, WaitIdOptions};
+use atomos_syscall_process::process::{Pid, Signal, WaitId, WaitIdOptions, WaitStatus, waitid};
 use bitflags::bitflags;
 
 use crate::fs::Mode;
@@ -139,6 +139,22 @@ pub fn pidfd_ended(process: impl AsFd) -> Result<bool, Errno> {
     crate::event::poll(&mut asked, Some(&now)).map(|ready| ready > 0)
 }
 
+/// `pidfd_getpid(3)`: the ID of the process a pidfd names -- a child
+/// [`crate::spawn::pidfd_spawn`] started, whose ID leads the process group
+/// it started in its own. The ID names that process until it is reaped;
+/// a pidfd does not keep it from being reaped, its parent's wait does.
+///
+/// # Errors
+///
+/// What the C library answered: [`Errno::BADF`] for a descriptor that is
+/// no pidfd, [`Errno::SRCH`] for a process that has been reaped,
+/// `EREMOTE` for one of a PID namespace this one does not hold.
+/// [`Errno::INVAL`] for an ID no process has, which it never answers and
+/// no `Pid` holds.
+pub fn pidfd_getpid(process: impl AsFd) -> Result<Pid, Errno> {
+    raw::process::pidfd_pid(process.as_fd()).and_then(|pid| Pid::from_raw(pid).ok_or(Errno::INVAL))
+}
+
 /// `getpid(2)`: this process's ID.
 ///
 /// # Errors
@@ -173,65 +189,78 @@ pub fn pidfd_send_signal(process: impl AsFd, signal: Signal) -> Result<(), Errno
 
 /// `waitid(2)` for the child a pidfd names (`P_PIDFD`): how it ended, or
 /// `None` where it has not and `options` holds [`WaitIdOptions::NOHANG`].
+/// A wait for an end alone, made by the one wait,
+/// `atomos_syscall_process::process::waitid` with `WaitId::Pidfd`, which
+/// tells a stop or a continuation too.
 ///
 /// # Errors
 ///
-/// What the kernel answered: [`Errno::INTR`] where a signal came first;
-/// [`Errno::CHILD`] for a process that is not this one's child, or one
-/// already waited for. [`Errno::INVAL`] for a status the kernel never says.
+/// [`Errno::INVAL`] for `options` holding [`WaitIdOptions::STOPPED`] or
+/// [`WaitIdOptions::CONTINUED`], before anything is waited for, so that no
+/// stop is taken from the child's other waiters. Else what the kernel
+/// answered: [`Errno::INTR`] where a signal came first; [`Errno::CHILD`]
+/// for a process that is not this one's child, or one already waited for;
+/// [`Errno::INVAL`] for a tracer's stop of a child it traces, which the
+/// kernel tells a tracer whatever it asked and which no end is: a tracer
+/// waits by the one wait, which says it.
 pub fn waitid_pidfd(
     process: impl AsFd,
     options: WaitIdOptions,
 ) -> Result<Option<ChildStatus>, Errno> {
-    let waited = raw::process::waitid_pidfd(process.as_fd(), options.bits().cast_signed())?;
-    if waited.pid == 0 {
-        return Ok(None);
+    if options.intersects(WaitIdOptions::STOPPED | WaitIdOptions::CONTINUED) {
+        return Err(Errno::INVAL);
     }
-    ended(waited.code, waited.status).map(Some)
+    waitid(WaitId::Pidfd(process.as_fd()), options)?
+        .map(|waited| ended(waited.status))
+        .transpose()
 }
 
 /// `waitid(2)` for the child a pidfd names (`P_PIDFD`) with `WSTOPPED`,
-/// `WEXITED` and `WNOWAIT`: once it is stopped, the signal that stopped it;
-/// `None` where it has ended. Either is left to be waited for again -- an
-/// end above all, by [`waitid_pidfd`] -- so that a caller that only looks
-/// at a stopped child takes nothing from the one that reaps it. A stopped
-/// process runs no instruction of its own until it is continued or killed,
-/// so that nothing it does changes what it holds while that is read.
+/// `WEXITED` and `WNOWAIT`, by the one wait: once it is stopped -- a
+/// tracer's stop of a child it traces among them --, the signal that
+/// stopped it; `None` where it has ended. Either is left to be waited for
+/// again -- an end above all, by [`waitid_pidfd`] -- so that a caller that
+/// only looks at a stopped child takes nothing from the one that reaps it.
+/// A stopped process runs no instruction of its own until it is continued
+/// or killed, so that nothing it does changes what it holds while that is
+/// read.
 ///
 /// # Errors
 ///
 /// What the kernel answered: [`Errno::INTR`] where a signal came first;
 /// [`Errno::CHILD`] for a process that is not this one's child, or one
-/// already reaped. [`Errno::INVAL`] for a status the kernel never says.
+/// already reaped. [`Errno::INVAL`] for a state the kernel never says to
+/// this wait.
 pub fn waitid_pidfd_stopped(process: impl AsFd) -> Result<Option<Signal>, Errno> {
-    let waited = raw::process::waitid_pidfd(
-        process.as_fd(),
-        libc::WSTOPPED | libc::WEXITED | libc::WNOWAIT,
+    let waited = waitid(
+        WaitId::Pidfd(process.as_fd()),
+        WaitIdOptions::STOPPED | WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
     )?;
-    stopped(waited.code, waited.status)
+    stopped(waited.map(|waited| waited.status))
 }
 
-/// What a wait for a stop or an end says, by the `si_code` and `si_status`
-/// of the wait: the signal of a stop; `None` for an end; a continuation,
-/// which a wait without `WCONTINUED` is never told of, or a trap, which
-/// only a tracer is told of, is [`Errno::INVAL`].
-fn stopped(code: i32, status: i32) -> Result<Option<Signal>, Errno> {
-    match code {
-        libc::CLD_STOPPED => Ok(Some(Signal::from_raw(status))),
-        libc::CLD_EXITED | libc::CLD_KILLED | libc::CLD_DUMPED => Ok(None),
-        _ => Err(Errno::INVAL),
+/// What a wait for a stop or an end says, from the one wait's status: the
+/// signal of a stop; `None` for an end; a continuation, which a wait
+/// without `WCONTINUED` is never told of, or no child in a state at all,
+/// which a wait without `WNOHANG` never answers, is [`Errno::INVAL`].
+fn stopped(status: Option<WaitStatus>) -> Result<Option<Signal>, Errno> {
+    match status {
+        Some(WaitStatus::Stopped(signal) | WaitStatus::Trapped(signal)) => Ok(Some(signal)),
+        Some(WaitStatus::Exited(_) | WaitStatus::Killed(_) | WaitStatus::Dumped(_)) => Ok(None),
+        Some(WaitStatus::Continued) | None => Err(Errno::INVAL),
     }
 }
 
-/// How a child ended, by the `si_code` and `si_status` of its wait: a
-/// code for a stop or a continuation -- which a wait for an end never
-/// gives -- is [`Errno::INVAL`].
-fn ended(code: i32, status: i32) -> Result<ChildStatus, Errno> {
-    match code {
-        libc::CLD_EXITED => Ok(ChildStatus::Exited(status)),
-        libc::CLD_KILLED => Ok(ChildStatus::Killed(Signal::from_raw(status))),
-        libc::CLD_DUMPED => Ok(ChildStatus::Dumped(Signal::from_raw(status))),
-        _ => Err(Errno::INVAL),
+/// How a child ended, from the one wait's status: a stop, a tracer's stop
+/// or a continuation -- which no end is -- is [`Errno::INVAL`].
+const fn ended(status: WaitStatus) -> Result<ChildStatus, Errno> {
+    match status {
+        WaitStatus::Exited(code) => Ok(ChildStatus::Exited(code)),
+        WaitStatus::Killed(signal) => Ok(ChildStatus::Killed(signal)),
+        WaitStatus::Dumped(signal) => Ok(ChildStatus::Dumped(signal)),
+        WaitStatus::Stopped(_) | WaitStatus::Trapped(_) | WaitStatus::Continued => {
+            Err(Errno::INVAL)
+        }
     }
 }
 
@@ -487,6 +516,18 @@ pub fn execv(path: &CStr, arguments: &[&CStr]) -> Errno {
     raw::process::execv(path, arguments)
 }
 
+/// `execve(2)`: this process becomes the program at `path`, its arguments
+/// `arguments`, the first its name, and its environment `environment` --
+/// `NAME=value` entries -- and nothing else of this one's: a program that
+/// runs another in its place (`env`, `nice`, `nohup`, a shell's `exec`).
+/// What it keeps is execve(2)'s: its ID, its descriptors but those marked
+/// close-on-exec, its ignored signals and its mask; a caught signal is
+/// reset to its default. Returns only where it could not, with why.
+#[must_use]
+pub fn execve(path: &CStr, arguments: &[&CStr], environment: &[&CStr]) -> Errno {
+    raw::process::execve(path, arguments, environment)
+}
+
 /// A set of signals (`sigset_t`), for [`block_signals`] and [`sigwait`].
 #[derive(Clone, Copy)]
 pub struct SignalSet(libc::sigset_t);
@@ -537,7 +578,7 @@ mod tests {
     use std::os::unix::process::ExitStatusExt as _;
 
     use atomos_syscall_process::Errno;
-    use atomos_syscall_process::process::{WaitId, WaitIdOptions, waitid};
+    use atomos_syscall_process::process::{WaitId, WaitIdOptions, WaitStatus, waitid};
     use atomos_testkit::run::watched;
     use atomos_testkit::timeout::Timeout;
 
@@ -546,7 +587,8 @@ mod tests {
         sched_getaffinity, sched_getscheduler, sched_setaffinity, sched_setscheduler, set_nice,
         waitid_pidfd, waitid_pidfd_stopped,
     };
-    use crate::spawn::pidfd_spawn;
+    use crate::signal::SignalSet;
+    use crate::spawn::{ProcessGroup, pidfd_spawn};
 
     #[test]
     fn the_ids_are_the_process_s_own() {
@@ -621,6 +663,33 @@ mod tests {
         );
     }
 
+    /// `pidfd_getpid`, through its hand-written declaration, names the
+    /// process a pidfd was opened for, and refuses a descriptor that is no
+    /// pidfd and a process that ended and was waited for.
+    ///
+    /// Verifies: SC-17, M24.63 (`pidfd_getpid`). Technique: partition --
+    /// this process, a child, a file, a child reaped. Oracle:
+    /// `pidfd_getpid(3)` and the IDs `getpid(2)` and the start answered.
+    #[test]
+    fn a_pidfd_names_the_process_it_was_opened_for() {
+        let ours = super::getpid().expect("our ID");
+        let ourselves = super::pidfd_open(ours, PidfdFlags::empty()).expect("ours");
+        assert_eq!(super::pidfd_getpid(&ourselves), Ok(ours));
+        let mut child = atomos_testkit::run::command("/bin/sleep")
+            .arg("60")
+            .spawn()
+            .expect("started");
+        let pid = Pid::from_child(child.id()).expect("a child's ID");
+        let process = super::pidfd_open(pid, PidfdFlags::empty()).expect("opened");
+        assert_eq!(super::pidfd_getpid(&process), Ok(pid));
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = std::fs::File::create(directory.path().join("file")).expect("made");
+        assert_eq!(super::pidfd_getpid(&file), Err(Errno::BADF));
+        super::pidfd_send_signal(&process, Signal::KILL).expect("killed");
+        assert_eq!(child.wait().expect("waited").signal(), Some(libc::SIGKILL));
+        assert_eq!(super::pidfd_getpid(&process), Err(Errno::SRCH));
+    }
+
     #[test]
     fn a_root_that_is_not_there_is_never_entered() {
         // Asked of this process, unprivileged or root alike: the path is
@@ -642,8 +711,15 @@ mod tests {
         reason = "pidfd_spawn, whose children this test waits for (ci/owners.tsv)"
     )]
     fn a_child_is_waited_for_by_its_pidfd_however_it_ended() {
-        let exited =
-            pidfd_spawn(c"/bin/sh", &[c"sh", c"-c", c"exit 7"], &[], &[]).expect("started");
+        let exited = pidfd_spawn(
+            c"/bin/sh",
+            &[c"sh", c"-c", c"exit 7"],
+            &[],
+            &[],
+            ProcessGroup::Inherited,
+            SignalSet::empty(),
+        )
+        .expect("started");
         assert_eq!(
             waitid_pidfd(&exited, WaitIdOptions::EXITED),
             Ok(Some(ChildStatus::Exited(7)))
@@ -653,7 +729,15 @@ mod tests {
             waitid_pidfd(&exited, WaitIdOptions::EXITED),
             Err(Errno::CHILD)
         );
-        let waiting = pidfd_spawn(c"/bin/sleep", &[c"sleep", c"60"], &[], &[]).expect("started");
+        let waiting = pidfd_spawn(
+            c"/bin/sleep",
+            &[c"sleep", c"60"],
+            &[],
+            &[],
+            ProcessGroup::Inherited,
+            SignalSet::empty(),
+        )
+        .expect("started");
         assert_eq!(
             waitid_pidfd(&waiting, WaitIdOptions::EXITED | WaitIdOptions::NOHANG),
             Ok(None)
@@ -665,14 +749,24 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SYSCALL-85, REQ-SYSCALL-122. Technique: state
+    /// transition -- a child stopped, looked at, asked for its end, killed;
+    /// a child that ends without stopping. Oracle: wait(2).
     #[test]
     #[expect(
         clippy::disallowed_methods,
         reason = "pidfd_spawn, whose children this test waits for (ci/owners.tsv)"
     )]
     fn a_stopped_child_is_seen_by_its_pidfd_and_left_for_its_reaper() {
-        let stopping =
-            pidfd_spawn(c"/bin/sh", &[c"sh", c"-c", c"kill -STOP $$"], &[], &[]).expect("started");
+        let stopping = pidfd_spawn(
+            c"/bin/sh",
+            &[c"sh", c"-c", c"kill -STOP $$"],
+            &[],
+            &[],
+            ProcessGroup::Inherited,
+            SignalSet::empty(),
+        )
+        .expect("started");
         // Only looked at: the stop is said again, and the child has not
         // ended for a wait for its end. Read before the child is killed, so
         // that a failed assertion leaves no stopped process behind; the
@@ -685,17 +779,31 @@ mod tests {
             waitid_pidfd_stopped(&stopping),
         ];
         let running = waitid_pidfd(&stopping, WaitIdOptions::EXITED | WaitIdOptions::NOHANG);
+        // A wait for an end asked for a stop too is refused before it takes
+        // the stop, which is said again after it.
+        let refused = [WaitIdOptions::STOPPED, WaitIdOptions::CONTINUED]
+            .map(|asked| waitid_pidfd(&stopping, WaitIdOptions::EXITED | asked));
+        let kept = waitid_pidfd_stopped(&stopping);
         super::pidfd_send_signal(&stopping, Signal::KILL).expect("killed");
         assert_eq!(said, [Ok(Some(Signal::STOP)); 2]);
         assert_eq!(running, Ok(None));
+        assert_eq!(refused, [Err(Errno::INVAL); 2]);
+        assert_eq!(kept, Ok(Some(Signal::STOP)));
         assert_eq!(
             waitid_pidfd(&stopping, WaitIdOptions::EXITED),
             Ok(Some(ChildStatus::Killed(Signal::KILL)))
         );
         // A child that ends without stopping: said as no stop, and its end
         // is still its reaper's to take.
-        let ending =
-            pidfd_spawn(c"/bin/sh", &[c"sh", c"-c", c"exit 5"], &[], &[]).expect("started");
+        let ending = pidfd_spawn(
+            c"/bin/sh",
+            &[c"sh", c"-c", c"exit 5"],
+            &[],
+            &[],
+            ProcessGroup::Inherited,
+            SignalSet::empty(),
+        )
+        .expect("started");
         assert_eq!(
             watched(ending.as_fd(), Timeout::Start, || waitid_pidfd_stopped(
                 &ending
@@ -710,20 +818,36 @@ mod tests {
         assert_eq!(waitid_pidfd_stopped(&ending), Err(Errno::CHILD));
     }
 
+    /// Verifies: REQ-SYSCALL-122. Technique: equivalence partition over
+    /// every status the one wait says. Oracle: wait(2).
     #[test]
     fn a_wait_for_a_stop_says_the_stop_s_signal_an_end_as_none_and_nothing_else() {
         use linux_raw_sys::general as kernel;
+        let stop = Signal::from_raw(libc::SIGTSTP);
         assert_eq!(
-            super::stopped(libc::CLD_STOPPED, libc::SIGTSTP),
-            Ok(Some(Signal::from_raw(libc::SIGTSTP)))
+            super::stopped(Some(WaitStatus::Stopped(stop))),
+            Ok(Some(stop))
         );
-        for end in [libc::CLD_EXITED, libc::CLD_KILLED, libc::CLD_DUMPED] {
-            assert_eq!(super::stopped(end, 9), Ok(None), "{end}");
+        // A tracer's stop is a stop too, as the one wait says it.
+        let trap = Signal::from_raw(libc::SIGTRAP);
+        assert_eq!(
+            super::stopped(Some(WaitStatus::Trapped(trap))),
+            Ok(Some(trap))
+        );
+        for end in [
+            WaitStatus::Exited(9),
+            WaitStatus::Killed(Signal::KILL),
+            WaitStatus::Dumped(Signal::KILL),
+        ] {
+            assert_eq!(super::stopped(Some(end)), Ok(None), "{end:?}");
         }
-        // Neither is asked for: a continuation needs `WCONTINUED`, a trap a
-        // tracer.
-        assert_eq!(super::stopped(libc::CLD_CONTINUED, 18), Err(Errno::INVAL));
-        assert_eq!(super::stopped(libc::CLD_TRAPPED, 5), Err(Errno::INVAL));
+        // Neither is asked for: a continuation needs `WCONTINUED`, no state
+        // at all `WNOHANG`.
+        assert_eq!(
+            super::stopped(Some(WaitStatus::Continued)),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(super::stopped(None), Err(Errno::INVAL));
         // The C library's numbers are the kernel's.
         for (ours, theirs) in [
             (libc::WSTOPPED, kernel::WSTOPPED),
@@ -748,25 +872,33 @@ mod tests {
         assert_eq!(Signal::from_raw(libc::SIGKILL), Signal::KILL);
     }
 
+    /// Verifies: REQ-SYSCALL-122. Technique: equivalence partition over
+    /// every status the one wait says. Oracle: wait(2).
     #[test]
-    fn a_wait_s_code_says_how_a_child_ended_and_a_stop_is_no_end() {
+    fn a_wait_s_status_says_how_a_child_ended_and_a_stop_is_no_end() {
         // Every end the kernel says, without a dump needing to be written:
         // where a child is dumped is the machine's, its limit and its
         // `core_pattern`, not the test's.
         assert_eq!(
-            super::ended(libc::CLD_EXITED, 3),
+            super::ended(WaitStatus::Exited(3)),
             Ok(ChildStatus::Exited(3))
         );
         assert_eq!(
-            super::ended(libc::CLD_KILLED, libc::SIGKILL),
+            super::ended(WaitStatus::Killed(Signal::KILL)),
             Ok(ChildStatus::Killed(Signal::KILL))
         );
+        let quit = Signal::from_raw(libc::SIGQUIT);
         assert_eq!(
-            super::ended(libc::CLD_DUMPED, libc::SIGQUIT),
-            Ok(ChildStatus::Dumped(Signal::from_raw(libc::SIGQUIT)))
+            super::ended(WaitStatus::Dumped(quit)),
+            Ok(ChildStatus::Dumped(quit))
         );
-        assert_eq!(super::ended(libc::CLD_STOPPED, 19), Err(Errno::INVAL));
-        assert_eq!(super::ended(libc::CLD_CONTINUED, 18), Err(Errno::INVAL));
+        for no_end in [
+            WaitStatus::Stopped(Signal::STOP),
+            WaitStatus::Trapped(Signal::from_raw(libc::SIGTRAP)),
+            WaitStatus::Continued,
+        ] {
+            assert_eq!(super::ended(no_end), Err(Errno::INVAL), "{no_end:?}");
+        }
     }
 
     #[test]

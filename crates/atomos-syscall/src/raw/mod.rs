@@ -156,7 +156,7 @@
 //!   says.
 //! - **SC-17** A function this crate declares by hand, in an `extern`
 //!   block of its own where `libc` declares none -- glibc's
-//!   `pidfd_spawn` -- is declared as its header declares it: each
+//!   `pidfd_spawn` and `pidfd_getpid` -- is declared as its header declares it: each
 //!   parameter and its result of the header's C type, a pointer `const`
 //!   where the header's is. A declaration that differed would be a call
 //!   with other arguments than the library reads, which the calls' own
