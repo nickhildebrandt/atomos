@@ -208,11 +208,33 @@ impl Journals {
     }
 
     /// The first entry of this boot `wanted` selects, waited for at most
-    /// `bound`: among what journald wrote since the last read -- since the
-    /// start, or the moment listened from, for the first -- and then among
-    /// what it writes, read each time inotify tells that journald wrote or
-    /// made a file of the directories; and what of the journal could not
-    /// be read meanwhile.
+    /// `bound` ([`Journals::selected`]); the others it read with it are
+    /// passed over.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Waited`] where inotify refused the watch or the wait, and
+    /// [`Error::Unread`] where what it told could not be read.
+    pub fn first(
+        &mut self,
+        wanted: &dyn Fn(&Entry) -> bool,
+        bound: Duration,
+    ) -> Result<Waited, Error> {
+        let (entries, unread) = self.selected(wanted, bound)?;
+        Ok(Waited {
+            entry: entries.into_iter().next(),
+            unread,
+        })
+    }
+
+    /// The entries of this boot `wanted` selects, oldest first, waited for
+    /// at most `bound` until there is one: among what journald wrote since
+    /// the last read -- since the start, or the moment listened from, for
+    /// the first -- and then among what it writes, read each time inotify
+    /// tells that journald wrote or made a file of the directories; every
+    /// entry selected by the read that found the first, none passed over;
+    /// and what of the journal could not be read meanwhile. No entry, where
+    /// none came within the bound.
     ///
     /// The directories are watched before they are read, so that nothing
     /// journald writes between the read and the wait goes unheard; journald
@@ -226,29 +248,26 @@ impl Journals {
     ///
     /// [`Error::Waited`] where inotify refused the watch or the wait, and
     /// [`Error::Unread`] where what it told could not be read.
-    pub fn first(
+    pub fn selected(
         &mut self,
         wanted: &dyn Fn(&Entry) -> bool,
         bound: Duration,
-    ) -> Result<Waited, Error> {
+    ) -> Result<(Vec<Entry>, Vec<String>), Error> {
         let started = Instant::now();
         let watch = self.watched().map_err(Error::Waited)?;
         let mut unread = std::mem::take(&mut self.unread);
-        let entry = loop {
+        let entries = loop {
             let held = self.read(wanted, (BATCH, BATCHES));
             unread.extend(held.unread);
-            if let Some(entry) = held.entries.into_iter().next() {
-                break Some(entry);
+            if !held.entries.is_empty() {
+                break held.entries;
             }
             let left = bound.saturating_sub(started.elapsed());
             if left.is_zero() || !told(&watch, left)? {
-                break None;
+                break Vec::new();
             }
         };
-        Ok(Waited {
-            entry,
-            unread: unread.into_iter().collect(),
-        })
+        Ok((entries, unread.into_iter().collect()))
     }
 
     /// An inotify descriptor that tells each file of the directories
@@ -378,6 +397,25 @@ mod tests {
             .expect("waited");
         assert_eq!(found.entry.map(|entry| entry.seqnum), Some(first));
         assert!(found.unread.is_empty(), "{:?}", found.unread);
+        // Every entry of the read that found the first, none passed over:
+        // a reader that waits for a program's entries one after the other
+        // loses none written together.
+        let (every, unread) = Journals::of(&machine)
+            .expect("a journal")
+            .selected(
+                &|_| true,
+                atomos_testkit::timeout::Timeout::Answer.duration(),
+            )
+            .expect("waited");
+        assert!(unread.is_empty(), "{unread:?}");
+        assert_eq!(
+            every.iter().map(|entry| entry.seqnum).collect::<Vec<_>>(),
+            held.entries
+                .iter()
+                .map(|entry| entry.seqnum)
+                .collect::<Vec<_>>()
+        );
+        assert!(every.len() > 1, "{every:?}");
         // None selected: none, once the bound passed.
         let none = Journals::of(&machine)
             .expect("a journal")

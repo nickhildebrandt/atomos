@@ -22,7 +22,7 @@ use atomos_encoding::encoder::{
 };
 use atomos_encoding::recording::{
     Chosen, Frames, KEYFRAME_SECONDS, MAXIMUM_THREADS, ROWS, Recording, Row, bitrate, choices,
-    encoders, media_type, millibits,
+    encoders, heard, media_type, millibits,
 };
 use atomos_encoding::step::Step;
 use atomos_encoding::unit::Unit;
@@ -409,6 +409,23 @@ fn what_the_journal_is_told_names_the_codec_the_sound_the_container_and_who_enco
         card.said(None),
         "a video: H.264 in MP4, encoded by vah264lpenc on the graphics processor"
     );
+    // A reader of the journal finds the row the line names among the
+    // lines the table makes, every row with every sound and none.
+    assert_eq!(heard(&card.said(Some(SoundCodec::Aac))), Some(card));
+    assert_eq!(heard(&processor.said(None)), Some(processor));
+    for row in ROWS {
+        for plays in [true, false] {
+            let chosen = Chosen { row, plays };
+            for sound in SoundCodec::ALL.map(Some).into_iter().chain([None]) {
+                assert_eq!(heard(&chosen.said(sound)), Some(chosen));
+            }
+        }
+    }
+    assert_eq!(
+        heard("a video: H.264 in MP4, encoded by x264enc on the processor"),
+        None
+    );
+    assert_eq!(heard(&card.failed("not negotiated", &processor)), None);
     assert_eq!(
         card.failed("not negotiated", &processor),
         "a video by vah264lpenc failed before its first frame (not negotiated): it is recorded \
