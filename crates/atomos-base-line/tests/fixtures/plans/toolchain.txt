@@ -60,6 +60,7 @@ effective switches: no record is read
 == linux-headers, sysroot: the first C library is compiled against the kernel's interface
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1797684761
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment PKG_CONFIG_LIBDIR=
 run in /source: make ARCH=x86_64 LLVM=1 headers_install INSTALL_HDR_PATH=/sysroot/usr
 effective switches: no record is read
@@ -67,6 +68,7 @@ effective switches: no record is read
 pass switch --with-sysroot=/sysroot -- row M24.5
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1785086752
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment PKG_CONFIG_LIBDIR=
@@ -99,6 +101,7 @@ pass switch --without-isl -- row M24.5
 pass switch --without-zstd -- row M24.5
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1786091352
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment PKG_CONFIG_LIBDIR=
@@ -114,6 +117,7 @@ pass switch --with-headers=/sysroot/usr/include -- row M24.5
 pass switch BUILD_CC=clang -- decision D-20261224-0014
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1797871187
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
 environment LDFLAGS=
@@ -141,6 +145,7 @@ effective /effective/switches read from /build/config.log, autoconf's config.log
 pass switch --with-sysroot=/sysroot -- row M24.5
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1786091352
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment PKG_CONFIG_LIBDIR=
@@ -154,6 +159,7 @@ effective switches: no record is read
 == linux-headers, destination: the kernel's interface in the line's root, which every later recipe is compiled against
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1797684761
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment PKG_CONFIG_LIBDIR=
 link /destination/lib -> usr/lib
 link /destination/lib64 -> usr/lib
@@ -180,6 +186,7 @@ pass switch --with-headers=/sysroot/usr/include -- row M24.5
 pass switch BUILD_CC=clang -- decision D-20261224-0014
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1797871187
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
 environment LDFLAGS=
@@ -253,6 +260,7 @@ pass switch -DCOMPILER_RT_BUILD_GWP_ASAN=OFF -- decision D-20261223-0556-4
 pass switch -DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON -- decision D-20261227-0946
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1797335171
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -298,6 +306,7 @@ pass switch -DCOMPILER_RT_BUILD_GWP_ASAN=OFF -- decision D-20261223-0556-4
 pass switch -DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON -- decision D-20261227-0946
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1797335171
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -339,6 +348,7 @@ pass switch -DLIBCXX_INCLUDE_BENCHMARKS=OFF -- decision D-20261225-0414-8
 pass switch -DLIBCXX_HARDENING_MODE=extensive -- measurement 0480
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1797335171
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -369,6 +379,7 @@ pass switch -DLLVM_ENABLE_PROJECTS=clang -- row M24.89
 pass switch -DLLVM_TARGETS_TO_BUILD=X86 -- row M24.89
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1797335171
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections

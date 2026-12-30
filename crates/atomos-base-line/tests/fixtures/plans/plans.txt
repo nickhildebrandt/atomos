@@ -4,6 +4,7 @@ switch -DBUILD_SHARED_LIBS=ON -- CMakeLists.txt:39@v1.2.1 CMakeLists.txt:110-117
 switch -DBROTLI_BUILD_TOOLS=OFF -- CMakeLists.txt:40@v1.2.1 CMakeLists.txt:180-192@v1.2.1 -- row M24.18 -- held: BROTLI_BUILD_TOOLS OFF
 switch -DBROTLI_BUILD_FOR_PACKAGE=OFF -- CMakeLists.txt:41-45@v1.2.1 CMakeLists.txt:106-109@v1.2.1 CMakeLists.txt:136-140@v1.2.1 -- row M24.18 -- held: BROTLI_BUILD_FOR_PACKAGE OFF
 environment SOURCE_DATE_EPOCH=1792610854
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -55,6 +56,7 @@ switch rtc_use_pipewire=true -- third_party/webrtc/webrtc.gni:131@159.0.8154.112
 switch use_system_libffi=true -- build/config/linux/libffi/BUILD.gn:7-19@159.0.8154.112 -- decision D-20261223-2358 -- held: use_system_libffi true
 switch treat_warnings_as_errors=false -- build/config/compiler/compiler.gni:163-169@159.0.8154.112 -- departure from 0300, open -- held: treat_warnings_as_errors false
 environment SOURCE_DATE_EPOCH=1797550856
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment PKG_CONFIG_LIBDIR=/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig:/inputs/libffi/usr/lib/pkgconfig:/inputs/libffi/usr/share/pkgconfig:/inputs/libva/usr/lib/pkgconfig:/inputs/libva/usr/share/pkgconfig:/inputs/mesa/usr/lib/pkgconfig:/inputs/mesa/usr/share/pkgconfig:/inputs/libglvnd/usr/lib/pkgconfig:/inputs/libglvnd/usr/share/pkgconfig:/inputs/expat/usr/lib/pkgconfig:/inputs/expat/usr/share/pkgconfig:/inputs/systemd/usr/lib/pkgconfig:/inputs/systemd/usr/share/pkgconfig:/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig:/inputs/curl/usr/lib/pkgconfig:/inputs/curl/usr/share/pkgconfig:/inputs/vulkan-headers/usr/lib/pkgconfig:/inputs/vulkan-headers/usr/share/pkgconfig
 environment CMAKE_PREFIX_PATH=/inputs/libdrm/usr:/inputs/libffi/usr:/inputs/libva/usr:/inputs/mesa/usr:/inputs/libglvnd/usr:/inputs/expat/usr:/inputs/systemd/usr:/inputs/zlib-rs/usr:/inputs/curl/usr:/inputs/vulkan-headers/usr
 environment PYTHONDONTWRITEBYTECODE=1
@@ -611,6 +613,7 @@ switch --disable-docs -- configure.ac:1155-1173,4269@curl-8_24_0 -- decision D-2
 switch --disable-manual -- configure.ac:1132-1146,4280@curl-8_24_0 -- decision D-20261223-0309 -- held: conditional USE_MANUAL false
 switch --disable-static -- m4/ltoptions.m4:214-245@curl-8_24_0 configure.ac:5167-5168@curl-8_24_0 -- row M24.18 -- held: checked whether to build static libraries no
 environment SOURCE_DATE_EPOCH=1796798847
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -689,6 +692,7 @@ switch --without-lzma -- configure.ac:490-497@elfutils-0.197 m4/zip.m4:5-18@elfu
 switch --disable-libdebuginfod -- configure.ac:987@elfutils-0.197 configure.ac:1052@elfutils-0.197 -- row M24.17 -- held: conditional LIBDEBUGINFOD false
 switch --disable-debuginfod -- configure.ac:988@elfutils-0.197 configure.ac:1056@elfutils-0.197 -- row M24.17 -- held: conditional DEBUGINFOD false
 environment SOURCE_DATE_EPOCH=1792454242
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -ffunction-sections -fdata-sections -fstrict-flex-arrays=2 -I/inputs/zlib-rs/usr/include -I/inputs/zstd/usr/include
@@ -745,6 +749,7 @@ switch --without-sys-getrandom -- configure.ac:379-405@R_2_11_0 -- row M24.18 --
 switch --without-dev-urandom -- configure.ac:431-442@R_2_11_0 -- row M24.18 -- held: define XML_DEV_URANDOM not defined
 switch --disable-static -- configure.ac:120@R_2_11_0 m4/ltoptions.m4:215-246@R_2_11_0 -- row M24.18 -- held: checked whether to build static libraries no
 environment SOURCE_DATE_EPOCH=1795456668
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -787,6 +792,7 @@ switch --disable-fat -- configure.ac:238-245@gmp-6.3.0 configure.ac:3233@gmp-6.3
 switch --disable-cxx -- configure.ac:129-135@gmp-6.3.0 configure.ac:2601@gmp-6.3.0 -- row M24.18 -- held: conditional WANT_CXX false
 switch --disable-static -- configure.ac:2816@gmp-6.3.0 configure.ac:2830@gmp-6.3.0 -- row M24.18 -- held: checked whether to build static libraries no
 environment SOURCE_DATE_EPOCH=1690719513
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=gcc
 environment CXX=g++
 environment CFLAGS=-march=x86-64-v3 -O2 -pedantic -fomit-frame-pointer -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -825,6 +831,7 @@ switch --with-lg-page=12 -- configure.ac:2028-2030@5.4.0 configure.ac:2092-2102@
 switch --with-lg-hugepage=21 -- configure.ac:2104-2108@5.4.0 configure.ac:2132-2136@5.4.0 -- row M24.18 -- held: define LG_HUGEPAGE 21
 switch --with-lg-vaddr=48 -- configure.ac:541-544@5.4.0 configure.ac:621@5.4.0 -- row M24.18 -- held: define LG_VADDR 48
 environment SOURCE_DATE_EPOCH=1789669890
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O3 -funroll-loops -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -883,6 +890,7 @@ switch -X github.com/cloudnativelabs/kube-router/v2/pkg/version.BuildDate=2026-1
 switch -X go.etcd.io/etcd/api/v3/version.GitSHA=HEAD -- scripts/build:55@v1.37.4+k3s1 -- upstream scripts/build:55@v1.37.4+k3s1 -- held: -X go.etcd.io/etcd/api/v3/version.GitSHA HEAD
 switch -X github.com/k3s-io/helm-controller/pkg/controllers/chart.DefaultJobImage=rancher/klipper-helm:v0.14.2-build20261207 -- scripts/build:57@v1.37.4+k3s1 scripts/version.sh:87@v1.37.4+k3s1 -- upstream scripts/build:57@v1.37.4+k3s1 -- held: -X github.com/k3s-io/helm-controller/pkg/controllers/chart.DefaultJobImage rancher/klipper-helm:v0.14.2-build20261207
 environment SOURCE_DATE_EPOCH=1796935379
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment PKG_CONFIG_LIBDIR=
@@ -962,6 +970,7 @@ switch --disable-libkeymap -- configure.ac:206-212@v2.10.0 src/libkeymap/Makefil
 switch --disable-libkfont -- configure.ac:214-220@v2.10.0 src/libkfont/Makefile.am:42-50@v2.10.0 -- row M24.19 -- held: conditional BUILD_LIBKFONT false
 switch --enable-nls -- configure.ac:52-53@v2.10.0 m4/nls.m4:23-31@v2.10.0 m4/gettext.m4:303-310@v2.10.0 -- decision D-20261220-2110 -- held: define ENABLE_NLS 1
 environment SOURCE_DATE_EPOCH=1779694828
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -1084,6 +1093,7 @@ switch --without-python3 -- configure.ac:391-400@v1.0 configure.ac:471-487@v1.0 
 switch --disable-cap-audit -- configure.ac:76-79@v1.0 configure.ac:98-113@v1.0 configure.ac:215@v1.0 -- decision D-20261223-0556-4 -- held: conditional BUILD_CAP_AUDIT false
 switch --disable-deprecated -- configure.ac:194-204@v1.0 configure.ac:217@v1.0 utils/Makefile.am:53-57@v1.0 -- row M24.18 -- held: conditional BUILD_DEPRECATED false
 environment SOURCE_DATE_EPOCH=1796143491
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -1125,6 +1135,7 @@ switch SHARED=yes -- Make.Rules:115-118@libcap-2.78 libcap/Makefile:43-52,113-13
 switch PTHREADS=no -- Make.Rules:125-148@libcap-2.78 libcap/Makefile:47-57,160-162,173-181@libcap-2.78 -- decision D-20261223-0556-4 -- held: PTHREADS no
 switch USE_GPERF=no -- Make.Rules:99-106@libcap-2.78 libcap/Makefile:59-62,88-90,141-142@libcap-2.78 -- row M24.18 -- held: USE_GPERF no
 environment SOURCE_DATE_EPOCH=1775412590
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -1153,6 +1164,7 @@ tuning: kept -- its project's release: meson's buildtype release; no measurement
 switch -Damdgpu=enabled -- meson_options.txt:31-35@libdrm-2.4.134 meson.build:114-117,335-337@libdrm-2.4.134 data/meson.build:21-27@libdrm-2.4.134 -- row M24.17 -- held: amdgpu enabled
 switch -Dtests=false -- meson_options.txt:109-114@libdrm-2.4.134 meson.build:48,360-362@libdrm-2.4.134 -- decision D-20261225-0414-8 -- held: tests false
 environment SOURCE_DATE_EPOCH=1780044610
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -1190,6 +1202,7 @@ switch --disable-docs -- configure.ac:345-349@v3.8.3 Makefile.am:11-19@v3.8.3 --
 switch --disable-static -- configure.ac:58@v3.8.3 m4/ltoptions.m4:214-245@v3.8.3 -- row M24.18 -- held: checked whether to build static libraries no
 switch --enable-symvers -- acinclude.m4:255-281@v3.8.3 acinclude.m4:379-381@v3.8.3 -- row M24.18 -- held: conditional LIBFFI_BUILD_VERSIONED_SHLIB_GNU true
 environment SOURCE_DATE_EPOCH=1796390073
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -1233,6 +1246,7 @@ switch --enable-drng-support -- configure.ac:654-660@libgcrypt-1.12.5 configure.
 switch --enable-padlock-support -- configure.ac:614-620@libgcrypt-1.12.5 configure.ac:3653-3656@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_PADLOCK_SUPPORT 1
 switch --enable-jent-support -- configure.ac:606-612@libgcrypt-1.12.5 configure.ac:3649-3652@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_JENT_SUPPORT 1
 environment SOURCE_DATE_EPOCH=1796652645
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -1275,6 +1289,7 @@ switch -Dx11=disabled -- meson_options.txt:29-33@v1.7.1 meson.build:97-102@v1.7.
 switch -Dglx=disabled -- meson_options.txt:40-44@v1.7.1 meson.build:107-113@v1.7.1 -- decision Q-301 -- held: glx disabled
 switch -Dgles1=false -- meson_options.txt:51-56@v1.7.1 src/meson.build:42-44@v1.7.1 -- row M24.17 -- held: gles1 false
 environment SOURCE_DATE_EPOCH=1797013151
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -1323,6 +1338,7 @@ switch -Dbuiltin=true -- meson_options.txt:5-7@0.23.3 meson.build:122@0.23.3 src
 switch -Ddocs=false -- meson_options.txt:18-19@0.23.3 docs/libpsl/meson.build:100-129@0.23.3 -- decision D-20261223-0309 -- held: docs false
 switch -Dtests=false -- meson_options.txt:21-22@0.23.3 meson.build:186-189@0.23.3 tests/meson.build:23-46@0.23.3 -- decision D-20261225-0414-8 -- held: tests false
 environment SOURCE_DATE_EPOCH=1786727419
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -1356,6 +1372,7 @@ release flags -O2 -- configure:4148,4154@v2.6.2
 switch --disable-python -- configure.ac:111-124@v2.6.2 -- decision D-20261213-0000-4 -- held: conditional ENABLE_PYTHON false
 switch --disable-static -- configure.ac:59@v2.6.2 m4/ltoptions.m4:214-245@v2.6.2 -- row M24.18 -- held: checked whether to build static libraries no
 environment SOURCE_DATE_EPOCH=1795206333
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -1424,6 +1441,7 @@ switch --enable-ipv6 -- configure.ac:72-78@libtirpc-1-3-8 doc/Makefile.am:6-9@li
 switch --enable-symvers -- configure.ac:93-111@libtirpc-1-3-8 src/Makefile.am:48-50@libtirpc-1-3-8 -- upstream configure.ac:29-30@libtirpc-1-3-8 -- held: conditional SYMVERS true
 switch --disable-static -- configure.ac:197@libtirpc-1-3-8 m4/ltoptions.m4:214-245@libtirpc-1-3-8 -- row M24.18 -- held: checked whether to build static libraries no
 environment SOURCE_DATE_EPOCH=1789309279
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -1477,6 +1495,7 @@ switch -Dwith_glx=no -- meson_options.txt:4@2.24.1 meson.build:104-113@2.24.1 --
 switch -Dwith_wayland=no -- meson_options.txt:5@2.24.1 meson.build:114-124@2.24.1 -- row M24.17 -- held: with_wayland no
 switch -Dwith_win32=no -- meson_options.txt:6@2.24.1 meson.build:126-130@2.24.1 -- row M24.17 -- held: with_win32 no
 environment SOURCE_DATE_EPOCH=1783498558
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include
@@ -1513,6 +1532,7 @@ switch --disable-obsolete-api -- configure.ac:355-390@v4.5.2 configure.ac:531@v4
 switch --disable-xcrypt-compat-files -- configure.ac:342-353@v4.5.2 configure.ac:519-521@v4.5.2 configure.ac:533-534@v4.5.2 -- decision D-20261213-0000-9 -- held: conditional ENABLE_XCRYPT_COMPAT_FILES false
 switch --disable-static -- configure.ac:52@v4.5.2 configure.ac:537@v4.5.2 build-aux/m4/ltoptions.m4:214-245@v4.5.2 -- row M24.18 -- held: checked whether to build static libraries no
 environment SOURCE_DATE_EPOCH=1762795951
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=gcc
 environment CXX=g++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -1749,6 +1769,7 @@ switch # CONFIG_USB_FUNCTIONFS is not set -- drivers/usb/gadget/legacy/Kconfig:2
 switch # CONFIG_USB_MASS_STORAGE is not set -- drivers/usb/gadget/legacy/Kconfig:262@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_USB_MASS_STORAGE is not set
 switch # CONFIG_USB_G_SERIAL is not set -- drivers/usb/gadget/legacy/Kconfig:291@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_USB_G_SERIAL is not set
 environment SOURCE_DATE_EPOCH=1797684761
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment PKG_CONFIG_LIBDIR=
 environment KCFLAGS=-march=x86-64-v3
 environment KBUILD_BUILD_TIMESTAMP=2026-12-19T12:52:41Z
@@ -2191,6 +2212,7 @@ switch BUILD_SHARED=yes -- lib/Makefile:46,209-211,224-225,312-324@v1.11.1 lib/R
 switch BUILD_STATIC=no -- lib/Makefile:47,153-157,177-179,296-311@v1.11.1 lib/README.md:152@v1.11.1 -- row M24.18 -- held: BUILD_STATIC no
 switch MULTITHREAD=1 -- lib/Makefile:65-115@v1.11.1 lib/README.md:153-157@v1.11.1 -- row M24.18 -- held: MULTITHREAD 1
 environment SOURCE_DATE_EPOCH=1794289748
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -2232,6 +2254,7 @@ switch -Dcpp_rtti=false -- meson.build:2051-2066@mesa-26.3.3 -- upstream meson.b
 switch -Dspirv-tools=enabled -- meson.options:893-897@mesa-26.3.3 meson.build:2105-2114@mesa-26.3.3 -- row M24.17 -- held: spirv-tools enabled
 switch -Dzlib=disabled -- meson.options:618-624@mesa-26.3.3 -- row M24.17 -- held: zlib disabled
 environment SOURCE_DATE_EPOCH=1797891068
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-llvm-translator/usr/include -I/inputs/spirv-tools/usr/include
@@ -2283,6 +2306,7 @@ switch -Dexpat=enabled -- meson.options:74-80@mesa-26.3.3 src/intel/decoder/meso
 switch -Dallow-kcmp=enabled -- meson.options:603-609@mesa-26.3.3 meson.build:1161-1164@mesa-26.3.3 -- row M24.17 -- held: allow-kcmp enabled
 switch -Dintel-rt=enabled -- meson.options:709-714@mesa-26.3.3 meson.build:386@mesa-26.3.3 -- row M24.17 -- held: intel-rt enabled
 environment SOURCE_DATE_EPOCH=1797891068
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libdrm/usr/include -I/inputs/libglvnd/usr/include -I/inputs/libva/usr/include -I/inputs/wayland/usr/include -I/inputs/wayland-protocols/usr/include -I/inputs/elfutils/usr/include -I/inputs/zstd/usr/include -I/inputs/expat/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/mesa-clc/usr/include
@@ -2350,6 +2374,7 @@ switch --disable-decimal-float -- configure.ac:268-278@mpfr-4.2.2 acinclude.m4:6
 switch --disable-float128 -- configure.ac:280-288@mpfr-4.2.2 acinclude.m4:795-820@mpfr-4.2.2 -- decision D-20261223-0556-4 -- held: define MPFR_WANT_FLOAT128 not defined
 switch --disable-static -- configure.ac:452@mpfr-4.2.2 m4/ltoptions.m4:214-245@mpfr-4.2.2 -- row M24.18 -- held: checked whether to build static libraries no
 environment SOURCE_DATE_EPOCH=1742462545
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=gcc
 environment CXX=g++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -2396,6 +2421,7 @@ switch --without-pcre2 -- aclocal.m4:9783-9801@v6_6 -- row M24.18 -- held: defin
 switch --disable-stripping -- aclocal.m4:4235-4250@v6_6 progs/Makefile.in:83@v6_6 -- row M24.18 -- held: checked if you want to install stripped executables no
 switch --without-tests -- configure.in:178-183@v6_6 configure.in:2423-2428@v6_6 -- row M24.18 -- held: checked if you want to build test-programs no
 environment SOURCE_DATE_EPOCH=1767174573
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -2529,6 +2555,7 @@ switch no-dtls1 -- Configure:422,565-569@openssl-3.5.10 -- decision D-20261213-0
 switch no-dtls1-method -- Configure:422,565-569@openssl-3.5.10 -- decision D-20261213-0000-11 -- held: dtls1-method disabled
 switch no-tests -- Configure:546,702@openssl-3.5.10 INSTALL.md:1051-1053@openssl-3.5.10 build.info:5-7@openssl-3.5.10 -- decision D-20261225-0414-8 -- held: tests disabled
 environment SOURCE_DATE_EPOCH=1796135136
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -2604,6 +2631,7 @@ switch -DPCRE2_BUILD_PCRE2GREP=OFF -- CMakeLists.txt:468@pcre2-10.50 CMakeLists.
 switch -DPCRE2_BUILD_TESTS=OFF -- CMakeLists.txt:469@pcre2-10.50 CMakeLists.txt:1427-1434@pcre2-10.50 -- decision D-20261225-0414-8 -- held: PCRE2_BUILD_TESTS OFF
 switch -DPCRE2_SYMVERS=ON -- CMakeLists.txt:502-504@pcre2-10.50 -- row M24.18 -- held: PCRE2_SYMVERS ON
 environment SOURCE_DATE_EPOCH=1797328417
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -2755,6 +2783,7 @@ effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCach
 tuning: kept -- nothing of it is compiled: SPIR-V's headers and grammars, installed
 switch -DSPIRV_HEADERS_ENABLE_TESTS=OFF -- CMakeLists.txt:23@vulkan-sdk-1.4.370.0 CMakeLists.txt:26-27@vulkan-sdk-1.4.370.0 -- decision D-20261225-0414-8 -- held: SPIRV_HEADERS_ENABLE_TESTS OFF
 environment SOURCE_DATE_EPOCH=1795209277
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -2779,6 +2808,7 @@ tuning: kept -- its project's release: CMake's Release; no measurement has been 
 switch -DLLVM_DIR=/opt/llvm/lib/cmake/llvm -- CMakeLists.txt:82-93@v23.1.4 -- decision D-20261224-0014 -- held: LLVM_DIR /opt/llvm/lib/cmake/llvm, given and never declared
 switch -DLLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR=/inputs/spirv-headers/usr -- CMakeLists.txt:27-60@v23.1.4 -- row M24.17 -- held: LLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR /inputs/spirv-headers/usr, given and never declared
 environment SOURCE_DATE_EPOCH=1795700379
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-headers/usr/include
@@ -2806,6 +2836,7 @@ tuning: kept -- its project's release: CMake's Release; no measurement has been 
 switch -DSPIRV-Headers_SOURCE_DIR=/inputs/spirv-headers/usr -- external/CMakeLists.txt:75-94@vulkan-sdk-1.4.370.0 -- row M24.17 -- held: SPIRV-Headers_SOURCE_DIR /inputs/spirv-headers/usr, given and never declared
 switch -DSPIRV_SKIP_EXECUTABLES=ON -- CMakeLists.txt:315-318@vulkan-sdk-1.4.370.0 -- row M24.17 -- held: SPIRV_SKIP_EXECUTABLES ON
 environment SOURCE_DATE_EPOCH=1795533365
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/spirv-headers/usr/include
@@ -2941,6 +2972,7 @@ switch -Dsystemd-journal-gid=921 -- meson_options.txt:422-423@v263 meson.build:1
 switch -Dsystemd-resolve-uid=127 -- meson_options.txt:426-427@v263 meson.build:1039-1072@v263 -- decision Q-125 -- held: systemd-resolve-uid 127
 switch -Dtests=false -- meson_options.txt:617-618@v263 meson.build:363-367,2285,2318@v263 -- decision D-20261225-0414-8 -- held: tests false
 environment SOURCE_DATE_EPOCH=1797518573
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -3302,6 +3334,7 @@ switch --disable-poman -- configure.ac:936-940@v2.42.4 -- decision D-20261223-03
 switch --disable-bash-completion -- configure.ac:2856-2857@v2.42.4 -- decision D-20261223-0254 -- held: conditional BUILD_BASH_COMPLETION false
 switch --enable-nls -- configure.ac:303-304@v2.42.4 m4/nls.m4:27-31@v2.42.4 -- decision D-20261220-2110 -- held: define ENABLE_NLS 1
 environment SOURCE_DATE_EPOCH=1789987631
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/ncurses/usr/include -I/inputs/libcap-ng/usr/include
@@ -3547,6 +3580,7 @@ effective /effective/switches read from /source/config.log, autoconf's config.lo
 tuning: kept -- nothing of it is compiled: Vulkan's headers, installed
 switch -DVULKAN_HEADERS_ENABLE_TESTS=OFF -- CMakeLists.txt:45@v1.4.372 CMakeLists.txt:84-86@v1.4.372 -- decision D-20261225-0414-8 -- held: VULKAN_HEADERS_ENABLE_TESTS OFF
 environment SOURCE_DATE_EPOCH=1797565990
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -3573,6 +3607,7 @@ switch -DBUILD_WSI_XCB_SUPPORT=OFF -- CMakeLists.txt:140@v1.4.372 CMakeLists.txt
 switch -DBUILD_WSI_XLIB_SUPPORT=OFF -- CMakeLists.txt:141@v1.4.372 CMakeLists.txt:154-163@v1.4.372 -- decision Q-301 -- held: BUILD_WSI_XLIB_SUPPORT OFF
 switch -DBUILD_WSI_XLIB_XRANDR_SUPPORT=OFF -- CMakeLists.txt:142@v1.4.372 CMakeLists.txt:158-162@v1.4.372 -- decision Q-301 -- held: BUILD_WSI_XLIB_XRANDR_SUPPORT OFF
 environment SOURCE_DATE_EPOCH=1797573575
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/vulkan-headers/usr/include
@@ -3601,6 +3636,7 @@ effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCach
 tuning: kept -- nothing of it is compiled that ships: Wayland's protocol descriptions, installed
 switch -Dtests=false -- meson_options.txt:1-4@1.50 meson.build:11-16,222-224@1.50 -- decision D-20261225-0414-8 -- held: tests false
 environment SOURCE_DATE_EPOCH=1793289692
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/wayland/usr/include
@@ -3626,6 +3662,7 @@ switch -Ddocumentation=false -- meson_options.txt:14-16@1.26.0 meson.build:128-1
 switch -Ddtd_validation=false -- meson_options.txt:22-24@1.26.0 src/meson.build:32-40@1.26.0 -- row M24.17 -- held: dtd_validation false
 switch -Dtests=false -- meson_options.txt:9-12@1.26.0 meson.build:125-127@1.26.0 -- decision D-20261225-0414-8 -- held: tests false
 environment SOURCE_DATE_EPOCH=1784215525
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libffi/usr/include -I/inputs/expat/usr/include
@@ -3697,6 +3734,7 @@ switch --enable-clmul-crc -- configure.ac:381-384@v5.8.5 configure.ac:1103-1136@
 switch --enable-nls -- configure.ac:874-876@v5.8.5 m4/nls.m4:28-32@v5.8.5 -- decision D-20261220-2110 -- held: define ENABLE_NLS 1
 switch --disable-static -- configure.ac:710@v5.8.5 m4/ltoptions.m4:215-246@v5.8.5 -- row M24.18 -- held: checked whether to build static libraries no
 environment SOURCE_DATE_EPOCH=1796314337
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
@@ -3794,6 +3832,7 @@ switch ZSTD_LIB_COMPRESSION=1 -- lib/Makefile:15,21-24,35-37@v1.6.0 -- row M24.1
 switch ZSTD_LIB_DECOMPRESSION=1 -- lib/Makefile:16,26-29,39-41@v1.6.0 -- row M24.18 -- held: ZSTD_LIB_DECOMPRESSION 1
 switch ZSTD_LIB_DICTBUILDER=1 -- lib/Makefile:17,47-49@v1.6.0 -- row M24.18 -- held: ZSTD_LIB_DICTBUILDER 1
 environment SOURCE_DATE_EPOCH=1795475515
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
 environment CXX=clang++
 environment CFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections

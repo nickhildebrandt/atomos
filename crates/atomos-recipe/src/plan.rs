@@ -25,7 +25,8 @@
 //! names it (`GOAMD64`), and leaves its module cache writable
 //! (`GOFLAGS=-modcacherw`), so that its build directory can be removed.
 //! Parallelism is the facility's (`MAKEFLAGS`, cargo's jobs), never the
-//! plan's: it makes no other bytes.
+//! plan's: it makes no other bytes. glibc's heap step, which could, is the
+//! plan's, given every kind of build but cargo's ([`HEAP_STEP`]).
 //!
 //! Once its build is configured, a plan holds the build system's own record
 //! of what it took to every switch the recipe asks ([`Step::Hold`],
@@ -158,6 +159,36 @@ pub const TEST_MODULES: &str = "kernel-test-modules";
 /// ([`super::effective::Effective`]'s lines) -- never shipped, read by the
 /// steps after the build and the reviews of a line.
 pub const SWITCHES: &str = "/effective/switches";
+
+/// glibc's heap step, as every program of a build is given it by
+/// `GLIBC_TUNABLES`, the C library's own facility for it (the GNU C
+/// Library manual, "Memory Allocation Tunables", `glibc.malloc.top_pad`):
+/// each time a heap grows, it grows by 64 MiB more than the request, and
+/// when it shrinks it keeps 64 MiB, where glibc's default is 128 KiB more
+/// than the request. A heap grown by 64 MiB beyond each request is
+/// faulted in by transparent huge pages on a host that takes them
+/// `always`, as Debian's kernel and the build machines do, rather than
+/// page by page: that time in the kernel is what it saves, the compilers
+/// unchanged -- Linux's build of the line's configuration 9 % of its
+/// processor time, 7.8 % in the sandbox a plan is carried out in at the
+/// line's 8 jobs, glibc's 3.5 % (measurement 0528, after the study
+/// compilerhost).
+///
+/// Laid by the plan's kind and never by a recipe: every kind but a cargo
+/// build's (the coordinator's ruling on block mallocpad's review,
+/// 2026-12-29). Rust's compiler allocates through its own allocator, which
+/// the setting does not reach, and the Rust load measured no gain with it:
+/// its processor time 6.6 % more, its page faults 31 % more, under the
+/// build machines' load, not resolved.
+///
+/// A variable of the plan, so of the `plan` part of a recipe's key: a
+/// program can make other bytes under it -- uninitialised heap memory it
+/// writes out, which, with the `mmap` threshold glibc holds at its start
+/// under the setting (`do_set_top_pad`, `malloc/malloc.c`), is the
+/// kernel's zeroed memory where it would otherwise be reused -- and an
+/// output it changed is kept under another key. None of the builds
+/// measured made other bytes with it (measurement 0528).
+pub const HEAP_STEP: &str = "glibc.malloc.top_pad=67108864";
 
 /// A recipe's plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -848,8 +879,9 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
 }
 
 /// What every build of `recipe` placed as `placement` sees before the
-/// variables of its kind: the placement's own, the release's moment, and
-/// the recipe's compilers where the placement names them. Returns the
+/// variables of its kind: the placement's own, the release's moment,
+/// glibc's heap step where it is no cargo build ([`HEAP_STEP`]), and the
+/// recipe's compilers where the placement names them. Returns the
 /// variables in that order.
 fn seen_first(recipe: &Recipe, placement: &Placement<'_>) -> Vec<(String, String)> {
     let mut environment: Vec<(String, String)> = placement
@@ -866,6 +898,11 @@ fn seen_first(recipe: &Recipe, placement: &Placement<'_>) -> Vec<(String, String
         "SOURCE_DATE_EPOCH".to_owned(),
         recipe.released.seconds().to_string(),
     ));
+    // glibc's heap step, by the build's kind: a cargo build's compiler
+    // allocates through its own allocator ([`HEAP_STEP`]).
+    if !matches!(recipe.build, Build::Cargo(_)) {
+        environment.push(("GLIBC_TUNABLES".to_owned(), HEAP_STEP.to_owned()));
+    }
     // Every C and C++ compile of a recipe -- a cargo build's build scripts
     // and their `cc` crate too -- by its compiler; the kernel's Makefile
     // takes its own on each make line.
