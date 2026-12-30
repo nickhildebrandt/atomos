@@ -1,0 +1,31 @@
+# intranet -- the office's own pages, on both networks the router runs.
+
+description: The office's intranet
+
+networks:
+  - network: staff
+  - network: admin
+
+# Two disks that mirror each other, for the pages people keep on it.
+pools:
+  - name: data
+    disks: 2
+    datasets:
+      - name: pages
+        path: /srv/pages
+
+# Its secrets, the key a published version reaches it by among them, are in
+# a vault of its own, opened by a passphrase typed at its console at boot.
+vault:
+  unlock: passphrase
+
+# The pages are kept twice: on the pool's two disks, and in the office's
+# repository.
+acknowledge:
+  - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+    because: the pages are kept in the office's repository as well, and the pool mirrors them
+
+target: installation  # installed on the machine's own disks
+keyboard: gb
+locale: en_GB.UTF-8

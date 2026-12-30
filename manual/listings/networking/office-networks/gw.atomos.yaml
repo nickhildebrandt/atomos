@@ -1,0 +1,51 @@
+# gw -- the office's router: it runs `staff`, `admin` and `printers`, and
+# goes out by `uplink`.
+
+description: The office's router
+
+networks:
+  - network: staff
+    role: provider
+  - network: admin
+    role: provider
+  - network: printers
+    role: provider
+  - network: uplink
+
+# Where its resolver asks what it cannot answer itself.
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+# The staff's machines go out to the internet and reach the printers; no
+# route comes in from `uplink`.
+firewall:
+  routes:
+    - from: staff
+      to: uplink
+    - from: staff
+      to: printers
+
+# A version an administrator publishes arrives from the administrators'
+# network alone.
+updates: { reachable_from: [admin] }
+
+# Two disks that mirror each other, for what it keeps between starts.
+pools:
+  - name: state
+    disks: 2
+
+# The router's secrets, its certificate authority's key among them, are in a
+# vault of its own, opened by a passphrase typed at its console at boot.
+vault:
+  unlock: passphrase
+
+# What it keeps it makes again, so nothing backs it up.
+acknowledge:
+  - warning: data-without-backup
+    digest: 23ceb57fad01b25923adc3154bf2a46c34b0f9dd923ca6af9491b5733137ffab
+    because: what the router keeps -- its leases, the threat feeds' lists, its timers' records -- it makes again
+
+target: installation  # installed on the machine's own disks
+keyboard: gb
+locale: en_GB.UTF-8
+file_cache: 50%  # of the memory left once what the machine runs has its share
