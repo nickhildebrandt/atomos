@@ -344,7 +344,7 @@ pub struct Zone {
 /// dual-stack socket reaches over IPv4, and its former site-local block --
 /// dnsmasq's guard refused each. Not the benchmarks' networks, multicast
 /// or the space the IETF keeps: none is anybody's network, and the test
-/// world stands its servers in the benchmarks' (`atomos_engine::world`).
+/// world stands its servers in the benchmarks' (`atomos_test_image::world`).
 /// IPv6's other special purposes are left as they were (Q-570).
 fn unrouted() -> Vec<Prefix> {
     let refused = |scope: Scope| {

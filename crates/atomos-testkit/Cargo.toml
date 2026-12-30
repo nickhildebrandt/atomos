@@ -255,6 +255,10 @@ atomos-network-manager = { workspace = true }
 atomos-network-plan = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
+# The test world's certificate for the loopback and its authority, signed
+# as `atomos test` signs them: what a test that has no project of its own
+# is received over TLS by (src/received.rs).
+atomos-test-image = { workspace = true }
 # A kernel module unpacked as Debian compresses it, by Debian's liblzma, so
 # that what it depends on, loads around itself and the devices it is for
 # are read out of its own `.modinfo`, as depmod reads them.
