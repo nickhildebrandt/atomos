@@ -331,6 +331,7 @@ fn server_window(app_id: &str, title: &str) -> ServerWindow {
         app_id: WireString::new(app_id).unwrap_or_else(|error| panic!("{}", crate::said(&error))),
         title: WireString::new(title).unwrap_or_else(|error| panic!("{}", crate::said(&error))),
         workspace: 0,
+        attention: false,
     }
 }
 

@@ -75,6 +75,10 @@ pub struct FirstShown {
 /// One window: its toplevel, where its window geometry's corner is on the
 /// output once it is mapped, and what the window manager holds of it.
 #[derive(Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "facts of a window each independent of the others -- a window full screen may be minimised, displaced and wanting attention at once -- so no state of one enum stands for them"
+)]
 pub struct Window {
     /// The toplevel.
     pub toplevel: ToplevelSurface,
@@ -128,6 +132,12 @@ pub struct Window {
     /// which is not shown: its layout is kept as it was, on its own
     /// display, until the person moves, resizes or lays it out anew.
     pub displaced: bool,
+    /// Whether it wants the person's attention: shown, or asked to be
+    /// raised, on no ground of the focus's ([`super::Ground`]), and not
+    /// focused since.
+    pub attention: bool,
+    /// The token handed back for it before it showed, judged as it shows.
+    pub granted: Option<super::Granted>,
 }
 
 impl Window {
@@ -159,6 +169,8 @@ impl Window {
             restoring: None,
             settled: None,
             displaced: false,
+            attention: false,
+            granted: None,
         }
     }
 
@@ -396,7 +408,8 @@ impl Desktop {
 
     /// The window at `index`, whose surface is `id`, was first shown: it is
     /// numbered, put on the workspace shown, placed, and, an application's,
-    /// focused; one that covers most of the work area is maximised.
+    /// focused where a ground of the focus's holds ([`Desktop::focus_shown`]);
+    /// one that covers most of the work area is maximised.
     pub(super) fn window_mapped(&mut self, index: usize, id: &ObjectId) {
         // An application's window waits for the bar the session awaits, so
         // that it is placed in the work area as it stays (`bar`).
@@ -509,13 +522,15 @@ impl Desktop {
             self.lay_out(index);
         }
         self.tell_window(index);
-        // A dialog of a window asked to close from the overview: its client
-        // asks something before it goes.
-        if let Some(parent) = self.windows[index].toplevel.parent() {
-            self.dialog_shown(&parent.id());
-        }
-        // Mutter's `smart` focus gives a new window the focus.
-        self.activate(id);
+        // A dialog of a window the person asked to close from the overview:
+        // its client asks something before it goes, the answer to the
+        // person's act.
+        let answering = self.windows[index]
+            .toplevel
+            .parent()
+            .is_some_and(|parent| self.dialog_shown(&parent.id()));
+        // Focused on a ground alone, never for showing (R22.88).
+        self.focus_shown(index, id, answering.then_some(super::Ground::Input));
         self.settle_workspaces();
         self.lay_out_overview();
         self.returned(id);
@@ -803,7 +818,7 @@ impl Desktop {
                 .is_some_and(|at| self.windows[at].is_shown_on(index))
         });
         match next.cloned() {
-            Some(next) => self.activate(&next),
+            Some(next) => self.focus(&next, super::Ground::Succession),
             None => self.unfocus(),
         }
         self.settle_workspaces();
@@ -865,7 +880,7 @@ impl Desktop {
         self.changed = Changed::Places;
         self.pointer.stale = true;
         if follow {
-            self.activate(window);
+            self.focus(window, super::Ground::Input);
         } else if self.active.as_ref() == Some(window) {
             self.focus_next_on_workspace(window);
         }

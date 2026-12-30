@@ -223,7 +223,7 @@ impl Desktop {
     /// gone, has nothing to activate.
     pub fn commit_switcher(&mut self) {
         if let Some(window) = self.end_switcher() {
-            self.activate(&window);
+            self.focus(&window, super::Ground::Input);
             self.set_overview(false);
         }
         self.hold_keyboard(false);

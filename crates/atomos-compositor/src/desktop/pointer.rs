@@ -970,7 +970,7 @@ impl Desktop {
                     .is_some_and(|index| self.windows[index].part.is_none())
             });
         if let Some(window) = &window {
-            self.activate(window);
+            self.focus(window, super::Ground::Input);
             if logo && button == BUTTON_LEFT {
                 self.follow(window);
                 return true;

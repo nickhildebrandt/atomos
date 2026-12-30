@@ -3,7 +3,8 @@
 //! The Console on a desktop machine: a folder opened in it from Files's
 //! context menu, by the action the Console declares (decision 0329), and
 //! the person's shell its host service starts there, a command typed into
-//! its window running in it (roadmap M22.411).
+//! its window running in it (roadmap M22.411); and a window a program
+//! started from it shows takes no keys from it (roadmap M22.7).
 
 #![expect(
     clippy::print_stdout,
@@ -13,13 +14,17 @@
 use std::path::Path;
 use std::time::Instant;
 
+use atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED;
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
+use super::compositor::{self, CompositorEntry};
 use super::desktop::{
     LAUNCHER_WAITS, as_ada, as_ada_until, every_app_stopped, held_to_reference, settled,
 };
-use super::desktop_apps::{owned_from_its_unit, ran_in_its_unit};
+use super::desktop_apps::{
+    activations, focused_by_the_person, owned_from_its_unit, ran_in_its_unit,
+};
 
 /// An action an app offers on files, chosen in Files's context menu
 /// (decision 0329): with Files and the Console closed, Files is asked by
@@ -65,6 +70,10 @@ pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port:
         ),
         "Files was not asked to show the folder",
     );
+    // Shown without the focus, as a window an app shows of its own: the
+    // person gives it, as the keys pressed to it ask.
+    let _ = settled(machine, "Files shown");
+    focused_by_the_person(machine, port, key, FILES);
     held_to_reference(machine, "files-acted-folder", &[]);
     held_to_reference(machine, "files-acted-selected", &["ctrl", "a"]);
     machine
@@ -205,4 +214,111 @@ fn the_console_s_shell_runs_in_the_folder(
         listed.lines().any(|line| line.trim() == "power"),
         "the Settings started from the Console's shell listed no Power page:\n{listed}"
     );
+}
+
+/// A window that a program started from the Console shows takes no keys
+/// from it (the rulebook's R22.88; roadmap M22.7): with every app stopped,
+/// the Console opened in her home and given the focus by the person
+/// ([`focused_by_the_person`]), and `calculate` typed into it -- an alias of her shell's, written
+/// for the step, that starts the Calculator in the background, as a
+/// program run from a terminal starts, with no activation token. Once the
+/// compositor said the Calculator's window first presented, `mkdir kept`
+/// is typed: the folder is made in her home, the keys the Console's still.
+/// A compositor that focused a window for its showing alone gives them to
+/// the Calculator, and no folder is made. The alias, the folder, the
+/// Calculator and the Console go after; the compositor's entries are read
+/// by root with `root`'s key.
+pub(crate) fn a_window_a_program_of_the_console_shows_takes_no_keys(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    const CONSOLE: &str = "de.ts13.atomos.Console";
+    const CALCULATOR: &str = "de.ts13.atomos.Calculator";
+    let console = format!("app-{CONSOLE}.service");
+    every_app_stopped(machine, port, key);
+    // Her shell's own file, kept aside and put back after; one she has
+    // not is made for the step, and removed after.
+    as_ada(
+        port,
+        key,
+        &format!(
+            "rm -rf ~/kept && {{ test ! -e ~/.bashrc || cp -p ~/.bashrc ~/.bashrc-kept; }} && \
+             printf '%s\\n' \"alias calculate='{} &'\" >> ~/.bashrc",
+            atomos_programs::CALCULATOR.path
+        ),
+        "the alias could not be written",
+    );
+    let presented = |entries: &[CompositorEntry]| {
+        entries
+            .iter()
+            .filter(|entry| entry.text.contains(CALCULATOR))
+            .count()
+    };
+    let before = presented(
+        &compositor::read_by_root(port, root, &[&COMPOSITOR_WINDOW_FIRST_PRESENTED])
+            .unwrap_or_else(|| panic!("the compositor's journal could not be read")),
+    );
+    as_ada(
+        port,
+        key,
+        &activations(&[CONSOLE]),
+        "the Console could not be opened",
+    );
+    focused_by_the_person(machine, port, key, CONSOLE);
+    as_ada_until(
+        port,
+        key,
+        &format!(
+            "for shell in $(systemctl --user list-units --plain --no-legend --state=active \
+             '{}*' | cut -d' ' -f1); do readlink /proc/$(systemctl --user show -P MainPID \
+             $shell)/cwd; done",
+            atomos_peer::unit::TERMINAL_PREFIX
+        ),
+        "the Console started no shell in her home",
+        |listed| listed.lines().any(|line| line == "/home/ada"),
+    );
+    // Typed once the screen is still: a window takes the keyboard a moment
+    // after it draws, and a key pressed before is lost. Letters the
+    // layouts the machine may have agree on.
+    let _ = settled(machine, "the Console's shell");
+    machine
+        .press(&["c", "a", "l", "c", "u", "l", "a", "t", "e", "ret"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let shown = compositor::awaited(
+        machine,
+        (port, root),
+        &[&COMPOSITOR_WINDOW_FIRST_PRESENTED],
+        Timeout::Start.duration(),
+        |entries| presented(entries) > before,
+    );
+    assert!(
+        presented(&shown) > before,
+        "the Calculator started from the Console showed no window"
+    );
+    machine
+        .press(&["m", "k", "d", "i", "r", "spc", "k", "e", "p", "t", "ret"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let made = as_ada_until(
+        port,
+        key,
+        "test -d ~/kept && echo made; true",
+        "the command typed after the Calculator showed its window made no folder: the keys \
+         went to the Calculator, not the Console",
+        |said| said.trim() == "made",
+    );
+    println!("typed into the Console after the Calculator showed its window: {made}");
+    as_ada(
+        port,
+        key,
+        &format!(
+            "rm -rf ~/kept && {{ if test -e ~/.bashrc-kept; then mv ~/.bashrc-kept ~/.bashrc; \
+             else rm ~/.bashrc; fi; }} && \
+             systemctl --user stop {console} '{}*'",
+            atomos_peer::unit::TERMINAL_PREFIX
+        ),
+        "the step's alias, folder and apps could not be put away -- the Calculator ends with \
+         the shell's unit it runs in",
+    );
+    let _ = settled(machine, "the apps gone");
 }

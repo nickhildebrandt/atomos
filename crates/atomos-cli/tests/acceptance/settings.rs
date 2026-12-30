@@ -22,7 +22,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::desktop::{SLACK, as_ada, every_app_stopped, kept_picture, look_at, settled};
-use super::desktop_apps::opened;
+use super::desktop_apps::{focused_by_the_person, opened};
 use super::login::logged_in;
 use super::pooled::as_root;
 
@@ -70,7 +70,8 @@ const UNSTARTED: [&str; 3] = [
 
 /// The person's sound server lists the machine's card -- WirePlumber's
 /// word, `wpctl status`, read back whole -- and the Settings, opened by
-/// their name on the session bus as a launcher opens them, then asked for
+/// their name on the session bus and given the focus by the person
+/// ([`focused_by_the_person`]), then asked for
 /// their Sound page as a second launch asks them, show it: the screen,
 /// once still, is held to the page's reference picture, the card's name
 /// among what it shows. The Power page is asked for first, and is no
@@ -104,7 +105,7 @@ pub(crate) fn the_settings_show_the_sound_card(
     };
     println!("the person's sound server:\n{listed}");
     let started = guest_now(port, key);
-    // Opened by their name on the session bus, as a launcher opens them.
+    // Opened by their name on the session bus.
     opened(port, key, &[SETTINGS]);
     let deadline = Instant::now() + Timeout::Boot.duration();
     loop {
@@ -123,6 +124,9 @@ pub(crate) fn the_settings_show_the_sound_card(
         )]
         std::thread::sleep(Duration::from_secs(1));
     }
+    // Shown without the focus, as a window an app shows of its own: the
+    // person gives it, and the page is held to its picture as she sees it.
+    focused_by_the_person(machine, port, key, SETTINGS);
     // A second launch hands its command line to the Settings running, which
     // show the panel it names, as the shell's quick settings open one: in
     // the person's service manager, whose environment names the kit's

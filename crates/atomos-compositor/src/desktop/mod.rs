@@ -159,6 +159,7 @@ use overview::{between, close_place, miniature, scaled};
 use pointer::Pointer;
 
 pub use bar::BAR_AWAITED_US;
+pub use focus::{Granted, Ground};
 pub use input_method::{INPUT_METHOD_ANSWER_BOUND_US, INPUT_METHOD_MISSES_PASSED_OVER};
 pub use liveness::{ANSWER_BOUND_US, DIMMED, dimming};
 pub use occlusion::{SUSPEND_AFTER_US, ShownAgain, Suspension};
@@ -511,6 +512,13 @@ pub struct Desktop {
     recent: Vec<ObjectId>,
     /// The window with the focus, which is told it is activated.
     active: Option<ObjectId>,
+    /// The ground it was given the focus on ([`Ground`], the rulebook's
+    /// R22.88).
+    focused_by: Option<Ground>,
+    /// How many presses of a key or a button the person made that a client
+    /// was told of: what a token is judged against as it is used
+    /// ([`focus::Granted`]).
+    inputs: u64,
     /// Whether the compositor holds the keyboard itself: while the
     /// switcher chooses, no client has its focus.
     holding: bool,
@@ -774,6 +782,8 @@ impl Desktop {
             said,
             recent: Vec::new(),
             active: None,
+            focused_by: None,
+            inputs: 0,
             holding: false,
             away: false,
             pressed: None,

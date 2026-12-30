@@ -201,7 +201,8 @@ pub async fn items_of(
 /// Runs `action` of the application whose
 /// `org.freedesktop.Application` is `application`
 /// ([`Declared::application`]): `ActivateAction`, its string target where
-/// it has one.
+/// it has one, handed the activation `token` where there is one, so that a
+/// window the action shows takes the focus (the rulebook's R22.88).
 ///
 /// # Errors
 ///
@@ -210,13 +211,14 @@ pub async fn activate_action(
     bus: &gio::DBusConnection,
     application: &Provider,
     action: &Action,
+    token: Option<&str>,
 ) -> Result<(), Error> {
     let target = action.target.as_deref().map(ToVariant::to_variant);
     let (method, parameters) = activation::Request::Action {
         name: &action.name,
         parameter: target.as_ref(),
     }
-    .call(activation::platform_data(None));
+    .call(activation::platform_data(token));
     // `ActivateAction` answers nothing.
     called(
         bus,

@@ -37,7 +37,7 @@ use super::building::{
     build_from, enrolled_firmware, its_raw_disk, laying, signing_keys, started_from,
 };
 use super::compositor::{self, CompositorEntry};
-use super::desktop_apps::{no_app_runs, opened};
+use super::desktop_apps::{focused_by_the_person, no_app_runs, opened};
 use super::desktop_memory::{KernelFiles, readout};
 use super::desktop_mode_set::{
     VBE_WRITES, black_allowed, black_at_the_mode_set, shown_after_the_mode_set,
@@ -1770,10 +1770,11 @@ pub(crate) fn the_desktop_at_rest(machine: &Machine, port: u16, (key, root): (&P
     memory_budgets::the_desktop_s_memory_at_rest(&budgets, &ask, &as_root, &read, &stopped);
 }
 
-/// Every app of the kit, opened alone in the session by `ada` as a
-/// launcher opens it -- `Activate` called on its name on the session bus,
-/// which starts its unit ([`opened`]) -- draws its window: the screen, once
-/// still, is held to the app's reference picture. Every app the steps
+/// Every app of the kit, opened alone in the session by `ada` --
+/// `Activate` called on its name on the session bus, which starts its unit
+/// ([`opened`]) -- draws its window, which she gives the focus
+/// ([`focused_by_the_person`]): the screen, once still, is held to the
+/// app's reference picture. Every app the steps
 /// before left open is stopped first, and no app runs then, held as the
 /// exact set, none ([`no_app_runs`]), so that each is alone on the screen.
 /// The session's memory, idle with no app, and each app's, idle and alone
@@ -1811,10 +1812,9 @@ pub(crate) fn every_app_draws(
         }
         // Drawn: the screen is the background no more, and still.
         let deadline = Instant::now() + Timeout::Boot.duration();
-        let drawn = loop {
-            let shown = settled(machine, app.name);
-            if shown.share_of(BACKGROUND, 2) < 0.95 {
-                break shown;
+        loop {
+            if settled(machine, app.name).share_of(BACKGROUND, 2) < 0.95 {
+                break;
             }
             assert!(
                 Instant::now() < deadline,
@@ -1827,7 +1827,12 @@ pub(crate) fn every_app_draws(
                 reason = "debt (ci/pauses.tsv): an app's window drawn, the screen settled again every second until it is not the background; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes"
             )]
             std::thread::sleep(Duration::from_secs(1));
-        };
+        }
+        // Its window drawn without the focus, as a window an app shows of
+        // its own; the person's act gives it, and the window is held to its
+        // reference as she sees it at work.
+        focused_by_the_person(machine, port, key, identifier);
+        let drawn = settled(machine, app.name);
         let reference = references.join(format!("{}.ppm.gz", app.name));
         let drawn = unmeasured(drawn, app.name);
         let kept = kept_picture(app.name, &drawn);
@@ -1980,7 +1985,10 @@ pub(crate) fn a_command_is_found_by_its_name_and_run(machine: &Machine, port: u1
         ),
         "Files was not asked to show the folder",
     );
+    // Shown without the focus, as a window an app shows of its own: the
+    // person gives it, as the keys pressed to it ask.
     let _ = settled(machine, "Files shown");
+    focused_by_the_person(machine, port, key, FILES);
     machine
         .press_together(&["shift", "ctrl", "p"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -2195,8 +2203,8 @@ fn not_responding(entries: &[CompositorEntry]) -> usize {
 }
 
 /// The Calculator alone on the screen -- every app stopped, and it opened
-/// by its name on the session bus as a launcher opens it ([`opened`]) --
-/// its window with the focus, frozen
+/// by its name on the session bus ([`opened`]) -- its window given the
+/// focus by the person ([`focused_by_the_person`]), frozen
 /// -- its control group's freezer holding every process of the person's
 /// apps, as a main loop that hangs holds an app -- and a key pressed to it
 /// (R22.5; roadmap M22.283): the compositor asks it at the press, says it
@@ -2225,19 +2233,19 @@ pub(crate) fn a_frozen_app_is_shown_as_not_responding(
     let empty = every_app_stopped(machine, port, key);
     opened(port, key, &["de.ts13.atomos.Calculator"]);
     let deadline = Instant::now() + Timeout::Boot.duration();
-    let before = loop {
-        let shown = settled(machine, "the Calculator");
-        if shown != empty {
-            break shown;
-        }
-        // Each look the screen held still for its while (`settled`): no
-        // pause of its own between two.
+    // Each look the screen held still for its while (`settled`): no pause
+    // of its own between two.
+    while settled(machine, "the Calculator") == empty {
         assert!(
             Instant::now() < deadline,
             "the Calculator drew no window\n{}",
             tail(&plain(&machine.said()))
         );
-    };
+    }
+    // Shown without the focus, as a window an app shows of its own: the
+    // person's act gives it, as the key pressed to it asks.
+    focused_by_the_person(machine, port, key, "de.ts13.atomos.Calculator");
+    let before = settled(machine, "the Calculator with the focus");
     let said = |entries: &[CompositorEntry]| not_responding(entries);
     let answered =
         |entries: &[CompositorEntry]| instances_of(entries, &COMPOSITOR_CLIENT_RESPONDING);
@@ -2433,8 +2441,8 @@ struct Arranged {
 /// desktop the site shows, so that it is never other than what the machine
 /// draws. Every app is stopped first ([`every_app_stopped`]), whatever the
 /// claims before left open, and each of the two opened by its name on the
-/// session bus as a launcher opens it ([`opened`]). Answers the screen so
-/// held.
+/// session bus ([`opened`]) and given the focus by the person
+/// ([`focused_by_the_person`]). Answers the screen so held.
 pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Picture {
     let mut before = every_app_stopped(machine, port, key);
     // Each app opened, drawn, then dragged by an empty part of its header
@@ -2459,7 +2467,10 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Pic
         to,
     } in apps
     {
+        // Shown without the focus, below the app moved before; the person
+        // gives it the focus, which raises it.
         opened(port, key, &[identifier]);
+        focused_by_the_person(machine, port, key, identifier);
         let deadline = Instant::now() + Timeout::Boot.duration();
         let drawn = loop {
             let shown = settled(machine, identifier);

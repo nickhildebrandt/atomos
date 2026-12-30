@@ -157,7 +157,8 @@ fn overview(state: &State) -> Overview {
 }
 
 /// The desktop of the overview's tests: two windows, a third on the other
-/// workspace, Clocks focused, the overview shown.
+/// workspace wanting the person's attention, Clocks focused, the overview
+/// shown.
 fn told_shown(state: &State, client: &mut Client) {
     told(
         state,
@@ -165,7 +166,13 @@ fn told_shown(state: &State, client: &mut Client) {
         vec![
             window(1, "test.atomos.Files", "Home", 0),
             window(2, "test.atomos.Clocks", "World Clocks", 0),
-            window(3, "test.atomos.Games", "Chess", 1),
+            Event::Window {
+                window: 3,
+                app_id: "test.atomos.Games".to_owned(),
+                title: "Chess".to_owned(),
+                workspace: 1,
+                attention: 1,
+            },
             Event::Workspaces {
                 count: 3,
                 active: 0,
@@ -243,6 +250,15 @@ fn windows_captions_and_the_dock() {
         ]
         .map(|(name, running)| (name.to_owned(), running))
     );
+    // The app whose window wants the person's attention is marked urgent.
+    let urgent: Vec<String> = state
+        .dock()
+        .iter::<AppItem>()
+        .filter_map(Result::ok)
+        .filter(AppItem::urgent)
+        .map(|item| item.name())
+        .collect();
+    assert_eq!(urgent, ["Games"]);
     let captions: Vec<(u32, String)> = state
         .captions()
         .iter::<CaptionItem>()
@@ -586,23 +602,27 @@ fn a_search_and_its_results() {
     let areas = overview.areas().unwrap_or_else(|| panic!("no areas"));
     assert!(!areas.0.is_some() && !areas.1.is_some());
     assert_eq!(overview.input_region().len(), 3);
-    // Enter launches the first result -- the fixture's Clocks, which the
-    // test's fake app answers for on the bus -- and leaves the overview.
+    // Enter activates the first result -- the fixture's Clocks, which
+    // runs: the compositor brings it to the front and leaves the overview;
+    // nothing is launched, so that the app opens no second window.
     let clocks = activation::App::served("test.atomos.Clocks")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let in_front = [Request::ActivateApplication(
+        "test.atomos.Clocks".to_owned(),
+    )];
     asked.borrow_mut().clear();
     assert!(typing::enter(&search));
-    until_undrained("the app activated", || {
-        commands(&asked) == [Request::SetOverview(false)]
+    until_undrained("the app brought to the front", || {
+        commands(&asked) == in_front
     });
-    assert_eq!(clocks.activated().len(), 1);
-    // A result clicked is launched the same way.
+    // A result clicked is activated the same way.
     asked.borrow_mut().clear();
     results(&overview).emit_by_name::<()>("activate", &[&0_u32]);
-    until_undrained("the app activated", || {
-        commands(&asked) == [Request::SetOverview(false)]
+    until_undrained("the app brought to the front", || {
+        commands(&asked) == in_front
     });
-    assert_eq!(clocks.activated().len(), 2);
+    assert_eq!(clocks.activated().len(), 0);
+    drop(clocks);
     search.set_text("zzzz");
     until_undrained("no results", || state.no_results());
     assert!(texts(&overview).contains(&"No results".to_owned()));
@@ -611,15 +631,18 @@ fn a_search_and_its_results() {
     assert!(typing::enter(&search));
     drained();
     assert_eq!(commands(&asked), []);
-    // Enter pressed in the turn "cl" is typed, before GTK says the text
-    // changed, launches the first result of what is typed.
-    search.set_text("cl");
+    // Enter pressed in the turn "music" is typed, before GTK says the text
+    // changed, launches the first result of what is typed: the Music,
+    // which does not run, activated on the bus, and the overview left.
+    let music = activation::App::served("test.atomos.Music")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    search.set_text("music");
     assert!(typing::enter(&search));
     until_undrained("the app activated", || {
         commands(&asked) == [Request::SetOverview(false)]
     });
-    assert_eq!(clocks.activated().len(), 3);
-    drop(clocks);
+    assert_eq!(music.activated().len(), 1);
+    drop(music);
     // Escape clears the text, then leaves the overview.
     asked.borrow_mut().clear();
     search.emit_by_name::<()>("stop-search", &[]);
@@ -798,6 +821,24 @@ fn the_dock_activates_and_launches() {
     });
     assert_eq!(music.activated().len(), 1);
     drop(music);
+    // A result of the search for Clocks, an item that knows nothing of
+    // its windows, brings it to the front as well: it runs by the windows
+    // the compositor told, and starts no second window.
+    asked.borrow_mut().clear();
+    let found = AppItem::new(
+        "test.atomos.Clocks.desktop",
+        "Clocks",
+        &atomos_shell::app_item::icon_of(None),
+    );
+    let context = gio::AppLaunchContext::new();
+    let activated = glib::MainContext::default().block_on(state.activate(&found, &context));
+    assert!(activated.is_ok(), "{activated:?}");
+    assert_eq!(
+        commands(&asked),
+        [Request::ActivateApplication(
+            "test.atomos.Clocks".to_owned()
+        )]
+    );
     // A position past the dock does nothing; an app without a desktop
     // entry cannot be launched, which the journal is told.
     asked.borrow_mut().clear();

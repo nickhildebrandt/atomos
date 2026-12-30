@@ -45,6 +45,7 @@ fn a_token_is_answered_with_what_it_was_asked_for_and_handed_back_once() {
     let mut world = World::new();
     let activation: XdgActivationV1 = world.bind(1);
     let surface = world.surface();
+    world.server.inputs = 41;
     let request = activation.get_activation_token(&world.queue(), ());
     request.set_serial(7, &world.seat);
     request.set_app_id(common::wire("de.ts13.atomos.TextEditor"));
@@ -70,6 +71,9 @@ fn a_token_is_answered_with_what_it_was_asked_for_and_handed_back_once() {
     assert_eq!(asked.access, Access::Public);
     assert_eq!(asked.client, Some(world.client.id()));
     assert_eq!(asked.created_us, world.server.now_us);
+    // Stamped with the person's presses so far, which the compositor
+    // reads again as the token is used.
+    assert_eq!(asked.inputs, 41);
     assert_eq!(world.server.activation.held(world.server.now_us), 1);
     // A token handed out outlives its request object.
     request.destroy();
@@ -78,6 +82,7 @@ fn a_token_is_answered_with_what_it_was_asked_for_and_handed_back_once() {
     world.assert_served();
     let (data, activated) = world.server.activations.last().expect("an activation");
     assert_eq!(data.app_id.as_deref(), Some("de.ts13.atomos.TextEditor"));
+    assert_eq!(data.inputs, 41);
     assert_eq!(activated, &world.on_server::<ServerSurface>(&shown));
     // Used once, it is gone.
     activation.activate(common::wire(token), &shown);
@@ -181,6 +186,7 @@ fn of(holder: Option<Holder>, app: usize, now_us: i64) -> TokenData {
         client: None,
         holder,
         created_us: now_us,
+        inputs: 0,
     }
 }
 

@@ -174,6 +174,7 @@ pub(crate) fn window(window: u32, app_id: &str, title: &str, workspace: u32) -> 
         app_id: app_id.to_owned(),
         title: title.to_owned(),
         workspace,
+        attention: 0,
     }
 }
 

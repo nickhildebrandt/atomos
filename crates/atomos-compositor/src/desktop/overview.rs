@@ -1060,13 +1060,15 @@ impl Desktop {
 
     /// A dialog of the window of `parent` shown: where that window is
     /// asked to close from the overview, its client asks something before
-    /// it goes, and the overview is left so that the dialog, focused as
-    /// every new window is, can be answered -- as gnome-shell's `Workspace`
-    /// selects a closing window's new transient.
-    pub(super) fn dialog_shown(&mut self, parent: &ObjectId) {
-        if self.management.overview.shown && self.departure(parent).is_some() {
+    /// it goes, and the overview is left so that the dialog, focused for
+    /// the person's act, can be answered -- as gnome-shell's `Workspace`
+    /// selects a closing window's new transient. Whether it was so.
+    pub(super) fn dialog_shown(&mut self, parent: &ObjectId) -> bool {
+        let answering = self.management.overview.shown && self.departure(parent).is_some();
+        if answering {
             self.show_overview(false);
         }
+        answering
     }
 
     /// The slot of the window of `id`, where the overview has one.
@@ -1145,7 +1147,7 @@ impl Desktop {
         }
         match self.overview_window_at(point) {
             Some(id) => {
-                self.activate(&id);
+                self.focus(&id, super::Ground::Input);
                 self.show_overview(false);
             }
             None => self.show_overview(false),
@@ -1411,7 +1413,7 @@ impl Desktop {
     /// overview left; where none is, nothing.
     pub fn overview_choose(&mut self) {
         if let Some(window) = self.management.overview.highlighted.clone() {
-            self.activate(&window);
+            self.focus(&window, super::Ground::Input);
             self.show_overview(false);
         }
     }
