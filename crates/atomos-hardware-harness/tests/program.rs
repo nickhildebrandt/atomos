@@ -39,7 +39,7 @@ fn the_program_lists_every_claim_a_line() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "suspend\npower\nthermal\ngpu\nrenderer\ncursor-plane\npointer-latency\ntouchpad-latency\ngestures\nclicks\noverview\nwindow-switcher\nfiles-resize\nfiles-resize-reference\nlid\ncamera\nsound\nwifi\nidle-memory\nrollback-trial\nrollback\nboot-authority\nunlock-policy\ntpm-parameters\nidle-lit\nidle-blanked\nattack-surface\napp-memory\nstorm\nseal-opening\nrestore-rate\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\ncapture tpm\ncapture variables\ncapture sound\ncapture camera\ncapture wifi\ncapture bluetooth\ncapture devices\ncapture kdf\n"
+        "suspend\npower\nthermal\ngpu\nrenderer\ncursor-plane\npointer-latency\ntouchpad-latency\ngestures\nclicks\noverview\nwindow-switcher\nfiles-resize\nfiles-resize-reference\napp-motion\nclick-after-drag\nlid\ncamera\nsound\nwifi\nidle-memory\nrollback-trial\nrollback\nboot-authority\nunlock-policy\ntpm-parameters\nidle-lit\nidle-blanked\nattack-surface\napp-memory\nstorm\nseal-opening\nrestore-rate\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\ncapture tpm\ncapture variables\ncapture sound\ncapture camera\ncapture wifi\ncapture bluetooth\ncapture devices\ncapture kdf\n"
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
@@ -165,4 +165,70 @@ fn a_capture_asked_of_a_laid_out_machine_answers_its_record() {
             .join("run/atomos-hardware-harness/capture-display.tar")
             .exists()
     );
+}
+
+/// A run stopped while it acts in a session ends as a shell says `SIGTERM`
+/// ended it, 143, by the program's own thread for its stopping signals --
+/// the one that lets go of what the run pressed and sets back what it
+/// changed -- not by the signal's default, which would leave both. Here
+/// `overview` waits for a quiet seat on a laid-out machine whose one
+/// person's device is a FIFO no one writes: the test's opening of its
+/// other end returns once the program watches it, and the stop comes then.
+#[test]
+fn a_run_stopped_while_it_waits_ends_as_its_signal_s_thread_ends_it() {
+    use std::os::fd::AsFd as _;
+
+    use atomos_syscall::fs::{CWD, FileType, Mode, mknodat};
+    use atomos_syscall::process::{PidfdFlags, pidfd_open, pidfd_send_signal};
+    use atomos_syscall_process::process::{Pid, Signal};
+    use atomos_testkit::timeout::Timeout;
+
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let root = directory.path();
+    let device = root.join("sys/class/input/event7/device");
+    std::fs::create_dir_all(device.join("id")).expect("laid out");
+    std::fs::write(device.join("id/vendor"), "046d\n").expect("written");
+    std::fs::write(device.join("id/bustype"), "0003\n").expect("written");
+    std::fs::write(device.join("name"), "a person's keyboard\n").expect("written");
+    std::fs::create_dir_all(root.join("dev/input")).expect("laid out");
+    let node = root.join("dev/input/event7");
+    mknodat(
+        CWD,
+        node.as_path(),
+        FileType::Fifo,
+        Mode::from_raw_mode(0o600),
+        0,
+    )
+    .expect("a FIFO");
+    let mut child = atomos_testkit::run::command(PROGRAM)
+        .args(["overview", "--root"])
+        .arg(root)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("the program started");
+    // Opening a FIFO to write returns once it is open to read: the program
+    // took its signals before, and watches the device now.
+    let (opened, watched) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = opened.send(std::fs::OpenOptions::new().write(true).open(&node));
+    });
+    let writer = watched
+        .recv_timeout(Timeout::Start.duration())
+        .expect("the program watches the device")
+        .expect("the FIFO's other end");
+    let pid = i32::try_from(child.id())
+        .ok()
+        .and_then(Pid::from_raw)
+        .expect("its ID");
+    let process = pidfd_open(pid, PidfdFlags::empty()).expect("its descriptor");
+    pidfd_send_signal(process.as_fd(), Signal::TERM).expect("stopped");
+    assert!(
+        atomos_testkit::run::ended(&child, Timeout::Answer).expect("waited for"),
+        "the program did not end"
+    );
+    let status = child.wait().expect("its status");
+    assert_eq!(status.code(), Some(143), "{status:?}");
+    drop(writer);
 }

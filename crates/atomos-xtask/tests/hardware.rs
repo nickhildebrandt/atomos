@@ -35,7 +35,8 @@ const NEW: &str = "22222222-2222-4222-8222-222222222222";
 /// last repeated -- `record`, what the claim wrote to its output, `archive`,
 /// the archive a capture wrote, `script`, the status the harness's script
 /// ends with, `exit`,
-/// the status its program ended with, and a status file per step that is
+/// the status its program ended with, `mark`, the status the look for the
+/// test machine's mark ends with (none: marked), and a status file per step that is
 /// to fail (`remove`, set, the connection lost as a capture's archive is
 /// taken away); `record.<claim>`, where there is one, is what that claim
 /// wrote; `journal`, the session unit's entries of the boot asked for, as
@@ -68,6 +69,8 @@ case "$command" in
       down) unreached ;;
       key) refused ;;
     esac ;;
+  "test -e /var/lib/atomos-hardware-harness/test-machine")
+    exit "$(status mark)" ;;
   "install -d -m 0700 /run/atomos-hardware-harness")
     echo "install: cannot create directory" >&2; exit "$(status install)" ;;
   "install -m 0700 /dev/stdin /run/atomos-hardware-harness/atomos-hardware-harness")
@@ -316,6 +319,59 @@ fn a_claim_is_asked_as_a_unit_of_the_machine_and_its_record_kept_in_the_trend() 
     );
     assert!(errors.contains("uvcvideo drives HP HD Camera"), "{errors}");
     assert!(errors.contains("trend.jsonl"), "{errors}");
+}
+
+/// A claim that starts the person's apps anew is asked of a marked test
+/// machine alone: the mark looked for first, by the machine's own file;
+/// where it is not there, the run is refused, unmet (2), said why, and
+/// nothing is copied; where it is, the claim is asked as every claim is.
+#[test]
+fn a_claim_that_starts_the_apps_anew_is_asked_of_a_marked_machine_alone() {
+    let unmarked = Case::new("old");
+    unmarked.set("mark", "1");
+    let program = unmarked.path("program");
+    let asked = |case: &Case| {
+        case.run(&[
+            "run",
+            "--machine",
+            "root@192.0.2.7",
+            "--program",
+            program.to_str().expect("text"),
+            "app-motion",
+        ])
+    };
+    let (status, _, errors) = asked(&unmarked);
+    assert_eq!(status, Some(2), "{errors}");
+    assert!(
+        errors.contains(
+            "root@192.0.2.7 carries no test machine's mark, \
+             /var/lib/atomos-hardware-harness/test-machine: app-motion starts its person's apps anew"
+        ),
+        "{errors}"
+    );
+    let log = unmarked.log();
+    assert!(
+        log.lines().last().is_some_and(
+            |line| line.ends_with("test -e /var/lib/atomos-hardware-harness/test-machine")
+        ),
+        "{log}"
+    );
+    assert!(!unmarked.path("copied").exists());
+    assert_eq!(unmarked.rows().len(), 0);
+    let marked = Case::new("old");
+    marked.set("record", &record("held"));
+    let (status, _, errors) = asked(&marked);
+    assert_eq!(status, Some(0), "{errors}");
+    let log = marked.log();
+    let looked = log
+        .lines()
+        .position(|line| line.ends_with("test -e /var/lib/atomos-hardware-harness/test-machine"));
+    let copied = log
+        .lines()
+        .position(|line| line.ends_with("install -d -m 0700 /run/atomos-hardware-harness"));
+    assert!(looked.is_some() && looked < copied, "{log}");
+    // A claim that starts no app is not looked for (the trend test above
+    // asks `suspend` and names every command).
 }
 
 #[test]

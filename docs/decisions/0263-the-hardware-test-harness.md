@@ -5,7 +5,7 @@ owner's "the laptop is entirely yours; test, test, test", voice 2026-12-22,
 and Q-586: the test laptop runs the hardware tests by itself) ·
 **Paragraphs:** §3, §5, §5d rule 3, §7, §10, §15.15 · **Roadmap:**
 [M22.33](../planning/roadmap.md), M22.102 ·
-**Measurement:** [0184](../measurements/0184-the-test-laptop-s-hardware-claims.md), [0521](../measurements/0521-the-test-laptop-s-seal-opening-and-its-disk-s-restore-rate.md) ·
+**Measurement:** [0184](../measurements/0184-the-test-laptop-s-hardware-claims.md), [0521](../measurements/0521-the-test-laptop-s-seal-opening-and-its-disk-s-restore-rate.md), [0248](../measurements/0248-the-apps-motions-on-the-test-laptop.md) ·
 **Amended by:** [0343](0343-the-statistics-of-every-measurement.md): the
 verdict `undecided`, a latency claim's run whose samples did not decide its
 budget, its runs on a machine and image combined by `cargo xtask hardware`;
@@ -227,6 +227,8 @@ A trend therefore never mixes a software rasteriser's figures into a GPU's.
 | `gestures` | the virtual touchpad of up to four fingers (four multitouch slots, the `BTN_TOOL_*` key of each count of fingers) played through libinput: two fingers moved together (scrolling), a pinch of two drawn apart, a hold of two kept still past libinput's hold timeout, a swipe of three and of four fingers, a frame every 10 ms and 700 ms between gestures; recorded, its client's side judged by the test that asks it -- the QEMU tests that put the program on a machine's `/run` over SSH: the desktop machine's, where a GTK program under the pointer hears the scroll, the pinch and the hold and no swipe of the desktop's, a kiosk's GTK window, which hears every swipe too, and a kiosk's page, which Chromium zooms by the pinch (added 2026-12-25, touchgestures) | M22.425, M22.33 |
 | `overview`, `window-switcher` | the shell's two keyboard animations on the machine's own panel, keys typed through a uinput keyboard: Super let go opens the overview (250 ms), the switcher's popup fades out on Alt's release (100 ms); each run marked as the fluidity harness's trigger, judged per run and as a batch with dropped frames gated (decision 0225), while each of the overview's frames still redraws the whole output (D-36); the recorder starts before the keys, and a run that fails half-way is finished -- its held keys let go -- and closed as a whole run is, never escaped (Escape alone reaches the focused window, Alt+Escape cycles the windows). Asked of the coordinator's shellpolish decision of 2026-12-22: it holds before M22 is "Feature done" | R22.53, FL-3, FL-20 to FL-22, D-36, M22.33 |
 | `files-resize`, `files-resize-reference` | Files' grid over a folder of 10,000 files the claim lays out in the person's home, its window resized from its left edge a logical pixel at each refresh -- the placing pointer's steps timed a quarter of a refresh after the panel's blanks -- from the middle of the screen to its left edge and back, judged per run and as a batch with dropped frames gated (decision 0225) and each step shown by the next refresh; the folder opened by the overview's search, the window placed by the compositor's tiling and its drag, the 5,000th item focused and five selected by the grid's keys; GNOME Files, opened by its operator, recorded beside it (amendment of 2026-12-25 below) | M22.398, M22.394, R22.53, FL-3, FL-20 to FL-22 |
+| `app-motion` | every motion of the desktop's apps a key starts, against decision 0257's table: views crossfaded and places faded in (200 ms), bars revealed (GTK's 250 ms), dialogs' floating sheet opened (332 ms) and closed (126 ms; libadwaita 1.7's spring, its first whole millisecond within epsilon), menus shown at once -- in the twelve apps of the desktop (the Weather and the Document Scanner among them; a list moves with its view, never by a key of its own, and the Scanner's scan is not pressed). A marked test machine's alone, after a quiet seat; a text cursor's blink told apart by GTK's rhythm, the person's settings left alone (below). Each app is started anew before its steps through the person's own service manager -- `RestartUnit` on its private socket, done at its job's `JobRemoved` -- so that its new window is in front, focused, on its first view; keys are pressed by their place on the keyboard, which a QWERTY or QWERTZ layout -- the laptop's German among them -- gives the meanings the apps' shortcuts name (AZERTY or Dvorak would not). Per step, five runs: the first frame after the keys (two refreshes at the 95th percentile), the frames dropped between the motion's first and last new frame (none), a stillness within its duration a freeze whose blanks are dropped, and its length (between half its duration and the duration and two refreshes); the keys back to the first view are pressed inside the recording, so that a menu's one frame is a change the fluidity harness can judge (measurement 0248) | R20.6, R20.11, FL-3, FL-17, FL-20 to FL-22, M12.94, decision 0257 |
+| `click-after-drag` | a click after a drag reaches a button: the Calculator, started anew, dragged by its header bar through the placing pointer, spanned over the output's mode -- the window must follow, two new frames at least -- and its primary menu's button, where the drag took the window, clicked: a new frame within 600 ms of the click is its answer (a menu draws at once). Three runs; the places are the QEMU reference's, moved with the one connected output's centre, as new windows are centred. A marked test machine's alone, after a quiet seat; the entry's blink told apart by GTK's rhythm. The fault block pointergrab mended: a menu's grab refused by the compositor left the app taking no press | R23.2, decision 0116 |
 | `camera` | a capture node bound to its driver | R22.22, M22.33 |
 | `sound` | a card with playback and capture | M22.33 |
 | `wifi` | `wpa_supplicant` asked over the system bus (`fi.w1.wpa_supplicant1`, the interface's `CurrentAuthMode`), as the project's Wi-Fi claims ask it: associated by SAE alone | the cryptography standard of 2026-12-13, M22.33 |
@@ -1274,3 +1276,104 @@ to libinput.
 
 Like `gestures`, the claim judges nothing of what the session did: the
 client's side is the test's, which asked it.
+## Amended 2026-12-24: the apps' motions, and why their frames are not judged as the shell's
+
+The owner (voice, 2026-12-23 ~07:50): the apps' animations are still a
+little slow sometimes; everywhere they should be uniform and smooth
+(roadmap M12.94). The claim `app-motion` above asks it of the machine's
+own panel. Two choices differ from `overview` and `window-switcher`, and
+measurement 0248 shows why:
+
+- **An app's motion is counted between its first and its last new
+  frame**, not over its whole duration. GTK draws only what changed, and
+  the end of an eased motion -- a revealer's ease-out, a spring settling --
+  moves less than a pixel a frame, so its last refreshes draw nothing
+  (a bar's 250 ms reveal drew 167 to 217 ms of frames). The
+  fluidity harness's rule, a frame at every blank of the duration, holds
+  the compositor's motions, which draw every frame; held to an app's it
+  fails motions a person sees as whole. A stillness of six refreshes or
+  more ends the motion only past its duration and two refreshes; a
+  frame within them after one is the motion's own, and the stillness a
+  freeze whose blanks are dropped. A change that draws less than half
+  its duration was not animated, and fails.
+- **The app is started anew, not raised.** The compositor focuses a window
+  only for the person's input or when it is first shown, and the harness
+  is a program in the background; a restart through the person's own
+  service manager gives a window in front, on its first view. It is that
+  manager's `RestartUnit` of the app's own unit, asked as `app-memory`
+  asks the manager its starts (the harness's one client of it,
+  `manager.rs`): as root on its private socket, which admits root, the
+  job waited for by its `JobRemoved` signal, never by polling the unit.
+
+## Amended 2026-12-24: the claims that act in a person's session
+
+The claims that press keys, move the pointer or start the apps --
+`gpu`, `pointer-latency`, `touchpad-latency`, `overview`,
+`window-switcher`, `app-motion`, `click-after-drag`, `lid`, and `capture
+frames`, which runs them -- act in the session of whoever is at the
+machine. The coordinator's rulings of 2026-12-24 10:05 hold them so:
+
+- **Test machines alone, by the machine's own mark.** `app-motion`,
+  `click-after-drag` and `capture frames` start the person's apps anew,
+  which loses whatever is unsaved in them. They run only on a machine
+  carrying the file `/var/lib/atomos-hardware-harness/test-machine`,
+  which its keeper lays and a reboot keeps: unmet elsewhere, unasked.
+  `cargo xtask hardware` looks for the same file over SSH before it
+  copies the program, and refuses the run (status 2) where it is not
+  there. The refusal is the machine's, not a flag the caller sets: a
+  flag is forgotten or copied into a script, a file on the machine is
+  where the machine is.
+- **A quiet seat first.** A claim that acts in the session waits until no
+  person's input came from any input device for 30 minutes, the
+  devices' event nodes opened read-only and watched by `poll` (an
+  event, never a look at a counter); input within them makes the claim
+  unmet, naming the device. The harness's own uinput devices are no
+  person's: a device of its vendor on the virtual bus is passed over.
+  Only input counts: a device whose node hangs up went away, and is
+  watched no more. The controller adds the 30 minutes to the claim's
+  time, named or sized. The claims added since that inject input too --
+  `cursor-plane`, `gestures`, `clicks`, `files-resize`,
+  `files-resize-reference`, `idle-lit`, `idle-blanked` and `capture
+  gestures` -- are not held to the quiet seat: some are asked by the
+  desktop machine's QEMU tests, which would wait its 30 minutes each
+  time. Whether they are is open, the coordinator's (block appmotion's
+  report of 2026-12-30).
+- **Nothing left held.** Every key and button a virtual device holds is
+  let go as the device is taken away, the finger lifted first -- when the
+  claim ends, when it fails and drops the machine unasked, and when the
+  program is stopped by `SIGTERM`, `SIGINT` or `SIGHUP`, whose one thread
+  does every undo still registered and ends the program as a shell says
+  a signal ended it (128 and the signal's number). The machine's devices
+  and what they hold are kept behind one lock, which the signal's thread
+  takes too, and one way lets them go for all three (`injection.rs`). `SIGKILL` leaves only the kernel's
+  release of a removed device. A run that failed at 00:49 the same day
+  left the laptop's apps taking no clicks; whatever its cause there
+  (block pointergrab proved it the compositor's), a harness that leaves
+  nothing held is never one.
+- **The person's settings left alone; the blink told apart by time.** A
+  focused text's caret blinks, and a claim counting an app's frames
+  counts its frames as the motion's (five of measurement 0248's dialogs
+  went on drawing for 583 to 916 ms). The harness writes none of the
+  person's settings: writing their `cursor-blink` on their session bus,
+  which admits them alone, needs a program run as them or an unsafe change
+  of user, and each needs a grant the owner gives (CONTRIBUTING §3 and
+  §15; D-20261223-0809-4), which the coordinator's ruling of 2026-12-24
+  18:30 asks for none of. `app-motion` and `click-after-drag` tell the
+  blink's frames from the motion's by GTK's own rule instead (GTK 4.18.6,
+  `gtktext.c` and `gtktextview.c`: `blink_cb`, `blink_alpha`): a cycle of
+  `gtk-cursor-blink-time`, 1,200 ms by default, in which only the two
+  fades draw, each a quarter cycle long, one every half cycle. The
+  kernel's trace says when frames were latched, not what they repainted,
+  so the rule is told by time: a burst of new frames no longer than a
+  fade, whose end lies whole half cycles from another burst's end, is a
+  fade; a longer burst so placed is a motion a fade joined, its last
+  quarter cycle the fade's. A frame in a fade is neither a motion's nor a
+  click's answer. A run whose first new frame lies in one has no first
+  frame judged, one whose motion reaches a fade within its duration has
+  no length judged, and a click run whose every frame after the click
+  lies in fades is not counted -- each said, and counted as
+  `blinked-runs`. A step that keeps nothing judged is not judged: invalid,
+  never held or failed by a blink. Each step records a whole blink cycle
+  past its duration, so that a fade that joins a motion's end has its
+  next fade in the trace to prove it. What it cannot tell: a person whose
+  blink time is not GTK's default, whose fades the rule does not find.

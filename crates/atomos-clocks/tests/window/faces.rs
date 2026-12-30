@@ -10,6 +10,7 @@
 )]
 
 use std::path::Path;
+use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_clocks::application::PROGRAM;
@@ -18,10 +19,11 @@ use atomos_clocks::messages::DOMAIN;
 use atomos_clocks::panel::Panel;
 use atomos_clocks::settings::keys as setting;
 use atomos_clocks::window::Window;
-use atomos_desktop_kit::motion::Transition;
+use atomos_desktop_kit::motion::{DURATION, Transition};
 use atomos_desktop_kit::{program, shortcuts};
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{accessibility, picture, translations};
+use atomos_desktop_testkit::{accessibility, motion, picture, translations};
+use atomos_testkit::timeout::Timeout;
 
 use crate::{
     MINUTE, act, advance, bus_drained, clock, descendants, fresh_settings, golden, key_pressed,
@@ -41,6 +43,10 @@ pub(crate) fn face_tests() -> Vec<Test> {
         ),
         test("the_faces_are_switched_and_the_face_kept", faces_switched),
         test("the_faces_crossfade_as_peer_views", faces_crossfade),
+        test(
+            "the_alarms_face_crossfades_in_from_the_world_face",
+            alarms_crossfaded_in,
+        ),
         test("the_header_offers_what_the_face_adds", header),
         test(
             "escape_is_the_face_s_and_leaves_only_the_standalone_page",
@@ -262,6 +268,66 @@ fn faces_crossfade() {
             Some(Transition::Content)
         );
     }
+    window.destroy();
+}
+
+/// Verifies: R20.6, R20.11. Technique: scenario. Oracle: observation.
+///
+/// Alt+2 on the World face crossfades the Alarms face in, frame by frame:
+/// with animations on, as on a desktop, `win.set-page` with the Alarms
+/// face -- the action the key names -- starts the faces' stack's
+/// crossfade, which GDK's frame clock records until the stack's transition
+/// ends. It ends within an answer's time, draws three frames or more and
+/// lasts half the one duration or more: crossfaded, not cut. No upper
+/// bound: the headless display draws in software on a shared machine,
+/// where a speed is liveness alone; the laptop's speed is the hardware
+/// claim `app-motion`'s step `world-to-alarms` (measurement 0248).
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which the test harness shows with the test, are no tool's output (CONTRIBUTING.md section 6b)"
+)]
+fn alarms_crossfaded_in() {
+    let window = window(Panel::World.word());
+    let stack = window
+        .world()
+        .ancestor(adw::ViewStack::static_type())
+        .and_downcast::<adw::ViewStack>()
+        .unwrap_or_else(|| panic!("no stack of the faces"));
+    let frames = motion::animated(|| {
+        motion::recorded(
+            &stack,
+            || {
+                WidgetExt::activate_action(
+                    &window,
+                    "win.set-page",
+                    Some(&Panel::Alarm.word().to_variant()),
+                )
+                .unwrap_or_else(|error| panic!("win.set-page: {}", said(&error)));
+            },
+            || stack.is_transition_running(),
+            Timeout::Answer.duration(),
+        )
+    })
+    .unwrap_or_else(|| panic!("the crossfade to the alarms did not end in time"));
+    println!(
+        "READ world to alarms: {} frames in {:?}, the app's work per frame p50 {:?}, max {:?}",
+        frames.work.len(),
+        frames.span,
+        frames.work_at::<50>(),
+        frames.most_work()
+    );
+    assert_eq!(
+        stack.visible_child_name().as_deref(),
+        Some(Panel::Alarm.word())
+    );
+    assert_eq!(window.panel(), Panel::Alarm);
+    assert!(frames.work.len() >= 3, "{frames:?}");
+    // The crossfade counts from the frame before the change, so its span
+    // may be short of the duration by a refresh or two.
+    assert!(
+        frames.span >= Duration::from_millis((DURATION / 2).into()),
+        "{frames:?}"
+    );
     window.destroy();
 }
 
