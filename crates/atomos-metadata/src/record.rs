@@ -19,9 +19,15 @@ use crate::container::delta::{Delta, Piece};
 use crate::container::{self, Format, Item, Layout, Part, Region, Written, jpeg, png};
 use crate::exif::{self, Exif};
 use crate::iptc::{self, Iim, resources};
-use crate::semantic::{Class, Property, Value};
+use crate::semantic::{Class, Property, THUMBNAIL_RESOURCES, Value};
 use crate::tiff::{self, Entry};
 use crate::xmp;
+
+/// How many images deep -- a further image's, a thumbnail's, an image's of
+/// them -- the images within a file are read: a camera's file holds them one
+/// deep, and each depth is a frame of the stack, which a file of nested
+/// further images could otherwise drive past it (REQ-METADATA-20).
+pub(crate) const DEEPEST_IMAGE: usize = 8;
 
 /// The largest standard XMP packet a JPEG holds before the rest goes into
 /// an Extended XMP (XMP Part 3, 1.1.3.1).
@@ -39,10 +45,33 @@ const TIFF_RESOURCES: u16 = 34_377;
 /// The `xmpNote` property naming an Extended XMP's GUID.
 const HAS_EXTENDED: &str = "HasExtendedXMP";
 
-/// Photoshop's resources that copy a file's EXIF (1058) and XMP (1060), which
-/// no reader reads (Photoshop File Formats Specification, image resource
-/// IDs): a strip takes them out, and until then they are named unread.
-pub(crate) const PHOTOSHOP_COPIES: [u16; 2] = [0x0422, 0x0424];
+/// Whether Photoshop's resource `block` is one no model reads: neither the
+/// IIM nor its digest, nor one that shows the content
+/// ([`resources::shows_the_content`]), nor a thumbnail of a JPEG or of raw
+/// pixels alone. What it holds cannot be told -- Photoshop's copies of EXIF
+/// and XMP, a URL, the document's name in its slices, a thumbnail of
+/// another format -- so a strip takes it out, and until then it is named
+/// unread.
+pub(crate) fn is_unread_resource(block: &resources::Block) -> bool {
+    let read = matches!(block.id, resources::IPTC | resources::IPTC_DIGEST)
+        || resources::shows_the_content(block)
+        || (THUMBNAIL_RESOURCES.contains(&block.id)
+            && (resources::thumbnail(&block.data).is_some()
+                || resources::is_raw_thumbnail(&block.data)));
+    !read
+}
+
+/// Whether the thumbnail resource `data` holds a JPEG under the header its
+/// frame makes ([`resources::jpeg_thumbnail`]), whose fields then hold no
+/// byte of their own; a strip writes every header so.
+fn is_written_thumbnail(data: &[u8]) -> bool {
+    resources::thumbnail(data)
+        .and_then(|image| {
+            let (width, height) = jpeg::frame_size(image)?;
+            resources::jpeg_thumbnail(image, width, height)
+        })
+        .is_some_and(|written| written == data)
+}
 
 /// The private tags (TIFF 6.0, section 2: numbered above 32767) of an image
 /// directory that say how its content is read, kept by a strip: TIFF/EP's
@@ -60,21 +89,41 @@ const DNG_UNREAD: [u16; 6] = [50_735, 50_740, 50_741, 50_781, 50_827, 50_828];
 /// The DNG tags a strip keeps but [`DNG_UNREAD`].
 const DNG_TAGS: std::ops::RangeInclusive<u16> = 50_706..=52_600;
 
-/// Whether `tag`, a value of an image directory, is a private tag no model
-/// reads: what it holds cannot be told, so a strip takes it out and
-/// [`Record::held`] names it until then. A tag of a form, of a model
-/// (XMP's, IPTC's, Photoshop's) and of the content stays.
-pub(crate) fn is_unread_tag(tag: u16) -> bool {
+/// Whether `entry`, a value of a directory standing at `standing`
+/// ([`Exif::entries`]), is one no model reads: what it holds cannot be
+/// told, so a strip takes it out and [`Record::held`] names it until then.
+/// Such are an entry of a kind no standard defines in any directory --
+/// TIFF 6.0 (section 2) has a reader pass over it, so its count and its
+/// four bytes may hold anything -- a maker note in any directory, the
+/// maker's own structure, which may hold any class (the capture time and
+/// its zone, the serial numbers, the owner's name), and a private tag of
+/// an image directory ([`is_unread_tag`]).
+pub(crate) fn is_unread(entry: &Entry, standing: exif::Standing) -> bool {
+    tiff::unit(entry.kind).is_none()
+        || entry.tag == tiff::MAKER_NOTE
+        || (standing.is_image() && is_unread_tag(entry.tag, standing == exif::Standing::First))
+}
+
+/// Whether `tag`, a value of an image directory -- IFD0 where `first` --
+/// is a private tag no model reads. A tag of an image directory's form, of
+/// a model (XMP's, IPTC's, Photoshop's) and of the content is read, and in
+/// IFD0 a tag of the Exif directory's that TIFF/EP (5.2) places there
+/// ([`exif::TIFF_EP`]), read as the Exif directory's; any other tag of
+/// another directory's form is not -- the owner placed in IFD0, or the
+/// capture time placed in a further page, is no form any property reads
+/// there.
+fn is_unread_tag(tag: u16, first: bool) -> bool {
     let read = CONTENT_TAGS.contains(&tag)
         || [TIFF_XMP, TIFF_IPTC, TIFF_RESOURCES].contains(&tag)
         || (DNG_TAGS.contains(&tag) && !DNG_UNREAD.contains(&tag))
+        || (first && exif::TIFF_EP.contains(&tag))
         || Property::ALL.iter().any(|property| {
             property
                 .forms()
                 .iter()
                 .chain(property.companions())
                 .any(|form| match form {
-                    crate::semantic::Form::Exif(_, number)
+                    crate::semantic::Form::Exif(exif::Ifd::Image, number)
                     | crate::semantic::Form::Windows(number) => *number == tag,
                     _ => false,
                 })
@@ -103,6 +152,12 @@ pub enum Error {
     /// A value of another shape than its property's.
     #[error("the value given is no {0}'s value")]
     Shape(&'static str),
+    /// A text given with a character XML 1.0 does not hold -- a C0 control
+    /// character but a tab, a line feed and a carriage return, or U+FFFE or
+    /// U+FFFF -- which no value read holds: the semantic view reads such a
+    /// character as U+FFFD, and an XMP form could not hold it.
+    #[error("the {0} given holds a character no XMP packet holds")]
+    Character(&'static str),
     /// A property a person does not edit: corrected by a transform, or
     /// stripped.
     #[error("the {0} is not edited, only corrected or stripped")]
@@ -111,7 +166,8 @@ pub enum Error {
     #[error("no random bytes for a new identifier")]
     Random(#[source] atomos_cryptography::random::Unavailable),
     /// A further image the Multi-Picture index names, at this offset of
-    /// the file, that does not read: no strip can take a class out of it.
+    /// the file, that does not read, or lies deeper within further images
+    /// than eight images: no strip can take a class out of it.
     #[error("the further image at {0} does not read, so no strip can take a class out of it")]
     Picture(usize),
     /// A TIFF's piece -- a strip, a tile, a thumbnail -- named by the tag of
@@ -119,6 +175,15 @@ pub enum Error {
     /// would carry what a strip takes out.
     #[error("the piece of tag {0:#06x} lies over the file's metadata, so no strip can take it out")]
     Overlaid(u16),
+    /// A TIFF's first image, named by the tag of its piece's offsets, that
+    /// is a JPEG holding metadata of its own -- a strip or a tile holding
+    /// EXIF, XMP, an application segment, or a JPEG of
+    /// `JPEGInterchangeFormat` that does not read or whose strip is refused:
+    /// a strip cannot leave the image out, nor keep what it holds.
+    #[error(
+        "the TIFF's first image, piece of tag {0:#06x}, is a JPEG holding metadata of its own, so no strip can take it out"
+    )]
+    Embedded(u16),
 }
 
 /// What a record holds of some classes ([`Record::held`]): each property's
@@ -130,12 +195,33 @@ pub struct Held {
     pub properties: Vec<(Property, usize)>,
     /// Each part of the file that is kept without being read, with how
     /// many bytes: a block that does not read, a segment, chunk or text no
-    /// model reads, Photoshop's copies of EXIF and XMP, a TIFF's private
-    /// tags, the media after the picture but its images.
+    /// model reads, a C2PA manifest, Photoshop's resources no model reads, a
+    /// maker note, a TIFF's private tags, an EXIF entry of a kind no
+    /// standard defines, a piece no model reads -- an uncompressed
+    /// thumbnail's strips, a TIFF's strip or tile that is a JPEG holding
+    /// metadata -- a thumbnail that does not read, the media after the
+    /// picture but its images. An EXIF thumbnail that reads is counted by
+    /// what it holds alone, though a strip that would grow it leaves it out
+    /// ([`crate::strip`]).
     pub unread: Vec<(Part, usize)>,
 }
 
 impl Held {
+    /// `other`, a further image's or a thumbnail's, counted in.
+    fn add(&mut self, other: Self) {
+        for (property, count) in other.properties {
+            match self
+                .properties
+                .iter_mut()
+                .find(|(held, _)| *held == property)
+            {
+                Some((_, counted)) => *counted += count,
+                None => self.properties.push((property, count)),
+            }
+        }
+        self.unread.extend(other.unread);
+    }
+
     /// Whether it holds nothing: no form of the classes, and no carrier
     /// that could hold one.
     #[must_use]
@@ -670,12 +756,83 @@ impl Record {
 
     /// What the file holds of `classes`: each property of them with how
     /// many forms of it there are -- what a strip of those classes takes
-    /// out -- the further images' after the picture counted in; and every
-    /// carrier kept without being read, which may hold any class, so that a
-    /// file is never said to hold nothing of a class over bytes nobody read.
+    /// out -- the further images' after the picture and the thumbnails'
+    /// own counted in; and every carrier kept without being read, which may
+    /// hold any class, so that a file is never said to hold nothing of a
+    /// class over bytes nobody read.
+    /// Images within images deeper than eight are named among
+    /// the carriers kept unread, as a strip refuses them.
     #[must_use]
     pub fn held(&self, classes: &[Class]) -> Held {
-        let mut properties: Vec<(Property, usize)> = Property::ALL
+        self.held_at(classes, 0)
+    }
+
+    /// [`Record::held`] of an image `depth` images deep.
+    fn held_at(&self, classes: &[Class], depth: usize) -> Held {
+        let mut held = self.held_here(classes, depth);
+        for (part, thumbnail) in self.thumbnails() {
+            match Self::read(&thumbnail) {
+                // A thumbnail's own thumbnails go with a strip of it, of
+                // whatever class (`strip`): what it holds is counted, not
+                // what they do.
+                Ok(image) if depth < DEEPEST_IMAGE => {
+                    held.add(image.held_here(classes, depth + 1));
+                }
+                _ => held.unread.push((part, thumbnail.len())),
+            }
+        }
+        held.properties
+            .sort_by_key(|(property, _)| Property::ALL.iter().position(|each| each == property));
+        held
+    }
+
+    /// The thumbnails' bytes, each with the part it is in: EXIF's JPEG of
+    /// IFD1 -- a TIFF's IFD1 is its next page -- a TIFF's image JPEGs
+    /// ([`Exif::image_jpegs`]), the JPEGs of Photoshop's thumbnail
+    /// resources, and the images of XMP's `xmp:Thumbnails`, the text of one
+    /// that does not decode as it is.
+    pub(crate) fn thumbnails(&self) -> Vec<(Part, Vec<u8>)> {
+        let mut found = Vec::new();
+        let tiff = self.format == Format::Tiff;
+        if let Some(exif) = &self.exif {
+            if tiff {
+                found.extend(
+                    exif.image_jpegs()
+                        .into_iter()
+                        .map(|jpeg| (Part::Directories, jpeg.to_vec())),
+                );
+            } else {
+                found.extend(
+                    exif.thumbnail()
+                        .map(|thumbnail| (Part::Exif, thumbnail.to_vec())),
+                );
+            }
+        }
+        if let Some(section) = &self.resources {
+            found.extend(
+                section
+                    .blocks
+                    .iter()
+                    .filter(|block| THUMBNAIL_RESOURCES.contains(&block.id))
+                    .filter_map(|block| resources::thumbnail(&block.data))
+                    .map(|thumbnail| (Part::Resources, thumbnail.to_vec())),
+            );
+        }
+        if let Some(packet) = &self.xmp {
+            found.extend(packet.thumbnails().into_iter().map(|image| {
+                let bytes = match image {
+                    xmp::Thumbnail::Decoded(bytes) => bytes,
+                    xmp::Thumbnail::Undecoded(text) => text.as_bytes().to_vec(),
+                };
+                (Part::Xmp, bytes)
+            }));
+        }
+        found
+    }
+
+    /// What [`Record::held`] says of the file, but its thumbnails'.
+    fn held_here(&self, classes: &[Class], depth: usize) -> Held {
+        let properties: Vec<(Property, usize)> = Property::ALL
             .iter()
             .filter(|property| classes.contains(&property.class()))
             .filter_map(|property| {
@@ -688,29 +845,19 @@ impl Record {
                 (count > 0).then_some((*property, count))
             })
             .collect();
-        let mut unread = self.kept_unread();
+        let unread = self.kept_unread();
+        let mut held = Held { properties, unread };
         let (pictures, rest) = self.appended_media();
         for picture in pictures {
             match Self::read(&picture) {
-                Ok(image) => {
-                    let held = image.held(classes);
-                    for (property, count) in held.properties {
-                        match properties.iter_mut().find(|(held, _)| *held == property) {
-                            Some((_, counted)) => *counted += count,
-                            None => properties.push((property, count)),
-                        }
-                    }
-                    unread.extend(held.unread);
-                }
-                Err(_) => unread.push((Part::Trailer, picture.len())),
+                Ok(image) if depth < DEEPEST_IMAGE => held.add(image.held_at(classes, depth + 1)),
+                _ => held.unread.push((Part::Trailer, picture.len())),
             }
         }
-        properties
-            .sort_by_key(|(property, _)| Property::ALL.iter().position(|each| each == property));
         if rest.iter().any(|byte| *byte != 0) {
-            unread.push((Part::Trailer, rest.len()));
+            held.unread.push((Part::Trailer, rest.len()));
         }
-        Held { properties, unread }
+        held
     }
 
     /// The carriers the file keeps without reading them, but the media
@@ -725,8 +872,10 @@ impl Record {
             );
         }
         for (index, region) in self.layout.regions.iter().enumerate() {
-            if matches!(region.part, Part::Application | Part::Ancillary)
-                && self.kept(index, region)
+            if matches!(
+                region.part,
+                Part::Application | Part::Ancillary | Part::Provenance
+            ) && self.kept(index, region)
             {
                 unread.push((region.part, region.range.len()));
             }
@@ -739,9 +888,37 @@ impl Record {
             }
         }
         if let Some(section) = &self.resources {
+            // The first IIM and digest of Photoshop's signature are the ones
+            // read -- the IIM named among the blocks that do not read where
+            // it does not -- and a digest says something only of an IIM
+            // read. A further one, or one of another signature, no reader
+            // reads; nor a resource's name.
+            let mut first = [true, true];
             for block in &section.blocks {
-                if PHOTOSHOP_COPIES.contains(&block.id) {
+                let unread_block = match block.id {
+                    resources::IPTC | resources::IPTC_DIGEST => {
+                        let place = usize::from(block.id == resources::IPTC_DIGEST);
+                        let read = block.signature == resources::PHOTOSHOP
+                            && std::mem::replace(&mut first[place], false);
+                        !read || (place == 1 && self.iim.is_none())
+                    }
+                    _ => is_unread_resource(block),
+                };
+                if unread_block {
                     unread.push((Part::Resources, block.data.len()));
+                }
+                // A thumbnail's header but the one its JPEG's frame makes
+                // may hold anything in its fields.
+                if let Some(image) = THUMBNAIL_RESOURCES
+                    .contains(&block.id)
+                    .then(|| resources::thumbnail(&block.data))
+                    .flatten()
+                    && !is_written_thumbnail(&block.data)
+                {
+                    unread.push((Part::Resources, block.data.len() - image.len()));
+                }
+                if !block.name.is_empty() {
+                    unread.push((Part::Resources, block.name.len()));
                 }
             }
         }
@@ -751,11 +928,16 @@ impl Record {
             } else {
                 Part::Exif
             };
-            for directory in &exif.structure().chain {
-                for entry in &directory.entries {
-                    if is_unread_tag(entry.tag) {
-                        unread.push((part, entry.value.len()));
-                    }
+            let tiff = self.format == Format::Tiff;
+            unread.extend(exif.unplaced(tiff).into_iter().map(|bytes| (part, bytes)));
+            unread.extend(
+                exif.unread_pieces(tiff)
+                    .into_iter()
+                    .map(|bytes| (part, bytes)),
+            );
+            for (standing, entry) in exif.entries(tiff) {
+                if is_unread(entry, standing) {
+                    unread.push((part, entry.value.len()));
                 }
             }
         }
@@ -1231,7 +1413,15 @@ impl Record {
             }
         }
         let written = exif.written().map_err(Error::Exif)?;
-        let inverse = Delta::of(&self.source, &written.copies);
+        // A piece a strip wrote anew -- a JPEG stripped as a record of its
+        // own, kept after the bytes read (`Exif::set_image_jpegs`) -- is no
+        // copy of the file read.
+        let copies: Vec<(std::ops::Range<usize>, usize)> = written
+            .copies
+            .into_iter()
+            .filter(|(range, _)| range.end <= self.source.len())
+            .collect();
+        let inverse = Delta::of(&self.source, &copies);
         Ok(Written {
             bytes: written.bytes,
             inverse,

@@ -743,6 +743,19 @@ pub enum Value {
 }
 
 impl Value {
+    /// Whether every character of its texts is one XML 1.0 holds
+    /// (production 2) -- no C0 control character but a tab, a line feed and
+    /// a carriage return, nor U+FFFE or U+FFFF -- as every value read is, so
+    /// that it reads back as given and an XMP form holds it.
+    pub(crate) fn is_xml_text(&self) -> bool {
+        let held = |text: &String| text.chars().all(atomos_xml::holds);
+        match self {
+            Self::Text(text) => held(text),
+            Self::Texts(texts) => texts.iter().all(held),
+            _ => true,
+        }
+    }
+
     /// Whether it is of the shape `shape` holds.
     pub(crate) fn fits(&self, shape: Shape) -> bool {
         matches!(
