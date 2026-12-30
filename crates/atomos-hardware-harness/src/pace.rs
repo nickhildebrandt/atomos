@@ -36,7 +36,7 @@ impl Pace for Wall {
     fn pause(&mut self, duration: Duration) {
         #[expect(
             clippy::disallowed_methods,
-            reason = "the seam's real side: the wall clock's own pause, the duration a claim asks to pass, which no event ends"
+            reason = "test subject: the seam's real side: the wall clock's own pause, the duration a claim asks to pass, which no event ends"
         )]
         std::thread::sleep(duration);
     }

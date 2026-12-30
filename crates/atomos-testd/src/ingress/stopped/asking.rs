@@ -199,7 +199,7 @@ pub(crate) fn asked(
         asking.next(|said| (said == Said::Running).then_some(()))?;
         #[expect(
             clippy::disallowed_methods,
-            reason = "the process let BEGUN into the run of many it said began, so that the stop \
+            reason = "test subject: the process let BEGUN into the run of many it said began, so that the stop \
                       falls inside its bpf call: nothing says that the call was entered"
         )]
         std::thread::sleep(BEGUN);
@@ -244,7 +244,7 @@ pub(crate) fn asked(
             stopped.stops.1 += 1;
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the process let run PACE between a continue and the next stop, so that \
+                reason = "test subject: the process let run PACE between a continue and the next stop, so that \
                           the stops fall at varied points of its runs of one: the pace is the \
                           probe's own, no wait for anything"
             )]

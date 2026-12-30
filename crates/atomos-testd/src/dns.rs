@@ -496,7 +496,7 @@ fn conversing(
 ) {
     #[expect(
         clippy::disallowed_methods,
-        reason = "the accept loop's backoff (atomos_serving::accepting): a process out of \
+        reason = "exhaustion backoff: the accept loop's backoff (atomos_serving::accepting): a process out of \
                   descriptors is let time pass before it accepts again, and nothing says when \
                   a descriptor is closed"
     )]

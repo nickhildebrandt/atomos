@@ -844,7 +844,7 @@ mod tests {
                         let due = start + Duration::from_micros(500) * index;
                         #[expect(
                             clippy::disallowed_methods,
-                            reason = "the case's pacing: a measurement's stream of frames sent at its spacing, 500 microseconds apart, the profile's subject"
+                            reason = "test subject: a measurement's stream of frames sent at its spacing, 500 microseconds apart, the profile's subject"
                         )]
                         std::thread::sleep(due.saturating_duration_since(Instant::now()));
                         let at = Instant::now();

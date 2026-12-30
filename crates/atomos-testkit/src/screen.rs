@@ -695,7 +695,7 @@ pub fn click_after_super(
             Step::Pause(pause) => {
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "input pacing: the time between Super and the click is what is judged, and QMP sends each event as it is asked"
+                    reason = "test subject: the time between Super and the click is what is judged, and QMP sends each event as it is asked"
                 )]
                 std::thread::sleep(pause);
             }
@@ -748,20 +748,20 @@ pub fn click(
     qmp.execute(&moved_to(at, size))?;
     #[expect(
         clippy::disallowed_methods,
-        reason = "input pacing: QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
+        reason = "debt (ci/pauses.tsv): QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
     )]
     std::thread::sleep(DRAG_PAUSE);
     for _ in 0..times {
         qmp.execute(&button_event(button, true))?;
         #[expect(
             clippy::disallowed_methods,
-            reason = "input pacing: QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
+            reason = "debt (ci/pauses.tsv): QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
         )]
         std::thread::sleep(DRAG_PAUSE);
         qmp.execute(&button_event(button, false))?;
         #[expect(
             clippy::disallowed_methods,
-            reason = "input pacing: QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
+            reason = "debt (ci/pauses.tsv): QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
         )]
         std::thread::sleep(DRAG_PAUSE);
     }
@@ -791,13 +791,13 @@ pub fn drag(
     qmp.execute(&moved_to(from, size))?;
     #[expect(
         clippy::disallowed_methods,
-        reason = "input pacing: QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
+        reason = "debt (ci/pauses.tsv): QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
     )]
     std::thread::sleep(DRAG_PAUSE);
     qmp.execute(&left_button(true))?;
     #[expect(
         clippy::disallowed_methods,
-        reason = "input pacing: QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
+        reason = "debt (ci/pauses.tsv): QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
     )]
     std::thread::sleep(DRAG_PAUSE);
     let (start, end) = (
@@ -807,7 +807,7 @@ pub fn drag(
     qmp.execute(&moved_to(start, size))?;
     #[expect(
         clippy::disallowed_methods,
-        reason = "input pacing: QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
+        reason = "debt (ci/pauses.tsv): QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
     )]
     std::thread::sleep(NUDGE_REST);
     for step in 1..=DRAG_STEPS {
@@ -821,7 +821,7 @@ pub fn drag(
         ))?;
         #[expect(
             clippy::disallowed_methods,
-            reason = "input pacing: QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
+            reason = "debt (ci/pauses.tsv): QMP hands the guest each event at once, and nothing says the guest's compositor has read one before the next"
         )]
         std::thread::sleep(DRAG_PAUSE);
     }

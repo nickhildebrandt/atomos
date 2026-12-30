@@ -329,7 +329,7 @@ fn strays_that_keep_coming_end_the_wait_at_its_bound() {
             let _ = socket.send_to(&stray, from);
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the subject is a while: the stray answers spaced a quarter of the client's patience apart, across its whole wait"
+                reason = "test subject: the stray answers spaced a quarter of the client's patience apart, across its whole wait"
             )]
             std::thread::sleep(within / 4);
         }

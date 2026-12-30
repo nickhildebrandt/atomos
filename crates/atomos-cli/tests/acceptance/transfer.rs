@@ -354,7 +354,7 @@ fn dragged(machine: &Machine, port: u16, root: &Path) {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     #[expect(
         clippy::disallowed_methods,
-        reason = "the pointer's pace: it rests before the press, as a person's hand does, so the drag begins where it points"
+        reason = "human time: the pointer's pace: it rests before the press, as a person's hand does, so the drag begins where it points"
     )]
     std::thread::sleep(Duration::from_millis(40));
     hold_button(&mut monitor(machine), Button::Left, true)
@@ -387,7 +387,7 @@ fn dragged(machine: &Machine, port: u16, root: &Path) {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         #[expect(
             clippy::disallowed_methods,
-            reason = "the pointer's pace: a person's hand moving across the screen, one step at a time"
+            reason = "human time: the pointer's pace: a person's hand moving across the screen, one step at a time"
         )]
         std::thread::sleep(Duration::from_millis(40));
     }

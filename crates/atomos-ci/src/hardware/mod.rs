@@ -1501,7 +1501,7 @@ fn returned(
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "a product's pacing: a rebooting machine says nothing to the host when it is back, so a connection is tried again every POLL until the reboot's bound"
+            reason = "remote backoff: a rebooting machine says nothing to the host when it is back, so a connection is tried again every POLL until the reboot's bound"
         )]
         std::thread::sleep(POLL);
     }

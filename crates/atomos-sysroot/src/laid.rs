@@ -889,7 +889,7 @@ mod tests {
                 );
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "no event says a process waits on a lock: /proc/locks is read every 5 ms until it shows the waiter"
+                    reason = "sampling: no event says a process waits on a lock: /proc/locks is read every 5 ms until it shows the waiter"
                 )]
                 std::thread::sleep(std::time::Duration::from_millis(5));
             }

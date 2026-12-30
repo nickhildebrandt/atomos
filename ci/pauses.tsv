@@ -16,6 +16,10 @@
 # own polls are listed apart, in ci/polls.tsv (C-CODE-44). The list only
 # shrinks. Each row's last day and roadmap row (until:, row:) stand before
 # its why, the columns every list of debts has.
+# The rows granted by Q-713 (waitclasses, 2026-12-27; the owner's
+# D-20261227-1526-3) are kept pauses of tests no check saw before C-TEST-44
+# asked each its class (§5d rule 44): each ends by 2027-03-22. A wait whose
+# event could be waited on was mended, not listed.
 # columns:	path	function	[sites:]	why
 # subjects:	path: path	function: item in path
 crates/atomos-archive-manager/tests/window/operations.rs	waiting	sites: 1	until: 2027-03-22	row: M0.171	the work waits for its cancellation; the event would be the control's cancel waking its waiters, which Control does not offer
@@ -177,3 +181,15 @@ crates/atomos-xtask/tests/ci.rs	until	sites: 1	until: 2027-03-22	row: M0.171	a s
 crates/atomos-xtask/tests/ci.rs	a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once	sites: 1	until: 2027-03-22	row: M0.171	the sweep or the hold given 300 ms to try the lock the test's holder holds; the event it should wait on instead: the driver's open of the lock for each try, IN_OPEN on the lock file, which atomos-syscall's watch flags do not name yet
 crates/atomos-xtask/tests/release.rs	process_ended	sites: 1	until: 2027-03-22	row: M0.171	the process's state read every 20 ms; the event it should wait on instead: its pidfd readable, polled with the remaining bound
 crates/atomos-xtask/tests/release.rs	awaited	sites: 1	until: 2027-03-22	row: M0.171	the path looked for every 20 ms; the event it should wait on instead: the path made, watched by inotify as atomos_testkit::run::watched waits
+crates/atomos-cli/tests/acceptance/mirrored.rs	typed_once_read	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	what a password agent asked for typed a second after its question, the passphrase and the serial line's answer, since no line says the agent reads; the event: the agent's own line that it reads
+crates/atomos-cli/tests/qemu/clocked.rs	a_second_s_pause	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	the time service's status asked over ssh every second until it shows what a case waits for; the event: the time service's own line of its change on the guest's console
+crates/atomos-cli/tests/qemu/clocked.rs	slewed_after_a_pause	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	the time service's state asked over ssh every second until its filter takes the jump; the event: the service's line of the jump on the guest's console
+crates/atomos-cli/tests/qemu/clocked.rs	saved_and_moved	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	systemd's clock file read over ssh every two seconds until it holds one of this boot; the event: the time service's line that it saved the clock, on the guest's console
+crates/atomos-yaml-edit/src/journal.rs	tests::what_a_writer_running_still_holds_is_left_to_it	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	a window for the recovery to reach its wait on the journal's lock: it tries the lock again and again (found, a program's poll of ci/polls.tsv) and so never shows as a waiter; the event, once found waits on the lock by flock(2): the waiter /proc/locks lists
+crates/atomos-desktop-testkit/src/display.rs	listening	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	whether a program accepts asked again until it listens; the event: the program's readiness word, or its socket made by the kit and handed to it listening
+crates/atomos-pipewire/tests/common/daemon.rs	Daemon::listening	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	whether the daemon's sockets accept asked again until they listen; the event: the sockets made by the test and handed to the daemon listening (socket activation)
+crates/atomos-testkit/src/listening.rs	started_by	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	a server's socket list asked again until it listens on its port; the event: the server's readiness word, or its socket handed to it listening
+crates/atomos-testkit/src/qemu/mod.rs	socket_opened	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	whether a program accepts on its socket asked again until it listens; the event: the socket made by the kit and handed to the program listening
+crates/atomos-testkit/src/qemu/mod.rs	connected	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	QEMU's serial socket tried again until it listens; the event: the socket made by the kit and handed to QEMU as a listening descriptor (-chardev socket,fd=)
+crates/atomos-testkit/src/screen.rs	click	sites: 3	until: 2027-03-22	row: M0.171	granted: Q-713	QMP's input events paced so that the guest's compositor reads one before the next; the event: the compositor's own word that it took the event
+crates/atomos-testkit/src/screen.rs	drag	sites: 4	until: 2027-03-22	row: M0.171	granted: Q-713	QMP's input events paced so that the guest's compositor reads one before the next; the event: the compositor's own word that it took the event

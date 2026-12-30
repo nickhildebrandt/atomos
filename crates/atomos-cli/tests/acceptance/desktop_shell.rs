@@ -447,7 +447,7 @@ pub(crate) fn the_bar_is_drawn_and_its_quick_settings_open_and_close(machine: &M
     println!("{READ} the quick settings opened: {covered} of the menu's {all} pixels changed");
     #[expect(
         clippy::disallowed_methods,
-        reason = "the menu's rest, the case's subject: what still moves on the screen a second after it opened is read after that span, and no event says that nothing moves"
+        reason = "test subject: the menu's rest, the case's subject: what still moves on the screen a second after it opened is read after that span, and no event says that nothing moves"
     )]
     std::thread::sleep(Duration::from_secs(1));
     let later = machine
@@ -1192,7 +1192,7 @@ pub(crate) fn the_bar_follows_a_setting_she_changes_in_her_first_session(
     her_setting(port, key, WEEKDAY, Setting::Boolean(true));
     #[expect(
         clippy::disallowed_methods,
-        reason = "the breaker's subject: that the bar does not follow is read after a span, four times the 2.5 s it took to follow where it could, and no event says that nothing is drawn"
+        reason = "test subject: that the bar does not follow is read after a span, four times the 2.5 s it took to follow where it could, and no event says that nothing is drawn"
     )]
     std::thread::sleep(Duration::from_secs(10));
     let ignored = clock_width(&bar_drawn(machine, "the bar without her settings"));
@@ -2239,7 +2239,7 @@ pub(crate) fn a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(
     );
     #[expect(
         clippy::disallowed_methods,
-        reason = "the subject is a while: the part fails at every start for 20 s, and its unit's starts within that span are counted and their gaps measured"
+        reason = "test subject: the part fails at every start for 20 s, and its unit's starts within that span are counted and their gaps measured"
     )]
     std::thread::sleep(Duration::from_secs(20));
     let failed = failures(port, root, &unit, since);
@@ -2306,7 +2306,7 @@ pub(crate) fn a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(
     let restarts = property(port, root, &unit, "NRestarts");
     #[expect(
         clippy::disallowed_methods,
-        reason = "the part's run, the case's subject: that it runs on and is not started again is read after a span, and no event says that nothing ends"
+        reason = "test subject: the part's run, the case's subject: that it runs on and is not started again is read after a span, and no event says that nothing ends"
     )]
     std::thread::sleep(Duration::from_secs(2));
     let state = property(port, root, &unit, "SubState");
