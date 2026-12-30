@@ -93,6 +93,55 @@ run again hands over the rest alone, saying how much the machine holds
 (`gw holds the first ... of the ... bytes of ...`); otherwise it sends
 the version whole.
 
+## When the machine restarts
+
+A written version runs once the machine starts again. When that is depends
+on who is in front of the machine and on the version itself.
+
+- A desktop with a person in front of it -- logged in at its screen; a
+  login over SSH is nobody there -- warns once, 15 minutes ahead, and never
+  restarts sooner after the warning. An app that must not be interrupted --
+  a document not saved, a disc being written -- holds the restart with a
+  logind **block** inhibitor on shutdown, for as long as it holds it. A
+  block inhibitor is the one way to hold an update's restart. A **delay**
+  inhibitor holds nothing, and its holder is not told of the restart:
+  logind sends `PrepareForShutdown` only for the shutdowns it starts
+  itself, and this restart is systemd's. Such an app gets `SIGTERM` as the
+  machine stops, as at any other stop. For now the warning is a line in the
+  machine's journal; the desktop does not show it yet.
+- A desktop nobody is in front of, and a machine without a desktop,
+  restart at once -- held, too, by a block inhibitor while it is held.
+
+Only a version marked security-critical has a deadline: two days after
+its publication, signed into its manifest, at which the machine restarts
+over every inhibitor -- never sooner than 15 minutes after a person was
+warned. Nobody marks a version by hand: the mark is computed from what the
+version fixes. That computation is not there yet, so for now every
+version is published without a deadline, and no update's restart is
+enforced.
+
+The machine decides the moment itself: it reads logind's sessions and
+inhibitors on the system bus and waits for logind's signals and for the
+moment it decided on, never polling. Then it ends, and systemd restarts
+the machine; nothing is asked of logind for it. A decision cut short -- a
+crash, the program ended by a signal, logind out of reach -- restarts
+nothing: systemd starts it again a minute later, and it decides anew,
+warning anew where a person is in front of the machine. Stopping its unit
+by hand starts nothing: the version waits for the next push, the fallback
+or the next start. A push the machine refuses leaves the version written
+before it and its restart alone. A version pushed over one that has not
+run yet keeps the earlier version's deadline, never a later one, and the
+warning already given: a stream of pushes never puts the restart off by
+more than the 15 minutes of one warning past the first deadline. On a
+server of a site's cluster the moment comes first, then the cluster's turn
+(below): the turn is never held while the machine waits.
+
+`atomos publish` waits an hour for each hop to run. A machine whose
+restart is still held then says, in its report, the version written and
+its deadline, and `atomos publish` ends there without failing: "written,
+and restarted into" as its person or an inhibitor allows. Run again after
+the restart, it goes on where the machine is, pushing nothing twice.
+
 ## Pushed hop by hop
 
 {{#diagram pushed-hop-by-hop}}

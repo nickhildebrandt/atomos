@@ -147,3 +147,4 @@ crates/atomos-zfs/src/codes.rs:err	OpenZFS's zfs_errno_t (ZFS_ERR_*) and ZPOOL_S
 crates/atomos-zfs/src/codes.rs:initialize	OpenZFS's EZFS_NO_INITIALIZE, named as libzfs.h 2.4.5 names it
 crates/atomos-zfs/src/codes.rs:initializing	OpenZFS's EZFS_INITIALIZING, named as libzfs.h 2.4.5 names it
 crates/atomos-zfs/src/pool.rs:err	OpenZFS's ZPOOL_STATUS_COMPATIBILITY_ERR, one of the statuses zpool status -x counts healthy, as libzfs.h 2.4.5 names it
+crates/atomos-event-loop/src/wall.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED, the wall clock's timer cancelled as the clock is set
