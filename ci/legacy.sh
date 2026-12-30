@@ -67,8 +67,8 @@ PIPELINE_ROOT="$REPO_ROOT"
 
 # The stages the driver still runs through this script, a job each, in
 # execution order; commit, format, lint, unsafe, secrets and docs are its own
-# since CI-3 (decision 0200), and flakes since the block flakesbase.
-STAGES=(deps contract clippy docbuild affected mechanism coverage fuzz effect package readme bench outstanding measurements mutation)
+# since CI-3 (decision 0200), flakes since the block flakesbase, and fuzz.
+STAGES=(deps contract clippy docbuild affected mechanism coverage effect package readme bench outstanding measurements mutation)
 
 # Which tier runs which stage, and what a whole run of each is, is the
 # driver's (crates/atomos-ci/src/model.rs, decision 0200); TIER is the one it
@@ -488,8 +488,6 @@ cargo_step() {
 # never asks is a breaker nothing runs, which check_breaker_list refuses.
 BREAKERS=(
     "skip|breaker_skip_unlisted|-|no row of ci/skips-allowed.tsv allows it: the breaker's check: python3 is not installed"
-    "fuzz_seeds|breaker_fuzz_seeds_silent|-|ci/fuzz-seeds.py ended with status 3 and named nothing"
-    "fuzz_seeds|breaker_fuzz_seeds_named|-|→ its action"
     "check_modules_resolve_nothing|breaker_resolution_moved|-|crates/atomos-modules/src is not there"
     "check_modules_resolve_nothing|breaker_resolution_grouped|-|crates/atomos-modules/src/lib.rs:1 resolves something itself"
     "check_modules_resolve_nothing|breaker_resolution_renamed|-|crates/atomos-modules/src/lib.rs:1 resolves something itself"
@@ -747,7 +745,6 @@ check_skips_allowed() {
         "cargo audit: cargo-audit is not installed"
         "cargo machete: cargo-machete is not installed"
         "coverage: cargo-llvm-cov is not installed"
-        "fuzz smoke run: cargo-afl is not installed"
         "mutation: cargo-mutants is not installed (ci/host-setup.sh installs it)"
         "the manual's style: Vale is not installed"
         "the README: python3 is not installed"
@@ -1869,8 +1866,6 @@ stage_contract() {
         check_breaker_list \
         check_skips_allowed \
         check_host_tools
-    # And the fuzz stage's: its seeds' measure and its verdict on AFL's runs.
-    fuzz_seeds breakers
 }
 
 # §8, the owner's of 2026-12-17: the README, the repository's front door,
@@ -5660,173 +5655,6 @@ stage_coverage() {
             NOTE) note "$text" ;;
         esac
     done <<<"$said"
-}
-
-# ---------------------------------------------------------------------------
-# Stage: fuzz — §7, §10. afl.rs for coverage-guided work, proptest inside the
-# test run. cargo-fuzz is not used: libFuzzer needs sanitizer flags that were
-# never stabilised, and §2 is not bent for it. See Q-003.
-# ---------------------------------------------------------------------------
-
-# How long each target is fuzzed, all of them at once, one core each, when the
-# stage is named: as long as the machine given to long fuzzing names
-# (ATOMOS_FUZZ_SECONDS). The stage is in no tier (decision 0059).
-FUZZ_SECONDS="${ATOMOS_FUZZ_SECONDS:-120}"
-
-stage_fuzz() {
-    local fuzz_dir="$REPO_ROOT/fuzz"
-    if [ ! -d "$fuzz_dir" ]; then skip "fuzz: no targets yet"; return; fi
-
-    # That every target builds, has a committed corpus and passes every
-    # input of it is the replay stage's, in stages 2 and 3 (the driver's
-    # crate::replay); this stage fuzzes.
-    local targets=()
-    while IFS= read -r target; do
-        targets+=("$(basename "$target" .rs)")
-    done < <(find "$fuzz_dir/targets" -maxdepth 1 -name '*.rs' 2>/dev/null | sort)
-
-    if [ ${#targets[@]} -eq 0 ]; then
-        fail "fuzz/ exists but declares no targets (§7)"
-        action "add one under fuzz/targets/, or remove the directory"
-        return
-    fi
-
-    if ! command -v cargo-afl >/dev/null 2>&1; then
-        skip "fuzz smoke run: cargo-afl is not installed"
-        return
-    fi
-
-    # Instrumented, into a target directory of its own: the same binary built
-    # two ways in one place would have the two builds overwriting each other.
-    # For the baseline (decision 0301): cargo-afl (0.18.2) sets RUSTFLAGS
-    # itself, which makes Cargo leave .cargo/config.toml's out, with -C
-    # target-cpu=native -- the build machine's processor -- and the
-    # environment's RUSTFLAGS after it; the later -C target-cpu is the one
-    # rustc takes (measured on a build VM, 2026-12-27). A build for the
-    # machine's own processor is refused by atomos-hardware (C-PROCESSOR-2).
-    if ! cargo_step "fuzz targets build (instrumented)" cargo \
-         env RUSTFLAGS="-C target-cpu=x86-64-v3" \
-         cargo afl build --manifest-path "$fuzz_dir/Cargo.toml" \
-                         --target-dir "$fuzz_dir/target-afl"; then
-        return
-    fi
-
-    # Every seed must survive, within a budget of the processor, in the
-    # program AFL runs (ci/fuzz-seeds.py). A corpus entry that already
-    # crashes the target would make the smoke run below fail for a reason
-    # that has nothing to do with this commit, and this check says which
-    # file it was; one that is slow costs every campaign its time. Counted
-    # in the processor's time, which the code controls, not the clock's,
-    # which the machine's load decides; and AFL's timeout of each target
-    # derived from it, the stage's own load and the waits for a processor
-    # the runs had.
-    mkdir -p "$fuzz_dir/out"
-    local table="$fuzz_dir/out/seeds.tsv" kind value
-    local -A afl_timeout=() failing=()
-    rm -f "$table"
-    fuzz_seeds measure --corpus "$fuzz_dir/corpus" --programs "$fuzz_dir/target-afl/debug" \
-        --table "$table" "${targets[@]}"
-    [ -f "$table" ] || return
-    while IFS=$'\t' read -r kind name value; do
-        case "$kind" in
-            timeout) afl_timeout["$name"]="$value" ;;
-            failed) failing["$name"]=1 ;;
-        esac
-    done <"$table"
-
-    # A short run, where nothing names a longer one: enough to prove each target
-    # still runs under AFL and that nothing in the corpus has started crashing
-    # it. The gates' regression run is the replay stage (atomos-ci's replay
-    # job, stages 2 and 3): every input kept, and every crash found once, is a
-    # seed of its corpus for good, and the replay runs each in every gate.
-    #
-    # All of them at once rather than one after another: each is a few minutes
-    # of one core, they do not depend on each other, and a merge run that waits
-    # that long per target is the test suite slowing down every time a parser
-    # is added (§13: both paths, the tests included).
-    #
-    # AFL_SKIP_CPUFREQ because throughput is not what a short run measures,
-    # and the alternative is refusing to run on any machine whose governor is
-    # on demand -- which is every laptop.
-    #
-    # No dry run (AFL_NO_STARTUP_CALIBRATION): AFL's dry run judges each
-    # seed by the clock -- past -t it is put aside, past AFL's own timeout
-    # without one it ends the whole run -- and the seeds were judged above,
-    # by the processor, in the same program. A seed of 4 ms of the
-    # processor ended its target's run past 1.25 s of a loaded machine's
-    # clock (2026-12-21), the one seed of 1.9 ms of another target was put
-    # aside past a -t of 40 ms while all the runs started at once
-    # (2026-12-22): the machine's load decided, never the code. AFL's -t is
-    # each target's own, from the measurement above: how long it lets one
-    # execution run before it counts a hang. A target with a seed that
-    # fails is not fuzzed: that is a finding above already. The fork server
-    # is given a minute to start (AFL_FORKSRV_INIT_TMOUT), not ten times
-    # -t, which a loaded machine's clock would end; the run's two and a
-    # half minutes past its campaign cover that and the stop.
-    local seconds="$FUZZ_SECONDS"
-    local running=()
-    for name in "${targets[@]}"; do
-        [ -n "${afl_timeout[$name]:-}" ] || continue
-        [ -z "${failing[$name]:-}" ] || continue
-        local out="$fuzz_dir/out/$name"
-        rm -rf "$out"
-        # Two and a half minutes past the campaign for AFL to start and to
-        # stop.
-        ( AFL_SKIP_CPUFREQ=1 AFL_NO_AFFINITY=1 AFL_NO_STARTUP_CALIBRATION=1 AFL_FORKSRV_INIT_TMOUT=60000 \
-              timeout $((seconds + 150)) cargo afl fuzz -i "$fuzz_dir/corpus/$name" -o "$out" \
-              -t "${afl_timeout[$name]}" -V "$seconds" "$fuzz_dir/target-afl/debug/$name" >"$out.log" 2>&1
-          echo $? >"$out.status" ) &
-        running+=("$!")
-    done
-    wait "${running[@]}"
-
-    # Each run judged: how AFL ended, and what it saved as a crash. AFL
-    # reports a finding by saving it, not by failing: a stage that only
-    # looked at the exit status would pass while crashes sat on disk.
-    fuzz_seeds judge --table "$table" --out "$fuzz_dir/out" --root "$REPO_ROOT" --seconds "$seconds" \
-        "${targets[@]}"
-}
-
-# ci/fuzz-seeds.py run with the arguments given, what it says read: each
-# `FAIL\t<what>\t<what to do>` line a failure, every other line a note.
-# Its status on a last line of its own: a helper that ended in an error and
-# named nothing must not read as seeds that are all well. The
-# fuzz stage runs its two commands so, and the contract stage its breakers
-# (`breakers`), so that every block's gate proves the stage can fail.
-fuzz_seeds() {
-    ask_breakers fuzz_seeds || return 1
-    local line found=0 status="" what
-    while IFS= read -r line; do
-        if [[ "$line" == FAIL$'\t'* ]]; then
-            line="${line#FAIL$'\t'}"
-            what="${line%%$'\t'*}"
-            fail "$what"
-            [ "$what" = "$line" ] || action "${line#*$'\t'}"
-            found=1
-        elif [[ "$line" == "status "* ]]; then
-            status="${line#status }"
-        else
-            note "$line"
-        fi
-    done < <(python3 -I "$REPO_ROOT/ci/fuzz-seeds.py" "$@"; echo "status $?")
-    if [ "$status" != 0 ] && [ "$found" -eq 0 ]; then
-        fail "fuzz: ci/fuzz-seeds.py ended with status ${status:-none} and named nothing; its error is above"
-        return 1
-    fi
-    [ "$found" -eq 0 ]
-}
-
-# The breakers of the reading: a helper that fails and names nothing, and
-# one that names a failure and what to do.
-breaker_fuzz_seeds_silent() {
-    mkdir -p "$1/ci"
-    printf 'raise SystemExit(3)\n' >"$1/ci/fuzz-seeds.py"
-    fuzz_seeds breakers
-}
-breaker_fuzz_seeds_named() {
-    mkdir -p "$1/ci"
-    printf 'print("FAIL\\tthe breaker a seed\\tits action")\nraise SystemExit(1)\n' >"$1/ci/fuzz-seeds.py"
-    fuzz_seeds breakers
 }
 
 # ---------------------------------------------------------------------------
