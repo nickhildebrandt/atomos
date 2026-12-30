@@ -22,9 +22,6 @@ atomos-archive = { workspace = true }
 # dynamically (decision 0039): each family asked for, bzip2 as GNU's
 # projects publish many releases in it.
 atomos-archive-decoder = { features = ["bzip2", "deflate", "xz", "zstd"], workspace = true }
-# The compression methods' names, the one type of each, which the encoder
-# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
-atomos-archive-methods = { workspace = true }
 # A release unpacked by the workspace's one tar reader, under its bounds
 # against hostile input (decision 0135).
 atomos-archive-read = { workspace = true }
@@ -50,6 +47,10 @@ thiserror = { workspace = true }
 # A test's releases compressed in every form the line's are published in,
 # by the workspace's one encoder.
 atomos-archive-encoder = { features = ["bzip2", "deflate", "xz", "zstd"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27): a
+# test's release named by its method.
+atomos-archive-methods = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # A property test's configuration, its tier's cases and its failures kept
