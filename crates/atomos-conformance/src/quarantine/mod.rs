@@ -337,8 +337,10 @@ pub const GUARDED: &[Guarded] = &[
     // The program's attachments, budgets, leases and statements, which the
     // build and the units share.
     whole("atomos-ingress-definition", FIREWALL),
-    program("atomos-config", "filtering", FIREWALL),
-    program("atomos-config", "reputation", FIREWALL),
+    // atomos-config's integration tests are one program, each topic a
+    // module of it (roadmap M0.563).
+    within("atomos-config", "it", "filtering", FIREWALL),
+    within("atomos-config", "it", "reputation", FIREWALL),
     program("atomos-modules", "filtering", FIREWALL),
     program("atomos-modules", "pair", FIREWALL),
     program("atomos-modules", "reputation", FIREWALL),
@@ -346,8 +348,8 @@ pub const GUARDED: &[Guarded] = &[
     module("atomos-modules", "firewall", FIREWALL),
     program("atomos-modules", "firewall", FIREWALL),
     // The firewall and the vault an image expects.
-    within("atomos-config", "expectations", "firewall", FIREWALL),
-    within("atomos-config", "expectations", "vault", VAULT),
+    within("atomos-config", "it", "expectations::firewall", FIREWALL),
+    within("atomos-config", "it", "expectations::vault", VAULT),
 ];
 
 /// The part of [`GUARDED`] the test `test` is in, where it is a test of

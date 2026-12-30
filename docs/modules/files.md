@@ -239,7 +239,7 @@ owner is resolved in the image rather than on the build machine, a numeric id
 is refused, a tree arrives with its shape and only the dot files it was
 told to bring, its directories take a declared mode as `chmod X` does (every
 one of the 4096 modes, in `atomos-modulekit`'s tests), and an owner the image does not have is refused rather than
-guessed at. The input check's tests (`crates/atomos-config/tests/inputs.rs`)
+guessed at. The input check's tests (`crates/atomos-config/tests/it/inputs.rs`)
 write the sources it judges: a link on the way and a tree's root linked out of
 the project, refused without a mode and passed with one; a link that stays in
 the project and a link named as the source, passed; files at `0600`, `0640` and

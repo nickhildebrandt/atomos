@@ -1004,7 +1004,7 @@ the project's, so that a field is added there in the commit that adds it to
 the schema. The fields the types read and a file may not write -- what is
 the project's, in a machine's file -- are each shown to be refused by a file
 of that kind
-([`reference.rs`](../../crates/atomos-config/tests/reference.rs)). The
+([`reference.rs`](../../crates/atomos-config/tests/it/reference.rs)). The
 reference passes the check with every example; the administrators' keys are
 a year's (Q-389), a test fails a month before their day, and
 `cargo xtask bless atomos-cli admin
