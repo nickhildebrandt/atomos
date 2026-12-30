@@ -108,7 +108,7 @@ const FILES: [(&str, &str); 16] = [
     ),
     ("crates/desk/src/main.rs", "fn main() {}\n"),
     (
-        "crates/atomos-programs/programs.tsv",
+        "crates/atomos-programs/data/programs.tsv",
         "# <program>\t<package>\t<directory>\t<profile>\t<set>\n\
          desk\tdesk\tusr/bin\trelease\tdesktop\n",
     ),
@@ -380,13 +380,15 @@ fn a_release_set_that_cannot_be_read_is_said_and_nothing_is_written() {
     // gone, a row of it whose package does not build its program; oracle:
     // exit 1, the cause named, no file written.
     let workspace = Workspace::new();
-    let table = workspace.root().join("crates/atomos-programs/programs.tsv");
+    let table = workspace
+        .root()
+        .join("crates/atomos-programs/data/programs.tsv");
     std::fs::remove_file(&table).expect("removed");
     let said = workspace.regenerate(&[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors.contains(
-            "the release set could not be read: crates/atomos-programs/programs.tsv is not there"
+            "the release set could not be read: crates/atomos-programs/data/programs.tsv is not there"
         ),
         "{said:?}"
     );
@@ -395,7 +397,7 @@ fn a_release_set_that_cannot_be_read_is_said_and_nothing_is_written() {
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors.contains(
-            "crates/atomos-programs/programs.tsv names desk of gone, which no package of the \
+            "crates/atomos-programs/data/programs.tsv names desk of gone, which no package of the \
              workspace builds so"
         ),
         "{said:?}"

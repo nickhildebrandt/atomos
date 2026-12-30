@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! §5: the direction between the workspace's crates.
+//! §5: the workspace's crates, each with why it is.
 //!
-//! `ci/dependency-direction.tsv` is §5's table in one place: each crate of
-//! the workspace, and the crates a build of it may link, so that adding an
-//! edge is a deliberate, reviewable diff. The rule reads the table and the
-//! manifests from the index ([`crate::workspace`]) and holds the two to
-//! each other: every member is a row and every row a member, and every
-//! crate of the workspace a member's `[dependencies]` or
-//! `[build-dependencies]` names -- a target's among them, by the package it
-//! is, whatever the entry or the workspace renamed it to, which the shell's
-//! parser let through (defect D6) -- is on its row. A development dependency is
-//! in no build and not held to it (§5d rule 3). `atomos-revision` is only
-//! ever a build dependency, for the build script that reads it. A crate
-//! that binds a C library only named programs link -- `atomos-pam`, the
-//! login daemon's and the test daemon's -- is linked by those programs'
-//! crates alone, whatever a row permits (decision 0039): its `#[link]`
-//! would ask every other build for the library.
+//! `ci/dependency-direction.tsv` is §5's table of the crates in one place:
+//! each crate of the workspace and why it is, what it links and why, so
+//! that adding a crate is a deliberate, reviewable diff. The rule reads the
+//! table and the manifests from the index ([`crate::workspace`]) and holds
+//! the two to each other: every member is a row and every row a member.
+//! Which crate may link which is the domain table's, with the edges it
+//! names and those a decision refuses (C-CRATES-8,
+//! [`crate::domains::NAMED_EDGES`], [`crate::domains::REFUSED_EDGES`]), so
+//! that every edge is in one place (the coordinator's ruling of 2026-12-23
+//! on the one direction). A row's `links:` column, the crates a build of it
+//! links, stays as the table had it before, declared and read by no rule:
+//! dropping a column is the owner's to grant, and the interface edges' row
+//! names it as an open tidying (the coordinator's ruling of 2026-12-30).
 //!
 //! A row may name, after its links, the crates a build of it reaches
 //! through no chain of links at all (`unreached:`): the configuration, the
@@ -39,28 +37,9 @@ const ID: &str = "C-CRATES-2";
 /// The table.
 const TABLE: &str = "ci/dependency-direction.tsv";
 
-/// The key of a row's column of the crates it may link, which a leaf's
-/// row has none of.
-const LINKS: &str = "links:";
-
 /// The key of a row's column of the crates a build of it reaches through
 /// no chain of links, which most rows have none of.
 const UNREACHED: &str = "unreached:";
-
-/// The crate a build script alone links.
-const BUILD_ONLY: &str = "atomos-revision";
-
-/// The harness, which a development dependency alone names.
-const HARNESS: &str = "atomos-testkit";
-
-/// Each crate that binds a C library only named programs link, and those
-/// programs' crates: whatever a row permits, no other crate's build may
-/// link it, for its `#[link]` would hand the library to that build's link
-/// too. Linux-PAM is the login daemon's (decision 0039, amended
-/// 2026-12-24), and the test daemon's, which no shipped image carries and
-/// which asks PAM as a program of the machine's does (`pam-asks`; decision
-/// 0039, amended 2027-01-01).
-const SOLE: &[(&str, &[&str])] = &[("atomos-pam", &["atomos-login", "atomos-testd"])];
 
 /// A finding of the rule at `path`, line `line`.
 fn finding(path: &str, line: usize, message: String) -> Finding {
@@ -74,14 +53,14 @@ fn finding(path: &str, line: usize, message: String) -> Finding {
 }
 
 /// The table's columns, as its header declares them: the crate, the crates
-/// it may link -- a column a leaf's row has none of -- the crates a build
-/// of it reaches through no chain of links -- a column most rows have none
-/// of -- each read by the lists' reader, and why.
+/// it links -- a column a leaf's row has none of, and no rule reads --, the
+/// crates a build of it reaches through no chain of links -- a column most
+/// rows have none of -- and why.
 const COLUMNS: [&str; 4] = ["crate", "[links:]", "[unreached:]", "why"];
 
-/// The table's rows: each crate, with the line it is on, the crates it may
-/// link and the crates it reaches through no chain of links.
-type Rows = BTreeMap<String, (usize, Vec<String>, Vec<String>)>;
+/// The table's rows: each crate, with the line it is on and the crates it
+/// reaches through no chain of links.
+type Rows = BTreeMap<String, (usize, Vec<String>)>;
 
 /// The words of the row's keyed column that begins with `key`: none where
 /// the row has no such column.
@@ -108,18 +87,17 @@ fn table(text: &str) -> Result<(Rows, Vec<Finding>), Finding> {
                 TABLE,
                 line,
                 format!(
-                    "\"{row}\" is no row: write the crate, a tab, `{LINKS}` and the crates it may \
-                     link, a tab, and why"
+                    "\"{row}\" is no row: write the crate, a tab, `links:` and the crates it \
+                     links, a tab, and why"
                 ),
             )
         })
         .collect();
     let mut rows = BTreeMap::new();
     for row in read {
-        let linked = column(&row.keyed, LINKS);
         let unreached = column(&row.keyed, UNREACHED);
         if rows
-            .insert(row.first.clone(), (row.line, linked, unreached))
+            .insert(row.first.clone(), (row.line, unreached))
             .is_some()
         {
             findings.push(finding(
@@ -132,13 +110,13 @@ fn table(text: &str) -> Result<(Rows, Vec<Finding>), Finding> {
     Ok((rows, findings))
 }
 
-/// Every crate whose row or links break §5's direction.
+/// Every member that is no row, and every row that is no member.
 fn check(tree: &Tree) -> Vec<Finding> {
     let Some(text) = tree.file(TABLE) else {
         return vec![finding(
             TABLE,
             0,
-            "is not in the index, so nothing says which way the crates may depend".to_owned(),
+            "is not in the index, so nothing says why each crate is".to_owned(),
         )];
     };
     let text = String::from_utf8_lossy(text);
@@ -152,7 +130,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     // either.
     let known = workspace.complete;
     for member in &workspace.members {
-        let Some((_, allowed, _)) = rows.get(member.name.as_str()) else {
+        if !rows.contains_key(member.name.as_str()) {
             findings.push(finding(
                 &member.path(),
                 0,
@@ -162,62 +140,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     member.name
                 ),
             ));
-            continue;
-        };
-        for (kind, linked) in workspace.edges(member) {
-            let linked = linked.name.as_str();
-            if let Some((_, owners)) = SOLE
-                .iter()
-                .find(|(bound, owners)| *bound == linked && !owners.contains(&member.name.as_str()))
-            {
-                findings.push(finding(
-                    &member.path(),
-                    0,
-                    format!(
-                        "{} depends on {linked} (a {kind} dependency), whose library only {} \
-                         link, whatever a row permits (decision 0039): every build that links \
-                         {linked} asks for the library too; ask {} for what the crate needs",
-                        member.name,
-                        owners.join(" and "),
-                        owners.join(" or "),
-                    ),
-                ));
-                continue;
-            }
-            if linked == BUILD_ONLY && kind != "build" {
-                findings.push(finding(
-                    &member.path(),
-                    0,
-                    format!(
-                        "{} depends on {linked} under [dependencies], and {linked} is only ever \
-                         a build dependency: list it under [build-dependencies], for the build \
-                         script that reads it",
-                        member.name
-                    ),
-                ));
-            }
-            if allowed.iter().any(|allowed| allowed == linked) {
-                continue;
-            }
-            let remedy = if linked == HARNESS {
-                "list it under [dev-dependencies]: the harness is in no build (§5d rule 3), and \
-                 what the product needs from it moves into the product"
-            } else {
-                "invert the dependency, or move the shared type down into a crate both may see"
-            };
-            findings.push(finding(
-                &member.path(),
-                0,
-                format!(
-                    "{} depends on {linked}, which §5 does not permit (a {kind} dependency): \
-                     {remedy}",
-                    member.name
-                ),
-            ));
         }
     }
     findings.extend(reached(&workspace, &rows));
-    for (name, (line, _, _)) in &rows {
+    for (name, (line, _)) in &rows {
         if known && workspace.member(name).is_none() {
             findings.push(finding(
                 TABLE,
@@ -238,7 +164,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// and so nothing would hold.
 fn reached(workspace: &workspace::Workspace, rows: &Rows) -> Vec<Finding> {
     let mut findings = Vec::new();
-    for (name, (line, _, unreached)) in rows {
+    for (name, (line, unreached)) in rows {
         if unreached.is_empty() {
             continue;
         }
@@ -302,53 +228,22 @@ fn reached(workspace: &workspace::Workspace, rows: &Rows) -> Vec<Finding> {
 const PLACES: &[&str] = &[ROOT, "crates/", TABLE];
 
 /// A workspace of two leaves, `atomos-gettext` and `atomos-textdomain`,
-/// whose root renames the second, for the cases.
+/// for the cases.
 const ROOT_OF_TWO: (&str, &str) = (
     ROOT,
-    "[workspace]\nmembers = [\"crates/atomos-gettext\", \"crates/atomos-textdomain\"]\n\n\
-     [workspace.dependencies]\n\
-     domains = { package = \"atomos-textdomain\", path = \"crates/atomos-textdomain\" }\n\
-     atomos-textdomain = { path = \"crates/atomos-textdomain\" }\n",
+    "[workspace]\nmembers = [\"crates/atomos-gettext\", \"crates/atomos-textdomain\"]\n",
+);
+
+/// The first leaf.
+const GETTEXT: (&str, &str) = (
+    "crates/atomos-gettext/Cargo.toml",
+    "[package]\nname = \"atomos-gettext\"\n",
 );
 
 /// The second leaf.
 const TEXTDOMAIN: (&str, &str) = (
     "crates/atomos-textdomain/Cargo.toml",
     "[package]\nname = \"atomos-textdomain\"\n",
-);
-
-/// The table of the two leaves.
-const LEAVES: (&str, &str) = (
-    TABLE,
-    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n# Two leaves.\n\
-     atomos-gettext\tlinks nothing\natomos-textdomain\tlinks nothing\n",
-);
-
-/// A workspace of the keyring and the binding of Linux-PAM.
-const KEYRING_ROOT: (&str, &str) = (
-    ROOT,
-    "[workspace]\nmembers = [\"crates/atomos-keyring\", \"crates/atomos-pam\"]\n\n\
-     [workspace.dependencies]\natomos-pam = { path = \"crates/atomos-pam\" }\n",
-);
-
-/// A workspace of the login daemon and the binding of Linux-PAM.
-const LOGIN_ROOT: (&str, &str) = (
-    ROOT,
-    "[workspace]\nmembers = [\"crates/atomos-login\", \"crates/atomos-pam\"]\n\n\
-     [workspace.dependencies]\natomos-pam = { path = \"crates/atomos-pam\" }\n",
-);
-
-/// A workspace of the test daemon and the binding of Linux-PAM.
-const TESTD_ROOT: (&str, &str) = (
-    ROOT,
-    "[workspace]\nmembers = [\"crates/atomos-testd\", \"crates/atomos-pam\"]\n\n\
-     [workspace.dependencies]\natomos-pam = { path = \"crates/atomos-pam\" }\n",
-);
-
-/// The binding of Linux-PAM.
-const PAM: (&str, &str) = (
-    "crates/atomos-pam/Cargo.toml",
-    "[package]\nname = \"atomos-pam\"\n",
 );
 
 /// A workspace of the configuration, a program's crate and the program's
@@ -381,9 +276,9 @@ const LOADER: (&str, &str) = (
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "§5 direction",
-    holds: "every crate links only the crates its row of ci/dependency-direction.tsv names, \
-            every member is a row, and no chain of links reaches a crate a row says its \
-            crate never reaches",
+    holds: "every member of the workspace is a row of ci/dependency-direction.tsv, with why it \
+            is, every row a member, and no chain of links reaches a crate a row says its crate \
+            never reaches",
     // Positive (decision 0279): the table matched to the manifests, both
     // ways.
     class: Class::Positive,
@@ -394,94 +289,11 @@ pub(crate) const RULE: Rule = Rule {
     check,
     breakers: &[
         Case {
-            name: "an edge the table does not permit, renamed by the workspace",
-            files: &[
-                ROOT_OF_TWO,
-                TEXTDOMAIN,
-                (
-                    "crates/atomos-gettext/Cargo.toml",
-                    "[package]\nname = \"atomos-gettext\"\n\n[dependencies]\ndomains = { workspace = true }\n",
-                ),
-                LEAVES,
-            ],
-            links: &[],
-        },
-        Case {
-            name: "an edge of a build script the table does not permit",
-            files: &[
-                ROOT_OF_TWO,
-                TEXTDOMAIN,
-                (
-                    "crates/atomos-gettext/Cargo.toml",
-                    "[package]\nname = \"atomos-gettext\"\n\n[build-dependencies]\natomos-textdomain.workspace = true\n",
-                ),
-                LEAVES,
-            ],
-            links: &[],
-        },
-        Case {
-            name: "an edge declared for a target alone, which the shell's parser let through (D6)",
-            files: &[
-                ROOT_OF_TWO,
-                TEXTDOMAIN,
-                (
-                    "crates/atomos-gettext/Cargo.toml",
-                    "[package]\nname = \"atomos-gettext\"\n\n[target.'cfg(unix)'.dependencies]\natomos-textdomain = { workspace = true }\n",
-                ),
-                LEAVES,
-            ],
-            links: &[],
-        },
-        Case {
-            name: "an edge renamed in the crate's own manifest, which the shell's parser let \
-                   through (D6)",
-            files: &[
-                ROOT_OF_TWO,
-                TEXTDOMAIN,
-                (
-                    "crates/atomos-gettext/Cargo.toml",
-                    "[package]\nname = \"atomos-gettext\"\n\n[dependencies]\ntext = { package = \"atomos-textdomain\", path = \"../atomos-textdomain\" }\n",
-                ),
-                LEAVES,
-            ],
-            links: &[],
-        },
-        Case {
-            name: "the harness and the revision linked by a build",
-            files: &[
-                (
-                    ROOT,
-                    "[workspace]\nmembers = [\"crates/atomos-a\", \"crates/atomos-testkit\", \"crates/atomos-revision\"]\n",
-                ),
-                (
-                    "crates/atomos-a/Cargo.toml",
-                    "[package]\nname = \"atomos-a\"\n[dependencies]\natomos-testkit = \"0\"\natomos-revision = \"0\"\n",
-                ),
-                (
-                    "crates/atomos-testkit/Cargo.toml",
-                    "[package]\nname = \"atomos-testkit\"\n",
-                ),
-                (
-                    "crates/atomos-revision/Cargo.toml",
-                    "[package]\nname = \"atomos-revision\"\n",
-                ),
-                (
-                    TABLE,
-                    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
-                     atomos-a\tlinks: atomos-revision\twhy\natomos-testkit\twhy\natomos-revision\twhy\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
             name: "a member that is no row, a row that is no member, a row twice and a line that is no row",
             files: &[
                 ROOT_OF_TWO,
                 TEXTDOMAIN,
-                (
-                    "crates/atomos-gettext/Cargo.toml",
-                    "[package]\nname = \"atomos-gettext\"\n",
-                ),
+                GETTEXT,
                 (
                     TABLE,
                     "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
@@ -492,25 +304,7 @@ pub(crate) const RULE: Rule = Rule {
         },
         Case {
             name: "the table moved away",
-            files: &[ROOT_OF_TWO, TEXTDOMAIN],
-            links: &[],
-        },
-        Case {
-            name: "a crate that links the login daemon's binding of Linux-PAM, which its row \
-                   permits",
-            files: &[
-                KEYRING_ROOT,
-                PAM,
-                (
-                    "crates/atomos-keyring/Cargo.toml",
-                    "[package]\nname = \"atomos-keyring\"\n\n[dependencies]\natomos-pam = { workspace = true }\n",
-                ),
-                (
-                    TABLE,
-                    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
-                     atomos-keyring\tlinks: atomos-pam\twhy\natomos-pam\twhy\n",
-                ),
-            ],
+            files: &[ROOT_OF_TWO, TEXTDOMAIN, GETTEXT],
             links: &[],
         },
         Case {
@@ -518,10 +312,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 ROOT_OF_TWO,
                 TEXTDOMAIN,
-                (
-                    "crates/atomos-gettext/Cargo.toml",
-                    "[package]\nname = \"atomos-gettext\"\n",
-                ),
+                GETTEXT,
                 (
                     TABLE,
                     "# kind: data\n# columns:\tcrate\t[uses:]\twhy\n\
@@ -621,56 +412,16 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "the test daemon, which no shipped image carries, the one crate beside the \
-                   login daemon that links its binding of Linux-PAM",
-            files: &[
-                TESTD_ROOT,
-                PAM,
-                (
-                    "crates/atomos-testd/Cargo.toml",
-                    "[package]\nname = \"atomos-testd\"\n\n[dependencies]\natomos-pam = { workspace = true }\n",
-                ),
-                (
-                    TABLE,
-                    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
-                     atomos-testd\tlinks: atomos-pam\twhy\natomos-pam\twhy\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "the login daemon, which links its binding of Linux-PAM",
-            files: &[
-                LOGIN_ROOT,
-                PAM,
-                (
-                    "crates/atomos-login/Cargo.toml",
-                    "[package]\nname = \"atomos-login\"\n\n[dependencies]\natomos-pam = { workspace = true }\n",
-                ),
-                (
-                    TABLE,
-                    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
-                     atomos-login\tlinks: atomos-pam\twhy\natomos-pam\twhy\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a workspace of two whose one edge, renamed, its build script's and a development \
-               dependency's, the table permits",
+            name: "a workspace of two, each member a row with why, and a links column no rule \
+                   reads",
             files: &[
                 ROOT_OF_TWO,
                 TEXTDOMAIN,
-                (
-                    "crates/atomos-gettext/Cargo.toml",
-                    "[package]\nname = \"atomos-gettext\"\n\n[dependencies]\ndomains = { workspace = true }\n\
-                 regex = \"1\"\n\n[build-dependencies]\natomos-textdomain = { workspace = true }\n\n\
-                 [dev-dependencies]\natomos-gone = { workspace = true }\n",
-                ),
+                GETTEXT,
                 (
                     TABLE,
                     "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n# Two crates.\n\n\
-                     atomos-gettext\tlinks: atomos-textdomain\twhy\natomos-textdomain\twhy\n",
+                     atomos-gettext\tlinks: atomos-textdomain\tthe catalogues' reader\natomos-textdomain\tthe domains' names\n",
                 ),
             ],
             links: &[],
@@ -683,14 +434,11 @@ mod tests {
     use super::RULE;
 
     /// Verifies: REQ-CI-38. Technique: partition. Oracle: specification
-    /// (CONTRIBUTING §5's table and its remedies).
-    /// Each way a crate departs from the table is said with its remedy: the
-    /// edge by the package it is and its kind, the harness to the
-    /// development dependencies, the revision to the build dependencies,
-    /// each side of the table without the other, and the binding of
-    /// Linux-PAM linked by a crate but the login daemon and the test
-    /// daemon, whatever its row permits; and a table whose header declares
-    /// other columns than the rule reads, said at the table.
+    /// (CONTRIBUTING §5's table of the crates).
+    /// Each way the table departs from the workspace is said with its
+    /// remedy: each side of the table without the other, a row twice, a
+    /// line that is no row, the table moved away, and a table whose header
+    /// declares other columns than the rule reads, said at the table.
     #[test]
     fn each_departure_from_the_table_is_said_with_its_remedy() {
         let said = |case: usize| -> Vec<String> {
@@ -704,71 +452,33 @@ mod tests {
         assert_eq!(
             said(0),
             [
-                "crates/atomos-gettext/Cargo.toml:0:0: atomos-gettext depends on atomos-textdomain, \
-                 which §5 does not permit (a normal dependency): invert the dependency, or move \
-                 the shared type down into a crate both may see (C-CRATES-2, §5 direction)"
-            ]
-        );
-        assert!(said(1)[0].contains("which §5 does not permit (a build dependency)"));
-        assert_eq!(
-            said(2),
-            [
-                "crates/atomos-gettext/Cargo.toml:0:0: atomos-gettext depends on atomos-textdomain, \
-                 which §5 does not permit (a normal dependency): invert the dependency, or move \
-                 the shared type down into a crate both may see (C-CRATES-2, §5 direction)"
-            ]
-        );
-        assert_eq!(said(3), said(2));
-        let harness = said(4);
-        assert_eq!(harness.len(), 2, "{harness:?}");
-        assert!(harness[0].contains(
-            "depends on atomos-revision under [dependencies], and atomos-revision is only ever a \
-             build dependency"
-        ));
-        assert!(harness[1].contains(
-            "atomos-a depends on atomos-testkit, which §5 does not permit (a normal dependency): \
-             list it under [dev-dependencies]"
-        ));
-        assert_eq!(
-            said(5),
-            [
                 "ci/dependency-direction.tsv:4:0: names atomos-textdomain a second time: a crate \
                  has one row (C-CRATES-2, §5 direction)",
                 "ci/dependency-direction.tsv:5:0: names atomos-gone, which is no member of the \
                  workspace: the table and the members in Cargo.toml are two halves of one \
                  statement; change both (C-CRATES-2, §5 direction)",
                 "ci/dependency-direction.tsv:6:0: \"no row\" is no row: write the crate, a tab, \
-                 `links:` and the crates it may link, a tab, and why (C-CRATES-2, §5 direction)",
+                 `links:` and the crates it links, a tab, and why (C-CRATES-2, §5 direction)",
                 "crates/atomos-gettext/Cargo.toml:0:0: declares crate \"atomos-gettext\", not one \
                  of the crates in §5: either rename it or amend §5 and \
                  ci/dependency-direction.tsv together (C-CRATES-2, §5 direction)",
             ]
         );
         assert_eq!(
-            said(6),
+            said(1),
             [
-                "ci/dependency-direction.tsv:0:0: is not in the index, so nothing says which way \
-              the crates may depend (C-CRATES-2, §5 direction)"
+                "ci/dependency-direction.tsv:0:0: is not in the index, so nothing says why each \
+                 crate is (C-CRATES-2, §5 direction)"
             ]
         );
         assert_eq!(
-            said(7),
-            [
-                "crates/atomos-keyring/Cargo.toml:0:0: atomos-keyring depends on atomos-pam (a \
-                 normal dependency), whose library only atomos-login and atomos-testd link, \
-                 whatever a row permits (decision 0039): every build that links atomos-pam asks \
-                 for the library too; ask atomos-login or atomos-testd for what the crate needs \
-                 (C-CRATES-2, §5 direction)"
-            ]
-        );
-        assert_eq!(
-            said(8),
+            said(2),
             [
                 "ci/dependency-direction.tsv:0:0: declares the columns `crate [uses:] why`, where \
                  its reader reads `crate [links:] [unreached:] why` (C-CRATES-2, §5 direction)"
             ]
         );
-        assert_eq!(RULE.breakers.len(), 12);
+        assert_eq!(RULE.breakers.len(), 6);
     }
 
     /// Verifies: REQ-CI-38 and decision 0086 (the configuration, the build
@@ -788,7 +498,7 @@ mod tests {
                 .collect()
         };
         assert_eq!(
-            said(9),
+            said(3),
             [
                 "crates/atomos-config/Cargo.toml:0:0: atomos-config reaches atomos-ingress \
                  through atomos-config -> atomos-lease-names -> atomos-ingress, which its row \
@@ -798,7 +508,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            said(10),
+            said(4),
             [
                 "ci/dependency-direction.tsv:3:0: says atomos-config never reaches \
                  atomos-ingres, which is no member of the workspace: name a member, or no row \
@@ -807,7 +517,7 @@ mod tests {
         );
         // A row of no member is said as such, once, and no chain is looked
         // for from a crate that is not there.
-        let gone = said(11);
+        let gone = said(5);
         assert_eq!(gone.len(), 1, "{gone:?}");
         assert!(
             gone[0].starts_with(
@@ -825,7 +535,7 @@ mod tests {
     /// no row is called a row of no member for it.
     #[test]
     fn a_manifest_unread_calls_no_row_one_of_no_member() {
-        let mut tree = RULE.breakers[0].tree();
+        let mut tree = RULE.passers[1].tree();
         tree.insert("crates/atomos-gettext/Cargo.toml", "[package\n");
         assert_eq!((RULE.check)(&tree), []);
     }

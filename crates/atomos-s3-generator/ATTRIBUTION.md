@@ -54,8 +54,8 @@ Authors`. s3s's `NOTICE`, word for word:
 
 The crate as a whole is atomos's, under the workspace's Apache-2.0; the
 code it generates says in its header that its notices are here. The
-inputs it reads, `atomos-s3`'s `model/`, each pinned by its SHA-256 in
-`model/pins.yaml`, and their licences:
+inputs it reads, `atomos-s3`'s `data/model/`, each pinned by its SHA-256 in
+`data/model/pins.yaml`, and their licences:
 
 - `s3.json`: AWS's Smithy model of S3, from the AWS SDK for Rust at commit
   `db89911ca6d038dd370d843a515a813c1aa47e9d` (`aws-models/s3.json`),

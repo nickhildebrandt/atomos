@@ -21,12 +21,13 @@
 //! compression's crate, so that no compression's decoder is a name it can
 //! reach; a ZIP entry it copies as it is stored by a record of the writer's
 //! with no read methods (`atomos_archive::zip::Stored`). The formats'
-//! readers are `atomos-archive-read`'s, a crate this engine does not depend
-//! on (`ci/dependency-direction.tsv`), so that no reader of an archive is a
-//! name it can reach either: it depends on `atomos-archive`, the writers
-//! and what a reader and a writer share, alone. Every entry's name is
-//! `atomos_archive::name`'s one checked name, which every extractor of
-//! atomos holds (decision 0135 §7 as amended 2026-12-27).
+//! readers are `atomos-archive-read`'s, a crate this engine may not depend
+//! on (an edge refused beside the domain table, C-CRATES-8), so that no
+//! reader of an archive is a name it can reach either: it depends on
+//! `atomos-archive`, the writers and what a reader and a writer share,
+//! alone. Every entry's name is `atomos_archive::name`'s one checked name,
+//! which every extractor of atomos holds (decision 0135 §7 as amended
+//! 2026-12-27).
 //!
 //! Every operation is bounded and can be stopped: a [`control::Control`]
 //! carries the cancel flag the program pulls and the progress it shows, and

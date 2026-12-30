@@ -39,6 +39,7 @@ use crate::verdict::{program, rerun};
 
 pub use self::recorded::{Formless, Recorded};
 
+mod pending;
 mod recorded;
 
 /// The rules of `set` over the index of the repository at `root`, what
@@ -177,7 +178,7 @@ fn judged_against(
         .map(|finding| finding.path.as_str())
         .collect();
     lines.extend(crate::fix::shown(root, &tree, &fixable));
-    lines.extend(summary(&rules, tree.len(), findings.len() + standing));
+    lines.extend(summary(set, &rules, tree.len(), findings.len() + standing));
     lines.push(costliest(&checked.spent, checked.threads, checked.took));
     if let Some((base, touched)) = &touched {
         lines.push(read_of_the_change(&rules, base.compared(), touched));
@@ -360,8 +361,10 @@ fn unread(rules: &[Rule], tree: &Tree) -> Vec<String> {
 }
 
 /// What the rules judged, after their findings: how many over how many
-/// `files`, and each rule.
-fn summary(rules: &[Rule], files: usize, findings: usize) -> Vec<String> {
+/// `files`, each rule, and each rule of `set` that waits for its roadmap
+/// row and runs in no stage yet (`atomos_conformance::PENDING`), so that
+/// no rule waits unseen.
+fn summary(set: Set, rules: &[Rule], files: usize, findings: usize) -> Vec<String> {
     let mut lines = vec![format!(
         "        {} rule(s) over {files} file(s) of the index: {findings} finding(s)",
         rules.len(),
@@ -374,6 +377,7 @@ fn summary(rules: &[Rule], files: usize, findings: usize) -> Vec<String> {
             rule.holds
         )
     }));
+    lines.extend(pending::waiting(set));
     lines
 }
 

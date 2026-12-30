@@ -8,17 +8,17 @@
 //!
 //! Cargo's graph does not hold the way a program reaches a machine. A
 //! machine test boots an image `atomos` lays from the programs the release
-//! builds, each by its row of `crates/atomos-programs/programs.tsv`, and no
-//! test target depends on the crate of a program it boots: `atomos-cli`,
-//! whose QEMU target draws Files, does not depend on `atomos-files`. So a
-//! change to a program named no machine test that sees it -- a menu's
-//! changed place reached `develop` that way (open red b065cc3ec5) -- and a
-//! landing's security modules were named from a list kept by hand, which
-//! missed `pcr7` in cut 3. What a test sees is read from its code instead
-//! ([`atomos_conformance::calls::reach`]): every item its body names,
-//! through its own module, the helpers of its target and the libraries of
-//! other crates, each with the string literals it writes, the crates its
-//! paths name and the file it lies in. A test sees
+//! builds, each by its row of `crates/atomos-programs/data/programs.tsv`,
+//! and no test target depends on the crate of a program it boots:
+//! `atomos-cli`, whose QEMU target draws Files, does not depend on
+//! `atomos-files`. So a change to a program named no machine test that sees
+//! it -- a menu's changed place reached `develop` that way (open red
+//! b065cc3ec5) -- and a landing's security modules were named from a list
+//! kept by hand, which missed `pcr7` in cut 3. What a test sees is read
+//! from its code instead ([`atomos_conformance::calls::reach`]): every item
+//! its body names, through its own module, the helpers of its target and
+//! the libraries of other crates, each with the string literals it writes,
+//! the crates its paths name and the file it lies in. A test sees
 //!
 //! - a **program** whose name (`atomos-files`) or identifier
 //!   (`de.ts13.atomos.Files`) a literal it reaches writes as a word of its

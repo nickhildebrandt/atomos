@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The generator held to its golden files: the code of a small model of
-//! every construct it reads (`tests/fixtures/model/`, pinned by [`PINS`]),
+//! every construct it reads (`tests/fixtures/data/model/`, pinned by [`PINS`]),
 //! byte for byte what `tests/golden/` holds -- written again with
 //! `ATOMOS_BLESS=1` -- and the same on every run; and its pins held to the
 //! files they name.
@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use atomos_s3_generator::pins::{self, Error as Refused};
 use atomos_s3_generator::{Error, Files, regenerated};
 
-/// The fixture's files: a crate's root whose `model/` holds the model and
+/// The fixture's files: a crate's root whose `data/model/` holds the model and
 /// the table of codes [`PINS`] pins.
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
 
@@ -89,7 +89,7 @@ fn the_code_of_the_fixture_model_is_its_golden_files_on_every_run() {
 }
 
 /// The fixture in a crate's root of the test's own: its files copied
-/// into `model/`, and [`PINS`] beside them.
+/// into `data/model/`, and [`PINS`] beside them.
 fn fixture() -> tempfile::TempDir {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let model = directory.path().join(pins::MODEL);
