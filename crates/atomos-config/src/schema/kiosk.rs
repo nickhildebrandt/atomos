@@ -39,8 +39,8 @@ use atomos_uri::{Authority, Fault, Host, Reference};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use super::at;
 use super::units::{Duration, Program};
+use super::{Read, at};
 use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 
@@ -83,7 +83,7 @@ pub struct Kiosk {
     /// The page it shows: an absolute `http` or `https` address. This or
     /// `command`.
     #[serde(default)]
-    pub url: Option<Spanned<String>>,
+    pub url: Option<Read<Reference>>,
 
     /// The application it shows instead of a page: an absolute path and its
     /// arguments, run as they are written.
@@ -326,7 +326,10 @@ impl Kiosk {
     /// host, and the port when the address says one.
     #[must_use]
     pub fn origin(&self) -> Option<String> {
-        self.url.as_ref().map(|url| origin_of(&url.value))
+        self.url.as_ref().map(|url| {
+            url.read()
+                .map_or_else(|| url.value.clone(), origin_of_reference)
+        })
     }
 }
 
@@ -510,10 +513,14 @@ impl Rules {
     /// and with none it may not.
     #[must_use]
     pub fn allows(&self, address: &str) -> bool {
-        let Ok(address) = Reference::read(address)
-            .map_err(|_| Unlistable::Unaddressed)
-            .and_then(|reference| Listed::of(&reference, false))
-        else {
+        Reference::read(address).is_ok_and(|reference| self.allows_read(&reference))
+    }
+
+    /// Whether the page may go to the address `reference`, read, as
+    /// [`Rules::allows`] says it of its text.
+    #[must_use]
+    pub fn allows_read(&self, reference: &Reference) -> bool {
+        let Ok(address) = Listed::of(reference, false) else {
             return false;
         };
         let most = |entries: &[Listed]| {
@@ -537,14 +544,17 @@ pub fn origin_of(url: &str) -> String {
     // Who the browser logs in as is not where it goes.
     Reference::read(url).map_or_else(
         |_| url.to_owned(),
-        |reference| {
-            let scheme = reference.scheme().unwrap_or_default();
-            let authority = reference.authority().map(Authority::without_userinfo);
-            format!(
-                "{scheme}://{}",
-                authority.map_or_else(String::new, |authority| authority.to_string())
-            )
-        },
+        |reference| origin_of_reference(&reference),
+    )
+}
+
+/// The origin of the address `reference`, as [`origin_of`] writes it.
+fn origin_of_reference(reference: &Reference) -> String {
+    let scheme = reference.scheme().unwrap_or_default();
+    let authority = reference.authority().map(Authority::without_userinfo);
+    format!(
+        "{scheme}://{}",
+        authority.map_or_else(String::new, |authority| authority.to_string())
     )
 }
 
@@ -576,7 +586,7 @@ pub(super) fn validate(path: &str, kiosk: &Kiosk) -> Result<(), Error> {
         .at());
     }
     if let Some(url) = &kiosk.url {
-        address(path, url, &url.value, "kiosk.url")?;
+        address(path, url.written(), &url.value, "kiosk.url")?;
     }
     for (entries, field) in [(&kiosk.allow, "kiosk.allow"), (&kiosk.deny, "kiosk.deny")] {
         for entry in entries {

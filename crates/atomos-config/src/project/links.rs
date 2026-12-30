@@ -180,6 +180,9 @@ pub struct LinkPeer {
     /// Where it is reached, `<host>:<port>`, where it is: its fixed public
     /// address, or the domain it keeps pointing at itself.
     pub endpoint: Option<String>,
+    /// Its endpoint, read once as it is made, by atomos-uri's one reader of
+    /// an authority: what every check of it takes.
+    pub reached: Option<atomos_uri::Authority>,
     /// The networks it provides, as ranges: what it may send from.
     pub carries: Vec<String>,
     /// Its public half, which the build reads from where `atomos vault
@@ -506,6 +509,7 @@ pub(super) fn of(project: &Project, entry: &Entry) -> Vec<LinkEnd> {
                     named: at(other),
                     address: String::new(),
                     endpoint: None,
+                    reached: None,
                     carries: Vec::new(),
                     key: None,
                 },
@@ -641,6 +645,10 @@ fn half(
         ));
     };
     let address = first.host();
+    let endpoint = reached(far).map(|host| format!("{host}:{port}"));
+    let endpoint_read = endpoint
+        .as_deref()
+        .and_then(|endpoint| atomos_uri::Authority::read(endpoint).ok());
     Ok(LinkEnd {
         name: link.name.value.clone(),
         entered: at(&link.name),
@@ -656,7 +664,8 @@ fn half(
             address: provided(far)
                 .first()
                 .map_or_default(|(_, address)| address.host().to_string()),
-            endpoint: reached(far).map(|host| format!("{host}:{port}")),
+            endpoint,
+            reached: endpoint_read,
             carries: provided(far)
                 .iter()
                 .map(|(_, address)| address.subnet())

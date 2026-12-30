@@ -71,6 +71,7 @@ use kiosk::Kiosk;
 use mounts::Mount;
 use networks::{Network, Role};
 
+pub use address::{Read, Reading};
 pub use delivery::{SETUP_TARGET, Target};
 pub use files::{
     FileCopy, GENERATOR_DIRECTORIES, PRESET_DIRECTORIES, SET_ID, SHUTDOWN_AND_SLEEP_DIRECTORIES,
@@ -2005,8 +2006,8 @@ impl Config {
             .and_then(|kiosk| kiosk.value.url.as_ref())
         {
             out.extend(reached(
-                url_host(&url.value).as_deref(),
-                url,
+                url.read().and_then(address::host_of).as_deref(),
+                url.written(),
                 "kiosk.url",
                 "the page the kiosk shows",
             ));
@@ -2020,18 +2021,12 @@ impl Config {
             ));
         }
         if let Some(dyndns) = &self.dyndns {
-            let (host, field) = match dyndns.protocol.value {
-                dyndns::Protocol::Dyndns2 => (
-                    dyndns::url_at(&dyndns.server.value).map(|(host, ..)| host),
-                    "dyndns.dyndns2",
-                ),
-                dyndns::Protocol::Rfc2136 => (
-                    dyndns::primary_at(&dyndns.server.value).map(|(host, _)| host),
-                    "dyndns.rfc2136",
-                ),
+            let field = match dyndns.protocol.value {
+                dyndns::Protocol::Dyndns2 => "dyndns.dyndns2",
+                dyndns::Protocol::Rfc2136 => "dyndns.rfc2136",
             };
             out.extend(reached(
-                host.as_deref(),
+                dyndns.server_host().as_deref(),
                 &dyndns.server,
                 field,
                 "the server that keeps the instance's domain",
@@ -2081,24 +2076,28 @@ impl NameInUse {
 fn named_by_a_test(test: &operator_tests::Test, own: bool) -> Option<NameInUse> {
     let (host, written, field, what, served) = match test.kind()? {
         operator_tests::Kind::Tls(site) => (
-            address::Site::read(&site.value, 443).map(|site| site.name()),
-            site,
+            site.read()
+                .and_then(|read| address::Site::of(read, 443))
+                .map(|site| site.name()),
+            site.written(),
             "tests.tls",
             "a name a test says is served a certificate",
             own,
         ),
         operator_tests::Kind::Audit(target) => (
-            address::Site::read(&target.value, 443)
+            target
+                .read()
+                .and_then(|read| address::Site::of(read, 443))
                 .map(|site| site.name())
                 .filter(|name| name != "ssh"),
-            target,
+            target.written(),
             "tests.audit",
             "a name a test has audited",
             own,
         ),
         operator_tests::Kind::Http(url, _) => (
-            url_host(&url.value),
-            url,
+            url.read().and_then(address::host_of),
+            url.written(),
             "tests.http",
             "a page a test asks for",
             own,
