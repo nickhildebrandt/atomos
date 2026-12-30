@@ -4,7 +4,8 @@
 //! takes (decision 0263).
 //!
 //! `atomos-hardware-harness <claim> [--cycles <n>] [--seconds <n>]
-//! [--samples <n>] [--root <directory>]`, or `capture <topic>` in place of
+//! [--samples <n>] [--app <app>] [--root <directory>]` -- `--app` the app
+//! `typed-at-once` and `clicked-at-once` open, theirs alone --, or `capture <topic>` in place of
 //! the claim (decision 0263's capture, [`crate::capture`]) -- `capture
 //! frames` with `--samples` and `--cycles`, the numbers of the claims it
 //! runs, `capture suspend` with the suspend claim's `--cycles` and
@@ -86,6 +87,11 @@ pub enum Claim {
     /// Files' grid over 10,000 files keeps the display rate while its
     /// window is resized a pixel a refresh.
     FilesResize,
+    /// Super, an app's name and Return at a fast typist's pace open the
+    /// app ([`crate::claims::at_once`]).
+    TypedAtOnce,
+    /// Super and the app's dock item clicked at once open the app.
+    ClickedAtOnce,
     /// GNOME Files resized as Files is, recorded beside it.
     FilesResizeReference,
     /// Closing the lid sleeps the machine, and opening it wakes it.
@@ -139,7 +145,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 33] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -154,6 +160,8 @@ impl Claim {
         Self::WindowSwitcher,
         Self::FilesResize,
         Self::FilesResizeReference,
+        Self::TypedAtOnce,
+        Self::ClickedAtOnce,
         Self::Lid,
         Self::Camera,
         Self::Sound,
@@ -191,6 +199,8 @@ impl Claim {
             Self::WindowSwitcher => "window-switcher",
             Self::FilesResize => "files-resize",
             Self::FilesResizeReference => "files-resize-reference",
+            Self::TypedAtOnce => crate::claims::at_once::Way::Typed.word(),
+            Self::ClickedAtOnce => crate::claims::at_once::Way::Clicked.word(),
             Self::Lid => "lid",
             Self::Camera => "camera",
             Self::Sound => "sound",
@@ -233,6 +243,7 @@ impl Claim {
             | Self::WindowSwitcher
             | Self::FilesResize
             | Self::FilesResizeReference => &["dropped"],
+            Self::TypedAtOnce | Self::ClickedAtOnce => &["window-after-asked"],
             Self::Lid => &["resume"],
             Self::Camera => &["capture-nodes"],
             Self::Sound | Self::RollbackTrial => &[],
@@ -280,6 +291,8 @@ pub struct Settings {
     /// most starts of each app's series, or the most mebibytes
     /// `restore-rate` writes.
     pub samples: Option<u32>,
+    /// The app `typed-at-once` and `clicked-at-once` open.
+    pub app: Option<crate::claims::at_once::App>,
 }
 
 /// What the command line asks.
@@ -351,8 +364,14 @@ pub enum Error {
         option: &'static str,
     },
     /// An option is not one the program takes.
-    #[error("{0} is no option of the program (--cycles, --seconds, --samples, --root)")]
+    #[error("{0} is no option of the program (--cycles, --seconds, --samples, --app, --root)")]
     Option(String),
+    /// `--app` was given no app the claims open.
+    #[error(transparent)]
+    App(#[from] crate::claims::at_once::UnknownApp),
+    /// `--app` was given to what opens no app.
+    #[error("--app is taken by typed-at-once and clicked-at-once alone")]
+    AppUntaken,
     /// An option was given no value, or one that is no positive integer up
     /// to its most.
     #[error("{option} takes a positive integer up to {most}, and was given {given:?}")]
@@ -414,6 +433,16 @@ pub fn read(words: &[String]) -> Result<Asked, Error> {
             "--cycles" => (&mut settings.cycles, MOST_CYCLES),
             "--seconds" => (&mut settings.seconds, MOST_SECONDS),
             "--samples" => (&mut settings.samples, MOST_SAMPLES),
+            "--app" => {
+                let app = words
+                    .next()
+                    .ok_or_else(|| crate::claims::at_once::UnknownApp(String::new()))?
+                    .parse()?;
+                if settings.app.replace(app).is_some() {
+                    return Err(Error::Twice(word.clone()));
+                }
+                continue;
+            }
             "list" if claim.is_none() && topic.is_none() && !scripted => return Ok(Asked::List),
             option if option.starts_with('-') => return Err(Error::Option(option.to_owned())),
             other if claim.is_some() || topic.is_some() || scripted => {
@@ -448,36 +477,11 @@ pub fn read(words: &[String]) -> Result<Asked, Error> {
     if scripted {
         topic = Some(Topic::Gestures);
     }
+    if settings.app.is_some() && !matches!(claim, Some(Claim::TypedAtOnce | Claim::ClickedAtOnce)) {
+        return Err(Error::AppUntaken);
+    }
     if let Some(topic) = topic {
-        for (option, given) in [
-            ("--cycles", settings.cycles),
-            ("--seconds", settings.seconds),
-            ("--samples", settings.samples),
-        ] {
-            if given.is_some() && !takes(topic, option) {
-                return Err(Error::Untaken {
-                    topic: topic.word(),
-                    option,
-                });
-            }
-        }
-        if let (Topic::Suspend, Some(given)) = (topic, settings.seconds)
-            && given < LEAST_SLEEP
-        {
-            return Err(Error::Short {
-                claim: "capture suspend",
-                least: LEAST_SLEEP,
-                given,
-            });
-        }
-        if scripted {
-            return Ok(Asked::Script { settings });
-        }
-        return Ok(Asked::Capture {
-            topic,
-            settings,
-            root,
-        });
+        return captured(topic, settings, root, scripted);
     }
     let claim = claim.ok_or(Error::Nothing)?;
     match (claim, settings.seconds) {
@@ -492,6 +496,45 @@ pub fn read(words: &[String]) -> Result<Asked, Error> {
             root,
         }),
     }
+}
+
+/// A capture of `topic` -- or the gestures' script, where `scripted` --
+/// asked with `settings` and `root`, its options judged.
+fn captured(
+    topic: Topic,
+    settings: Settings,
+    root: Option<PathBuf>,
+    scripted: bool,
+) -> Result<Asked, Error> {
+    for (option, given) in [
+        ("--cycles", settings.cycles),
+        ("--seconds", settings.seconds),
+        ("--samples", settings.samples),
+    ] {
+        if given.is_some() && !takes(topic, option) {
+            return Err(Error::Untaken {
+                topic: topic.word(),
+                option,
+            });
+        }
+    }
+    if let (Topic::Suspend, Some(given)) = (topic, settings.seconds)
+        && given < LEAST_SLEEP
+    {
+        return Err(Error::Short {
+            claim: "capture suspend",
+            least: LEAST_SLEEP,
+            given,
+        });
+    }
+    if scripted {
+        return Ok(Asked::Script { settings });
+    }
+    Ok(Asked::Capture {
+        topic,
+        settings,
+        root,
+    })
 }
 
 /// The process of the `storm` claim's fork bomb `words` start, where they
@@ -670,7 +713,8 @@ mod tests {
                 settings: Settings {
                     cycles: Some(10),
                     seconds: None,
-                    samples: Some(300)
+                    samples: Some(300),
+                    app: None,
                 },
                 root: Some(PathBuf::from("/mnt/laptop"))
             })
@@ -745,7 +789,8 @@ mod tests {
                     settings: Settings {
                         cycles,
                         seconds,
-                        samples: None
+                        samples: None,
+                        app: None,
                     },
                     root: None
                 }),
@@ -771,7 +816,8 @@ mod tests {
                 settings: Settings {
                     cycles: Some(5),
                     seconds: Some(20),
-                    samples: None
+                    samples: None,
+                    app: None,
                 },
                 root: Some(PathBuf::from("/mnt/laptop"))
             })

@@ -444,7 +444,8 @@ impl Desktop {
                 // The overview's component shows its window as it starts
                 // and keeps it (`ready`); shown after the overview opened,
                 // the keyboard, which went where it could then, goes to it
-                // now, and what was held for it with it (`ready`).
+                // now, and what was held for it follows once a frame has
+                // read its picture (`ready`).
                 self.focus_keyboard();
             }
             return;

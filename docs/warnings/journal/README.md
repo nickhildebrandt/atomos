@@ -241,6 +241,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-overview-opened`](#compositor-overview-opened) | `atomos-compositor` | The overview opened |
 | [`compositor-overview-ready`](#compositor-overview-ready) | `atomos-compositor` | The overview is held ready |
 | [`compositor-overview-late`](#compositor-overview-late) | `atomos-compositor` | The overview opened without its search and dock |
+| [`compositor-overview-held`](#compositor-overview-held) | `atomos-compositor` | What was typed and pressed as the overview opened |
 | [`compositor-monitor-shown`](#compositor-monitor-shown) | `atomos-compositor` | A monitor is shown |
 | [`compositor-monitor-not-shown`](#compositor-monitor-not-shown) | `atomos-compositor` | A monitor connected is not shown |
 | [`compositor-first-frame-after-mode-set`](#compositor-first-frame-after-mode-set) | `atomos-compositor` | A monitor showed its first frame since its mode was set |
@@ -723,6 +724,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`shell-clock-timer-failed`](#shell-clock-timer-failed) | `atomos-shell` | The top bar's clock timer could not be set or read |
 | [`shell-zone-not-followed`](#shell-zone-not-followed) | `atomos-shell` | The top bar's clock does not follow the machine's zone |
 | [`shell-power-menu-entries`](#shell-power-menu-entries) | `atomos-shell` | The power menu offers the entries the entry names |
+| [`shell-overview-search-entered`](#shell-overview-search-entered) | `atomos-shell` | Return was pressed in the overview's search |
 | [`sound-recorder-recording-failed`](#sound-recorder-recording-failed) | `atomos-sound-recorder` | A recording failed |
 | [`sound-recorder-stream-not-ended`](#sound-recorder-stream-not-ended) | `atomos-sound-recorder` | A recording's stream did not end in time |
 | [`sound-recorder-recording-warned`](#sound-recorder-recording-warned) | `atomos-sound-recorder` | GStreamer warned while a recording ran |
@@ -3790,6 +3792,18 @@ An opening of the overview awaits the part of the shell that draws its search, d
 ### What to do
 
 Read the shell's overview's entries: it failed, hangs, or started slowly.
+
+## compositor-overview-held
+
+**What was typed and pressed as the overview opened.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c02fdae06d8a4b86b433948e1c1674ce`
+
+### What it says
+
+From the opening of the overview by Super until a frame has read the picture of the part of the shell that draws the overview's search, dock and workspaces, the keys typed and the buttons pressed are held for it in their order, and handed on to it once that frame shows it: a key to its search, or to the input method that takes keys for it, a press to what is under the pointer there. Said at debug priority, while the compositor's debug detail is on, as they are handed on: where they went, and whether presses were made where the part has no surface, which reach no one. Said as a notice or a warning where they were dropped, never handed on to another, and why -- the keyboard went to another first (a question, the lock screen, a menu, the windows as the overview was left, nobody while the session was away), no frame read the part's picture within the bound, its window went, or more was given than is held. No entry names a key or says how many were held, which could tell a password's length.
+
+### What to do
+
+Nothing, where the keyboard went to another first: what was typed for the overview is never given to anyone else. Otherwise read the shell's overview's entries, and those of the compositor's frames: the part failed, or started or drew slowly.
 
 ## compositor-monitor-shown
 
@@ -9580,6 +9594,18 @@ The top bar's power menu shows suspend, restart, power off and log out, each off
 ### What to do
 
 Nothing: the entry records what the menu offered.
+
+## shell-overview-search-entered
+
+**Return was pressed in the overview's search.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aab5400564fb4dde940a17406b6db866`
+
+### What it says
+
+Return pressed in the overview's search opens what is marked first among the results of what was typed. Said at debug priority as it is pressed: how many characters the search held then -- a number, never the text, which stays out of the logs. A typist's letters lost as the overview opened show as fewer characters than were typed (the hardware harness's typed-at-once).
+
+### What to do
+
+Nothing: the entry is what a claim reads of the search.
 
 ## sound-recorder-recording-failed
 

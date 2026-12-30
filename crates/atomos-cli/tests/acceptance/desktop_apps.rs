@@ -100,7 +100,7 @@ pub(crate) fn apps_failed_once_none_runs(port: u16, key: &Path) -> Vec<String> {
 /// manager as the start job begins (systemd's `SD_MESSAGE_UNIT_STARTING`):
 /// in the journal however briefly the run lasted, and after the manager
 /// let the unit go again, as it lets an inactive unit nothing refers to.
-const STARTING: &str = "MESSAGE_ID=7d4958e842da4a758f6c1cdc7b36dcc5";
+pub(crate) const STARTING: &str = "MESSAGE_ID=7d4958e842da4a758f6c1cdc7b36dcc5";
 
 /// What root asks of the compositor that serves now and of every app unit
 /// of the kit: when the compositor's process started, by the system's

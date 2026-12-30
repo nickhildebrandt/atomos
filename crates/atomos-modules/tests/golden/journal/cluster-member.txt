@@ -1431,6 +1431,14 @@ An opening of the overview awaits the part of the shell that draws its search, d
 
 What to do: Read the shell's overview's entries: it failed, hangs, or started slowly.
 
+-- c02fdae06d8a4b86b433948e1c1674ce
+Subject: What was typed and pressed as the overview opened
+Defined-By: atomos
+
+From the opening of the overview by Super until a frame has read the picture of the part of the shell that draws the overview's search, dock and workspaces, the keys typed and the buttons pressed are held for it in their order, and handed on to it once that frame shows it: a key to its search, or to the input method that takes keys for it, a press to what is under the pointer there. Said at debug priority, while the compositor's debug detail is on, as they are handed on: where they went, and whether presses were made where the part has no surface, which reach no one. Said as a notice or a warning where they were dropped, never handed on to another, and why -- the keyboard went to another first (a question, the lock screen, a menu, the windows as the overview was left, nobody while the session was away), no frame read the part's picture within the bound, its window went, or more was given than is held. No entry names a key or says how many were held, which could tell a password's length.
+
+What to do: Nothing, where the keyboard went to another first: what was typed for the overview is never given to anyone else. Otherwise read the shell's overview's entries, and those of the compositor's frames: the part failed, or started or drew slowly.
+
 -- 58f3c1622ae14ae3ae7c2d8d7f57601d
 Subject: A monitor is shown
 Defined-By: atomos
@@ -5292,6 +5300,14 @@ Defined-By: atomos
 The top bar's power menu shows suspend, restart, power off and log out, each offered or held back with the reason logind gave. Whenever what it offers changes, once the change has settled, the top bar says the entries as the person sees them: the one record of what a person was offered.
 
 What to do: Nothing: the entry records what the menu offered.
+
+-- aab5400564fb4dde940a17406b6db866
+Subject: Return was pressed in the overview's search
+Defined-By: atomos
+
+Return pressed in the overview's search opens what is marked first among the results of what was typed. Said at debug priority as it is pressed: how many characters the search held then -- a number, never the text, which stays out of the logs. A typist's letters lost as the overview opened show as fewer characters than were typed (the hardware harness's typed-at-once).
+
+What to do: Nothing: the entry is what a claim reads of the search.
 
 -- dec987c8c8d945f18f0240bb67993e7b
 Subject: A recording failed

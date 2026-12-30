@@ -28,7 +28,7 @@ mod imp;
 
 use atomos_gettext::filled;
 use atomos_journal::Priority;
-use atomos_journal::message::shell::SHELL_APP_NOT_STARTED;
+use atomos_journal::message::shell::{SHELL_APP_NOT_STARTED, SHELL_OVERVIEW_SEARCH_ENTERED};
 use atomos_shell_model::desktop::Area;
 use atomos_shell_model::overview;
 use glib::subclass::prelude::*;
@@ -185,6 +185,16 @@ impl Overview {
     /// results and again for their descriptions), the overview showing it
     /// waits; words typed after it, or the overview left, take it back.
     pub fn enter(&self) {
+        // How much arrived of what was typed, a number and never the text
+        // (the hardware harness's typed-at-once reads it).
+        atomos_journal::say(
+            Priority::Debug,
+            &SHELL_OVERVIEW_SEARCH_ENTERED,
+            format!(
+                "Return pressed in the overview's search, which held {} character(s)",
+                self.search().text().chars().count()
+            ),
+        );
         let state = self.state();
         if state.results().n_items() == 0 && state.provided().answering() {
             self.imp()
@@ -213,8 +223,14 @@ impl Overview {
     fn open_first(&self) {
         if self.state().results().n_items() > 0 {
             let _ = self.activate_action("overview.activate-result", Some(&0_u32.to_variant()));
-        } else {
-            self.open_result(0, Some(0));
+        } else if let Some(first) = self
+            .state()
+            .provided()
+            .sections()
+            .item(0)
+            .and_downcast::<SearchSection>()
+        {
+            self.open_result(&first.provider(), Some(0));
         }
     }
 
@@ -533,25 +549,30 @@ pub(crate) struct Drawn {
 /// is (`SearchResultsView.highlightDefault`, `js/ui/search.js`).
 pub const DEFAULT_RESULT: &str = "default-result";
 
-/// The action a provider's result runs: its section's position and its
-/// own, `(uu)`; the result is opened in its provider and the overview left.
+/// The action a provider's result runs: its section's provider's bus
+/// name and the result's place in it, `(su)`; the result is opened in its
+/// provider and the overview left. The section is named by its provider,
+/// never by its place, which moves as other answers come.
 pub const OPEN_RESULT: &str = "overview.open-result";
 
-/// The action a provider's heading runs: its section's position, `u`; the
-/// provider's own search of the terms is opened and the overview left.
+/// The action a provider's heading runs: its provider's bus name, `s`;
+/// the provider's own search of the terms is opened and the overview
+/// left.
 pub const LAUNCH_SEARCH: &str = "overview.launch-search";
 
 impl Overview {
-    /// Opens the result `result` of the section at `section` in its
-    /// provider -- with no result, the provider's own search -- and leaves
-    /// the overview; a section or a result no longer shown opens nothing.
-    pub fn open_result(&self, section: u32, result: Option<u32>) {
+    /// Opens the result `result` of the section of the provider of the
+    /// bus name `bus_name` -- with no result, the provider's own search --
+    /// and leaves the overview; a section or a result no longer shown
+    /// opens nothing.
+    pub fn open_result(&self, bus_name: &str, result: Option<u32>) {
         let state = self.state();
         let provided = state.provided();
         let Some(section) = provided
             .sections()
-            .item(section)
-            .and_downcast::<SearchSection>()
+            .iter::<SearchSection>()
+            .flatten()
+            .find(|section| section.provider() == bus_name)
         else {
             return;
         };
@@ -571,9 +592,32 @@ impl Overview {
         provided.open_result(&section, result.as_ref());
         state.leave_overview();
     }
+
+    /// Marks the first result of the first provider's section, alone, as
+    /// what Enter opens where no app was found ([`DEFAULT_RESULT`]).
+    pub(super) fn mark_first_result(&self) {
+        let none_found = self.state().results().n_items() == 0;
+        let sections = &self.imp().sections;
+        let mut at = 0;
+        while let Some(row) = sections.row_at_index(at) {
+            let first = row
+                .child()
+                .and_then(|content| content.last_child())
+                .and_downcast::<gtk::ListBox>()
+                .and_then(|results| results.row_at_index(0));
+            if let Some(first) = first {
+                if at == 0 && none_found {
+                    first.add_css_class(DEFAULT_RESULT);
+                } else {
+                    first.remove_css_class(DEFAULT_RESULT);
+                }
+            }
+            at += 1;
+        }
+    }
 }
 
-/// The widget of a provider's section at `position`: its heading -- the
+/// The widget of a provider's section: its heading -- the
 /// provider's icon and name, which open its own search ([`LAUNCH_SEARCH`])
 /// -- over its results, each its icon, its name and its description, each
 /// opened in the provider ([`OPEN_RESULT`]); gnome-shell's
@@ -582,7 +626,7 @@ impl Overview {
 /// empty row rather than a panic. The `first` section's first result is
 /// marked as what Enter opens ([`DEFAULT_RESULT`]).
 #[must_use]
-pub fn section(item: &glib::Object, position: u32, first: bool) -> gtk::Widget {
+pub fn section(item: &glib::Object, first: bool) -> gtk::Widget {
     let Some(section) = item.downcast_ref::<SearchSection>() else {
         return gtk::ListBoxRow::new().upcast();
     };
@@ -596,7 +640,7 @@ pub fn section(item: &glib::Object, position: u32, first: bool) -> gtk::Widget {
     let provider = gtk::Button::builder()
         .child(&heading)
         .action_name(LAUNCH_SEARCH)
-        .action_target(&position.to_variant())
+        .action_target(&section.provider().to_variant())
         .valign(gtk::Align::Start)
         .css_classes(["list-search-provider-details", "flat"])
         .build();
@@ -607,7 +651,7 @@ pub fn section(item: &glib::Object, position: u32, first: bool) -> gtk::Widget {
         .css_classes(["list-search-results"])
         .build();
     for (index, found) in (0_u32..).zip(section.results().iter::<ProvidedItem>().flatten()) {
-        let row = result_row(&found, position, index);
+        let row = result_row(&found, &section.provider(), index);
         if first && index == 0 {
             row.add_css_class(DEFAULT_RESULT);
         }
@@ -627,9 +671,9 @@ pub fn section(item: &glib::Object, position: u32, first: bool) -> gtk::Widget {
         .upcast()
 }
 
-/// The row of the result `found`, the `index`th of the section at
-/// `section`.
-fn result_row(found: &ProvidedItem, section: u32, index: u32) -> gtk::ListBoxRow {
+/// The row of the result `found`, the `index`th of the section of the
+/// provider of the bus name `provider`.
+fn result_row(found: &ProvidedItem, provider: &str, index: u32) -> gtk::ListBoxRow {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     if let Some(icon) = found.icon() {
         let image = gtk::Image::from_gicon(&icon);
@@ -659,7 +703,7 @@ fn result_row(found: &ProvidedItem, section: u32, index: u32) -> gtk::ListBoxRow
     let row = gtk::ListBoxRow::builder()
         .child(&content)
         .action_name(OPEN_RESULT)
-        .action_target(&(section, index).to_variant())
+        .action_target(&(provider, index).to_variant())
         .build();
     row.update_property(&[gtk::accessible::Property::Label(&found.title())]);
     row
