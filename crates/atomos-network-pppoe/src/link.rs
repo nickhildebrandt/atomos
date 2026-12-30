@@ -18,7 +18,9 @@
 //! A protocol the link does not speak is Protocol-Rejected once LCP is
 //! open, EAP's among them, unread (M4.29); CCP's too, as nothing here
 //! compresses; and IPv6CP's, as IPv4 alone is carried -- noted, for a line
-//! that refuses IPv4 and offers IPv6 is a DS-Lite line. A packet of a
+//! that refuses IPv4 and offers IPv6 is a DS-Lite line. So is a frame
+//! whose protocol field no protocol can have, which RFC 1661 section 2
+//! says is to be treated as one of an unrecognised protocol. A packet of a
 //! method that was not agreed, or of IPCP before the network phase, is
 //! passed by: a concentrator cannot talk the link out of the method it
 //! agreed to, nor past it.
@@ -262,12 +264,13 @@ impl Link {
         random: &mut dyn Randomness,
         actions: &mut Vec<Action>,
     ) {
-        let Ok(ppp::Packet {
-            protocol,
-            information,
-        }) = ppp::read(packet)
-        else {
-            return;
+        let (protocol, information) = match ppp::read(packet) {
+            Ok(ppp::Packet {
+                protocol,
+                information,
+            }) => (protocol, information),
+            Err(ppp::Error::Protocol { .. }) => return self.protocol_reject(packet, actions),
+            Err(ppp::Error::Short { .. }) => return,
         };
         let opened = self.lcp.state() == State::Opened;
         if protocol == protocol::IPV6CP && !self.ipv6_offered {
@@ -288,18 +291,23 @@ impl Link {
             // Traffic of the networks, where a driver hands it over: not
             // the link's to read.
             protocol::IPV4 | protocol::IPV6 => {}
-            _ if opened => {
-                let mut rejected = protocol.to_be_bytes().to_vec();
-                rejected.extend(information);
-                // What the concentrator receives, less the Protocol-Reject's
-                // own header (RFC 1661 section 5.7).
-                rejected.truncate(usize::from(self.lcp.options().mtu()) - 4);
-                let identifier = self.lcp.identifier();
-                let packet = control::write(code::PROTOCOL_REJECT, identifier, &rejected);
-                actions.push(send(protocol::LCP, &packet));
-            }
-            _ => {}
+            _ => self.protocol_reject(packet, actions),
         }
+    }
+
+    /// `packet`, of a protocol the link does not speak, Protocol-Rejected
+    /// once LCP is open: its protocol field and information as they came,
+    /// as much of them as the concentrator receives less the
+    /// Protocol-Reject's own header (RFC 1661 section 5.7).
+    fn protocol_reject(&mut self, packet: &[u8], actions: &mut Vec<Action>) {
+        if self.lcp.state() != State::Opened {
+            return;
+        }
+        let most = usize::from(self.lcp.options().mtu()) - 4;
+        let rejected = packet.get(..most).unwrap_or(packet);
+        let identifier = self.lcp.identifier();
+        let reject = control::write(code::PROTOCOL_REJECT, identifier, rejected);
+        actions.push(send(protocol::LCP, &reject));
     }
 
     /// A timer of the link's expired, `random` drawing what the watch's
@@ -399,7 +407,7 @@ impl Link {
                     message: escaped(packet.data),
                 });
             }
-            code::CODE_REJECT if packet.data.first() == Some(&code::ECHO_REQUEST) => {
+            code::CODE_REJECT if packet.data.first() == Some(&code::ECHO_REQUEST.byte()) => {
                 self.echo.off = true;
                 actions.push(Action::Disarm(Timer::Echo));
                 actions.push(Action::Report(Fact::Noted(Notice::EchoRejected)));
@@ -522,7 +530,7 @@ impl Link {
     fn protocol_rejected(&mut self, data: &[u8], actions: &mut Vec<Action>) {
         let Some(rejected) = data
             .first_chunk::<2>()
-            .map(|bytes| u16::from_be_bytes(*bytes))
+            .and_then(|bytes| ppp::Protocol::new(u16::from_be_bytes(*bytes)))
         else {
             return;
         };
@@ -635,7 +643,7 @@ impl Link {
     /// answered.
     fn authentication(
         &mut self,
-        protocol: u16,
+        protocol: ppp::Protocol,
         information: &[u8],
         credentials: &Credentials,
         actions: &mut Vec<Action>,
@@ -760,7 +768,7 @@ impl Link {
 }
 
 /// `packet` of `protocol`, to send into the session.
-fn send(protocol: u16, packet: &[u8]) -> Action {
+fn send(protocol: ppp::Protocol, packet: &[u8]) -> Action {
     Action::SendPpp(Packet::new(ppp::write(protocol, packet)))
 }
 

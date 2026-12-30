@@ -106,7 +106,13 @@ pub struct Tag<'a> {
 pub struct Packet<'a> {
     /// What it is.
     pub code: Code,
-    /// The session's identifier: nought but in a PADS and a PADT.
+    /// The header's `SESSION_ID` as it came: nought in a PADI, a PADO, a
+    /// PADR and a PADS that refuses, the session's identifier in a PADS
+    /// that confirms one and in a PADT (RFC 2516 sections 5.1 to 5.5). Two
+    /// senses in one field, so it is the wire's value: where it names a
+    /// session, [`crate::session::Id::new`] takes it, and a value that
+    /// names none -- nought, or the reserved 0xffff -- is the reader's to
+    /// say.
     pub session: u16,
     /// Its tags, in the order they came, up to an End-Of-List.
     pub tags: Vec<Tag<'a>>,
@@ -151,18 +157,35 @@ pub enum Error {
         /// How many.
         left: usize,
     },
+    /// Longer than Ethernet's payload, which every discovery packet
+    /// travels in ([`header::LONGEST`]).
+    #[error("a PPPoE discovery packet of {length} bytes, where an Ethernet frame carries 1500")]
+    Long {
+        /// How long its header says it is, the header included.
+        length: usize,
+    },
 }
 
 /// The discovery packet `payload` is: an Ethernet frame's of
 /// PPPoE's discovery type (`atomos_packet::ethernet::PPPOE_DISCOVERY`).
 ///
+/// A discovery packet is never longer than Ethernet's maximum payload of
+/// 1500 octets, its header included (RFC 2516 section 7): RFC 4638 raises
+/// the PPP payload a session negotiates (section 5.1), never a discovery
+/// packet's, so one longer is no packet of the protocol and is refused.
+///
 /// # Errors
 ///
 /// [`Error`], for a header that cannot be read, a code no discovery packet
-/// has, or a tag that does not fit.
+/// has, a packet longer than an Ethernet frame carries, or a tag that does
+/// not fit.
 pub fn read(payload: &[u8]) -> Result<Packet<'_>, Error> {
     let (code, session, body) = header::read(payload)?;
     let code = Code::of(code).ok_or(Error::Code { found: code })?;
+    let length = header::LENGTH + body.len();
+    if length > header::LONGEST {
+        return Err(Error::Long { length });
+    }
     let mut tags = Vec::new();
     let mut rest = body;
     while let Some((head, after)) = rest.split_first_chunk::<4>() {
@@ -309,6 +332,45 @@ mod tests {
         ] {
             assert_eq!(error.to_string(), said);
         }
+    }
+
+    /// Verifies: REQ-NET-109. Technique: boundary. Oracle: specification.
+    /// A discovery packet is read up to the length of the Ethernet frame
+    /// it travels in, and refused beyond it: a packet of 1500 bytes, its
+    /// header included, and one of 1501 (RFC 2516 section 7: Ethernet's
+    /// maximum payload of 1500 octets; RFC 4638 section 5.1 raises the
+    /// PPP payload a session negotiates, never a discovery packet's).
+    #[test]
+    fn a_discovery_packet_as_long_as_an_ethernet_frame_carries_is_read_and_one_byte_more_is_refused()
+     {
+        let value = vec![b's'; header::LONGEST - header::LENGTH - 4 + 1];
+        let longest = &value[..value.len() - 1];
+        let written = write(
+            Code::Request,
+            0,
+            &[Tag {
+                kind: tag::SERVICE_NAME,
+                value: longest,
+            }],
+        );
+        assert_eq!(written.len(), header::LONGEST);
+        assert_eq!(
+            read(&written).map(|packet| packet.tag(tag::SERVICE_NAME)),
+            Ok(Some(longest))
+        );
+        let longer = write(
+            Code::Request,
+            0,
+            &[Tag {
+                kind: tag::SERVICE_NAME,
+                value: &value,
+            }],
+        );
+        assert_eq!(read(&longer), Err(Error::Long { length: 1501 }));
+        assert_eq!(
+            Error::Long { length: 1501 }.to_string(),
+            "a PPPoE discovery packet of 1501 bytes, where an Ethernet frame carries 1500"
+        );
     }
 
     #[test]
