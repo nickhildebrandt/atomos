@@ -164,8 +164,9 @@ unsafe impl Zeroable for libc::sigset_t {}
 // SAFETY: SC-4 -- as above, a set, integers and the handler as an
 // integer, whose nought is `SIG_DFL`.
 unsafe impl Zeroable for libc::sigaction {}
-// SAFETY: SC-4 -- as above, integers and an array of `cc_t`.
-unsafe impl Zeroable for libc::termios {}
+// SAFETY: SC-4 -- as above, integers and an array of `cc_t`: the kernel's
+// `struct termios2`, as `libc` mirrors its header.
+unsafe impl Zeroable for libc::termios2 {}
 // SAFETY: SC-4 -- as above, four `unsigned short`.
 unsafe impl Zeroable for libc::winsize {}
 // SAFETY: SC-4 -- as above, integers and a union of integers and
@@ -544,6 +545,30 @@ mod tests {
         "splice",
         "tee",
         "sendfile",
+        // a shell's job control and its commands' ends, written once for
+        // the atomos Shell and atomos's own commands (roadmap M24.63,
+        // D-20261230-0011): a terminal's size set, its foreground group
+        // read and set, its session read, its queues flushed and drained;
+        // a process put in a group and its group read, two ways; a
+        // signal's disposition set and read, and a signal raised; and in
+        // atomos-syscall a program become with an environment of its own,
+        // and a pidfd's process's ID, by glibc's function declared by hand
+        // and its call.
+        "tcsetwinsize",
+        "tcgetpgrp",
+        "tcsetpgrp",
+        "tcgetsid",
+        "tcflush",
+        "tcdrain",
+        "setpgid",
+        "getpgid",
+        "getpgrp",
+        "set_signal_action",
+        "signal_action",
+        "raise",
+        "execve",
+        "pidfd_getpid's declaration",
+        "pidfd_getpid",
     ];
 
     #[test]
@@ -615,6 +640,12 @@ mod tests {
             // pidfd_spawn's file actions.
             "place_inherited",
             "close_above_standard_streams",
+            // and atomos-syscall's own wait by a pidfd and its read of what
+            // the kernel wrote, which made a second wait beside this
+            // crate's one: its pidfd waits wait by the one now
+            // (processcallsshell, 2026-12-30).
+            "waitid_pidfd's wait",
+            "waitid_pidfd's read of the child's fields",
         ];
         // And Linux-PAM's binding, moved since from atomos-syscall's
         // `raw/pam.rs` into atomos-pam's `raw/`, which the login daemon
