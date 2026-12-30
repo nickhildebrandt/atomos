@@ -67,8 +67,9 @@ msgctxt "System menu in the top bar"
 msgid "System"
 msgstr "Système"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep Awake is on"
-msgstr ""
+msgstr "Le maintien en éveil est activé"
 
 msgid "Power Off Menu"
 msgstr "Menu d’extinction"
@@ -110,8 +111,9 @@ msgstr "Luminosité"
 msgid "Do Not Disturb"
 msgstr "Ne pas déranger"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep Awake"
-msgstr ""
+msgstr "Maintenir éveillé"
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
@@ -304,13 +306,16 @@ msgstr "Couper le son"
 msgid "Unmute"
 msgstr "Remettre le son"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
-msgstr ""
+msgstr "Maintien en éveil activé dans les paramètres rapides"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "Not allowed on this computer"
-msgstr ""
+msgstr "Non autorisé sur cet ordinateur"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
-msgstr ""
+msgstr "L’ordinateur n’a pas répondu"

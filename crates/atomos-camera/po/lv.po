@@ -8,7 +8,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
+"Plural-Forms: nplurals=3; plural=(n%10==0 || (n%100>=11 && n%100<=19) ? 2 : n%10==1 && n%100!=11 ? 0 : 1);\n"
 
 msgid "General"
 msgstr "Vispārīgi"
@@ -19,44 +19,55 @@ msgstr "_Fotoslēdža skaņa"
 msgid "_Composition Guidelines"
 msgstr "_Kompozīcijas palīglīnijas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Mirror Viewfinder"
-msgstr ""
+msgstr "_Spoguļot skatu meklētāju"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures and videos are saved as the camera sees"
-msgstr ""
+msgstr "Bildes un video tiek saglabāti tā, kā tos redz kamera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Resolution"
-msgstr ""
+msgstr "_Izšķirtspēja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Frame Rate"
-msgstr ""
+msgstr "Kadru ā_trums"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures"
-msgstr ""
+msgstr "Bildes"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Picture Format"
-msgstr ""
+msgstr "_Bildes formāts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Picture _Quality"
-msgstr ""
+msgstr "Bildes k_valitāte"
 
 msgid "Video Recording"
 msgstr "Video ierakstīšana"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Video Format"
-msgstr ""
+msgstr "Vi_deo formāts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Video Q_uality"
-msgstr ""
+msgstr "Video kvalitāt_e"
 
 msgid "_Record Audio"
 msgstr "Ie_rakstīt audio"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "S_ound Quality"
-msgstr ""
+msgstr "Skaņas kv_alitāte"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Microphone"
-msgstr ""
+msgstr "_Mikrofons"
 
 msgid "Camera"
 msgstr "Kamera"
@@ -67,11 +78,13 @@ msgstr "Laika atskaite"
 msgid "Main Menu"
 msgstr "Galvenā izvēlne"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Camera Portal"
-msgstr ""
+msgstr "Nav kameras portāla"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This system has no service that gives apps access to cameras"
-msgstr ""
+msgstr "Šajā sistēmā nav pakalpojuma, kas lietotnēm dod piekļuvi kamerām"
 
 msgid "Missing Camera Permission"
 msgstr "Trūkst kameras atļaujas"
@@ -88,8 +101,9 @@ msgstr "Pieslēdziet kameras ierīci"
 msgid "Could not play camera stream"
 msgstr "Neizdevās saņemt kameras straumi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Viewfinder"
-msgstr ""
+msgstr "Skatu meklētājs"
 
 msgid "Picture Mode"
 msgstr "Bildes režīms"
@@ -97,14 +111,16 @@ msgstr "Bildes režīms"
 msgid "Recording Mode"
 msgstr "Ieraksta režīms"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "QR Code Scanning Mode"
-msgstr ""
+msgstr "QR koda skenēšanas režīms"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. One name for a picture and a video: upstream's "Open in
 #. Image Viewer" and "Open in Video Player" name the app,
 #. and eight of upstream's languages lack the second.
 msgid "Open Last Capture"
-msgstr ""
+msgstr "Atvērt pēdējo uzņēmumu"
 
 msgid "Take Picture"
 msgstr "Uzņemt bildi"
@@ -116,17 +132,21 @@ msgstr "Pārslēgt kameru"
 msgid "Select Camera"
 msgstr "Izvēlēties kameru"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Code Detected"
-msgstr ""
+msgstr "Atrasts kods"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Contents"
-msgstr ""
+msgstr "Saturs"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy to Clipboard"
-msgstr ""
+msgstr "Kopēt starpliktuvē"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open Link"
-msgstr ""
+msgstr "Atvērt saiti"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"
@@ -148,115 +168,149 @@ msgstr "Fotogrāfija no {date}"
 msgid "Recording from {date}"
 msgstr "Ieraksts no {date}"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: the choice that leaves a setting to the computer.
 msgid "Automatic (recommended)"
-msgstr ""
+msgstr "Automātiski (ieteicams)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "quality step"
 msgid "Smallest"
-msgstr ""
+msgstr "Vismazākā"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "quality step"
 msgid "Small"
-msgstr ""
+msgstr "Maza"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "quality step"
 msgid "Standard"
-msgstr ""
+msgstr "Standarta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "quality step"
 msgid "High"
-msgstr ""
+msgstr "Augsta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "quality step"
 msgid "Best"
-msgstr ""
+msgstr "Labākā"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Plays on every phone, computer and TV."
-msgstr ""
+msgstr "Atskaņojams jebkurā telefonā, datorā un televizorā."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Plays on most newer devices; older ones cannot play it."
-msgstr ""
+msgstr "Atskaņojams lielākajā daļā jaunāku ierīču; vecākās to nevar atskaņot."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A modern free format; older devices cannot play it."
-msgstr ""
+msgstr "Moderns brīvs formāts; vecākas ierīces to nevar atskaņot."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A free format most computers and browsers play."
-msgstr ""
+msgstr "Brīvs formāts, ko atskaņo lielākā daļa datoru un pārlūku."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The smallest files; fine detail and fast movement look blocky."
-msgstr ""
+msgstr "Vismazākās datnes; smalkās detaļās un ātrā kustībā redzami kvadrātiņi."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Small files that still look good on a phone."
-msgstr ""
+msgstr "Mazas datnes, kas telefonā joprojām izskatās labi."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Good quality at a moderate size, right for most videos."
-msgstr ""
+msgstr "Laba kvalitāte ar mērenu izmēru, piemērota lielākajai daļai video."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Finer detail for large screens; larger files."
-msgstr ""
+msgstr "Smalkākas detaļas lieliem ekrāniem; lielākas datnes."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "As close to the original as the format allows; the largest files."
-msgstr ""
+msgstr "Tik tuvu oriģinālam, cik formāts ļauj; vislielākās datnes."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Enough for speech; music sounds dull."
-msgstr ""
+msgstr "Pietiek runai; mūzika skan blāvi."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Clear speech and acceptable music."
-msgstr ""
+msgstr "Skaidra runa un pieņemama mūzika."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Good for speech and music."
-msgstr ""
+msgstr "Labi runai un mūzikai."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Music with every detail most ears hear."
-msgstr ""
+msgstr "Mūzika ar visām detaļām, ko dzird vairums ausu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Hardly told apart from the original; the largest sound."
-msgstr ""
+msgstr "Grūti atšķirama no oriģināla; vislielākais datu apjoms."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The smallest files; edges and skies show blocks."
-msgstr ""
+msgstr "Vismazākās datnes; malās un debesīs redzami kvadrātiņi."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Small files for sending; details soften when you look closely."
-msgstr ""
+msgstr "Mazas datnes sūtīšanai; tuvāk aplūkojot, detaļas izplūst."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Good quality at a moderate size, right for most pictures."
-msgstr ""
+msgstr "Laba kvalitāte ar mērenu izmēru, piemērota lielākajai daļai bilžu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Fine detail kept; larger files."
-msgstr ""
+msgstr "Saglabā smalkas detaļas; lielākas datnes."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Hardly any loss; the largest files."
-msgstr ""
+msgstr "Gandrīz bez zudumiem; vislielākās datnes."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Opens everywhere; small files with a slight loss of detail."
-msgstr ""
+msgstr "Atveras visur; mazas datnes ar nelielu detaļu zudumu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No loss of detail at all; much larger files."
-msgstr ""
+msgstr "Bez jebkāda detaļu zuduma; daudz lielākas datnes."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a size, such as "45 MB".
 msgid "About %s a minute"
-msgstr ""
+msgstr "Apmēram %s minūtē"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a size, such as "2.1 MB".
 msgid "About %s a picture"
-msgstr ""
+msgstr "Apmēram %s bildei"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The graphics card does the work, which saves battery"
-msgstr ""
+msgstr "Darbu veic grafiskā karte, kas taupa akumulatoru"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Little work for the processor"
-msgstr ""
+msgstr "Neliela slodze procesoram"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The processor does the work: a moderate load"
-msgstr ""
+msgstr "Darbu veic procesors — mērena slodze"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The processor does the work: a heavy load that drains the battery faster"
-msgstr ""
+msgstr "Darbu veic procesors — liela slodze, kas ātrāk iztukšo akumulatoru"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Tastatūras īsinājumtaustiņi"
 
 msgid "translator-credits"
 msgstr "Aldis Tutins"
@@ -284,9 +338,10 @@ msgctxt "shortcut window"
 msgid "Show Preferences"
 msgstr "Atvērt iestatījumus"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Aizvērt logu"
 
 msgctxt "shortcut window"
 msgid "Close Tab"
@@ -302,106 +357,134 @@ msgstr "_Iestatījumi"
 msgid "_Keyboard Shortcuts"
 msgstr "_Tastatūras īsinājumtaustiņi"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "_Help"
-msgstr ""
+msgstr "_Palīdzība"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos darbvirsmas daļa."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Šai programmai nav nekādas garantijas. Jūs to varat izplatīt un mainīt saskaņā ar licences <a href=\"%1$s\">%2$s</a> noteikumiem."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Licencēts saskaņā ar licenci <a href=\"%1$s\">%2$s</a>. atomos darbvirsma to izmainīja %3$s. gadā, un izmainītā versija ir licencēta saskaņā ar licenci <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Tās licences un autori ir norādīti <a href=\"%s\">tās autortiesību datnē</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s autori"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Vispārīgā Publiskā Licence 2. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Vispārīgā Publiskā Licence 3. versija vai jaunāka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Bibliotēku Vispārīgā Publiskā Licence 2. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Mazākā Vispārīgā Publiskā Licence 2.1. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Mazākā Vispārīgā Publiskā Licence 3. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache license, 2.0 versija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Rokasgrāmata nav instalēta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Rokasgrāmatu nevarēja atvērt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operācijas"
 
+# Taken from GNOME's gcr catalogue (main, f54fba95d659).
 msgid "Cancel"
-msgstr ""
+msgstr "Atcelt"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Pabeigts"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Atcelts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d operācija ir beigusies"
+msgstr[1] "%d operācijas ir beigušās"
+msgstr[2] "%d operācijas ir beigušās"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Notiek operācijas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Operācija joprojām notiek"
+msgstr[1] "Operācijas joprojām notiek"
+msgstr[2] "Operācijas joprojām notiek"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Tā var turpināties arī pēc loga aizvēršanas, un paziņojums ziņos, kad tā būs beigusies."
+msgstr[1] "Tās var turpināties arī pēc loga aizvēršanas, un paziņojums ziņos, kad tās būs beigušās."
+msgstr[2] "Tās var turpināties arī pēc loga aizvēršanas, un paziņojums ziņos, kad tās būs beigušās."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Turpināt darbu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Atcelt operāciju"
+msgstr[1] "_Atcelt operācijas"
+msgstr[2] "_Atcelt operācijas"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Atpakaļ"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "Search"
-msgstr ""
+msgstr "Meklēt"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "Location"
-msgstr ""
+msgstr "Vieta"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "View Options"
-msgstr ""
+msgstr "Skatīt opcijas"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Commands"
@@ -423,60 +506,76 @@ msgstr "Sākt ierakstīšanu"
 msgid "Stop Recording"
 msgstr "Pārtraukt ierakstīšanu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancel Countdown"
-msgstr ""
+msgstr "Atcelt laika atskaiti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the last capture"
-msgstr ""
+msgstr "Neizdevās atvērt pēdējo uzņēmumu"
 
 msgid "Copied to clipboard"
 msgstr "Kopēts starpliktuvē"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the link"
-msgstr ""
+msgstr "Neizdevās atvērt saiti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: a QR code that is one of several parts of a message, such as "Part 2 of 3": %1$s is its number, %2$s how many there are.
 msgid "Part %1$s of %2$s"
-msgstr ""
+msgstr "%1$s. daļa no %2$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera is shown"
-msgstr ""
+msgstr "Tiek rādīta kamera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A video is being recorded"
-msgstr ""
+msgstr "Tiek ierakstīts video"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The largest size up to Full HD at a smooth frame rate."
-msgstr ""
+msgstr "Lielākais izmērs līdz Full HD ar plūdenu kadru ātrumu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sharpest picture; the largest files."
-msgstr ""
+msgstr "Visasākais attēls; vislielākās datnes."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Less sharp than the largest; smaller files."
-msgstr ""
+msgstr "Mazāk ass nekā lielākais; mazākas datnes."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The fastest rate the size allows, up to 30 frames a second."
-msgstr ""
+msgstr "Lielākais kadru ātrums, ko izmērs ļauj, līdz 30 kadriem sekundē."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The smoothest movement; the largest files."
-msgstr ""
+msgstr "Visplūdenākā kustība; vislielākās datnes."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Less smooth movement; smaller files."
-msgstr ""
+msgstr "Mazāk plūdena kustība; mazākas datnes."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
-msgstr ""
+msgstr "Noklusējuma mikrofons"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97
 msgid "%s fps"
-msgstr ""
+msgstr "%s kadri/s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"
-msgstr ""
+msgstr "%s (nav pievienots)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "\"%s\" is not connected: recording from the default microphone"
-msgstr ""
+msgstr "“%s” nav pievienots — ieraksta no noklusējuma mikrofona"
 
 msgid "Could not take picture"
 msgstr "Neizdevās uzņemt bildi"
@@ -484,11 +583,13 @@ msgstr "Neizdevās uzņemt bildi"
 msgid "Could not record video"
 msgstr "Neizdevās ierakstīt video"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal failed"
-msgstr ""
+msgstr "Kameras portālā radās kļūme"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal could not be reached: there is no session bus"
-msgstr ""
+msgstr "Nevarēja sazināties ar kameras portālu — nav sesijas kopnes"
 
 msgctxt "shortcut window"
 msgid "Camera"
@@ -514,9 +615,10 @@ msgctxt "shortcut window"
 msgid "Gallery"
 msgstr "Galerija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Open Last Capture"
-msgstr ""
+msgstr "Atvērt pēdējo uzņēmumu"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
@@ -555,11 +657,13 @@ msgstr "Rādīt kompozīcijas vadlīnijas"
 msgid "Whether to show composition guidelines when using the camera"
 msgstr "Nosaka vai rādīt kompozīcijas vadlīnijas, kad izmanto kameru"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mirror the viewfinder"
-msgstr ""
+msgstr "Spoguļot skatu meklētāju"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
-msgstr ""
+msgstr "Vai uz cilvēku vērstas kameras attēls tiek rādīts kā spogulī. Bildes un video tiek saglabāti tā, kā tos redz kamera."
 
 msgid "Enable audio recording"
 msgstr "Ieslēgt audio ierakstīšanu"
@@ -567,11 +671,13 @@ msgstr "Ieslēgt audio ierakstīšanu"
 msgid "Whether to record audio when recording video"
 msgstr "Vai uzņemot video ierakstīt skaņu"
 
+# Taken from the catalogue of atomos-shell, where GNOME's translators translate the same message so.
 msgid "Microphone"
-msgstr ""
+msgstr "Mikrofons"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
-msgstr ""
+msgstr "Skaņas servera avota nosaukums, no kura tiek ierakstīta video skaņa, un tā apraksts, ko iestatījumi rāda, kamēr avots nav pievienots; tukšs nosaukums nozīmē sistēmas noklusējuma mikrofonu."
 
 msgid "Picture format"
 msgstr "Bildes formāts"
@@ -579,26 +685,34 @@ msgstr "Bildes formāts"
 msgid "Whether to save pictures as png or jpeg"
 msgstr "Nosaka bildes formātu kā png vai jpeg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Picture quality"
-msgstr ""
+msgstr "Bildes kvalitāte"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The quality step a JPEG picture is saved at, or automatic for the recommended one."
-msgstr ""
+msgstr "Kvalitātes pakāpe, ar kādu tiek saglabāta JPEG bilde, vai automatic — ieteicamā pakāpe."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Video format"
-msgstr ""
+msgstr "Video formāts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The video codec to record in where this computer records and plays it, or automatic for the best one it does."
-msgstr ""
+msgstr "Video kodeks, kurā ierakstīt, ja šis dators to spēj ierakstīt un atskaņot, vai automatic — labākais, ko tas spēj."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Video quality"
-msgstr ""
+msgstr "Video kvalitāte"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The quality step a video's picture is recorded at, or automatic for the recommended one."
-msgstr ""
+msgstr "Kvalitātes pakāpe, ar kādu tiek ierakstīts video attēls, vai automatic — ieteicamā pakāpe."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sound quality"
-msgstr ""
+msgstr "Skaņas kvalitāte"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The quality step a video's sound is recorded at, or automatic for the recommended one."
-msgstr ""
+msgstr "Kvalitātes pakāpe, ar kādu tiek ierakstīta video skaņa, vai automatic — ieteicamā pakāpe."

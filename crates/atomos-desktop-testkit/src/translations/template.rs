@@ -117,7 +117,8 @@ impl Template {
     /// [`Template::catalogue`]'s text.
     #[must_use]
     pub fn written(&self) -> Vec<u8> {
-        let mut written = super::generated_mark(&self.domain).into_bytes();
+        let mut written =
+            super::generated_mark(&self.domain, "the app's sources and catalogues").into_bytes();
         written.extend(self.catalogue().po());
         written
     }

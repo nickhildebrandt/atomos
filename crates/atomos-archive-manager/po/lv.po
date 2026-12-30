@@ -247,9 +247,10 @@ msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Galvenā izvēlne"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "Atvērt iestatījumus"
 
 msgctxt "shortcut window"
 msgid "Close Window"

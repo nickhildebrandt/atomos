@@ -194,9 +194,10 @@ pub const NO_RESULTS: Message = Message::new("No Results Found");
 /// Every message the kit shows, each looked up in the app's own domain: an
 /// app's template lists them beside its own, so that every catalogue
 /// translates them (the desktop's rulebook, R9.4). A message added here is
-/// new in every app at once: each app whose catalogues do not already
-/// translate it lists it in its `po/untranslated.tsv`, or blessing takes
-/// every language out of that app's `po/LINGUAS` (R9.5).
+/// new in every app at once: the same change translates it in every
+/// language of the desktop's, or each app whose catalogues do not lists it
+/// in its `po/untranslated.tsv` until the next release; else that app's
+/// translations test fails (R9.5).
 pub const MESSAGES: [Message; 43] = [
     Message::new(SHORTCUTS),
     Message::new(TRANSLATOR_CREDITS),

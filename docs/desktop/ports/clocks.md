@@ -282,7 +282,8 @@ Upstream has none. The port's:
   `_Keyboard Shortcuts`, `_Help` and `translator-credits` keep upstream's
   translations; every language of `po/LINGUAS` translates the rest, as
   R9.5 says.
-- 39 of the 83 languages are complete and ship. The schema's description
+- 39 of the 83 languages were complete and shipped at the port; since
+  2026-12-30 `po/LINGUAS` names the desktop's languages, `atomos_gettext::languages` (D-20261227-2016; R9.5), each complete. The schema's description
   of `world-clocks`, "List of world clocks to show.", is 51.0's own message,
   and 51.0's catalogues translate it in 79 languages. The port's catalogues
   had left it untranslated, the one schema description written over several

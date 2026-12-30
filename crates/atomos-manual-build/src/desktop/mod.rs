@@ -347,17 +347,11 @@ fn catalogues(po: &Path) -> Result<Vec<(String, atomos_gettext::Catalogue)>, Err
         .collect()
 }
 
-/// The languages a `LINGUAS` file names: words separated by blanks, a `#`
-/// beginning a comment to the line's end.
+/// The languages a `LINGUAS` file names, as the one reader of the list
+/// reads them ([`atomos_gettext::languages::listed`]).
 fn languages(linguas: &str) -> Vec<String> {
-    linguas
-        .lines()
-        .flat_map(|line| {
-            line.split('#')
-                .next()
-                .unwrap_or_default()
-                .split_whitespace()
-        })
+    atomos_gettext::languages::listed(linguas)
+        .into_iter()
         .map(str::to_owned)
         .collect()
 }
@@ -676,18 +670,12 @@ pub(crate) mod tests {
         );
     }
 
-    /// The fewest languages an app of the workspace ships: each shipped 35
-    /// to 46 when this was written (2026-12-21), so a floor under all of
-    /// them that an emptied `LINGUAS` cannot pass.
-    const FLOOR: usize = 30;
-
     #[test]
     fn the_workspace_s_own_apps_are_bundled_whole_each_catalogue_under_its_domain() {
         let crates = crates();
         let programs = programs();
         let tree = tree(&crates, programs.path()).expect("gathered");
         let directories = super::crates_by_package(&crates).expect("the crates found");
-        let mut catalogues = 0;
         for app in apps() {
             let crate_dir = &directories[app.package];
             // The domain each app binds is its program's name: what the
@@ -702,17 +690,16 @@ pub(crate) mod tests {
             let shipped =
                 languages(&std::fs::read_to_string(crate_dir.join("po/LINGUAS")).expect("LINGUAS"));
             // Every language that ships: its catalogue, and the entry's
-            // name in it. Each app ships at least FLOOR of them: how many
-            // follows the translations (the rulebook, R9), and an emptied
-            // LINGUAS -- which once shipped four apps in English alone -- is
-            // caught here as well as in the commit stage.
-            assert!(
-                shipped.len() >= FLOOR,
-                "{} ships {} languages, under {FLOOR}",
-                app.name,
-                shipped.len()
+            // name in it. Each app ships the desktop's languages, every
+            // one (the rulebook, R9.5), so an emptied LINGUAS -- which once
+            // shipped four apps in English alone -- is caught here as well
+            // as in the commit stage.
+            assert_eq!(
+                shipped,
+                atomos_gettext::languages::catalogued().collect::<Vec<_>>(),
+                "{}",
+                app.name
             );
-            catalogues += shipped.len();
             for language in &shipped {
                 assert!(
                     tree.contains_key(&PathBuf::from(format!(
@@ -750,12 +737,6 @@ pub(crate) mod tests {
                 );
             }
         }
-        // A language ships once its catalogue is complete (the rulebook,
-        // R9): every app's floor, over all of them.
-        assert!(
-            catalogues >= FLOOR * apps().len(),
-            "{catalogues} catalogues"
-        );
     }
 
     #[test]

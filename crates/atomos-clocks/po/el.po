@@ -994,10 +994,11 @@ msgstr "Νέα αντίστροφη μέτρηση"
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "χρόνος;χρονόμετρο;ξυπνητήρι;παγκόσμιο ρολόι;χρονόμετρο;ώρα ζώνης;time;timer;alarm;world clock;stopwatch;time zone;"
 
+# The English word stays: Greek's word changes with the place's gender, so no one word of its own could be set aside in a search.
 #. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
 msgctxt "search"
 msgid "in"
-msgstr ""
+msgstr "in"
 
 msgid "Keep track of time"
 msgstr "Παρακολουθήστε τον χρόνο"

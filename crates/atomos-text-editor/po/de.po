@@ -327,8 +327,9 @@ msgstr "Hauptmenü"
 msgid "Document Properties"
 msgstr "Dokumenteigenschaften"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "Folder"
-msgstr ""
+msgstr "Ordner"
 
 msgid "Open a Document"
 msgstr "Ein Dokument öffnen"
@@ -576,8 +577,9 @@ msgstr "Vor einer Stunde"
 msgid "Clear File History?"
 msgstr "Dateichronik leeren?"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could be read only in part and is gone: only the part that was read is saved"
-msgstr ""
+msgstr "Nur teilweise gelesen und nicht mehr vorhanden: Nur der gelesene Teil wird gespeichert"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is what an app offers to do with a file, such as Open in Console
@@ -793,9 +795,10 @@ msgstr "_Weitere Aktionen"
 msgid "the list of drafts is full; save or discard other unsaved documents"
 msgstr "die Liste der Entwürfe ist voll; speichern oder verwerfen Sie andere ungespeicherte Dokumente"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
 msgid "“%s” could be read only in part and is gone: this is the part that was read"
-msgstr ""
+msgstr "»%s« konnte nur teilweise gelesen werden und ist nicht mehr vorhanden: Dies ist der gelesene Teil"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved

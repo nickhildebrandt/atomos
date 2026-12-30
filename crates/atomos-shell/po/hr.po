@@ -10,8 +10,9 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "You may choose to wait a short while for it to continue or force the app to quit entirely"
-msgstr ""
+msgstr "Možete kratko pričekati da nastavi s radom ili prisilno zatvoriti aplikaciju"
 
 msgid "Force Quit"
 msgstr "Prisilno zatvori"
@@ -25,8 +26,9 @@ msgstr "Prijašnji mjesec"
 msgid "Next month"
 msgstr "Sljedeći mjesec"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "World Clocks and Weather"
-msgstr ""
+msgstr "Svjetski satovi i vremenska prognoza"
 
 msgid "Overview"
 msgstr "Pregled"
@@ -40,11 +42,13 @@ msgstr "Prozori"
 msgid "Search"
 msgstr "Pretraži"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Results of the Apps"
-msgstr ""
+msgstr "Rezultati pretrage aplikacija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No results"
-msgstr ""
+msgstr "Nema rezultata"
 
 msgid "Dash"
 msgstr "Pokretač"
@@ -57,15 +61,17 @@ msgstr "Gornja traka"
 msgid "Activities"
 msgstr "Aktivnosti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Live Items"
-msgstr ""
+msgstr "Stavke uživo"
 
 msgctxt "System menu in the top bar"
 msgid "System"
 msgstr "Sustav"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep Awake is on"
-msgstr ""
+msgstr "Održavanje budnim je uključeno"
 
 msgid "Power Off Menu"
 msgstr "Izbornik isključivanja"
@@ -89,8 +95,9 @@ msgstr "Odjava…"
 msgid "Volume"
 msgstr "Glasnoća zvuka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open menu"
-msgstr ""
+msgstr "Otvori izbornik"
 
 msgid "Sound Output"
 msgstr "Zvučni izlaz"
@@ -107,8 +114,9 @@ msgstr "Svjetlina"
 msgid "Do Not Disturb"
 msgstr "Ne ometaj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep Awake"
-msgstr ""
+msgstr "Održavaj budnim"
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
@@ -277,35 +285,43 @@ msgctxt "date day number format"
 msgid "%d"
 msgstr "%d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A workspace's name; %d is its number, counted from 1.
 msgid "Workspace %d"
-msgstr ""
+msgstr "Radni prostor %d"
 
 #. Translators: Said in the overview when an app could not be started; %s is the app's name.
 msgid "Failed to launch “%s”"
 msgstr "Neuspješno pokretanje “%s”"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
-msgstr ""
+msgstr "%d %%"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
-msgstr ""
+msgstr "“%s” ne odgovara"
 
+# Taken from the catalogue of atomos-system-settings, where GNOME's translators translate the same message so.
 msgid "Mute"
-msgstr ""
+msgstr "Utišaj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unmute"
-msgstr ""
+msgstr "Uključi zvuk"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
-msgstr ""
+msgstr "Održavanje budnim uključeno je u brzim postavkama"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "Not allowed on this computer"
-msgstr ""
+msgstr "Nije dopušteno na ovom računalu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
-msgstr ""
+msgstr "Računalo nije odgovorilo"

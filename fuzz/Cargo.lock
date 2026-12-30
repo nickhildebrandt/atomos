@@ -609,6 +609,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-cargo-workspace",
  "atomos-error",
+ "atomos-gettext",
  "atomos-lexical-path",
  "atomos-roadmap",
  "atomos-tree-digest",

@@ -60,7 +60,11 @@ opens, and **the browser** it opens in, offline.
   app at
   `/usr/bin/<app>`, the apps' desktop entries with every language's
   translations, their icons in the hicolor theme, their message
-  catalogues, and their settings schemas, compiled, at
+  catalogues -- the desktop's languages, English and the 24 of the
+  owner's D-20261227-2016, every app complete in each (`atomos_gettext::languages`;
+  many of the translations are atomos's own, made with a language model
+  and checked by an independent back-translation, and no native speaker
+  has reviewed them yet) -- and their settings schemas, compiled, at
   `/usr/share/atomos/desktop/schemas` -- are atomos's own, as its programs
   are: no package brings them, and no `files` entry may. The
   build lays them into the image from beside the `atomos` that runs it -- a
