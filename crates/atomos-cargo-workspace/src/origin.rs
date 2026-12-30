@@ -1,15 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A crate's origin as its manifest declares it, read by one typed reader:
-//! `[package.metadata.atomos.origin]`, its `kind`, and for every kind but
-//! `own` the `[[package.metadata.atomos.origin.upstream]]` it comes from.
+//! A crate's origin as its manifest declares it, read by the workspace's one
+//! typed reader of it: `[package.metadata.atomos.origin]`, its `kind`, and
+//! for every kind but `own` the `[[package.metadata.atomos.origin.upstream]]`
+//! it comes from (CONTRIBUTING §5d rule 47) -- on the one reading of TOML
+//! this crate's reader of a manifest is made on too ([`crate::document`]).
 //!
 //! The reader is the declaration's only constructor: an [`Origin`] that
-//! exists is whole. A manifest without the table, a key the table does not
-//! have, a kind of no name below and a field a kind does not take are each
-//! the reader's error, never a value read past.
+//! exists is whole. A manifest TOML does not read, a manifest without the
+//! table, a key the table does not have, a kind of no name below and a
+//! field a kind does not take are each the reader's error, never a value
+//! read past.
+//!
+//! Every reading of what atomos's code came from reads the manifests with
+//! it: the repository's rule of origins, C-ORIGIN-1, which holds each
+//! declaration to the crate's `ATTRIBUTION.md` and to the upstream files
+//! kept (`atomos-conformance`); the register of adopted code the CI's
+//! driver judges the advisories of; and the upstream watch, which reads
+//! each upstream at the point the declaration says it is followed at
+//! (decision 0125 §6). One reader, so that what one of them takes as an
+//! origin no other reads otherwise (§5d rule 28).
 
 use std::fmt;
+
+use toml::de::{DeTable, DeValue};
+
+use crate::document::{Read, entry};
+
+/// This reader's own source and the reading of TOML it reads with, each by
+/// its path in the workspace and as a program was built from it: a program
+/// that derives the register of adopted code from the manifests holds
+/// them, to say whether a checkout's reader is the one it was built from
+/// (`atomos_ci::schedule::CODE`).
+pub const SOURCES: [(&str, &[u8]); 2] = [
+    (
+        "crates/atomos-cargo-workspace/src/origin.rs",
+        include_bytes!("origin.rs"),
+    ),
+    (
+        "crates/atomos-cargo-workspace/src/document.rs",
+        include_bytes!("document.rs"),
+    ),
+];
 
 /// The table of a manifest the origin is declared in.
 pub const TABLE: &str = "package.metadata.atomos.origin";
@@ -203,13 +235,12 @@ impl Origin {
 /// Why a manifest declares no origin that can be read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// The manifest is no TOML: said by the line, never by what it holds.
-    #[error("is no TOML from line {line} on")]
-    Toml {
-        /// The first line that cannot be read, from one; nought where the
-        /// parser names none.
-        line: usize,
-    },
+    /// The manifest is no TOML: the first refusal of TOML's grammar, by its
+    /// line, as this crate's reader of a manifest says it. A number out of
+    /// its range is none: the document keeps it as written, and §5's rule
+    /// of manifests refuses it.
+    #[error("is not read as a manifest")]
+    Toml(#[source] crate::Error),
     /// The manifest has no `[package.metadata.atomos.origin]`.
     #[error(
         "declares no [{TABLE}]: every crate says what it is (own, adopted, ported, studied or generated)"
@@ -296,42 +327,40 @@ const GIT: &str = "git+";
 /// [`Error`]: a manifest that is no TOML, no declaration, or one that is not
 /// whole or not in its form.
 pub fn read(manifest: &str) -> Result<Origin, Error> {
-    let table: toml::Table = manifest
-        .parse()
-        .map_err(|unparsed: toml::de::Error| Error::Toml {
-            line: unparsed
-                .span()
-                .map_or(0, |span| manifest[..span.start].matches('\n').count() + 1),
-        })?;
-    let mut table = &table;
+    let read = Read::of(manifest);
+    if let Some(refused) = read.error(manifest) {
+        return Err(Error::Toml(refused));
+    }
+    let mut table = &read.root;
     for key in TABLE.split('.') {
-        table = table
-            .get(key)
-            .ok_or(Error::Absent)?
-            .as_table()
-            .ok_or_else(|| Error::Shape {
+        let (_, value) = entry(table, key).ok_or(Error::Absent)?;
+        let DeValue::Table(inner) = value.get_ref() else {
+            return Err(Error::Shape {
                 key: key.to_owned(),
                 what: "no table",
-            })?;
-    }
-    for key in table.keys() {
-        if !["kind", "upstream"].contains(&key.as_str()) {
-            return Err(Error::Unknown {
-                key: key.clone(),
-                beneath: "",
-                known: ORIGIN_KEYS,
             });
-        }
+        };
+        table = inner;
     }
-    let kind = match table.get("kind") {
+    if let Some((key, _)) = table
+        .iter()
+        .find(|(key, _)| !["kind", "upstream"].contains(&key.get_ref().as_ref()))
+    {
+        return Err(Error::Unknown {
+            key: key.get_ref().to_string(),
+            beneath: "",
+            known: ORIGIN_KEYS,
+        });
+    }
+    let kind = match entry(table, "kind") {
         None => {
             return Err(Error::Missing {
                 key: "kind".to_owned(),
                 why: "the origin's kind",
             });
         }
-        Some(value) => {
-            let name = value.as_str().ok_or_else(|| Error::Shape {
+        Some((_, value)) => {
+            let name = value.get_ref().as_str().ok_or_else(|| Error::Shape {
                 key: "kind".to_owned(),
                 what: "no string",
             })?;
@@ -341,18 +370,22 @@ pub fn read(manifest: &str) -> Result<Origin, Error> {
                 .ok_or_else(|| Error::Kind(name.to_owned()))?
         }
     };
-    let declared = match table.get("upstream") {
+    let declared: Vec<&DeTable<'_>> = match entry(table, "upstream") {
         None => Vec::new(),
-        Some(value) => value
-            .as_array()
-            .filter(|array| array.iter().all(toml::Value::is_table))
-            .ok_or_else(|| Error::Shape {
-                key: "upstream".to_owned(),
-                what: "no array of tables",
-            })?
-            .iter()
-            .filter_map(toml::Value::as_table)
-            .collect(),
+        Some((_, value)) => match value.get_ref() {
+            DeValue::Array(items) => items
+                .iter()
+                .map(|item| match item.get_ref() {
+                    DeValue::Table(upstream) => Some(upstream),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>(),
+            _ => None,
+        }
+        .ok_or_else(|| Error::Shape {
+            key: "upstream".to_owned(),
+            what: "no array of tables",
+        })?,
     };
     if kind == Kind::Own && !declared.is_empty() {
         return Err(Error::Unwanted {
@@ -378,9 +411,10 @@ pub fn read(manifest: &str) -> Result<Origin, Error> {
     Ok(Origin { kind, upstreams })
 }
 
-/// One upstream of code of `kind`, read from `entry`.
-fn upstream(kind: Kind, entry: &toml::Table) -> Result<Upstream, Error> {
-    for key in entry.keys() {
+/// One upstream of code of `kind`, read from its `table`.
+fn upstream(kind: Kind, table: &DeTable<'_>) -> Result<Upstream, Error> {
+    for (key, _) in table {
+        let key = key.get_ref();
         if ![
             "checksum",
             "follows",
@@ -390,7 +424,7 @@ fn upstream(kind: Kind, entry: &toml::Table) -> Result<Upstream, Error> {
             "source",
             "version",
         ]
-        .contains(&key.as_str())
+        .contains(&key.as_ref())
         {
             return Err(Error::Unknown {
                 key: format!("upstream.{key}"),
@@ -400,10 +434,10 @@ fn upstream(kind: Kind, entry: &toml::Table) -> Result<Upstream, Error> {
         }
     }
     let field = |key: &str| -> Result<Option<String>, Error> {
-        entry
-            .get(key)
-            .map(|value| {
+        entry(table, key)
+            .map(|(_, value)| {
                 value
+                    .get_ref()
                     .as_str()
                     .map(str::to_owned)
                     .ok_or_else(|| Error::Shape {
@@ -625,9 +659,11 @@ fn is_url(text: &str) -> bool {
         })
 }
 
-/// Whether `text` is a SHA-256 as `sha256sum` writes one.
+/// Whether `text` is a SHA-256 as `sha256sum` writes one: the form of an
+/// upstream's `checksum`, and of every file kept of an adopted upstream
+/// (`ci/adopted/`).
 #[must_use]
-pub(super) fn is_sha256(text: &str) -> bool {
+pub fn is_sha256(text: &str) -> bool {
     text.len() == 64
         && text
             .bytes()
@@ -636,9 +672,11 @@ pub(super) fn is_sha256(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
     use proptest::prelude::*;
 
-    use super::{Error, Kind, Source, read};
+    use super::{Error, Kind, Origin, Source, read};
 
     /// The manifest `body` beneath its package's name.
     fn manifest(body: &str) -> String {
@@ -796,9 +834,19 @@ mod tests {
             })
         );
         assert_eq!(read(&manifest("")), Err(Error::Absent));
+        assert!(matches!(
+            read("[package]\nname = \"a\"\n[package\n"),
+            Err(Error::Toml(refused)) if refused.line() == Some(3)
+        ));
+        // A number out of its range is TOML's grammar all the same: the
+        // document keeps it as written, and the origin beside it is read.
         assert_eq!(
-            read("[package]\nname = \"a\"\n[package\n").map_err(|error| error.to_string()),
-            Err("is no TOML from line 3 on".to_owned())
+            read(&manifest(
+                "[package.metadata]\ncount = 9223372036854775808\n\n\
+                 [package.metadata.atomos.origin]\nkind = \"own\"\n"
+            ))
+            .map(|origin| origin.kind()),
+            Ok(Kind::Own)
         );
         assert_eq!(
             read(&manifest("[package.metadata.deb]\nassets = []\n")),
@@ -923,6 +971,22 @@ mod tests {
             read(&manifest("[package.metadata.atomos.origin]\nkind = \"ported\"\nupstream = \"gnome-shell\"\n")),
             Err(Error::Shape { key, .. }) if key == "upstream"
         ));
+        // An array whose items are not all tables: none of it, and no item
+        // of it passed over.
+        for items in [
+            "[1]".to_owned(),
+            format!("[{{ {} }}, \"junk\"]", GIT.trim_end().replace('\n', ", ")),
+        ] {
+            assert!(
+                matches!(
+                    read(&manifest(&format!(
+                        "[package.metadata.atomos.origin]\nkind = \"ported\"\nupstream = {items}\n"
+                    ))),
+                    Err(Error::Shape { ref key, .. }) if key == "upstream"
+                ),
+                "{items}"
+            );
+        }
         assert!(matches!(
             of(Kind::Ported, &GIT.replace("version = \"48.7\"", "version = 48")),
             Err(Error::Shape { key, .. }) if key == "upstream.version"
@@ -1006,6 +1070,116 @@ mod tests {
             read(&manifest(&twice)),
             Err(Error::Twice("rustix".to_owned()))
         );
+    }
+
+    /// The workspace's own declarations, one or more of each kind, each by
+    /// its crate: an adopted crates.io upstream (rustix), an adopted Git
+    /// upstream judged by a crates.io release (`minijinja`), a port of one
+    /// upstream and one of two, a studied and a generated crate, and an own
+    /// crate, this one.
+    const RECORDS: [(&str, &str); 7] = [
+        (
+            "atomos-syscall",
+            include_str!("../../atomos-syscall/Cargo.toml"),
+        ),
+        (
+            "atomos-jinja",
+            include_str!("../../atomos-jinja/Cargo.toml"),
+        ),
+        (
+            "atomos-calculator",
+            include_str!("../../atomos-calculator/Cargo.toml"),
+        ),
+        (
+            "atomos-shell",
+            include_str!("../../atomos-shell/Cargo.toml"),
+        ),
+        ("atomos-yaml", include_str!("../../atomos-yaml/Cargo.toml")),
+        (
+            "atomos-wayland-protocols",
+            include_str!("../../atomos-wayland-protocols/Cargo.toml"),
+        ),
+        ("atomos-cargo-workspace", include_str!("../Cargo.toml")),
+    ];
+
+    /// Each upstream `origin` holds, field by field as its table names
+    /// them.
+    fn fields_read(origin: &Origin) -> Vec<BTreeMap<String, String>> {
+        origin
+            .upstreams()
+            .iter()
+            .map(|upstream| {
+                [
+                    ("name", Some(upstream.name().to_owned())),
+                    ("source", Some(upstream.source().to_string())),
+                    ("version", Some(upstream.version().to_owned())),
+                    ("follows", upstream.follows().map(str::to_owned)),
+                    ("licence", Some(upstream.licence().to_owned())),
+                    ("published", upstream.published().map(str::to_owned)),
+                    ("checksum", upstream.checksum().map(str::to_owned)),
+                ]
+                .into_iter()
+                .filter_map(|(key, value)| Some((key.to_owned(), value?)))
+                .collect()
+            })
+            .collect()
+    }
+
+    /// The declaration of `manifest` as TOML's generic table holds it: its
+    /// kind, and each upstream's every key with its string.
+    fn fields_written(manifest: &str) -> (String, Vec<BTreeMap<String, String>>) {
+        let table: toml::Table = manifest.parse().expect("a manifest");
+        let origin = super::TABLE
+            .split('.')
+            .try_fold(&table, |table, key| table.get(key)?.as_table())
+            .expect("the origin's table");
+        let kind = origin
+            .get("kind")
+            .and_then(toml::Value::as_str)
+            .expect("a kind")
+            .to_owned();
+        let upstreams = origin.get("upstream").map_or_else(Vec::new, |upstreams| {
+            upstreams
+                .as_array()
+                .expect("an array of tables")
+                .iter()
+                .map(|upstream| {
+                    upstream
+                        .as_table()
+                        .expect("a table")
+                        .iter()
+                        .map(|(key, value)| {
+                            (key.clone(), value.as_str().expect("a string").to_owned())
+                        })
+                        .collect()
+                })
+                .collect()
+        });
+        (kind, upstreams)
+    }
+
+    /// Verifies: REQ-CI-634 (every crate's origin read by one typed
+    /// reader). Technique: scenario, the workspace's own manifests, one or
+    /// more of each kind develop holds. Oracle: a second reading -- the
+    /// `toml` crate's generic table of the same text, every key of the
+    /// declaration with its string: the typed origin holds each key's value
+    /// and nothing beside, so that no field is read past or made up.
+    #[test]
+    fn a_record_of_each_kind_the_workspace_holds_is_read_whole() {
+        let mut kinds = BTreeSet::new();
+        for (name, manifest) in RECORDS {
+            let (kind, upstreams) = fields_written(manifest);
+            let origin = read(manifest).map_err(|error| atomos_error::said(&error));
+            assert_eq!(
+                origin
+                    .as_ref()
+                    .map(|origin| (origin.kind().to_string(), fields_read(origin))),
+                Ok((kind, upstreams)),
+                "{name}"
+            );
+            kinds.extend(origin.map(|origin| origin.kind()));
+        }
+        assert_eq!(kinds, BTreeSet::from(Kind::ALL));
     }
 
     proptest! {
