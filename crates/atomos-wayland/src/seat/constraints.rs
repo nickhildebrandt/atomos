@@ -132,9 +132,10 @@ pub struct ConstraintState {
     /// The constraint's number, from one, in the order constraints were
     /// asked for; nought before the surface had one.
     generation: u64,
-    /// The region, in the surface's logical pixels; the whole surface
-    /// where none.
-    region: Option<Region>,
+    /// The region, in the surface's logical pixels, shared with the
+    /// region's object until its client changes it
+    /// ([`RegionData::snapshot`]); the whole surface where none.
+    region: Option<Arc<Region>>,
     /// Where a lock's client draws its cursor, in the surface's logical
     /// pixels, where it said.
     hint: Option<(f64, f64)>,
@@ -261,8 +262,8 @@ fn in_region(surface: &WlSurface, at: Point<Logical>) -> bool {
     with_inner(surface, |inner| {
         in_effective_region(
             crate::viewporter::surface_size(&inner.current, inner.attached_size),
-            inner.current.input_region.as_ref(),
-            inner.current.pointer_constraint.region.as_ref(),
+            inner.current.input_region.as_deref(),
+            inner.current.pointer_constraint.region.as_deref(),
             at,
         )
     })
@@ -748,8 +749,8 @@ impl SeatState {
                 let current = &surface_inner.current;
                 cells.prepare(
                     crate::viewporter::surface_size(current, surface_inner.attached_size),
-                    current.input_region.as_ref(),
-                    current.pointer_constraint.region.as_ref(),
+                    current.input_region.as_deref(),
+                    current.pointer_constraint.region.as_deref(),
                 );
                 walked(|x, y| cells.holds(x, y), from, (from.0 + dx, from.1 + dy))
             })
@@ -1040,7 +1041,7 @@ fn change_pending<D: RetainedHandler>(
 }
 
 /// The region `region` names, as it stands now.
-fn snapshot(region: Option<&WlRegion>) -> Option<Region> {
+fn snapshot(region: Option<&WlRegion>) -> Option<Arc<Region>> {
     region.and_then(|region| region.data::<RegionData>().map(RegionData::snapshot))
 }
 
