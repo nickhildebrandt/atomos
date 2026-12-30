@@ -2024,6 +2024,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-STORAGE-122. Technique: partition. Oracle: specification.
     #[test]
     fn block_cloning_is_off_while_the_pinned_release_s_known_defects_name_issue_19739() {
         // The end of BLOCK_CLONING_OFF is the first OpenZFS release atomos
@@ -2047,6 +2048,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-STORAGE-349. Technique: partition. Oracle: specification.
     #[test]
     fn direct_io_is_off_while_the_pinned_release_s_known_defects_name_issue_20459() {
         // The end of DIRECT_IO_OFF is the first OpenZFS release atomos
