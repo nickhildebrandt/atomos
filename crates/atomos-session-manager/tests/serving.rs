@@ -59,7 +59,7 @@ fn the_places_are_the_buses_the_environment_names() {
             session_bus: "unix:path=/run/session/bus".to_owned(),
             uid: 1000,
             asked_at_most: ASKED_AT_MOST,
-            processes: "/proc".into(),
+            roots: atomos_peer::Roots::machine(),
         }
     );
     let named = Places::of(
@@ -86,7 +86,7 @@ fn a_second_service_finds_the_name_held_and_ends() {
         session_bus: session.bus.address().to_owned(),
         uid: 1000,
         asked_at_most: ASKED_AT_MOST,
-        processes: "/proc".into(),
+        roots: atomos_peer::Roots::machine(),
     };
     let mut journal = Recording::default();
     assert!(matches!(
@@ -104,7 +104,7 @@ fn a_bus_that_cannot_be_reached_ends_the_start() {
         session_bus: "unix:path=/nonexistent/atomos-session-manager/bus".to_owned(),
         uid: 1000,
         asked_at_most: ASKED_AT_MOST,
-        processes: "/proc".into(),
+        roots: atomos_peer::Roots::machine(),
     };
     assert!(matches!(
         Service::start(&places, &mut Recording::default()),
@@ -305,7 +305,7 @@ fn served(system: &Scripted, session: &Scripted) -> mpsc::Receiver<Error> {
         session_bus: session.address().to_owned(),
         uid: 1000,
         asked_at_most: ASKED_AT_MOST,
-        processes: "/proc".into(),
+        roots: atomos_peer::Roots::machine(),
     };
     let (ended, end) = mpsc::channel();
     std::thread::spawn(move || {

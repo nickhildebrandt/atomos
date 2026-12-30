@@ -58,15 +58,21 @@ use atomos_testkit::timeout::Timeout;
 /// The person the session is.
 pub(crate) const UID: u32 = 1000;
 
-/// Where the shell's top bar runs, the person's: the one unit that may ask
-/// the machine's suspend, power-off and restart, as the kernel's group
-/// file names it.
-pub(crate) const PANEL: &str =
-    "0::/user.slice/user-1000.slice/user-1000-session.slice/atomos-shell-panel.service\n";
+/// Where the shell's top bar runs, of the test's own user -- the person
+/// the service serves, its own --: the group of the one unit that may ask
+/// the machine's suspend, power-off and restart.
+pub(crate) fn panel() -> String {
+    atomos_peer::unit::session_group(
+        atomos_testkit::peers::own_uid(),
+        &atomos_session_manager::caller::panel_unit(),
+    )
+}
 
-/// Where an app of the person's runs, as the kernel's group file names it.
-pub(crate) const APP: &str =
-    "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.x.service\n";
+/// Where an app of the test's own user's runs: its group.
+pub(crate) fn app() -> String {
+    let uid = atomos_testkit::peers::own_uid();
+    format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/app-org.x.service")
+}
 
 /// The person's user, as logind names it.
 pub(crate) const USER: &str = "/org/freedesktop/login1/user/_1000";
@@ -417,9 +423,10 @@ pub(crate) struct Session {
     pub(crate) system: Bus,
     /// The session bus.
     pub(crate) bus: Bus,
-    /// The directory of processes the service reads a caller's unit
-    /// under: the test's own process, every client's, is placed in it.
-    pub(crate) processes: tempfile::TempDir,
+    /// The directory of the control groups and logind's records the
+    /// service judges a caller by: the test's own process, every client's,
+    /// is placed in it.
+    pub(crate) roots: tempfile::TempDir,
 }
 
 impl Session {
@@ -445,15 +452,15 @@ impl Session {
         let changed = Changed::new();
         let inhibitors = Inhibitors::default();
         let logind = logind(&system, &changed, said, Arc::clone(&inhibitors));
-        let processes = tempfile::tempdir().expect("a directory of processes");
+        let roots = tempfile::tempdir().expect("a directory of control groups");
         let places = Places {
             system_bus: system.address().to_owned(),
             session_bus: session.address().to_owned(),
             uid: UID,
             asked_at_most,
-            processes: processes.path().to_owned(),
+            roots: rooted(roots.path()),
         };
-        placed(processes.path(), PANEL);
+        placed(roots.path(), &panel());
         let (mut telling, journal) = Journal::telling(&changed);
         let told = watchdog.map_or_else(Told::default, Told::watched);
         let service = {
@@ -477,14 +484,14 @@ impl Session {
             service: Some(service),
             system,
             bus: session,
-            processes,
+            roots,
         }
     }
 
-    /// Every client of the session, the test's own process, placed where
-    /// the kernel's group file `group` says.
+    /// Every client of the session, the test's own process, placed in the
+    /// control group `group` alone.
     pub(crate) fn placed(&self, group: &str) {
-        placed(self.processes.path(), group);
+        placed(self.roots.path(), group);
     }
 
     /// Waits until `done` holds, looked at again as each thing the test
@@ -547,12 +554,31 @@ impl Session {
     }
 }
 
-/// The test's own process placed under `processes` where the kernel's
-/// group file `group` says.
-pub(crate) fn placed(processes: &std::path::Path, group: &str) {
-    let directory = processes.join(std::process::id().to_string());
-    std::fs::create_dir_all(&directory).expect("the process's directory");
-    std::fs::write(directory.join("cgroup"), group).expect("its group file");
+/// The files a judgment of a caller reads, under `directory`.
+pub(crate) fn rooted(directory: &std::path::Path) -> atomos_peer::Roots {
+    atomos_peer::Roots {
+        groups: directory.join("cgroup"),
+        users: directory.join("users"),
+        sessions: directory.join("sessions"),
+    }
+}
+
+/// The test's own process placed in the control group `group` alone, the
+/// files under `directory`: every other group taken away.
+pub(crate) fn placed(directory: &std::path::Path, group: &str) {
+    let groups = rooted(directory).groups;
+    if groups.exists() {
+        std::fs::remove_dir_all(&groups).expect("the groups taken away");
+    }
+    atomos_testkit::peers::listed(
+        &atomos_testkit::peers::Written {
+            groups,
+            users: directory.join("users"),
+            sessions: directory.join("sessions"),
+        },
+        group,
+        &[std::process::id()],
+    );
 }
 
 /// Waits until `name` has an owner on `bus`, as the bus's

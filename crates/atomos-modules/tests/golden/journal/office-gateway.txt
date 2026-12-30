@@ -4605,6 +4605,14 @@ A program asked the provider's back end of the Secret portal for an app's secret
 
 What to do: Find the program by its unit: it asked for another app's secret past the portal, which no app has a reason to do.
 
+-- d919219f7d7149e78bce791c7942a7fc
+Subject: The person's Secret Service refused a program it does not serve
+Defined-By: atomos
+
+A process called the provider on the session bus that is not the person's -- the bus named another user's, root's among them, or could not say whose it is --: the person's Secret Service serves the person alone, so the call was refused and given nothing. The entry says why and names its connection. It is an audit record, said however often it calls.
+
+What to do: Where the entry says the bus did not say who the process is -- it did not answer in time, or handed no pidfd --, the program asks again and is told at its next call: look at the session bus's load. Where it names another user, find the process by its connection: no program of another user has a reason to ask for the person's secrets.
+
 -- d075c2d340ec423ead88939cb49a823a
 Subject: The Secret portal made an app's secret
 Defined-By: atomos
