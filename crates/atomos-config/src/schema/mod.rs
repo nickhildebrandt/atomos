@@ -2269,17 +2269,21 @@ impl NameInUse {
 fn named_by_a_test(test: &operator_tests::Test, own: bool) -> Option<NameInUse> {
     let (host, written, field, what, served) = match test.kind()? {
         operator_tests::Kind::Tls(site) => (
-            address::Site::read(&site.value, 443).map(|site| site.name()),
-            at(site),
+            site.read()
+                .and_then(|read| address::Site::of(read, 443))
+                .map(|site| site.name()),
+            at(site.written()),
             "tests.tls",
             "a name a test says is served a certificate",
             own,
         ),
         operator_tests::Kind::Audit(target) => (
-            address::Site::read(&target.value, 443)
+            target
+                .read()
+                .and_then(|read| address::Site::of(read, 443))
                 .map(|site| site.name())
                 .filter(|name| name != "ssh"),
-            at(target),
+            at(target.written()),
             "tests.audit",
             "a name a test has audited",
             own,
@@ -2328,10 +2332,7 @@ fn reached(
 /// for a text that is no URI with a host. An address with an account in it
 /// is one no field that names a page lets through.
 pub(crate) fn url_host(url: &atomos_uri::Written) -> Option<String> {
-    url.reference()?
-        .authority()
-        .and_then(atomos_uri::Authority::host)
-        .map(atomos_uri::Host::bare)
+    url.reference().and_then(address::host_of)
 }
 
 #[cfg(test)]
