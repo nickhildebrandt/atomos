@@ -6,9 +6,9 @@
 //! enrolled, which a store atomos enrols holds to variable by variable.
 
 use atomos_qemu::variables::{
-    AUTHENTICATED_KEYS, BOOT, CERTIFICATE_X509, CUSTOM_MODE_ENABLE, Error, GLOBAL_VARIABLE, Guid,
-    IMAGE_SECURITY_DATABASE, OWNER, SECURE_BOOT_ENABLE_DISABLE, SETTING, SecureBoot, State,
-    enrolled, read,
+    AUTHENTICATED_KEYS, BOOT, CERTIFICATE_X509, CUSTOM_MODE_ENABLE, Enrolment, Error,
+    GLOBAL_VARIABLE, Guid, IMAGE_SECURITY_DATABASE, OWNER, SECURE_BOOT_ENABLE_DISABLE, SETTING,
+    SecureBoot, State, enrolled, read,
 };
 use proptest::prelude::*;
 
@@ -130,6 +130,20 @@ fn checksummed(volume: &mut [u8]) {
 /// A certificate's stand-in: the store holds bytes, whatever they are.
 const CERTIFICATE: &[u8] = b"0\x82\x01\x0aa certificate in DER, as far as the store is concerned";
 
+/// The stand-ins of a platform key's and a key exchange key's certificates,
+/// each another key's than [`CERTIFICATE`]'s.
+const PLATFORM: &[u8] = b"0\x82\x01\x0aa platform key's certificate";
+const KEY_EXCHANGE: &[u8] = b"0\x82\x01\x0aa key exchange key's certificate";
+
+/// An enrolment of [`PLATFORM`], [`KEY_EXCHANGE`] and `allowed` in db.
+fn enrolment<'a>(allowed: &'a [&'a [u8]]) -> Enrolment<'a> {
+    Enrolment {
+        pk: PLATFORM,
+        kek: KEY_EXCHANGE,
+        db: allowed,
+    }
+}
+
 /// The signature list edk2 holds `certificate` in, owned by `owner`.
 fn listed(certificate: &[u8], owner: Guid) -> Vec<u8> {
     let mut list = CERTIFICATE_X509.bytes().to_vec();
@@ -239,21 +253,26 @@ fn a_store_with_variables_in_every_state_reads_back_whole() {
 }
 
 #[test]
-fn enrolling_writes_the_certificate_into_pk_kek_and_db_and_turns_secure_boot_on() {
+fn enrolling_writes_three_keys_apart_into_pk_kek_and_db_and_turns_secure_boot_on() {
+    // Requirement: crypto-policy section 3.6, "PK, KEK and db separate"
+    // (roadmap M4.26). Technique: partition of the three variables by the
+    // certificate each is given. Oracle: UEFI 2.10 section 32.3 (PK and KEK
+    // one signature list of one certificate; db a list per certificate it
+    // allows) and edk2's store layout.
     let blank = volume(4096, &[]);
-    let written = enrolled(&blank, CERTIFICATE, &[]).expect("room for it");
+    let written = enrolled(&blank, &enrolment(&[CERTIFICATE])).expect("room for it");
     assert_eq!(written.len(), blank.len());
     // The volume around the store, and what follows it, as they were.
     assert_eq!(written[..FIRST], blank[..FIRST]);
     assert_eq!(written[written.len() - REST.len()..], REST);
     let store = read(&written).expect("what was written reads");
-    for (name, vendor) in [
-        ("PK", GLOBAL_VARIABLE),
-        ("KEK", GLOBAL_VARIABLE),
-        ("db", IMAGE_SECURITY_DATABASE),
+    for (name, vendor, certificate) in [
+        ("PK", GLOBAL_VARIABLE, PLATFORM),
+        ("KEK", GLOBAL_VARIABLE, KEY_EXCHANGE),
+        ("db", IMAGE_SECURITY_DATABASE, CERTIFICATE),
     ] {
         let variable = store.find(name, vendor).expect(name);
-        assert_eq!(variable.data, listed(CERTIFICATE, OWNER), "{name}");
+        assert_eq!(variable.data, listed(certificate, OWNER), "{name}");
         assert_eq!(variable.attributes, AUTHENTICATED_KEYS, "{name}");
         assert_eq!(variable.timestamp, [0; 16], "{name}: unstamped");
         assert_eq!(
@@ -277,11 +296,16 @@ fn enrolling_writes_the_certificate_into_pk_kek_and_db_and_turns_secure_boot_on(
         (SETTING, [0].as_slice())
     );
     assert_eq!(store.variables().len(), 5);
-    // The same certificate, the same bytes.
-    assert_eq!(enrolled(&blank, CERTIFICATE, &[]).expect("again"), written);
-    // And certificates beside it in db alone, a list each, after its own.
-    let beside = enrolled(&blank, CERTIFICATE, &[b"a second", b"a third"]).expect("room");
-    let store = read(&beside).expect("what was written reads");
+    // The same certificates, the same bytes.
+    assert_eq!(
+        enrolled(&blank, &enrolment(&[CERTIFICATE])).expect("again"),
+        written
+    );
+    // And several certificates in db, a list each, in their order; PK and
+    // KEK as they were.
+    let several =
+        enrolled(&blank, &enrolment(&[CERTIFICATE, b"a second", b"a third"])).expect("room");
+    let store = read(&several).expect("what was written reads");
     assert_eq!(
         store.find("db", IMAGE_SECURITY_DATABASE).expect("db").data,
         [
@@ -291,11 +315,11 @@ fn enrolling_writes_the_certificate_into_pk_kek_and_db_and_turns_secure_boot_on(
         ]
         .concat()
     );
-    for name in ["PK", "KEK"] {
+    for (name, certificate) in [("PK", PLATFORM), ("KEK", KEY_EXCHANGE)] {
         assert_eq!(
             store.find(name, GLOBAL_VARIABLE).expect(name).data,
-            listed(CERTIFICATE, OWNER),
-            "{name} holds the one certificate"
+            listed(certificate, OWNER),
+            "{name} holds its one certificate"
         );
     }
 }
@@ -310,7 +334,7 @@ fn enrolling_again_replaces_what_was_enrolled_and_keeps_everything_else() {
     variables.extend(laid(&pk, IMAGE_SECURITY_DATABASE, 0x3f, b"not the PK").bytes());
     let input = volume(4096, &variables);
     let mut store = read(&input).expect("a store");
-    store.enrol(CERTIFICATE, &[]).expect("room");
+    store.enrol(&enrolment(&[CERTIFICATE])).expect("room");
     let names: Vec<(&str, Guid)> = store
         .variables()
         .iter()
@@ -329,7 +353,7 @@ fn enrolling_again_replaces_what_was_enrolled_and_keeps_everything_else() {
         ]
     );
     let once = store.bytes();
-    store.enrol(CERTIFICATE, &[]).expect("room");
+    store.enrol(&enrolment(&[CERTIFICATE])).expect("room");
     assert_eq!(store.bytes(), once, "enrolled twice is enrolled once");
 }
 
@@ -406,7 +430,7 @@ fn a_store_says_whether_its_firmware_enforces_secure_boot_as_edk2_decides_it() {
     assert_eq!(with(&[emptied]), SecureBoot::SetupMode);
     // What `enrolled` writes is enforced, and switched off where a test
     // switches it off as an owner does.
-    let written = enrolled(&volume(4096, &[]), CERTIFICATE, &[]).expect("room");
+    let written = enrolled(&volume(4096, &[]), &enrolment(&[CERTIFICATE])).expect("room");
     let mut store = read(&written).expect("a store");
     assert_eq!(store.secure_boot(), SecureBoot::Enforced);
     store
@@ -426,7 +450,8 @@ fn a_store_without_room_is_refused_and_left_as_it_was() {
     let input = volume(256, &laid(&boot, GLOBAL_VARIABLE, 0x3f, &[1]).bytes());
     let mut store = read(&input).expect("a store");
     let before = store.clone();
-    let error = store.enrol(&[0x30; 200], &[]).expect_err("no room");
+    let large: &[u8] = &[0x30; 200];
+    let error = store.enrol(&enrolment(&[large])).expect_err("no room");
     assert!(
         matches!(error, Error::Full { needed, room: 228 } if needed > 228),
         "{}",
@@ -441,7 +466,7 @@ fn a_store_without_room_is_refused_and_left_as_it_was() {
     );
     assert_eq!(store, before);
     assert_eq!(
-        enrolled(&input, &[0x30; 200], &[]).map_err(|error| error.to_string()),
+        enrolled(&input, &enrolment(&[large])).map_err(|error| error.to_string()),
         Err(error.to_string())
     );
 }
@@ -698,7 +723,15 @@ fn a_store_enrolled_here_holds_what_edk2_enrolled_for_the_same_key() {
     assert_eq!(&their_pk[..16], CERTIFICATE_X509.bytes().as_slice());
     let certificate = &their_pk[44..];
     let blank = debian_s("OVMF_VARS_4M.fd");
-    let ours = enrolled(&blank, certificate, &[]).expect("room");
+    let ours = enrolled(
+        &blank,
+        &Enrolment {
+            pk: certificate,
+            kek: certificate,
+            db: &[certificate],
+        },
+    )
+    .expect("room");
     let store = read(&ours).expect("what was written reads");
     for (name, vendor) in [
         ("PK", GLOBAL_VARIABLE),

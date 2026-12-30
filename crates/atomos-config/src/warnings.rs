@@ -352,6 +352,18 @@ entries! {
     /// and what needs one does not start.
     VAULT_NOT_OPENED = "vault-not-opened", Security, Operational, Operation, None,
         "The machine's vault did not open: it runs without its secrets";
+    /// A machine whose enrolment record names the project's `rsa-3072`
+    /// Secure Boot key set, for a firmware that refused `rsa-4096`
+    /// (crypto-policy section 3.6): said by every build of it, once, naming
+    /// the firmware (Q-338).
+    SECURE_BOOT_RSA_3072 = "secure-boot-rsa-3072", Security, Operational, Operation, None,
+        "The machine is signed by the project's RSA-3072 Secure Boot key set";
+    /// A machine whose enrolment record names the project's `rsa-2048`
+    /// Secure Boot key set, for a firmware that refused `rsa-4096` and
+    /// `rsa-3072` (D-20261225-0925): said by every build of it, once, naming
+    /// the firmware.
+    SECURE_BOOT_RSA_2048 = "secure-boot-rsa-2048", Security, Operational, Operation, None,
+        "The machine is signed by the project's RSA-2048 Secure Boot key set";
     /// `ssh.users` names root, which logs in by a generated key (Q-178).
     ROOT_OVER_SSH = "root-over-ssh", Security, Held(High), Configuration, None,
         "Root may log in over SSH, by key";

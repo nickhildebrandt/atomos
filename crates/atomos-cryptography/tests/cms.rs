@@ -14,7 +14,7 @@ use atomos_cryptography::cms::{
 };
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_cryptography::policy::keys::{Algorithm, KeyKind};
-use atomos_cryptography::policy::{CmsSignature, Digest};
+use atomos_cryptography::policy::{CmsSignature, Digest, SecureBootSet};
 use atomos_testkit::golden::Judged;
 
 /// The fixture `name` of `tests/fixtures/cms/`, a PEM file, as the DER
@@ -156,8 +156,14 @@ fn a_pkcs7_openssl_signed_with_a_chain_is_read_in_its_order_and_verifies() {
 }
 
 /// A key of `kind`, made as the register's first kind of its algorithm is:
-/// a test of this crate's own reaches no probe (C-CRYPTO-3).
+/// a test of this crate's own reaches no probe (C-CRYPTO-3). An RSA key is
+/// a Secure Boot db key of the set of its size, the one kind that makes
+/// RSA of every size a CMS signature here is written with.
 fn a_key(kind: Kind) -> PrivateKey {
+    if let Kind::Rsa(bits) = kind {
+        return PrivateKey::made_for_secure_boot(KeyKind::SecureBootDb, SecureBootSet::of(bits))
+            .expect("a key");
+    }
     let registered = KeyKind::ALL
         .into_iter()
         .find(|each| each.algorithm() == Some(Algorithm::Key(kind)))

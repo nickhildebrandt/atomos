@@ -28,5 +28,4 @@ Passphrases	until: 2027-03-22	row: M4.19	phase 2, item 4: 10 words of the recove
 KeyDerivation	until: 2027-03-22	row: M4.31	phase 2, item 3: HKDF-SHA-256
 Mac	until: 2027-03-22	row: M4.39	phase 2, item 25: HMAC-SHA-256, where a protocol asks
 InternalCertificates	until: 2027-03-22	row: M4.31	phase 2, item 18: ECDSA P-384 with SHA-384
-SecureBoot	until: 2027-03-22	row: M4.26	phase 2, item 13: RSA-4096; RSA-3072 for a machine whose firmware refuses 4096; never RSA-2048
 PcrPolicyKey	until: 2027-03-22	row: M4.27	phase 2, item 14: RSA-2048, PKCS#1 v1.5 over SHA-256, rotated at every update

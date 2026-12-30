@@ -269,9 +269,10 @@ enum CheckoutStep {
         /// Whether it asks the passphrase of the administrator's key.
         typed: bool,
     },
-    /// The project's Secure Boot db key and its certificate copied from
-    /// the keys of the machine `from` into those of the machine `to`: a
-    /// project has one, made once (REQ-SIGN-62).
+    /// The project's Secure Boot key set -- its db key and the three
+    /// certificates -- copied from the keys of the machine `from` into
+    /// those of the machine `to`: a project's set is made once and every
+    /// machine enrolled with it takes a copy (REQ-SIGN-62).
     Copied {
         /// The machine whose keys hold the project's.
         from: String,
@@ -295,7 +296,11 @@ impl CheckoutStep {
             Self::Admitted => format!("atomos admin init {} --mail {}", PERSON.0, PERSON.1),
             Self::Atomos { words, .. } => format!("atomos {}", words.join(" ")),
             Self::Copied { from, to } => {
-                format!("cp {KEYS}/{from}/{DB_KEY} {KEYS}/{from}/{DB_CERTIFICATE} {KEYS}/{to}/")
+                let files: Vec<String> = SET_FILES
+                    .iter()
+                    .map(|file| format!("{KEYS}/{from}/{file}"))
+                    .collect();
+                format!("cp {} {KEYS}/{to}/", files.join(" "))
             }
         }
     }
@@ -332,7 +337,7 @@ impl CheckoutStep {
                 );
             }
             Self::Copied { from, to } => {
-                for file in [DB_KEY, DB_CERTIFICATE] {
+                for file in SET_FILES {
                     std::fs::copy(
                         at.join(KEYS).join(from).join(file),
                         at.join(KEYS).join(to).join(file),
@@ -346,12 +351,16 @@ impl CheckoutStep {
     }
 }
 
-/// The project's Secure Boot db key, and its certificate, in a machine's
-/// keys (`atomos key create secure-boot-db`).
-const DB_KEY: &str = "secure-boot-db.key";
-
-/// See [`DB_KEY`].
-const DB_CERTIFICATE: &str = "secure-boot-db.crt";
+/// The files of the project's Secure Boot key set in a machine's keys
+/// (`atomos key create secure-boot`): its db key and the certificates of
+/// its PK, KEK and db, which every machine enrolled with the set takes a
+/// copy of.
+const SET_FILES: [&str; 4] = [
+    "secure-boot-db.key",
+    "secure-boot-pk.crt",
+    "secure-boot-kek.crt",
+    "secure-boot-db.crt",
+];
 
 /// One step a README shows: a command typed, or a write made in a machine's
 /// file.
@@ -433,7 +442,14 @@ fn steps_its_test_takes(example: Example, source: &Path, answers: &[Answer]) -> 
 /// none: its PCR policy key, and the project's one Secure Boot db key,
 /// made for the first machine and copied for every other.
 fn keys_made(example: Example, source: &Path) -> Vec<CheckoutStep> {
-    let mut steps = Vec::new();
+    // The vault the key set's PK and KEK are kept in (crypto-policy
+    // section 3.6): an operated example's is made before, by its operation.
+    let mut steps: Vec<CheckoutStep> = example
+        .operation()
+        .is_none()
+        .then_some(CheckoutStep::Admitted)
+        .into_iter()
+        .collect();
     let machines = built_machines(example, source);
     for (index, (machine, _)) in machines.iter().enumerate() {
         steps.push(CheckoutStep::atomos(
@@ -446,8 +462,8 @@ fn keys_made(example: Example, source: &Path) -> Vec<CheckoutStep> {
                 to: machine.clone(),
             },
             _ => CheckoutStep::atomos(
-                &["key", "create", "secure-boot-db", "--machine", machine],
-                false,
+                &["key", "create", "secure-boot", "--machine", machine],
+                true,
             ),
         });
     }

@@ -33,11 +33,11 @@
 //! signer's is believed, as no other is made.
 
 use atomos_cryptography::Refused;
-use atomos_cryptography::certificate::{Certificate, Issuer};
+use atomos_cryptography::certificate::Certificate;
 use atomos_cryptography::cms::{self, Attributes, Content, Draft, Identifier};
 use atomos_cryptography::key::{Kind, PrivateKey, PublicKey};
-use atomos_cryptography::policy::CmsSignature;
 use atomos_cryptography::policy::keys::KeyKind;
+use atomos_cryptography::policy::{CmsSignature, SecureBootSet};
 use atomos_error::said;
 
 /// What could not be signed, or signed with.
@@ -80,63 +80,49 @@ pub enum Error {
     /// 0346).
     #[error("secure boot: the signer's certificate could not be made")]
     Uncertified(#[from] atomos_pki::profile::Unissued),
+
+    /// The vault keeps a compartment of the set's already: a key set is
+    /// made once and never made over (decision 0063).
+    #[error(
+        "secure boot: the vault keeps {0} already: a key set is made once and never made over \
+         (decision 0063)"
+    )]
+    KeptAlready(atomos_vault::compartment::Compartment),
+
+    /// The vault could not keep PK's or KEK's private half.
+    #[error("secure boot: the vault could not keep the key set's private halves")]
+    Unkept(#[from] atomos_vault::Error),
 }
+
+pub mod set;
 
 /// A day, in seconds.
 const DAY: i64 = 86_400;
 
-/// A key of a test run's own and its certificate: RSA-2048, self-signed,
-/// for a day, its serial drawn at random.
+/// A key of a test run's own and its certificate: of the `rsa-4096` set's
+/// size, as every machine's default set is, self-signed, for a day, its
+/// serial drawn at random (measured 2026-12-29 on a build VM: an RSA-4096
+/// key in about 0.5 s, against 0.1 s for 3072 and 0.03 s for 2048, once a
+/// run).
 fn made_for_a_test_run() -> Result<(PrivateKey, Certificate), Error> {
-    made("atomos test run", |now| now + DAY)
+    set::member(
+        "atomos test run",
+        PrivateKey::made_for_secure_boot(KeyKind::SecureBootTestRun, SecureBootSet::Rsa4096)?,
+        |now| now + DAY,
+    )
 }
 
 /// The latest time a certificate can name: RFC 5280's (4.1.2.5) for one with
-/// no expiry of its own. Firmware compares no time with a db certificate --
-/// it has no clock it trusts -- so a db certificate that expired would only
-/// mislead whoever reads it. `99991231235959Z`, in seconds since 1970.
+/// no expiry of its own. Firmware compares no time with a key set's
+/// certificates -- it has no clock it trusts -- so one that expired would
+/// only mislead whoever reads it. `99991231235959Z`, in seconds since 1970.
 const NEVER: i64 = 253_402_300_799;
-
-/// A project's db key and its certificate (Q-405): RSA-2048 (Q-202),
-/// self-signed and named after `project`, its serial drawn at random, valid
-/// from now on with no expiry (RFC 5280's latest time). The key as PKCS #8, both in PEM:
-/// what [`Signer::new`] reads.
-///
-/// # Errors
-///
-/// [`Error::Unmade`] where OpenSSL could not make it.
-pub fn made_for_a_project(project: &str) -> Result<(atomos_secret::SecretString, String), Error> {
-    let (key, certificate) = made(&format!("atomos {project} db"), |_| NEVER)?;
-    Ok((key.pem()?, certificate.pem()?))
-}
-
-/// An RSA-2048 key and its self-signed certificate, `common_name` its
-/// subject and issuer, valid from now until what `until` makes of now, its
-/// serial drawn at random: a Secure Boot signer's profile (decision 0346),
-/// a leaf, its key's use a digital signature.
-fn made(
-    common_name: &str,
-    until: impl FnOnce(i64) -> i64,
-) -> Result<(PrivateKey, Certificate), Error> {
-    let key = PrivateKey::made(KeyKind::SecureBootDb)?;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| {
-            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
-        });
-    let certificate = atomos_pki::profile::issue(
-        &atomos_pki::profile::Profile::SecureBootSigner { name: common_name },
-        &key.public()?,
-        Issuer::Itself(&key),
-        now,
-        until(now),
-    )?;
-    Ok((key, certificate))
-}
 
 /// The db key and its certificate, ready to sign with.
 pub struct Signer {
     key: PrivateKey,
+    /// The key set its key is of.
+    set: SecureBootSet,
     certificate: Vec<u8>,
     /// How a `SignerInfo` names the certificate: its issuer and serial
     /// number.
@@ -178,14 +164,6 @@ impl Signer {
         let key = PrivateKey::read_pem(key.as_bytes()).map_err(|error| {
             unusable("the db key", format!("not a key in PEM: {}", said(&error)))
         })?;
-        if !matches!(key.kind(), Some(Kind::Rsa(_))) {
-            return Err(unusable(
-                "the db key",
-                "not an RSA key of 2048, 3072 or 4096 bits and the exponent 65537, which is \
-                 what firmware verifies"
-                    .to_owned(),
-            ));
-        }
         let certificate = Certificate::read_pem(certificate.as_bytes()).map_err(|error| {
             unusable(
                 "the db certificate",
@@ -196,8 +174,8 @@ impl Signer {
     }
 
     /// A key of a test run's own, which nothing but the firmware of that
-    /// run trusts (roadmap M0.47): RSA-2048, as every Secure Boot key here
-    /// is (Q-202), its certificate self-signed, both held in memory alone
+    /// run trusts (roadmap M0.47): of the `rsa-4096` set's size, its
+    /// certificate self-signed, both held in memory alone
     /// and gone with the run. What a test makes of an image is signed with
     /// it and never with the db key: a test image carries a daemon that
     /// runs what it is asked, and every machine that trusts
@@ -211,9 +189,18 @@ impl Signer {
         Self::of(key, &certificate)
     }
 
-    /// The db key and its certificate, checked against each other.
+    /// The db key and its certificate, checked against each other: an RSA
+    /// key of a key set's size, whose public half the certificate's is.
     fn of(key: PrivateKey, certificate: &Certificate) -> Result<Self, Error> {
         let unusable = |what: &'static str, why: String| Error::Unusable { what, why };
+        let Some(Kind::Rsa(bits)) = key.kind() else {
+            return Err(unusable(
+                "the db key",
+                "not an RSA key of 2048, 3072 or 4096 bits and the exponent 65537, which is \
+                 what firmware verifies"
+                    .to_owned(),
+            ));
+        };
         let public = certificate.public_key().map_err(|error| {
             unusable(
                 "the db certificate",
@@ -229,9 +216,17 @@ impl Signer {
         } = named(certificate)?;
         Ok(Self {
             key,
+            set: SecureBootSet::of(bits),
             certificate,
             identifier,
         })
+    }
+
+    /// The key set its key is of, by the key's size (crypto-policy section
+    /// 3.6): what a build holds to the machine's enrolment record.
+    #[must_use]
+    pub fn set(&self) -> SecureBootSet {
+        self.set
     }
 
     /// Its certificate, in DER: what a firmware's db enrols to believe what
@@ -290,7 +285,7 @@ impl Signer {
     /// A module is signed before it is compressed: the kernel checks the
     /// signature on what it decompressed.
     ///
-    /// [decision 0054]: ../../../docs/decisions/0054-zfs-the-one-filesystem.md
+    /// [decision 0054]: ../../../../docs/decisions/0054-zfs-the-one-filesystem.md
     ///
     /// # Errors
     ///
@@ -491,15 +486,20 @@ fn label(text: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::key::{Kind, PrivateKey};
+    use atomos_cryptography::policy::SecureBootSet;
     use atomos_cryptography::policy::keys::KeyKind;
 
-    use super::{Error, Signer, made, made_for_a_test_run, usable};
+    use super::{Error, Signer, made_for_a_test_run, set, usable};
 
     #[test]
     fn a_signer_that_would_end_before_it_begins_is_refused_by_its_profile() {
         // Boundary of a certificate's lifetime (decision 0346): its end a
         // second before its start.
-        let refused = made("db", |now| now - 1).map(|_| ()).expect_err("refused");
+        let key = PrivateKey::made_for_secure_boot(KeyKind::SecureBootDb, SecureBootSet::Rsa2048)
+            .expect("a db key");
+        let refused = set::member("db", key, |now| now - 1)
+            .map(|_| ())
+            .expect_err("refused");
         assert!(
             matches!(refused, Error::Uncertified(_)),
             "{}",

@@ -1612,3 +1612,223 @@ fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
         "{said}"
     );
 }
+
+mod key_sets {
+    //! A machine signed by the key set its enrolment record names
+    //! (crypto-policy section 3.6): the set held to the record, a set
+    //! without its PK and KEK refused, and the finding of a weaker set.
+
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use atomos_cryptography::policy::SecureBootSet as Set;
+
+    use super::super::{signed_by_its_set, signing, weaker_set};
+    use crate::enrolment::Record;
+    use crate::material::secure_boot_whole as whole_set;
+
+    /// Verifies: REQ-SIGN-59. Technique: equivalence partitioning over the
+    /// recorded sets. Oracle: Q-338 -- one finding per machine, of its
+    /// set's own id, naming its firmware; none for `rsa-4096`.
+    #[test]
+    fn a_weaker_set_is_found_naming_its_firmware_and_rsa_4096_is_not() {
+        assert!(weaker_set(&Record::DEFAULT).is_none());
+        for (set, id) in [
+            (Set::Rsa3072, "secure-boot-rsa-3072"),
+            (Set::Rsa2048, "secure-boot-rsa-2048"),
+        ] {
+            let record = Record::of(set, Some("HP V75 Ver. 01.13.02")).expect("a record");
+            let (entry, said) = weaker_set(&record).expect("a finding");
+            assert_eq!(entry.id, id);
+            assert!(
+                said.contains(set.word()) && said.contains("\"HP V75 Ver. 01.13.02\""),
+                "{said}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-SIGN-59. Technique: decision table over the db key's
+    /// set and the record's, and the set whole or not. Oracle: crypto-policy
+    /// section 3.6 and decision 0082 -- a machine is signed by its recorded
+    /// set alone, and a db key without its set's PK and KEK, as one made
+    /// before the sets, is refused.
+    #[test]
+    fn a_db_key_signs_only_for_its_recorded_set_and_only_whole() {
+        let keys = tempfile::tempdir().expect("a directory");
+        std::fs::set_permissions(keys.path(), std::fs::Permissions::from_mode(0o700))
+            .expect("its own");
+        let fallback =
+            Record::of(Set::Rsa2048, Some("a firmware of the test's")).expect("a record");
+        crate::material::secure_boot_made(keys.path(), ("test", &fallback), |_| Ok(()))
+            .expect("made");
+        let (key, certificate) =
+            crate::material::secure_boot(keys.path(), String::new).expect("read");
+        let db = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
+            .expect("its db key");
+        whole_set(keys.path()).expect("whole");
+        signed_by_its_set(&db, &fallback, keys.path()).expect("its own set");
+        // The breaker: the record says another set.
+        let refused = signed_by_its_set(&db, &Record::DEFAULT, keys.path())
+            .expect_err("another set's record");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.contains("is of the key set rsa-2048")
+                && said.contains("names rsa-4096")
+                && said.contains("crypto-policy section 3.6")
+                && said.contains("`atomos key create secure-boot --set rsa-2048 --firmware"),
+            "{said}"
+        );
+        // The files to move are the set's four, named, and the record --
+        // which names the set the firmware takes -- stays: a pattern of
+        // every `secure-boot-*` file takes it too, and a set made after
+        // that is the default one, which that firmware refuses.
+        assert!(
+            said.contains(SET_FILES)
+                && said.contains("keeping the record")
+                && said.contains("made with `atomos key create secure-boot --set rsa-4096`")
+                && !said.contains("secure-boot-*"),
+            "{said}"
+        );
+        // The other way: the stronger set's db key, a weaker set recorded --
+        // a firmware that takes it now -- is recorded without a firmware.
+        let stronger = tempfile::tempdir().expect("a directory");
+        std::fs::set_permissions(stronger.path(), std::fs::Permissions::from_mode(0o700))
+            .expect("its own");
+        crate::material::secure_boot_made(stronger.path(), ("test", &Record::DEFAULT), |_| Ok(()))
+            .expect("made");
+        let (key, certificate) =
+            crate::material::secure_boot(stronger.path(), String::new).expect("read");
+        let db = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
+            .expect("its db key");
+        let refused =
+            signed_by_its_set(&db, &fallback, stronger.path()).expect_err("a weaker set's record");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.contains("is of the key set rsa-4096")
+                && said.contains("names rsa-2048")
+                && said.contains("record it with `atomos key create secure-boot`;"),
+            "{said}"
+        );
+        for file in ["secure-boot-pk.crt", "secure-boot-kek.crt"] {
+            let path = keys.path().join(file);
+            let kept = std::fs::read(&path).expect("there");
+            std::fs::remove_file(&path).expect("taken away");
+            let refused = whole_set(keys.path()).expect_err("not whole");
+            let said = atomos_error::said(refused.as_ref());
+            assert!(
+                said.contains(&format!("without {file} beside it"))
+                    && said.contains("decision 0082"),
+                "{said}"
+            );
+            // Its record kept, and the set it names made as it names it.
+            assert!(
+                said.contains(SET_FILES)
+                    && said.contains("keeping its enrolment record `secure-boot-enrolment.yaml`")
+                    && said.contains(
+                        "`atomos key create secure-boot --set rsa-2048 --firmware \"a firmware \
+                         of the test's\"`"
+                    )
+                    && !said.contains("secure-boot-*"),
+                "{said}"
+            );
+            std::fs::write(&path, kept).expect("back");
+        }
+    }
+
+    /// The files of a set as a refusal names them.
+    const SET_FILES: &str =
+        "`secure-boot-db.key`, `secure-boot-db.crt`, `secure-boot-pk.crt`, `secure-boot-kek.crt`";
+
+    /// A machine's keys in a directory of the test's own: the set `set`
+    /// made, its record `record` or none, and the PCR policy key where
+    /// `policy`.
+    fn keys_of(set: Set, record: Option<&Record>, policy: bool) -> tempfile::TempDir {
+        let keys = tempfile::tempdir().expect("a directory");
+        std::fs::set_permissions(keys.path(), std::fs::Permissions::from_mode(0o700))
+            .expect("its own");
+        let made = match record {
+            Some(record) => record.clone(),
+            None => Record::of(set, (set != Set::Rsa4096).then_some("a firmware")).expect("one"),
+        };
+        crate::material::secure_boot_made(keys.path(), ("test", &made), |_| Ok(())).expect("made");
+        if record.is_none() {
+            std::fs::remove_file(keys.path().join(crate::enrolment::RECORD)).expect("no record");
+        }
+        if policy {
+            crate::material::pcr_policy_key_made(keys.path()).expect("the PCR policy key");
+        }
+        keys
+    }
+
+    /// Verifies: REQ-SIGN-59, REQ-SIGN-62. Technique: decision table over
+    /// the set made (`rsa-4096`, `rsa-3072`) and the record (present,
+    /// absent), and a key of the build missing. Oracle: crypto-policy
+    /// section 3.6 and Q-338 -- a machine without a record is built with
+    /// `rsa-4096` and its record written by that build, only once every key
+    /// it signs with is there; a machine is signed by its recorded set's db
+    /// key alone, with one Authenticode signature; the finding of a weaker
+    /// set is said once, naming the firmware, and never for `rsa-4096`.
+    #[test]
+    fn a_build_signs_by_its_recorded_set_once_and_writes_the_default_record_after_its_keys() {
+        const FIRMWARE: &str = "HP V75 Ver. 01.13.02";
+        let built = |keys: &std::path::Path| {
+            let (output, kept) = atomos_output::Output::kept(false);
+            let place = crate::reading::Place::File(keys.join("gw.atomos.yaml"));
+            (signing(&place, keys, "gw", &output), kept.status())
+        };
+        let one_signature = |signed: &super::super::Signing| {
+            let uki = signed
+                .db
+                .sign(crate::testing::enrolling::tests::an_image())
+                .expect("signed");
+            let (_, signature) = atomos_image::authenticode::signed(&uki).expect("one table");
+            atomos_cryptography::cms::read(&signature)
+                .expect("a SignedData")
+                .signers()
+                .len()
+        };
+        // rsa-4096 without a record: signed by it, the record written, no
+        // finding.
+        let keys = keys_of(Set::Rsa4096, None, true);
+        let (signed, status) = built(keys.path());
+        let signed = signed.expect("built");
+        assert_eq!(signed.db.set(), Set::Rsa4096);
+        assert_eq!(one_signature(&signed), 1);
+        assert_eq!(
+            crate::enrolment::kept(keys.path()).expect("read"),
+            Some(Record::DEFAULT)
+        );
+        assert!(!status.contains("secure-boot-rsa-"), "{status}");
+        // rsa-3072, recorded for its firmware: signed by it, the finding
+        // said once naming the firmware, the record as it was.
+        let fallback = Record::of(Set::Rsa3072, Some(FIRMWARE)).expect("a record");
+        let keys = keys_of(Set::Rsa3072, Some(&fallback), true);
+        let (signed, status) = built(keys.path());
+        let signed = signed.expect("built");
+        assert_eq!(signed.db.set(), Set::Rsa3072);
+        assert_eq!(one_signature(&signed), 1);
+        assert_eq!(
+            status.matches("warning[secure-boot-rsa-3072]").count(),
+            1,
+            "{status}"
+        );
+        assert!(status.contains(FIRMWARE), "{status}");
+        assert_eq!(
+            crate::enrolment::kept(keys.path()).expect("read"),
+            Some(fallback)
+        );
+        // rsa-3072 without a record: the default set is the record's, so the
+        // build is refused, and no record is written.
+        let keys = keys_of(Set::Rsa3072, None, true);
+        let (signed, status) = built(keys.path());
+        assert!(signed.is_err(), "{status}");
+        assert!(!keys.path().join(crate::enrolment::RECORD).exists());
+        // rsa-4096 without a record and without the PCR policy key: refused
+        // for that key, and the record is not written before every key is
+        // there.
+        let keys = keys_of(Set::Rsa4096, None, false);
+        let (signed, _) = built(keys.path());
+        let said = atomos_error::said(signed.err().expect("refused").as_ref());
+        assert!(said.contains("no PCR policy key"), "{said}");
+        assert!(!keys.path().join(crate::enrolment::RECORD).exists());
+    }
+}

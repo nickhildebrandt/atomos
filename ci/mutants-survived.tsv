@@ -497,28 +497,28 @@ crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in runner	2	1522:13 152
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in take_the_system_away	1	1641:49	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace || with && in Sandbox::clear_what_is_left	1	512:34	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/tree.rs	delete match arm Content::Symlink(_) in belongs	1	241:13	2026-12-11	90d38b14
-crates/atomos-engine/src/secure_boot.rs	replace != with == in integer	1	254:55	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace & with ^ in integer	1	254:48	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace & with | in integer	1	254:48	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace <impl std::fmt::Debug for Signer>::fmt -> std::fmt::Result with Ok(Default::default())	1	81:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::sign -> Result<Vec<u8>, Error> with Ok(vec![0])	1	157:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::sign -> Result<Vec<u8>, Error> with Ok(vec![1])	1	157:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::sign -> Result<Vec<u8>, Error> with Ok(vec![])	1	157:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::signature -> Result<Vec<u8>, openssl::error::ErrorStack> with Ok(vec![0])	1	213:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::signature -> Result<Vec<u8>, openssl::error::ErrorStack> with Ok(vec![1])	1	213:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::signature -> Result<Vec<u8>, openssl::error::ErrorStack> with Ok(vec![])	1	213:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::signed_data -> Result<Vec<u8>, Error> with Ok(vec![0])	1	168:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::signed_data -> Result<Vec<u8>, Error> with Ok(vec![1])	1	168:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::signed_data -> Result<Vec<u8>, Error> with Ok(vec![])	1	168:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace algorithm -> Vec<u8> with vec![0]	1	245:5	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace algorithm -> Vec<u8> with vec![1]	1	245:5	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace algorithm -> Vec<u8> with vec![]	1	245:5	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace indirect_data -> Vec<u8> with vec![0]	1	231:5	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace indirect_data -> Vec<u8> with vec![1]	1	231:5	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace indirect_data -> Vec<u8> with vec![]	1	231:5	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace integer -> Result<Vec<u8>, openssl::error::ErrorStack> with Ok(vec![0])	1	250:5	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace integer -> Result<Vec<u8>, openssl::error::ErrorStack> with Ok(vec![1])	1	250:5	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace integer -> Result<Vec<u8>, openssl::error::ErrorStack> with Ok(vec![])	1	250:5	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace != with == in integer	1	254:55	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace & with ^ in integer	1	254:48	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace & with | in integer	1	254:48	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace <impl std::fmt::Debug for Signer>::fmt -> std::fmt::Result with Ok(Default::default())	1	81:9	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace Signer::sign -> Result<Vec<u8>, Error> with Ok(vec![0])	1	157:9	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace Signer::sign -> Result<Vec<u8>, Error> with Ok(vec![1])	1	157:9	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace Signer::sign -> Result<Vec<u8>, Error> with Ok(vec![])	1	157:9	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace Signer::signature -> Result<Vec<u8>, openssl::error::ErrorStack> with Ok(vec![0])	1	213:9	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace Signer::signature -> Result<Vec<u8>, openssl::error::ErrorStack> with Ok(vec![1])	1	213:9	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace Signer::signature -> Result<Vec<u8>, openssl::error::ErrorStack> with Ok(vec![])	1	213:9	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace Signer::signed_data -> Result<Vec<u8>, Error> with Ok(vec![0])	1	168:9	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace Signer::signed_data -> Result<Vec<u8>, Error> with Ok(vec![1])	1	168:9	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace Signer::signed_data -> Result<Vec<u8>, Error> with Ok(vec![])	1	168:9	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace algorithm -> Vec<u8> with vec![0]	1	245:5	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace algorithm -> Vec<u8> with vec![1]	1	245:5	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace algorithm -> Vec<u8> with vec![]	1	245:5	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace indirect_data -> Vec<u8> with vec![0]	1	231:5	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace indirect_data -> Vec<u8> with vec![1]	1	231:5	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace indirect_data -> Vec<u8> with vec![]	1	231:5	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace integer -> Result<Vec<u8>, openssl::error::ErrorStack> with Ok(vec![0])	1	250:5	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace integer -> Result<Vec<u8>, openssl::error::ErrorStack> with Ok(vec![1])	1	250:5	2026-12-11	e2f31700
+crates/atomos-engine/src/secure_boot/mod.rs	replace integer -> Result<Vec<u8>, openssl::error::ErrorStack> with Ok(vec![])	1	250:5	2026-12-11	e2f31700
 crates/atomos-engine/src/snapshot.rs	replace << with >>	1	104:33	2026-12-11	e2f31700
 crates/atomos-engine/src/upstream.rs	replace == with != in Established::keep	1	418:71	2026-12-11	b511eb01
 crates/atomos-engine/src/upstream.rs	replace > with >= in one	2	902:27 931:13	2026-12-11	b511eb01

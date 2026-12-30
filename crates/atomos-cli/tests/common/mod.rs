@@ -89,6 +89,10 @@ impl std::ops::Deref for Workspace {
 pub(crate) fn signing_keys(keys: &Path) {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 
+    // The tests' own `rsa-4096` set, made once for the test program and
+    // copied into each machine's keys, as a project's machines take a copy
+    // of its set (crypto-policy section 3.6); its PK and KEK kept nowhere.
+    static SET: std::sync::OnceLock<(String, [String; 3])> = std::sync::OnceLock::new();
     let policy = keys.join("pcr-policy.key");
     let key = keys.join("secure-boot-db.key");
     if !policy.exists() {
@@ -112,17 +116,39 @@ pub(crate) fn signing_keys(keys: &Path) {
     if key.exists() {
         return;
     }
-    let (private, certificate) =
-        atomos_engine::secure_boot::made_for_a_project("test").expect("a key of the test's own");
+    let (private, certificates) = SET.get_or_init(|| {
+        let made = atomos_engine::secure_boot::set::made(
+            "test",
+            atomos_cryptography::policy::SecureBootSet::Rsa4096,
+        )
+        .expect("a set of the test's own");
+        (
+            made.db.expose_secret().to_owned(),
+            [
+                made.certificates.db,
+                made.certificates.platform,
+                made.certificates.key_exchange,
+            ],
+        )
+    });
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(keys)
         .expect("a keys directory");
     std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
-    std::fs::write(&key, private.expose_secret().as_bytes()).expect("the key");
+    std::fs::write(&key, private.as_bytes()).expect("the key");
     std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
-    std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
+    for (file, certificate) in [
+        "secure-boot-db.crt",
+        "secure-boot-pk.crt",
+        "secure-boot-kek.crt",
+    ]
+    .into_iter()
+    .zip(certificates)
+    {
+        std::fs::write(keys.join(file), certificate).expect("the certificate");
+    }
 }
 
 /// The state directory every `atomos` the tests start keeps its state in

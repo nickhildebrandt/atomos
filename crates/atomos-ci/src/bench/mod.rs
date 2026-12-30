@@ -1210,26 +1210,48 @@ fn laid_out(
     }
 }
 
-/// A machine's two signing keys in `keys`, as `atomos init` makes them: the
-/// db key, RSA-2048 as PKCS #8, its certificate self-signed beside it, and
-/// the PCR policy key, RSA-2048 of the exponent 65537 (OpenSSL's own).
+/// A machine's signing keys in `keys`, as `atomos init` makes them: the
+/// `rsa-4096` key set's db key as PKCS #8 with its certificate self-signed
+/// beside it, and its PK's and KEK's certificates, whose private halves the
+/// bench keeps nowhere (`atomos test` enrols the three, and nothing here
+/// signs with PK or KEK); and the PCR policy key, RSA-2048 of the exponent
+/// 65537 (OpenSSL's own).
 fn signing_keys(keys: &Path) -> Result<(), Error> {
     std::fs::create_dir_all(keys).map_err(file(keys, "made"))?;
-    let rsa = |name: &str| {
+    let rsa = |name: &str, bits: &str| {
         Program::new("openssl")
             .args(["genpkey", "-quiet", "-algorithm", "RSA"])
-            .args(["-pkeyopt", "rsa_keygen_bits:2048", "-out"])
+            .arg("-pkeyopt")
+            .arg(format!("rsa_keygen_bits:{bits}"))
+            .arg("-out")
             .arg(keys.join(name))
     };
-    prepared(&rsa("secure-boot-db.key"))?;
+    prepared(&rsa("secure-boot-db.key", "4096"))?;
     prepared(
         &Program::new("openssl")
             .args(["req", "-quiet", "-new", "-x509", "-key"])
             .arg(keys.join("secure-boot-db.key"))
-            .args(["-subj", "/CN=atomos bench", "-days", "3650", "-out"])
+            .args([
+                "-subj",
+                "/CN=atomos bench rsa-4096 db",
+                "-days",
+                "3650",
+                "-out",
+            ])
             .arg(keys.join("secure-boot-db.crt")),
     )?;
-    prepared(&rsa("pcr-policy.key"))?;
+    for (role, file) in [("PK", "secure-boot-pk.crt"), ("KEK", "secure-boot-kek.crt")] {
+        prepared(
+            &Program::new("openssl")
+                .args(["req", "-quiet", "-new", "-x509", "-noenc"])
+                .args(["-newkey", "rsa:4096", "-keyout", "/dev/null"])
+                .arg("-subj")
+                .arg(format!("/CN=atomos bench rsa-4096 {role}"))
+                .args(["-days", "3650", "-out"])
+                .arg(keys.join(file)),
+        )?;
+    }
+    prepared(&rsa("pcr-policy.key", "2048"))?;
     prepared(&Program::new("chmod").arg("-R").arg("go=").arg(keys))
 }
 

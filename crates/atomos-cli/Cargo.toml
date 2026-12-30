@@ -283,6 +283,11 @@ atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
+# A machine's Secure Boot enrolment record, read as every YAML file of a
+# project is, by the workspace's own reader (decision 0126; crypto-policy
+# section 3.6); and, in the tests, the YAML blocks of the TAP report
+# `atomos test` writes, which it holds to YAML 1.2.
+atomos-yaml = { workspace = true }
 # Every file the command line writes in a project or for its user -- the
 # project's file and its vault together, a key, the hosts' list -- edited in
 # the file's own style and put in place whole (decision 0101).
@@ -420,9 +425,6 @@ atomos-wake-interface = { workspace = true }
 # to: the objects a client may hold, how often they are counted, and the
 # window a client's processor time is summed over (roadmap M22.8).
 atomos-wayland = { workspace = true }
-# The YAML blocks of the TAP report `atomos test` writes, read back by the
-# workspace's own YAML reader, which holds them to YAML 1.2.
-atomos-yaml = { workspace = true }
 # The made-up month of DB-IP's countries the threat feeds' test pins, packed
 # with gzip as DB-IP packs its own, by Debian's zlib as every gzip the
 # workspace writes is (decision 0039).

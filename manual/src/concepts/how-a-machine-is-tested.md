@@ -203,19 +203,20 @@ anything.
 Every machine a test starts -- the one under test, each machine of its
 project beside it and the prober -- starts under Secure Boot, enforced. It
 runs Debian's OVMF firmware built for Secure Boot, on QEMU's Q35 machine,
-from firmware variables atomos writes itself, with the machine's signature
-database certificate as its Platform Key, its key exchange key and its
-signature database. So the machine starts as on hardware that trusts its
-project's key. Its kernel enforces module signatures, and loads the modules
+from firmware variables atomos writes itself, with the certificates of the
+machine's Secure Boot key set as its Platform Key, its key exchange key and
+its signature database, each its own. So the machine starts as on hardware
+enrolled with its project's set. Its kernel enforces module signatures, and loads the modules
 its build signed: an image with ZFS loads its ZFS module, and what its pools
 do is asked. The test says so before it boots.
 
 - **A machine whose keys hold no signature database key is refused** before
   anything is built. The refusal says that `secure-boot-db.key` and
   `secure-boot-db.crt` belong in its keys directory. An image tested
-  without `--keys`, or without the certificate in that directory, is
-  refused too.
-- **The test reads the certificate alone, never the key.** It holds the boot
+  without `--keys`, or without the set's three certificates in that
+  directory -- `secure-boot-pk.crt` and `secure-boot-kek.crt` beside the
+  db's -- is refused too.
+- **The test reads the certificates alone, never a key.** It holds the boot
   loader the image starts by to that certificate before anything boots, and
   refuses one signed by another key, which the firmware would never start.
 - **The image made for a test is never signed with the project's key.** It

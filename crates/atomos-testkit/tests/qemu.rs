@@ -147,6 +147,7 @@ use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
+use atomos_cryptography::policy::SecureBootSet as Set;
 use atomos_debian::relation::{self, Relation};
 use atomos_engine::index::{Catalogue, Entry as Indexed};
 use atomos_engine::store::Cache;
@@ -160,6 +161,7 @@ use atomos_image::uki::{self, Payload, Section};
 use atomos_oci::digest::{Digest, verified};
 use atomos_oci::fetch::Fetcher;
 use atomos_qemu::machine::{self};
+use atomos_qemu::variables::Enrolment;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::evidence::{Phase, phase};
 use atomos_testkit::qemu::{Firmware, Machine, booted_from, described, esp, plain, workspace};
@@ -824,25 +826,39 @@ echo PROBE done
 $B poweroff -f
 "#;
 
-/// The key every UKI and boot loader here is signed with, and its
-/// certificate in PEM: a key of the run's own, made as `atomos init` makes a
-/// project's, which only the firmware of [`firmware`] trusts -- every
-/// machine starts under Secure Boot (decision 0063) -- and which the guest
-/// that installs beside another system holds its firmware's `db` to, as the
+/// The key set every UKI and boot loader here is signed by: an `rsa-4096`
+/// set of the run's own, made as `atomos init` makes a project's
+/// (crypto-policy section 3.6), whose db key signs and whose PK, KEK and db
+/// certificates only the firmware of [`firmware`] enrols -- every machine
+/// starts under Secure Boot (decision 0063) -- and which the guest that
+/// installs beside another system holds its firmware's `db` to, as the
 /// project's.
-fn signing() -> &'static (atomos_engine::secure_boot::Signer, String) {
-    static SIGNING: std::sync::OnceLock<(atomos_engine::secure_boot::Signer, String)> =
+fn signing() -> &'static (atomos_engine::secure_boot::Signer, [Vec<u8>; 2]) {
+    static SIGNING: std::sync::OnceLock<(atomos_engine::secure_boot::Signer, [Vec<u8>; 2])> =
         std::sync::OnceLock::new();
-    SIGNING.get_or_init(|| {
-        let (key, certificate) = atomos_engine::secure_boot::made_for_a_project("acceptance")
-            .expect("a key of the run's own");
-        let signer = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
-            .expect("the key and its certificate");
-        (signer, certificate)
-    })
+    SIGNING.get_or_init(|| set_of("acceptance", Set::Rsa4096))
 }
 
-/// [`signing`]'s key.
+/// A key set of `set`'s size made for `project`: its db key's signer, and
+/// its PK's and KEK's certificates in DER.
+fn set_of(project: &str, set: Set) -> (atomos_engine::secure_boot::Signer, [Vec<u8>; 2]) {
+    let made = atomos_engine::secure_boot::set::made(project, set).expect("a set of the run's own");
+    let signer =
+        atomos_engine::secure_boot::Signer::new(made.db.expose_secret(), &made.certificates.db)
+            .expect("the db key and its certificate");
+    let der = |pem: &str| {
+        atomos_cryptography::certificate::Certificate::read_pem(pem.as_bytes())
+            .and_then(|certificate| certificate.der())
+            .expect("a certificate in DER")
+    };
+    let certificates = [
+        der(&made.certificates.platform),
+        der(&made.certificates.key_exchange),
+    ];
+    (signer, certificates)
+}
+
+/// [`signing`]'s db key.
 fn signer() -> &'static atomos_engine::secure_boot::Signer {
     &signing().0
 }
@@ -853,9 +869,26 @@ fn signed(image: Vec<u8>) -> Vec<u8> {
 }
 
 /// The firmware a machine here starts in, its store in `workspace`: Debian's
-/// OVMF built for Secure Boot, enrolling [`signer`]'s certificate.
+/// OVMF built for Secure Boot, enrolling [`signing`]'s set.
 fn firmware(workspace: &Path) -> Firmware {
-    Firmware::enrolled(signer().certificate(), workspace)
+    enrolled_with(signing(), workspace)
+}
+
+/// Debian's OVMF built for Secure Boot, enrolling the set of `signing` --
+/// its PK in PK, its KEK in KEK, its db certificate in db -- its store in
+/// `workspace`.
+fn enrolled_with(
+    (signer, [platform, key_exchange]): &(atomos_engine::secure_boot::Signer, [Vec<u8>; 2]),
+    workspace: &Path,
+) -> Firmware {
+    Firmware::enrolled(
+        &Enrolment {
+            pk: platform,
+            kek: key_exchange,
+            db: &[signer.certificate()],
+        },
+        workspace,
+    )
 }
 
 /// A UKI made the way a build makes one: the archive uncompressed and
@@ -863,6 +896,16 @@ fn firmware(workspace: &Path) -> Firmware {
 /// so that what these tests boot is the encoding that ships, not a variant
 /// of it -- and signed, as a build signs it, with [`signer`]'s key.
 fn uki_of(parts: &Parts, archive: &Initramfs, os_release: &[u8], cmdline: &[u8]) -> Vec<u8> {
+    uki_signed_by(signer(), parts, archive, (os_release, cmdline))
+}
+
+/// [`uki_of`]'s UKI, signed with the db key of `signer`.
+fn uki_signed_by(
+    signer: &atomos_engine::secure_boot::Signer,
+    parts: &Parts,
+    archive: &Initramfs,
+    (os_release, cmdline): (&[u8], &[u8]),
+) -> Vec<u8> {
     let (mut image, open) = uki::open(
         &parts.stub,
         &[
@@ -888,7 +931,9 @@ fn uki_of(parts: &Parts, archive: &Initramfs, os_release: &[u8], cmdline: &[u8])
     )
     .expect("a usable stub");
     archive.write(&mut image).expect("a writable archive");
-    signed(open.close(image).expect("an image that ends"))
+    signer
+        .sign(open.close(image).expect("an image that ends"))
+        .expect("a PE image a signature covers")
 }
 
 /// The version the system in a disk's slot A is named for (Q-325).
@@ -1691,6 +1736,72 @@ fn boot_expecting_failure(at: &Path, until: &[&str]) -> String {
     plain(&machine.until_any(until, Timeout::Boot.duration()))
 }
 
+// --- the key sets a machine is signed by (crypto-policy section 3.6) ----
+
+/// What the guest a key set's UKI starts says: that it was started.
+const STARTED_GUEST: &str = r#"#!/bin/busybox sh
+echo "PROBE started"
+echo PROBE done
+/bin/busybox poweroff -f
+"#;
+
+/// Verifies: REQ-SIGN-59 (each machine signed by its recorded key set, enrolled as PK, KEK and db),
+/// class P.
+#[test]
+fn under_secure_boot_each_key_set_starts_its_own_uki_and_firmware_of_another_set_refuses_it() {
+    // Partition over the sets a machine's record names: the default
+    // `rsa-4096` and the fallback `rsa-3072`, each enrolled as a machine's
+    // firmware holds it -- PK, KEK and db three certificates of one set --
+    // and each starting the UKI its db key signed. The breaker: the
+    // `rsa-3072` set's UKI on firmware enrolled with the `rsa-4096` set,
+    // which Secure Boot refuses before a line of the kernel's. Each case in
+    // a directory of the one workspace, named as it is.
+    let workspace = workspace();
+    let parts = Parts::fetched();
+    let mut fs = Initramfs::new();
+    fs.add(
+        "init",
+        0o755,
+        Entry::File(STARTED_GUEST.as_bytes().to_vec()),
+    )
+    .unwrap();
+    fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
+        .unwrap();
+    let line = format!("console=ttyS0 panic=1 {}", atomos_testkit::qemu::FITTING);
+    let fallback = set_of("fallback", Set::Rsa3072);
+    for (name, set, firmware_of) in [
+        ("rsa-4096", signing(), signing()),
+        ("rsa-3072", &fallback, &fallback),
+        ("rsa-3072 on rsa-4096", &fallback, signing()),
+    ] {
+        let at = workspace.join(name.replace(' ', "-"));
+        let uki = uki_signed_by(&set.0, &parts, &fs, (b"ID=atomos\n", line.as_bytes()));
+        let boot = at.join("esp/EFI/BOOT");
+        std::fs::create_dir_all(&boot).expect("a writable workspace");
+        std::fs::write(boot.join("BOOTX64.EFI"), uki).expect("a writable ESP");
+        let machine = Machine::start(
+            &enrolled_with(firmware_of, &at),
+            &at,
+            &machine::Machine {
+                memory: machine::mebibytes(1024),
+                disks: vec![esp(&at.join("esp"))],
+                ..described(&at)
+            },
+        );
+        let said =
+            plain(&machine.until_any(&["PROBE done", "Access Denied"], Timeout::Boot.duration()));
+        let started = said.contains("PROBE started");
+        if std::ptr::eq(set, firmware_of) {
+            assert!(started, "{name}: its own UKI was not started:\n{said}");
+        } else {
+            assert!(
+                said.contains("Access Denied") && !started && !said.contains("Linux version"),
+                "{name}: a UKI of another set was not refused:\n{said}"
+            );
+        }
+    }
+}
+
 // --- the vm target -------------------------------------------------------
 
 /// What PID 1 does in the guest that booted from a disk.
@@ -2013,7 +2124,10 @@ fn finished_builds(
             ),
             (
                 format!("project/atomos.project.keys/{name}/secure-boot-db.crt"),
-                signing().1.clone().into_bytes(),
+                atomos_cryptography::certificate::Certificate::read_der(signer().certificate())
+                    .and_then(|certificate| certificate.pem())
+                    .expect("the db certificate in PEM")
+                    .into_bytes(),
             ),
         ]);
     }

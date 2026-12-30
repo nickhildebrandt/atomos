@@ -116,6 +116,7 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
             Purpose::Identifiers,
             Purpose::PasswordDerivation,
             Purpose::Randomness,
+            Purpose::SecureBoot,
             Purpose::LinkKeyAgreement,
             Purpose::QuicPacketProtection,
             Purpose::ProtocolChecksum,
@@ -167,6 +168,13 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     };
     assert_eq!(today.primary(), row.primary);
     assert_eq!(today.parameters().as_deref(), Some(row.parameters));
+}
+
+/// Verifies: REQ-CRYPTO-4. Technique: partition (the certificates', TLS's
+/// and the MAC's profiles). Oracle: specification (each profile says its
+/// algorithm and parameters as the standard writes them).
+#[test]
+fn a_profile_of_certificates_tls_or_a_mac_says_itself_as_the_standard_writes_it() {
     // The internal CA's profile (decision 0346): its algorithm by its key's
     // kind, every kind said, and its lifetimes.
     for (profile, said) in [

@@ -169,8 +169,36 @@ impl PrivateKey {
         }
         match kind.algorithm() {
             Some(keys::Algorithm::Key(algorithm)) => Self::generated(algorithm),
+            Some(keys::Algorithm::SecureBoot) => Err(Refused::policy(
+                "a Secure Boot key is of its set's size, and made by its set alone",
+            )),
             _ => Err(Refused::policy(
                 "a kind of key of no signing algorithm is not made as a private key",
+            )),
+        }
+    }
+
+    /// A Secure Boot key nobody has seen, of the kind of the register `kind`
+    /// is -- PK, KEK or db of a set, or a test run's own -- and of the size
+    /// of the set `set` (crypto-policy section 3.6): the one way to a Secure
+    /// Boot key, so that its size is always a set's, and an RSA-2048 key of
+    /// this purpose is made for the `rsa-2048` set alone (D-20261225-0925).
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] for a kind whose keys are no Secure Boot keys, or are not
+    /// made by atomos's generators, and where OpenSSL would not make one.
+    pub fn made_for_secure_boot(
+        kind: KeyKind,
+        set: crate::policy::SecureBootSet,
+    ) -> Result<Self, Refused> {
+        if !kind.is_made() {
+            return Err(Refused::policy(UNMADE));
+        }
+        match kind.algorithm() {
+            Some(keys::Algorithm::SecureBoot) => Self::generated(Kind::Rsa(set.bits())),
+            _ => Err(Refused::policy(
+                "a kind of key of no Secure Boot set is not made as one",
             )),
         }
     }

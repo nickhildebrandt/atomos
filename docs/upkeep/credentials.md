@@ -183,13 +183,17 @@ before the ceremony.
 
 ### The Secure Boot keys
 
-1. A project's db key is made by `atomos key create secure-boot-db`; its
-   certificate does not expire, since firmware does not check dates
-   (`atomos_engine::secure_boot`'s `NEVER`; the key Q-405): it is changed
-   by rotation, never by a date.
+1. A project's Secure Boot key set -- PK, KEK and db, three keys of the
+   set's size (crypto-policy section 3.6) -- is made by `atomos init` or
+   `atomos key create secure-boot`; PK's and KEK's private halves are kept
+   in the vault's `signing/` compartments, the db key in the keys
+   directory. Its certificates do not expire, since firmware does not
+   check dates (`atomos_engine::secure_boot`'s `NEVER`; the key Q-405):
+   a set is changed by rotation, never by a date.
 2. A change of db or dbx reaches machines as a KEK-signed update (the
-   block dbxappend, roadmap M4.32), PK and KEK themselves by the block
-   bootkeysets (roadmap M8.5); a revocation is one-way, and gated on a
+   block dbxappend, roadmap M4.32), PK and KEK themselves by part 2 of
+   the key sets (the block bootkeysets, roadmap M4.26, M8.5); a
+   revocation is one-way, and gated on a
    recovery proven on every kind of machine it reaches.
 3. Of Microsoft's certificates only what option ROMs need is kept beside
    the project's keys (Q-323) and tracked, with its successor's dates;

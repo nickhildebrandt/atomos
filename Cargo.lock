@@ -1613,6 +1613,7 @@ dependencies = [
  "atomos-tree-digest",
  "atomos-tsv",
  "atomos-uri",
+ "atomos-vault",
  "atomos-yaml",
  "flate2",
  "hex",

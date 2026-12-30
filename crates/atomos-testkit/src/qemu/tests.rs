@@ -1625,21 +1625,36 @@ fn the_variable_store_s_vendors_are_the_signature_databases_vendors() {
     );
 }
 
+/// Stand-ins of three certificates, as far as the store is concerned: a
+/// platform key's, a key exchange key's and db's.
+const THREE_KEYS: atomos_qemu::variables::Enrolment<'static> = atomos_qemu::variables::Enrolment {
+    pk: b"a platform key's certificate, in DER",
+    kek: b"a key exchange key's certificate, in DER",
+    db: &[b"a certificate, in DER"],
+};
+
 #[test]
-fn enrolled_firmware_starts_from_a_store_holding_the_certificate_given() {
-    use atomos_qemu::variables::{IMAGE_SECURITY_DATABASE, read};
+fn enrolled_firmware_starts_from_a_store_holding_the_certificates_given() {
+    use atomos_qemu::variables::{GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, read};
     let temporary = tempfile::Builder::new()
         .prefix("atomos-enrolled-")
         .tempdir()
         .expect("a directory of the test's own");
-    let firmware = Firmware::enrolled(b"a certificate, in DER", temporary.path());
+    let firmware = Firmware::enrolled(&THREE_KEYS, temporary.path());
     assert_eq!(
         firmware.variables,
         temporary.path().join("enrolled.vars.fd")
     );
     let store = read(&std::fs::read(&firmware.variables).expect("written")).expect("a store");
-    let db = store.find("db", IMAGE_SECURITY_DATABASE).expect("a db");
-    assert!(db.data.ends_with(b"a certificate, in DER"));
+    // Each variable ends in its own certificate (crypto-policy section 3.6).
+    for (name, vendor, certificate) in [
+        ("PK", GLOBAL_VARIABLE, THREE_KEYS.pk),
+        ("KEK", GLOBAL_VARIABLE, THREE_KEYS.kek),
+        ("db", IMAGE_SECURITY_DATABASE, THREE_KEYS.db[0]),
+    ] {
+        let variable = store.find(name, vendor).expect(name);
+        assert!(variable.data.ends_with(certificate), "{name}");
+    }
     // Its kernel is to find Secure Boot enforced (decision 0063).
     assert_eq!(firmware.verdict, Verdict::Enabled);
 }
@@ -1653,7 +1668,7 @@ fn a_changed_firmware_starts_from_a_store_of_its_own_and_the_enrolled_one_stays(
         .prefix("atomos-changed-")
         .tempdir()
         .expect("a directory of the test's own");
-    let enrolled = Firmware::enrolled(b"a certificate, in DER", temporary.path());
+    let enrolled = Firmware::enrolled(&THREE_KEYS, temporary.path());
     let changed = enrolled.changed(temporary.path(), "off.vars.fd", |store| {
         store
             .set(

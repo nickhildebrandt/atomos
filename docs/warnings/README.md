@@ -398,6 +398,8 @@ space of the identifiers here.
 | [`recovery-key-used`](recovery-key-used.md) | security | The recovery key was used, and no other administrator has confirmed it | operational | -- |
 | [`ssh-host-certificate-ending`](ssh-host-certificate-ending.md) | security | A machine's SSH host certificate ends within two months, or it ships none | operational | -- |
 | [`vault-not-opened`](vault-not-opened.md) | security | The machine's vault did not open: it runs without its secrets | operational | -- |
+| [`secure-boot-rsa-3072`](secure-boot-rsa-3072.md) | security | The machine is signed by the project's RSA-3072 Secure Boot key set | operational | -- |
+| [`secure-boot-rsa-2048`](secure-boot-rsa-2048.md) | security | The machine is signed by the project's RSA-2048 Secure Boot key set | operational | -- |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | held until acknowledged | -- |
 | [`updates-by-stick-alone`](updates-by-stick-alone.md) | security | Versions reach the machine by an installer stick alone | held until acknowledged | -- |
 | [`brake-evidence-without-end`](brake-evidence-without-end.md) | security | The velocity brake's evidence is kept without end, as nothing sets the clock | held until acknowledged | -- |

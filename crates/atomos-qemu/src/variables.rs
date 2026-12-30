@@ -30,8 +30,9 @@
 //! `SecureBootEnable`, and verifies no signature and no time stamp of what
 //! it finds. So PK, KEK and db are written straight into the store, as
 //! virt-firmware writes Fedora's and RHEL's, with no signed update to make
-//! them: a signature list of one certificate each -- in db one for each
-//! certificate it allows -- under the attributes the firmware gives them, with a time stamp of noughts -- the earliest there
+//! them: a signature list of one certificate each -- PK's and KEK's of keys
+//! of their own ([`Enrolment`]), and in db one for each certificate it
+//! allows -- under the attributes the firmware gives them, with a time stamp of noughts -- the earliest there
 //! is, so that any signed update after it is newer, and the same bytes for
 //! the same certificate (§13).
 //!
@@ -368,25 +369,36 @@ impl Store {
         }
     }
 
-    /// `certificate`, an X.509 certificate in DER, enrolled as PK and KEK,
-    /// and in db with each of `beside`; and Secure Boot on:
-    /// `SecureBootEnable` 1 and `CustomMode` 0, as edk2 keeps them in user
-    /// mode. Every copy of those five that was in the store before is taken
-    /// out of it.
+    /// `enrolment`'s certificates enrolled -- its platform key as PK, its
+    /// key exchange key as KEK, and each certificate it allows in db, in its
+    /// order -- and Secure Boot on: `SecureBootEnable` 1 and `CustomMode` 0,
+    /// as edk2 keeps them in user mode. Every copy of those five that was in
+    /// the store before is taken out of it.
     ///
     /// # Errors
     ///
     /// [`Error::Full`] where the store has no room for them; it is left as
     /// it was.
-    pub fn enrol(&mut self, certificate: &[u8], beside: &[&[u8]]) -> Result<(), Error> {
-        let listed = signature_list(certificate);
-        let allowed: Vec<u8> = std::iter::once(certificate)
-            .chain(beside.iter().copied())
+    pub fn enrol(&mut self, enrolment: &Enrolment<'_>) -> Result<(), Error> {
+        let allowed: Vec<u8> = enrolment
+            .db
+            .iter()
+            .copied()
             .flat_map(signature_list)
             .collect();
         let enrolled = [
-            Variable::written("PK", GLOBAL_VARIABLE, AUTHENTICATED_KEYS, listed.clone()),
-            Variable::written("KEK", GLOBAL_VARIABLE, AUTHENTICATED_KEYS, listed),
+            Variable::written(
+                "PK",
+                GLOBAL_VARIABLE,
+                AUTHENTICATED_KEYS,
+                signature_list(enrolment.pk),
+            ),
+            Variable::written(
+                "KEK",
+                GLOBAL_VARIABLE,
+                AUTHENTICATED_KEYS,
+                signature_list(enrolment.kek),
+            ),
             Variable::written("db", IMAGE_SECURITY_DATABASE, AUTHENTICATED_KEYS, allowed),
             Variable::written(
                 "SecureBootEnable",
@@ -518,16 +530,30 @@ fn signature_list(certificate: &[u8]) -> Vec<u8> {
     list
 }
 
+/// The certificates a firmware is enrolled with (UEFI 2.10, section 32.3):
+/// X.509 certificates in DER, three keys apart -- the platform key, which
+/// signs updates of KEK alone; the key exchange key, which signs updates of
+/// db and dbx; and what db allows, whose keys sign what the firmware starts
+/// (crypto-policy section 3.6: "PK, KEK and db separate").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Enrolment<'a> {
+    /// PK's one certificate, the platform key's.
+    pub pk: &'a [u8],
+    /// KEK's one certificate, the key exchange key's.
+    pub kek: &'a [u8],
+    /// db's certificates, each a signature list of its own, in this order.
+    pub db: &'a [&'a [u8]],
+}
+
 /// `blank`, a variable store as Debian's `OVMF_VARS_4M.fd` is, with
-/// `certificate` enrolled, and each of `beside` in db with it
-/// ([`Store::enrol`]).
+/// `enrolment` enrolled ([`Store::enrol`]).
 ///
 /// # Errors
 ///
 /// As [`read`] and [`Store::enrol`].
-pub fn enrolled(blank: &[u8], certificate: &[u8], beside: &[&[u8]]) -> Result<Vec<u8>, Error> {
+pub fn enrolled(blank: &[u8], enrolment: &Enrolment<'_>) -> Result<Vec<u8>, Error> {
     let mut store = read(blank)?;
-    store.enrol(certificate, beside)?;
+    store.enrol(enrolment)?;
     Ok(store.bytes())
 }
 

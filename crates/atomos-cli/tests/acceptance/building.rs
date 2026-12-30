@@ -1530,14 +1530,18 @@ pub(crate) fn its_lock_list(project: &Path) -> atomos_engine::lock::Lock {
 }
 
 /// The two keys a build signs with, of the test's own, in `keys`, as `atomos
-/// init` makes a project's first machine's: a db key (Q-405), RSA-2048, its
-/// certificate self-signed beside it, the key PKCS #8 and the builder's
-/// alone -- which nothing trusts but the firmware [`enrolled_firmware`]
-/// enrols it in -- and a PCR policy key (decision 0065); each unless one is
-/// there already.
+/// init` makes a project's first machine's: the db key of an `rsa-4096` key
+/// set (Q-405, crypto-policy section 3.6), its PK's, KEK's and its own
+/// certificates beside it, the key PKCS #8 and the builder's alone -- which
+/// nothing trusts but the firmware [`enrolled_firmware`] enrols them in --
+/// and a PCR policy key (decision 0065); each unless one is there already.
 pub(crate) fn signing_keys(keys: &Path) {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 
+    // The tests' own `rsa-4096` set, made once for the test program and
+    // copied into each machine's keys, as a project's machines take a copy
+    // of its set (crypto-policy section 3.6); its PK and KEK kept nowhere.
+    static SET: std::sync::OnceLock<(String, [String; 3])> = std::sync::OnceLock::new();
     let policy = keys.join("pcr-policy.key");
     let key = keys.join("secure-boot-db.key");
     if !policy.exists() {
@@ -1561,28 +1565,62 @@ pub(crate) fn signing_keys(keys: &Path) {
     if key.exists() {
         return;
     }
-    let (private, certificate) =
-        atomos_engine::secure_boot::made_for_a_project("test").expect("a key of the test's own");
+    let (private, certificates) = SET.get_or_init(|| {
+        let made = atomos_engine::secure_boot::set::made(
+            "test",
+            atomos_cryptography::policy::SecureBootSet::Rsa4096,
+        )
+        .expect("a set of the test's own");
+        (
+            made.db.expose_secret().to_owned(),
+            [
+                made.certificates.db,
+                made.certificates.platform,
+                made.certificates.key_exchange,
+            ],
+        )
+    });
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(keys)
         .expect("a keys directory");
     std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
-    std::fs::write(&key, private.expose_secret().as_bytes()).expect("the key");
+    std::fs::write(&key, private.as_bytes()).expect("the key");
     std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
-    std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
+    for (file, certificate) in [
+        "secure-boot-db.crt",
+        "secure-boot-pk.crt",
+        "secure-boot-kek.crt",
+    ]
+    .into_iter()
+    .zip(certificates)
+    {
+        std::fs::write(keys.join(file), certificate).expect("the certificate");
+    }
 }
 
-/// The files of a keys directory [`signing_keys`] makes: the db key and its
-/// certificate, and the PCR policy key.
-pub(crate) const SIGNING_KEYS: [&str; 3] =
-    ["secure-boot-db.key", "secure-boot-db.crt", "pcr-policy.key"];
+/// The files of a keys directory [`signing_keys`] makes: the set's db key
+/// and its three certificates, and the PCR policy key.
+pub(crate) const SIGNING_KEYS: [&str; 5] = [
+    "secure-boot-db.key",
+    "secure-boot-db.crt",
+    "secure-boot-pk.crt",
+    "secure-boot-kek.crt",
+    "pcr-policy.key",
+];
 
-/// The files of a keys directory every machine of one project shares: the
-/// db key and its certificate (Q-405). The PCR policy key is each machine's
-/// own (decision 0065), and so is its vault.
-pub(crate) const PROJECT_KEYS: [&str; 2] = ["secure-boot-db.key", "secure-boot-db.crt"];
+/// The files of a keys directory every machine of one project enrolled
+/// with one key set shares: the set's db key and the certificates of its
+/// PK, KEK and db (Q-405, crypto-policy section 3.6). The PCR policy key is
+/// each machine's own (decision 0065), and so are its vault and its
+/// enrolment record.
+pub(crate) const PROJECT_KEYS: [&str; 4] = [
+    "secure-boot-db.key",
+    "secure-boot-db.crt",
+    "secure-boot-pk.crt",
+    "secure-boot-kek.crt",
+];
 
 /// The keys of the project the build in `first` kept, [`PROJECT_KEYS`], for
 /// a build of another machine of that project in `second`: a directory of
@@ -1644,18 +1682,37 @@ pub(crate) fn machine_keys(project: &Path, machine: &str) -> PathBuf {
 }
 
 /// Debian's OVMF built for Secure Boot, starting from variables that enrol
-/// the db certificate in `keys` -- [`signing_keys`]'s -- in PK, KEK and db, as
-/// `atomos test` starts a machine whose keys hold one (roadmap M0.47); its
-/// store written into `workspace`.
+/// the key set in `keys` -- [`signing_keys`]'s -- its PK in PK, its KEK in
+/// KEK and its db certificate in db, as `atomos test` starts a machine
+/// (roadmap M0.47, crypto-policy section 3.6); its store written into
+/// `workspace`.
 pub(crate) fn enrolled_firmware(keys: &Path, workspace: &Path) -> Firmware {
-    Firmware::enrolled(&db_certificate(keys), workspace)
+    let [platform, key_exchange, db] = [
+        "secure-boot-pk.crt",
+        "secure-boot-kek.crt",
+        "secure-boot-db.crt",
+    ]
+    .map(|file| set_certificate(keys, file));
+    Firmware::enrolled(
+        &atomos_qemu::variables::Enrolment {
+            pk: &platform,
+            kek: &key_exchange,
+            db: &[&db],
+        },
+        workspace,
+    )
 }
 
 /// The db certificate in `keys` -- [`signing_keys`]'s -- in DER, as the
 /// firmware's store enrols it.
 pub(crate) fn db_certificate(keys: &Path) -> Vec<u8> {
+    set_certificate(keys, "secure-boot-db.crt")
+}
+
+/// The certificate of the key set's `file` in `keys`, in DER.
+fn set_certificate(keys: &Path, file: &str) -> Vec<u8> {
     atomos_cryptography::certificate::Certificate::read_pem(
-        &std::fs::read(keys.join("secure-boot-db.crt")).expect("the db certificate"),
+        &std::fs::read(keys.join(file)).expect("a certificate of the set"),
     )
     .expect("a certificate in PEM")
     .der()

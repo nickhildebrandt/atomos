@@ -45,8 +45,14 @@ How the keys are made: with OpenSSL (Q-163) -- the db key by `atomos init`
    refused and the machine says so (`atomos-cli`'s QEMU tests
    `a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts`
    and `a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so`).
-2. **The keys** — `atomos keys secure-boot`, PK, KEK and db into the keys
-   directory (decision 0013): how they are made is Q-163.
+2. **The keys** — built 2026-12-29 as key sets (roadmap M4.26 part 1,
+   crypto-policy section 3.6; [below](#key-sets)). PK, KEK and db are three
+   keys apart, each with a certificate of its own, all of one size, the
+   set's: `rsa-4096` by default, `rsa-3072` or `rsa-2048` for a machine
+   whose enrolment record names it. PK's and KEK's private halves are in the
+   project's vault, the db key and the three certificates in the machine's
+   keys directory, the record beside them. Enrolment on a real machine is
+   part 2 (block bootkeysets).
 3. **systemd-boot**, signed with the UKIs, when the ESP holds more than one
    version (an update, decision 0061) and boot counting picks between them.
 4. **Enrolment**, by the installer on a machine in setup mode: PK, KEK and db,
@@ -73,3 +79,106 @@ modules Debian signed — and claims it (`hardening:modules/signed_only`,
 `hardening:modules/lockdown`). What Secure Boot adds is that the command line
 itself is part of the signed UKI, so nobody at the firmware's boot menu can
 take those away; the signed acceptance image answers every claim it makes.
+
+## Key sets
+
+Built 2026-12-29 (roadmap M4.26 part 1; crypto-policy section 3.6;
+D-20261225-0925). A project has at most one key set of each size, and each
+machine is enrolled with one of them and signed by it alone: every UKI and
+every systemd-boot carries exactly one Authenticode signature, by its
+machine's set's db key, and every module a build signs (`zfs.ko` among them)
+is signed by the same key.
+
+| Set | Made | Warns at every build |
+| --- | --- | --- |
+| `rsa-4096` | by `atomos init`, the default for every machine without a record | -- |
+| `rsa-3072` | on first use, by `atomos key create secure-boot --set rsa-3072 --firmware <firmware>` | `secure-boot-rsa-3072`, naming the firmware |
+| `rsa-2048` | on first use, by `atomos key create secure-boot --set rsa-2048 --firmware <firmware>`, for a machine whose firmware takes neither 4096 nor 3072 | `secure-boot-rsa-2048`, naming the firmware |
+
+- **The size is the set's.** Its three keys are made by their kinds of the
+  register (`secure-boot-platform`, `secure-boot-key-exchange`,
+  `secure-boot-db`), of the set's size and of no other; RSA-2048 is a key
+  of the Secure Boot purpose alone (D-20261225-0925).
+- **The certificates** are the Secure Boot signer's profile (decision 0346):
+  self-signed leaves, valid with no expiry (RFC 5280's latest time), each
+  subject naming the project, the set and the role: `atomos office
+  rsa-4096 PK`.
+- **Homes** (Q-489 as amended by R-23; M4.58): PK's and KEK's private halves
+  each in a compartment of its own in the project vault,
+  `signing/secure_boot_rsa_4096_pk` and `signing/secure_boot_rsa_4096_kek`
+  for `rsa-4096`, and so on per set, never in a keys directory; the db key where the build signs, the machine's keys
+  directory, until L2 holds on real firmware; the certificates, public,
+  beside it (`secure-boot-pk.crt`, `secure-boot-kek.crt`,
+  `secure-boot-db.crt`).
+- **The enrolment record**, `secure-boot-enrolment.yaml` in the machine's
+  keys directory, is a fact, not a choice, so it is never in the machine's
+  file: it names the set (`set: rsa-3072`) and, for a weaker set, the
+  firmware that wanted it (`firmware: ...`). A machine without one is built
+  with `rsa-4096`, and its first build writes it. A db key of another size
+  than the record's set is refused, naming crypto-policy section 3.6: an
+  RSA-2048 db key made before is refused, never kept (decision 0082).
+
+### The evidence behind the sizes (D-20261225-0925, R1)
+
+- **The UEFI specification** (2.10, section 32) obliges firmware to verify
+  RSA-2048 alone: its fixed-size key type is `EFI_CERT_RSA2048`, and an X.509
+  entry of db states no size. A larger key is therefore a hope on unknown
+  hardware, not a guarantee.
+- **Microsoft's own chain is RSA-2048**: Microsoft Corporation UEFI CA 2011
+  and Microsoft UEFI CA 2023 (read from the fixtures under
+  `crates/atomos-cli/tests/fixtures/ubuntu/`, both "Public-Key: (2048
+  bit)"), and on the test laptop "Microsoft KEK 2K CA 2023" and HP's own
+  "HP UEFI Secure Boot PK 2017" (RSA-2048; the laptop's variables read
+  2026-12-29, securebootday's report). Every firmware therefore verifies
+  RSA-2048, since Windows starts by it.
+- **What shipped firmware takes beyond 2048**: edk2 verifies RSA-3072 and
+  RSA-4096 (OVMF in every `atomos test` of a 4096 set; securebootday's lab
+  run 5 for 3072); the test laptop has started its RSA-3072-signed images
+  with Secure Boot off only, and its firmware's answer is stage 3's (below);
+  one HP user's RSA-4096 PK, KEK and db are reported to have worked, model
+  unknown; no public report confirms a firmware refusing 4096.
+- **What it means for unknown hardware**: the default stays `rsa-4096`, the
+  strongest that is known to work wherever it was tried; a machine that does
+  not start its signed image is recorded with the next weaker set and warns
+  at every build, so the weakening is per machine, visible and never assumed.
+
+### Stage 3: the laptop's firmware and the key sets
+
+Run by QA on the test laptop (HP EliteBook 650 G10), on the Secure Boot day
+the owner names (D-20261229-1348-9: the evening of 2027-01-01), within its
+procedure (`securebootday`): the firmware in setup mode needs the owner at
+its menu; QA restores the factory keys afterwards, as that procedure says.
+
+1. Build the laptop's project on the tree under test. Its keys hold an
+   RSA-3072 db key made by hand before the sets, without PK's and KEK's
+   certificates, which a build refuses (decision 0082): move the set's
+   files there -- `secure-boot-db.key` and `secure-boot-db.crt` -- out of
+   the laptop's keys and make the default set, `atomos key create
+   secure-boot --machine laptop` (`rsa-4096`, its PK and KEK into the
+   project's vault), which records the laptop as `rsa-4096`; the build
+   warns nothing.
+2. Enrol the laptop's `rsa-4096` set -- PK, KEK and db certificates -- in
+   setup mode, Microsoft's KEK and db beside them as the day's procedure
+   enrols them.
+3. Start a UKI signed by the laptop's `rsa-4096` db key: it starts, and
+   `bootctl status` says Secure Boot enabled (user mode). Record the
+   firmware's version and the result. Where it starts, the laptop stays
+   recorded `rsa-4096` and step 5 is not run.
+4. Breaker: the same firmware, a UKI signed by the db key of another set --
+   an `rsa-3072` set made for a second machine of the project, whose db
+   certificate the firmware does not hold: refused (the firmware moves to
+   the next entry).
+5. Where step 3 fails: move the laptop's four set files --
+   `secure-boot-db.key`, `secure-boot-db.crt`, `secure-boot-pk.crt`,
+   `secure-boot-kek.crt` -- out of its keys, keeping its enrolment record,
+   and make the next weaker set with `atomos key create secure-boot
+   --machine laptop --set rsa-3072 --firmware "HP V75 Ver. 01.13.02"` (the
+   firmware as its menu says it), which records the laptop as `rsa-3072`.
+   Enrol that set in setup mode as in step 2, start its UKI as in step 3,
+   and check that the build warns `secure-boot-rsa-3072`, naming the
+   firmware. Where that fails too, the same with `rsa-2048`.
+6. The laptop's record is then the set its firmware started, and no other
+   (section 3.6: a recorded fact): `secure-boot-enrolment.yaml` in its keys
+   says it, and the build's warning follows from it. The result decides
+   nothing for other firmware: write the firmware's version, the set that
+   started and each set refused into the roadmap row M4.26.

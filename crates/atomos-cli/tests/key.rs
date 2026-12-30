@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos key` from the outside (CLI-003, CLI-027, CLI-060; roadmap
-//! M3.43): a machine's PCR policy key and its Secure Boot db key made where
-//! there is none, rehearsed first, and never over one that is there
-//! (decisions 0063, 0065); and each verb
+//! M3.43, M4.26): a machine's PCR policy key and its Secure Boot key set
+//! made where there is none, rehearsed first, and never over one that is
+//! there (decisions 0063, 0065; crypto-policy section 3.6); and each verb
 //! refusing, before anything is read or asked, a flag of another kind of
 //! key than the one it names; the rehearsals of `key create recovery` and
 //! `admin set`, and one file named for a recovery key's words and its blank
@@ -125,95 +125,265 @@ fn a_pcr_policy_key_is_made_for_one_machine_the_project_has() {
     assert!(!at.join("atomos.project.keys/router").exists());
 }
 
-/// The db key's life (class S, a state's transitions, its oracle the files
-/// themselves; REQ-SIGN-62): a second for a project that has one -- `gw`'s
-/// -- refused, saying to copy it; for a project that has none, rehearsed,
-/// nothing written; made for `desk` as `atomos init` makes the first
-/// machine's, the key the builder's alone beside its certificate; asked for
-/// again, for `desk` and for `gw`, refused, every file as it was.
+/// A machine's key set's life (class S, a state's transitions over its
+/// enrolment record, its oracle the files and the vault themselves;
+/// REQ-SIGN-62, crypto-policy section 3.6): `gw` holds the project's
+/// `rsa-4096` set, as `atomos init` leaves it, and `desk` none. For `desk`,
+/// `rsa-4096` is refused, saying to copy `gw`'s; `rsa-3072` without the
+/// firmware that wanted it refused, and `rsa-4096` with one; `rsa-3072`
+/// rehearsed, nothing asked or written; made, PK and KEK into the vault, the
+/// db key the builder's alone beside the three certificates and the record;
+/// asked for again, recorded anew and nothing made; another set over it
+/// refused, every file as it was. `gw`'s set recorded alone, no key made.
 #[test]
-fn a_project_s_secure_boot_db_key_is_rehearsed_made_once_and_never_made_over() {
-    let at = project_without_gw_s_policy_key("secure-boot-db");
+fn a_machine_s_key_set_is_refused_rehearsed_made_recorded_and_never_made_over() {
+    let at = project_without_gw_s_policy_key("secure-boot");
+    founded(&at);
+    let desk = at.join("atomos.project.keys/desk");
+    let create = |machine: &str, more: &[&str], typed: &[&str]| {
+        let mut arguments = vec!["key", "create", "secure-boot", "--machine", machine];
+        arguments.extend_from_slice(more);
+        run(&at, &arguments, typed)
+    };
+    let fallback = ["--set", "rsa-3072", "--firmware", "HP V75 Ver. 01.13.02"];
+    let vault = || std::fs::read(at.join("atomos.project.vault")).expect("the vault");
+    let before = vault();
+
+    let (ok, said) = create("desk", &[&fallback[..], &["-n"]].concat(), &[]);
+    assert!(
+        ok && said.contains("Secure Boot key set would be made")
+            && says_whole(&said, "Machine   desk")
+            && says_whole(&said, "Set       rsa-3072"),
+        "{said}"
+    );
+    assert!(!desk.exists(), "a rehearsal made the directory: {said}");
+    assert_eq!(vault(), before, "a rehearsal wrote the vault");
+
+    let (ok, said) = create("desk", &fallback, &[PHRASE]);
+    assert!(ok && said.contains("Secure Boot key set made"), "{said}");
+    assert_ne!(vault(), before, "PK and KEK were not kept in the vault");
+    let mode_of = |file: &str| {
+        std::fs::metadata(desk.join(file))
+            .expect("made")
+            .permissions()
+            .mode()
+            & 0o777
+    };
+    assert_eq!(
+        [
+            "secure-boot-db.key",
+            "secure-boot-db.crt",
+            "secure-boot-pk.crt",
+            "secure-boot-kek.crt",
+            "secure-boot-enrolment.yaml",
+        ]
+        .map(mode_of),
+        [0o600, 0o644, 0o644, 0o644, 0o644],
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(desk.join("secure-boot-enrolment.yaml")).expect("recorded"),
+        "set: rsa-3072\nfirmware: \"HP V75 Ver. 01.13.02\"\n"
+    );
+    let made = material_of(&desk);
+    let after = vault();
+
+    // Asked for again, with the firmware's name corrected: the set is
+    // there, so it is recorded anew and nothing made or asked.
+    let (ok, said) = create(
+        "desk",
+        &["--set", "rsa-3072", "--firmware", "HP V75 Ver. 01.13.03"],
+        &[],
+    );
+    assert!(
+        ok && said.contains("Secure Boot key set recorded"),
+        "{said}"
+    );
+    assert!(
+        std::fs::read_to_string(desk.join("secure-boot-enrolment.yaml"))
+            .expect("recorded")
+            .contains("01.13.03")
+    );
+    for (machine, more, refusal) in [
+        (
+            "desk",
+            &[][..],
+            "holds the Secure Boot key set rsa-3072: a machine changes its set only from keys \
+             that hold none",
+        ),
+        (
+            "desk",
+            &["--set", "rsa-2048", "--firmware", "HP"],
+            "holds the Secure Boot key set rsa-3072",
+        ),
+    ] {
+        for rehearsed in [&[][..], &["-n"]] {
+            let (ok, said) = create(machine, &[more, rehearsed].concat(), &[]);
+            assert!(!ok && said.contains(refusal), "{more:?}: {said}");
+        }
+    }
+    assert_eq!(material_of(&desk), made);
+    assert_eq!(vault(), after);
+}
+
+/// A key set asked for wrongly (class P, one case per way): no machine
+/// named, a set of another machine's to be copied, a weaker set without
+/// its firmware, `rsa-4096` with one, a set that is none -- each refused,
+/// nothing made; and gw's set, made by `init`, recorded by the command
+/// alone, nothing made or kept anew.
+#[test]
+fn a_key_set_asked_wrongly_is_refused_and_init_s_is_recorded_alone() {
+    let at = project_without_gw_s_policy_key("secure-boot-asked");
+    founded(&at);
     let (gw, desk) = (
         at.join("atomos.project.keys/gw"),
         at.join("atomos.project.keys/desk"),
     );
-    let (key, certificate) = (
-        desk.join("secure-boot-db.key"),
-        desk.join("secure-boot-db.crt"),
-    );
-    let create = |machine: &str, rehearsed: bool| {
-        let mut arguments = vec!["key", "create", "secure-boot-db", "--machine", machine];
-        if rehearsed {
-            arguments.push("-n");
-        }
+    let create = |machine: &str, more: &[&str]| {
+        let mut arguments = vec!["key", "create", "secure-boot", "--machine", machine];
+        arguments.extend_from_slice(more);
         run(&at, &arguments, &[])
     };
-    let (ok, said) = run(&at, &["key", "create", "secure-boot-db"], &[]);
+    let (ok, said) = run(&at, &["key", "create", "secure-boot"], &[]);
     assert!(
         !ok && said.contains("name the machine with --machine"),
         "{said}"
     );
-    let (ok, said) = create("desk", false);
-    assert!(
-        !ok && said.contains("is the project's Secure Boot db key")
-            && said.contains("copy it and its certificate into"),
-        "{said}"
-    );
-    assert!(!desk.exists(), "{said}");
-    for half in ["secure-boot-db.key", "secure-boot-db.crt"] {
-        std::fs::remove_file(gw.join(half)).expect("the project's pair taken away");
-    }
-
-    let (ok, said) = create("desk", true);
-    assert!(
-        ok && said.contains("Secure Boot db key would be made") && said.contains("Machine  desk"),
-        "{said}"
-    );
-    assert!(!desk.exists(), "a rehearsal made the directory: {said}");
-    let (ok, said) = create("desk", false);
-    assert!(ok && said.contains("Secure Boot db key made"), "{said}");
-    let mode = |path: &std::path::Path| {
-        std::fs::metadata(path).expect("made").permissions().mode() & 0o777
-    };
-    assert_eq!((mode(&key), mode(&certificate)), (0o600, 0o644), "{said}");
-    let pair = (
-        std::fs::read(&key).expect("the key"),
-        std::fs::read_to_string(&certificate).expect("the certificate"),
-    );
-    assert!(
-        pair.1.starts_with("-----BEGIN CERTIFICATE-----"),
-        "{}",
-        pair.1
-    );
-
-    for (machine, refusal) in [
-        ("desk", "a Secure Boot db key is never made over one"),
-        ("gw", "is the project's Secure Boot db key"),
-    ] {
-        for rehearsed in [false, true] {
-            let (ok, said) = create(machine, rehearsed);
-            assert!(!ok && said.contains(refusal), "{said}");
-        }
-    }
-    assert_eq!(
+    for (more, refusal) in [
         (
-            std::fs::read(&key).expect("kept"),
-            std::fs::read_to_string(&certificate).expect("kept")
+            &[][..],
+            "holds the project's Secure Boot key set rsa-4096, made once and copied",
         ),
-        pair
+        (&["--set", "rsa-3072"], "name it with --firmware"),
+        (
+            &["--set", "rsa-4096", "--firmware", "HP"],
+            "leave out --firmware",
+        ),
+        (&["--set", "rsa-1024"], "rsa-1024"),
+    ] {
+        let (ok, said) = create("desk", more);
+        assert!(!ok && said.contains(refusal), "{more:?}: {said}");
+    }
+    assert!(!desk.exists());
+    let vault = || std::fs::read(at.join("atomos.project.vault")).expect("the vault");
+    let before = vault();
+    let gw_s = material_of(&gw);
+    let (ok, said) = create("gw", &[]);
+    assert!(
+        ok && said.contains("Secure Boot key set recorded"),
+        "{said}"
     );
-    assert!(material_of(&gw).is_empty(), "nothing made for gw");
+    assert_eq!(
+        std::fs::read_to_string(gw.join("secure-boot-enrolment.yaml")).expect("recorded"),
+        "set: rsa-4096\n"
+    );
+    assert_eq!(material_of(&gw), gw_s);
+    assert_eq!(vault(), before);
 }
 
-/// The Secure Boot halves in `keys`.
-fn material_of(keys: &std::path::Path) -> Vec<String> {
-    ["secure-boot-db.key", "secure-boot-db.crt"]
-        .into_iter()
-        .filter(|half| keys.join(half).exists())
-        .map(str::to_owned)
-        .collect()
+/// The key set's files in `keys`, as they are.
+fn material_of(keys: &std::path::Path) -> Vec<Option<Vec<u8>>> {
+    [
+        "secure-boot-db.key",
+        "secure-boot-db.crt",
+        "secure-boot-pk.crt",
+        "secure-boot-kek.crt",
+    ]
+    .into_iter()
+    .map(|file| std::fs::read(keys.join(file)).ok())
+    .collect()
 }
+
+/// Each verb's kind with a flag that is another kind's: the verb's words,
+/// the flag, and the kind named in the refusal.
+const OTHER_KINDS_FLAGS: &[(&[&str], &str, &str)] = &[
+    (
+        &["create", "recovery", "--machine", "gw"],
+        "--machine",
+        "recovery",
+    ),
+    (&["create", "recovery", "--keys", "k"], "--keys", "recovery"),
+    (
+        &["create", "recovery", "--set", "rsa-4096"],
+        "--set",
+        "recovery",
+    ),
+    (
+        &[
+            "create",
+            "pcr-policy",
+            "--machine",
+            "gw",
+            "--firmware",
+            "HP",
+        ],
+        "--firmware",
+        "pcr-policy",
+    ),
+    (
+        &[
+            "create",
+            "pcr-policy",
+            "--machine",
+            "gw",
+            "--recovery-key-file",
+            "r",
+        ],
+        "--recovery-key-file",
+        "pcr-policy",
+    ),
+    (
+        &[
+            "create",
+            "pcr-policy",
+            "--machine",
+            "gw",
+            "--blank-sheet-output",
+            "s",
+        ],
+        "--blank-sheet-output",
+        "pcr-policy",
+    ),
+    (
+        &[
+            "create",
+            "secure-boot",
+            "--machine",
+            "desk",
+            "--recovery-key-file",
+            "r",
+        ],
+        "--recovery-key-file",
+        "secure-boot",
+    ),
+    (&["rotate", "recovery", "--of", "x"], "--of", "recovery"),
+    (
+        &["rotate", "recovery", "--at-once"],
+        "--at-once",
+        "recovery",
+    ),
+    (
+        &["rotate", "administrator", "--of", "x"],
+        "--of",
+        "administrator",
+    ),
+    (
+        &["rotate", "administrator", "--recovery-key-file", "r"],
+        "--recovery-key-file",
+        "administrator",
+    ),
+    (
+        &["rotate", "ca-root", "--blank-sheet-output", "s"],
+        "--blank-sheet-output",
+        "ca-root",
+    ),
+    (&["rotate", "ca-root", "--at-once"], "--at-once", "ca-root"),
+    (
+        &["rotate", "wireguard", "--of", "vpn", "--at-once"],
+        "--at-once",
+        "wireguard",
+    ),
+];
 
 /// Every pairing of a verb's kind with a flag that is another kind's
 /// (class P, one case per flag a kind has no use for): refused, the flag
@@ -222,77 +392,7 @@ fn material_of(keys: &std::path::Path) -> Vec<String> {
 #[test]
 fn a_flag_of_another_kind_of_key_is_refused_naming_both() {
     let at = project_without_gw_s_policy_key("other-kinds");
-    for (arguments, flag, kind) in [
-        (
-            &["create", "recovery", "--machine", "gw"][..],
-            "--machine",
-            "recovery",
-        ),
-        (&["create", "recovery", "--keys", "k"], "--keys", "recovery"),
-        (
-            &[
-                "create",
-                "pcr-policy",
-                "--machine",
-                "gw",
-                "--recovery-key-file",
-                "r",
-            ],
-            "--recovery-key-file",
-            "pcr-policy",
-        ),
-        (
-            &[
-                "create",
-                "pcr-policy",
-                "--machine",
-                "gw",
-                "--blank-sheet-output",
-                "s",
-            ],
-            "--blank-sheet-output",
-            "pcr-policy",
-        ),
-        (
-            &[
-                "create",
-                "secure-boot-db",
-                "--machine",
-                "desk",
-                "--recovery-key-file",
-                "r",
-            ],
-            "--recovery-key-file",
-            "secure-boot-db",
-        ),
-        (&["rotate", "recovery", "--of", "x"], "--of", "recovery"),
-        (
-            &["rotate", "recovery", "--at-once"],
-            "--at-once",
-            "recovery",
-        ),
-        (
-            &["rotate", "administrator", "--of", "x"],
-            "--of",
-            "administrator",
-        ),
-        (
-            &["rotate", "administrator", "--recovery-key-file", "r"],
-            "--recovery-key-file",
-            "administrator",
-        ),
-        (
-            &["rotate", "ca-root", "--blank-sheet-output", "s"],
-            "--blank-sheet-output",
-            "ca-root",
-        ),
-        (&["rotate", "ca-root", "--at-once"], "--at-once", "ca-root"),
-        (
-            &["rotate", "wireguard", "--of", "vpn", "--at-once"],
-            "--at-once",
-            "wireguard",
-        ),
-    ] {
+    for &(arguments, flag, kind) in OTHER_KINDS_FLAGS {
         let mut line = vec!["key"];
         line.extend_from_slice(arguments);
         let (ok, said) = run(&at, &line, &[]);
