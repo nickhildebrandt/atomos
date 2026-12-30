@@ -203,13 +203,34 @@ fn stub_version(magic: &[u8]) -> Option<&str> {
     rest.split_whitespace().next()
 }
 
-/// Whether `version` is a release of [`STUB_RELEASE`]: its number before the
-/// first character that is no digit.
-fn of_the_release(version: &str) -> bool {
+/// The release `version` is of: its number before the first character
+/// that is no digit, `257` of `257.13-1~deb13u1`.
+fn release_of(version: &str) -> Option<u32> {
     let digits = version
         .find(|character: char| !character.is_ascii_digit())
         .map_or(version, |end| &version[..end]);
-    digits.parse::<u32>().ok() == Some(STUB_RELEASE)
+    digits.parse::<u32>().ok()
+}
+
+/// Whether `version` is a release of [`STUB_RELEASE`].
+fn of_the_release(version: &str) -> bool {
+    release_of(version) == Some(STUB_RELEASE)
+}
+
+/// The release of systemd whose stub `image` is -- a stub, or a UKI laid
+/// out on one -- by what its own `.sdmagic` says, the one place a stub
+/// names itself: `Some(257)` of `#### LoaderInfo: systemd-stub
+/// 257.13-1~deb13u1 ####`; `None` where it carries no `.sdmagic`, or one
+/// that names no systemd-stub of a release.
+///
+/// # Errors
+///
+/// [`uki::Error::Unreadable`] for a file that is no PE image.
+pub fn stub_release(image: &[u8]) -> Result<Option<u32>, uki::Error> {
+    let magic = uki::located(image, MAGIC, SYSTEM_PROFILE)?;
+    Ok(magic
+        .and_then(|magic| stub_version(magic.stored))
+        .and_then(release_of))
 }
 
 /// The profile the system starts in, and the one profile whose PCR 11 an
