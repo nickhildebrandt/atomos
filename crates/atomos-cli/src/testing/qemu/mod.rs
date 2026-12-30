@@ -118,7 +118,8 @@ impl Clock {
     /// How many times as long anything is waited for: once on the real
     /// clock; on the virtual one twenty times, as a boot took eight times
     /// as long idle (measurement 0061) and a busy machine emulated takes
-    /// longer still.
+    /// longer still -- its own clock, a nanosecond an instruction, passing
+    /// slower than the host's while it works (measurement 0516).
     pub(crate) fn slower(self) -> u32 {
         match self {
             Self::Real => 1,
@@ -1008,6 +1009,10 @@ pub(crate) trait Asked {
         patience: Duration,
         answered: &dyn Fn(&str) -> bool,
     ) -> Result<String, Error>;
+
+    /// The clock it keeps: what it does takes as many times as long of the
+    /// host's as [`Clock::slower`] says, whoever waits for it.
+    fn clock(&self) -> Clock;
 }
 
 /// A machine under QEMU, as a round asks it.
@@ -1036,6 +1041,10 @@ impl Asked for Running {
         answered: &dyn Fn(&str) -> bool,
     ) -> Result<String, Error> {
         Running::told(self, line, patience, answered)
+    }
+
+    fn clock(&self) -> Clock {
+        self.clock
     }
 }
 

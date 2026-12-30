@@ -585,6 +585,7 @@ pub(super) fn handed(
         keys.provided
             .map(|provided| ("provided", provided.to_owned())),
     )
+    .chain((keys.slower > 1).then(|| ("slower", format!("{}\n", keys.slower))))
     .map(|(name, text)| Ok((name, atomos_test_image::handed::written(run, name, &text)?)))
     .collect()
 }
@@ -771,6 +772,7 @@ mod tests {
             provided: Some("lan\tgw\n"),
             besides: Some(&besides),
             unasked: true,
+            slower: 20,
         };
         let handed = super::handed(run, &carried, "the claims\n", keys).expect("handed");
         let names: Vec<&str> = handed.iter().map(|(name, _)| *name).collect();
@@ -789,7 +791,8 @@ mod tests {
                 "provider",
                 "left-out",
                 "unasked",
-                "provided"
+                "provided",
+                "slower"
             ]
         );
         // Each packed as QEMU hands it, and kept whole beside it for
@@ -815,6 +818,9 @@ mod tests {
             "asked a claim at a time, as the breaking run asks it\n"
         );
         assert_eq!(holds("provided"), "lan\tgw\n");
+        // A machine on the virtual clock waited for as long as the run
+        // waits for it.
+        assert_eq!(holds("slower"), "20\n");
         // The world's certificate is for the provider's host, the
         // neighbours' and the feed's: each a name the zone signs.
         let zone = holds("zone");

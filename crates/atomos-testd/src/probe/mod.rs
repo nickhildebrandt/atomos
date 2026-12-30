@@ -86,8 +86,35 @@ const CROSSING: &str = "tcp/7";
 const ECHO: &str = "icmp";
 
 /// How long the machine under test is given to take an address, or to hand
-/// one out: it boots after the prober and may still be settling.
+/// one out: it boots after the prober and may still be settling. A machine
+/// on the virtual clock is given as many times as long as `atomos test`
+/// waits for it ([`arriving`]).
 const ARRIVING: Duration = Duration::from_secs(180);
+
+/// How long the machine is given to arrive where `slower` is what the
+/// prober was handed as `slower`: [`ARRIVING`] where it was handed none, a
+/// machine keeping the real clock as the prober does; on the virtual one,
+/// as many times as long as the number says, as `atomos test` waits for
+/// such a machine that many times as long -- its processor emulated, it
+/// starts the server a network's lease comes from minutes of the prober's
+/// clock after it starts (office's gateway, 2026-12-28: some 470 s, past
+/// the 180 s the prober asked for).
+///
+/// # Errors
+///
+/// It is no whole number above zero.
+fn arriving(slower: &str) -> Result<Duration, String> {
+    if slower.is_empty() {
+        return Ok(ARRIVING);
+    }
+    slower
+        .trim_end_matches('\n')
+        .parse::<u32>()
+        .ok()
+        .filter(|times| *times > 0)
+        .map(|times| ARRIVING.saturating_mul(times))
+        .ok_or_else(|| format!("slower was handed as {slower:?}: no whole number above zero"))
+}
 
 /// Where the prober stands on a network the machine dials by PPPoE: beyond
 /// the provider `atomos test` stands in front of it, which hands the machine
@@ -298,6 +325,9 @@ pub(crate) struct Handed {
     /// the machine under test is answered by there: a network and a name a
     /// line, tab-separated; empty where the machine is tested alone.
     pub(crate) provided: String,
+    /// How many times as long the machine is waited for as one keeping the
+    /// real clock ([`arriving`]): empty where it keeps the real one.
+    pub(crate) slower: String,
     /// That it asks no round of its own, only what it is asked on its line:
     /// the boot that breaks what the machine claims, which the first boot's
     /// round answered already.
@@ -323,6 +353,7 @@ impl std::fmt::Debug for Handed {
             .field("authority", &self.authority)
             .field("left_out", &self.left_out)
             .field("provided", &self.provided)
+            .field("slower", &self.slower)
             .field("unasked", &self.unasked)
             .field("written", &self.written)
             .finish_non_exhaustive()
@@ -398,6 +429,7 @@ fn read_handed(
         logins: read("logins")?.unwrap_or_default(),
         left_out: read("left-out")?.unwrap_or_default(),
         provided: read("provided")?.unwrap_or_default(),
+        slower: read("slower")?.unwrap_or_default(),
         unasked: read("unasked")?.is_some(),
         written: written_into(run, read("zone")?.as_deref()),
     }))
@@ -470,6 +502,26 @@ struct Served {
     running: Option<Running>,
 }
 
+/// How the machine arrived where the prober stands ([`arrival`]).
+struct Arrival {
+    /// How long it is given to arrive on a network, and to hand the prober
+    /// its lease there ([`arriving`]).
+    within: Duration,
+    /// Each network it was not there on when the prober stood there and
+    /// waited for it, and why: every claim asked of it there answers so.
+    absent: BTreeMap<String, String>,
+}
+
+impl Arrival {
+    /// Given `within` to arrive, and absent nowhere yet.
+    const fn within(within: Duration) -> Self {
+        Self {
+            within,
+            absent: BTreeMap::new(),
+        }
+    }
+}
+
 /// The prober on its wires, once they are up.
 struct Prober {
     sides: Vec<Side>,
@@ -492,10 +544,9 @@ struct Prober {
     /// networks: one it lets through, as a route open to every port is
     /// crossed on the echo port.
     narrowed: BTreeMap<(String, String), String>,
-    /// Each network the machine was not there on when the prober stood
-    /// there and waited for it ([`arrival`]), and why: every claim asked of
-    /// it there answers so.
-    absent: BTreeMap<String, String>,
+    /// How long the machine is given to arrive on each network, and where
+    /// it did not.
+    arrival: Arrival,
     /// What runs for as long as the prober does: the listeners, the
     /// provider, the clock, each stopped when it is dropped.
     running: Vec<Running>,
@@ -646,7 +697,7 @@ impl Prober {
         let Some(address) = self.targets.get(on).copied() else {
             return Err(format!("the machine's address on {on} is not known"));
         };
-        if let Some(why) = self.absent.get(on) {
+        if let Some(why) = self.arrival.absent.get(on) {
             return Err(why.clone());
         }
         Ok((from, address))
@@ -1361,6 +1412,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
                     &handed.authority,
                     &handed.provider,
                     &handed.logins,
+                    arriving(&handed.slower)?,
                 ),
                 devices,
             )
@@ -1490,7 +1542,9 @@ mod tests {
 
     use super::layout::{networks, plan};
     use super::starvation::Flood;
-    use super::{Internet, Prober, Wire, asked_round, carried, dhcp, port, read_handed};
+    use super::{
+        ARRIVING, Internet, Prober, Wire, arriving, asked_round, carried, dhcp, port, read_handed,
+    };
     use crate::answer::Answer;
     use crate::settling::SETTLING;
 
@@ -1528,7 +1582,7 @@ mod tests {
             leased: BTreeMap::new(),
             settled: std::sync::Mutex::default(),
             narrowed: BTreeMap::new(),
-            absent: BTreeMap::new(),
+            arrival: super::Arrival::within(ARRIVING),
             running: Vec::new(),
             served: Vec::new(),
             instance_root: None,
@@ -1683,7 +1737,7 @@ mod tests {
             prober.approach("private", "private").map(|(_, at)| at),
             Ok(machine)
         );
-        prober.absent.insert(
+        prober.arrival.absent.insert(
             "lab".to_owned(),
             "the machine was not there at 10.9.0.20 on lab".to_owned(),
         );
@@ -1964,7 +2018,7 @@ mod tests {
             leased: std::collections::BTreeMap::new(),
             settled: std::sync::Mutex::default(),
             narrowed: std::collections::BTreeMap::new(),
-            absent: std::collections::BTreeMap::new(),
+            arrival: super::Arrival::within(super::ARRIVING),
             running: Vec::new(),
             served: Vec::new(),
             instance_root: None,
@@ -2188,6 +2242,26 @@ mod tests {
         assert_eq!(port("443"), None);
     }
 
+    /// Technique: partition, boundary. Oracle: specification (the
+    /// prober's patience follows `atomos test`'s, `Clock::slower`): none
+    /// handed is the real clock's, a whole number above zero that many
+    /// times as long, anything else refused by what it was.
+    #[test]
+    fn the_machine_is_given_as_many_times_as_long_to_arrive_as_it_was_handed() {
+        assert_eq!(arriving(""), Ok(ARRIVING));
+        assert_eq!(arriving("1\n"), Ok(ARRIVING));
+        assert_eq!(arriving("20\n").map(|given| given.as_secs()), Ok(3_600));
+        for refused in ["0\n", "-1\n", "x\n", "\n", "20 \n", "4294967296\n"] {
+            assert_eq!(
+                arriving(refused),
+                Err(format!(
+                    "slower was handed as {refused:?}: no whole number above zero"
+                )),
+                "{refused:?}"
+            );
+        }
+    }
+
     #[test]
     fn what_was_handed_is_read_and_the_dhcp_client_s_scripts_written_only_then() {
         let temporary = tempfile::Builder::new()
@@ -2217,7 +2291,9 @@ mod tests {
         hand("logins", "a login");
         hand("unasked", "");
         hand("zone", "the zone");
+        hand("slower", "20\n");
         let handed = read_handed(&from, &run).expect("read").expect("handed");
+        assert_eq!(handed.slower, "20\n");
         assert_eq!(
             (
                 handed.claims.as_str(),

@@ -145,6 +145,9 @@ mod reproduced;
 // runs (M15.90).
 #[path = "qemu/warmed.rs"]
 mod warmed;
+// Every image of the example library through the long run (roadmap M0.78).
+#[path = "qemu/aged.rs"]
+mod aged;
 // A machine something shows on the screen of, tested on the screen every
 // machine has (M0.190, M3.334).
 #[path = "qemu/screen.rs"]
@@ -2345,20 +2348,19 @@ fn a_desk_trusts_the_instance_s_root_until_its_member_and_link_are_set_aside() {
 }
 
 #[test]
-fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() {
-    // The long run (Q-266, docs/planning/the-long-run.md), a test of ageing
-    // in the release tier alone (P3, Q-326): the router of the behind fixture,
-    // which issues its clock's NTS certificate from the instance's CA, on the
-    // virtual clock with its periods short -- its intermediate an hour long
-    // -- left to itself for three quarters of an hour of the host's, some
-    // eight hours of its own (measurement 0108), and asked every claim
-    // again: each intermediate renewed and handed to `atomos-time serve`,
-    // which serves it, and nothing else moved.
-    if !release_tier() {
-        println!(
-            "\nskipped: the long run is the release tier's: over an hour, the machine's \
-             processor emulated"
-        );
+fn a_router_lives_thirty_six_hours_of_its_own_on_the_virtual_clock_and_every_claim_holds() {
+    // The long run (Q-266 as the owner widened it on 2026-12-20, roadmap
+    // M0.78, docs/planning/the-long-run.md), a test of ageing in the release
+    // tier alone (P3, Q-326): the router of the behind fixture, which issues
+    // its clock's NTS certificate from the instance's CA, on the virtual
+    // clock with its periods short -- its intermediate an hour long -- left
+    // to itself for thirty-six hours of its own, measured by its own clock
+    // (some 26.7 of its seconds to one of the host's, measurement 0166), and
+    // asked every claim again: each intermediate renewed and handed to
+    // `atomos-time serve`, which serves it, and nothing else moved. Time
+    // alone, in one leg: every image of the example library lives the long
+    // run with every disturbance between its legs (`aged`).
+    if !the_long_run_s_tier() {
         return;
     }
     let at = workspace();
@@ -2396,7 +2398,7 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
     // other tests', on the real clock.
     let mut arguments = vec!["--yes", "--leave-out", "breaking"];
     for left in [
-        "delay", "loss", "cables", "dhcp", "dns", "disk", "reset", "reboot",
+        "delay", "loss", "cables", "dhcp", "dns", "disk", "crash", "reset", "reboot",
     ] {
         arguments.extend(["--leave-out", left]);
     }
@@ -2408,15 +2410,33 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
     );
     assert!(passed, "the claims did not all hold:\n{said}");
     assert!(said.contains("Disturbing passed"), "{said}");
-    assert!(
-        said.contains("some eight hours of its own passed"),
-        "{said}"
-    );
+    crate::aged::lived_whole(&said);
     let claim = format!("tests:{KEEPS_SHORT_PERIODS}");
     assert!(
         said.contains(&format!("\u{2713} {claim} [")),
         "{claim} did not hold:\n{said}"
     );
+}
+
+/// Whether the long run is lived here: in the release tier alone, which
+/// boots the router's with every other test while the effect stage named
+/// alone leaves it out (`RELEASE_TIER_TESTS`, ci/legacy.sh) -- and where an
+/// image's is run by its name with `ATOMOS_TIER=release`, a night of its
+/// own (`aged`, `NIGHTS_OF_THEIR_OWN_TESTS`); anywhere else it says it was
+/// skipped -- in this file, the one whose tests may say so.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn the_long_run_s_tier() -> bool {
+    let lived = release_tier();
+    if !lived {
+        println!(
+            "\nskipped: the long run is the release tier's: hours, the machine's processor \
+             emulated"
+        );
+    }
+    lived
 }
 
 /// The long run's test of the keyring's start entry (REQ-VAULT-147).
