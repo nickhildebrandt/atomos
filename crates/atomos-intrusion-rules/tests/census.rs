@@ -11,67 +11,36 @@
 //! its processor time, one thread's, held to the limit measured on a build
 //! machine, the least of nine reads alone on their core; its breaker the
 //! set read twice.
+//!
+//! The set made into its traffic by `atomos-traffic-synthesis` (roadmap
+//! M5.255), as `cargo xtask intrusion-rules traffic` makes it: the rules
+//! the generator satisfies and refuses, by protocol and by the word of what
+//! refused them, and the captures made, each written to pcap -- held to its
+//! golden the same way, so that a change that satisfies fewer rules, or
+//! more, shows in it. A sample of the set, every sixteenth rule, made into
+//! its corpus is the generator's absolute budget, judged as the reader's.
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::convert::Infallible;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use atomos_intrusion_rules::{Classifications, Context, Reading, Subject, Variables, rules};
+use atomos_intrusion_rules::{Classifications, Context, Reading, Rule, Subject, Variables, rules};
 use atomos_testkit::budget::held::{self, Count};
 use atomos_testkit::budget::{Absolute, Statistic};
+use atomos_traffic_synthesis::corpus::corpus;
 
 use common::et_open;
-
-/// The variables ET Open's headers name, as Suricata 8's own
-/// `suricata.yaml` gives them.
-fn variables() -> Variables {
-    let mut variables = Variables::new()
-        .address("HOME_NET", "[192.168.0.0/16,10.0.0.0/8,172.16.0.0/12]")
-        .address("EXTERNAL_NET", "!$HOME_NET")
-        .address("AIM_SERVERS", "$EXTERNAL_NET");
-    for name in [
-        "HTTP_SERVERS",
-        "SMTP_SERVERS",
-        "SQL_SERVERS",
-        "DNS_SERVERS",
-        "TELNET_SERVERS",
-        "DC_SERVERS",
-        "DNP3_SERVER",
-        "DNP3_CLIENT",
-        "MODBUS_CLIENT",
-        "MODBUS_SERVER",
-        "ENIP_CLIENT",
-        "ENIP_SERVER",
-    ] {
-        variables = variables.address(name, "$HOME_NET");
-    }
-    for (name, ports) in [
-        ("HTTP_PORTS", "80"),
-        ("SHELLCODE_PORTS", "!80"),
-        ("ORACLE_PORTS", "1521"),
-        ("SSH_PORTS", "22"),
-        ("DNP3_PORTS", "20000"),
-        ("MODBUS_PORTS", "502"),
-        ("FILE_DATA_PORTS", "[$HTTP_PORTS,110,143]"),
-        ("FTP_PORTS", "21"),
-        ("GENEVE_PORTS", "6081"),
-        ("VXLAN_PORTS", "4789"),
-        ("TEREDO_PORTS", "3544"),
-    ] {
-        variables = variables.port(name, ports);
-    }
-    variables
-}
 
 /// The set's rule files, by name, and the context they are read
 /// against: ET's variables and its own classes.
 fn set() -> (Vec<(String, String)>, Context) {
     let members = et_open::members();
     let context = Context {
-        variables: variables(),
+        variables: Variables::suricata(),
         classifications: Classifications::read(&et_open::member(&members, "classification.config"))
             .expect("ET's classes"),
     };
@@ -366,5 +335,100 @@ fn the_pinned_set_is_read_within_its_budget() {
     assert!(
         twice > READ_BUDGET.nanoseconds(),
         "the set read twice was counted {twice} ns, within the limit of one read"
+    );
+}
+
+/// The seed `cargo xtask intrusion-rules traffic` draws from where none is
+/// given.
+const SEED: u64 = 1;
+
+/// The set's carried rules, in the archive's order of its files: the rules
+/// the command makes its corpus of.
+fn corpus_rules() -> Vec<Rule> {
+    readings()
+        .into_iter()
+        .flat_map(|(_, reading)| reading.rules)
+        .map(|read| read.rule)
+        .collect()
+}
+
+/// Verifies: REQ-IDS-38. Technique: scenario. Oracle: approved.
+/// The pinned set made into its corpus as the command makes it: the
+/// census of what the generator satisfies and refuses held to its golden,
+/// every capture written to pcap, and every carried rule accounted for --
+/// satisfied or refused, none dropped.
+#[test]
+fn the_pinned_set_s_traffic_is_counted_into_its_census() {
+    let set = corpus_rules();
+    let made = corpus(&set, SEED, |_, capture| capture.written().map(drop))
+        .unwrap_or_else(|unmade| panic!("{}", atomos_error::said(&unmade)));
+    let satisfied: BTreeSet<(u32, u32)> = made
+        .entries
+        .iter()
+        .filter(|entry| !entry.file.starts_with("evasion-"))
+        .map(|entry| (entry.gid, entry.sid))
+        .collect();
+    assert_eq!(satisfied.len() + made.refused.len(), set.len());
+    atomos_testkit::golden::held(golden("traffic.tsv"), made.census(&set));
+}
+
+/// The rules of the generator's budget: every sixteenth of the set.
+const EVERY: usize = 16;
+
+/// The limit of the sample made into its corpus: half as much again as
+/// the least of 42 runs in a test build on two shared build machines,
+/// 0.48 s (`atomos-build19`, 2026-12-30; `atomos-build2`'s least, busier,
+/// 0.97 s).
+const MAKE: Duration = Duration::from_millis(720);
+
+/// The generator's absolute budget, judged as the reader's: the least of
+/// nine runs alone on their core, of 27 at the most, and strictly on a
+/// machine reserved for the budgets.
+const MAKE_BUDGET: Absolute = Absolute {
+    test: "a_sample_of_the_pinned_set_is_made_within_its_budget",
+    what: "every sixteenth rule of the pinned set made into its corpus",
+    limit: MAKE,
+    statistic: Statistic::Least,
+    count: Count { alone: 9, most: 27 },
+};
+
+/// The sample: every [`EVERY`]th carried rule of the set.
+fn sample() -> Vec<Rule> {
+    corpus_rules().into_iter().step_by(EVERY).collect()
+}
+
+/// The corpus of `rules` made `times` times, each capture handed on.
+fn made(rules: &[Rule], times: usize) {
+    for _ in 0..times {
+        let made = corpus(std::hint::black_box(rules), SEED, |entry, capture| {
+            std::hint::black_box((entry, capture));
+            Ok::<(), Infallible>(())
+        });
+        std::hint::black_box(made)
+            .unwrap_or_else(|unmade| panic!("{}", atomos_error::said(&unmade)));
+    }
+}
+
+/// Verifies: REQ-IDS-38. Technique: scenario. Oracle: specification.
+/// A sample of the pinned set made into its corpus, single-threaded,
+/// within its budget of processor time; its breaker, the sample made
+/// twice, counted beyond it.
+#[test]
+#[cfg_attr(
+    coverage,
+    ignore = "a performance budget: judged in a build not measured for coverage"
+)]
+fn a_sample_of_the_pinned_set_is_made_within_its_budget() {
+    let since = held::counts();
+    let runs = MAKE_BUDGET.runs(since, sample, |rules| spent(|| made(rules, 1)));
+    let judged = MAKE_BUDGET
+        .judged(&runs)
+        .unwrap_or_else(|broken| panic!("{}", atomos_error::said(&broken)));
+    eprintln!("{judged}");
+    let rules = sample();
+    let twice = spent(|| made(&rules, 2));
+    assert!(
+        twice > MAKE_BUDGET.nanoseconds(),
+        "the sample made twice was counted {twice} ns, within the limit of one"
     );
 }
