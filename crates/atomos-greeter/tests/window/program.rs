@@ -31,7 +31,7 @@ use atomos_login_client::connection::{self, REPLY_WITHIN};
 use atomos_syscall::net::sockopt::socket_peercred;
 use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
 use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
-use atomos_syscall_process::process::{Signal, WaitIdOptions};
+use atomos_syscall_process::process::{Pid, Signal, WaitIdOptions, kill_process};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -169,8 +169,19 @@ fn a_lost_connection_ends_the_greeter_unavailable() {
     );
 }
 
+/// Requirement: the greeter ends at `SIGTERM`, as the service manager asks
+/// it, and at `SIGINT`, each in a round of its own -- the second's sources
+/// made after the first's were taken down. Technique: each signal sent to
+/// the test's process by `kill(2)`, as kill(1) sends it, once the future
+/// was first waited for. Oracle: the future completes, woken by the
+/// signal's dispatch. The test sends the signal itself: kill(1), started
+/// for it on a build machine short of memory, once spent more than an
+/// answer's bound reading its own pages back from the disk (40 major
+/// faults, where a start from memory has none; 2026-12-28).
 fn the_end_is_asked_by_a_signal() {
-    for signal in ["TERM", "INT"] {
+    let this = Pid::from_child(std::process::id())
+        .unwrap_or_else(|| panic!("the test's process has no process ID"));
+    for (name, signal) in [("TERM", Signal::TERM), ("INT", Signal::INT)] {
         let ended = Rc::new(Cell::new(false));
         let kept = ended.clone();
         let waiting = program::ended_by_signal();
@@ -180,12 +191,9 @@ fn the_end_is_asked_by_a_signal() {
         });
         // Waited for, so that GLib holds the signals before one is sent.
         drained();
-        let output = Run::new("kill")
-            .args(["-s", signal, &std::process::id().to_string()])
-            .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert!(output.status.success(), "kill -s {signal}");
-        until(&format!("SIG{signal} ends the greeter"), || ended.get());
+        kill_process(this, signal)
+            .unwrap_or_else(|error| panic!("SIG{name}: {}", atomos_error::said(&error)));
+        until(&format!("SIG{name} ends the greeter"), || ended.get());
     }
 }
 

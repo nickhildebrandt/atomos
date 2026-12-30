@@ -1744,6 +1744,36 @@ fn flip(world: &mut World<Flipping>, sequence: u64) -> i64 {
     time_us
 }
 
+/// Pumps, once at least, until the frame flipped is presented and what it
+/// told read: the primary head's clock has no frame in flight. The
+/// session presents its frames in the order they were drawn, and a frame
+/// found unchanged before the one flipped is answered at the blank it was
+/// for: where drawing took the clock's whole estimate, the next frame was
+/// drawn before that blank, and its flip, which this screen reads at once,
+/// waits for it.
+fn until_presented(world: &mut World<Flipping>) {
+    let started = std::time::Instant::now();
+    loop {
+        world.pump();
+        if !matches!(
+            world.session.clock().state(),
+            State::DispatchedOne
+                | State::DispatchedOneAndScheduled
+                | State::DispatchedOneAndScheduledNow
+                | State::DispatchedOneAndScheduledLater
+                | State::DispatchedTwo
+        ) {
+            return;
+        }
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "the frame flipped never presented"
+        );
+        // Until the time the session names: that blank.
+        world.rest();
+    }
+}
+
 #[test]
 fn a_frame_a_flip_showed_is_presented_at_the_flip_s_time_and_counter_by_the_hardware() {
     let mut world = flipping_world();
@@ -1765,7 +1795,7 @@ fn a_frame_a_flip_showed_is_presented_at_the_flip_s_time_and_counter_by_the_hard
         assert_eq!(world.told.feedback, [], "drawn, not yet shown");
         sequence += 1;
         let time_us = flip(&mut world, sequence);
-        world.pump();
+        until_presented(&mut world);
         if !world.told.feedback.is_empty() {
             break time_us;
         }

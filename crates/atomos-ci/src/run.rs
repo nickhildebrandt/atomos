@@ -588,11 +588,19 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
             }
         }
         supervised(&mut slots, ending.is_some())?;
-        // The next jobs that fit, in the plan's order.
+        // The next jobs that fit, in the plan's order, each after its steps.
         if ending.is_none() {
             for (index, job) in plan.jobs.iter().enumerate() {
+                let before = followed(plan, &slots, job);
                 let slot = &mut slots[index];
-                if slot.running.is_some() || slot.done.is_some() || !allotment.fits(&job.need) {
+                if before == Prerequisites::Failed {
+                    slot.done = Some(unstarted());
+                }
+                if slot.running.is_some()
+                    || slot.done.is_some()
+                    || before == Prerequisites::Waiting
+                    || !allotment.fits(&job.need)
+                {
                     continue;
                 }
                 // The first that fits waits for its tokens; none after it
@@ -646,19 +654,57 @@ fn ran(slots: Vec<Slot>, unread: Vec<String>) -> Ran {
     Ran {
         done: slots
             .into_iter()
-            .map(|slot| {
-                slot.done.unwrap_or(Done {
-                    outcome: Outcome::NotRun,
-                    ran: None,
-                    processor: None,
-                    work: None,
-                    foreign: Vec::new(),
-                    not_started: Vec::new(),
-                })
-            })
+            .map(|slot| slot.done.unwrap_or_else(unstarted))
             .collect(),
         unread,
     }
+}
+
+/// What a job that never started did.
+fn unstarted() -> Done {
+    Done {
+        outcome: Outcome::NotRun,
+        ran: None,
+        processor: None,
+        work: None,
+        foreign: Vec::new(),
+        not_started: Vec::new(),
+    }
+}
+
+/// Where the jobs a job starts after stand ([`crate::plan::Job::after`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Prerequisites {
+    /// Each has done its work, or there are none: it may start.
+    Done,
+    /// One has not ended yet, and none failed: it waits.
+    Waiting,
+    /// One ended without doing its work, or is no job of the plan: it
+    /// never starts.
+    Failed,
+}
+
+/// Where the jobs `job` starts after stand in `plan`, as their `slots` say:
+/// a job the plan does not hold never did its work.
+fn followed(plan: &Plan, slots: &[Slot], job: &Job) -> Prerequisites {
+    prerequisites(job.after.iter().map(|id| {
+        plan.jobs
+            .iter()
+            .position(|planned| planned.id() == *id)
+            .map_or(Some(false), |at| {
+                slots[at].done.as_ref().map(|done| done.outcome.succeeded())
+            })
+    }))
+}
+
+/// Where the jobs a job starts after stand, each `ended` as it stands:
+/// whether it did its work, once it ended; none while it runs or waits.
+fn prerequisites(ended: impl Iterator<Item = Option<bool>>) -> Prerequisites {
+    ended.fold(Prerequisites::Done, |stand, ended| match (stand, ended) {
+        (Prerequisites::Failed, _) | (_, Some(false)) => Prerequisites::Failed,
+        (Prerequisites::Waiting, _) | (_, None) => Prerequisites::Waiting,
+        (Prerequisites::Done, Some(true)) => Prerequisites::Done,
+    })
 }
 
 /// Each failing case the property tests kept during the run, against the
@@ -804,10 +850,22 @@ fn start(
     cores: usize,
 ) -> Result<Started, std::io::Error> {
     let log = File::create(&slot.log)?;
+    headed(&log, job)?;
     slot.places = places(&job.need)?;
     program(job, slot, setting, cores)
         .start(&log, Some(setting.jobserver))
         .map_err(std::io::Error::other)
+}
+
+/// The header of `job`'s stage, `== <stage>`, written to its `log` before
+/// its program starts, where it runs a stage of the shell script: the
+/// stage is said to have started whatever moment its job is ended -- by
+/// another job's failure, before its script said a word.
+fn headed(mut log: &File, job: &Job) -> Result<(), std::io::Error> {
+    if matches!(job.work, Work::Legacy { .. }) {
+        writeln!(log, "\n== {}", job.stage.word())?;
+    }
+    Ok(())
 }
 
 /// The program of `job`, in `slot`, as [`start`] starts it, its harness
@@ -1566,6 +1624,7 @@ mod tests {
                 need: need_of(stage, Tier::Feature, &machine),
                 why: String::new(),
                 handed: &[],
+                after: Vec::new(),
             };
             let mut slot = super::slots(
                 &crate::plan::Plan {
@@ -1594,7 +1653,7 @@ mod tests {
             ));
             assert_eq!(
                 std::fs::read_to_string(&slot.log).expect("its log"),
-                format!("{said}\n"),
+                format!("\n== {}\n{said}\n", stage.word()),
                 "{stage}"
             );
         }
@@ -1652,6 +1711,7 @@ mod tests {
                 need: need_of(stage, Tier::Feature, &machine),
                 why: String::new(),
                 handed: &[],
+                after: Vec::new(),
             };
             let mut slot = super::slots(
                 &crate::plan::Plan {
@@ -1678,7 +1738,8 @@ mod tests {
                     .expect("waited"),
                 Waited::Exited(Exit::Code(0))
             ));
-            let said = std::fs::read_to_string(&slot.log).expect("its log");
+            let logged = std::fs::read_to_string(&slot.log).expect("its log");
+            let said = (logged.strip_prefix(&format!("\n== {}\n", stage.word()))).expect("headed");
             if let Some(places) = slot.places.take() {
                 let below = places.path().display().to_string();
                 assert_eq!(said, format!("{below}/t|{below}/h|there\n"), "{stage}");
@@ -2230,7 +2291,49 @@ mod tests {
             },
             why: String::new(),
             handed: &[],
+            after: Vec::new(),
         }
+    }
+
+    /// Verifies: REQ-CI-6197. Technique: partition by the job's work (a
+    /// stage of the shell script, the driver's own). Oracle: specification
+    /// -- the stage's header in the log of a job of the shell script before
+    /// its program could say a word, so that a job ended at once is still
+    /// said to have started; none for a job of the driver's own, whose
+    /// program says its own.
+    #[test]
+    fn a_stage_of_the_script_is_headed_in_its_log_before_its_program_starts() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let header = |job: &Job| {
+            let path = directory.path().join("log");
+            let log = File::create(&path).expect("a log");
+            super::headed(&log, job).expect("its header written");
+            std::fs::read_to_string(&path).expect("the log")
+        };
+        assert_eq!(header(&effect_job()), "\n== effect\n");
+        let own = Job {
+            work: Work::Replay,
+            ..effect_job()
+        };
+        assert_eq!(header(&own), "");
+    }
+
+    /// Verifies: REQ-CI-6176. Technique: decision table over the stands of
+    /// the jobs a job starts after (none, each done, one running, one
+    /// failed, one failed beside one running in either order). Oracle:
+    /// specification (`crate::plan::Job::after`) -- a job starts once each
+    /// has done its work, waits while one has not ended, and never starts
+    /// where one did not do its work.
+    #[test]
+    fn a_job_starts_once_the_jobs_it_follows_have_done_their_work() {
+        use super::{Prerequisites, prerequisites};
+        let stand = |ended: &[Option<bool>]| prerequisites(ended.iter().copied());
+        assert_eq!(stand(&[]), Prerequisites::Done);
+        assert_eq!(stand(&[Some(true), Some(true)]), Prerequisites::Done);
+        assert_eq!(stand(&[Some(true), None]), Prerequisites::Waiting);
+        assert_eq!(stand(&[Some(false)]), Prerequisites::Failed);
+        assert_eq!(stand(&[None, Some(false)]), Prerequisites::Failed);
+        assert_eq!(stand(&[Some(false), None]), Prerequisites::Failed);
     }
 
     #[test]
@@ -2390,6 +2493,7 @@ mod tests {
             need: crate::plan::OWN,
             why: String::new(),
             handed: &[],
+            after: Vec::new(),
         };
         let slot = finished(Path::new("/run/flakes-rounds.log"));
         assert_eq!(
@@ -2430,6 +2534,7 @@ mod tests {
             need: crate::plan::OWN,
             why: String::new(),
             handed: &[],
+            after: Vec::new(),
         };
         let slot = finished(Path::new("/run/a.log"));
         let deps = job(

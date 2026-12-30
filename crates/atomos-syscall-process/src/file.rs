@@ -5,7 +5,9 @@
 //!
 //! The calls a file's replacement makes in a directory: a file opened or
 //! made, a directory made, a name linked or taken away, a file system told
-//! or synced (decision 0200, its amendment of 2026-12-24). The replacement
+//! or synced (decision 0200, its amendment of 2026-12-24); and a file's
+//! times set by its name, which the CI's driver's sweep arms a build's
+//! fingerprints by without opening them (measurement 0413). The replacement
 //! makes them here ([`crate::replacement`]), and so does atomos-syscall's
 //! `fs`, which hands them on through its own types: each call is made here,
 //! and only here.
@@ -166,6 +168,36 @@ pub fn openat2(directory: At<'_>, path: &CStr, how: OpenHow) -> Result<OwnedFd, 
     )
 }
 
+/// `AT_SYMLINK_NOFOLLOW`: of a symbolic link, [`utimensat`] sets the
+/// link's own times, never its target's.
+pub const AT_SYMLINK_NOFOLLOW: u32 = libc::AT_SYMLINK_NOFOLLOW.cast_unsigned();
+
+/// `utimensat(2)`: the last access and the last modification of the file
+/// at `path` set, `times` in that order, each the seconds since 1970 and
+/// the nanoseconds past them as the kernel's `timespec` holds them
+/// (`UTIME_NOW` and `UTIME_OMIT` in the nanoseconds, as the manual page
+/// says), with the `AT_*` flags `flags`. The file is named, never opened:
+/// a reader the opening of a file tells to read it -- a scanner of files
+/// as they are opened or closed -- is given no occasion.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn utimensat(
+    directory: At<'_>,
+    path: &CStr,
+    times: [(i64, i64); 2],
+    flags: u32,
+) -> Result<(), Errno> {
+    let timespec = |(tv_sec, tv_nsec): (i64, i64)| libc::timespec { tv_sec, tv_nsec };
+    raw::file::utimensat(
+        directory.raw(),
+        path,
+        &[timespec(times[0]), timespec(times[1])],
+        flags,
+    )
+}
+
 /// `linkat(2)`: a second name of the file at `from`, as `flags` say.
 ///
 /// # Errors
@@ -232,8 +264,8 @@ mod tests {
     use std::os::unix::ffi::OsStrExt as _;
 
     use super::{
-        At, OpenHow, READ_UNFOLLOWED, fstatfs, linkat, mkdirat, openat, openat2, renameat2, syncfs,
-        unlinkat,
+        AT_SYMLINK_NOFOLLOW, At, OpenHow, READ_UNFOLLOWED, fstatfs, linkat, mkdirat, openat,
+        openat2, renameat2, syncfs, unlinkat, utimensat,
     };
     use crate::Errno;
 
@@ -506,6 +538,32 @@ mod tests {
             ..OpenHow::READ_BENEATH
         };
         assert!(openat2(At::WorkingDirectory, &absolute, how).is_ok());
+    }
+
+    /// Verifies: SC-1, SC-4. Technique: partition -- a symbolic link's own
+    /// times, and its target's, which is not there. Oracle: the link's
+    /// status read back by std, to the nanosecond, and the kernel's
+    /// refusal of the missing target.
+    #[test]
+    fn a_file_s_times_are_set_by_its_name() {
+        use std::os::unix::fs::MetadataExt as _;
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let link = directory.path().join("link");
+        std::os::unix::fs::symlink(directory.path().join("missing"), &link).expect("linked");
+        let times = [(1_000_000_000, 5), (1_234_567_890, 123_456_789)];
+        utimensat(At::WorkingDirectory, &c(&link), times, AT_SYMLINK_NOFOLLOW).expect("set");
+        let status = std::fs::symlink_metadata(&link).expect("there");
+        assert_eq!(
+            [
+                (status.atime(), status.atime_nsec()),
+                (status.mtime(), status.mtime_nsec())
+            ],
+            times
+        );
+        assert_eq!(
+            utimensat(At::WorkingDirectory, &c(&link), times, 0),
+            Err(Errno::NOENT)
+        );
     }
 
     /// Technique: partition (flags that ask nothing of `O_CLOEXEC`); oracle:

@@ -528,6 +528,27 @@ pub fn remove_link(name: &str) -> RouteNetlinkMessage {
     RouteNetlinkMessage::DelLink(message)
 }
 
+/// The request that asks the kernel the route a packet to `address` takes,
+/// sent as `RouteNetlinkMessage::GetRoute` (`RTM_GETROUTE` of the one
+/// address, `RTA_DST` of its whole length), as `ip route get <address>`
+/// asks it. The kernel answers before the request returns: the route it
+/// would take, `RTM_NEWROUTE`, which [`observed`] reads with the link it
+/// leaves by; or a refusal where none leads there (`ENETUNREACH`).
+#[must_use]
+pub fn route_to(address: IpAddr) -> RouteMessage {
+    let mut message = RouteMessage::default();
+    let (family, length, destination) = match address {
+        IpAddr::V4(address) => (AddressFamily::Inet, 32, RouteAddress::Inet(address)),
+        IpAddr::V6(address) => (AddressFamily::Inet6, 128, RouteAddress::Inet6(address)),
+    };
+    message.header.address_family = family;
+    message.header.destination_prefix_length = length;
+    message
+        .attributes
+        .push(RouteAttribute::Destination(destination));
+    message
+}
+
 /// A link message of the bridge family about one VLAN of a link: to the
 /// bridge's own VLANs where `own` (`BRIDGE_FLAGS_SELF`), else the port's,
 /// which its bridge keeps (`BRIDGE_FLAGS_MASTER`, the kernel's default).

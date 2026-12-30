@@ -753,6 +753,19 @@ impl Manifest {
             .and_then(|source| self.terms(source))
     }
 
+    /// Whether the file at `path` lies on a third party's server a `.link`
+    /// names ([`Listing::Links`]), which may be gone: a file the corpus
+    /// cannot vouch to have, said where it is not had, where every other
+    /// file lies on its source's own host and is had.
+    #[must_use]
+    pub fn linked(&self, path: &str) -> bool {
+        self.entries
+            .iter()
+            .find(|entry| entry.path == path)
+            .and_then(|entry| self.source(entry.source()))
+            .is_some_and(|source| matches!(source.listing, Listing::Links(_)))
+    }
+
     /// Every file `gate` uses.
     pub fn used_by(&self, gate: Gate) -> impl Iterator<Item = &Entry> {
         self.entries

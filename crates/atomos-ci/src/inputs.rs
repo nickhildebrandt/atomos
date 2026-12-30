@@ -241,7 +241,7 @@ pub const REVISION: [&str; 2] = ["ATOMOS_COMMIT", "ATOMOS_COMMIT_DATE"];
 /// the revision's ([`REVISION`]). A
 /// driver a job started finds them set by the one that started it, so
 /// that a plan does not say them as the caller's.
-pub const OF_THE_DRIVER: [&str; 20] = [
+pub const OF_THE_DRIVER: [&str; 22] = [
     "ATOMOS_CI_CORES",
     "ATOMOS_CI_HISTORY",
     QUIET_WITHIN,
@@ -250,6 +250,8 @@ pub const OF_THE_DRIVER: [&str; 20] = [
     STRICT,
     RUN,
     crate::run::RECORDS_VARIABLE,
+    crate::steps::RECIPES,
+    crate::steps::CORPUS,
     DRIVER,
     TREE,
     SKIPS,

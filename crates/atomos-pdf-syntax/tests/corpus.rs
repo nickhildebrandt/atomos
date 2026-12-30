@@ -10,9 +10,15 @@
 //! Stage 2 reads a sample its seed chooses of the files fetched whole
 //! from their origins ([`SEED`], [`SAMPLE`]): a file inside an archive
 //! needs its whole archive, a SafeDocs ZIP of a gibibyte, which is stage
-//! 3's to fetch. Stage 3, where the driver says the release tier
-//! (`ATOMOS_CI_TIER=release`), reads every file. The files are kept in the
-//! store beneath the target directory, so a machine fetches each once.
+//! 3's to fetch. It fetches them itself into the store beneath its test
+//! directory, so a machine fetches each once. Stage 3, where the driver
+//! says the release tier (`ATOMOS_CI_TIER=release`), reads every file,
+//! and fetches none: a step of the release tier's own lays them before
+//! the tests over the network start, with its own bound and saying how
+//! far it is, and names its store in [`LAID`] (`atomos_ci::steps`). The
+//! gate reads what is laid, and fails naming each file it chose that is
+//! not -- a first run on an empty store fetched for longer than the
+//! gate's group may run (stage 3, 2026-12-28 and -29).
 //!
 //! A panic and an overrun are caught file by file and named; an abort (a
 //! stack overflow, an allocation that fails) ends the test's process, and
@@ -45,6 +51,10 @@ const SEED: u64 = 20_261_224;
 
 /// How many files stage 2 reads.
 const SAMPLE: usize = 300;
+
+/// The variable the CI's driver names the store in that its step laid the
+/// gate's files in, in the release tier (`atomos_ci::steps`).
+const LAID: &str = "ATOMOS_CI_PDF_CORPUS";
 
 /// The budget a file is read within: a gibibyte, and no bound on work of
 /// its own -- a file that works without end is ended by its time.
@@ -147,7 +157,7 @@ fn read_whole(bytes: Vec<u8>) -> Read {
 /// party's server a `.link` names, which would make a stage's verdict
 /// another host's.
 fn chosen(manifest: &Manifest) -> Vec<&Entry> {
-    if std::env::var_os("ATOMOS_CI_TIER").is_some_and(|tier| tier == "release") {
+    if released() {
         return manifest.used_by(Gate::Parse).collect();
     }
     manifest
@@ -162,7 +172,54 @@ fn chosen(manifest: &Manifest) -> Vec<&Entry> {
         .collect()
 }
 
-/// Verifies: REQ-PDF-33, REQ-PDF-9. Technique: corpus-based robustness
+/// Whether the driver says the release tier.
+fn released() -> bool {
+    std::env::var_os("ATOMOS_CI_TIER").is_some_and(|tier| tier == "release")
+}
+
+/// The store the gate reads `files` of `manifest` from, and the paths of
+/// those it lacks that a `.link` names: a file there lies on a third
+/// party's server, which may be gone, and is said, the gate reading what
+/// it has; every other file lies on its source's own host and is had, or
+/// the gate fails. In the release tier the store the driver's step laid
+/// ([`LAID`]), read as it is; below it the test's own, filled with the
+/// sample first.
+fn had(manifest: &Manifest, files: &[&Entry]) -> (Store, Vec<String>) {
+    let (root, lacked): (PathBuf, Vec<(String, String)>) = if released() {
+        let laid = std::env::var_os(LAID).unwrap_or_else(|| {
+            panic!(
+                "the release tier reads the corpus its driver's step laid, and {LAID} names no \
+                 store: run it as `cargo xtask ci --tier release` runs it"
+            )
+        });
+        let store = Store::at(Path::new(&laid));
+        let lacked = files
+            .iter()
+            .filter(|entry| !store.holds(entry))
+            .map(|entry| (entry.path.clone(), "not laid".to_owned()))
+            .collect();
+        (PathBuf::from(laid), lacked)
+    } else {
+        let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("pdf-corpus");
+        let filled = Store::at(&root).fill(files, &atomos_oci::fetch::Scheduler::default());
+        let failed = (filled.failed.into_iter())
+            .map(|(path, why)| (path, format!("{why:#?}")))
+            .collect();
+        (root, failed)
+    };
+    let (linked, unhad): (Vec<_>, Vec<_>) = lacked
+        .into_iter()
+        .partition(|(path, _)| manifest.linked(path));
+    assert!(
+        unhad.is_empty(),
+        "corpus files the gate chose that are not in its store {}: {unhad:#?}",
+        root.display()
+    );
+    let linked = linked.into_iter().map(|(path, _)| path).collect();
+    (Store::at(&root), linked)
+}
+
+/// Verifies: REQ-PDF-33, REQ-PDF-9, REQ-PDF-248. Technique: corpus-based robustness
 /// testing (fault tolerance on real and fuzzed files). Oracle: the
 /// requirement itself -- no panic, no abort, no file past its time -- over
 /// files fetched and held to the manifest's SHA-256.
@@ -170,27 +227,10 @@ fn chosen(manifest: &Manifest) -> Vec<&Entry> {
 fn every_corpus_file_chosen_reads_whole_with_no_panic_and_in_time() {
     let manifest = Manifest::pinned().expect("the pinned manifest reads");
     let files = chosen(&manifest);
-    let store = Store::at(&std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("pdf-corpus"));
-    let filled = store.fill(&files, &atomos_oci::fetch::Scheduler::default());
-    // A file a `.link` names lies on a third party's server, which may be
-    // gone: it is said, and the gate reads what it has. Every other file
-    // lies on its source's own host and is had, or the gate fails.
-    let (linked, unhad): (Vec<_>, Vec<_>) = filled.failed.iter().partition(|(path, _)| {
-        manifest
-            .entries()
-            .iter()
-            .find(|entry| &entry.path == path)
-            .and_then(|entry| manifest.source(entry.source()))
-            .is_some_and(|source| matches!(source.listing, Listing::Links(_)))
-    });
-    assert!(
-        unhad.is_empty(),
-        "corpus files that could not be had: {unhad:#?}"
-    );
-    let unlinked: Vec<&String> = linked.iter().map(|(path, _)| path).collect();
+    let (store, unlinked) = had(&manifest, &files);
     let files: Vec<&Entry> = files
         .into_iter()
-        .filter(|entry| !unlinked.contains(&&entry.path))
+        .filter(|entry| !unlinked.contains(&entry.path))
         .collect();
     let mut panicked = Vec::new();
     let mut overran = Vec::new();
@@ -303,7 +343,7 @@ fn report(
     clippy::print_stdout,
     reason = "the files a gone server held are the gate's record in the run's log, not its verdict"
 )]
-fn report_unlinked(unlinked: &[&String]) {
+fn report_unlinked(unlinked: &[String]) {
     println!("  not had, from a server a link names: {unlinked:?}");
 }
 

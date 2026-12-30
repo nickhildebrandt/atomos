@@ -87,6 +87,24 @@ fn a_valid_manifest_reads_every_file_with_its_source_and_terms() {
     assert_eq!(manifest.used_by(Gate::Signature).count(), 0);
 }
 
+/// Verifies: REQ-PDF-26. Technique: equivalence partitioning by the
+/// source's listing (a `.link`'s third party, a repository's tree, an
+/// archive) and a path no row holds. Oracle: the manifest's definition --
+/// a file a `.link` names lies on a third party's server, every other on
+/// its source's own host.
+#[test]
+fn a_file_a_link_names_is_known_from_one_its_source_holds() {
+    let sources = format!(
+        "{SOURCES}three\topen\tv1\thttps://example.org/three\tlinks test/pdfs\tparse\tthe third\n"
+    );
+    let corpus = corpus() + &row("three/c.pdf", "parse");
+    let manifest = Manifest::read(TERMS, &sources, &corpus).expect("a manifest");
+    assert!(manifest.linked("three/c.pdf"));
+    assert!(!manifest.linked("one/a.pdf"));
+    assert!(!manifest.linked("two/sub/b.pdf"));
+    assert!(!manifest.linked("four/d.pdf"));
+}
+
 /// Verifies: REQ-PDF-26. Technique: equivalence partitioning.
 /// Oracle: the manifest's definition -- each malformed column refused at
 /// its table and line, with what is wrong.

@@ -1205,6 +1205,7 @@ fn once(
     // driver's own, and the kernel lets it go with the driver.
     let holder = held(root)?;
     let mut environment = environment_of(plan, &history, &directory);
+    environment.extend(crate::steps::places(root, &plan.steps()));
     // The run's temporary directory, said once with its file system and
     // handed to every job ([`process::temporary`]).
     let (temporary, said) = process::temporary();
@@ -2111,6 +2112,8 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
             log,
             crate::sanitizers::BOUNDS,
         ),
+        // A step the stages after it ask for, by the driver's own commands.
+        Work::Step(step) => crate::steps::run(*step, root, log, within),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }

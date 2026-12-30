@@ -37,7 +37,8 @@ use super::{
     BridgePort, Congestion, InetSetting, KernelKind, KernelLink, KernelNeighbour, KernelRoute,
     KernelRule, LONGEST_CONGESTION_NAME, Medium, ObservedRule, TUNNELS, UNICAST, VlanMembership,
     WiderRule, add_vlan, add_vxlan, address, bridge_vlans, link, link_in, neighbour, observed,
-    port_vlans, remove_link, remove_vlan, route, route_message, rule, set_bridge_port, set_inet,
+    port_vlans, remove_link, remove_vlan, route, route_message, route_to, rule, set_bridge_port,
+    set_inet,
 };
 use crate::attributes::Malformed;
 use crate::{Heard, Requests};
@@ -1629,4 +1630,36 @@ fn a_vxlan_device_is_asked_as_ip_link_would_ask_it() {
         gone.attributes,
         [LinkAttribute::IfName("atomos-broken".to_owned())]
     );
+}
+
+/// Verifies: REQ-NETLINK-6. Technique: partition by family. Oracle:
+/// specification -- the request `ip route get` sends: the one address
+/// as the destination at its whole length, which read back as a route
+/// is the route to that address alone.
+#[test]
+fn a_route_is_asked_to_one_address_of_its_whole_length() {
+    for (address, family, length, destination) in [
+        (
+            IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)),
+            AddressFamily::Inet,
+            32,
+            RouteAddress::Inet(Ipv4Addr::new(192, 0, 2, 1)),
+        ),
+        (
+            IpAddr::V6(Ipv6Addr::LOCALHOST),
+            AddressFamily::Inet6,
+            128,
+            RouteAddress::Inet6(Ipv6Addr::LOCALHOST),
+        ),
+    ] {
+        let asked = route_to(address);
+        assert_eq!(asked.header.address_family, family);
+        assert_eq!(asked.header.destination_prefix_length, length);
+        assert_eq!(asked.attributes, [RouteAttribute::Destination(destination)]);
+        // Read back, it is the route to the address alone.
+        assert_eq!(
+            route(&asked).map(|route| route.destination),
+            atomos_ip_address::Prefix::new(address, length).ok()
+        );
+    }
 }

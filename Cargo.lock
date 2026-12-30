@@ -1338,6 +1338,7 @@ dependencies = [
  "atomos-palette",
  "atomos-peer",
  "atomos-statistics",
+ "atomos-syscall-process",
  "atomos-test-harness",
  "atomos-testkit",
  "atomos-wayland",
