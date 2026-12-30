@@ -157,7 +157,7 @@ fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) 
         .partition(|(_, inputs, _)| inputs.contains_key("backend"));
     let backend = <[_; 1]>::try_from(backend).ok().map(|[backend]| backend);
     let mut named = BTreeMap::new();
-    let (loading, mut rest): (Vec<_>, Vec<_>) = rest
+    let (loading, rest): (Vec<_>, Vec<_>) = rest
         .into_iter()
         .partition(|(summary, _, _)| summary.starts_with(LOADING));
     for (_, inputs, _) in loading {
@@ -168,6 +168,15 @@ fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) 
             .collect();
         profiles.sort();
         named.insert("loader", profiles.join(" "));
+    }
+    // The atomos Network Manager's account, which the networks module
+    // declares where its service runs, and the accounts' owner makes
+    // (roadmap M3.207): the step that realises it, by its summary.
+    let (declared, mut rest): (Vec<_>, Vec<_>) = rest
+        .into_iter()
+        .partition(|(summary, _, _)| summary.starts_with("networks: Realise "));
+    for (summary, _, _) in declared {
+        named.insert("account", summary);
     }
     for (summary, inputs, installs) in &mut rest {
         if summary.starts_with("hardening: ") {
@@ -189,6 +198,10 @@ fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) 
 /// The summary of the hardening module's step that lays the one loader of
 /// the enforced profiles.
 const LOADING: &str = "hardening: Load the enforced AppArmor profiles";
+
+/// The summary of the step that realises the atomos Network Manager's
+/// account, declared by the networks module.
+const DECLARED: &str = "networks: Realise the 1 resource(s) networks declares";
 
 /// The profile of the resolver's front of DNS over TLS
 /// (`atomos_modules::unbound::FRONT_UNIT`), enforced wherever the gateway
@@ -241,9 +254,11 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     // once for each subsystem: every step but the backend's the same, its
     // inputs and its packages too, but for the unit the firewall holds
     // back until its ruleset is loaded (O3) and the memory module keeps
-    // (the review's finding 1), and the atomos Network Manager's profile,
-    // enforced, which the one loader loads (roadmap M4.9). Oracle: the
-    // relation itself, and the decision's words for what differs.
+    // (the review's finding 1), the atomos Network Manager's profile,
+    // enforced, which the one loader loads (roadmap M4.9), and its account,
+    // which the networks module declares under the preview alone (roadmap
+    // M3.207). Oracle: the relation itself, and the decision's words for
+    // what differs.
     let (networkmanager, named, mut others) =
         backend_apart(planned_steps(&bound_for(Subsystem::NetworkManager)));
     let (preview, previewed_named, mut previewed) =
@@ -270,6 +285,7 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
                 ("loader", FRONT.to_owned()),
             ]),
             BTreeMap::from([
+                ("account", DECLARED.to_owned()),
                 ("firewall", NETWORK_MANAGER_UNIT.to_owned()),
                 ("hardening", APPARMOR.to_owned()),
                 ("loader", format!("atomos-network-manager {FRONT}")),
@@ -398,6 +414,9 @@ fn every_configuration_planned_under_the_preview_differs_only_where_the_subsyste
         }
         if !loading.is_empty() {
             wanted.1.insert("loader", loading.join(" "));
+        }
+        if !config.networks.is_empty() {
+            wanted.1.insert("account", DECLARED.to_owned());
         }
         assert_eq!((named, previewed_named), wanted, "{name}");
     }

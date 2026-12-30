@@ -97,6 +97,7 @@ use atomos_config::workload::admission::{
     POLICY as ADMISSION_POLICY, REFUSAL, REQUESTERS,
 };
 use atomos_modulekit::build::Build;
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::download::Wanted;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -262,9 +263,9 @@ impl Module for K3s {
 
     fn after(&self) -> &'static [ModuleId] {
         // The resolver's interface answers the pods (`unbound::answer_pods`);
-        // the sites' agreement member's account is laid by the account
-        // module's code (`crate::sitesgroup`).
-        &[account::ID, systemfile::ID, systemd::ID, unbound::ID]
+        // the sites' agreement member's account is the module's declaration
+        // (its `declare`), which the accounts' composer makes.
+        &[systemfile::ID, systemd::ID, unbound::ID]
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -273,6 +274,17 @@ impl Module for K3s {
 }
 
 impl Legacy for K3s {
+    /// The sites' agreement member's account, where the machine's image
+    /// lays its seat ([`Config::laid_seat`], the condition of
+    /// [`sitesgroup::steps`]): the account its units run as, which the
+    /// accounts' composer makes (roadmap M3.207).
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        if config.laid_seat().is_some() {
+            account::service(out, &atomos_config::accounts::SITES_MEMBER)?;
+        }
+        Ok(())
+    }
+
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // The seat of the sites' agreement group, which is never part of a
         // k3s and is laid by this module's step of its own
