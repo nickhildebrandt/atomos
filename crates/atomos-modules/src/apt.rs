@@ -783,15 +783,30 @@ APT::Periodic::AutocleanInterval \"0\";
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Package(String);
 
+/// The packages no image carries, each with why: what atomos does itself,
+/// whose tools in an image would be a second way beside its own.
+pub const REFUSED: &[(&str, &str)] = &[(
+    "tpm2-tools",
+    "the TPM is reached through atomos's own binding of the TPM Software Stack, atomos-tss2, \
+     behind atomos_cryptography::tpm (decision 0422; roadmap M3.309), never by its tools",
+)];
+
 impl Package {
     /// The package named `name`.
     ///
     /// # Errors
     ///
     /// [`Error::Unsupported`] for a name Debian's policy does not allow, the
-    /// empty one first among them: what the caller derived it from is wrong,
-    /// and the build stops there, naming it.
+    /// empty one first among them, and for a package no image carries
+    /// ([`REFUSED`]): what the caller derived it from is wrong, and the
+    /// build stops there, naming it.
     pub fn named(name: &str) -> Result<Self, Error> {
+        if let Some((_, why)) = REFUSED.iter().find(|(refused, _)| *refused == name) {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: format!("installing {name:?}: no image carries it -- {why}"),
+            });
+        }
         if atomos_debian::name::allowed(name) {
             return Ok(Self(name.to_owned()));
         }
@@ -2587,6 +2602,17 @@ mod tests {
                 "{refused}"
             );
         }
+        // A package no image carries, refused with why, and so in every
+        // request and every module's step.
+        for (name, why) in super::REFUSED {
+            let refused = super::Package::named(name).expect_err(name).to_string();
+            assert_eq!(
+                refused,
+                format!("apt: installing {name:?}: no image carries it -- {why}")
+            );
+            assert!(super::Request::of(["vim", name]).is_err());
+        }
+        assert!(super::REFUSED.iter().any(|(name, _)| *name == "tpm2-tools"));
     }
 
     #[test]

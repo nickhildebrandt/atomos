@@ -336,6 +336,7 @@ why: a new binding names its row's value.
 | `atomos-giac` | Giac, its C entry point `caseval` | Debian 13's package | GI | the Calculator's helper; `atomos-calculator-model`'s tests | in the Calculator's helper process alone | by hand, until 03-giacbinding | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
 | `atomos-openssl` | OpenSSL: libssl, libcrypto | 3.5, Debian 13's package | OS | `atomos-cryptography` | in every program that speaks TLS (decision 0422 section 6) | generated, from the build host's package until 04-bindingsysroot | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
 | `atomos-zfs` | OpenZFS: libzfs, `libzfs_core`, libnvpair | 2.4.5, the project's sysroot | ZF | `atomos-pools` | in `atomos-pools` | generated, from the sysroot | not yet: the sysroot's build, uninstrumented until 04-bindingsysroot |
+| `atomos-tss2` | tpm2-tss: libtss2-esys, -mu, -rc, -tctildr | 4.1, Debian 13's package | TS | `atomos-cryptography`, behind its feature `tpm` | in the programs that ask the TPM: the device signer, the keyring's and the update's TPM acts (decision 0422 section 6: the TPM's answers are the kernel's device's) | generated, from the build host's package until 04-bindingsysroot | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
 
 A tool that does not ship is no binding crate and no row of the table:
 `atomos-manual-build`'s graph, mdBook's, whose `psm` and `stacker`
@@ -513,12 +514,12 @@ and a row of the direction table (§5), each in the block that makes it.
    names `libc` only where its library's header takes a glibc type
    (`FILE`, `time_t`, `pid_t`). The foreign crates on the locks today --
    `input` with `input-sys`, `udev` with `libudev-sys`, `xkbcommon`,
-   `tss-esapi` with its family, `zstd` with `zstd-safe` and `zstd-sys`,
-   `liblzma-sys`, `libz-sys`, `bzip2-sys` -- are rows of the debt list,
-   each with the block that replaces it (01-xkbcommonbinding,
-   01-libinputbinding, 01-compressionports, 09-compressionbinding,
-   10-tssbinding); the gtk-rs and gstreamer-rs families leave with their
-   exits (decisions 0393 and 0399).
+   `zstd` with `zstd-safe` and `zstd-sys`, `liblzma-sys`, `libz-sys`,
+   `bzip2-sys` -- are rows of the debt list, each with the block that
+   replaces it (01-xkbcommonbinding, 01-libinputbinding,
+   01-compressionports, 09-compressionbinding); `tss-esapi` and its family
+   left with `atomos-tss2` (10-tssbinding, M3.309); the gtk-rs and
+   gstreamer-rs families leave with their exits (decisions 0393 and 0399).
 3. **`raw` is the only module with `unsafe`, and pointers never leave
    it.** It holds `ffi.rs`, the generated declarations, private to `raw`;
    `handles.rs`, the generated owning and borrowed types; `macros.rs`,
@@ -1293,9 +1294,9 @@ projects use: mdBook and its family, `regex`, `toml`, `syn`, `quote`,
 `proc-macro2` and `afl`, `proptest` in the tests (the owner,
 D-20261227-1953-7). What a shipped program links is held to it by the
 graph, never by a word of a row: `regex` is refused in the graph of every
-program a release ships but beneath `tss-esapi`, its one wrapper there
-until M3.309 takes `tss-esapi` out (`ci/deny-shipped.toml`, the `deps`
-stage's shipped job), and `toml` by C-CRATES-4 (§5).
+program a release ships, its one wrapper there, `tss-esapi`, gone with
+M3.309 (`ci/deny-shipped.toml`, the `deps` stage's shipped job), and
+`toml` by C-CRATES-4 (§5).
 
 **No Git library (C-DEPS-2, class S).** atomos's own code depends on no
 library of Git's (Q-491, 2026-12-16; Q-423 as amended 2026-12-20): what
@@ -2293,6 +2294,7 @@ can test.
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser, a settings schema by the one XML reader -- each with the breakers that show it can fail |
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, the sysroot pinned and laid from the build facility's results, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
+| `atomos-tss2` | The TPM Software Stack's binding, tpm2-tss 4.1's ESAPI (`libtss2-esys`), its loader of transmission interfaces, its marshalling of TPM 2.0's structures and its words for a response code, generated from tpm2-tss's headers: a context on one TPM, each command atomos sends a method by its name in TPM 2.0 Part 3, every resource an owner that flushes or closes it, every output the ESAPI allocates freed once -- the one crate whose `unsafe` touches the TPM stack, which `atomos-cryptography` alone depends on (decisions 0074 and 0422) |
 | `atomos-foreign` | What every binding of a C library shares, in safe Rust alone (decision 0422 section 5): a callback's body contained, its panic kept and resumed once the foreign call has returned, a foreign call's failure named by its call, the library's code and its text, and a text handed to C or read from it, refused where C's string and Rust's cannot be one |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs, TLS and the certificates someone else issued, with the signatures verified by their keys (decision 0321), every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, in memory the kernel itself does not map, wiped when it goes and never printed, and the one reader of a credential systemd hands a service or a key of its length, opened through no link and judged by its descriptor -- a leaf on atomos-syscall-process's secret memory and its openat(2), and no OpenSSL, which every crate reaches, PID 1 among them |

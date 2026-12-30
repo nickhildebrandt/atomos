@@ -52,6 +52,11 @@
 //! <kept>`: the record lowered by one, what it held kept in `<kept>`, and
 //! written back from there -- each by the record's
 //! write policy, as a start of atomos's writes it.
+//!
+//! And, for the claims of the minimum, `atomos-test-setup nv read
+//! <handle>`: the bytes the index at `<handle>` holds, as the TPM answers
+//! them, on its standard output -- read beside atomos's own reading of its
+//! indices, which the claims judge, never through it.
 
 #![forbid(unsafe_code)]
 
@@ -82,13 +87,21 @@ pub enum Failure {
     #[error(
         "it is run as `atomos-test-setup tpm <image key> <vault> <recovery key> <policy key> \
          <place>...`, `atomos-test-setup passphrase <image key> <vault> <recovery key> \
-         <place>...`, `atomos-test-setup {NV} <count>` or \
-         `atomos-test-setup {NV} {LOWER}|{RESTORE}|{FOREIGN}|{OWN} <kept>`, not with {0} words"
+         <place>...`, `atomos-test-setup {NV} <count>`, \
+         `atomos-test-setup {NV} {LOWER}|{RESTORE}|{FOREIGN}|{OWN} <kept>` or \
+         `atomos-test-setup {NV} {READ} <handle>`, not with {0} words"
     )]
     Words(usize),
     /// The count of `nv` is none.
     #[error("{0:?} is no count of a day: `atomos-test-setup {NV} <count>`")]
     Count(String),
+    /// The handle of `nv read` is none: no NV index's handle in
+    /// hexadecimal.
+    #[error("{0:?} is no NV index's handle: `atomos-test-setup {NV} {READ} 0x01xxxxxx`")]
+    Handle(String),
+    /// The TPM holds no index at the handle `nv read` was named.
+    #[error("the TPM holds no index at {0:#010x}")]
+    NoIndex(u32),
     /// A file it was named could not be read.
     #[error("{} could not be read: {why}", path.display())]
     Unread {
@@ -180,6 +193,10 @@ pub fn run(device: Device, words: &[String], journal: &mut dyn Journal) -> Resul
     if let [first, act, kept] = words
         && first == NV
     {
+        if act == READ {
+            atomos_output::answer_bytes(&nv_read(device, kept)?);
+            return Ok(());
+        }
         let kept = Path::new(kept);
         return match act.as_str() {
             LOWER => lowered(device, kept, journal),
@@ -301,6 +318,9 @@ pub const NV: &str = atomos_test_world::SETUP_NV;
 /// The word after [`NV`] that lowers the record.
 pub const LOWER: &str = atomos_test_world::SETUP_NV_LOWER;
 
+/// The word after [`NV`] that reads an index's bytes.
+pub const READ: &str = atomos_test_world::SETUP_NV_READ;
+
 /// The word after [`NV`] that writes back what [`LOWER`] kept.
 pub const RESTORE: &str = atomos_test_world::SETUP_NV_RESTORE;
 
@@ -416,6 +436,38 @@ fn written(
 ) -> Result<(), Failure> {
     atomos_tpm::nv::proven_written(tpm, parent, pcr_7, count)?;
     Ok(())
+}
+
+/// `atomos-test-setup nv read <handle>`: the bytes the NV index at
+/// `handle` -- hexadecimal, `0x` first -- holds, its whole data area, read
+/// from the TPM on `device` by the index's own empty authorization value
+/// in a session salted by the storage parent and held to the Name the TPM
+/// answers for the index first (`atomos_cryptography::tpm`'s `nv_found` and
+/// `nv_contents`), as the TPM answered them, which the program answers on
+/// standard output: what the claims of the minimum hold to the version
+/// that runs, read beside atomos's own reading of its indices
+/// (`atomos_tpm::nv::held`) and never through it, so that a fault in that
+/// reading is no fault of the claim's.
+///
+/// # Errors
+///
+/// [`Failure::Handle`] for no handle; [`Failure::NoIndex`] where the TPM
+/// holds no index there; [`Failure::Tpm`] where it refused, as for an index
+/// never written.
+pub fn nv_read(device: Device, handle: &str) -> Result<Vec<u8>, Failure> {
+    let index = handle
+        .strip_prefix("0x")
+        .and_then(|digits| u32::from_str_radix(digits, 16).ok())
+        .ok_or_else(|| Failure::Handle(handle.to_owned()))?;
+    let (mut tpm, parent, _) = opened(device)?;
+    let found = tpm
+        .nv_found(index)
+        .map_err(atomos_tpm::Error::from)?
+        .ok_or(Failure::NoIndex(index))?;
+    let contents = tpm
+        .nv_contents(parent.handle(), index, &found.name)
+        .map_err(atomos_tpm::Error::from)?;
+    Ok(contents)
 }
 
 /// `atomos-test-setup nv lower <kept>`: the record of the last version
