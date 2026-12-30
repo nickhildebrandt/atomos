@@ -80,10 +80,10 @@ impl EcGroup {
         crate::init();
         // SAFETY: OS-2: initialised above. OS-4: the pointer is checked for
         // null, and `new` hands its one reference over.
-        unsafe {
-            let made = cvt_p(ffi::EC_GROUP_new_by_curve_name(nid.as_raw()))?;
-            Ok(EcGroup::from_ptr(made))
-        }
+        let made = cvt_p(unsafe { ffi::EC_GROUP_new_by_curve_name(nid.as_raw()) })?;
+        // SAFETY: OS-4: checked for null above, and the call hands its one
+        // reference over to the owner made here.
+        Ok(unsafe { EcGroup::from_ptr(made) })
     }
 }
 
@@ -156,7 +156,10 @@ impl EcPoint {
         // SAFETY: OS-2: initialised above. OS-3: the group is live for the
         // call, and the point keeps no reference to it. OS-4: the pointer
         // is checked for null, and `new` hands its one reference over.
-        unsafe { Ok(EcPoint::from_ptr(cvt_p(ffi::EC_POINT_new(group.as_ptr()))?)) }
+        let made = cvt_p(unsafe { ffi::EC_POINT_new(group.as_ptr()) })?;
+        // SAFETY: OS-4: checked for null above, and the call hands its one
+        // reference over to the owner made here.
+        Ok(unsafe { EcPoint::from_ptr(made) })
     }
 
     /// `EC_POINT_new()` and `EC_POINT_oct2point()` (`openssl/ec.h`): the point
