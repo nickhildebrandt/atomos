@@ -397,7 +397,7 @@ its two bounds, sized from what the stages took on the build machines
 |---|---|---|
 | commit, format, lint, secrets, docs, outstanding | 5 min | 30 min |
 | unsafe, deps | 15 min | 30 min |
-| contract, clippy, docbuild, replay | 30 min | 1 h |
+| contract, clippy, docbuild, replay, models | 30 min | 1 h |
 | package | 30 min | 2 h |
 | readme | 1 h | 2 h |
 | coverage | 1 h 15 min | 2 h |
@@ -818,6 +818,7 @@ stages, in execution order, and the tiers that run them:
   clippy       feature release
   docbuild     feature release
   replay       feature release
+  models       release
   affected     feature
   mechanism    release
   coverage     feature release
@@ -934,6 +935,38 @@ it: one run within the day on an older tree passes, as the record says
 nothing of the trees stage 3 ran on without the step, until the release
 build refuses a tree the record holds no whole run of the step for
 (roadmap M0.589).
+
+The formal models of the protocols atomos composes itself -- the link
+attestation's, `models/link/` (the owner's D-20261224-1337, and the
+admission register of decision 0379) -- are the `models` stage's, stage
+3's alone: one job of the driver's own runs ProVerif over every model of
+`models/` the index holds, once as written and once without each of its
+guards, and holds every verdict to the comment that announces it
+([CONTRIBUTING §7](../CONTRIBUTING.md#formal-models-of-the-protocols-atomos-composes)).
+The form is held twice by its one reader: in stage 1 by the `lint`
+stage's rule C-MODELS-1, in milliseconds and without ProVerif, and again
+by the job before ProVerif runs, so that a model out of it is never run; a
+verdict not its announcement's, a breaker that does not turn the queries
+naming its guard, and a run without its summary each fail the job, said
+with how to run it again. Each run is bounded as the replay's are: the
+processor by `prlimit(1)`'s `RLIMIT_CPU`, its address space by
+`RLIMIT_AS`, and the clock. The job takes minutes -- 31 runs of four
+models in 407 s, run by the driver on a loaded build VM on 2026-12-30, the
+composition as written 153 s, its run without the confirmation 177 s, no
+process over 3.5 GiB ([measurement
+0553](measurements/0553-proverif-against-tamarin-and-the-vacuous-drafts.md))
+-- so it runs in the release tier, and in a lower one only where a run
+names the stage; a change of the link's code does not change what the
+models prove. ProVerif is a program `ci/host-setup.sh`
+builds: Debian packages none, so the root's setup fetches its maker's
+pinned source release as the person, holds it to its SHA-256, builds it
+there with Debian's OCaml (the row `ocaml`) and installs the one program
+into `/usr/local/bin`; the preflight asks it `-help`, whose first line
+names its version. A machine that runs stage 3 has that setup first --
+`sudo bash ci/host-setup.sh ocaml proverif` -- because the preflight
+judges every stage a run plans before its first job: on a machine without
+it, the whole run of the release tier, or any run that names the stage,
+starts no job and names the rows and the setup.
 
 ## The effect stage in parts
 

@@ -147,6 +147,9 @@ pub enum Work {
     /// Every fuzz target built and run once over every committed input of
     /// its corpus, by the driver's own program ([`crate::replay`]).
     Replay,
+    /// Every formal model run by `ProVerif` as written and without each of
+    /// its guards, by the driver's own program ([`crate::protocol_models`]).
+    Models,
     /// A job of the deps stage's own: the graph, cargo-deny, cargo-audit or
     /// cargo-machete, started by the driver's own program ([`crate::deps`]).
     Deps(crate::deps::Job),
@@ -451,6 +454,9 @@ impl Job {
                 "every fuzz target built, and run once over each committed input of its corpus"
                     .to_owned()
             }
+            Work::Models => "every formal model proven by ProVerif as written and without each \
+                             of its guards"
+                .to_owned(),
             Work::Deps(job) => job.does().to_owned(),
             Work::Binding => {
                 "the C libraries' bindings generated again and compared byte for byte".to_owned()
@@ -609,6 +615,12 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         Stage::Replay => Need {
             memory: 8 * GIB,
             build: Some(crate::replay::BUILD),
+            ..light
+        },
+        // ProVerif, one model at a time, each run bounded by the kernel
+        // (crate::protocol_models): nothing compiled.
+        Stage::Models => Need {
+            memory: 8 * GIB,
             ..light
         },
         // The flakes' rounds in the release tier, every program on the
@@ -969,6 +981,9 @@ fn jobs_of(
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
         Stage::Replay => vec![job("corpus", Work::Replay, needed)],
+        // The driver's alone: every model and each of its breakers, one
+        // run of ProVerif at a time (crate::protocol_models).
+        Stage::Models => vec![job("proverif", Work::Models, needed)],
         // The router's VM's alone, a job a sanitizer, one after the other
         // in the one build directory (crate::sanitizers).
         Stage::Sanitizers => crate::sanitizers::selection::Sanitizer::ALL
@@ -1312,7 +1327,7 @@ mod tests {
         );
         assert!(planned.whole && !planned.strict);
         assert_eq!(planned.kept, Some(Tier::Commit));
-        assert_eq!(planned.left_out.len(), 19);
+        assert_eq!(planned.left_out.len(), 20);
         assert_eq!(planned.left_out.last(), Some(&Stage::Sanitizers));
     }
 
@@ -2164,6 +2179,45 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-676. Technique: equivalence partitioning by tier.
+    /// Oracle: specification -- the models are stage 3's alone, one job of
+    /// the driver's own that compiles nothing.
+    #[test]
+    fn the_models_job_is_stage_3_s_and_the_driver_s_own() {
+        let models = jobs_of(
+            Stage::Models,
+            Tier::Release,
+            &machine(8, 16),
+            Vec::new(),
+            "named",
+        );
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].work, Work::Models);
+        assert_eq!(
+            models[0].does(),
+            "every formal model proven by ProVerif as written and without each of its guards, \
+             the driver's own program: cargo xtask job models/proverif"
+        );
+        assert_eq!(models[0].need.memory, 8 * GIB);
+        assert_eq!(models[0].need.build, None);
+        let ids = |tier| -> Vec<String> {
+            plan(
+                &Asked {
+                    tier: Some(tier),
+                    ..Asked::default()
+                },
+                &machine(64, 128),
+                Inputs::default(),
+            )
+            .jobs
+            .iter()
+            .map(super::Job::id)
+            .collect()
+        };
+        assert!(ids(Tier::Release).contains(&"models/proverif".to_owned()));
+        assert!(!ids(Tier::Feature).contains(&"models/proverif".to_owned()));
+    }
+
     #[test]
     fn sizes_are_said_in_gibibytes() {
         assert_eq!(gibibytes(16 * GIB), "16 GiB");
@@ -2186,6 +2240,7 @@ mod tests {
         assert!(list.contains("  flakes       feature release\n"), "{list}");
         assert!(list.contains("  measurements release\n"), "{list}");
         assert!(list.contains("  replay       feature release\n"), "{list}");
+        assert!(list.contains("  models       release\n"), "{list}");
         assert!(list.contains("  bench        release\n"), "{list}");
         assert_eq!(list.lines().count(), 1 + Stage::ALL.len());
     }
