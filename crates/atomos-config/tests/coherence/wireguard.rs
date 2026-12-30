@@ -456,3 +456,41 @@ fn an_access_beside_two_services_on_one_port_leaves_the_services_refused() {
         "{taken:?}"
     );
 }
+
+/// Verifies: REQ-NET-846 (attack-r7-1 item 1) -- each access's tunnel and what it
+/// carries, the one list its routes and the firewall's refusal elsewhere
+/// are written from: a network of the VPN's own its network's prefix,
+/// which holds its peers' addresses; a tunnel beside a wire each peer's
+/// address alone, the wire's prefix being the wire's. Technique: partition
+/// (beside a wire, a network of its own). Oracle: specification.
+#[test]
+fn each_access_s_tunnel_carries_its_network_or_its_peers_alone() {
+    use atomos_config::schema::networks::Carried;
+
+    let gateway = accepts_on(&project_replacing("key: generate", WRITTEN), VAULTED);
+    let prefix = |written: &str| written.parse().expect("a prefix");
+    assert_eq!(
+        gateway.carried(),
+        [
+            Carried {
+                interface: "office-wg".to_owned(),
+                prefixes: vec![prefix("192.168.10.201/32")],
+                beside: Vec::new(),
+            },
+            Carried {
+                interface: "vpn".to_owned(),
+                prefixes: vec![prefix("10.99.0.0/24")],
+                beside: Vec::new(),
+            },
+        ]
+    );
+    assert_eq!(gateway.tunnels(), ["office-wg", "vpn"]);
+    assert_eq!(
+        Carried::of(&gateway.carried(), "vpn"),
+        [prefix("10.99.0.0/24")]
+    );
+    assert!(
+        Carried::of(&gateway.carried(), "office").is_empty(),
+        "a wire is no tunnel"
+    );
+}

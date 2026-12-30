@@ -349,7 +349,40 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         pods_resolver(name, config.pods_resolver(), origin("sites.cluster")),
         granted_devices(name, origin("sites.cluster")),
     ])
+    .chain(sealed(config, origin("sites.cluster")))
     .collect()
+}
+
+/// The pods' range refused on the member's first way out, whether flannel's
+/// tunnel is up or not (the coordinator's ruling on attack-r7-1's finding,
+/// 2026-12-30, form (c)): flannel routes the range in `main` itself, where a
+/// lease's narrower route would take it out in the clear, so a datagram to
+/// a pod's address, sent out of the way out by force, is dropped by the
+/// firewall's rule that lets the range leave by the pods' tunnel, their
+/// bridge and their own interfaces alone -- the range's last host, no
+/// member's own -- and the sender is told so. None for a member with no
+/// way out. Broken by that rule taken out of the `output` chain.
+fn sealed(config: &Config, origin: Origin) -> Option<Expectation> {
+    let way_out = config.ways_out().first()?.name.value.clone();
+    let destination = match crate::project::POD_PREFIX.last() {
+        std::net::IpAddr::V4(last) => std::net::Ipv4Addr::from(u32::from(last) - 1),
+        std::net::IpAddr::V6(_) => return None,
+    };
+    Some(Expectation {
+        id: "k3s:sealed".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::SentRefused {
+            link: way_out,
+            destination,
+        },
+        // The one rule of `output` that names the pods' own interfaces as
+        // a way out: nftables may print the range and the set apart.
+        breaker: super::firewall::without_rules(
+            "output",
+            &format!("oifname != \"{}*\"", crate::project::POD_INTERFACE_PREFIX),
+        ),
+    })
 }
 
 /// The claim of a device granted to a running container as `KubeVirt`'s
@@ -1475,6 +1508,54 @@ mod tests {
             Check::CommandSucceeds { argv } | Check::Attack { argv, .. } => argv.clone(),
             other => panic!("{id}: {other:?}"),
         }
+    }
+
+    /// Technique: partition -- a member with a way out, and one with none.
+    /// Oracle: the coordinator's ruling of 2026-12-30 on attack-r7-1's
+    /// flannel finding, form (c): the pods' range is carried by the pods'
+    /// tunnel, beside their bridge and their own interfaces, held by the
+    /// firewall alone -- no table of the tunnel's own, so no routing of a
+    /// project tunnel's -- and claimed refused on the way out.
+    #[test]
+    fn a_member_s_pods_range_is_carried_by_their_tunnel_and_claimed_refused_on_its_way_out() {
+        let member = member_with(
+            "outbound",
+            "    gateway: 10.9.1.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        );
+        let pods = member.carried();
+        let [pods] = pods.as_slice() else {
+            panic!("the pods' tunnel alone: {pods:?}");
+        };
+        assert_eq!(pods.interface, crate::project::POD_TUNNEL);
+        assert_eq!(pods.prefixes, [crate::project::POD_PREFIX]);
+        assert_eq!(pods.beside, ["cni0", "veth*"]);
+        assert!(member.tunnelled().is_empty(), "no project tunnel");
+        assert!(member.tunnels().is_empty(), "no reverse path of its own");
+        assert_eq!(member.tunnel_routing(crate::project::POD_TUNNEL), None);
+        let claims = derive(&member);
+        let sealed = claims
+            .iter()
+            .find(|claim| claim.id == "k3s:sealed")
+            .expect("claimed");
+        assert_eq!(
+            sealed.check,
+            Check::SentRefused {
+                link: "lab".to_owned(),
+                destination: std::net::Ipv4Addr::new(10, 42, 255, 254),
+            }
+        );
+        assert!(
+            matches!(
+                &sealed.breaker,
+                Breaker::Commands { breaks, .. }
+                    if breaks.contains("oifname != \"veth*\"")
+                        && breaks.contains("inet atomos output")
+            ),
+            "{:?}",
+            sealed.breaker
+        );
+        // A member with no way out sends the range nowhere else to refuse.
+        assert!(!one_member().iter().any(|claim| claim.id == "k3s:sealed"));
     }
 
     #[test]

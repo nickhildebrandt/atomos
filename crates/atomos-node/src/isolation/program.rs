@@ -205,7 +205,7 @@ fn said_of(change: &Change, machine: &str, out: &mut dyn atomos_journal::Journal
 /// `observer`'s rounds over `kernel`, for ever -- or for `rounds`, a
 /// test's: each after the kernel announced a change, or a beat after a
 /// wait for one failed, and no sooner than `spacing` after the one before;
-/// systemd told alive at every round and every beat between.
+/// systemd told alive at every round and every beat between ([`paced`]).
 pub fn serve(
     observer: &mut Observer,
     kernel: &mut dyn Kernel,
@@ -213,18 +213,92 @@ pub fn serve(
     (out, spacing): (&mut dyn atomos_journal::Journal, Duration),
     rounds: Option<u64>,
 ) {
+    paced(
+        &mut Observing { observer, kernel },
+        supervisor,
+        (out, spacing),
+        rounds,
+        &Unread {
+            round: "the neighbour table was not read, and is read again at the next change",
+            wait: |seconds| {
+                format!(
+                    "the neighbours' announcements cannot be waited for, and the table is read \
+                     again in {seconds} seconds"
+                )
+            },
+        },
+    );
+}
+
+/// The isolation observer over its kernel, as [`paced`] drives it.
+struct Observing<'a> {
+    /// The observer.
+    observer: &'a mut Observer,
+    /// The kernel it reads.
+    kernel: &'a mut dyn Kernel,
+}
+
+impl Rounds for Observing<'_> {
+    fn round(&mut self, out: &mut dyn atomos_journal::Journal) -> Result<(), kernel::Error> {
+        self.observer.round(self.kernel, out)
+    }
+
+    fn waited(&mut self, longest: Duration) -> Result<bool, kernel::Error> {
+        self.kernel.waited(longest)
+    }
+}
+
+/// An observer of the kernel as [`paced`] drives it: this module's of the
+/// neighbour table, and the overlap observer's of the addresses
+/// (`crate::overlap::program`), each over the kernel's announcements.
+pub(crate) trait Rounds {
+    /// One round, each change it finds said to `out`.
+    ///
+    /// # Errors
+    ///
+    /// Where the kernel could not be read.
+    fn round(&mut self, out: &mut dyn atomos_journal::Journal) -> Result<(), kernel::Error>;
+
+    /// Whether the kernel announced a change within `longest`.
+    ///
+    /// # Errors
+    ///
+    /// Where its announcements cannot be waited for.
+    fn waited(&mut self, longest: Duration) -> Result<bool, kernel::Error>;
+}
+
+/// What an observer says where a round could not read the kernel, and
+/// where its announcements cannot be waited for -- the latter of the
+/// seconds until it reads again -- each followed by why.
+pub(crate) struct Unread {
+    /// Where a round could not read the kernel.
+    pub(crate) round: &'static str,
+    /// Where its announcements cannot be waited for, of the seconds a
+    /// beat lasts.
+    pub(crate) wait: fn(u64) -> String,
+}
+
+/// `observing`'s rounds, for ever -- or for `rounds`, a test's: each after
+/// the kernel announced a change, or a beat after a wait for one failed,
+/// and no sooner than `spacing` after the one before; systemd told alive
+/// at every round and every beat between, and what could not be read said
+/// in `unread`'s words.
+pub(crate) fn paced(
+    observing: &mut dyn Rounds,
+    supervisor: &mut dyn Supervisor,
+    (out, spacing): (&mut dyn atomos_journal::Journal, Duration),
+    rounds: Option<u64>,
+    unread: &Unread,
+) {
     let beat = supervisor.watchdog().map_or(BEAT, |watchdog| watchdog / 2);
     let mut round = 0;
     loop {
         let began = Instant::now();
-        if let Err(error) = observer.round(kernel, out) {
+        if let Err(error) = observing.round(out) {
             say(
                 out,
                 Priority::Warning,
-                format_args!(
-                    "the neighbour table was not read, and is read again at the next change: {}",
-                    said(&error)
-                ),
+                format_args!("{}: {}", unread.round, said(&error)),
             );
         }
         round += 1;
@@ -237,19 +311,14 @@ pub fn serve(
         }
         // Until the kernel announces a change, told alive every beat.
         loop {
-            match kernel.waited(beat) {
+            match observing.waited(beat) {
                 Ok(true) => break,
                 Ok(false) => supervisor.tell("WATCHDOG=1"),
                 Err(error) => {
                     say(
                         out,
                         Priority::Warning,
-                        format_args!(
-                            "the neighbours' announcements cannot be waited for, and the table \
-                             is read again in {} seconds: {}",
-                            beat.as_secs(),
-                            said(&error)
-                        ),
+                        format_args!("{}: {}", (unread.wait)(beat.as_secs()), said(&error)),
                     );
                     paused(beat);
                     break;

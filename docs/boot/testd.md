@@ -152,6 +152,8 @@ unescaped is part of the field it is in.
 | `wireguard-listens` | device, port, another port; the claim is that the WireGuard device answers on the port, as the kernel holds it -- read over WireGuard's generic family through `atomos_netlink::wireguard` (`WG_CMD_GET_DEVICE`), never by `wg`, which no product image carries -- the prober's alone, the test world's device (roadmap M21.10). The other port is the one its breaking moves it to: one no tunnel of the machine answers on. Every field of a WireGuard kind is read before the kernel is asked: a claim it cannot read fails, the kernel unasked |
 | `wireguard-keyed` | device; the claim is that the device holds a private key, which the kernel says by the public key beside it |
 | `wireguard-peer` | device, a peer's public key in base64 as `wg` prints it or `-` for any peer, `exactly` or `among`, then the prefixes, one at least, each `<address>/<length>`; the claim is that the device lets that peer in from those prefixes and no other (`exactly`), or from each of them among its own (`among`) |
+| `routed` | lookups, eight fields each, one at least: the destination; the link a forwarded packet arrives on and its source, or `-` and `-` for a packet the machine sends; the mark it carries or `-`; the link it must leave by; the router it must go through or `-`; the table of the route that must answer, or `-`, and its metric, or `-` where the claim leaves it to the route's writer -- a metric of no table is refused. The claim is that the kernel's lookup of each (`RTM_GETROUTE` with `RTM_F_FIB_MATCH`, the rules and tables asked as the packet would ask them, `atomos_netlink::route::lookup_message`) is answered by a route that leaves by that link -- through that router, of that table, at that metric, where each is named; a refusal of the kernel's, such as an unreachable route, fails it, naming the refusal |
+| `sent-refused` | link, address; the claim is that one UDP datagram to the address's discard port, sent from a socket bound to the link (`SO_BINDTODEVICE`) so that it leaves by that link whatever the routes say, is refused by the kernel before it leaves (`EPERM`, the firewall's drop in `output`); a datagram sent, or another refusal, fails it. Not `ping`: Debian's says nothing of a send the firewall refused |
 | `name-refused`, `name-held` | network, a whole name -- as the network qualifies it, or, for `lease_name_in_its_subdomain`, the public one under the instance's domain -- and the hardware addresses to ask from -- one, or two for `name-held`, each claim's its own; the claim is that a client of the prober's own, a `macvlan` card of the last address in a network namespace of its own beside the wire, asking DHCP for the name's first label (busybox's `udhcpc -x hostname:`), is not given it: fifteen seconds later the router's resolver answers it with none of that client's addresses (`dig`). `name-held` first has a client of the first address ask for it, and waits until the router answers it with that client's address; then the second asks, and the name is still the first's alone. Each client gives its lease back after (`-R`), and its namespace is taken away ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) |
 | `exposed`, `exposed-not` | network, the network whose address of this machine is asked, the ports joined by commas or `-` for none; the claim is that nmap, from that network, finds exactly those ports answering -- every TCP port, and of UDP the ports named and the ones a scanner can tell answering -- or, `exposed-not`, none of them. DHCP's port, `udp/67`, is not scanned: a server answers a client that is not relayed at the client's port, 68, never at the port nmap's DHCPINFORM waits at (RFC 2131, 4.1), so a scanner finds every DHCP server silent. It answers where the prober stood on the network as the machine's client and the machine's server handed it an address -- told by the server identifier handed with it (RFC 2131, 4.3.1), which is to be the machine's address there, since any server on the link answers a broadcast; asked afresh in a round after the first and of a claim asked by its id -- and from any other network never. `port-open udp/67` from the network itself is asked the same way. Asked at 15,000 ports a second, each twice: fourteen seconds a scan on a machine that drops what it does not answer ([measurement 0060](../measurements/0060-every-port-from-every-network.md)). Each probe is a SYN nmap sends itself, on either clock: a probe that connects holds one of the 1,014 sockets nmap watches until it is answered or given up, so that where answers come slowly -- on the virtual clock, or across a link the `delay` disturbance holds -- a scan by connecting ran at a thousand ports a second ([measurement 0199](../measurements/0199-the-switch-holds-a-degraded-link.md), its amendment). On the virtual clock each probe is waited for two seconds at the least, as the emulated machine answers later than nmap would wait, and nmap counts by the wall clock the prober sets to the machine's ([measurement 0120](../measurements/0120-the-world-keeps-the-machine-s-clock.md)) |
 | `encrypted`, `encrypted-not` | network, the network whose address of this machine is asked, `tcp/<port>`; the claim is that OpenSSL's client, from that network, makes a handshake there, whatever the certificate -- or, `encrypted-not`, connects and makes none. A port that does not answer fails either |
@@ -486,6 +488,11 @@ which `atomos test` lays and the daemon on the machine places ([a test's files](
 for a member of a site's cluster, `member`, each other member's name, one of
 which `atomos test`, booting them beside it, takes away a while and asks every
 claim again ([decision 0148](../decisions/0148-k3s-the-cluster-of-a-site.md));
+for each prefix a tunnel of the machine carries, `carried`, the tunnel's
+interface and the prefix, which the prober's DHCP server aims its routes at
+while the disturbance `routes` has it answer as a hostile server would
+(attack-r7-1, TunnelVision): no route of a lease's may carry the prefix past
+the tunnel;
 for each WLAN it joins, `radio`, the network, the name it is broadcast under
 and the vault entry its passphrase is in -- never the passphrase -- whose
 access point [`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md#a-wlan) stands for
@@ -804,7 +811,7 @@ about something not built yet as the claim inside it:
 The kinds the prober asks are broken when the daemon is told to, [on its
 line](#asked-on-its-line), while the prober asks. Every other kind it
 answers or the prober asks needs its module's line -- `synproxied`,
-`window-scaled`, `unspoofed`, `bogon-refused`, `answered-afar`, `reached-apart`, `isolation-leak-said`, `xdp-verdicts`, `xdp-attached`, `xdp-judged`, `xdp-uncarried`, `xdp-served`, `dhcp-restarted`, `xdp-late-port`, `xdp-vlan-remade`, `bpf-unheld`, `hardware-seen`, `pool-service-runs`, `udf-read-only`, `dhcp-flood-withstood`, `dhcp-alone`, `reflected`, `reflected-under-flood`, `neighbour-told` and `neighbour-untold` among them, each broken by
+`window-scaled`, `unspoofed`, `bogon-refused`, `answered-afar`, `reached-apart`, `isolation-leak-said`, `xdp-verdicts`, `xdp-attached`, `xdp-judged`, `xdp-uncarried`, `xdp-served`, `dhcp-restarted`, `xdp-late-port`, `xdp-vlan-remade`, `bpf-unheld`, `hardware-seen`, `pool-service-runs`, `udf-read-only`, `dhcp-flood-withstood`, `dhcp-alone`, `reflected`, `reflected-under-flood`, `neighbour-told`, `neighbour-untold`, `routed` and `sent-refused` among them, each broken by
 the commands its line names: what takes a guard of the firewall's away for
 a moment is the firewall module's to say, not the daemon's. The kinds nobody asks on
 a running machine are not broken at all: `file-matches-source`,
@@ -1226,6 +1233,8 @@ gone dhcp
 back dhcp
 gone dns
 back dns
+lease classless
+lease plain
 air off
 air on
 full
@@ -1233,6 +1242,7 @@ way 9.9.9.9
 tracked
 memory
 network
+routes
 coverage greeter.service<TAB>/srv/greeter
 woken atomos-node-health.service 600
 mark
@@ -1418,6 +1428,21 @@ minute, so that a server gone for longer is one the machine's lease runs out
 without — which is what [the disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine) asks it to
 come back from.
 
+**`lease classless`**, **`lease microsoft`** and **`lease classful`**, to the
+prober, have the DHCP server of every network the machine joins by DHCP
+answer as a hostile server on the way out would (attack-r7-1,
+TunnelVision, CVE-2024-3661): beside its router, routes through itself
+aimed at every prefix a tunnel of the machine carries (the world's
+`carried` lines) -- by option 121 or 249, each prefix's two halves, a host
+route into it, and `0.0.0.0/1` and `128.0.0.0/1`; by option 33, which
+carries no length, each prefix's network read by its class, where that is
+at least as specific as the prefix. **`lease plain`** has it answer as
+before, with no routes of its own. The server is started again with the
+answer, and the prober says `TESTD probed lease classless`, and so on, once
+the machine renewed its lease from it -- the server says each
+acknowledgement on its standard output -- or after a tab why not: within two
+minutes, a lease and its renewal at half of it.
+
 **`air off`** and **`air on`**, to a machine that joins a WLAN, take the
 access points its own daemon stands for off the air -- each `wpa_supplicant`
 stopped, so nothing is broadcast and nothing joined -- and put them back on
@@ -1533,6 +1558,19 @@ what dropped the packet -- a rule that counted it, a set that holds its
 sender, a full table, a neighbour that went stale -- is kept in the
 machine's console beside the prober's own state as it said it
 ([below](#the-probers-state-beside-a-failure)).
+
+**`routes`** says every IPv4 route the kernel holds that forwards -- a
+unicast route, of every table -- on one line: `TESTD routes`, a tab, and
+each route after `; ` the next, as its destination and then `table`,
+`dev`, `via`, `proto` and `metric`, each with its value and `-` for a link
+or a router it has none of, `192.168.39.0/25 table 254 dev uplink-ber via
+198.18.0.1 proto 16 metric 100`. Read from the kernel over rtnetlink, never
+by a program. What could not be read is said as `TESTD routes failed` and
+after a tab why. The `routes` disturbance of `atomos test` asks it under
+each hostile lease, so that the routes the lease aimed past the machine's
+tunnels are shown to be there, and once a link's peer is let in from more
+than the link carries, so that no route of that more leads into the
+tunnel (attack-r7-1).
 
 **`coverage <unit>`**, and after a tab each place on the machine the
 project's files lie at -- a file or a tree the machine's `files:` entries

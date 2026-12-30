@@ -92,8 +92,24 @@
       "local": "192.168.10.1/32"
     }
   ],
-  "routes": [],
-  "rules": [],
+  "routes": [
+    {
+      "destination": "192.168.10.201/32",
+      "gateway": null,
+      "link": "private-wg",
+      "table": 3000,
+      "metric": 0
+    }
+  ],
+  "rules": [
+    {
+      "family": "ipv4",
+      "priority": 31000,
+      "table": 3000,
+      "mark": null,
+      "suppress_prefix_length": null
+    }
+  ],
   "sessions": [],
   "wlans": [
     {

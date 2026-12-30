@@ -197,11 +197,16 @@ pub enum Kind {
     /// Another member of the machine's cluster (decision 0148): its name,
     /// which a test that boots it beside the machine takes away a while.
     Member,
+    /// A prefix a tunnel of the machine carries (attack-r7-1): the tunnel's
+    /// interface and the prefix, which a test's hostile DHCP server aims
+    /// its routes at -- no route of a lease's may carry it past the
+    /// tunnel.
+    Carried,
 }
 
 impl Kind {
     /// Every kind, in the order the world is written in.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Resolver,
         Self::Clock,
         Self::Offset,
@@ -222,6 +227,7 @@ impl Kind {
         Self::Telemetry,
         Self::Fixture,
         Self::Member,
+        Self::Carried,
     ];
 
     /// The word a line of the kind starts with.
@@ -248,6 +254,7 @@ impl Kind {
             Self::Telemetry => "telemetry",
             Self::Fixture => "fixture",
             Self::Member => "member",
+            Self::Carried => "carried",
         }
     }
 
@@ -262,7 +269,8 @@ impl Kind {
             | Self::Partition
             | Self::Hub
             | Self::Floor
-            | Self::Telemetry => 2,
+            | Self::Telemetry
+            | Self::Carried => 2,
             Self::Provider | Self::Pool | Self::Radio | Self::Feed => 3,
             Self::Mount | Self::Fixture => 4,
             Self::Tunnel | Self::Page => 5,
@@ -719,7 +727,7 @@ mod tests {
             Kind::listed(),
             "`resolver`, `clock`, `offset`, `page`, `tunnel`, `gateway`, `vault`, `provider`, \
              `name`, `mount`, `pool`, `partition`, `floor`, `dyndns`, `radio`, `feed`, `hub`, \
-             `telemetry`, `fixture` or `member`"
+             `telemetry`, `fixture`, `member` or `carried`"
         );
     }
 

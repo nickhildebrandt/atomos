@@ -28,6 +28,10 @@
 //! - **A way out's place is its three rules**, at the priorities its place
 //!   gives: its neighbours, what the firewall marked as its own, and its
 //!   table whole.
+//! - **A tunnel's prefixes are routes of its table**, asked by its rule
+//!   before `main` ([`crate::Routing`]): the same routes and rule the
+//!   keyfile gives NetworkManager, so that no DHCP lease's route takes a
+//!   tunnel's traffic on either path (attack-r7-1).
 //! - **Every table is in an order of its own**, so that the plan is the
 //!   same whatever order the image declares its networks in, or the
 //!   settings bind them in (§13).
@@ -41,8 +45,8 @@ use atomos_network_plan::{
 };
 
 use crate::profiles::{
-    Address, Bound, Declared, KEEPALIVE, Peer, Tunnel, Unbound, bound, derived, device_of, dialled,
-    first_on, named, sessions_only, vlan_of,
+    Address, Bound, Declared, KEEPALIVE, Peer, Routed, Tunnel, Unbound, bound, derived, device_of,
+    dialled, first_on, named, routed, sessions_only, vlan_of,
 };
 use crate::{Bond, Mode, Settings};
 
@@ -96,6 +100,9 @@ pub fn plan(
     };
     for (network, binding) in bindings {
         planned(&mut plan, network, binding)?;
+    }
+    for each in routed(declared)? {
+        carried(&mut plan, &each)?;
     }
     // A socket that carries only sessions is named after the first of them
     // the image declares, which the settings put there.
@@ -339,6 +346,32 @@ fn tunnelled(
         },
     ));
     Ok(interface_name)
+}
+
+/// What a tunnel carries, where its [`Routing`](crate::Routing) puts it: a
+/// route of each prefix on its interface in its table, and the rule that
+/// asks the table before `main` -- the keyfile's `routeN`, `route-table`
+/// and `routing-rule1`, as the plan holds them. IPv4's rule: a machine's
+/// networks are of IPv4 alone.
+fn carried(plan: &mut Plan, routed: &Routed<'_>) -> Result<(), Unbound> {
+    let link = interface(routed.network, &routed.tunnel.interface)?;
+    let routing = routed.routing;
+    plan.routes
+        .extend(routing.routes.iter().map(|destination| Route {
+            destination: *destination,
+            gateway: None,
+            link: link.clone(),
+            table: routing.table,
+            metric: 0,
+        }));
+    plan.rules.push(Rule {
+        family: Family::Ipv4,
+        priority: routing.priority,
+        table: routing.table,
+        mark: None,
+        suppress_prefix_length: None,
+    });
+    Ok(())
 }
 
 /// One peer of a tunnel of the network `name`, as the plan holds it.

@@ -25,7 +25,7 @@ pub(crate) mod supplicant;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr};
-use std::os::fd::BorrowedFd;
+use std::os::fd::{BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -60,8 +60,11 @@ use atomos_network_plan::{
     Address, Addressing, BondMode, InterfaceName, Link, LinkKind, MacvlanMode, Network,
     OrderedPlan, Place, Plan, Route, Rule, SecretReference, VlanId, WayOut, read,
 };
-use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_secret::Key;
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
 
@@ -1343,4 +1346,30 @@ impl Default for Around {
     fn default() -> Self {
         Self::of(EVERYTHING)
     }
+}
+
+/// The next frame `socket` hears within [`Timeout::Answer`].
+pub(crate) fn frame_heard(socket: &OwnedFd) -> Vec<u8> {
+    let mut ready = [PollFd::new(socket, PollFlags::IN)];
+    let within = Timespec::from(Timeout::Answer.duration());
+    assert_eq!(
+        poll(&mut ready, Some(&within)),
+        Ok(1),
+        "a frame within its timeout"
+    );
+    let mut buffer = vec![0; 2048];
+    let (taken, _) = atomos_syscall::net::recv(
+        socket,
+        &mut buffer,
+        atomos_syscall::net::RecvFlags::DONTWAIT,
+    )
+    .expect("a frame");
+    buffer.truncate(taken);
+    buffer
+}
+
+/// A key of one byte repeated: a private key the kernel takes as any other
+/// (Curve25519 clamps it).
+pub(crate) fn filled_key(byte: u8) -> Key {
+    Key::init_with_mut(|key| key.fill(byte))
 }

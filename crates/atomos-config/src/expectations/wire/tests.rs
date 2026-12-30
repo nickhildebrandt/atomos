@@ -498,6 +498,13 @@ fn a_network_of_its_own_wireguard_makes_is_a_tunnel_line_of_the_world() {
             profile: None,
         }])
     );
+    // And what the tunnel carries, which a test's hostile DHCP server aims
+    // its routes at (attack-r7-1), read back as written.
+    assert!(world.contains("\ncarried\tvpn\t10.99.0.0/24\n"), "{world}");
+    assert_eq!(
+        super::world_read(&world).map(|read| read.carried),
+        Ok(vec![("vpn".to_owned(), "10.99.0.0/24".to_owned())])
+    );
     // Bound, the machine's profile of the tunnel goes with it, its
     // keyfile's text whole -- escaped on the line and read back as it is
     // -- and none of another network's.
@@ -1005,6 +1012,7 @@ fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
             metered: false,
             fixtures: Vec::new(),
             members: Vec::new(),
+            carried: Vec::new(),
         })
     );
     // A fixed public address's router, where the world stands on its

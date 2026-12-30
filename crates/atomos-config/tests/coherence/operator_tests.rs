@@ -165,6 +165,24 @@ fn a_step_disturbs_only_what_the_machine_s_networks_give_it() {
         accepts_on(one, &format!("{dialled}{}", steps(word)));
     }
     assert!(refused(one, dialled, "dhcp").contains("no network it leases its address on"));
+    // Leased, and a tunnel of its own network's: a server's routes have
+    // what it carries to aim at (attack-r7-1). Leased, or not, and no
+    // tunnel: nothing.
+    accepts_on(
+        PROJECT,
+        &format!(
+            "networks:\n  - network: uplink\n  - network: lan\n    role: provider\n  \
+             - network: vpn\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+             vault:\n  unlock: passphrase\n{}",
+            steps("routes")
+        ),
+    );
+    for (blocks, machine) in [(two, dialling), (one, dialled)] {
+        assert!(
+            refused(blocks, machine, "routes").contains("or no tunnel whose prefixes"),
+            "{machine}"
+        );
+    }
     assert!(refused(one, dialled, "uplink").contains("no second way out"));
     // A WLAN it joins, and no provider.
     let wireless = "networks:\n  - name: office\n    internet: none\n    wifi:\n      ssid: \
