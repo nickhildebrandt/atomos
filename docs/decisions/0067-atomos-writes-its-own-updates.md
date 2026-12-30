@@ -10,7 +10,7 @@ the fetcher stays in `atomos-update` for a Management Server's machines
 (M9.2) · **Paragraphs:** §3, §4, §5, §12 · **Superseded in part by:**
 [0098](0098-versions-pushed-without-a-management-server.md) · **Amended
 by:** Q-585 (2026-12-20: every boot disk written; on a PIN machine updates
-staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-counting-try.md);
+staged for a person's restart, struck 2026-12-30); [0283](0283-atomos-setup-gives-back-its-boot-counting-try.md);
 [0152](0152-layer-isolation.md) (2026-12-20: the vault's failure on trial
 starts the fallback rather than stopping the machine);
 the measurement of 2026-12-24 (systemd-boot's order, `qemu::ranked`, M9.84);
@@ -29,24 +29,26 @@ to `+1` taken out); the coordinator's ruling of 2026-12-27 (coretech-r30 R3: the
 manifest verified, then read) and his rulings of 2026-12-28 02:47 (one
 reader, the project's side verified first too); roadmap M9.105 (2026-12-30:
 every image's system sorted by one key, and the writer's new version asked
-to rank first)
+to rank first); D-20261230-0009 (the owner, 2026-12-30: no machine has a
+start PIN)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
-> set of up to three disks, 0003 and 0061 as amended). **On a machine
-> whose declared protection needs the PIN** (`physical_access: open`, [decision
-> 0080](0080-physical-access-and-the-pin.md) as amended) an update is
-> staged and takes effect at the next restart a person makes; it never
-> restarts the machine unattended into a PIN prompt (the coordinator's
-> detail, the night of 2026-12-18), and the owner rejected any one-shot
-> restart unlock the same night. A remote restart is a signed act only with
-> the acknowledgement `restart-awaits-pin` (owner, 2026-12-18 about 18:50).
-> For atomos Setup the accepted `loader.conf` patterns and the refusal
-> while `LoaderEntryOneShot` is set are extended (research
-> `storage-design.md` §14).
+> set of up to three disks, 0003 and 0061 as amended). For atomos Setup
+> the accepted `loader.conf` patterns and the refusal while
+> `LoaderEntryOneShot` is set are extended (research `storage-design.md`
+> §14).
 >
-> **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): "whose place needs the PIN" became "whose declared protection needs
-> the PIN".
+> **Amended 2026-12-30** (D-20261230-0009, the owner: no machine has a
+> start PIN; D-20261230-0026, the coordinator: no field of physical
+> access; [decision 0080](0080-physical-access-and-the-pin.md) as
+> amended): **no update waits for a PIN.** What the amendment of
+> 2026-12-20 said of a machine whose declared protection needed the PIN
+> (`physical_access: open`; D-20261223-0828 of 2026-12-23) is struck --
+> its update staged for the next restart a person makes, never restarted
+> into unattended, and a remote restart a signed act only with the
+> acknowledgement `restart-awaits-pin` (roadmap M9.65, dropped). Every
+> machine restarts into a written version as the rest of this record says.
 >
 > **Amended 2026-12-22** ([decision 0283](0283-atomos-setup-gives-back-its-boot-counting-try.md)):
 > a version's count is read and written through one state machine,

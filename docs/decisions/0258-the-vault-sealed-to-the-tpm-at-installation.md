@@ -24,13 +24,19 @@ vault's passphrase is kept in the project vault's compartment of the
 machine, `machines/<machine>`, with the vault itself, and nowhere else;
 **amended 2026-12-27 (devicekeypassphrase)**: K is the device's own where a
 passphrase opens the vault too, wrapped on every ESP under a key of the
-image's unlock key, which opens that wrap alone ([below](#amended-2026-12-27-devicekeypassphrase-the-devices-own-key-on-every-way))
+image's unlock key, which opens that wrap alone ([below](#amended-2026-12-27-devicekeypassphrase-the-devices-own-key-on-every-way));
+**amended 2026-12-30 (D-20261230-0009, D-20261230-0028-3, nostartpin)**:
+no start PIN; what is encrypted, each dataset once; what atomos claims
+against theft, and no other wall ([below](#amended-2026-12-30-d-20261230-0009-what-is-encrypted-and-what-atomos-claims-against-theft))
 · **Paragraphs:** §4, §12, §13 · **Builds on:** decisions
 [0065](0065-the-signed-pcr-policy.md) (the signed PCR policy),
 [0098](0098-versions-pushed-without-a-management-server.md) (versions pushed
 without a Management Server), [0057](0057-the-administrators-trust-model.md)
 · **Amended by:** the owner's answer D-20261223-0242 (by voice, 2026-12-23),
-which Q-115 records
+which Q-115 records; D-20261230-0009 (the owner, 2026-12-30 00:09: no
+machine has a start PIN, and what is encrypted, each dataset once);
+D-20261230-0028-3 (the coordinator, 2026-12-30: what atomos claims against
+theft)
 
 > **Amended 2026-12-24** (roadmap M7.34, Q-499; the coordinator's
 > confirmation D-20261223-0818-2 and rulings of 2026-12-24): the stop is
@@ -212,7 +218,7 @@ passphrase buys nothing, and is kept so that the early key has one format.
 **What is sealed is interim.** The coordinator ruled on 2026-12-22: the
 TPM seals a random 32-byte key K; the vault's key and the early key's are
 derived from K by HKDF; Argon2id is spent only on what a person types -- the
-recovery passphrase, a PIN. The format this record builds -- the 64-hex
+recovery passphrase. The format this record builds -- the 64-hex
 passphrase sealed, and Argon2id on it twice a start (the vault and the early
 key) -- is interim: one sealed secret, as K is, but Argon2id on a random
 secret buys nothing and costs the boot path its time. Roadmap row M20.4
@@ -545,7 +551,8 @@ the early unit each opening it in their own process stand as it has them.
   the keyring the device's key the passphrase reaches on both ways, the
   hypervisor's as the passphrase's (amended 2026-12-27, below) -- and the
   administrators'
-  keys and a PIN keep theirs (decision 0001). A handed unlock key that does
+  keys keep theirs (decision 0001); no machine has a start PIN
+  (D-20261230-0009). A handed unlock key that does
   not open the vault is passed over, said, for the way's own means: the
   hypervisor's credential read again, or the passphrase asked again.
 - **What stays for 06-setupseals:** Setup seals K once (M8.30), through the
@@ -742,13 +749,64 @@ image's unlock key.
   tests, a passphrase's machine without the reboot the TPM's seal needs, as
   the key wrap is bound to no start.
 
+## Amended 2026-12-30 (D-20261230-0009): what is encrypted, and what atomos claims against theft
+
+The owner, 2026-12-30 00:09 (D-20261230-0009, -0009-2, -0009-3), and the
+coordinator's rulings of the same night (D-20261230-0028-3; round 17's
+corrections of its words, K6 and K7; D-20261230-0108-2), written here as
+the block nostartpin's (roadmap M8.66):
+
+- **No start PIN.** No machine's start asks for a PIN, and no setting makes
+  it ask (decision [0080](0080-physical-access-and-the-pin.md) as amended
+  the same day): the machine's vault opens by its TPM, as this record
+  seals it, and the machine starts by itself.
+- **What is encrypted.** The machine's vault and the volumes, the ZFS
+  datasets: a machine's and a server's under the TPM's vault -- the keys
+  derived from K, as above -- and a person's under that person's sign-in,
+  from Identity or local (roadmap M6.27). The system itself is not
+  encrypted: it is public, signed, and checked block by block as it is
+  read, and holds nothing an attacker is after.
+- **Nothing twice.** Each dataset has exactly one encryption, and no key
+  lies over another layer's (REQ-STORAGE-10, REQ-STORAGE-188).
+- **The escrow.** K is escrowed at installation to the project's recovery
+  key beside the seal on the ESP, and rewritten at the first start after
+  that key's rotation (04-escrowrotation, the owner's choice on
+  attack-r3-6); a person's key is never escrowed (D-20261225-0846); a new
+  mainboard opens the machine's data by `atomos machine recover-vault` or
+  the backup.
+- **The sessions with the TPM.** Every TPM session that unseals, seals or
+  provisions is salted and parameter-encrypted, bound to the storage root
+  key recorded at installation, refuses when the key at that handle has
+  another Name, and never falls back to an unsalted session
+  (D-20261230-0108-2, REQ-VAULT-100; roadmap M8.41). With no PIN, a whole
+  stolen machine opens its datasets by the TPM alone, and on a discrete TPM
+  the bus between chip and board is the cheap attack; the binding holds a
+  passive listener and a substituted key out, not an attacker who resets
+  the chip and replays.
+- **Against theft atomos claims exactly this.** A disk taken out of its
+  machine stays closed to anyone without the project's recovery key, for
+  the machine's data, whose key is escrowed on the ESP, or the person's
+  recovery code, for that person's data; readable on it stay the signed
+  system, with the names and SSH keys of the local persons it carries, the
+  names and sizes of the datasets, and the dataset of sealed records. A
+  whole stolen machine opens what its TPM opens -- the measured start
+  holding out anything changed -- and a person's data stays closed until
+  that person signs in; a reset-and-replay attack on a discrete TPM is not
+  held out. No other wall is claimed.
+- **A session opened at boot.** Where a machine's desktop signs a person
+  in at boot, the claim does not hold for that person's data: whoever
+  starts the stolen machine finds that person's session open, and such a
+  session is a finding on every machine (D-20261230-0028-4; the finding is
+  03-lockedsessionend's, from seamsintake K17).
+
+What stands of this record is unchanged: one sealed secret, K; the seal
+made once by atomos Setup on every ESP; the keyring's opening of it; the
+early key derived from K and kept nowhere.
+
 ## Open
 
 - The full form held to `atomos-init`'s header check before it replaces the
   staged one. (Gone with the staged form, 2026-12-23.)
-- The PIN where `physical_access` is `open` (Q-585, M8.21): the vault sealed
-  by a sealing object of atomos's own with PolicyAuthValue, which
-  `systemd-creds` cannot do.
 - One seal per admitted signer (Q-489, M9.67).
 - `atomos machine recover-vault` (M8.24): K from the escrow with the
   recovery key's private half (`Escrow::opened`, built), sealed again --

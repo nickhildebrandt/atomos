@@ -2666,6 +2666,12 @@
           "x-atomos-value": "word",
           "x-atomos-kind": "choice",
           "x-atomos-absent": "Refused: choice-not-written: the block's one field: `vault` written says how it opens"
+        },
+        "pin": {
+          "description": "A start PIN: removed, and refused where written (`VaultPin`).",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written, with any value -- no machine has a start PIN, and no setting makes a start ask for one (the owner's D-20261230-0009, decision 0080)"
         }
       },
       "required": [

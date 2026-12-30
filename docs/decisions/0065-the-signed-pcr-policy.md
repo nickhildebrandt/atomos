@@ -4,7 +4,18 @@
 builder, as the implementation of roadmap M8.13 under Q-343 and Q-405; built
 but for the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4,
 §12 ("Secure Boot and TPM in the first release"), §13 · **Amended by:**
-[0080](0080-physical-access-and-the-pin.md); [0260](0260-atomos-setup-the-uki-s-second-profile.md)
+[0080](0080-physical-access-and-the-pin.md) (as amended 2026-12-30: no PIN
+in the sealing policy, as this record decided first); [0260](0260-atomos-setup-the-uki-s-second-profile.md);
+D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN)
+
+> **Amended 2026-12-30** (D-20261230-0009, the owner: no machine has a
+> start PIN; D-20261230-0026, the coordinator: no field of physical
+> access; [decision 0080](0080-physical-access-and-the-pin.md) as amended
+> 2026-12-30): **no PIN.** No machine's start asks for one and no setting
+> makes it ask: the vault's seal holds the moment below and no
+> authorization value, the TPM opens it, and a person's data stays closed
+> until that person signs in. The amendment of 2026-12-20 below is
+> restated in its point on the PIN, and the Consequences say "no PIN".
 
 > **Amended 2026-12-23** (roadmap M18.4 and M4.69, their identity-free
 > core): **the moment governs atomos's own TPM objects too**, not only
@@ -14,7 +25,7 @@ but for the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4,
 >   `.pcrpkey` with an empty reference, then `PolicyPCR` over PCR 7 and 12
 >   by value -- the PCRs `atomos_init::sealed_key`'s `POLICED` and `BOUND`,
 >   PCR 7's value a parameter, so that atomos Setup can seal for the next
->   Secure Boot configuration with the same code (M8.21, 06-setupseals).
+>   Secure Boot configuration with the same code (06-setupseals, M8.30).
 >   Its digest is the policy `systemd-creds` 257 seals to, byte for byte:
 >   an oracle with `swtpm` and `systemd-creds` holds the two equal
 >   (`crates/atomos-tpm/tests/tpm.rs`); the build's own `PolicyPCR` over
@@ -32,7 +43,7 @@ but for the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4,
 >   signs digests of the signer's own messages, each prefixed with what it
 >   is (`atomos journal boot start v1`); and `decrypt` clear. It is `noDA`
 >   because its use holds no authorisation a guess could find: its gate is
->   the PCRs, and a lockout others' wrong PINs caused must not stop a
+>   the PCRs, and a lockout others' wrong guesses caused must not stop a
 >   boot's anchor (measured: in lockout it signs, an object without `noDA`
 >   is refused). It signs in the
 >   initramfs and the early units alone; after `sysinit` the TPM refuses,
@@ -67,7 +78,7 @@ but for the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4,
 > - **Who opens `/dev/tpmrm0` is a closed list of roles**,
 >   `atomos_modules::systemd::TpmRole`: the device signer
 >   (`atomos-device-signer`, M4.69), the early vault opener (M8.4), atomos
->   Setup's NV writer (M8.21) and -- amended 2026-12-29 (roadmap M5.179, the
+>   Setup's NV writer (M18.54) and -- amended 2026-12-29 (roadmap M5.179, the
 >   block clockfloor) -- the time service's steerer (`ClockFloor`), which
 >   reads and writes the record of the latest time the machine vouches for
 >   ([decision 0207](0207-the-time-service.md)). The steerer starts on the
@@ -129,25 +140,21 @@ but for the vault sealed to it, which waits for M8.4 · **Paragraphs:** §4,
 >   seal, leaves revoked by dbx. Proven only by the QEMU claims O1-O9
 >   and the laptop's L1-L6 in roadmap M9.67 -- until L2 holds on real
 >   firmware the condition is open.
-> - **The PIN follows the declared protection** (Q-585, [decision
->   0080](0080-physical-access-and-the-pin.md) as amended): where
->   `physical_access` is `open`, the vault and the early key are sealed by
->   a TPM object of atomos's own whose policy is this record's signed
->   PCR policy and PolicyAuthValue, so that the TPM counts wrong PINs; the
->   Consequences bullet "a PIN typed at every start is a person at every
->   start, which decision 0063 rules out" no longer holds. Research
->   `storage-design.md` §7.3 and §14 name the rest: a second PCR-policy
->   key for the `ready` phase, used only by persons' wraps; no standing
->   seal for atomos Setup, which receives keys only through act-bound
->   seals; a prediction and `.pcrsig` per UKI profile.
->   **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): "the place" became
->   the declared protection (`physical_access`).
-> - **Corrected:** the sentence below that `systemd-creds` 257 seals "to a
->   PIN" is wrong. `systemd-creds` takes no PIN -- systemd's
+> - **No PIN** (restated 2026-12-30: D-20261230-0009, the owner: no
+>   machine has a start PIN; D-20261230-0026, the coordinator: no field of
+>   physical access; the amendment at this record's head). The PIN that
+>   followed the declared protection here (Q-585; D-20261223-0828) -- the
+>   vault and the early key sealed with PolicyAuthValue as well where
+>   `physical_access` was `open` -- is struck. Research `storage-design.md`
+>   §7.3 and §14 name the rest, which stands: a second PCR-policy key for
+>   the `ready` phase, used only by persons' wraps; no standing seal for
+>   atomos Setup, which receives keys only through act-bound seals; a
+>   prediction and `.pcrsig` per UKI profile.
+> - **Corrected:** `systemd-creds` takes no PIN -- systemd's
 >   `systemd-creds(1)` documents `--tpm2-pcrs`, `--tpm2-public-key` and
 >   `--tpm2-signature` and no PIN option (`systemd-cryptenroll
->   --tpm2-with-pin` is for LUKS alone), as this record's own Consequences
->   already say. That is why the PIN needs atomos's own sealing object.
+>   --tpm2-with-pin` is for LUKS alone). The sentence below that said it
+>   sealed "to a PIN" is corrected in place (2026-12-30).
 
 ## Context
 
@@ -315,8 +322,8 @@ the machine. Q-383 decides a TPM-anchored minimum version against that, and
 M9.19 builds it. **It is not in the sealing policy, and is accepted as a
 named gap until M9.19**, for these reasons, read in systemd 257:
 
-- `systemd-creds` 257 seals to a public key, to PCRs by their values and to
-  a PIN, and to nothing in the TPM's NV memory: its call passes
+- `systemd-creds` 257 seals to a public key and to PCRs by their values,
+  and to nothing in the TPM's NV memory: its call passes
   `pcrlock_policy = NULL` (`src/shared/creds-util.c`), and `systemd-pcrlock`'s
   `PolicyAuthorizeNV` reaches LUKS alone, which atomos's pools do not use
   (Q-369) -- and even there not beside a signed policy: "Policies with both
@@ -393,10 +400,11 @@ rewriting the NV policy, never the secrets.
   more, milliseconds.
 - A systemd update in the image to another release is refused at the build
   until the stub's sections and order are read again here.
-- **TPM and PIN** where the risk analysis asks is not built: `systemd-creds`
-  257 seals with no PIN, the risk analysis names no criterion for one yet,
-  and a PIN typed at every start is a person at every start, which decision
-  0063 rules out as the regular way. It needs a decision of its own.
+- **No PIN**, D-20261230-0009 (the owner, 2026-12-30; [decision
+  0080](0080-physical-access-and-the-pin.md) as amended): no machine's
+  start asks for one, so no start needs a person, as decision 0063 rules;
+  the data stays closed without it, as a person's data opens only with
+  that person's sign-in.
 - **Losing `pcr-policy.key`** stops the next build, never the machine: the
   key is put back from where the keys are kept, or, knowingly, made anew
   with `--new-pcr-policy-key` -- and then every installed machine whose

@@ -18,7 +18,8 @@ a guest of atomos's cluster is stateless; Ceph dropped; classical fencing
 removed), recorded in
 [0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
 (2026-12-25: the VM sets; this record's PIN and confidential-VM
-paragraphs restated there) · **Amended by:**
+paragraphs restated there; since 2026-12-30, D-20261230-0009, no machine
+has a start PIN) · **Amended by:**
 [0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27 (`out-of-service`
 on one administrator's signature); roadmap M3.99 (2026-12-29,
 the coordinator's ruling 10 of 2026-12-27, coretech-r21: the planned
@@ -138,8 +139,10 @@ restarted on another host by KubeVirt, by itself, once fencing confirms**
 (F49.4).
 
 **PIN.** atomos's own cluster starts its guests without a PIN: the
-platform is trusted. An image built for a foreign hypervisor may offer the
-PIN as an option, never required ([0080](0080-physical-access-and-the-pin.md)).
+platform is trusted. *Struck 2026-12-30* (D-20261230-0009, the owner: no
+machine has a start PIN; [0080](0080-physical-access-and-the-pin.md) as
+amended): the PIN an image built for a foreign hypervisor offered here as
+an option goes too, so no guest's start asks for one, on any hypervisor.
 
 **Confidential VMs (AMD SEV-SNP, Intel TDX) are not supported** (Q-433): a
 second root of trust (an SVSM or the platform's attestation), TDX absent

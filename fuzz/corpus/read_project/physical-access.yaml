@@ -1,0 +1,5 @@
+name: office
+machines:
+  - name: gw
+    instances: one
+    physical_access: open

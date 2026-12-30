@@ -309,4 +309,47 @@ pub(crate) mod tests {
             atomos_config::schema::vault::KEYBOARD_OPTION
         );
     }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-VAULT-357. Technique: property over every word a
+        /// unit could name its way by, `pin` among them. Oracle:
+        /// D-20261230-0009 (the owner, 2026-12-30: no machine has a start
+        /// PIN) and the schema's three ways of `vault.unlock` -- `tpm`,
+        /// `passphrase` and `hypervisor`. A way none of them opens nothing
+        /// and asks nobody: the keyring and the early unit each fail on it,
+        /// naming the word, before anything is read or asked.
+        #[test]
+        fn no_way_but_the_three_the_schema_names_opens_the_vault(way in "\\PC{0,24}") {
+            proptest::prop_assume!(!["tpm", "passphrase", "hypervisor"].contains(&way.as_str()));
+            let none = crate::tests::tpm_opening(None);
+            let nothing = atomos_keyring::wrapped::Kept::default;
+            let nowhere = std::path::Path::new("/nowhere");
+            let ways = crate::Ways {
+                credentials: None,
+                early: nowhere,
+                tpm: &none,
+                wrapped: &nothing,
+            };
+            let mut heard = atomos_journal::Recording::default();
+            let keyring = crate::opened_by(
+                Some(way.as_str()),
+                "never read",
+                &ways,
+                || panic!("asked"),
+                &|_: &str| (),
+                &mut heard,
+            );
+            let refused = matches!(keyring, Err(crate::Failure::Way(ref said)) if *said == way);
+            proptest::prop_assert!(refused, "the keyring opened by {way:?}");
+            let early = crate::early_giving(
+                (way.as_str(), nowhere),
+                (None, &none, &nothing),
+                || panic!("asked"),
+                &mut heard,
+            );
+            let refused = matches!(early, Err(crate::Failure::Way(ref said)) if *said == way);
+            proptest::prop_assert!(refused, "the early unit opened by {way:?}");
+        }
+    }
 }

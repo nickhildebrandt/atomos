@@ -72,7 +72,7 @@ but in this TPM.
 | `fixedTPM`, `fixedParent` | yes | it never leaves this TPM, so a key that loads was made here |
 | `sensitiveDataOrigin` | yes | the TPM chose the private key, nobody saw it |
 | `sign` | yes | it signs |
-| `noDA` | yes | its gate is the PCRs, not a secret a guess could find; a lockout others' wrong PINs cause must not stop a boot's anchor -- measured: in lockout it signs, a key without `noDA` is refused |
+| `noDA` | yes | its gate is the PCRs, not a secret a guess could find; a lockout that wrong passwords at persons' key wraps cause (roadmap M6.27) must not stop a boot's anchor -- measured: in lockout it signs, a key without `noDA` is refused |
 | `userWithAuth` | no | nothing but the policy uses it |
 | `adminWithPolicy` | no | the ADMIN role's empty authorisation leaves `TPM2_Certify` of it open to an identity later, and no policy changes it |
 | `restricted` | no | it signs digests of the signer's own messages, each prefixed with what it is, not TPM-made structures |

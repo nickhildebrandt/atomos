@@ -146,10 +146,10 @@
 //!   there is no login screen yet, so the session opens at boot for the
 //!   machine's **one** person, with nothing asked -- an automatic login.
 //!   The check step refuses a desktop for more than one person until the
-//!   greeter exists. Whoever reaches the machine's keyboard is that person,
-//!   and nothing warns of it yet: whether the risk analysis warns of an
-//!   automatic login, by the machine's physical security, is the owner's
-//!   open question (F49.1, Q-338).
+//!   greeter exists. Whoever reaches the machine's keyboard is that person.
+//!   A session that opens at boot with nothing asked is decided to be a
+//!   finding on every machine (D-20261230-0028-4), read from no physical
+//!   fact: atomos keeps none (decision 0080, amended 2026-12-30).
 //! - **Apps started on use** (M22.430, rulebook R22.63): no app starts
 //!   at login. The dock, a file opened in an app, or another program starts
 //!   an app by D-Bus activation, its unit running it as a `GApplication`

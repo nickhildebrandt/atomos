@@ -398,6 +398,103 @@ fn logged_by_is_no_key_and_steps_are_said() {
     }
 }
 
+/// Verifies: REQ-VAULT-357, REQ-CONFIG-84. Technique: partition over what a
+/// file can write under the key -- `true`, `false`, a number, a word and nothing.
+/// Oracle: D-20261230-0009 (the owner, 2026-12-30: no machine has a start
+/// PIN, and no setting makes a start ask for one), written into decision
+/// 0080. `vault.pin` is refused at its line, naming the decision, whatever
+/// it says -- a `false` too, since every machine is so.
+#[test]
+fn a_start_pin_is_no_key_and_its_decision_is_said_whatever_is_written() {
+    for written in ["true", "false", "1234", "tpm", ""] {
+        let source = format!("vault:\n  unlock: tpm\n  pin: {written}\n");
+        let (message, at) = refused_as_read(&source);
+        for part in [
+            "vault.pin is no key any more",
+            "no machine has a start PIN",
+            "D-20261230-0009",
+            "decision 0080",
+        ] {
+            assert!(message.contains(part), "{written}: {part}: {message}");
+        }
+        assert_eq!(at, 3, "{written}: {message}");
+    }
+}
+
+/// Verifies: REQ-CONFIG-84. Technique: partition over the three levels the
+/// field once had and nothing. Oracle: D-20261230-0026 (the coordinator,
+/// 2026-12-30: `physical_access` goes whole with the start PIN), written into
+/// decision 0080. A machine's `physical_access` in the project is refused at
+/// its line, naming the decision, whatever level it says.
+#[test]
+fn physical_access_is_no_key_and_its_decision_is_said_whatever_is_written() {
+    for written in ["restricted", "controlled", "open", ""] {
+        let source = format!(
+            "name: office\nmachines:\n  - name: gw\n    instances: one\n    physical_access: \
+             {written}\n"
+        );
+        let (message, at) = project_refused_as_read(&source);
+        for part in [
+            "physical_access is no key any more",
+            "it served the start PIN alone",
+            "D-20261230-0026",
+            "decision 0080",
+        ] {
+            assert!(message.contains(part), "{written}: {part}: {message}");
+        }
+        assert_eq!(at, 5, "{written}: {message}");
+    }
+}
+
+/// Verifies: REQ-VAULT-357, REQ-CONFIG-84. Technique: decision-table over
+/// the way `vault.unlock` names (`tpm`, `passphrase`, `hypervisor`), a
+/// machine's `vault.pin` absent or written, and its `physical_access` in the
+/// project absent or written: twelve rules. Oracle: D-20261230-0009 (the
+/// owner, 2026-12-30: no machine has a start PIN, and no setting makes a
+/// start ask for one) and D-20261230-0026 (the coordinator: `physical_access`
+/// goes whole with it), written into decision 0080. Whatever way a machine
+/// opens its vault, a written `physical_access` refuses the project -- whose
+/// machines are then not read -- and a written `vault.pin` the machine; with
+/// neither written, nothing is said of either key.
+#[test]
+fn no_way_of_opening_a_vault_takes_a_start_pin_or_a_physical_access() {
+    const PROJECT: &str = "name: evidence\ndomain: evidence.example.com\nnetworks:\n  - name: \
+                           lan\n    range: 192.168.10.0/24\n    internet: outbound\nmachines:\n  \
+                           - name: evidence\n    instances: one\n";
+    const PIN: &str = "vault.pin is no key any more";
+    const PHYSICAL: &str = "physical_access is no key any more";
+    for way in ["tpm", "passphrase", "hypervisor"] {
+        for pin in [false, true] {
+            for physical in [false, true] {
+                let project = format!(
+                    "{PROJECT}{}",
+                    if physical {
+                        "    physical_access: open\n"
+                    } else {
+                        ""
+                    }
+                );
+                let machine = format!(
+                    "vault:\n  unlock: {way}\n{}",
+                    if pin { "  pin: false\n" } else { "" }
+                );
+                let said = atomos_config::recommended::assembled(
+                    project::FILE,
+                    &project,
+                    &[("evidence", "evidence.atomos.yaml", &machine)],
+                )
+                .map_or_else(|error| atomos_error::said(&error), |_| String::new());
+                let rule = format!("{way}, pin {pin}, physical_access {physical}");
+                assert_eq!(said.contains(PHYSICAL), physical, "{rule}: {said}");
+                assert_eq!(said.contains(PIN), pin && !physical, "{rule}: {said}");
+                if pin || physical {
+                    assert!(said.contains("decision 0080"), "{rule}: {said}");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn a_removed_key_is_a_key_of_no_block_but_as_its_refusal() {
     // A removal's word is left out of the keys the blocks that refuse it
@@ -433,8 +530,8 @@ fn every_removal_is_refused_at_paths_ending_in_its_key_and_listed_once() {
     // ends in the key a file writes there: a path elsewhere would refuse
     // another word.
     use atomos_config::schema::removed::{
-        DyndnsEvery, FeedsKey, Journal, LoggedBy, OwnAccess, Postgres, ProjectFirewall, REMOVALS,
-        Refusal, UseOfFeeds,
+        DyndnsEvery, FeedsKey, Journal, LoggedBy, OwnAccess, PhysicalAccess, Postgres,
+        ProjectFirewall, REMOVALS, Refusal, UseOfFeeds, VaultPin,
     };
     for one in [
         Refusal::of::<OwnAccess>(),
@@ -445,6 +542,8 @@ fn every_removal_is_refused_at_paths_ending_in_its_key_and_listed_once() {
         Refusal::of::<FeedsKey>(),
         Refusal::of::<ProjectFirewall>(),
         Refusal::of::<LoggedBy>(),
+        Refusal::of::<VaultPin>(),
+        Refusal::of::<PhysicalAccess>(),
     ] {
         assert_eq!(
             REMOVALS.iter().filter(|listed| **listed == one).count(),
