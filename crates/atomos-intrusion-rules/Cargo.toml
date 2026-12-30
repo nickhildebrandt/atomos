@@ -43,6 +43,10 @@ atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
+# The traffic generator, made over the pinned set into its corpus by the
+# census, which holds what it satisfies and refuses to a golden and its
+# processor time to a budget (roadmap M5.255): the set is this crate's.
+atomos-traffic-synthesis = { workspace = true }
 # The pin of the vendored set read in the form its header declares, by the
 # one reader of the workspace's tables (decision 0200, roadmap M0.296).
 atomos-tsv = { workspace = true }
