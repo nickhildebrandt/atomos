@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! TLS as an observer reads it: the records of each direction joined
-//! however the stream splits them (RFC 8446 section 5.1), the handshake
+//! however the stream splits them (RFC 9846 section 5.1), the handshake
 //! messages joined across records, the two hellos read ([`hello`]), and
 //! TLS 1.2's certificates read by OpenSSL's X.509 reader through
 //! `atomos-cryptography`, their bytes bounded before the call.
@@ -317,10 +317,10 @@ impl Observer {
                 self.said.application_data += body.len() as u64;
             }
             CHANGE_CIPHER_SPEC => {
-                // TLS 1.3's compatibility mode sends one too (RFC 8446
-                // appendix D.4); either way what follows is encrypted --
+                // TLS 1.3's compatibility mode sends one too (RFC 9846
+                // appendix E.4); either way what follows is encrypted --
                 // but for a server's after its `HelloRetryRequest`, before
-                // the hello that chooses (section 4.1.4).
+                // the hello that chooses (section 4.2.4).
                 if direction == Direction::ToServer || self.said.server_hello.is_some() {
                     self.side(direction).reading = Reading::Encrypted;
                 }

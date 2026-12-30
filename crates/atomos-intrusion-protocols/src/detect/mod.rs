@@ -31,7 +31,7 @@ pub enum Transport {
 pub enum Protocol {
     /// HTTP/1 (RFC 9112).
     Http,
-    /// TLS (RFC 8446, RFC 5246).
+    /// TLS (RFC 9846, RFC 5246).
     Tls,
     /// DNS (RFC 1035).
     Dns,

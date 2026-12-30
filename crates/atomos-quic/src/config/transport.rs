@@ -392,11 +392,16 @@ impl fmt::Debug for TransportConfig {
 /// connection, so it can take them into account when sending acknowledgements (see each parameter's
 /// description for details on how it influences acknowledgement frequency).
 ///
-/// Quinn's implementation follows the fourth draft of the
-/// [QUIC Acknowledgement Frequency extension](https://datatracker.ietf.org/doc/html/draft-ietf-quic-ack-frequency-04).
+/// `atomos-quic` follows [draft 14] of the QUIC Acknowledgement Frequency extension in its
+/// transport parameter, its two frames and what an `ACK_FREQUENCY` frame may ask (sections 3
+/// to 5); when a packet out of order is acknowledged at once, it does not yet follow section
+/// 6.2's rule, which roadmap row M5.282 carries.
+///
 /// The defaults produce behavior slightly different than the behavior without this extension,
 /// because they change the way reordered packets are handled (see
 /// [`AckFrequencyConfig::reordering_threshold`] for details).
+///
+/// [draft 14]: https://www.ietf.org/archive/id/draft-ietf-quic-ack-frequency-14.html
 #[derive(Debug, Clone)]
 pub struct AckFrequencyConfig {
     pub(crate) ack_eliciting_threshold: VarInt,

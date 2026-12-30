@@ -90,7 +90,7 @@ can forge.
 ## TLS 1.3
 
 TLS, *Transport Layer Security*, protects a connection over TCP. Its
-current version, 1.3, specified in RFC 8446 (2018), removed every
+current version, 1.3 (RFC 8446 of 2018, now RFC 9846), removed every
 algorithm and option of earlier versions that had been broken or that only
 added risk, and needs one round trip to set up a connection.
 
@@ -174,12 +174,12 @@ no forward secrecy, CBC suites with padding oracles, old hashes.
 - [RFC 5280](https://www.rfc-editor.org/rfc/rfc5280), *Internet X.509
   Public Key Infrastructure Certificate and Certificate Revocation List
   (CRL) Profile*
-- [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446), *The Transport Layer
+- [RFC 9846](https://www.rfc-editor.org/rfc/rfc9846), *The Transport Layer
   Security (TLS) Protocol Version 1.3*
 - [RFC 6960](https://www.rfc-editor.org/rfc/rfc6960), *X.509 Internet
   Public Key Infrastructure Online Certificate Status Protocol (OCSP)*
 - [RFC 6962](https://www.rfc-editor.org/rfc/rfc6962), *Certificate
-  Transparency*
+  Transparency*, version 1 (RFC 9162's 2.0 is experimental)
 - [CA/Browser Forum Baseline
   Requirements](https://cabforum.org/working-groups/server/baseline-requirements/documents/),
   the rules for public certificate authorities

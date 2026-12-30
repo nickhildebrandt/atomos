@@ -5,15 +5,22 @@
 //! split at its NUL bytes into the README, a page of requirements, the
 //! inventory of sources and the desktop's rulebook, each read as Markdown
 //! -- the areas, the levels by path, the rows and their cells, the rules
-//! and the records beside them, the references they make -- and judged by
-//! the book's three rules. Whoever changes the checkout
+//! and the records beside them, the references they make, the table of
+//! cited standards -- and judged by the book's rules over one tree and by
+//! its rule over a change's last tree on a fixed day, and the table's
+//! lapses named. Whoever changes the checkout
 //! writes it. Whatever it is, the rules answer with findings, each in the
 //! book or in CONTRIBUTING, whose tables the cells are read against, and
 //! never stop.
 //!
 //! Checksums: none.
 
-use atomos_conformance::{RULES, Rule, Scope, Tree, check, specification};
+use atomos_conformance::specification::SOURCES;
+use atomos_conformance::specification::cited::lapsed;
+use atomos_conformance::{
+    CHANGE_RULES, ChangeRule, Day, History, RULES, Rule, Scope, Step, Tree, check, check_history,
+    specification,
+};
 
 /// The book's files the input's parts become, in order.
 const PATHS: [&str; 4] = [
@@ -46,6 +53,36 @@ fn exercise(data: &[u8]) {
                 || finding.path == "CONTRIBUTING.md",
             "{finding}"
         );
+    }
+    // The day the book's rule over a change judges the tree on: any day
+    // will do, the same for every input.
+    let today = Day::from_unix_days(20_817);
+    let lapses = lapsed(tree.file(SOURCES), today);
+    let changed: Vec<ChangeRule> = CHANGE_RULES
+        .iter()
+        .filter(|rule| rule.paragraph.starts_with("\u{a7}7a."))
+        .copied()
+        .collect();
+    let history = History {
+        base: Step {
+            name: "the base".to_owned(),
+            tree: Tree::new(),
+        },
+        start: None,
+        steps: vec![Step {
+            name: "the input".to_owned(),
+            tree: tree.clone(),
+        }],
+        today,
+    };
+    for finding in check_history(&changed, &history).findings {
+        assert!(
+            finding.path.starts_with("docs/specification/") || finding.path == PATHS[3],
+            "{finding}"
+        );
+    }
+    for named in lapses.into_iter().flatten() {
+        assert!(named.starts_with(SOURCES), "{named}");
     }
     for requirement in specification::requirements(&tree) {
         assert!(

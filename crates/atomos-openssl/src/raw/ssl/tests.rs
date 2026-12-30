@@ -620,9 +620,9 @@ mod handshake {
     /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
     fn the_group_a_key_was_agreed_in_is_named_by_the_session() {
-        // Decided by: RFC 8446 4.2.7 and 4.2.8, RFC 8422 5.1.1 -- a client that
-        // offers one group agrees in that one -- by the names OpenSSL's
-        // table of groups gives (`openssl list -tls-groups`).
+        // Decided by: RFC 9846 4.3.7 and 4.3.8, RFC 8422 5.1.1 (TLS 1.2) --
+        // a client that offers one group agrees in that one -- by the names
+        // OpenSSL's table of groups gives (`openssl list -tls-groups`).
         for (groups, ciphers, newest, named) in [
             (
                 "X25519MLKEM768",
@@ -690,8 +690,8 @@ mod handshake {
     /// Verifies: REQ-CRYPTO-275, M4.15. Technique: partition. Oracle: specification.
     #[test]
     fn each_end_of_a_failed_handshake_says_what_the_two_did_not_share() {
-        // Oracle: RFC 8446 section 4.1.1 -- a server that finds no group in
-        // common ends with handshake_failure (40); and appendix D -- one that
+        // Oracle: RFC 9846 section 4.2.1 -- a server that finds no group in
+        // common ends with handshake_failure (40); and appendix E -- one that
         // finds no version in common with protocol_version (70). The server
         // says what it found missing, the client the alert it was sent.
         assert_eq!(
@@ -1763,7 +1763,7 @@ mod exporter {
         signer.sign_to_vec().expect("signed")
     }
 
-    /// RFC 8446 section 7.1's `HKDF-Expand-Label` of `secret`, at most one
+    /// RFC 9846 section 7.1's `HKDF-Expand-Label` of `secret`, at most one
     /// block of `digest` long: RFC 5869's first block, `T(1)`.
     fn expand_label(
         digest: MessageDigest,
@@ -1784,7 +1784,7 @@ mod exporter {
         block
     }
 
-    /// RFC 8446 section 7.5's `TLS-Exporter(label, context, length)` of the
+    /// RFC 9846 section 7.5's `TLS-Exporter(label, context, length)` of the
     /// exporter's secret `secret`.
     fn exporter(
         digest: MessageDigest,
@@ -1801,10 +1801,10 @@ mod exporter {
 
     /// Verifies: REQ-CRYPTO-278, REQ-CRYPTO-268. Technique: differential. Oracle: reference.
     #[test]
-    fn the_keys_are_rfc_8446_s_exporter_of_the_secret_openssl_s_own_client_logged() {
+    fn the_keys_are_rfc_9846_s_exporter_of_the_secret_openssl_s_own_client_logged() {
         // An oracle of another implementation: OpenSSL's command-line
         // client logs the session's exporter secret (NSS's key log), from
-        // which RFC 8446's derivation makes what the server is to export.
+        // which RFC 9846's derivation makes what the server is to export.
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let connect = format!(
             "127.0.0.1:{}",
@@ -1875,14 +1875,14 @@ mod exporter {
     }
 }
 
-/// The end of a TLS stream (decision 0261, amended 2026-12-23; RFC 8446
+/// The end of a TLS stream (decision 0261, amended 2026-12-23; RFC 9846
 /// section 6.1): the peer's `close_notify` alone reads as the end; a
 /// stream that ends anywhere else -- before a record, inside its header or
 /// its body, between the last record and the close, inside the close -- is
 /// `UnexpectedEof`, and nothing of a record it cut is read; a reset is the
 /// stream's own error. State transition over a session of this crate's
 /// server and client on a pair of sockets, the server's bytes after its
-/// handshake cut where each row says; decided by: RFC 8446 sections 5.2 and
+/// handshake cut where each row says; decided by: RFC 9846 sections 5.2 and
 /// 6.1, and `SSL_get_error(3)` of OpenSSL 3.5.
 mod end {
     use std::fmt;
@@ -1895,7 +1895,7 @@ mod end {
     /// What the server writes: one record of data.
     const GREETING: &[u8] = b"hello";
 
-    /// The bytes a TLS 1.3 record holds beside its content (RFC 8446
+    /// The bytes a TLS 1.3 record holds beside its content (RFC 9846
     /// section 5.2): its header of 5, the inner content type of 1 and the
     /// AEAD tag of 16 of every suite OpenSSL offers by default (AES-GCM
     /// and ChaCha20-Poly1305).
@@ -1904,7 +1904,7 @@ mod end {
     /// The greeting's record.
     const RECORD: usize = GREETING.len() + AROUND;
 
-    /// The close's record: an alert of 2 bytes (RFC 8446 section 6).
+    /// The close's record: an alert of 2 bytes (RFC 9846 section 6).
     const CLOSE: usize = 2 + AROUND;
 
     /// The server's socket, passing on of what is written after its
@@ -2011,7 +2011,7 @@ mod end {
         assert_eq!(
             written,
             RECORD + CLOSE,
-            "the records are as RFC 8446 lays them"
+            "the records are as RFC 9846 lays them"
         );
     }
 
@@ -2319,8 +2319,8 @@ mod start {
         }
     }
 
-    /// The types of the extensions a `ClientHello` (RFC 8446 section
-    /// 4.1.2) in its first record offers, in their order.
+    /// The types of the extensions a `ClientHello` (RFC 9846 section
+    /// 4.2.2) in its first record offers, in their order.
     fn extensions(record: &[u8]) -> Vec<u16> {
         let byte = |at: usize| usize::from(*record.get(at).expect("within the hello"));
         let two = |at: usize| byte(at) << 8 | byte(at + 1);

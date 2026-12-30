@@ -409,7 +409,7 @@ pub fn set_socket_reuseport(socket: impl AsFd, reuse: bool) -> Result<(), Errno>
 
 /// `setsockopt(TCP_NODELAY)`: whether a TCP socket sends what it is
 /// given at once, rather than holding a small segment back while one is
-/// unacknowledged (Nagle's algorithm, RFC 896): a server that writes each
+/// unacknowledged (Nagle's algorithm, RFC 9293 section 3.7.4): a server that writes each
 /// answer whole sets it.
 ///
 /// # Errors

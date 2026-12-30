@@ -867,7 +867,7 @@ mod tests {
 
     /// A stand-in digest for the tests: the length's bytes, repeated. The
     /// daemon's own is SHA-256 (atomos-testd's answer module, tested there
-    /// against FIPS 180-4's vectors).
+    /// against FIPS 180-2's example "abc" and the empty input's digest).
     fn stand_in(bytes: &[u8]) -> [u8; DIGEST] {
         [u8::try_from(bytes.len() % 256).unwrap_or_default(); DIGEST]
     }

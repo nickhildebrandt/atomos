@@ -37,7 +37,7 @@ pub enum Error {
     },
 }
 
-/// A pod's `uid`, in the form the API gives every object's: RFC 4122's, in
+/// A pod's `uid`, in the form the API gives every object's: RFC 9562's, in
 /// lower case.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Uid(String);
@@ -110,7 +110,7 @@ impl Pod {
         let uid = object
             .uid()
             .and_then(Uid::read)
-            .ok_or_else(|| malformed("metadata.uid", "RFC 4122 uid"))?;
+            .ok_or_else(|| malformed("metadata.uid", "RFC 9562 uid"))?;
         let Some(Value::Object(spec)) = object.member("spec") else {
             return Err(malformed("spec", "object"));
         };
@@ -227,7 +227,7 @@ mod tests {
         );
         assert_eq!(
             without(json!({"name": "p", "namespace": "n", "resourceVersion": "1", "uid": "x"})),
-            "the pod p's metadata.uid is missing or no RFC 4122 uid"
+            "the pod p's metadata.uid is missing or no RFC 9562 uid"
         );
         let node =
             object::read(br#"{"kind":"Node","metadata":{"name":"n","resourceVersion":"1"}}"#)
@@ -241,7 +241,7 @@ mod tests {
 
     /// Verifies: REQ-KUBERNETES-3. Technique: boundary. Oracle: specification.
     #[test]
-    fn a_uid_is_rfc_4122_s_form_in_lower_case() {
+    fn a_uid_is_rfc_9562_s_form_in_lower_case() {
         assert!(Uid::read(UID).is_some());
         for refused in [
             "",

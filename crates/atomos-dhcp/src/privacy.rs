@@ -102,7 +102,7 @@ pub struct Identity {
     /// The identity association's number (RFC 4361, section 6.1): stable
     /// for the interface.
     pub association: u32,
-    /// The machine's DUID (RFC 8415, section 11): its DUID-UUID (RFC 6355),
+    /// The machine's DUID (RFC 9915, section 11): its DUID-UUID (RFC 6355),
     /// two bytes of type 4 and the machine's UUID.
     pub duid: Vec<u8>,
     /// Its host name, one label; empty where the machine has none, which

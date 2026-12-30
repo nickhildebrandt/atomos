@@ -9,7 +9,7 @@
 //! writer, and the tests' server on the loopback. A client speaks NTP
 //! version 4 alone, and only as NTS protects it; a server answers a request
 //! over NTS, and a plain one of version 4 or 3 in its own version (RFC 5905
-//! section 7.3 and RFC 4330 section 5: the answer carries the request's
+//! sections 7.3 and 14, figure 31: the answer carries the request's
 //! version), for the devices of a network that speak no NTS (Q-263).
 
 mod extension;

@@ -63,7 +63,7 @@ mod tests {
     #[test]
     fn the_kernel_s_sha256_is_sha256_of_all_it_is_written() {
         // FIPS 180-2's examples: one block, and a million bytes -- more than
-        // the kernel hashes in one step -- in one write.
+        // the kernel hashes in one step -- in one write (FIPS 180-4 prints none).
         assert_eq!(
             sha256(b"abc").expect("hashed"),
             [

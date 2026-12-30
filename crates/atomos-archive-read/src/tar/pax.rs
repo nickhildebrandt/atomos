@@ -2,7 +2,7 @@
 
 //! atomos's own.
 //!
-//! A pax extended header's records read (POSIX.1-2001, `pax`'s "pax
+//! A pax extended header's records read (POSIX.1-2024, `pax`'s "pax
 //! Extended Header"): each `<length> <keyword>=<value>\n`, its length
 //! counting the whole record, its own digits included.
 

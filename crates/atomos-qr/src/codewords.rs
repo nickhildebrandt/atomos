@@ -4,7 +4,7 @@
 //! to the version's count rather than a fixed buffer of the largest are
 //! atomos's own.
 //!
-//! A symbol's codewords (ISO/IEC 18004:2015 sections 7.7 and 7.8): read
+//! A symbol's codewords (ISO/IEC 18004:2024 sections 7.7 and 7.8): read
 //! from its modules two columns at a time, up and down from the bottom
 //! right, past every function pattern, the data mask undone; and its data
 //! codewords, its blocks taken apart and each corrected.
@@ -206,7 +206,7 @@ mod tests {
     /// Verifies: REQ-QR-3. Technique: partition, exhaustive. Oracle: specification.
     #[test]
     fn the_encoding_region_holds_the_codewords_and_the_remainder_bits() {
-        // ISO/IEC 18004:2015 table 1: the remainder bits of each version.
+        // ISO/IEC 18004:2024 table 1: the remainder bits of each version.
         let remainder = |version: u8| match version {
             2..=6 => 7,
             14..=20 | 28..=34 => 3,

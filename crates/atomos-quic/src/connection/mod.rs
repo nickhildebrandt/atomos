@@ -659,7 +659,7 @@ impl Connection {
     }
 
     /// Fills `output` with keying material exported from the connection's
-    /// TLS session under `label` and `context` (RFC 8446 section 7.5):
+    /// TLS session under `label` and `context` (RFC 9846 section 7.5):
     /// what the link attestation's evidence is bound to its session by.
     ///
     /// # Errors

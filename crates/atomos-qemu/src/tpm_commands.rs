@@ -11,7 +11,7 @@
 //! sixteen to a line in hexadecimal. A command's first ten bytes are its
 //! header, its code the last four of them, and its first handle the four
 //! after; an answer's are its code, the response code, in the same place
-//! (TPM 2.0 Library, Part 1, 18.2 and 18.3).
+//! (TPM 2.0 Library 185, Part 1, 15.2 and 15.3).
 //!
 //! ## A policy session failed, and by what
 //!

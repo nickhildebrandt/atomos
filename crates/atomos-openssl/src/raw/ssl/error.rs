@@ -30,7 +30,7 @@ pub enum Error {
     #[error("the TLS session waits to write to its stream")]
     WantWrite(#[source] Option<io::Error>),
     /// The stream ended before the session did: no `close_notify` came
-    /// from the peer, so what was read may be cut short -- RFC 8446 section
+    /// from the peer, so what was read may be cut short -- RFC 9846 section
     /// 6.1's truncation. OpenSSL's errors say it
     /// (`SSL_R_UNEXPECTED_EOF_WHILE_READING`).
     #[error("the stream of the TLS session ended without the peer's close_notify")]
@@ -225,7 +225,7 @@ mod tests {
     /// OpenSSL's `<openssl/sslerr.h>` and `<openssl/ssl.h>` -- a
     /// received alert is the reason `SSL_AD_REASON_OFFSET` and its number
     /// (`SSL_R_SSLV3_ALERT_HANDSHAKE_FAILURE` 1040, `SSL_R_TLSV1_ALERT_
-    /// PROTOCOL_VERSION` 1070), an alert's number one byte (RFC 8446
+    /// PROTOCOL_VERSION` 1070), an alert's number one byte (RFC 9846
     /// section 6); every other reason says nothing unshared.
     #[test]
     fn a_reason_says_what_was_unshared_by_its_number_alone() {

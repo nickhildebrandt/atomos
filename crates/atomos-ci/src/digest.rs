@@ -39,7 +39,7 @@ pub fn of_file(path: &Path) -> Result<String, io::Error> {
 mod tests {
     use super::{of_bytes, of_file};
 
-    /// FIPS 180-4's SHA-256 of "abc" (its example B.1).
+    /// FIPS 180-2's SHA-256 of "abc" (its example B.1; 180-4 prints none).
     const ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
     /// The SHA-256 of nothing.
@@ -48,7 +48,7 @@ mod tests {
     /// Verifies: REQ-CI-26; REQ-CI-607.
     /// Technique: known answer, at the boundary of the input's length (none,
     /// three bytes), each form; and error guessing, a file that is not there.
-    /// Oracle: FIPS 180-4's SHA-256 of "abc" (example B.1) and of the empty
+    /// Oracle: FIPS 180-2's SHA-256 of "abc" (example B.1) and of the empty
     /// message, as `sha256sum` wrote them -- sixty-four lower-case digits.
     #[test]
     fn bytes_and_a_file_are_digested_as_fips_180_4_answers_and_a_missing_file_is_said() {

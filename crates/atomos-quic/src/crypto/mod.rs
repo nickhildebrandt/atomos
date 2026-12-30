@@ -384,7 +384,7 @@ impl Session {
     }
 
     /// Fills `output` with keying material exported under `label` and
-    /// `context` (RFC 8446 section 7.5), once the handshake is complete.
+    /// `context` (RFC 9846 section 7.5), once the handshake is complete.
     pub(crate) fn export_keying_material(
         &self,
         output: &mut [u8],
@@ -402,7 +402,7 @@ impl Session {
 /// it had none.
 impl From<provider::Failed> for TransportError {
     fn from(failed: provider::Failed) -> Self {
-        /// TLS's `handshake_failure` alert (RFC 8446 section 6.2).
+        /// TLS's `handshake_failure` alert (RFC 9846 section 6.2).
         const HANDSHAKE_FAILURE: u8 = 40;
         Self {
             code: crate::TransportErrorCode::crypto(failed.alert().unwrap_or(HANDSHAKE_FAILURE)),

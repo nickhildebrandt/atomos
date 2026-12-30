@@ -78,7 +78,8 @@ fn pin_of(bytes: &[u8]) -> Pin {
 /// catalogue of requirements, groups and an enhancement). Oracle:
 /// specification -- the catalogue's requirements by their `label` and
 /// `alt-identifier` in document order, its SHA-256 as `sha256sum` writes
-/// it (FIPS 180-4's digest of the empty document named for comparison).
+/// it (the empty document's SHA-256, a value no FIPS prints, named for
+/// comparison).
 ///
 /// Class: P.
 #[test]

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The handshake messages a TLS observer reads (RFC 8446 section 4, RFC
+//! The handshake messages a TLS observer reads (RFC 9846 section 4, RFC
 //! 5246 section 7.4): a client's and a server's hello, with every
 //! extension kept in its order, and the certificates of TLS 1.2's
 //! `Certificate` message, each the DER bytes it is.
@@ -12,30 +12,30 @@
 
 /// A TLS extension's type: the server's name (RFC 6066 section 3).
 pub const SERVER_NAME: u16 = 0;
-/// A TLS extension's type: the groups a client supports (RFC 8446 section
-/// 4.2.7; `elliptic_curves` in RFC 4492).
+/// A TLS extension's type: the groups a client supports (RFC 9846 section
+/// 4.3.7; `elliptic_curves` in RFC 4492).
 pub const SUPPORTED_GROUPS: u16 = 10;
 /// A TLS extension's type: the point formats of RFC 4492 section 5.1.2.
 pub const POINT_FORMATS: u16 = 11;
-/// A TLS extension's type: the signature algorithms (RFC 8446 section
-/// 4.2.3).
+/// A TLS extension's type: the signature algorithms (RFC 9846 section
+/// 4.3.3).
 pub const SIGNATURE_ALGORITHMS: u16 = 13;
 /// A TLS extension's type: application-layer protocol negotiation (RFC
 /// 7301).
 pub const ALPN: u16 = 16;
 /// A TLS extension's type: the versions a client offers, or the one a
-/// server chose (RFC 8446 section 4.2.1).
+/// server chose (RFC 9846 section 4.3.1).
 pub const SUPPORTED_VERSIONS: u16 = 43;
 
 /// A TLS extension's type: the early data a client of TLS 1.3 sends before
-/// its handshake ended (RFC 8446 section 4.2.10).
+/// its handshake ended (RFC 9846 section 4.3.10).
 pub const EARLY_DATA: u16 = 42;
 
-/// The protocol number of TLS 1.3 (RFC 8446 section 4.2.1).
+/// The protocol number of TLS 1.3 (RFC 9846 section 4.3.1).
 pub const TLS_1_3: u16 = 0x0304;
 
 /// The random bytes that make a server's hello a `HelloRetryRequest`: the
-/// SHA-256 of `"HelloRetryRequest"` (RFC 8446 section 4.1.3).
+/// SHA-256 of `"HelloRetryRequest"` (RFC 9846 section 4.2.3).
 pub const RETRY: [u8; 32] = [
     0xcf, 0x21, 0xad, 0x74, 0xe5, 0x9a, 0x61, 0x11, 0xbe, 0x1d, 0x8c, 0x02, 0x1e, 0x65, 0xb8, 0x91,
     0xc2, 0xa2, 0x11, 0x16, 0x7a, 0xbb, 0x8c, 0x5e, 0x07, 0x9e, 0x09, 0xe2, 0xc8, 0xa8, 0x33, 0x9c,
@@ -46,7 +46,7 @@ pub const RETRY: [u8; 32] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("a {field} that runs past its message or holds what it may not")]
 pub struct Malformed {
-    /// The field, as RFC 8446 names it.
+    /// The field, as RFC 9846 names it.
     pub field: &'static str,
 }
 
@@ -59,7 +59,7 @@ pub struct Extension {
     pub data: Vec<u8>,
 }
 
-/// A client's hello (RFC 8446 section 4.1.2; RFC 5246 section 7.4.1.2).
+/// A client's hello (RFC 9846 section 4.2.2; RFC 5246 section 7.4.1.2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClientHello {
     /// `legacy_version`: the version a client of TLS 1.2 or older asks
@@ -77,7 +77,7 @@ pub struct ClientHello {
     pub extensions: Vec<Extension>,
 }
 
-/// A server's hello (RFC 8446 section 4.1.3; RFC 5246 section 7.4.1.3).
+/// A server's hello (RFC 9846 section 4.2.3; RFC 5246 section 7.4.1.3).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerHello {
     /// `legacy_version`.
@@ -379,8 +379,8 @@ impl ClientHello {
         protocols
     }
 
-    /// The versions it offers in `supported_versions` (RFC 8446 section
-    /// 4.2.1), in their order; none where it sends no such extension or a
+    /// The versions it offers in `supported_versions` (RFC 9846 section
+    /// 4.3.1), in their order; none where it sends no such extension or a
     /// malformed one.
     #[must_use]
     pub fn versions(&self) -> Vec<u16> {
@@ -392,7 +392,7 @@ impl ClientHello {
             .unwrap_or_default()
     }
 
-    /// The groups it supports (RFC 8446 section 4.2.7), in their order.
+    /// The groups it supports (RFC 9846 section 4.3.7), in their order.
     #[must_use]
     pub fn groups(&self) -> Vec<u16> {
         self.extension(SUPPORTED_GROUPS)
@@ -415,7 +415,7 @@ impl ClientHello {
             .unwrap_or_default()
     }
 
-    /// The signature algorithms it supports (RFC 8446 section 4.2.3), in
+    /// The signature algorithms it supports (RFC 9846 section 4.3.3), in
     /// their order.
     #[must_use]
     pub fn signature_algorithms(&self) -> Vec<u16> {
@@ -431,7 +431,7 @@ impl ClientHello {
             .unwrap_or_default()
     }
 
-    /// Whether an extension's type comes twice, which RFC 8446 section 4.2
+    /// Whether an extension's type comes twice, which RFC 9846 section 4.3
     /// forbids.
     #[must_use]
     pub fn repeats_an_extension(&self) -> bool {
@@ -447,7 +447,7 @@ impl ServerHello {
     }
 
     /// Whether it is a `HelloRetryRequest`, which asks the client for
-    /// another hello and chooses nothing yet (RFC 8446 section 4.1.4).
+    /// another hello and chooses nothing yet (RFC 9846 section 4.2.4).
     #[must_use]
     pub fn retries(&self) -> bool {
         self.random == RETRY
@@ -460,7 +460,7 @@ impl ServerHello {
     }
 
     /// The version it chose: `supported_versions`'s where it sends the
-    /// extension (TLS 1.3, RFC 8446 section 4.2.1), else its
+    /// extension (TLS 1.3, RFC 9846 section 4.3.1), else its
     /// `legacy_version`.
     #[must_use]
     pub fn chosen_version(&self) -> u16 {

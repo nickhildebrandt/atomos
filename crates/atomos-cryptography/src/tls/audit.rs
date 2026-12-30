@@ -81,7 +81,7 @@ pub enum Version {
     Tls11,
     /// TLS 1.2 (RFC 5246).
     Tls12,
-    /// TLS 1.3 (RFC 8446).
+    /// TLS 1.3 (RFC 9846).
     Tls13,
 }
 
@@ -1082,8 +1082,10 @@ mod tests {
 
     #[test]
     fn a_name_no_hello_can_carry_is_no_handshake_begun() {
-        // A server name of more than 255 bytes, which the extension cannot
-        // carry (RFC 6066 section 3): OpenSSL refuses to begin.
+        // A server name of more than 255 bytes: the extension's field could
+        // carry it (up to 2^16-1), but its host name is a DNS name (RFC 6066
+        // section 3), which is 255 bytes at most (RFC 1035 section 2.3.4), and
+        // OpenSSL refuses to begin.
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();
         let long = format!("{}.test", "a".repeat(256));

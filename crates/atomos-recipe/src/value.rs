@@ -403,8 +403,8 @@ impl TryFrom<Vec<Citation>> for Citations {
     }
 }
 
-/// An SPDX licence expression (SPDX specification 3.0, annex "SPDX License
-/// Expressions"): identifiers joined by `AND`, `OR` and `WITH`, grouped by
+/// An SPDX licence expression (SPDX specification 3.0.1, annex B, "SPDX license
+/// expressions"): identifiers joined by `AND`, `OR` and `WITH`, grouped by
 /// parentheses -- what a release's own files say it is licensed under.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(try_from = "String")]

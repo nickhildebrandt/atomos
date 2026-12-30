@@ -4,7 +4,7 @@
 //! are atomos's own.
 //!
 //! QR codes read from a greyscale image (decision 0265; ISO/IEC
-//! 18004:2015): the Camera's viewfinder frames, read for a code to act on.
+//! 18004:2024): the Camera's viewfinder frames, read for a code to act on.
 //!
 //! It is rqrr adopted, and with it quirc's algorithm, in five steps:
 //!
@@ -85,7 +85,7 @@ pub use grey::{Grey, LONGEST_SIDE, MOST_PIXELS};
 pub use payload::{CharacterSet, Part, Payload, Run};
 
 /// The readings a frame is read in, in turn, until one reads a symbol:
-/// dark on light, then light on dark (section 6.2's reflectance
+/// dark on light, then light on dark (section 5.2's reflectance
 /// reversal), each first by the block threshold and then by the midpoint
 /// (measurement 0331: the block threshold reads more symbols blurred, the
 /// midpoint more of two or three pixels a module, turned or in
@@ -104,7 +104,7 @@ const READINGS: [(bool, threshold::Threshold); 4] = [
 /// from the top, then those not read, the one whose function patterns the
 /// image holds best first --: the same image gives the same answer, in the
 /// same order. The image is read dark on light by the block threshold,
-/// then by the midpoint, then light on dark by each (section 6.2's
+/// then by the midpoint, then light on dark by each (section 5.2's
 /// reflectance reversal), and the first reading that reads a symbol is the
 /// answer; where none reads one, the first that found a symbol not read.
 /// The symbols found light on dark say so.

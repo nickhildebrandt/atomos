@@ -416,3 +416,16 @@ one", and the service, which replaced `UPower`, said no time. Now:
   mains with every battery at rest, still by the kernel's announcements
   alone. What a reading passes over is said once while it stays so, not
   at every reading.
+
+## Amended 2026-12-30 (block normeditions2): Unicode 18.0
+
+The Decision's list of what a hold's reason may not hold names its
+default-ignorable characters "(Unicode 16)". It now reads Unicode 18.0,
+the edition of the repository's own character database
+(`crates/atomos-terminal-text/data/character-database/`,
+DerivedGeneralCategory-18.0.0 and DerivedCoreProperties-18.0.0) and the
+one `atomos-power`'s `is_format` names (`crates/atomos-power/src/interface.rs`).
+The line above is left as written. What the service refuses is unchanged:
+the list in `is_format` did not change, and it holds exactly the 4,208
+code points that are Cf, Zl, Zp or `Default_Ignorable_Code_Point` in those
+two files of UCD 18.0 (compared on 2026-12-30).

@@ -415,7 +415,7 @@ mod tests {
     }
 
     /// The public area of an anchor key on P-256, its point the curve's
-    /// generator (FIPS 186-4, D.1.2.3), with `attributes`.
+    /// generator (SP 800-186, 3.2.1.3), with `attributes`.
     fn loaded(kind: Kind, attributes: u32) -> ObjectPublic {
         ObjectPublic {
             kind,

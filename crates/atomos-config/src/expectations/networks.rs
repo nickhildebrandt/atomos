@@ -1452,8 +1452,10 @@ const LEAKED: &str = "/etc/NetworkManager/system-connections/zz-atomos-broken";
 /// An address that is nobody's (RFC 5737), for a moment where another was.
 const ANOTHER: std::net::Ipv4Addr = std::net::Ipv4Addr::new(198, 51, 100, 254);
 
-/// A card's address that is nobody's: locally administered, in the block
-/// IANA keeps for documentation (RFC 7042).
+/// A card's address that is nobody's: unicast and locally administered, its
+/// first octet's X bit set (RFC 9542 section 2.1.1), so no maker's -- the
+/// documentation address `00-00-5E-00-53-01` (section 2.1.4) with that bit
+/// set, which puts it outside IANA's block.
 const ANOTHER_CARD: &str = "02:00:5e:00:53:01";
 
 /// An address and prefix other than `address`.

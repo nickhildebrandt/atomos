@@ -34,7 +34,7 @@ pub enum Compression {
 /// What holds the entries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Container {
-    /// A tar archive, POSIX.1-2001's pax and GNU's.
+    /// A tar archive, POSIX.1-2024's pax and GNU's.
     Tar,
     /// A ZIP archive, PKWARE's APPNOTE.
     Zip,

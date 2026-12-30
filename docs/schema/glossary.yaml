@@ -717,7 +717,7 @@ keys:
     shape: value
     variations: [test_kind]
     source: standard
-    reference: POSIX.1-2017
+    reference: POSIX.1-2024
     not: [gid]
 
   - word: groups
@@ -725,7 +725,7 @@ keys:
     form: plural
     shape: values
     source: standard
-    reference: POSIX.1-2017
+    reference: POSIX.1-2024
     not: [gids, memberships, roles, teams]
 
   - word: hardware
@@ -958,7 +958,7 @@ keys:
     form: singular
     shape: value
     source: standard
-    reference: POSIX.1-2017
+    reference: POSIX.1-2024
     not: [language, lang]
 
   - word: location
@@ -1171,7 +1171,7 @@ keys:
     form: singular
     shape: reference
     source: standard
-    reference: POSIX.1-2017
+    reference: POSIX.1-2024
     not: [user, uid]
 
   - word: package
@@ -1342,7 +1342,7 @@ keys:
     form: singular
     shape: value
     source: standard
-    reference: POSIX.1-2017
+    reference: POSIX.1-2024
     not: [pid, program]
 
   - word: project
@@ -1874,7 +1874,7 @@ keys:
     shape: value
     variations: [test_kind]
     source: standard
-    reference: RFC 8446
+    reference: RFC 9846
     not: [https, ssl, certificate]
 
   - word: tls_name
@@ -1914,7 +1914,7 @@ keys:
     form: singular
     shape: value
     source: standard
-    reference: POSIX.1-2017
+    reference: POSIX.1-2024
     not: [id, user_id, number]
 
   - word: unit

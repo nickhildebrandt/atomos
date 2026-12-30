@@ -668,7 +668,7 @@ mod tests {
     /// Technique: partition -- crates.io's index: an entry served, none
     /// (404), a server error, an entry out of its form; a `.crate` served
     /// and its files read beneath its one directory with their SHA-256 --
-    /// FIPS 180-4's of "abc" (example B.1) -- one of another checksum, one
+    /// FIPS 180-2's of "abc" (example B.1) -- one of another checksum, one
     /// not served, one with a file outside its directory, one that is no
     /// archive.
     #[test]

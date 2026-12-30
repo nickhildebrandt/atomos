@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! tar archives (POSIX.1-2001's `pax` and `ustar` interchange formats)
+//! tar archives (POSIX.1-2024's `pax` and `ustar` interchange formats)
 //! written to a stream, and what a reader and a writer of them share: the
 //! kinds of member and the header's [`layout`]. Reading is
 //! `atomos-archive-read`'s.

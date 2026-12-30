@@ -246,7 +246,7 @@ impl Placement {
 
     /// Whether both lines between its finder patterns change as a timing
     /// pattern does ([`TIMING_SHARE`]) -- a symbol has two timing
-    /// patterns (ISO/IEC 18004:2015 6.3.5) --, not only the one of the
+    /// patterns (ISO/IEC 18004:2024 5.3.5) --, not only the one of the
     /// larger count.
     pub(crate) fn has_both_timing_patterns(&self) -> bool {
         self.timed_both
@@ -441,7 +441,7 @@ fn measured_version(
 
 /// The least share of the modules between two finder patterns' inner
 /// rings a timing line changes at, and the inverse the most. A timing
-/// pattern alternates module by module (ISO/IEC 18004:2015 6.3.5), so its
+/// pattern alternates module by module (ISO/IEC 18004:2024 5.3.5), so its
 /// line changes at every one; a line through data, or across two
 /// symbols, at about every other; one across a finer texture than the
 /// modules, at more than one. Three patterns whose line of the larger
@@ -884,7 +884,7 @@ mod tests {
     }
 
     /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle:
-    /// specification (ISO/IEC 18004:2015 6.3.5: a timing pattern
+    /// specification (ISO/IEC 18004:2024 5.3.5: a timing pattern
     /// alternates module by module).
     #[test]
     fn a_line_that_changes_at_fewer_than_three_quarters_of_its_modules_is_no_timing_pattern() {
