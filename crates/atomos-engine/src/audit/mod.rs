@@ -298,6 +298,31 @@
 //! is one of neither. Asked here, once every package is in,
 //! since a package after the kernel's step may write there.
 //!
+//! **State set again at every start** (D-20261226-1659, D-20261226-1701).
+//! `systemd-tmpfiles` applies every line of a `tmpfiles.d` file at every
+//! start: on a place in memory that is how the place comes to be, and on a
+//! place that outlives the start -- a dataset, a filesystem of `mounts`, the
+//! ESP -- it puts back an owner or a mode a person changed, and makes a
+//! place again that was deleted or lost with its dataset, without a word:
+//! the repair of a departure atomos never makes by itself
+//! (D-20261223-0423-2). Every file systemd reads is read, by its grammar
+//! ([`crate::tmpfiles`]), and every command whose program is directly one
+//! that changes a place's state of a service a package brings that runs
+//! -- enabled by a link of the machine's or of the packages' own, with the
+//! packages' drop-ins -- or of a person's `services:`; atomos's own units
+//! are its modules' decisions, held by their tests. A line, of its kind
+//! but `C` and the recursive `Z`, `A`, `T`, `H` and `K`, acts at its path's
+//! own mount: systemd's cleaning and removal skip every other one. A line or a
+//! command that reaches a persistent place of the machine is refused,
+//! naming the file, the line and the place, unless the closed list
+//! [`atomos_config::repairs::RepairDebt`] still names it -- or it is a
+//! person's own, `files:` or `services:`, which the build says. A security
+//! invariant of class S (decision 0279): a package's file is not written
+//! through atomos's one writer, which writes a line for a place in memory
+//! alone. Which places are persistent is the configuration's, so the build
+//! asks it with them
+//! ([`crate::tmpfiles::set_again::nothing_set_again_at_start`]).
+//!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached. What is the person's own -- a
 //! package the project alone adds -- is told instead, as the journal's
@@ -320,6 +345,7 @@ use atomos_debian::status;
 use atomos_modulekit::rootfs::{Content, LastComponent, Owner, Rootfs};
 
 use crate::plan::Plan;
+use crate::tmpfiles;
 use crate::units::{Input, Loaded, Manager, Output, SHIPPED, WRITTEN, services, services_of};
 
 pub use cards::{every_card_waits_for_the_firewall, no_boot_target_waits_for_a_card};
@@ -876,6 +902,45 @@ pub enum Carries {
         path: String,
         /// What it carries: its mode's bits, or its capabilities.
         raises: String,
+    },
+
+    /// A line or a command that sets a persistent place's state again at
+    /// every start.
+    #[error(
+        "{file:?} in the finished image{at} sets the state of {place}, {what}, again at every \
+         start: {said}. A place that outlives a start is given its state once, by what makes it \
+         -- the build, Setup, the act that makes the pool, the dataset or the home -- and a \
+         departure from it is said, never put right (D-20261226-1659, D-20261226-1701, \
+         D-20261223-0423-2): a line of tmpfiles.d is written for a place in memory alone. Leave \
+         out what brings it, or have the owner name it on the closed list \
+         atomos_config::repairs::RepairDebt, with the brief that removes it",
+        at = line.map_or_default(|line| format!(", at line {line},"))
+    )]
+    SetAgain {
+        /// The `tmpfiles.d` file or the unit, absolute.
+        file: String,
+        /// The line's number, where it is a `tmpfiles.d` file's.
+        line: Option<usize>,
+        /// What it says.
+        said: String,
+        /// The persistent place it reaches.
+        place: String,
+        /// What the place is.
+        what: String,
+    },
+
+    /// A `tmpfiles.d` file whose line does not read as `systemd-tmpfiles`
+    /// reads it.
+    #[error(
+        "{file:?} in the finished image is a tmpfiles.d file systemd-tmpfiles reads at every \
+         start, and its {why}: what is not read cannot be judged, so it is not taken for a line \
+         that sets nothing. Mend the line, or leave out what brings it"
+    )]
+    UnreadTmpfiles {
+        /// The file, absolute.
+        file: String,
+        /// The line, and why.
+        why: tmpfiles::Refused,
     },
 
     /// A bus's service file no bus starts a service by.
@@ -2911,56 +2976,4 @@ fn no_log_of_its_own(image: &Rootfs) -> Result<(), Carries> {
 }
 
 #[cfg(test)]
-mod tests {
-    //! What a unit file or a drop-in systemd refuses a line of comes to.
-
-    use atomos_modulekit::rootfs::Rootfs;
-
-    use super::{Carries, starts_what_the_image_has};
-
-    /// Verifies: a unit file or a drop-in systemd refuses a line of is
-    /// said, naming it, and what a drop-in says before the line is judged,
-    /// as systemd 257 reads it (measured 2026-12-28: a drop-in keeps its
-    /// lines before a refused header, a unit's own file loads nothing).
-    /// Technique: partition by the file's kind. Oracle: the measurement.
-    #[test]
-    fn a_unit_systemd_refuses_a_line_of_is_refused_naming_it() {
-        let image = Rootfs::new();
-        let broken = b"[Service]\nExecStartPre=/usr/bin/busybox\n[Broken\nType=simple\n";
-        let drop_in = "etc/systemd/system/ssh.service.d/atomos.conf";
-        // A drop-in: what it starts before the refused line is judged first.
-        let judged = starts_what_the_image_has(&image, drop_in, broken);
-        assert!(
-            matches!(
-                &judged,
-                Err(Carries::Unstartable { unit, program, .. })
-                    if unit == "/etc/systemd/system/ssh.service.d/atomos.conf"
-                        && program == "/usr/bin/busybox"
-            ),
-            "{judged:?}"
-        );
-        // A unit's own file starts nothing; a drop-in that starts nothing
-        // before it: the line is said, with its place.
-        for (path, text) in [
-            ("etc/systemd/system/site.service", &broken[..]),
-            (drop_in, &b"[Service]\nType=simple\n[Broken\n"[..]),
-        ] {
-            let refused = starts_what_the_image_has(&image, path, text);
-            assert!(
-                matches!(&refused, Err(Carries::RefusedUnit { .. })),
-                "{path}: {refused:?}"
-            );
-            let said = refused.err().map(|refused| atomos_error::said(&refused));
-            assert_eq!(
-                said,
-                Some(format!(
-                    "\"/{path}\" in the finished image holds a line systemd refuses, so systemd \
-                     reads nothing of it past that line -- of a unit's own file, nothing at all \
-                     -- and nothing said there is started. A unit comes from a package in \
-                     `packages`, whose file it is to mend, or from a module, which writes none \
-                     systemd refuses: 3:1: the section header \"[Broken\" does not end in `]`"
-                ))
-            );
-        }
-    }
-}
+mod tests;
