@@ -28,13 +28,15 @@ use std::path::Path;
 use std::rc::Rc;
 
 use crate::age;
+use crate::context::Shortfall;
 use crate::cursor::{CursorDevice, Granted};
 use crate::display::{self, Display, Inner};
 use crate::error::Error;
 use crate::format::Format;
 use crate::geometry::Size;
+use crate::khronos;
 use crate::raw;
-use crate::renderer::{Context, Frame, Renderer, made_here};
+use crate::renderer::{EglContext, Frame, Renderer, made_here};
 
 /// The format of every surface's buffers: XRGB8888, which every scanout
 /// plane takes.
@@ -158,7 +160,8 @@ impl Display {
     ///
     /// When the node is no DRM node, the software rasteriser is forced on
     /// EGL alone, GBM cannot be had on the node, the display as for
-    /// [`Display::surfaceless`], or no config draws into XRGB8888.
+    /// [`Display::surfaceless`], or no config draws OpenGL ES 3 into
+    /// XRGB8888 -- [`Error::BelowFloor`] where one draws 2 alone.
     pub fn gbm(node: OwnedFd) -> Result<Self, Error> {
         display(node)
     }
@@ -184,37 +187,67 @@ fn display(node: OwnedFd) -> Result<Display, Error> {
     };
     let extensions = display::checked(&handle, version)?;
     device.buffer_age = display::required(&extensions, "EGL_EXT_buffer_age").is_ok();
-    let attributes = [
-        raw::EGL_SURFACE_TYPE,
-        raw::EGL_WINDOW_BIT,
-        raw::EGL_RENDERABLE_TYPE,
-        raw::EGL_OPENGL_ES2_BIT,
-        raw::EGL_RED_SIZE,
-        8,
-        raw::EGL_GREEN_SIZE,
-        8,
-        raw::EGL_BLUE_SIZE,
-        8,
-        raw::EGL_NONE,
-    ];
-    let count = raw::config_count(&handle, &attributes)?;
-    let configs = raw::choose_configs(&handle, &attributes, count)?;
-    let config = configs
-        .into_iter()
-        .find(|config| {
-            raw::config_attribute(&handle, *config, raw::EGL_NATIVE_VISUAL_ID)
-                .is_ok_and(|visual| visual == SCANOUT.fourcc().cast_signed())
-        })
-        .ok_or(Error::NoConfig)?;
+    let config = chosen(scanout_configs(&handle)?)?;
     Ok(Display {
         inner: Rc::new(Inner {
             dmabuf: raw::dmabuf_queries(&extensions),
+            robustness: display::has(&extensions, display::ROBUSTNESS),
+            native_fences: display::has(&extensions, display::NATIVE_FENCES),
             handle,
             version,
             config: Some(config),
             device: Some(device),
             retire: raw::destroy_context,
         }),
+    })
+}
+
+/// The configs of `handle` that draw OpenGL ES into a window of XRGB8888,
+/// each with the APIs it renders (`EGL_RENDERABLE_TYPE`), in EGL's order:
+/// asked of OpenGL ES 2, which every config of 3 renders too, so that one
+/// question also says where the driver has 2 alone.
+fn scanout_configs(handle: &raw::DisplayHandle) -> Result<Vec<(raw::ConfigHandle, i32)>, Error> {
+    let attributes = [
+        khronos::EGL_SURFACE_TYPE,
+        khronos::EGL_WINDOW_BIT,
+        khronos::EGL_RENDERABLE_TYPE,
+        khronos::EGL_OPENGL_ES2_BIT,
+        khronos::EGL_RED_SIZE,
+        8,
+        khronos::EGL_GREEN_SIZE,
+        8,
+        khronos::EGL_BLUE_SIZE,
+        8,
+        khronos::EGL_NONE,
+    ];
+    let count = raw::config_count(handle, &attributes)?;
+    let configs = raw::choose_configs(handle, &attributes, count)?;
+    let attribute = |config, name| raw::config_attribute(handle, config, name).unwrap_or(0);
+    Ok(configs
+        .into_iter()
+        .filter(|config| {
+            attribute(*config, khronos::EGL_NATIVE_VISUAL_ID) == SCANOUT.fourcc().cast_signed()
+        })
+        .map(|config| (config, attribute(config, khronos::EGL_RENDERABLE_TYPE)))
+        .collect())
+}
+
+/// The first of a display's scanout `configs` -- each with the APIs it
+/// renders -- that renders OpenGL ES 3. Where there is none the display is
+/// below atomos's floor (D-20261224-1343) if a config of 2 alone is there,
+/// said as a refused context of 3 says it; else it has no config at all.
+fn chosen<C>(configs: impl IntoIterator<Item = (C, i32)>) -> Result<C, Error> {
+    let mut gles_2 = false;
+    for (config, renderable) in configs {
+        if renderable & khronos::EGL_OPENGL_ES3_BIT != 0 {
+            return Ok(config);
+        }
+        gles_2 = true;
+    }
+    Err(if gles_2 {
+        Error::BelowFloor(Shortfall::Gles)
+    } else {
+        Error::NoConfig
     })
 }
 
@@ -225,7 +258,7 @@ fn display(node: OwnedFd) -> Result<Display, Error> {
 /// back into, is destroyed only after the last of them (GR-10).
 #[derive(Debug)]
 pub(crate) struct Window {
-    context: Rc<Context>,
+    context: Rc<EglContext>,
     surface: raw::SurfaceHandle,
     // Declared after the EGL surface, so dropped after it (GR-10).
     gbm: raw::GbmSurface,
@@ -335,7 +368,7 @@ impl GbmTarget {
             raw::query_surface(
                 &window.context.display().handle,
                 Some(&window.surface),
-                raw::EGL_BUFFER_AGE_EXT,
+                khronos::EGL_BUFFER_AGE_EXT,
             )
         })
     }
@@ -465,9 +498,29 @@ mod tests {
     use std::os::fd::OwnedFd;
 
     use super::{
-        drm_number, is_drm_number, is_software, is_software_for_egl_only, is_true, render_node_of,
+        chosen, drm_number, is_drm_number, is_software, is_software_for_egl_only, is_true,
+        render_node_of,
     };
-    use crate::{Display, Error};
+    use crate::{Display, Error, Shortfall};
+
+    /// A GBM display's scanout config is the first that renders OpenGL ES
+    /// 3; one whose driver has OpenGL ES 2 alone is below the floor, said
+    /// as REQ-RENDERER-1 says it; one with no config has none.
+    /// Technique: decision-table. Oracle: specification (D-20261224-1343).
+    #[test]
+    fn a_display_with_opengl_es_2_alone_is_below_the_floor() {
+        // EGL_OPENGL_ES2_BIT, EGL_OPENGL_ES3_BIT and both.
+        let (two, three, both) = (0x4, 0x40, 0x44);
+        assert_eq!(chosen([(1, two), (2, both), (3, three)]).ok(), Some(2));
+        assert_eq!(chosen([(1, three)]).ok(), Some(1));
+        let below = chosen([(1, two), (2, two)]).expect_err("2 alone");
+        assert!(matches!(below, Error::BelowFloor(Shortfall::Gles)));
+        assert_eq!(
+            below.to_string(),
+            "the graphics unit offers OpenGL ES 3.0? no"
+        );
+        assert!(matches!(chosen::<u8>([]), Err(Error::NoConfig)));
+    }
 
     /// Technique: equivalence partitioning of device numbers by major.
     /// Oracle: DRM's major, 226, as `<linux/major.h>` gives it, decoded as

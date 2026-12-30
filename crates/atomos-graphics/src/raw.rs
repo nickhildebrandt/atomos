@@ -165,6 +165,29 @@
 //!   before it returns, so no pointer into the mapping outlives the
 //!   function; it maps only once its fence signalled (GR-19), waiting for
 //!   nothing.
+//! - **GR-22** OpenGL ES 3.0's entry points (`gl3.h`), which libGLESv2
+//!   exports beside 2.0's, are called only in a context made for OpenGL ES
+//!   3.0 or newer: every context this crate makes is asked for 3.0
+//!   (`EGL_CONTEXT_MAJOR_VERSION` 3), which EGL refuses where the driver has
+//!   no 3.0, so that a context made is one of 3.0 or newer. OpenGL ES 3.2's
+//!   (`gl32.h`), `glGetGraphicsResetStatus`, is called only in a context
+//!   whose `GL_VERSION` says 3.2 or newer, as the [`crate::Context`] read
+//!   it when it was made.
+//! - **GR-23** An instance array's attributes read from its own buffer,
+//!   never from the process's memory: each pointer is an offset into the
+//!   buffer bound when it is set, and lies within one stride -- the
+//!   attribute's offset plus its components' bytes at most the stride,
+//!   checked when the array is made ([`crate::Context::instances`]). An
+//!   instanced draw ([`draw_instances`]) draws exactly the instances the
+//!   bound array buffer holds whole strides of: a pass streams a draw's
+//!   bytes ([`stream_instances`]), refused unless they are whole strides
+//!   of the bound array's, then draws their number, so that no attribute
+//!   reads past what GL holds.
+//! - **GR-24** A texture given immutable storage (`glTexStorage2D`) is one
+//!   this crate made and bound just before, given one level of RGBA8 of a
+//!   size within `GL_MAX_TEXTURE_SIZE` and of no side nought, checked
+//!   before the call; GL allocates the storage, which no pointer of the
+//!   process names.
 
 // The one place this crate lifts the lint, and the reason §3 names this file.
 #![expect(
@@ -181,6 +204,15 @@ use std::rc::Rc;
 
 use crate::error::Error;
 use crate::format::Format;
+use crate::khronos::{
+    BYTES_PER_PIXEL, EGL_CONDITION_SATISFIED, EGL_LINUX_DMA_BUF_EXT, EGL_NONE, EGL_OPENGL_ES_API,
+    EGL_PLATFORM_GBM_KHR, EGL_SYNC_FENCE, GL_ARRAY_BUFFER, GL_COLOR_ATTACHMENT0,
+    GL_COLOR_BUFFER_BIT, GL_COMPILE_STATUS, GL_FALSE, GL_FLOAT, GL_FRAMEBUFFER, GL_INFO_LOG_LENGTH,
+    GL_LINK_STATUS, GL_MAP_READ_BIT, GL_MAX_TEXTURE_SIZE, GL_ONE, GL_ONE_MINUS_SRC_ALPHA,
+    GL_PIXEL_PACK_BUFFER, GL_RENDERBUFFER, GL_RGBA, GL_RGBA8, GL_STATIC_DRAW, GL_STREAM_DRAW,
+    GL_STREAM_READ, GL_TEXTURE_2D, GL_TEXTURE0, GL_TRIANGLE_STRIP, GL_TRUE, GL_UNPACK_ALIGNMENT,
+    GL_UNPACK_ROW_LENGTH, GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS, GL_UNSIGNED_BYTE,
+};
 
 // ---------------------------------------------------------------------------
 // The types and numbers of the Khronos headers this crate uses.
@@ -190,142 +222,6 @@ type EglBoolean = u32;
 type EglInt = i32;
 type EglAttribute = isize;
 type EglPointer = *mut c_void;
-
-/// `EGL_NONE`, the end of an attribute list.
-pub(crate) const EGL_NONE: i32 = 0x3038;
-/// `EGL_EXTENSIONS`, for [`query_string`].
-pub(crate) const EGL_EXTENSIONS: i32 = 0x3055;
-/// `EGL_PLATFORM_SURFACELESS_MESA`.
-pub(crate) const EGL_PLATFORM_SURFACELESS_MESA: u32 = 0x31DD;
-/// `EGL_PLATFORM_GBM_KHR`.
-pub(crate) const EGL_PLATFORM_GBM_KHR: u32 = 0x31D7;
-/// `EGL_RENDERABLE_TYPE`.
-pub(crate) const EGL_RENDERABLE_TYPE: i32 = 0x3040;
-/// `EGL_OPENGL_ES2_BIT`.
-pub(crate) const EGL_OPENGL_ES2_BIT: i32 = 0x0004;
-/// `EGL_SURFACE_TYPE`.
-pub(crate) const EGL_SURFACE_TYPE: i32 = 0x3033;
-/// `EGL_WINDOW_BIT`.
-pub(crate) const EGL_WINDOW_BIT: i32 = 0x0004;
-/// `EGL_RED_SIZE`.
-pub(crate) const EGL_RED_SIZE: i32 = 0x3024;
-/// `EGL_GREEN_SIZE`.
-pub(crate) const EGL_GREEN_SIZE: i32 = 0x3023;
-/// `EGL_BLUE_SIZE`.
-pub(crate) const EGL_BLUE_SIZE: i32 = 0x3022;
-/// `EGL_NATIVE_VISUAL_ID`: for a GBM display, the GBM format of a config.
-pub(crate) const EGL_NATIVE_VISUAL_ID: i32 = 0x302E;
-/// `EGL_CONTEXT_MAJOR_VERSION`.
-pub(crate) const EGL_CONTEXT_MAJOR_VERSION: i32 = 0x3098;
-/// `EGL_OPENGL_ES_API`.
-const EGL_OPENGL_ES_API: u32 = 0x30A0;
-/// `EGL_LINUX_DMA_BUF_EXT`, the target an image of DMA-BUFs is made for.
-const EGL_LINUX_DMA_BUF_EXT: u32 = 0x3270;
-/// `EGL_WIDTH`.
-pub(crate) const EGL_WIDTH: i32 = 0x3057;
-/// `EGL_HEIGHT`.
-pub(crate) const EGL_HEIGHT: i32 = 0x3056;
-/// `EGL_LINUX_DRM_FOURCC_EXT`.
-pub(crate) const EGL_LINUX_DRM_FOURCC_EXT: i32 = 0x3271;
-/// Each plane's descriptor, offset, pitch and modifier's low and high
-/// halves: `EGL_DMA_BUF_PLANE<n>_FD_EXT`, `_OFFSET_EXT` and `_PITCH_EXT`
-/// (`EGL_EXT_image_dma_buf_import`, the fourth plane's from
-/// `EGL_EXT_image_dma_buf_import_modifiers`), `_MODIFIER_LO_EXT` and
-/// `_MODIFIER_HI_EXT` (`EGL_EXT_image_dma_buf_import_modifiers`).
-pub(crate) const DMABUF_PLANE_ATTRIBUTES: [[i32; 5]; 4] = [
-    [0x3272, 0x3273, 0x3274, 0x3443, 0x3444],
-    [0x3275, 0x3276, 0x3277, 0x3445, 0x3446],
-    [0x3278, 0x3279, 0x327A, 0x3447, 0x3448],
-    [0x3440, 0x3441, 0x3442, 0x3449, 0x344A],
-];
-/// `EGL_BUFFER_AGE_EXT` (`EGL_EXT_buffer_age`), for [`query_surface`].
-pub(crate) const EGL_BUFFER_AGE_EXT: i32 = 0x313D;
-
-/// `GL_NO_ERROR`.
-pub(crate) const GL_NO_ERROR: u32 = 0;
-/// `GL_EXTENSIONS`, for [`gl_string`].
-pub(crate) const GL_EXTENSIONS: u32 = 0x1F03;
-/// `GL_RENDERER`, for [`gl_string`].
-pub(crate) const GL_RENDERER: u32 = 0x1F01;
-/// `GL_MAX_TEXTURE_SIZE`.
-pub(crate) const GL_MAX_TEXTURE_SIZE: u32 = 0x0D33;
-/// `GL_MAX_RENDERBUFFER_SIZE`.
-pub(crate) const GL_MAX_RENDERBUFFER_SIZE: u32 = 0x84E8;
-/// `GL_ARRAY_BUFFER_BINDING`, which a test asks (GR-9).
-#[cfg(test)]
-pub(crate) const GL_ARRAY_BUFFER_BINDING: u32 = 0x8894;
-/// `GL_TEXTURE_MIN_FILTER`.
-pub(crate) const GL_TEXTURE_MIN_FILTER: u32 = 0x2801;
-/// `GL_TEXTURE_MAG_FILTER`.
-pub(crate) const GL_TEXTURE_MAG_FILTER: u32 = 0x2800;
-/// `GL_TEXTURE_WRAP_S`.
-pub(crate) const GL_TEXTURE_WRAP_S: u32 = 0x2802;
-/// `GL_TEXTURE_WRAP_T`.
-pub(crate) const GL_TEXTURE_WRAP_T: u32 = 0x2803;
-/// `GL_LINEAR`.
-pub(crate) const GL_LINEAR: i32 = 0x2601;
-/// `GL_CLAMP_TO_EDGE`.
-pub(crate) const GL_CLAMP_TO_EDGE: i32 = 0x812F;
-/// `GL_UNPACK_ROW_LENGTH_EXT` (`GL_EXT_unpack_subimage`).
-const GL_UNPACK_ROW_LENGTH: u32 = 0x0CF2;
-/// `GL_UNPACK_SKIP_ROWS_EXT` (`GL_EXT_unpack_subimage`).
-const GL_UNPACK_SKIP_ROWS: u32 = 0x0CF3;
-/// `GL_UNPACK_SKIP_PIXELS_EXT` (`GL_EXT_unpack_subimage`).
-const GL_UNPACK_SKIP_PIXELS: u32 = 0x0CF4;
-/// `GL_UNPACK_ALIGNMENT`.
-const GL_UNPACK_ALIGNMENT: u32 = 0x0CF5;
-/// `GL_FRAMEBUFFER_COMPLETE`.
-pub(crate) const GL_FRAMEBUFFER_COMPLETE: u32 = 0x8CD5;
-/// `GL_SCISSOR_TEST`.
-pub(crate) const GL_SCISSOR_TEST: u32 = 0x0C11;
-/// `GL_BLEND`.
-pub(crate) const GL_BLEND: u32 = 0x0BE2;
-/// `GL_VERTEX_SHADER`.
-pub(crate) const GL_VERTEX_SHADER: u32 = 0x8B31;
-/// `GL_FRAGMENT_SHADER`.
-pub(crate) const GL_FRAGMENT_SHADER: u32 = 0x8B30;
-
-/// `GL_TEXTURE_2D`: a texture sampled by `sampler2D`.
-pub(crate) const GL_TEXTURE_2D: u32 = 0x0DE1;
-/// `GL_TEXTURE_EXTERNAL_OES` (`GL_OES_EGL_image_external`): a texture of an
-/// image only the driver knows how to sample, by `samplerExternalOES`.
-pub(crate) const GL_TEXTURE_EXTERNAL_OES: u32 = 0x8D65;
-const GL_TEXTURE0: u32 = 0x84C0;
-const GL_RGBA: u32 = 0x1908;
-const GL_RGBA8: u32 = 0x8058;
-const GL_UNSIGNED_BYTE: u32 = 0x1401;
-const GL_FRAMEBUFFER: u32 = 0x8D40;
-const GL_RENDERBUFFER: u32 = 0x8D41;
-const GL_COLOR_ATTACHMENT0: u32 = 0x8CE0;
-const GL_COLOR_BUFFER_BIT: u32 = 0x0000_4000;
-const GL_ONE: u32 = 1;
-const GL_ONE_MINUS_SRC_ALPHA: u32 = 0x0303;
-const GL_COMPILE_STATUS: u32 = 0x8B81;
-const GL_LINK_STATUS: u32 = 0x8B82;
-const GL_INFO_LOG_LENGTH: u32 = 0x8B84;
-const GL_ARRAY_BUFFER: u32 = 0x8892;
-const GL_STATIC_DRAW: u32 = 0x88E4;
-const GL_FLOAT: u32 = 0x1406;
-const GL_TRIANGLE_STRIP: u32 = 0x0005;
-const GL_FALSE: u8 = 0;
-
-/// The bytes of one pixel of every format this crate uploads or reads.
-pub(crate) const BYTES_PER_PIXEL: usize = 4;
-
-/// `GL_PIXEL_PACK_BUFFER`: the buffer `glReadPixels` writes into while one
-/// is bound (GR-20).
-const GL_PIXEL_PACK_BUFFER: u32 = 0x88EB;
-/// `GL_STREAM_READ`: storage written once by GL and read once back.
-const GL_STREAM_READ: u32 = 0x88E1;
-/// `GL_MAP_READ_BIT`: a mapping read, never written.
-const GL_MAP_READ_BIT: u32 = 0x0001;
-/// `GL_VERSION`: the context's version, as a string.
-pub(crate) const GL_VERSION: u32 = 0x1F02;
-/// `EGL_SYNC_FENCE`: a sync that signals once every command before it is
-/// done.
-const EGL_SYNC_FENCE: u32 = 0x30F9;
-/// `EGL_CONDITION_SATISFIED`: a wait that ended with its fence signalled.
-const EGL_CONDITION_SATISFIED: i32 = 0x30F6;
 
 #[link(name = "EGL")]
 // SAFETY: GR-11, as egl.h declares them.
@@ -440,6 +336,7 @@ unsafe extern "C" {
     fn glDeleteFramebuffers(count: i32, names: *const u32);
     fn glBindFramebuffer(target: u32, name: u32);
     fn glFramebufferRenderbuffer(target: u32, attachment: u32, kind: u32, name: u32);
+    fn glFramebufferTexture2D(target: u32, attachment: u32, kind: u32, name: u32, level: i32);
     fn glCheckFramebufferStatus(target: u32) -> u32;
     fn glGenRenderbuffers(count: i32, names: *mut u32);
     fn glDeleteRenderbuffers(count: i32, names: *const u32);
@@ -448,6 +345,7 @@ unsafe extern "C" {
     fn glViewport(x: i32, y: i32, width: i32, height: i32);
     fn glScissor(x: i32, y: i32, width: i32, height: i32);
     fn glEnable(capability: u32);
+    fn glDisable(capability: u32);
     fn glBlendFunc(source: u32, destination: u32);
     fn glClearColor(red: f32, green: f32, blue: f32, alpha: f32);
     fn glClear(mask: u32);
@@ -503,6 +401,15 @@ unsafe extern "C" {
     // beside 2.0's, called only in a context of 3.0 or newer.
     fn glMapBufferRange(target: u32, offset: isize, length: isize, access: u32) -> *mut c_void;
     fn glUnmapBuffer(target: u32) -> u8;
+    fn glGenVertexArrays(count: i32, names: *mut u32);
+    fn glDeleteVertexArrays(count: i32, names: *const u32);
+    fn glBindVertexArray(name: u32);
+    fn glVertexAttribDivisor(index: u32, divisor: u32);
+    fn glDrawArraysInstanced(mode: u32, first: i32, count: i32, instances: i32);
+    fn glTexStorage2D(target: u32, levels: i32, internal: u32, width: i32, height: i32);
+    // As gl32.h declares it: OpenGL ES 3.2's, called only in a context of
+    // 3.2 or newer (GR-22).
+    fn glGetGraphicsResetStatus() -> u32;
 }
 
 /// `GBM_BO_USE_SCANOUT`: a buffer the display controller can scan out.
@@ -587,6 +494,9 @@ type Modifiers = unsafe extern "C" fn(
 /// `glEGLImageTargetTexture2DOES` (`GL_OES_EGL_image`).
 // SAFETY: GR-11, as gl2ext.h declares `PFNGLEGLIMAGETARGETTEXTURE2DOESPROC`.
 type ImageTarget = unsafe extern "C" fn(u32, EglPointer);
+/// `glMaxShaderCompilerThreadsKHR` (`GL_KHR_parallel_shader_compile`).
+// SAFETY: GR-11, as gl2ext.h declares `PFNGLMAXSHADERCOMPILERTHREADSKHRPROC`.
+type CompilerThreadsLimit = unsafe extern "C" fn(u32);
 
 // ---------------------------------------------------------------------------
 // The handles, which only this module makes.
@@ -839,6 +749,19 @@ pub(crate) struct DmabufQueries {
 pub(crate) struct ImageTargets {
     target: ImageTarget,
 }
+
+/// `GL_KHR_parallel_shader_compile`'s entry point, where the context has it
+/// (GR-7): how many threads the driver may compile and link on.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CompilerThreads {
+    limit: CompilerThreadsLimit,
+}
+
+/// That the context's `GL_VERSION` says OpenGL ES 3.2 or newer, whose
+/// `glGetGraphicsResetStatus` may then be called (GR-22): only
+/// [`reset_query`] makes one.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ResetQuery(());
 
 /// The attribute list of an EGL image of DMA-BUFs (GR-15): its numbers, as
 /// the `dmabuf` module decides them, made of a description that borrows
@@ -1552,8 +1475,8 @@ pub(crate) fn buffer_fd(buffer: BufferObject<'_>) -> Result<OwnedFd, Error> {
 }
 
 // ---------------------------------------------------------------------------
-// GLES 2. Every function below is called right after its renderer made its
-// context current (GR-3).
+// OpenGL ES 2.0's interface, which 3.0 keeps. Every function below is called
+// right after its renderer or context made its context current (GR-3).
 // ---------------------------------------------------------------------------
 
 /// `glGetError`.
@@ -2014,6 +1937,171 @@ pub(crate) fn draw_quad() {
     unsafe { glDrawArrays(GL_TRIANGLE_STRIP, 0, 4) };
 }
 
+/// `glDisable`.
+pub(crate) fn disable(capability: u32) {
+    // SAFETY: GR-3.
+    unsafe { glDisable(capability) };
+}
+
+/// `glGenVertexArrays` of one array (GR-22).
+pub(crate) fn create_vertex_array() -> u32 {
+    let mut name = 0;
+    // SAFETY: GR-3; GR-22, a context of OpenGL ES 3.0; one name into one
+    // integer.
+    unsafe { glGenVertexArrays(1, &raw mut name) };
+    name
+}
+
+/// `glDeleteVertexArrays` of one array (GR-8, GR-22).
+pub(crate) fn delete_vertex_array(name: u32) {
+    // SAFETY: GR-3, GR-8, GR-22.
+    unsafe { glDeleteVertexArrays(1, &raw const name) };
+}
+
+/// `glBindVertexArray` (GR-22): nought binds none.
+pub(crate) fn bind_vertex_array(name: u32) {
+    // SAFETY: GR-3, GR-22.
+    unsafe { glBindVertexArray(name) };
+}
+
+/// The bytes of one component of an attribute: a float's four, or one
+/// byte read as a number from nought to one.
+pub(crate) const fn component_bytes(float: bool) -> usize {
+    if float { 4 } else { 1 }
+}
+
+/// `glVertexAttribPointer` of `index` for the bound vertex array:
+/// `components` floats, or bytes read as numbers from nought to one,
+/// `offset` bytes into each `stride` of the bound array buffer (GR-23).
+/// Refused, and nothing called, where the attribute does not lie within
+/// one stride or has no component, or more than four.
+pub(crate) fn instance_pointer(
+    index: u32,
+    components: usize,
+    float: bool,
+    stride: usize,
+    offset: usize,
+) -> bool {
+    let within = components
+        .checked_mul(component_bytes(float))
+        .and_then(|bytes| bytes.checked_add(offset))
+        .is_some_and(|end| end <= stride);
+    let (Ok(size), Ok(stride_numbers), true) = (
+        i32::try_from(components),
+        i32::try_from(stride),
+        within && (1..=4).contains(&components),
+    ) else {
+        return false;
+    };
+    let (kind, normalised) = if float {
+        (GL_FLOAT, GL_FALSE)
+    } else {
+        (GL_UNSIGNED_BYTE, GL_TRUE)
+    };
+    let offset = ptr::without_provenance(offset);
+    // SAFETY: GR-3; GR-22; GR-23, an array buffer is bound, so the pointer
+    // is an offset into it, which lies with the attribute's bytes within one
+    // stride, checked above.
+    unsafe { glVertexAttribPointer(index, size, kind, normalised, stride_numbers, offset) };
+    true
+}
+
+/// `glVertexAttribDivisor(index, 1)`: the attribute read once an instance.
+pub(crate) fn per_instance(index: u32) {
+    // SAFETY: GR-3, GR-22.
+    unsafe { glVertexAttribDivisor(index, 1) };
+}
+
+/// `glBufferData` of the bound array buffer: `data`, a stream of instances
+/// for the next draw, copied by GL (GR-23).
+pub(crate) fn stream_instances(data: &[u8]) {
+    let size = isize::try_from(data.len()).unwrap_or(0);
+    // SAFETY: GR-3; GL copies `size` bytes, which are the slice's own.
+    unsafe { glBufferData(GL_ARRAY_BUFFER, size, data.as_ptr().cast(), GL_STREAM_DRAW) };
+}
+
+/// `glDrawArraysInstanced` of `count` instances, each a quad of four
+/// vertices in a strip, from the bound vertex array (GR-23). Refused, and
+/// nothing called, where `count` is nought or beyond what GL counts.
+pub(crate) fn draw_instances(count: usize) -> bool {
+    let Ok(instances @ 1..) = i32::try_from(count) else {
+        return false;
+    };
+    // SAFETY: GR-3; GR-22; GR-23, the bound array buffer holds `count`
+    // whole strides of the bound array's, streamed just before.
+    unsafe { glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, instances) };
+    true
+}
+
+/// `glTexStorage2D` of the texture bound at `GL_TEXTURE_2D`: one level of
+/// RGBA8, `width` by `height` (GR-24). Refused, and nothing called, where a
+/// side is nought or beyond `GL_MAX_TEXTURE_SIZE`.
+pub(crate) fn texture_storage(width: u32, height: u32) -> bool {
+    let maximum = u32::try_from(gl_integer(GL_MAX_TEXTURE_SIZE)).unwrap_or(0);
+    let fits = |side: u32| (1..=maximum).contains(&side);
+    let (Ok(across), Ok(down), true) = (
+        i32::try_from(width),
+        i32::try_from(height),
+        fits(width) && fits(height),
+    ) else {
+        return false;
+    };
+    // SAFETY: GR-3; GR-22; GR-24, a texture bound, of one level and a size
+    // GL takes; GL allocates the storage itself.
+    unsafe { glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, across, down) };
+    true
+}
+
+/// `glFramebufferTexture2D`: the texture `name`'s first level the colour
+/// attachment of the bound framebuffer.
+pub(crate) fn attach_texture(name: u32) {
+    // SAFETY: GR-3.
+    unsafe {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, name, 0);
+    };
+}
+
+/// That a context of `version`, its `GL_VERSION`'s major and minor, may be
+/// asked whether it was reset: OpenGL ES 3.2 or newer (GR-22).
+pub(crate) fn reset_query((major, minor): (u32, u32)) -> Option<ResetQuery> {
+    (major > 3 || (major == 3 && minor >= 2)).then_some(ResetQuery(()))
+}
+
+/// `glGetGraphicsResetStatus`: whether the graphics unit was reset since it
+/// was last asked, and whose fault it was; `GL_NO_ERROR` where it was not.
+pub(crate) fn reset_status(_: ResetQuery) -> u32 {
+    // SAFETY: GR-3; GR-22, a context of OpenGL ES 3.2 or newer, as the
+    // query's one maker read it.
+    unsafe { glGetGraphicsResetStatus() }
+}
+
+/// `GL_KHR_parallel_shader_compile`'s entry point, where the context names
+/// the extension and EGL has it (GR-7).
+pub(crate) fn compiler_threads(extensions: &str) -> Option<CompilerThreads> {
+    if !extensions
+        .split_ascii_whitespace()
+        .any(|name| name == "GL_KHR_parallel_shader_compile")
+    {
+        return None;
+    }
+    let limit = proc_address("glMaxShaderCompilerThreadsKHR")?;
+    // SAFETY: GR-7, a non-null address given for exactly this name, on a
+    // context that advertises the extension; the type is its
+    // specification's signature.
+    let limit = unsafe { std::mem::transmute::<*mut c_void, CompilerThreadsLimit>(limit) };
+    Some(CompilerThreads { limit })
+}
+
+impl CompilerThreads {
+    /// `glMaxShaderCompilerThreadsKHR(0xFFFFFFFF)`: the driver compiles and
+    /// links on as many threads as it has, and a program's status asked
+    /// waits only for that program.
+    pub(crate) fn unlimited(self) {
+        // SAFETY: GR-3; GR-7; a number alone.
+        unsafe { (self.limit)(u32::MAX) };
+    }
+}
+
 /// `glReadPixels` of the bound framebuffer, RGBA bytes, into a buffer of
 /// its own (GR-5); none where the size does not fit memory.
 pub(crate) fn read_pixels(x: i32, y: i32, width: u32, height: u32) -> Option<Vec<u8>> {
@@ -2088,7 +2176,8 @@ pub(crate) fn read_pixels_packed(x: i32, y: i32, width: u32, height: u32) {
 /// `glUnmapBuffer`; none where GL maps nothing.
 pub(crate) fn read_pack_buffer(length: usize) -> Option<Vec<u8>> {
     let size = isize::try_from(length).ok()?;
-    // SAFETY: GR-3; GR-20, the length is the one the storage was given.
+    // SAFETY: GR-3; GR-20, the length is the one the storage was given;
+    // GR-22, a context of OpenGL ES 3.0, which maps buffers.
     let mapped = unsafe { glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, size, GL_MAP_READ_BIT) };
     let mapped = NonNull::new(mapped.cast::<u8>())?;
     // SAFETY: GR-20, GL mapped `length` readable bytes at `mapped`, which
@@ -2147,15 +2236,17 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        EGL_BAD_ATTRIBUTE, EGL_BUFFER_AGE_EXT, EGL_EXTENSIONS, EGL_NONE,
-        EGL_PLATFORM_SURFACELESS_MESA, EGL_RENDERABLE_TYPE, EGL_SURFACE_TYPE, GL_UNPACK_ALIGNMENT,
-        GL_UNPACK_ROW_LENGTH, GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS, ImageAttributes,
-        NativeDisplay, OBJECT_FORMAT, bind_pack_buffer, bytes_read, choose_configs,
-        config_attribute, config_count, covers, create_buffer, create_context, create_fence,
-        delete_buffer, display, dmabuf_queries, flush, image_targets, mapped_bytes,
-        pack_buffer_storage, pixel_store, proc_address, query_string, query_surface,
+        EGL_BAD_ATTRIBUTE, ImageAttributes, NativeDisplay, OBJECT_FORMAT, bind_pack_buffer,
+        bytes_read, choose_configs, config_attribute, config_count, covers, create_buffer,
+        create_context, create_fence, delete_buffer, display, dmabuf_queries, flush, image_targets,
+        mapped_bytes, pack_buffer_storage, pixel_store, proc_address, query_string, query_surface,
         read_pack_buffer, read_pixels_packed, terminated, texture_image, texture_sub_image,
         wait_fence, with_dmabuf_image,
+    };
+    use crate::khronos::{
+        EGL_BUFFER_AGE_EXT, EGL_EXTENSIONS, EGL_NONE, EGL_PLATFORM_SURFACELESS_MESA,
+        EGL_RENDERABLE_TYPE, EGL_SURFACE_TYPE, GL_UNPACK_ALIGNMENT, GL_UNPACK_ROW_LENGTH,
+        GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS,
     };
     use crate::{Colour, Display, Error, Format, Rect, Renderer, Size};
 
@@ -2618,7 +2709,7 @@ mod tests {
         assert_eq!(read_pack_buffer(length), Some(drawn));
         bind_pack_buffer(0);
         delete_buffer(buffer);
-        assert_eq!(super::gl_error(), super::GL_NO_ERROR);
+        assert_eq!(super::gl_error(), crate::khronos::GL_NO_ERROR);
     }
 
     /// The counting allocator hands an allocation on and counts it once.

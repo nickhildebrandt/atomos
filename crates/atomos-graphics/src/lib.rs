@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The one place atomos talks to Mesa: an EGL display, on the surfaceless
-//! platform or on a GBM device, a GLES 2 context on it, the textures client
-//! pixels are uploaded into, the frames drawn of them into an offscreen
-//! framebuffer or a GBM surface whose buffers are scanned out, and their
-//! pixels read back.
+//! platform or on a GBM device, an OpenGL ES 3 context on it -- the
+//! compositor's [`Renderer`], or an application's [`Context`] for the
+//! programs it brings --, the textures client pixels are uploaded into,
+//! the frames drawn of them into an offscreen framebuffer or a GBM surface
+//! whose buffers are scanned out, and their pixels read back.
 //!
 //! A frame's pixels are read back in one of two ways: at once, waiting for
 //! the GPU ([`Renderer::read`] and [`Frame::read`]: what a test, or the
@@ -47,6 +48,7 @@
 #![deny(unsafe_code)]
 
 mod age;
+mod context;
 mod cursor;
 mod display;
 mod dmabuf;
@@ -54,6 +56,7 @@ mod error;
 mod format;
 mod gbm;
 mod geometry;
+mod khronos;
 mod layout;
 mod raw;
 mod readback;
@@ -62,6 +65,10 @@ mod revision;
 mod shader;
 mod upload;
 
+pub use context::{
+    Attribute, Blend, Component, Context, Draw, Floor, GLES_FLOOR, Instances, Pass, Program, Reset,
+    Shortfall, TextureTarget,
+};
 pub use cursor::{CursorBuffer, CursorDevice, Granted};
 pub use display::Display;
 pub use dmabuf::{Dmabuf, DmabufPlane, Importer, MOST_PLANES};

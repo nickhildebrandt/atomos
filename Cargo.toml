@@ -343,6 +343,7 @@ members = [
     "crates/atomos-clubcard",
     "crates/atomos-revocation",
     "crates/atomos-scene",
+    "crates/atomos-renderer",
     "crates/atomos-text",
     "crates/atomos-unit-file",
     "crates/atomos-port-access",
@@ -902,6 +903,7 @@ atomos-notifications = { path = "crates/atomos-notifications", version = "0.1.0"
 atomos-palette = { path = "crates/atomos-palette", version = "0.1.0" }
 atomos-monitor = { path = "crates/atomos-monitor", version = "0.1.0" }
 atomos-display-scale = { path = "crates/atomos-display-scale", version = "0.1.0" }
+atomos-scene = { path = "crates/atomos-scene", version = "0.1.0" }
 atomos-wayland = { path = "crates/atomos-wayland", version = "0.1.0" }
 atomos-wayland-protocols = { path = "crates/atomos-wayland-protocols", version = "0.1.0", default-features = false }
 atomos-wayland-scanner = { path = "crates/atomos-wayland-scanner", version = "0.1.0" }
