@@ -130,6 +130,27 @@ impl Graph {
         reached
     }
 
+    /// The names of the packages that every package named `name` reaches
+    /// in this lock, those among them: what a crate is built and tested
+    /// with, everything beneath it.
+    pub(crate) fn beneath(&self, name: &str) -> BTreeSet<&str> {
+        let mut reached: BTreeSet<usize> = (0..self.lock.packages.len())
+            .filter(|&index| self.lock.packages[index].name == name)
+            .collect();
+        let mut waiting: VecDeque<usize> = reached.iter().copied().collect();
+        while let Some(index) = waiting.pop_front() {
+            for &next in &self.edges[index] {
+                if reached.insert(next) {
+                    waiting.push_back(next);
+                }
+            }
+        }
+        reached
+            .into_iter()
+            .map(|index| self.lock.packages[index].name.as_str())
+            .collect()
+    }
+
     /// What `name`, a direct dependency, resolves to and brings in this
     /// lock: None where no path package depends on it.
     pub(crate) fn resolved(&self, name: &str) -> Option<Resolved> {
