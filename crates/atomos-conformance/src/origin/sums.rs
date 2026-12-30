@@ -13,7 +13,8 @@
 
 use std::collections::BTreeMap;
 
-use super::declaration::is_sha256;
+use atomos_cargo_workspace::origin::is_sha256;
+
 use super::units::beneath;
 
 /// An upstream file a `.sha256` keeps.

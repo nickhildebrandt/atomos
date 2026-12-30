@@ -20,8 +20,10 @@ kind = "own"
 # a leaf.
 atomos-cargo = { workspace = true }
 # `Cargo.lock` read by the workspace's one reader of a lock, which the
-# dependency rules build their graph on (§5d rule 1, C-DEPS-1): a leaf of
-# the development tools.
+# dependency rules build their graph on (§5d rule 1, C-DEPS-1), and every
+# member's origin by the one reader of the declaration, which C-ORIGIN-1
+# holds to the crate's record (§5d rule 47): a leaf of the development
+# tools.
 atomos-cargo-workspace = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.
