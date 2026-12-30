@@ -22,12 +22,26 @@ pub struct Overview {
     /// What it shows.
     #[property(get, construct_only)]
     pub(super) state: RefCell<State>,
+    /// Its parts, each laid where the overview's rule puts it
+    /// ([`super::Overview::place`]).
+    #[template_child]
+    pub(super) controls: gtk::TemplateChild<gtk::Overlay>,
+    /// The area below the top bar the parts are laid in.
+    #[template_child]
+    pub(super) area: gtk::TemplateChild<gtk::Box>,
     /// The search entry.
     #[template_child]
     pub(super) search: gtk::TemplateChild<gtk::SearchEntry>,
     /// The workspace strip.
     #[template_child]
     pub(super) strip: gtk::TemplateChild<gtk::ListView>,
+    /// The strip's part: the strip and its margin.
+    #[template_child]
+    pub(super) strip_bar: gtk::TemplateChild<gtk::ScrolledWindow>,
+    /// The workspace's part: the area the windows are drawn in, and the
+    /// search's results over it.
+    #[template_child]
+    pub(super) middle: gtk::TemplateChild<gtk::Overlay>,
     /// The area the windows are drawn in.
     #[template_child]
     pub(super) windows: gtk::TemplateChild<gtk::Box>,
@@ -53,6 +67,12 @@ pub struct Overview {
     pub(super) region: RefCell<Vec<Area>>,
     /// The areas last told the compositor.
     pub(super) areas: Cell<Option<(Area, Area)>>,
+    /// The size the dash's icons are drawn at, by its `icons-*` class; the
+    /// stylesheet's own, 64, before a layout set one.
+    pub(super) dash_icons: Cell<i32>,
+    /// The parts as last laid out, and where the area below the top bar
+    /// they are laid in lies in the window.
+    pub(super) laid: Cell<Option<((i32, i32), atomos_shell_model::overview::Layout)>>,
     /// How many times it was opened: a launch says its failure only to the
     /// opening it was asked in.
     pub(super) opened: Cell<u64>,
@@ -201,6 +221,23 @@ impl ObjectImpl for Overview {
             #[weak]
             overview,
             move || overview.enter()
+        ));
+        // The dash's icons at the stylesheet's first size, gnome-shell's
+        // 64 (dash.js:321), until a layout sizes them.
+        self.dash_icons.set(
+            atomos_shell_model::overview::DASH_ICON_SIZES
+                .last()
+                .copied()
+                .unwrap_or_default(),
+        );
+        // Each part where the overview's rule lays it; the launch's
+        // failure where its alignment says.
+        self.controls.connect_get_child_position(glib::clone!(
+            #[weak]
+            overview,
+            #[upgrade_or]
+            None,
+            move |_, part| overview.place(part)
         ));
         let provided = overview.state().provided();
         provided.connect_answering_notify(glib::clone!(

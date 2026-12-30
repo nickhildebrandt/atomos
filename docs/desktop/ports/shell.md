@@ -42,7 +42,7 @@ carries the desktop shell's requests back, the overview's captions among them
 | `js/ui/dateMenu.js` `DateMenuButton`, `TodayButton` | the panel's clock `GtkMenuButton`, its popover made at the first opening (R16.2); `date_menu` (template `date_menu.ui`) |
 | `js/ui/calendar.js` `Calendar` | `atomos-shell-model::calendar`, the `calendar` ViewModel, cells in `GtkFlowBox`es |
 | gnome-desktop `GnomeWallClock` | `atomos-shell-model::clock`, `wall_clock` (a `timerfd` on `CLOCK_REALTIME` with `TFD_TIMER_CANCEL_ON_SET`, a file monitor on `/etc/localtime`) |
-| `js/ui/overviewControls.js`, `workspacesView.js` | `overview` (template `overview.ui`): the window is transparent and takes input only where its widgets are; the windows themselves are the compositor's, laid into the area the overview sends (`set_overview_areas`) |
+| `js/ui/overviewControls.js`, `workspacesView.js`, `workspace.js`, `dash.js` | `overview` (template `overview.ui`): the window is transparent and takes input only where its widgets are; its parts -- the search, the strip, the workspace's area and the dock -- laid by `atomos-shell-model::overview` (gnome-shell 51.0's `ControlsManagerLayout`, `_computeWorkspacesBoxForState` and `Dash._adjustIconSize`: every distance a share of the height below the top bar) through its overlay's `get-child-position`, the dock's icon size by a style class; the windows themselves are the compositor's, laid into the area the overview sends (`set_overview_areas`), the workspace as tall as that area and of the work area's shape (`workspace.js`'s preferred width) |
 | `js/ui/windowPreview.js` | the captions: for each window the compositor says the overview shows (`captions`: the workspace shown's, and one asked to close from it while it fades, from the opening until the leaving has ended, none while it is closed), the overview draws its app icon and title (`caption`, at the display's scale, the title no wider than the window's slot) into two surfaces of its own and hands them to the compositor once (`set_caption`), letting them go when the window is shown no more, so that nothing is drawn for a window nobody sees in it; the compositor draws them with the window at every frame of its motion -- the icon across the window's bottom edge by 0.7 of its 64 pixels, grown with the overview's passage as `_updateIconScale`; the title 6 pixels under it on the highlighted window alone, faded in as `showOverlay`, above the shell and whole on the output (the owner, 2026-12-24 14:50) |
 | `js/ui/search.js`, the app provider | `State::search`: `g_desktop_app_info_search`, eight results, started as the dock's apps are |
 | `js/ui/remoteSearch.js`, `search.js` `ListSearchResults` | `providers`: the image's entries that declare a provider by `Implements=` (decision 0262), asked over GDBus; `atomos-shell-model::provided`: every answer read within its bounds or refused whole; `provided`: the ViewModel of the live items, the date menu's entries and the search's sections, `provided_item`, `search_section` |
@@ -104,6 +104,11 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
 - The date menu's entries under the month: each provider's world clocks
   and weather, asked as the menu opens; a zone's time drawn by the desktop shell in
   the person's 12- or 24-hour format.
+- The top bar draws no background of its own: the compositor fills its
+  place, black on the desktop and the overview's #222226 in it, by the
+  overview's progress (gnome-shell's panel turns transparent over
+  `#overviewGroup` in the overview, `_panel.scss:98-102`, on a CSS
+  transition of its own; here it follows the overview's one value).
 - The overview: the search entry, the workspace strip, the middle area
   (the compositor's windows with the captions it draws, or the results while
   searching -- the apps, then each provider's section, its icon and name

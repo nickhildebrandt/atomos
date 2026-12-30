@@ -2528,6 +2528,32 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
     apps -- is drawn before it shows. An opening whose component has drawn
     nothing yet waits for its first picture, at most the handover's three
     seconds, past which it opens without it and says so.
+  - **The overview's distances are GNOME Shell's** (the owner, 2026-12-30
+    00:55, after the laptop's image: the workspace a little too large
+    above and below, "the distance there is clearly larger"; roadmap
+    M22.758). The search, the workspaces' strip, the workspace shown and the
+    dock are laid by one rule, gnome-shell 51.0's `ControlsManagerLayout`
+    (`atomos_shell_model::overview`), every distance a share of the height
+    below the top bar, never a number for one display: two hundredths of
+    it between the parts -- 0.6 of that under the search, 0.4 under the
+    strip where it shows, a whole one above the dock --, the dock at most
+    16 % of it with the largest of GNOME's icon sizes that fits its share
+    of the height and each app its share of the width -- an app's
+    progress drawn over its icon, so that the dock is as tall with it --,
+    the strip at most 5 % but never lower than its places (roadmap
+    M22.758: they keep their size, gnome-shell's scale); the workspace
+    takes the rest, as tall as that room and as wide as the work area's
+    shape allows, grown from the work area as the overview opens. The search's results lie a whole space under the search and
+    above the dock.
+  - **The top bar is one colour with the overview** (the owner, 2026-12-30
+    00:55: "fade from black to the overview's grey, and back"). The bar
+    draws no background of its own; the compositor fills its place by the
+    overview's progress, the one value the overview is drawn by -- black on
+    the desktop, the overview's own #222226 in it, between at every frame
+    both ways, so that it follows the fingers and turns where the overview
+    turns, and changes with the overview at once under reduced motion. Its
+    text keeps its colour, at 15:1 or more against the bar at every step.
+    It draws no frame more than the passage does.
   - **Every letter typed after Super is the search's** (the coordinator,
     2026-12-29: of "filesgrid" typed at once only "d" arrived; M22.738):
     in the order typed, those typed before the overview's first frame too
@@ -2584,7 +2610,7 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0232](../decisions/0232-the-compositor-draws-the-overview.md); M22.152; M22.153; M22.738 | in force; not met until M22.153 | interaction.operability | major | test: state-transition, scenario |
+  | [0232](../decisions/0232-the-compositor-draws-the-overview.md); M22.152; M22.153; M22.738; M22.758 | in force; not met until M22.153 | interaction.operability | major | test: state-transition, scenario, property |
 - **R21.8 The search ranks from use** (roadmap M22.49, research
   central-search §4.1 and §4.2; the owner's central search of 2026-12-20,
   [decision 0205](../decisions/0205-the-central-search-s-names-index.md)).

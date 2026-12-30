@@ -15,61 +15,67 @@
       <class name="overview-window"/>
     </style>
     <property name="child">
-      <object class="GtkOverlay">
+      <object class="GtkOverlay" id="controls">
+        <!-- gnome-shell's ControlsManagerLayout (js/ui/overviewControls.js,
+             51.0): each part laid by atomos_shell_model::overview::layout
+             in the area below the top bar, where get-child-position asks
+             (Overview::place); every distance a share of that area's
+             height, never a number for one display. -->
         <property name="child">
-          <object class="GtkBox">
-            <property name="orientation">vertical</property>
+          <object class="GtkBox" id="area">
             <style>
               <class name="overview"/>
             </style>
-            <child>
-              <object class="GtkSearchEntry" id="search">
-                <property name="halign">center</property>
-                <property name="placeholder-text" translatable="yes">Type to search</property>
-                <signal name="stop-search" handler="stopped" swapped="true"/>
-                <accessibility>
-                  <property name="label" translatable="yes">Type to search</property>
-                </accessibility>
-                <style>
-                  <class name="search-entry"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkScrolledWindow">
-                <property name="halign">center</property>
-                <property name="hscrollbar-policy">external</property>
-                <property name="vscrollbar-policy">never</property>
-                <property name="propagate-natural-width">true</property>
-                <property name="propagate-natural-height">true</property>
-                <binding name="visible">
-                  <lookup name="strip-shown" type="AtomosShellState">
-                    <lookup name="state">AtomosShellOverview</lookup>
-                  </lookup>
-                </binding>
-                <property name="child">
-                <object class="GtkListView" id="strip">
-                  <property name="orientation">horizontal</property>
-                  <property name="single-click-activate">true</property>
-                  <signal name="activate" handler="workspace_chosen" swapped="true"/>
-                  <accessibility>
-                    <property name="label" translatable="yes">Windows</property>
-                  </accessibility>
-                  <style>
-                    <class name="workspace-strip"/>
-                  </style>
-                  <property name="model">
-                    <object class="GtkNoSelection">
-                      <binding name="model">
-                        <lookup name="workspaces" type="AtomosShellState">
-                          <lookup name="state">AtomosShellOverview</lookup>
-                        </lookup>
-                      </binding>
-                    </object>
-                  </property>
-                  <property name="factory">
-                    <object class="GtkBuilderListItemFactory">
-                      <property name="bytes"><![CDATA[
+          </object>
+        </property>
+        <child type="overlay">
+          <object class="GtkSearchEntry" id="search">
+            <property name="halign">center</property>
+            <property name="placeholder-text" translatable="yes">Type to search</property>
+            <signal name="stop-search" handler="stopped" swapped="true"/>
+            <accessibility>
+              <property name="label" translatable="yes">Type to search</property>
+            </accessibility>
+            <style>
+              <class name="search-entry"/>
+            </style>
+          </object>
+        </child>
+        <child type="overlay">
+          <object class="GtkScrolledWindow" id="strip_bar">
+            <property name="halign">center</property>
+            <property name="hscrollbar-policy">external</property>
+            <property name="vscrollbar-policy">never</property>
+            <property name="propagate-natural-width">true</property>
+            <property name="propagate-natural-height">true</property>
+            <binding name="visible">
+              <lookup name="strip-shown" type="AtomosShellState">
+                <lookup name="state">AtomosShellOverview</lookup>
+              </lookup>
+            </binding>
+            <property name="child">
+            <object class="GtkListView" id="strip">
+              <property name="orientation">horizontal</property>
+              <property name="single-click-activate">true</property>
+              <signal name="activate" handler="workspace_chosen" swapped="true"/>
+              <accessibility>
+                <property name="label" translatable="yes">Windows</property>
+              </accessibility>
+              <style>
+                <class name="workspace-strip"/>
+              </style>
+              <property name="model">
+                <object class="GtkNoSelection">
+                  <binding name="model">
+                    <lookup name="workspaces" type="AtomosShellState">
+                      <lookup name="state">AtomosShellOverview</lookup>
+                    </lookup>
+                  </binding>
+                </object>
+              </property>
+              <property name="factory">
+                <object class="GtkBuilderListItemFactory">
+                  <property name="bytes"><![CDATA[
   <?xml version="1.0" encoding="UTF-8"?>
   <interface>
     <template class="GtkListItem">
@@ -96,90 +102,90 @@
     </template>
   </interface>
   ]]></property>
-                    </object>
-                  </property>
                 </object>
-                </property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkOverlay" id="middle">
+              </property>
+            </object>
+            </property>
+          </object>
+        </child>
+        <child type="overlay">
+          <object class="GtkOverlay" id="middle">
+            <property name="vexpand">true</property>
+            <property name="child">
+              <object class="GtkBox" id="windows">
+                <property name="hexpand">true</property>
                 <property name="vexpand">true</property>
-                <property name="child">
-                  <object class="GtkBox" id="windows">
-                    <property name="hexpand">true</property>
-                    <property name="vexpand">true</property>
-                  </object>
-                </property>
-                <child type="overlay">
-                  <!-- gnome-shell's SearchResultsView (js/ui/search.js:591-640):
-                       the results at most 1044px wide (#searchResultsContent,
-                       _search-results.scss:8-10), the apps' section first,
-                       its icons bare and centred (GridSearchResults,
-                       search.js:497-515), then each provider's on its card;
-                       a section without a result is none. -->
-                  <object class="GtkBox" id="results_box">
-                    <property name="orientation">vertical</property>
-                    <property name="valign">start</property>
-                    <binding name="visible">
-                      <lookup name="searching" type="AtomosShellState">
-                        <lookup name="state">AtomosShellOverview</lookup>
-                      </lookup>
-                    </binding>
-                    <style>
-                      <class name="search-results-view"/>
-                    </style>
-                    <child>
-                      <object class="AdwClamp">
-                        <property name="maximum-size">1044</property>
-                        <property name="tightening-threshold">1044</property>
-                        <property name="unit">px</property>
-                        <property name="child">
+              </object>
+            </property>
+            <child type="overlay">
+              <!-- gnome-shell's SearchResultsView (js/ui/search.js:591-640):
+                   the results at most 1044px wide (#searchResultsContent,
+                   _search-results.scss:8-10), the apps' section first,
+                   its icons bare and centred (GridSearchResults,
+                   search.js:497-515), then each provider's on its card;
+                   a section without a result is none. -->
+              <object class="GtkBox" id="results_box">
+                <property name="orientation">vertical</property>
+                <property name="valign">start</property>
+                <binding name="visible">
+                  <lookup name="searching" type="AtomosShellState">
+                    <lookup name="state">AtomosShellOverview</lookup>
+                  </lookup>
+                </binding>
+                <style>
+                  <class name="search-results-view"/>
+                </style>
+                <child>
+                  <object class="AdwClamp">
+                    <property name="maximum-size">1044</property>
+                    <property name="tightening-threshold">1044</property>
+                    <property name="unit">px</property>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <child>
                           <object class="GtkBox">
                             <property name="orientation">vertical</property>
-                            <child>
-                              <object class="GtkBox">
-                                <property name="orientation">vertical</property>
-                                <binding name="visible">
-                                  <lookup name="n-items" type="GListStore">
-                                    <lookup name="results" type="AtomosShellState">
-                                      <lookup name="state">AtomosShellOverview</lookup>
-                                    </lookup>
-                                  </lookup>
-                                </binding>
-                                <style>
-                                  <class name="search-section"/>
-                                </style>
-                                <child>
-                                  <object class="GtkScrolledWindow">
-                                    <property name="halign">center</property>
-                                    <property name="hscrollbar-policy">external</property>
-                                    <property name="vscrollbar-policy">never</property>
-                                    <property name="propagate-natural-width">true</property>
-                                    <property name="propagate-natural-height">true</property>
-                                    <property name="child">
-                        <object class="GtkListView" id="results">
-                          <property name="orientation">horizontal</property>
-                          <property name="single-click-activate">true</property>
-                          <signal name="activate" handler="result_chosen" swapped="true"/>
-                          <accessibility>
-                            <property name="label" translatable="yes">Search</property>
-                          </accessibility>
-                          <style>
-                            <class name="search-results"/>
-                          </style>
-                          <property name="model">
-                            <object class="GtkNoSelection">
-                              <binding name="model">
+                            <binding name="visible">
+                              <lookup name="n-items" type="GListStore">
                                 <lookup name="results" type="AtomosShellState">
                                   <lookup name="state">AtomosShellOverview</lookup>
                                 </lookup>
-                              </binding>
-                            </object>
-                          </property>
-                          <property name="factory">
-                            <object class="GtkBuilderListItemFactory">
-                              <property name="bytes"><![CDATA[
+                              </lookup>
+                            </binding>
+                            <style>
+                              <class name="search-section"/>
+                            </style>
+                            <child>
+                              <object class="GtkScrolledWindow">
+                                <property name="halign">center</property>
+                                <property name="hscrollbar-policy">external</property>
+                                <property name="vscrollbar-policy">never</property>
+                                <property name="propagate-natural-width">true</property>
+                                <property name="propagate-natural-height">true</property>
+                                <property name="child">
+                    <object class="GtkListView" id="results">
+                      <property name="orientation">horizontal</property>
+                      <property name="single-click-activate">true</property>
+                      <signal name="activate" handler="result_chosen" swapped="true"/>
+                      <accessibility>
+                        <property name="label" translatable="yes">Search</property>
+                      </accessibility>
+                      <style>
+                        <class name="search-results"/>
+                      </style>
+                      <property name="model">
+                        <object class="GtkNoSelection">
+                          <binding name="model">
+                            <lookup name="results" type="AtomosShellState">
+                              <lookup name="state">AtomosShellOverview</lookup>
+                            </lookup>
+                          </binding>
+                        </object>
+                      </property>
+                      <property name="factory">
+                        <object class="GtkBuilderListItemFactory">
+                          <property name="bytes"><![CDATA[
   <?xml version="1.0" encoding="UTF-8"?>
   <interface>
     <template class="GtkListItem">
@@ -222,111 +228,111 @@
     </template>
   </interface>
   ]]></property>
-                            </object>
-                          </property>
                         </object>
-                                    </property>
-                                  </object>
-                                </child>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="GtkListBox" id="sections">
-                                <property name="selection-mode">none</property>
-                                <accessibility>
-                                  <property name="label" translatable="yes">Search Results of the Apps</property>
-                                </accessibility>
-                                <style>
-                                  <class name="search-providers"/>
-                                </style>
+                      </property>
+                    </object>
+                                </property>
                               </object>
                             </child>
                           </object>
-                        </property>
+                        </child>
+                        <child>
+                          <object class="GtkListBox" id="sections">
+                            <property name="selection-mode">none</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Search Results of the Apps</property>
+                            </accessibility>
+                            <style>
+                              <class name="search-providers"/>
+                            </style>
+                          </object>
+                        </child>
                       </object>
-                    </child>
-                  </object>
-                </child>
-                <child type="overlay">
-                  <!-- "No results" in the middle of the results' place, on no
-                       card: the .search-statusbox, centred both ways
-                       (search.js:623-637, 868-879). -->
-                  <object class="GtkLabel">
-                    <property name="label" translatable="yes">No results</property>
-                    <property name="halign">center</property>
-                    <property name="valign">center</property>
-                    <property name="can-target">false</property>
-                    <binding name="visible">
-                      <lookup name="no-results" type="AtomosShellState">
-                        <lookup name="state">AtomosShellOverview</lookup>
-                      </lookup>
-                    </binding>
-                    <style>
-                      <class name="search-statustext"/>
-                    </style>
-                  </object>
-                </child>
-                <child type="overlay">
-                  <!-- Where gnome-shell says "Searching…" while a provider
-                       owes its answer and nothing is found yet
-                       (search.js:868-879): a spinner in its place, so that
-                       a Return pressed meanwhile is seen to wait for the
-                       answer of what was typed. -->
-                  <object class="GtkSpinner">
-                    <property name="halign">center</property>
-                    <property name="valign">center</property>
-                    <property name="width-request">32</property>
-                    <property name="height-request">32</property>
-                    <property name="can-target">false</property>
-                    <binding name="visible">
-                      <lookup name="answers-awaited" type="AtomosShellState">
-                        <lookup name="state">AtomosShellOverview</lookup>
-                      </lookup>
-                    </binding>
-                    <binding name="spinning">
-                      <lookup name="answers-awaited" type="AtomosShellState">
-                        <lookup name="state">AtomosShellOverview</lookup>
-                      </lookup>
-                    </binding>
+                    </property>
                   </object>
                 </child>
               </object>
             </child>
-            <child>
-              <object class="GtkBox" id="dash">
+            <child type="overlay">
+              <!-- "No results" in the middle of the results' place, on no
+                   card: the .search-statusbox, centred both ways
+                   (search.js:623-637, 868-879). -->
+              <object class="GtkLabel">
+                <property name="label" translatable="yes">No results</property>
                 <property name="halign">center</property>
+                <property name="valign">center</property>
+                <property name="can-target">false</property>
+                <binding name="visible">
+                  <lookup name="no-results" type="AtomosShellState">
+                    <lookup name="state">AtomosShellOverview</lookup>
+                  </lookup>
+                </binding>
                 <style>
-                  <class name="dash-background"/>
+                  <class name="search-statustext"/>
                 </style>
-                <child>
-                  <object class="GtkScrolledWindow">
-                    <property name="hscrollbar-policy">external</property>
-                    <property name="vscrollbar-policy">never</property>
-                    <property name="propagate-natural-width">true</property>
-                    <property name="propagate-natural-height">true</property>
-                    <property name="child">
-                    <object class="GtkListView" id="dock">
-                      <property name="orientation">horizontal</property>
-                      <property name="single-click-activate">true</property>
-                      <signal name="activate" handler="dock_chosen" swapped="true"/>
-                      <accessibility>
-                        <property name="label" translatable="yes">Dash</property>
-                      </accessibility>
-                      <style>
-                        <class name="dash"/>
-                      </style>
-                      <property name="model">
-                        <object class="GtkNoSelection">
-                          <binding name="model">
-                            <lookup name="dock" type="AtomosShellState">
-                              <lookup name="state">AtomosShellOverview</lookup>
-                            </lookup>
-                          </binding>
-                        </object>
-                      </property>
-                      <property name="factory">
-                        <object class="GtkBuilderListItemFactory">
-                          <property name="bytes"><![CDATA[
+              </object>
+            </child>
+            <child type="overlay">
+              <!-- Where gnome-shell says "Searching…" while a provider
+                   owes its answer and nothing is found yet
+                   (search.js:868-879): a spinner in its place, so that
+                   a Return pressed meanwhile is seen to wait for the
+                   answer of what was typed. -->
+              <object class="GtkSpinner">
+                <property name="halign">center</property>
+                <property name="valign">center</property>
+                <property name="width-request">32</property>
+                <property name="height-request">32</property>
+                <property name="can-target">false</property>
+                <binding name="visible">
+                  <lookup name="answers-awaited" type="AtomosShellState">
+                    <lookup name="state">AtomosShellOverview</lookup>
+                  </lookup>
+                </binding>
+                <binding name="spinning">
+                  <lookup name="answers-awaited" type="AtomosShellState">
+                    <lookup name="state">AtomosShellOverview</lookup>
+                  </lookup>
+                </binding>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child type="overlay">
+          <object class="GtkBox" id="dash">
+            <property name="halign">center</property>
+            <style>
+              <class name="dash-background"/>
+            </style>
+            <child>
+              <object class="GtkScrolledWindow">
+                <property name="hscrollbar-policy">external</property>
+                <property name="vscrollbar-policy">never</property>
+                <property name="propagate-natural-width">true</property>
+                <property name="propagate-natural-height">true</property>
+                <property name="child">
+                <object class="GtkListView" id="dock">
+                  <property name="orientation">horizontal</property>
+                  <property name="single-click-activate">true</property>
+                  <signal name="activate" handler="dock_chosen" swapped="true"/>
+                  <accessibility>
+                    <property name="label" translatable="yes">Dash</property>
+                  </accessibility>
+                  <style>
+                    <class name="dash"/>
+                  </style>
+                  <property name="model">
+                    <object class="GtkNoSelection">
+                      <binding name="model">
+                        <lookup name="dock" type="AtomosShellState">
+                          <lookup name="state">AtomosShellOverview</lookup>
+                        </lookup>
+                      </binding>
+                    </object>
+                  </property>
+                  <property name="factory">
+                    <object class="GtkBuilderListItemFactory">
+                      <property name="bytes"><![CDATA[
   <?xml version="1.0" encoding="UTF-8"?>
   <interface>
     <template class="GtkListItem">
@@ -347,8 +353,12 @@
                 <class name="overview-icon"/>
               </style>
               <child>
+                <!-- Its size the dash's, by style.css's icons-* class
+                     (Overview::size_dash_icons; dash.js _adjustIconSize). -->
                 <object class="GtkImage">
-                  <property name="pixel-size">48</property>
+                  <style>
+                    <class name="dash-icon"/>
+                  </style>
                   <binding name="gicon">
                     <lookup name="icon" type="AtomosShellAppItem">
                       <lookup name="item">GtkListItem</lookup>
@@ -356,25 +366,31 @@
                   </binding>
                 </object>
               </child>
-              <child>
-                <object class="GtkProgressBar">
-                  <binding name="fraction">
-                    <lookup name="progress" type="AtomosShellAppItem">
-                      <lookup name="item">GtkListItem</lookup>
-                    </lookup>
-                  </binding>
-                  <binding name="visible">
-                    <lookup name="progress-visible" type="AtomosShellAppItem">
-                      <lookup name="item">GtkListItem</lookup>
-                    </lookup>
-                  </binding>
-                  <style>
-                    <class name="dash-progress"/>
-                  </style>
-                </object>
-              </child>
             </object>
           </property>
+          <!-- Over the icon's foot, above the running dot, so that the
+               dash is as tall with it as without it, as gnome-shell's,
+               whose dash has none (dash.js _adjustIconSize takes the
+               room beside the icons as one for every item). -->
+          <child type="overlay">
+            <object class="GtkProgressBar">
+              <property name="valign">end</property>
+              <property name="can-target">false</property>
+              <binding name="fraction">
+                <lookup name="progress" type="AtomosShellAppItem">
+                  <lookup name="item">GtkListItem</lookup>
+                </lookup>
+              </binding>
+              <binding name="visible">
+                <lookup name="progress-visible" type="AtomosShellAppItem">
+                  <lookup name="item">GtkListItem</lookup>
+                </lookup>
+              </binding>
+              <style>
+                <class name="dash-progress"/>
+              </style>
+            </object>
+          </child>
           <child type="overlay">
             <object class="GtkBox">
               <property name="halign">center</property>
@@ -415,16 +431,14 @@
     </template>
   </interface>
   ]]></property>
-                        </object>
-                      </property>
                     </object>
-                    </property>
-                  </object>
-                </child>
+                  </property>
+                </object>
+                </property>
               </object>
             </child>
           </object>
-        </property>
+        </child>
         <child type="overlay">
           <!-- A launch that failed, said where the person asked for it -
                and so said without the session bus as well - above the

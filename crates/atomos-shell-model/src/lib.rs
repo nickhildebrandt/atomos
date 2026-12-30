@@ -18,7 +18,8 @@
 //!   and counts under them;
 //! - [`calendar`] the date menu's month, [`clock`] the top bar clock's
 //!   format, [`workspaces`] the Activities button's dots and whether the
-//!   overview shows its strip;
+//!   overview shows its strip, [`overview`] where the overview lays its
+//!   parts and how large the dash draws its icons;
 //! - [`provided`] what apps provide the shell -- the kinds a desktop
 //!   entry declares, each provider by its name and path, live items and
 //!   date-menu entries, the search's results (decision 0262);
@@ -50,6 +51,7 @@ pub mod desktop;
 pub mod dock;
 pub mod file_action;
 pub mod launcher;
+pub mod overview;
 pub mod provided;
 pub mod quick_settings;
 pub mod search;

@@ -26,6 +26,7 @@ use atomos_shell::state::{Installed, State};
 use atomos_shell_model::desktop::{Area, Client, Event};
 use atomos_shell_model::dock::App;
 use atomos_shell_model::launcher::{Heard, Identity, Refused, Value};
+use atomos_shell_model::overview as rule;
 
 use crate::{
     captions_of, drained, looks, registered, said, state, test, texts, told, until_undrained,
@@ -140,6 +141,11 @@ pub(crate) fn overview_tests() -> Vec<Test> {
             "overview::the_dock_holds_every_app_by_its_name",
             the_dock_holds_every_app_by_its_name,
         ),
+        test(
+            "overview::the_parts_are_laid_by_gnome_s_rule_at_every_size",
+            the_parts_are_laid_by_gnome_s_rule_at_every_size,
+        ),
+        test("overview::the_overview_at_full_hd", the_overview_at_full_hd),
     ]
 }
 
@@ -1419,4 +1425,297 @@ fn the_dock_holds_every_app_by_its_name() {
         names,
         ["Clocks", "Files", "Games", "Music", "Pictures", "Printers"]
     );
+}
+
+/// The outputs the overview is laid on, logically -- 1920 by 1080 and 2560
+/// by 1440 at the scales 1, 1.25 and 2, and 1024 by 640 --, each with the
+/// distances gnome-shell 51.0 sets there, worked by hand from
+/// `overviewControls.js` and `dash.js` over the area below our top bar
+/// (its height less 29): the space between the parts (`round(0.02 H)`),
+/// the space under the search without a strip (`round(0.6 space)`), and
+/// the dash's icons (the largest of 16, 22, 24, 32, 48 and 64 within
+/// `round(0.16 H)` less the 48 pixels the dash takes beside them).
+const OUTPUTS: [Spec; 7] = [
+    Spec {
+        width: 1920,
+        height: 1080,
+        space: 21,
+        under_search: 13,
+        icon: 64,
+    },
+    Spec {
+        width: 1536,
+        height: 864,
+        space: 17,
+        under_search: 10,
+        icon: 64,
+    },
+    Spec {
+        width: 960,
+        height: 540,
+        space: 10,
+        under_search: 6,
+        icon: 32,
+    },
+    Spec {
+        width: 2560,
+        height: 1440,
+        space: 28,
+        under_search: 17,
+        icon: 64,
+    },
+    Spec {
+        width: 2048,
+        height: 1152,
+        space: 22,
+        under_search: 13,
+        icon: 64,
+    },
+    Spec {
+        width: 1280,
+        height: 720,
+        space: 14,
+        under_search: 8,
+        icon: 48,
+    },
+    // An app's progress shown under its icon in the dock (Music's) leaves
+    // the dash as tall: its icons stay 48 here, where 6 pixels more of the
+    // dash's would make them 32.
+    Spec {
+        width: 1024,
+        height: 640,
+        space: 12,
+        under_search: 7,
+        icon: 48,
+    },
+];
+
+/// An output and gnome-shell's distances on it.
+#[derive(Clone, Copy)]
+struct Spec {
+    width: i32,
+    height: i32,
+    space: i32,
+    under_search: i32,
+    icon: i32,
+}
+
+/// Holds `laid`, with `count` workspaces, to gnome-shell's distances
+/// `spec`: the space between the parts, under the search and the strip,
+/// above the dash, and the dash's icons.
+fn gnome_s_distances(overview: &Overview, laid: &rule::Layout, spec: Spec, count: u32, case: &str) {
+    let bottom = |area: Area| area.y + area.height;
+    assert_eq!(laid.spacing, spec.space, "{case}");
+    assert_eq!(laid.dash.y - bottom(laid.workspace), spec.space, "{case}");
+    assert_eq!(laid.results.y - bottom(laid.search), spec.space, "{case}");
+    if count == 1 {
+        assert_eq!(
+            laid.workspace.y - bottom(laid.search),
+            spec.under_search,
+            "{case}"
+        );
+    } else {
+        assert_eq!(
+            laid.strip.y - bottom(laid.search),
+            spec.under_search,
+            "{case}"
+        );
+        assert_eq!(
+            laid.workspace.y - bottom(laid.strip),
+            spec.space - spec.under_search,
+            "{case}"
+        );
+    }
+    assert_eq!(overview.dash_icon_size(), spec.icon, "{case}");
+}
+
+/// `widget`'s rectangle in `window`'s coordinates.
+fn bounds_in(widget: &impl IsA<gtk::Widget>, window: &Overview) -> (f64, f64, f64, f64) {
+    widget.compute_bounds(window).map_or_else(
+        || panic!("{} not laid out", widget.type_().name()),
+        |rect| {
+            (
+                f64::from(rect.x()),
+                f64::from(rect.y()),
+                f64::from(rect.width()),
+                f64::from(rect.height()),
+            )
+        },
+    )
+}
+
+/// Verifies: R21.7. Technique: partition over the outputs (1920 by 1080
+/// and 2560 by 1440 at the scales 1, 1.25 and 2, logically, and 1024 by
+/// 640 with an app's progress in the dock) and the strip (none for one
+/// workspace, shown for three). Oracle: specification (the owner,
+/// 2026-12-30 00:55: "read GNOME Shell's code again": gnome-shell 51.0's
+/// distances worked by hand for each output, [`OUTPUTS`]; the parts where
+/// `atomos_shell_model::overview::layout` lays them over the heights each
+/// asks for) and invariant (each part drawn inside its own place, so that
+/// none overlaps another, and the windows' area told the compositor is the
+/// workspace's place exactly).
+fn the_parts_are_laid_by_gnome_s_rule_at_every_size() {
+    for spec in OUTPUTS {
+        let (width, height) = (spec.width, spec.height);
+        for count in [1, 3] {
+            let (state, _) = state();
+            let overview = Overview::new(&registered(), &state);
+            // A display smaller than the output asked for bounds a window's
+            // default size, never the size it requests.
+            overview.set_default_size(width, height);
+            overview.set_size_request(width, height);
+            let mut client = Client::new();
+            told(
+                &state,
+                &mut client,
+                vec![
+                    Event::Workspaces { count, active: 0 },
+                    Event::Overview { shown: 1 },
+                ],
+            );
+            until_undrained("the overview shown", || overview.is_visible());
+            picture::presented(&overview).unwrap_or_else(|error| panic!("{}", said(&error)));
+            until_undrained("the parts laid", || {
+                overview.laid_out().is_some() && overview.areas().is_some()
+            });
+            let ((x, y), laid) = overview.laid_out().unwrap_or_else(|| panic!("not laid"));
+            let area = styled(&overview, "overview");
+            let (_, _, area_width, area_height) = bounds_in(&area, &overview);
+            let case = format!("{width}x{height}, {count} workspace(s): {laid:?}");
+            // The rule's, over what each part asks for now.
+            let asked = |part: &gtk::Widget| {
+                let (least, natural, _, _) =
+                    part.measure(gtk::Orientation::Vertical, laid.search.width);
+                rule::Asked { least, natural }
+            };
+            let search = overview.search();
+            let strip = styled(&overview, "workspace-strip")
+                .parent()
+                .unwrap_or_else(|| panic!("no strip's part"));
+            let dash = styled(&overview, "dash-background");
+            assert_eq!(state.strip_shown(), count == 3, "{case}");
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "an area of a window, far within i32"
+            )]
+            let wanted_size = (area_width.round() as i32, area_height.round() as i32);
+            assert_eq!(
+                wanted_size,
+                (laid.search.width, area_height_of(&laid)),
+                "{case}"
+            );
+            assert_eq!(
+                laid,
+                rule::layout(
+                    wanted_size.0,
+                    wanted_size.1,
+                    rule::Wanted {
+                        search: asked(search.upcast_ref()).natural,
+                        strip: (count == 3).then(|| asked(&strip)),
+                        dash: asked(&dash),
+                    }
+                ),
+                "{case}"
+            );
+            // Each part drawn inside its place.
+            let inside = |part: &gtk::Widget, place: Area| {
+                let (left, top, across, down) = bounds_in(part, &overview);
+                let (place_x, place_y) = (f64::from(x + place.x), f64::from(y + place.y));
+                left >= place_x - 0.5
+                    && top >= place_y - 0.5
+                    && left + across <= place_x + f64::from(place.width) + 0.5
+                    && top + down <= place_y + f64::from(place.height) + 0.5
+            };
+            assert!(inside(search.upcast_ref(), laid.search), "{case}");
+            assert!(inside(&dash, laid.dash), "{case}");
+            if count == 3 {
+                assert!(inside(&strip, laid.strip), "{case}");
+            }
+            // The windows' area told the compositor: the workspace's place.
+            let (windows, told_strip) = overview.areas().unwrap_or_else(|| panic!("no areas"));
+            assert_eq!(
+                windows,
+                Area {
+                    x: x + laid.workspace.x,
+                    y: y + laid.workspace.y,
+                    width: laid.workspace.width,
+                    height: laid.workspace.height,
+                },
+                "{case}"
+            );
+            assert_eq!(told_strip.is_some(), count == 3, "{case}");
+            dash_icons_by_the_rule(&overview, &state, &dash, wanted_size, &case);
+            gnome_s_distances(&overview, &laid, spec, count, &case);
+            overview.destroy();
+        }
+    }
+}
+
+/// Holds the dash's icons, in `overview` laid in an area of `size`, to the
+/// largest that fit its share of the height, by the rule.
+fn dash_icons_by_the_rule(
+    overview: &Overview,
+    state: &State,
+    dash: &gtk::Widget,
+    size: (i32, i32),
+    case: &str,
+) {
+    let icon = crate::descendants(overview.dock().upcast_ref())
+        .into_iter()
+        .find(|widget| widget.has_css_class("dash-icon"))
+        .unwrap_or_else(|| panic!("no icon in the dock"));
+    let (_, icon_height, _, _) = icon.measure(gtk::Orientation::Vertical, -1);
+    assert_eq!(icon_height, overview.dash_icon_size(), "{case}");
+    let (_, dash_height, _, _) = dash.measure(gtk::Orientation::Vertical, -1);
+    let (_, dash_width, _, _) = dash.measure(gtk::Orientation::Horizontal, -1);
+    let items = state.dock().n_items();
+    let room = rule::DashRoom {
+        height: dash_height - icon_height,
+        width: dash_width
+            - i32::try_from(items)
+                .unwrap_or(i32::MAX)
+                .saturating_mul(icon_height),
+    };
+    assert_eq!(
+        overview.dash_icon_size(),
+        rule::dash_icon_size(size.0, rule::dash_max_height(size.1), items, room),
+        "{case}"
+    );
+}
+
+/// The height of the area a layout was made for: its dash's bottom.
+fn area_height_of(laid: &rule::Layout) -> i32 {
+    laid.dash.y + laid.dash.height
+}
+
+/// Verifies: R21.7. Technique: partition (one workspace, three). Oracle:
+/// golden pictures of the overview's layer at 1920 by 1080, the size the
+/// owner looked at, on the compositor's background ([`Beneath`]): the
+/// search, the strip with three, the dock -- the workspace's place between
+/// them the compositor's.
+fn the_overview_at_full_hd() {
+    let _beneath = Beneath::laid();
+    for (count, topic) in [(1, "overview-full-hd"), (3, "overview-full-hd-three")] {
+        let (state, _) = state();
+        let overview = Overview::new(&registered(), &state);
+        // A display smaller than the output asked for bounds a window's
+        // default size, never the size it requests.
+        overview.set_default_size(1920, 1080);
+        overview.set_size_request(1920, 1080);
+        let mut client = Client::new();
+        told(
+            &state,
+            &mut client,
+            vec![
+                Event::Workspaces { count, active: 0 },
+                Event::Overview { shown: 1 },
+            ],
+        );
+        until_undrained("the overview shown", || overview.is_visible());
+        picture::presented(&overview).unwrap_or_else(|error| panic!("{}", said(&error)));
+        until_undrained("the areas told", || overview.areas().is_some());
+        assert_eq!((overview.width(), overview.height()), (1920, 1080));
+        pictured(&overview, 1.0, topic);
+        overview.destroy();
+    }
 }
