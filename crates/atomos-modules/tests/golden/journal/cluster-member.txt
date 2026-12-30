@@ -3283,6 +3283,14 @@ The internal CA's root, or a router pair's authority, ended on the day the entry
 
 What to do: Make another as the entry says -- `atomos vault rotate` and the entry's name where the configuration is -- build the images with it, and give every device that trusted the old one the new one.
 
+-- e7c6af3a56854b7ebfc6e2009ba4ef57
+Subject: The keyring stopped watching its certificates
+Defined-By: atomos
+
+The keyring's watch of the internal CA's root, a router pair's authority and the certificates it issues waits on a timer of the wall clock, and the kernel refused to arm or read it: the entry says what it answered. The keyring serves on, but says no more that a root ends and issues nothing again until it starts again.
+
+What to do: Restart the keyring's unit (`systemctl restart atomos-keyring`), and report the entry: a timer the keyring made itself is not refused.
+
 -- 7140dfc322fe44f7922280d7458c1fb8
 Subject: The periods the keyring keeps the internal CA's certificates by
 Defined-By: atomos

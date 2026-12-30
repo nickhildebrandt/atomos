@@ -65,8 +65,11 @@ pub(crate) trait Wire: Asked {
     /// The time now, by which what it takes is measured.
     fn now(&self) -> Instant;
 
-    /// Leave it `how_long` before asking again.
-    fn pause(&mut self, how_long: Duration);
+    /// Leave its cables out `how_long`: the disturbance's own length.
+    fn kept_out(&mut self, how_long: Duration);
+
+    /// Leave it `after` -- [`ASKED_AGAIN`] -- before asking again.
+    fn asked_again(&mut self, after: Duration);
 }
 
 /// Every cable of the machine's `cards` pulled out, [`PULLED`] waited, and
@@ -79,7 +82,7 @@ pub(crate) fn unplugged(wire: &mut impl Wire, cards: usize) -> Result<(), Error>
     for card in 0..cards {
         wire.cable(card, false)?;
     }
-    wire.pause(PULLED);
+    wire.kept_out(PULLED);
     for card in 0..cards {
         wire.cable(card, true)?;
     }
@@ -158,7 +161,7 @@ fn carried_again(
                     atomos_output::duration(LINKED_AGAIN)
                 );
             }
-            wire.pause(ASKED_AGAIN);
+            wire.asked_again(ASKED_AGAIN);
         }
     }
     Ok(Some(wire.now() - started))
@@ -194,7 +197,7 @@ fn gone_by(
             return Ok(wire.now() - started);
         }
         last = said;
-        wire.pause(ASKED_AGAIN);
+        wire.asked_again(ASKED_AGAIN);
     }
     anyhow::bail!(
         "the world was not reached by {expected} within {}: the machine said {:?} last",
@@ -257,8 +260,12 @@ mod tests {
             self.started + self.passed
         }
 
-        fn pause(&mut self, how_long: Duration) {
+        fn kept_out(&mut self, how_long: Duration) {
             self.passed += how_long;
+        }
+
+        fn asked_again(&mut self, after: Duration) {
+            self.passed += after;
         }
     }
 

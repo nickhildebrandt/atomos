@@ -465,7 +465,7 @@ impl<O: Origin> Server<O> {
             move || {
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "a refused accept's backoff: while no descriptor is free (EMFILE) the listener stays readable, and nothing says when one is free"
+                    reason = "exhaustion backoff: a refused accept's backoff: while no descriptor is free (EMFILE) the listener stays readable, and nothing says when one is free"
                 )]
                 serving.accepting(
                     listener
@@ -904,7 +904,7 @@ fn send(
         // The pace is the fault: a server that sends no faster.
         #[expect(
             clippy::disallowed_methods,
-            reason = "the fault's subject: a slow server, which sends its body at the rate the fault names"
+            reason = "test subject: a slow server, which sends its body at the rate the fault names"
         )]
         std::thread::sleep(Duration::from_secs(1) * sent / rate);
     }

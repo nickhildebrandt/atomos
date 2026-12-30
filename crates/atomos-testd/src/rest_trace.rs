@@ -130,7 +130,7 @@ fn traced(arguments: &[String], machine: &Machine<'_>, out: &mut impl Write) -> 
         .map_or(Duration::ZERO, |()| Duration::from_secs(seconds));
     #[expect(
         clippy::disallowed_methods,
-        reason = "the rest is the measure itself, a window of the guest's clock in which \
+        reason = "sampling: the rest is the measure itself, a window of the guest's clock in which \
                   nothing of the program's runs: no event ends it"
     )]
     std::thread::sleep(rest);

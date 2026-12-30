@@ -943,7 +943,7 @@ fn listening(
                 );
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "a product's pacing (accept(2), \"Error handling\"): no event says descriptors or memory are free again, so the next accept waits the bid's pause"
+                    reason = "exhaustion backoff: a product's pacing (accept(2), \"Error handling\"): no event says descriptors or memory are free again, so the next accept waits the bid's pause"
                 )]
                 std::thread::sleep(bid.pause());
                 continue;

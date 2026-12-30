@@ -1222,7 +1222,7 @@ fn a_stream_of_others_signals_never_holds_the_wait_past_its_time() {
                 stranger.send(&spoofed, PATIENCE).expect("sent");
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "the stranger's pace, the test's subject: a signal each millisecond for three times the wait"
+                    reason = "test subject: the stranger's pace, the test's subject: a signal each millisecond for three times the wait"
                 )]
                 std::thread::sleep(Duration::from_millis(1));
             }

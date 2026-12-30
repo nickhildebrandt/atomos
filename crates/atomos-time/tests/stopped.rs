@@ -60,7 +60,7 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
     let sender = std::thread::spawn(|| {
         #[expect(
             clippy::disallowed_methods,
-            reason = "the subject is a while: the stop said half a second into the run, while the program waits for its sources"
+            reason = "test subject: the stop said half a second into the run, while the program waits for its sources"
         )]
         std::thread::sleep(Duration::from_millis(500));
         atomos_syscall::process::getpid().and_then(|pid| kill_process(pid, Signal::TERM))

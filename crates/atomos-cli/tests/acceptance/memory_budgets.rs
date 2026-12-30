@@ -877,7 +877,7 @@ pub(crate) fn the_desktop_s_memory_at_rest(
     stopped();
     #[expect(
         clippy::disallowed_methods,
-        reason = "the owner's five minutes at rest are the case's subject: the desktop is read once it has rested them, as GNOME's machine was after its login (measurement 0389)"
+        reason = "test subject: the owner's five minutes at rest are the case's subject: the desktop is read once it has rested them, as GNOME's machine was after its login (measurement 0389)"
     )]
     std::thread::sleep(Duration::from_secs(u64::from(memory::SECONDS)));
     let (rested, lines) = at_rest(&read("the desktop at rest five minutes, no app"));

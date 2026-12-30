@@ -831,6 +831,21 @@ messages! {
         finding: None,
     };
 
+    /// The keyring stopped watching its certificates' roots.
+    KEYRING_WATCH_STOPPED = Message {
+        id: 0xe7c6_af3a_5685_4b7e_bfc6_e200_9ba4_ef57,
+        name: "keyring-watch-stopped",
+        subject: "The keyring stopped watching its certificates",
+        explanation: "The keyring's watch of the internal CA's root, a router pair's \
+                      authority and the certificates it issues waits on a timer of the \
+                      wall clock, and the kernel refused to arm or read it: the entry \
+                      says what it answered. The keyring serves on, but says no more \
+                      that a root ends and issues nothing again until it starts again.",
+        remedy: "Restart the keyring's unit (`systemctl restart atomos-keyring`), and \
+                 report the entry: a timer the keyring made itself is not refused.",
+        finding: None,
+    };
+
     /// The keyring said at its start which periods it keeps its certificates
     /// by (Q-266): every start of `atomos-keyring`.
     KEYRING_PERIODS = Message {
