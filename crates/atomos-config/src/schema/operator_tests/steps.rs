@@ -24,14 +24,15 @@
 //! minutes, as after a disturbance -- and each check is then asked once,
 //! never again (F2 (b), Q-186).
 
+use atomos_uri::Authority;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::{Test, TestFile, invalid};
 use crate::error::{Error, Location};
-use crate::schema::at;
 use crate::schema::registry::{self, Absence, Block, Described, Field};
 use crate::schema::units::{Duration, Program, Size};
+use crate::schema::{Read, at};
 
 /// The disturbances a step does once, by the words `atomos test
 /// --leave-out` names them by (the manual's "How a machine is tested", "Disturbing the
@@ -128,7 +129,7 @@ pub struct Step {
     pub http: Option<Spanned<crate::schema::address::Url>>,
     /// As a test's [`Test::tls`].
     #[serde(default)]
-    pub tls: Option<Spanned<String>>,
+    pub tls: Option<Read<Authority>>,
     /// As a test's [`Test::ntp`].
     #[serde(default)]
     pub ntp: Option<Spanned<String>>,
@@ -143,7 +144,7 @@ pub struct Step {
     pub encrypted: Option<Spanned<String>>,
     /// As a test's [`Test::audit`].
     #[serde(default)]
-    pub audit: Option<Spanned<String>>,
+    pub audit: Option<Read<Authority>>,
     /// As a test's [`Test::latency`].
     #[serde(default)]
     pub latency: Option<Spanned<String>>,
