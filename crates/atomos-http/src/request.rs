@@ -370,7 +370,7 @@ mod tests {
     fn every_malformed_request_is_refused_at_its_line() {
         // Partition of the request line's and a field line's faults, each
         // named by the error RFC 9112's rule gives.
-        let cases: [(&[u8], Error); 31] = [
+        let cases: [(&[u8], Error); 35] = [
             (b"GET / HTTP/1.1\n\n", Error::BareLineFeed { line: 1 }),
             (
                 b"GET / HTTP/1.1\r\nA: 1\n\r\n",
@@ -418,6 +418,10 @@ mod tests {
             (b"  x\r\n\r\n", Error::RequestLine),
             (b"   HTTP/1.1\r\n\r\n", Error::RequestLine),
             (b"GET HTTP/1.1\r\n\r\n", Error::RequestLine),
+            (b"GET  HTTP/1.1\r\n\r\n", Error::Target),
+            (b"GET / \r\n\r\n", Error::RequestLine),
+            (b"GET / HTTP/1.1 \r\n\r\n", Error::RequestLine),
+            (b"GET / HTTP/1.1 HTTP/1.1\r\n\r\n", Error::RequestLine),
             (b"GET\t\tHTTP/1.1\r\n\r\n", Error::RequestLine),
             (b"GET / x HTTP/1.1\r\n\r\n", Error::RequestLine),
             (b"GET / x HTTP/2.0\r\n\r\n", Error::RequestLine),

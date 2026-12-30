@@ -1,0 +1,12 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+#
+# The case below was drawn by the request property's generator before it
+# gave every part an empty form of its own; under today's generator its
+# seed draws another case. The case itself is kept by name in
+# a_head_an_empty_field_line_ends_is_one_request_and_the_line_after_it_the_next.
+cc c04798f1b3a2d47d2e15e4e7468c4cf30b2432943d2680402dffd5bb9b17bb25 # shrinks to line = ("GET", " ", [], " HTTP/1.1"), fields = [[], [65, 99, 99, 101, 112, 116, 58, 32]], ends = "\r\n"
