@@ -10,9 +10,9 @@
 
 use std::sync::Arc;
 
-use atomos_paint::kurbo::Affine;
+use atomos_geometry::{Affine, Cap, Join};
 use atomos_paint::list::paint::Paint;
-use atomos_paint::list::stroke::{Cap, Join, Stroke};
+use atomos_paint::list::stroke::Stroke;
 use atomos_paint::list::{Blend, SoftMask};
 
 use crate::colour::Space;

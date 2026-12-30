@@ -1,58 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the crate's integration tests share: a document's rasteriser, a
-//! request, the items a test draws, a font whose glyphs are boxes, an
-//! image source of given pixels, and the pixels of a tile.
+//! What the crate's integration tests share: the items a test draws, a
+//! font whose glyphs are boxes, an image source of given pixels, and the
+//! pixels of a tile; and the scenes the tests draw, frozen as the removed
+//! rasteriser drew them ([`frozen`]).
 
 #![allow(
     dead_code,
     reason = "each test target uses the part of the helpers it needs"
 )]
 
+pub(crate) mod frozen;
+
+use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use atomos_budget::{Budget, Limits, Stop, Store};
-use atomos_error::said;
-use atomos_paint::kurbo::{Affine, BezPath, Rect, Shape as _};
+use atomos_geometry::{Affine, BezPath, Rect, Shape as _};
 use atomos_paint::list::colour::Colour;
 use atomos_paint::list::glyph::Font;
 use atomos_paint::list::image::Source;
 use atomos_paint::list::paint::Paint;
 use atomos_paint::list::stroke::Stroke;
 use atomos_paint::list::{Blend, DisplayList, FillRule, Group, Item, Kind, Provenance};
-use atomos_paint::raster::{Precision, Rasteriser, Region, Request};
 use atomos_resample::Raster;
-
-/// A rasteriser of a document whose budget has `bytes` bytes and ample
-/// work, with its store.
-pub(crate) fn rasteriser(bytes: u64) -> Rasteriser {
-    let budget = Budget::new(Limits {
-        bytes,
-        work: 1 << 40,
-    });
-    Rasteriser::new(budget.clone(), Store::new(&budget))
-}
-
-/// A rasteriser of a document with room enough for any test.
-pub(crate) fn ample() -> Rasteriser {
-    rasteriser(1 << 31)
-}
-
-/// A request for `region` of a list in device pixels, over white.
-pub(crate) fn request(x: i32, y: i32, width: u32, height: u32) -> Request {
-    Request {
-        transform: Affine::IDENTITY,
-        region: Region {
-            x,
-            y,
-            width,
-            height,
-        },
-        background: [1.0, 1.0, 1.0, 1.0],
-        precision: Precision::Eight,
-    }
-}
 
 /// A list of `items`.
 pub(crate) fn list(items: Vec<Item>) -> DisplayList {
@@ -122,22 +94,22 @@ pub(crate) fn pixel(pixels: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
     [pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]]
 }
 
-/// The tile of `region` of `list`, drawn whole.
-pub(crate) fn drawn(list: &DisplayList, request: &Request) -> Vec<u8> {
-    match ample().draw(list, request) {
-        Ok(tile) => tile.pixels,
-        Err(stop) => panic!("stopped: {}", said(&stop)),
-    }
-}
-
 /// A font whose every glyph is a box with a counter, but for glyph 0,
 /// which has no outline, glyph 8, whose outline is empty, and glyph 9,
 /// whose outline runs a thousand ems; it counts the outlines it is asked
 /// for.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct Boxes {
     /// How many outlines were asked for.
     pub(crate) asked: AtomicUsize,
+}
+
+impl fmt::Debug for Boxes {
+    /// Its name alone: how many outlines it was asked for is no part of a
+    /// frozen scene's list ([`frozen`]).
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Boxes").finish_non_exhaustive()
+    }
 }
 
 impl Font for Boxes {
@@ -166,8 +138,7 @@ impl Font for Boxes {
 }
 
 /// An image source of given pixels, which decodes at its stored size
-/// whatever it is asked, and counts its decodes.
-#[derive(Debug)]
+/// whatever it is asked.
 pub(crate) struct Pixels {
     /// Its identity in its document.
     pub(crate) identity: u64,
@@ -175,8 +146,6 @@ pub(crate) struct Pixels {
     pub(crate) raster: Raster,
     /// The size it says it has, which a broken source may say wrongly.
     pub(crate) size: (u32, u32),
-    /// How many decodes it was asked for.
-    pub(crate) decodes: AtomicUsize,
 }
 
 impl Pixels {
@@ -186,8 +155,30 @@ impl Pixels {
             identity,
             size: (raster.width, raster.height),
             raster,
-            decodes: AtomicUsize::new(0),
         })
+    }
+}
+
+impl fmt::Debug for Pixels {
+    /// Its identity, its size and its raster, the raster's samples in
+    /// lines of 32 bytes in hexadecimal, as the frozen scenes' lists were
+    /// written ([`frozen`]).
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let samples: Vec<String> = self
+            .raster
+            .pixels
+            .chunks(32)
+            .map(atomos_hexadecimal::encode)
+            .collect();
+        formatter
+            .debug_struct("Pixels")
+            .field("identity", &self.identity)
+            .field("size", &self.size)
+            .field("width", &self.raster.width)
+            .field("height", &self.raster.height)
+            .field("layout", &self.raster.layout)
+            .field("samples", &samples)
+            .finish_non_exhaustive()
     }
 }
 
@@ -201,14 +192,12 @@ impl Source for Pixels {
     }
 
     fn decoded(&self, _width: u32, _height: u32, budget: &Budget) -> Result<Raster, Stop> {
-        self.decodes.fetch_add(1, Ordering::SeqCst);
         budget.check()?;
         Ok(self.raster.clone())
     }
 }
 
-/// A store of an ample budget, for colours converted outside a
-/// rasteriser.
+/// A store of an ample budget, for the colours a test converts.
 pub(crate) fn transforms() -> Arc<Store> {
     Store::new(&Budget::new(Limits {
         bytes: 1 << 30,

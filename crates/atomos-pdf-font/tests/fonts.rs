@@ -15,13 +15,13 @@ mod common;
 use std::sync::Arc;
 
 use atomos_budget::{EntryKind, Key, Resource};
+use atomos_geometry::{Affine, BezPath, Vec2};
 use atomos_pdf_font::cmap::BfString;
 use atomos_pdf_font::substitute::{EMBOLDENING_PER_300, OBLIQUE_SHEAR, Script, SystemFonts};
 use atomos_pdf_font::{Font, FontGlyph, Fonts, GlyphId, StandardFont};
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
 use atomos_pdf_syntax::object::{Dictionary, FromBytes, ObjectIdentifier, Stream};
-use kurbo::{Affine, BezPath, Vec2};
 use proptest::prelude::*;
 
 use common::cff::{self, type1_program};

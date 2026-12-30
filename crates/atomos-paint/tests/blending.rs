@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Every blend mode composites by the formulas of W3C Compositing and
-//! Blending Level 1 (REQ-PAINT-4), which ISO 32000-2 §11.3.5 cites: a
+//! Blending Level 1 (REQ-PAINT-16), which ISO 32000-2 §11.3.5 cites: a
 //! group of each mode over an opaque backdrop, against the specification's
-//! formulas written out here, in both of `vello_cpu`'s pipelines. The same
+//! formulas written out here, in both of `vello_cpu`'s pipelines, as the
+//! removed rasteriser drew them and their frozen pictures hold them. The same
 //! formulas are the image editor's layers' (24-imagelayers), so that one
 //! implementation is judged by one oracle.
 
 mod common;
 
-use atomos_paint::kurbo::{Affine, Rect};
+use atomos_geometry::{Affine, Rect};
 use atomos_paint::list::{Blend, Kind};
-use atomos_paint::raster::{Precision, Request};
 
-use common::{drawn, filled, group, item, list, request, rgb};
+use common::frozen::{Precision, Request, on_white, pixels_of};
+use common::{filled, group, item, list, rgb};
 
 /// B(cb, cs) of a separable mode for one channel (W3C §10.2).
 fn separable(blend: Blend, backdrop: f64, source: f64) -> f64 {
@@ -155,18 +156,18 @@ fn drawn_pixel(
             1,
         ),
     ]);
-    let pixels = drawn(
+    let pixels = pixels_of(
         &list,
         &Request {
             transform: Affine::IDENTITY,
             precision,
-            ..request(0, 0, 4, 4)
+            ..on_white(0, 0, 4, 4)
         },
     );
     [pixels[0], pixels[1], pixels[2], pixels[3]]
 }
 
-/// Verifies: REQ-PAINT-4. Technique: equivalence partitioning over the sixteen modes, colours by each branch of the formulas (below and above a half, black and white). Oracle: specification (W3C Compositing and Blending Level 1, §5.1, §10.2, §10.3).
+/// Verifies: REQ-PAINT-16. Technique: equivalence partitioning over the sixteen modes, colours by each branch of the formulas (below and above a half, black and white). Oracle: specification (W3C Compositing and Blending Level 1, §5.1, §10.2, §10.3).
 #[test]
 fn every_blend_mode_composites_by_the_w3c_formulas_in_both_pipelines() {
     let backdrops = [

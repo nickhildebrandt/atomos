@@ -1,26 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Images: drawn smaller than decoded through the one resampler, light
-//! averaged (REQ-PAINT-8); decoded once a size and kept in the store;
-//! magnified sharp unless smoothed; every layout of samples; a stencil
-//! painted with a colour or any paint; and a source whose pixels are not
-//! its size's left out and named.
+//! Images, as the removed rasteriser drew them and their frozen pictures
+//! hold them: drawn smaller than decoded through the one resampler, light
+//! averaged (REQ-PAINT-8); magnified sharp unless smoothed; every layout
+//! of samples; a stencil painted with a colour or any paint; and a source
+//! whose pixels are not its size's left out and named.
 
 mod common;
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
 use atomos_error::said;
-use atomos_paint::kurbo::{Affine, Point, Rect};
+use atomos_geometry::{Affine, Point, Rect};
 use atomos_paint::list::colour::{Colour, ColourSpace, IccSpace, Mapping};
 use atomos_paint::list::image::Image;
 use atomos_paint::list::paint::{Extend, Geometry, Gradient, Paint};
 use atomos_paint::list::{Blend, Kind};
-use atomos_paint::raster::Approximation;
 use atomos_resample::{Layout, Raster};
 
-use common::{Pixels, ample, drawn, group, item, list, onto, pixel, request, rgb, transforms};
+use common::frozen::{Approximation, on_white, pixels_of, tile_of};
+use common::{Pixels, group, item, list, onto, pixel, rgb, transforms};
 
 /// An image item of `source` onto `rect`.
 fn image(
@@ -55,27 +54,19 @@ fn columns(side: u32) -> Raster {
 
 /// Verifies: REQ-PAINT-8. Technique: worked example. Oracle: specification (IEC 61966-2-1: half of white's light is 188 of 255; an average of the samples would be 128).
 #[test]
-fn an_image_drawn_smaller_than_decoded_averages_its_light_and_is_decoded_once() {
-    let source = Pixels::new(1, columns(64));
-    let list = list(vec![image(
-        Arc::clone(&source),
-        Rect::new(0.0, 0.0, 32.0, 32.0),
-        true,
-        None,
-    )]);
-    let rasteriser = ample();
-    let pixels = rasteriser
-        .draw(&list, &request(0, 0, 32, 32))
-        .expect("drawn")
-        .pixels;
+fn an_image_drawn_smaller_than_decoded_averages_its_light() {
+    let pixels = pixels_of(
+        &list(vec![image(
+            Pixels::new(1, columns(64)),
+            Rect::new(0.0, 0.0, 32.0, 32.0),
+            true,
+            None,
+        )]),
+        &on_white(0, 0, 32, 32),
+    );
     let middle = pixel(&pixels, 32, 16, 16);
     assert!((186..=190).contains(&middle[0]), "{middle:?}");
     assert_eq!(middle[0], middle[1]);
-    // Drawn again, and over two blocks: the store's pixels, no decode.
-    rasteriser
-        .draw(&list, &request(0, 0, 32, 32))
-        .expect("drawn");
-    assert_eq!(source.decodes.load(Ordering::SeqCst), 1);
 }
 
 /// Verifies: REQ-PAINT-8. Technique: decision table (magnified with and without `/Interpolate`). Oracle: specification (ISO 32000-2 §8.9.5.3: without it, the image's own samples, sharp).
@@ -87,25 +78,25 @@ fn an_image_magnified_is_sharp_unless_it_asks_to_be_smoothed() {
         layout: Layout::R8g8b8,
         pixels: vec![255, 0, 0, 0, 0, 255],
     };
-    let sharp = drawn(
+    let sharp = pixels_of(
         &list(vec![image(
             Pixels::new(2, raster.clone()),
             Rect::new(0.0, 0.0, 16.0, 8.0),
             false,
             None,
         )]),
-        &request(0, 0, 16, 8),
+        &on_white(0, 0, 16, 8),
     );
     assert_eq!(pixel(&sharp, 16, 7, 4), [255, 0, 0, 255]);
     assert_eq!(pixel(&sharp, 16, 8, 4), [0, 0, 255, 255]);
-    let smooth = drawn(
+    let smooth = pixels_of(
         &list(vec![image(
             Pixels::new(3, raster),
             Rect::new(0.0, 0.0, 16.0, 8.0),
             true,
             None,
         )]),
-        &request(0, 0, 16, 8),
+        &on_white(0, 0, 16, 8),
     );
     let middle = pixel(&smooth, 16, 7, 4);
     assert!(middle[0] < 255 && middle[2] > 0, "{middle:?}");
@@ -154,20 +145,20 @@ fn every_layout_of_samples_is_drawn_as_its_colour() {
             layout,
             pixels,
         };
-        let tile = drawn(
+        let tile = pixels_of(
             &list(vec![image(
                 Pixels::new(10 + identity as u64, raster),
                 Rect::new(0.0, 0.0, 4.0, 4.0),
                 false,
                 None,
             )]),
-            &request(0, 0, 4, 4),
+            &on_white(0, 0, 4, 4),
         );
         assert_eq!(pixel(&tile, 4, 2, 2), expected, "{layout:?}");
     }
 }
 
-/// Verifies: REQ-PAINT-13. Technique: decision table over a stencil's paint (a colour, a gradient) and its coverage (alpha, or grey where none). Oracle: specification (ISO 32000-2 §8.9.6.2: the paint where the stencil marks).
+/// Verifies: REQ-PAINT-16. Technique: decision table over a stencil's paint (a colour, a gradient) and its coverage (alpha, or grey where none). Oracle: specification (ISO 32000-2 §8.9.6.2: the paint where the stencil marks).
 #[test]
 fn a_stencil_is_painted_where_it_marks_with_a_colour_or_any_paint() {
     // Marked on the left, not on the right; once as grey, once as alpha.
@@ -184,14 +175,14 @@ fn a_stencil_is_painted_where_it_marks_with_a_colour_or_any_paint() {
         pixels: vec![0, 255, 0, 0],
     };
     for (identity, raster) in [(30, grey), (31, alpha)] {
-        let red = drawn(
+        let red = pixels_of(
             &list(vec![image(
                 Pixels::new(identity, raster.clone()),
                 Rect::new(0.0, 0.0, 8.0, 4.0),
                 false,
                 Some(Paint::Solid(rgb(1.0, 0.0, 0.0))),
             )]),
-            &request(0, 0, 8, 4),
+            &on_white(0, 0, 8, 4),
         );
         assert_eq!(pixel(&red, 8, 1, 1), [255, 0, 0, 255]);
         assert_eq!(pixel(&red, 8, 6, 1), [255, 255, 255, 255]);
@@ -204,14 +195,14 @@ fn a_stencil_is_painted_where_it_marks_with_a_colour_or_any_paint() {
             extend: Extend::Pad,
             transform: Affine::IDENTITY,
         });
-        let painted = drawn(
+        let painted = pixels_of(
             &list(vec![image(
                 Pixels::new(identity + 10, raster),
                 Rect::new(0.0, 0.0, 8.0, 4.0),
                 false,
                 Some(gradient),
             )]),
-            &request(0, 0, 8, 4),
+            &on_white(0, 0, 8, 4),
         );
         let marked = pixel(&painted, 8, 0, 1);
         assert!(marked[2] > 200 && marked[0] == 0, "{marked:?}");
@@ -233,7 +224,7 @@ impl Mapping for OntoRed {
     }
 }
 
-/// Verifies: REQ-PAINT-14. Technique: equivalence partitioning over an image's source space (CMYK; a mapped space, with an alpha; an ICC space; channels neither the space's components nor one more). Oracle: specification (ISO 32000-2 §10.4.2.4's CMYK formula; the mapping asked, the alpha kept; an ICC profile of sRGB keeps sRGB's colours; an image whose channels are not its space's left out and named).
+/// Verifies: REQ-PAINT-15. Technique: equivalence partitioning over an image's source space (CMYK; a mapped space, with an alpha; an ICC space; channels neither the space's components nor one more). Oracle: specification (ISO 32000-2 §10.4.2.4's CMYK formula; the mapping asked, the alpha kept; an ICC profile of sRGB keeps sRGB's colours; an image whose channels are not its space's left out and named).
 #[test]
 fn an_image_is_converted_from_its_source_space_at_the_item() {
     let store = transforms();
@@ -257,9 +248,7 @@ fn an_image_is_converted_from_its_source_space_at_the_item() {
             }),
             22,
         );
-        let tile = ample()
-            .draw(&list(vec![shown]), &request(0, 0, 8, 8))
-            .unwrap_or_else(|stop| panic!("stopped: {}", said(&stop)));
+        let tile = tile_of(&list(vec![shown]), &on_white(0, 0, 8, 8));
         let departures: Vec<Approximation> = tile
             .departures
             .iter()
@@ -308,7 +297,7 @@ fn an_image_is_converted_from_its_source_space_at_the_item() {
     assert_eq!(named, [Approximation::UnusableImage]);
 }
 
-/// Verifies: REQ-PAINT-12. Technique: fault injection (a source whose pixels are short of its size, one of no pixel, a transform of no area). Oracle: specification (left out, and the short one named).
+/// Verifies: REQ-PAINT-16. Technique: fault injection (a source whose pixels are short of its size, one of no pixel, a transform of no area). Oracle: specification (left out, and the short one named).
 #[test]
 fn an_image_that_cannot_be_drawn_is_left_out_and_a_broken_one_named() {
     let short = Arc::new(Pixels {
@@ -320,19 +309,16 @@ fn an_image_that_cannot_be_drawn_is_left_out_and_a_broken_one_named() {
             pixels: vec![0; 5],
         },
         size: (4, 4),
-        decodes: std::sync::atomic::AtomicUsize::new(0),
     });
-    let tile = ample()
-        .draw(
-            &list(vec![image(
-                short,
-                Rect::new(0.0, 0.0, 4.0, 4.0),
-                false,
-                None,
-            )]),
-            &request(0, 0, 4, 4),
-        )
-        .expect("drawn");
+    let tile = tile_of(
+        &list(vec![image(
+            short,
+            Rect::new(0.0, 0.0, 4.0, 4.0),
+            false,
+            None,
+        )]),
+        &on_white(0, 0, 4, 4),
+    );
     assert!(
         tile.pixels
             .as_chunks::<4>()
@@ -360,15 +346,13 @@ fn an_image_that_cannot_be_drawn_is_left_out_and_a_broken_one_named() {
         }),
         22,
     );
-    let tile = ample()
-        .draw(
-            &list(vec![
-                image(empty, Rect::new(0.0, 0.0, 4.0, 4.0), false, None),
-                flat,
-            ]),
-            &request(0, 0, 4, 4),
-        )
-        .expect("drawn");
+    let tile = tile_of(
+        &list(vec![
+            image(empty, Rect::new(0.0, 0.0, 4.0, 4.0), false, None),
+            flat,
+        ]),
+        &on_white(0, 0, 4, 4),
+    );
     assert!(
         tile.pixels
             .as_chunks::<4>()
@@ -379,7 +363,7 @@ fn an_image_that_cannot_be_drawn_is_left_out_and_a_broken_one_named() {
     assert_eq!(tile.departures, []);
 }
 
-/// Verifies: REQ-PAINT-13. Technique: worked example (an image within a knockout group: its shape is its square). Oracle: specification (§11.4.6.2).
+/// Verifies: REQ-PAINT-16. Technique: worked example (an image within a knockout group: its shape is its square). Oracle: specification (§11.4.6.2).
 #[test]
 fn an_image_in_a_knockout_group_knocks_out_by_its_square() {
     let opaque_red = Raster {
@@ -405,7 +389,7 @@ fn an_image_in_a_knockout_group_knocks_out_by_its_square() {
         )),
         23,
     )]);
-    let pixels = drawn(&knockout, &request(0, 0, 8, 8));
+    let pixels = pixels_of(&knockout, &on_white(0, 0, 8, 8));
     // Under the image, no blue: red of half alpha over white.
     let under = pixel(&pixels, 8, 1, 4);
     assert!(
