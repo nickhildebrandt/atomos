@@ -15,6 +15,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_journal::file::{COMPRESSIONS, Header, Kind, padded};
+use atomos_journal_export::Exported;
 use atomos_node::journal::Journal;
 use atomos_node::journal::cursor::Cursor;
 use atomos_node::journal::file::Entry;
@@ -132,13 +133,10 @@ fn written(directory: &Path, asked: &Asked) -> Vec<PathBuf> {
     files
 }
 
-/// An entry as `journalctl -o export` says it: its fields, `NAME` and
-/// value, in its order, those journalctl adds (`__*`, and the `_BOOT_ID`
-/// it lists with them) among them.
-type Exported = Vec<(String, Vec<u8>)>;
-
 /// What the environment's `journalctl` exports, asked with `selection` --
-/// `--file=…` or `--directory=…`: every entry.
+/// `--file=…` or `--directory=…`: every entry, read by the journal's reader
+/// of the export format, its fields in their order -- those journalctl adds
+/// (`__*`, and the `_BOOT_ID` it lists with them) among them.
 fn exported(selection: &str) -> Vec<Exported> {
     let out = atomos_testkit::run::command("timeout")
         .arg(Timeout::Start.duration().as_secs().to_string())
@@ -152,53 +150,33 @@ fn exported(selection: &str) -> Vec<Exported> {
         "journalctl {selection} failed:\n{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    read_export(&out.stdout)
-}
-
-/// The export format (systemd's `JOURNAL_EXPORT_FORMATS.md`): an entry's
-/// fields a line each, `NAME=value`, or -- for a value that is no line --
-/// `NAME`, a newline, its length as 64 bits little-endian, the bytes and a
-/// newline; an empty line after each entry.
-fn read_export(bytes: &[u8]) -> Vec<Exported> {
-    let mut entries = Vec::new();
-    let mut entry = Vec::new();
-    let mut at = 0;
-    while at < bytes.len() {
-        let end = at
-            + bytes[at..]
+    // journalctl writes every entry whole, each ended by its empty line:
+    // every byte of the export a field's or an entry's end.
+    let entries = atomos_journal_export::entries(&out.stdout);
+    let framed: usize = entries
+        .iter()
+        .map(|entry| {
+            entry
+                .fields
                 .iter()
-                .position(|byte| *byte == b'\n')
-                .expect("a line");
-        let line = &bytes[at..end];
-        at = end + 1;
-        if line.is_empty() {
-            entries.push(std::mem::take(&mut entry));
-            continue;
-        }
-        if let Some(equals) = line.iter().position(|byte| *byte == b'=') {
-            let name = String::from_utf8(line[..equals].to_vec()).expect("a name");
-            entry.push((name, line[equals + 1..].to_vec()));
-        } else {
-            let length = u64::from_le_bytes(bytes[at..at + 8].try_into().expect("a length"));
-            let length = usize::try_from(length).expect("a length in memory");
-            let name = String::from_utf8(line.to_vec()).expect("a name");
-            entry.push((name, bytes[at + 8..at + 8 + length].to_vec()));
-            at += 8 + length + 1;
-        }
-    }
-    assert_eq!(entry, Exported::new(), "the export ends after an entry");
+                .map(atomos_journal_export::Field::framed_length)
+                .sum::<usize>()
+                + 1
+        })
+        .sum();
+    assert_eq!(
+        framed,
+        out.stdout.len(),
+        "the export holds whole entries alone"
+    );
     entries
 }
 
 /// The value of the field `name` journalctl exported.
 fn value<'a>(exported: &'a Exported, name: &str) -> &'a [u8] {
     exported
-        .iter()
-        .find(|(field, _)| field == name)
-        .map_or_else(
-            || panic!("no {name} in {exported:?}"),
-            |(_, value)| value.as_slice(),
-        )
+        .value(name)
+        .unwrap_or_else(|| panic!("no {name} in {exported:?}"))
 }
 
 /// A number journalctl exported.
@@ -238,10 +216,17 @@ fn compared(read: &Entry, exported: &Exported, place: &str) -> usize {
     assert_eq!(boot.as_bytes(), value(exported, "_BOOT_ID"), "{place}");
     // journalctl lists the entry's `_BOOT_ID` with its own fields, from the
     // entry's header, and leaves the field out where the entry holds it.
-    let theirs: Vec<&(String, Vec<u8>)> = exported
+    let theirs: Vec<(String, Vec<u8>)> = exported
+        .fields
         .iter()
-        .filter(|(name, _)| !name.starts_with("__"))
+        .filter(|field| !field.name.starts_with(b"__"))
         .skip(1)
+        .map(|field| {
+            (
+                String::from_utf8(field.name.clone()).expect("a name"),
+                field.value.clone(),
+            )
+        })
         .collect();
     let ours: Vec<&(String, Vec<u8>)> = read
         .fields
@@ -250,7 +235,7 @@ fn compared(read: &Entry, exported: &Exported, place: &str) -> usize {
         .collect();
     let mut left = ours.into_iter().peekable();
     let mut lz4 = 0;
-    for field in theirs {
+    for field in &theirs {
         if left.peek() == Some(&field) {
             left.next();
         } else {
