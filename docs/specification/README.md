@@ -2294,6 +2294,7 @@ at the rates that measurement assumes.
 | crates/atomos-pools-model/src/lib.rs | critical | Q-370 | decides whether a pool is created on its members and how its members are laid out, so an error destroys the data on a disk |
 | crates/atomos-pools-model/src/members.rs | critical | Q-370 | the partitions the machine may create pools on, listed on the ESP, so an error lets the machine create a pool on a disk nobody marked |
 | crates/atomos-pools-model/src/record.rs | critical | Q-370 | keeps each pool's GUID on the ESP so that the import takes that pool and no other, so an error imports a stranger's pool of the same name |
+| crates/atomos-pools-model/src/restoring/ | critical | [0054](../decisions/0054-zfs-the-one-filesystem.md); Q-300; REQ-ZFS-21 | reads the restore order the image carries for a pool and decides whether it is due, so an error loads the pool's key over data a restore was to replace, and its services start on it |
 | crates/atomos-pools-model/src/signatures.rs | critical | Q-370 | finds a file system, encrypted volume, RAID member or table on a member, so an error overwrites another format's data |
 | crates/atomos-pools-model/src/tables.rs | critical | Q-370 | reads each partition's GPT entry, so an error takes another partition for a member |
 | crates/atomos-pools-model/src/tests.rs | minor | Q-370 | the tests of what the program reads and decides, without ZFS, which no image carries: an error fails a test, never a disk |

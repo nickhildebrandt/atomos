@@ -46,10 +46,19 @@ Each act's first word is its verb (`atomos_pools_model::acts`):
   (`journal_reservation`, decisions 0094 and 0100): a tenth of the pool at
   most `<most>`, what journald fills, and above it the pool's `<share>`th
   part between `<least>` and `<room-most>`, never less than `<rotation>`;
-- `key <pool> <encryption> <dataset>...` — the key handed as a credential
-  loaded into each dataset, or the dataset made with it: a key the vault
-  derives, or the early key, derived at every start and kept nowhere
-  (decision 0258 as amended 2026-12-23);
+- `key <pool> <encryption> <dataset>...` — the pool's own key, a key the
+  vault derives, handed as a credential loaded into each dataset, or the
+  dataset made with it; nothing loaded or made while the image carries a
+  restore order of the pool that the pool marks begun (`atomos-replaced`'s
+  `atomos:restore-order`), for which a dataset of the key is moved aside
+  below `atomos-replaced`, and which it does not record carried out -- a
+  restore systemd counted done while it still ran, and killed, which the
+  next start takes up -- said at the error level, the unit failed
+  (REQ-ZFS-21; the earlydone study, row D8); a restore that refused before
+  it moved anything holds nothing back;
+- `early-key <pool> <encryption> <dataset>...` — the same of the early key,
+  derived at every start and kept nowhere (decision 0258 as amended
+  2026-12-23), whose datasets no restore puts back;
 - `scrub <pool>`, `trim <pool>`, `health <pool>` and `room <pool> <full>` —
   a pool looked after.
 

@@ -1023,12 +1023,35 @@ fn a_program_that_mounts_is_given_its_calls_and_a_namespace_of_its_own() {
     assert_eq!(SystemCalls::Resources.group(), "@resources");
 }
 
+/// Technique: equivalence partitioning over every kind: the three that
+/// stand -- a oneshot, one held for another, and a batch run -- and the
+/// seven that do not. Oracle: systemd.service(5)'s `RemainAfterExit=`, which
+/// keeps a unit active once its last process ended.
+#[test]
+fn only_a_kind_that_stands_stays_active_once_its_program_ended() {
+    for kind in [Kind::Standing, Kind::Held, Kind::StandingBatch] {
+        assert!(kind.stays(), "{kind:?}");
+    }
+    for kind in [
+        Kind::Simple,
+        Kind::Exec,
+        Kind::Batch,
+        Kind::Oneshot,
+        Kind::Notify,
+        Kind::Holding,
+        Kind::Forking,
+    ] {
+        assert!(!kind.stays(), "{kind:?}");
+    }
+}
+
 #[test]
 fn start_and_end_are_said_as_systemd_names_them() {
     for (kind, said) in [
         (Kind::Simple, "simple"),
         (Kind::Exec, "exec"),
         (Kind::Batch, "exec"),
+        (Kind::StandingBatch, "exec"),
         (Kind::Oneshot, "oneshot"),
         (Kind::Standing, "oneshot"),
         (Kind::Held, "oneshot"),

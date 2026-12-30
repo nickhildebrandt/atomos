@@ -86,7 +86,10 @@ use crate::acceptance::shipped;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 use crate::acceptance::vm::{assembled, changed_in_its_project, root_logs_in};
 use crate::common::microseconds;
-use journal::{JournalEntry, Removal, entries_read_by_root, kept_on_the_stream};
+use journal::{
+    JournalEntry, Removal, a_run_without_its_verdict_keeps_nothing, entries_read_by_root,
+    kept_on_the_stream, said_its_verdict,
+};
 use said::{
     Fed, each_held, fed, the_entry_started, the_feed_asked, the_feed_s_instances,
     the_time_service_s,
@@ -230,7 +233,7 @@ pub(crate) fn as_the_clock_starts(moment: SystemTime) -> Moment {
 fn set_once_and_slewed_after(at: &Path, off: Off) {
     let earliest = SystemTime::now();
     let starts_at = off.of_now();
-    let (machine, port, root, said) =
+    let (mut machine, port, root, said) =
         started_on_its_pool(at, Some(&as_the_clock_starts(starts_at)));
     let latest = SystemTime::now();
     // What the journal kept of this boot across the step, kept as evidence
@@ -323,6 +326,7 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
     // And every claim the machine makes held, the clock's among them.
     every_claim_it_makes_about_itself(&said, &[], 20);
     kept_across_the_step(step, port, &root);
+    a_run_without_its_verdict_keeps_nothing(&mut machine, port, &root);
     slewed_after_a_pause(&machine, port, &root);
     drop(machine);
 }
@@ -494,9 +498,11 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
         "the run judged the boot without its record ({recorded:?}):\n{said}"
     );
     whole("kept for a day");
-    // The unit as the build wrote it, ending well, and its timer again.
+    // The unit as the build wrote it, ending well, saying its verdict, and
+    // its timer again.
     let (result, said) = retained_by_its_unit(port, root, None);
     assert_eq!(result, "success", "the retention's unit:\n{said}");
+    said_its_verdict(&said);
     as_root(port, root, &format!("systemctl start {RETENTION}.timer"));
     // Every file of the journal whole, the active ones put away first so
     // that none is verified while journald writes it.
@@ -542,6 +548,9 @@ fn kept_for_days_then_for_one(port: u16, root: &Path, old: u64) -> String {
         "a keep of {} days failed:\n{said}",
         old + 30
     );
+    // Each run that kept the journal says so, its own verdict, which
+    // `journal:keep` reads (REQ-TIME-255).
+    said_its_verdict(&said);
     let removal = Removal::of(&said);
     assert_eq!(
         removal,
@@ -561,6 +570,7 @@ fn kept_for_days_then_for_one(port: u16, root: &Path, old: u64) -> String {
     let (result, said) = retained_by_its_unit(port, root, Some(1));
     eprintln!("kept for a day:\n{said}");
     assert_eq!(result, "success", "a keep of a day failed:\n{said}");
+    said_its_verdict(&said);
     let removal = Removal::of(&said);
     assert!(
         removal.is_of_one("system@7bf4b1dfda9d408dad184f6c3d759721-"),

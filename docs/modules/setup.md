@@ -200,18 +200,36 @@ them. Any other entry is refused, nothing written:
    where every disk is a device fixed in the machine (decision 0102).
 
 Done, the machine starts again -- from the disks it wrote, first in its
-boot order -- by `atomos-setup-restart.service`, the install program's
-`OnSuccess=`, which runs nothing and has `SuccessAction=reboot`: systemd
-starts it only where the program succeeded, and it starts the machine
-again only on the mark the program leaves once it installed the machine
-and wrote its boot entry first (`/run/atomos-setup/installed`, its
-directory kept past its run), as the updater's restart does. Refused or
-failed, the machine stays in Setup, the reason on the console and, as
-Setup's last line, the way out: `Nothing more happens here: hold the
-power button until the machine turns off.` -- nothing in Setup answers the
-power button (no logind runs there; decision 0260: no login on a console),
-so the firmware's own power-off, which every machine's held power button
-takes, is the one step left. A run that
+boot order -- by `atomos-setup-restart.service`, which runs nothing and
+has `SuccessAction=reboot`. It is started by the mark the program leaves
+once it installed the machine and wrote its boot entry first
+(`/run/atomos-setup/installed`, its directory kept past its run): a path
+unit, `atomos-setup-installed.path`, reaches `atomos-setup-installed.target`
+as the mark is there, which wants the restart, and the restart starts the
+machine again only on that mark, a condition of systemd's, as the
+updater's restart does. The path unit is Setup's own target's: Setup holds
+none of `basic.target`, so nothing there pulls in `paths.target`. The mark
+is the program's last act, after its summary: the restart waits for the
+mark, not for the program's end, and a stop that reaches the program
+between the two is said as one after every disk was installed and read
+back. Refused or failed, the program leaves no mark, and the machine stays
+in Setup, the reason on the console and, as Setup's last line, the way
+out: `Nothing more happens here: hold the power button until the machine
+turns off.` -- nothing in Setup answers the power button (no logind runs
+there; decision 0260: no login on a console), so the firmware's own
+power-off, which every machine's held power button takes, is the one step
+left.
+
+Never by systemd's word that the program succeeded: systemd 257 may count
+the command of a unit with `PrivatePIDs=yes` -- the program's is one --
+done while it still runs, about once in 13,000 starts (the earlydone
+study, row S2). A unit that did not stay active was then stopped, and the
+program killed before it wrote anything, with no reason on the screen. So
+the program's unit is started as the program runs (`Type=exec`), which
+leaves systemd nothing to say after the program's own last line, and stays
+active once the program ended (`RemainAfterExit=yes`): such a word leaves
+the program running to its end, which says what it did on the console,
+and its mark starts the machine again. A run that
 wrote every disk and no boot entry fails too -- the disks another
 machine's (a disk anybody can take out is, decision 0099, and gets no
 entry of this machine's, decision 0102), the firmware's variables not
@@ -336,7 +354,7 @@ answers by ending at once (`X-AtomosStopAnswered=`).
 | `systemd::targets::tests::*` | L1 | The unit module's writer: the directives, and every refusal (a name that is not a target's, a target that requires nothing, a unit that is not a unit's name, a line that is two) |
 | `setup::tests::a_unit_is_kept_out_of_setup_by_the_parameter_atomos_init_admits` | L1 | The condition is the parameter `atomos-init` admits, and the firmware's variables are where it mounts them |
 | `setup::tests::a_member_is_named_as_the_claim_of_its_partition_finds_it` | L1 | A pool's member is one name in the image crate, `atomos-pools` and the configuration |
-| `tests/setup.rs` | L2 | What an image declares is its configuration's machine and pools, as the build writes the file; the install program's service in every image, wanted by the target, started as its program runs (`Type=exec`, `RuntimeMaxSec=151min`) and stopped by `SIGTERM`, said (`X-AtomosStopAnswered=`); every unit of a pool's and every mount of its datasets kept out of Setup |
+| `tests/setup.rs` | L2 | What an image declares is its configuration's machine and pools, as the build writes the file; the install program's service in every image, wanted by the target, started as its program runs (`Type=exec`, `RuntimeMaxSec=151min`), active still once it ended (`RemainAfterExit=yes`), and stopped by `SIGTERM`, said (`X-AtomosStopAnswered=`); every unit of a pool's and every mount of its datasets kept out of Setup |
 | `atomos_installer::*` and `atomos-setup`'s own | L1 | The library's steps and the program's reading of what the machine started; property and fuzz (`read_installation`, `read_disk_holding`) of what it reads |
 | `installed_by_setup::atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name` | QEMU | The medium `atomos installer write` wrote of the machine's build and settings starts Setup by the machine's entry; Setup installs onto the blank disk its settings name, reaches nothing past the system's initialisation, writes a boot entry first, and the disk it wrote starts alone, the version built, every claim holding -- among them `updates:slot` (its `IMAGE_VERSION` the started UKI's) and `identity:image_id` (the machine it is) |
 | `installed_by_setup::atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written` | QEMU | The breaker: settings that name the disk Setup runs from are refused as in use, the disk's table as it was, and once systemd took the failure nothing of Setup's after the way out -- neither a line of the program's nor a status line of systemd's naming its unit |

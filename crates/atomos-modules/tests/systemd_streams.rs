@@ -70,7 +70,13 @@ fn the_variable_withheld_is_the_one_systemd_names_the_stream_in() {
 /// 2026-12-26.
 #[test]
 fn a_unit_whose_program_ends_by_itself_withholds_the_stream_and_one_that_serves_does_not() {
-    for kind in [Kind::Batch, Kind::Oneshot, Kind::Standing, Kind::Held] {
+    for kind in [
+        Kind::Batch,
+        Kind::StandingBatch,
+        Kind::Oneshot,
+        Kind::Standing,
+        Kind::Held,
+    ] {
         assert!(kind.ends(), "{kind:?}");
         let unit = unit_of(&Service::declared(ProgramManifest {
             kind,
@@ -308,6 +314,7 @@ fn a_timer_starts_a_run_that_ends_by_itself_and_never_one_that_serves() {
     for kind in [
         Kind::Simple,
         Kind::Exec,
+        Kind::StandingBatch,
         Kind::Standing,
         Kind::Held,
         Kind::Notify,

@@ -853,7 +853,7 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     assert!(!early.contains("atomos-keyring.service"), "{early}");
     assert!(
         early.contains(
-            "ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm \
+            "ExecStart=/usr/lib/atomos/atomos-pools early-key system aes-256-gcm \
              system/atomos-journal system/atomos-timesync system/atomos-timers \
              system/atomos-keyring\n"
         ),

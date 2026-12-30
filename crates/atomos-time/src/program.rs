@@ -12,7 +12,7 @@
 //! - `steer`: the steerer, on the socket systemd hands it;
 //! - `retain-journal DAYS steered|unsettable [-]DIRECTORY...`: the
 //!   journal kept for its days by the clock as the time service set it
-//!   (decision 0295);
+//!   (decision 0295), which a run that did so says last ([`kept`]);
 //! - `trusted`: the time trusted, for what destroys by the clock -- the
 //!   backup's thinning -- or why none is ([`crate::trust`]).
 //!
@@ -30,11 +30,11 @@ use atomos_journal::message::Message;
 use atomos_journal::message::time::{
     CLOCK_CHANGE_REFUSED, CLOCK_CHANGES_UNWATCHED, CLOCK_NOT_SYNCHRONISED, CLOCK_RAISED,
     CLOCK_STATE_UNREADABLE, CLOCK_STEP_REFUSED, CLOCK_SYNCHRONISED, JOURNAL_FILE_NOT_REMOVED,
-    JOURNAL_FILE_REMOVED, JOURNAL_FILES_HELD, JOURNAL_RETENTION_DEFERRED, JOURNAL_UNREAD,
-    MACHINE_ID_UNREADABLE, RUNNING_BOOT_CLOCK_SET, RUNNING_BOOT_UNDATED, STEERER_ACCOUNT_UNREAD,
-    STEERING_PEER_REFUSED, STEERING_REQUEST_FAILED, TIME_CLOCK_JUMPED, TIME_CONFIGURATION_CHECKED,
-    TIME_CONFIGURATION_UNREADABLE, TIME_NOT_TRUSTED, TIME_SERVICE_ENDED, TIME_SERVICE_NOT_STARTED,
-    TIME_STATUS_UNREADABLE,
+    JOURNAL_FILE_REMOVED, JOURNAL_FILES_HELD, JOURNAL_KEPT, JOURNAL_RETENTION_DEFERRED,
+    JOURNAL_UNREAD, MACHINE_ID_UNREADABLE, RUNNING_BOOT_CLOCK_SET, RUNNING_BOOT_UNDATED,
+    STEERER_ACCOUNT_UNREAD, STEERING_PEER_REFUSED, STEERING_REQUEST_FAILED, TIME_CLOCK_JUMPED,
+    TIME_CONFIGURATION_CHECKED, TIME_CONFIGURATION_UNREADABLE, TIME_NOT_TRUSTED,
+    TIME_SERVICE_ENDED, TIME_SERVICE_NOT_STARTED, TIME_STATUS_UNREADABLE,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_publicsuffix::SuffixList;
@@ -453,6 +453,27 @@ pub const UNSETTABLE: &str = "unsettable";
 /// unit is looked for, without removing them.
 pub const HELD: u8 = 4;
 
+/// What a run of [`RETAIN_JOURNAL`] says last where it kept the journal
+/// for its `days`, and nowhere else -- the text of [`JOURNAL_KEPT`]: every
+/// directory the journal must be in and every file of it read, judged by
+/// the clock it may judge by -- set, where anything can set it -- every
+/// archived file past the days removed, none held, and the clock not
+/// stepped in between. The run's own verdict, which the claim
+/// `journal:keep` reads from the run's lines: systemd 257 may count the
+/// command of a unit with `PrivatePIDs=yes` done while it still runs, kill
+/// it and record the run a success, and a run so cut short never says it.
+/// The configuration writes it again as the journal keeps it
+/// (`atomos_config::schema::journal::retention_kept`), because it depends
+/// on no program of the machine's; the journal module's test holds the two
+/// equal.
+#[must_use]
+pub fn kept(days: u32) -> String {
+    format!(
+        "the journal is kept for {days} days: every archived file past them is removed, and \
+         none is held"
+    )
+}
+
 /// What keeps the machine's clock, as the retention is told it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Keeper {
@@ -593,7 +614,8 @@ pub trait Clocks {
 /// known set, and the wall clock read again beside the monotonic one before
 /// every removal: where it was stepped in between, nothing more is removed
 /// in this run, which said so -- the timer comes again, and judges by the
-/// clock as it is then.
+/// clock as it is then. A run that kept the journal for its days says so
+/// last ([`kept`]).
 pub fn retain_journal(
     retained: &Retained,
     clocks: &mut dyn Clocks,
@@ -605,7 +627,7 @@ pub fn retain_journal(
     // Every directory read before any is judged: the steerer's records in
     // one date the files of the other.
     let mut recorded = retention::Clocks::default();
-    let journals = read_journals(
+    let (journals, whole) = read_journals(
         &retained.directories,
         (&machine, steerer),
         &mut recorded,
@@ -655,6 +677,12 @@ pub fn retain_journal(
             .flat_map(|(_, kept)| retention::past_by_their_stamps(kept, now, keep))
             .collect();
         if held.is_empty() {
+            // Ended well, and without the verdict ([`kept`]): nothing is
+            // held, but nothing was judged either -- that no file has passed
+            // its days is what the stamps of a clock nothing set say. The
+            // verdict says the journal is kept for its days by the clock as
+            // set, which this run did not find, and `journal:keep` waits
+            // for a run that judged it.
             journal.say(
                 Priority::Notice,
                 &JOURNAL_RETENTION_DEFERRED,
@@ -684,14 +712,16 @@ pub fn retain_journal(
             at: judged_at,
             days: retained.days,
             running,
+            whole,
         },
         clocks,
         journal,
     )
 }
 
-/// What a round judges by: the clocks read `at`, the `days` kept, and the
-/// boot `running` that writes the journal, where known.
+/// What a round judges by: the clocks read `at`, the `days` kept, the
+/// boot `running` that writes the journal, where known, and whether the
+/// journal was read `whole`.
 #[derive(Debug, Clone, Copy)]
 struct Judged {
     /// The clocks, read once the wall clock was known set.
@@ -700,6 +730,9 @@ struct Judged {
     days: u32,
     /// The boot that writes the journal.
     running: Option<[u8; 16]>,
+    /// Whether every directory the journal must be in, and every file of
+    /// the journal, was read ([`read_journals`]).
+    whole: bool,
 }
 
 /// Each of `journals` judged by `dating` as `judged` says: what has passed
@@ -709,7 +742,10 @@ struct Judged {
 /// removal the wall clock is read again from `clocks`: where it was
 /// stepped since the judgement, nothing more is removed, and that is said.
 /// Ends with a failure where a file could not be removed, or the kernel
-/// would not say the time, else [`HELD`] where any is kept so.
+/// would not say the time, else [`HELD`] where any is kept so; else it
+/// ends well, saying last that the journal is kept for its days
+/// ([`kept`]) where the journal was read whole and the clock was not
+/// stepped.
 fn removed_and_held(
     journals: &[(PathBuf, Vec<retention::Kept>)],
     dating: retention::Dating<'_>,
@@ -793,6 +829,14 @@ fn removed_and_held(
     if failed {
         ExitCode::FAILURE
     } else if waiting.is_empty() && unarchived.is_empty() {
+        // Ended well. The verdict only where it is true: not where a
+        // directory or a file was not read and is never dated -- what is in
+        // it was never judged; a damaged file is, by a record after it --
+        // nor where the clock was stepped, which left what has passed its
+        // days for the next run.
+        if judged.whole && !stepped {
+            journal.say(Priority::Info, &JOURNAL_KEPT, kept(days));
+        }
         ExitCode::SUCCESS
     } else {
         ExitCode::from(HELD)
@@ -802,18 +846,22 @@ fn removed_and_held(
 /// This machine's journal, `machine` its ID, in each of `directories`
 /// that holds it, read, the steerer's records added to `clocks`; each file
 /// that cannot be read, and a directory the journal must be in and is not,
-/// said.
+/// said -- and whether the journal was read whole: no such directory, and
+/// no file unread but a damaged one, which a record after it dates
+/// ([`retention::judged_whole`]).
 fn read_journals(
     directories: &[Directory],
     (machine, steerer): (&str, Option<retention::Steerer>),
     clocks: &mut retention::Clocks,
     journal: &mut dyn Journal,
-) -> Vec<(PathBuf, Vec<retention::Kept>)> {
+) -> (Vec<(PathBuf, Vec<retention::Kept>)>, bool) {
     let mut journals = Vec::new();
+    let mut whole = true;
     for directory in directories {
         let path = directory.path.join(machine);
         if !path.is_dir() {
             if directory.required {
+                whole = false;
                 journal.say(
                     Priority::Warning,
                     &JOURNAL_UNREAD,
@@ -827,12 +875,13 @@ fn read_journals(
             continue;
         }
         let (kept, unread) = retention::read(&path, steerer, clocks);
+        whole &= retention::judged_whole(&kept, unread.len());
         for line in unread {
             journal.say(Priority::Warning, &JOURNAL_UNREAD, line);
         }
         journals.push((path, kept));
     }
-    journals
+    (journals, whole)
 }
 
 /// Whose journal [`retain_journal`] judges: the machine's ID, which names

@@ -811,7 +811,12 @@ memory it wipes and loads it into each dataset that has it not yet
 (`lzc_load_key()`, from memory, never a file) — or creates the dataset with
 it (`lzc_create()`) where the pool's record never had it ([a dataset made
 once](#a-dataset-made-once)) — and ends; systemd takes
-its credentials away as it ends. Its datasets are mounted once it has — not
+its credentials away as it ends. First it reads whether a restore of the
+pool is due -- the image's order begun, a dataset of the key moved aside,
+and the order not recorded carried out -- and then loads and makes
+nothing, said, its unit failed: the restore before it may have been
+counted done by systemd while it still ran (the earlydone study, row D8;
+[backup](backup.md#a-restore)). Its datasets are mounted once it has — not
 among the local filesystems everything waits for, which would wait for the
 keyring that waits for them: a service that keeps its state there waits for
 its mount all the same.

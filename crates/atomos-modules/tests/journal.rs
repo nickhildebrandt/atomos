@@ -449,3 +449,38 @@ fn the_steerer_s_records_are_read_by_the_unit_the_account_and_the_number_the_tim
         Some(atomos_config::schema::time::STEERER_ACCOUNT)
     );
 }
+
+/// Verifies: REQ-TIME-255, REQ-OBSERVE-111. Technique: example. Oracle:
+/// `atomos_time::program::kept`, the line the retention says.
+#[test]
+fn the_verdict_journal_keep_reads_is_the_line_the_retention_says() {
+    // Requirement (REQ-TIME-255; the study 00-earlydone, row S4):
+    // `journal:keep` reads a run's own verdict, never its `Result=`, which
+    // systemd 257 records a success for a run it counted done early and
+    // killed. The configuration writes the verdict again, as it depends on
+    // no program of the machine's; worded apart, the claim would wait for
+    // a line no run says, on every machine.
+    // Technique: boundary value analysis -- a day, the fewest the program
+    // takes; ninety, the default; the most a `u32` holds.
+    // Oracle: the program's own words behind the message's name, as its
+    // stream writes the line (`atomos_journal::entry::Entry::text`) and the
+    // journal keeps it.
+    for days in [1, 90, u32::MAX] {
+        let kept = atomos_time::program::kept(days);
+        let entry = atomos_journal::entry::Entry::new(
+            atomos_journal::Priority::Info,
+            &atomos_journal::message::time::JOURNAL_KEPT,
+            &kept,
+        );
+        // The line behind its priority, which the journal keeps apart.
+        let text = entry.text();
+        let (_, line) = text.split_once('>').expect("a priority");
+        assert_eq!(
+            line,
+            format!(
+                "{}\n",
+                atomos_config::schema::journal::retention_kept(u64::from(days))
+            )
+        );
+    }
+}
