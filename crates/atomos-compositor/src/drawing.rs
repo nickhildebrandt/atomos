@@ -1113,11 +1113,16 @@ mod tests {
 
     /// Requirement: the render node opened to decide stays open, as the one
     /// open file, however the renderer made on it ended, until the hold is
-    /// let go -- and its close then is the file's last; none held where
+    /// let go -- and then this process holds it no more; none held where
     /// nothing was opened. Technique: every way the decision ends after an
-    /// open, the renderer's own descriptor closed by it, the node's opens
-    /// and closes watched. Oracle: inotify(7), which tells a file's close
-    /// once, at its last descriptor's close (`IN_CLOSE_*`).
+    /// open, the renderer's own descriptor closed by it; the node's opens
+    /// watched, and the descriptors this process holds on it counted.
+    /// Oracle: inotify(7)'s `IN_OPEN`, told at each open, and proc(5)'s
+    /// `/proc/self/fd`, a link to the file of each descriptor the process
+    /// holds. Not `IN_CLOSE_*`: a file's close is told at its last
+    /// descriptor's close in any process, and a child another test of this
+    /// process starts holds every descriptor until it executes its program
+    /// (fork(2)), so that the close is told late.
     #[test]
     fn the_node_opened_to_decide_is_held_however_the_decision_ended() {
         use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
@@ -1137,29 +1142,30 @@ mod tests {
                 .is_none()
         );
         File::create(nodes.path().join("renderD128")).expect("a node");
-        // The opens and closes of the node told since the last read, by
-        // a watch that never waits.
+        // The opens of the node told since the last read, by a watch that
+        // never waits.
         let watch = inotify::init(CreateFlags::NONBLOCK).expect("made");
-        inotify::add_watch(
-            &watch,
-            nodes.path(),
-            WatchFlags::OPEN | WatchFlags::CLOSE_WRITE | WatchFlags::CLOSE_NOWRITE,
-        )
-        .expect("watched");
-        let told_since = || {
+        inotify::add_watch(&watch, nodes.path(), WatchFlags::OPEN).expect("watched");
+        let opened_since = || {
             let mut events = [0_u8; 4096];
             let read = atomos_syscall::io::read(&watch, &mut events).unwrap_or(0);
-            let (mut opens, mut closes) = (0, 0);
+            let mut opens = 0;
             for (mask, name) in told(events.get(..read).unwrap_or_default()) {
                 assert_eq!(name, b"renderD128");
                 if mask & WatchFlags::OPEN.bits() != 0 {
                     opens += 1;
                 }
-                if mask & (WatchFlags::CLOSE_WRITE | WatchFlags::CLOSE_NOWRITE).bits() != 0 {
-                    closes += 1;
-                }
             }
-            (opens, closes)
+            opens
+        };
+        // The descriptors of this process on the node.
+        let path = std::fs::canonicalize(nodes.path().join("renderD128")).expect("the node");
+        let on_node = || {
+            std::fs::read_dir("/proc/self/fd")
+                .expect("this process's descriptors")
+                .filter_map(|entry| std::fs::read_link(entry.ok()?.path()).ok())
+                .filter(|target| *target == path)
+                .count()
         };
         // Each made in turn: the kernel tells two like events in a row as
         // one.
@@ -1177,13 +1183,13 @@ mod tests {
         for made in ways {
             let found = on_render_node(node.clone(), nodes.path(), made);
             // Opened once, and still open: the renderer's descriptor is
-            // gone, the hold's is the file's last.
-            assert_eq!(told_since(), (1, 0), "{found:?}");
+            // gone, the hold's is the one left.
+            assert_eq!((opened_since(), on_node()), (1, 1), "{found:?}");
             let hold = found.hold.expect("held");
             drop(found.drawing);
-            assert_eq!(told_since(), (0, 0), "nothing closed with the drawing");
+            assert_eq!(on_node(), 1, "nothing closed with the drawing");
             drop(hold);
-            assert_eq!(told_since(), (0, 1), "closed at the hold's end");
+            assert_eq!((opened_since(), on_node()), (0, 0), "let go with the hold");
         }
     }
 
