@@ -3,22 +3,20 @@
 //! `cargo xtask fold`: the tools a batch of blocks is folded with, each a
 //! cherry-pick onto the batch's stack (decision 0252).
 //!
-//! - `fold rows <path>...` -- an index whose rows both sides changed,
-//!   merged row by row ([`rows`]);
-//! - `fold locks <path>...` -- a Cargo lock, merged package by package
-//!   ([`locks`]);
-//! - `fold numbers <path>...` -- a file of counts, merged number by number
-//!   ([`numbers`]);
-//! - `fold derived <path>...` -- a derived file, kept as ours had it and
-//!   derived again once the tree is put together (`cargo xtask derive`);
-//! - `fold check --onto <stack> <commit>` -- the stack with a block's
+//! - `fold merge --kind rows|locks|numbers <FILE>...` -- conflicted files
+//!   merged three ways as their kind is: an index whose rows both sides
+//!   changed, row by row ([`rows`]); a Cargo lock, package by package
+//!   ([`locks`]); a file of counts, number by number ([`numbers`]);
+//! - `fold merge --kind rows|locks|numbers --ancestor <FILE> --ours <FILE>
+//!   --theirs <FILE> <FILE>` -- the same merge as Git's merge driver runs
+//!   it, at every merge, cherry-pick and rebase ([`driver`]); a derived
+//!   file's driver is `cargo xtask build derived` in the same form, which
+//!   keeps ours's version until the tree is put together ([`crate::derive`]);
+//! - `validate fold --onto <STACK> <COMMIT>` -- the stack with a block's
 //!   commit picked onto it, checked before it goes on ([`check`]);
-//! - `fold check --base <base> <pin>` -- a pin's translations held to its
+//! - `validate fold --base <BASE> <PIN>` -- a pin's translations held to its
 //!   base's, the fold's last step before a train's generated files are made
-//!   anew ([`translations`]);
-//! - `fold rows|locks|numbers|derived --driver <base> <ours> <theirs>
-//!   <path>` -- the same merge as Git's merge driver runs it, at every
-//!   merge, cherry-pick and rebase ([`driver`]).
+//!   anew ([`translations`]).
 //!
 //! The merges are one way: three-way, from the base, ours and theirs, each
 //! read whole -- from Git's index, the stages 1, 2 and 3 a conflicted path
@@ -48,10 +46,106 @@ pub mod translations;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_arguments::{
+    Argument, Arity, Command, Example, Flag, Invocation, Kind, Operand, Relation,
+};
 use atomos_output::{Outcome, Output};
 
+use crate::bench::BASE;
 use crate::repository;
+use crate::task::grammar::{ONTO, TASK_EXITS};
+use crate::task::{Misread, operand, operands, required};
+use driver::{ANCESTOR, OURS, THEIRS};
 use merge::{Lines, Piece};
+
+/// `--kind`: how the files named are merged, as their kind is.
+pub static KIND: Flag = Flag::long("kind", "merge the files as KIND is merged")
+    .takes(Argument::choice::<Merge>("KIND"));
+
+/// `fold merge`: conflicted files merged three ways, as their kind is --
+/// from Git's index, or as Git's merge driver from the files Git hands it.
+pub static MERGE: Command = Command {
+    description: "Merges each file a pick left in conflict three ways, from the base, ours and \
+                  theirs as Git's index holds them: an index's rows row by row, a Cargo lock \
+                  package by package, a file of counts number by number. A file merged whole \
+                  is written and staged; one with a conflict left is written with Git's markers \
+                  and not staged, and a lock that does not merge is left as it was. With \
+                  --ancestor, --ours and --theirs it is Git's merge driver of the one path \
+                  named: the merge is written into ours's file, and the exit is Git's verdict, \
+                  0 merged and 1 in conflict. .gitattributes names which merge each path takes.",
+    flags: &[&KIND, &ANCESTOR, &OURS, &THEIRS],
+    operands: &[Operand::new(
+        Argument::new("FILE", Kind::Path).read_as::<String>(),
+        Arity::Some,
+        "a conflicted file; with Git's versions, the one path they are of",
+    )],
+    relations: &[
+        Relation::AtLeastOne(&[&KIND]),
+        // Git's three versions, given together or not at all.
+        Relation::Requires(&ANCESTOR, &OURS),
+        Relation::Requires(&OURS, &THEIRS),
+        Relation::Requires(&THEIRS, &ANCESTOR),
+    ],
+    examples: &[
+        Example {
+            line: "cargo xtask fold merge --kind rows docs/QUESTIONS.md",
+            says: "the index's rows both sides changed, merged row by row",
+        },
+        Example {
+            line: "cargo xtask fold merge --kind numbers --ancestor %O --ours %A --theirs %B %P",
+            says: "the merge driver Git's configuration defines for a file of counts",
+        },
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "merge",
+        "Merge conflicted files three ways, as their kind is merged",
+    )
+};
+
+/// `validate fold`: the stack held to its checks with a block's commit
+/// picked onto it, or a pin's translations held to its base's; attached
+/// beneath `validate`.
+pub static VALIDATE_FOLD: Command = Command {
+    description: "Checks the index after a block's commit was picked onto the stack named by \
+                  --onto, whether Git stopped or not: what the pick lost or kept twice, the \
+                  repository's rules over the result and the stack before it, and the compile. \
+                  With --base, the commit named is a pin, and every message its base \
+                  translated is held translated at the pin, where its template holds it: the \
+                  fold's last step before a train's generated files are made anew.",
+    flags: &[&ONTO, &BASE],
+    operands: &[Operand::new(
+        Argument::new("COMMIT", Kind::Text).read_as::<String>(),
+        Arity::One,
+        "the block's commit, as it was made; with --base, the pin",
+    )],
+    relations: &[
+        Relation::AtLeastOne(&[&ONTO, &BASE]),
+        Relation::Conflicts(&ONTO, &BASE),
+    ],
+    examples: &[
+        Example {
+            line: "cargo xtask validate fold --onto HEAD~1 block",
+            says: "the commit at the tip of the branch block, picked onto the stack HEAD~1, \
+                   checked",
+        },
+        Example {
+            line: "cargo xtask validate fold --base develop refs/qa/d",
+            says: "every translation of develop's still translated at the pin refs/qa/d",
+        },
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "fold",
+        "Hold the stack to its checks after a block's commit is picked",
+    )
+};
+
+/// The noun `fold`.
+pub static FOLD: Command = Command {
+    commands: &[&MERGE],
+    ..Command::named("fold", "A batch of blocks folded onto a line")
+};
 
 /// How a file is merged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,9 +157,16 @@ pub enum Merge {
     /// Number by number ([`numbers`]).
     Numbers,
     /// Not at all: a derived file, kept as ours had it, derived again once
-    /// the tree is put together.
+    /// the tree is put together -- by `cargo xtask build derived`, never by
+    /// `fold merge`, whose kinds are the three above.
     Derived,
 }
+
+atomos_arguments::choice!(Merge {
+    ["rows"] => Rows,
+    ["locks"] => Locks,
+    ["numbers"] => Numbers,
+});
 
 impl Merge {
     /// The word the command line writes it with.
@@ -80,15 +181,15 @@ impl Merge {
     }
 }
 
-/// A command line of `fold`, read.
+/// What `fold merge` or `validate fold` asks, read.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Command {
+pub enum Asked {
     /// Merge these paths so.
     Merge(Merge, Vec<String>),
     /// Merge so as Git's driver: the files Git hands it.
     Drive(Merge, driver::Arguments),
     /// Check the index: `commit` picked onto `onto`.
-    Check {
+    Verify {
         /// The stack before the pick.
         onto: String,
         /// The block's commit, as it was made.
@@ -103,79 +204,30 @@ pub enum Command {
     },
 }
 
-/// What is wrong with a command line of `fold`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misused {
-    /// No tool named.
-    #[error("fold names no tool: rows, locks, numbers, derived or check")]
-    Untooled,
-    /// A tool no one knows.
-    #[error("fold has no tool {0}: rows, locks, numbers, derived or check")]
-    Unknown(String),
-    /// A driver's command line without Git's four arguments.
-    #[error("fold {0} --driver takes Git's four: the base's file, ours's, theirs' and the path")]
-    Undriven(&'static str),
-    /// A merge given no path.
-    #[error("fold {0} names no path to merge")]
-    Unpathed(&'static str),
-    /// A check without what it checks.
-    #[error("fold check takes --onto <stack> and the block's commit, or --base <base> and a pin")]
-    Unchecked,
-}
-
-/// A command line of `fold`, read: `rows|locks|numbers|derived <path>...`,
-/// the same with `--driver` and Git's four arguments, `check --onto
-/// <stack> <commit>` or `check --base <base> <pin>`.
+/// What the command `invocation` names asks, `fold merge` or `validate
+/// fold`: or how its driver form is misused, which the tree cannot say.
 ///
 /// # Errors
 ///
-/// What is wrong with it.
-pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
-    let Some((tool, rest)) = arguments.split_first() else {
-        return Err(Misused::Untooled);
-    };
-    let merge = match tool.as_str() {
-        "rows" => Merge::Rows,
-        "locks" => Merge::Locks,
-        "numbers" => Merge::Numbers,
-        "derived" => Merge::Derived,
-        "check" => {
-            return match rest {
-                [flag, onto, commit] if flag == "--onto" => Ok(Command::Check {
-                    onto: onto.clone(),
-                    commit: commit.clone(),
-                }),
-                [commit, flag, onto] if flag == "--onto" => Ok(Command::Check {
-                    onto: onto.clone(),
-                    commit: commit.clone(),
-                }),
-                [flag, base, pin] | [pin, flag, base] if flag == "--base" => {
-                    Ok(Command::CheckPin {
-                        base: base.clone(),
-                        pin: pin.clone(),
-                    })
-                }
-                _ => Err(Misused::Unchecked),
-            };
-        }
-        other => return Err(Misused::Unknown(other.to_owned())),
-    };
-    match rest {
-        [] => Err(Misused::Unpathed(merge.word())),
-        [flag, rest @ ..] if flag == driver::DRIVER => match rest {
-            [base, ours, theirs, path] => Ok(Command::Drive(
-                merge,
-                driver::Arguments {
-                    base: base.clone(),
-                    ours: ours.clone(),
-                    theirs: theirs.clone(),
-                    path: path.clone(),
-                },
-            )),
-            _ => Err(Misused::Undriven(merge.word())),
-        },
-        paths => Ok(Command::Merge(merge, paths.to_vec())),
+/// [`Misread`]: the tree and this reading of it disagree.
+pub fn asked(invocation: &Invocation) -> Result<Result<Asked, driver::Misused>, Misread> {
+    if std::ptr::eq(invocation.command(), &raw const VALIDATE_FOLD) {
+        let commit = operand(invocation, 0)?;
+        return Ok(Ok(match crate::task::optional(invocation, &BASE)? {
+            Some(base) => Asked::CheckPin { base, pin: commit },
+            None => Asked::Verify {
+                onto: required(invocation, &ONTO)?,
+                commit,
+            },
+        }));
     }
+    let merge = required(invocation, &KIND)?;
+    let paths: Vec<String> = operands(invocation, 0)?;
+    Ok(match driver::driven(invocation, &paths)? {
+        Ok(Some(arguments)) => Ok(Asked::Drive(merge, arguments)),
+        Ok(None) => Ok(Asked::Merge(merge, paths)),
+        Err(misused) => Err(misused),
+    })
 }
 
 /// Why a fold could not be made or checked.
@@ -385,8 +437,8 @@ pub fn merged(
                 Merged {
                     conflicts: Vec::new(),
                     notes: vec![
-                        "kept as ours, a derived file: `cargo xtask derive` derives it once the \
-                         tree is put together"
+                        "kept as ours, a derived file: `cargo xtask build derived` derives it \
+                         once the tree is put together"
                             .to_owned(),
                     ],
                 },
@@ -505,19 +557,22 @@ pub fn resolve(root: &Path, merge: Merge, path: &str) -> Result<Merged, Error> {
     Ok(merged)
 }
 
-/// `cargo xtask fold ...`.
-pub fn task(arguments: &[String], output: &Output) -> ExitCode {
-    let command = match read_command(arguments) {
-        Ok(command) => command,
-        Err(error) => {
-            output.error(&atomos_error::said(&error));
-            return ExitCode::from(crate::task::USAGE);
+/// `cargo xtask fold merge` and `validate fold`, run in the repository the
+/// working directory is in -- or, the driver's form, wherever Git runs
+/// it: 0 where every path was merged and staged or the stack holds, 1
+/// otherwise, 3 for a driver's form the tree cannot refuse.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let asked = match asked(invocation)? {
+        Ok(asked) => asked,
+        Err(misused) => {
+            output.error(&atomos_error::said(&misused));
+            return Ok(ExitCode::from(crate::task::USAGE));
         }
     };
-    let held = match command {
+    let held = match asked {
         // Git's driver: the files Git handed it, wherever Git runs it.
-        Command::Drive(merge, arguments) => driver::run(merge, &arguments, output),
-        Command::Merge(merge, paths) => match configured(output) {
+        Asked::Drive(merge, arguments) => driver::run(merge, &arguments, output),
+        Asked::Merge(merge, paths) => match configured(output) {
             Ok(root) => match attributed_as(&root, merge, &paths) {
                 Ok(()) => resolved(&root, merge, &paths, output),
                 Err(refused) => {
@@ -529,7 +584,7 @@ pub fn task(arguments: &[String], output: &Output) -> ExitCode {
             },
             Err(error) => refuse(output, &error),
         },
-        Command::Check { onto, commit } => {
+        Asked::Verify { onto, commit } => {
             match configured(output).and_then(|root| check::check(&root, &onto, &commit, output)) {
                 Ok(findings) => findings == 0,
                 Err(error) => refuse(output, &error),
@@ -537,7 +592,7 @@ pub fn task(arguments: &[String], output: &Output) -> ExitCode {
         }
         // Commits alone are read: no merge of the fold's runs, nor the
         // work tree.
-        Command::CheckPin { base, pin } => {
+        Asked::CheckPin { base, pin } => {
             let here = std::env::current_dir().unwrap_or_default();
             match repository::root(&here)
                 .map_err(Error::from)
@@ -548,11 +603,11 @@ pub fn task(arguments: &[String], output: &Output) -> ExitCode {
             }
         }
     };
-    if held {
+    Ok(if held {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
-    }
+    })
 }
 
 /// The root of the repository the task runs in; where its configuration
@@ -653,79 +708,179 @@ fn resolved(root: &Path, merge: Merge, paths: &[String], output: &Output) -> boo
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, Merge, Misused, counted, merged, read_command};
+    use std::ffi::OsString;
+
+    use atomos_arguments::{Asked as Read, Choice, Environment, Refusal};
+
+    use super::driver::Misused;
+    use super::{Asked, Merge, asked, counted, merged};
     use crate::fold::merge::Piece;
 
-    fn words(line: &str) -> Vec<String> {
-        line.split_whitespace().map(str::to_owned).collect()
+    /// The words of `line`, read by the driver's tree: what `fold merge`'s
+    /// or `validate fold`'s handler reads of them -- or how they misuse the
+    /// driver's form -- or the reader's refusal.
+    fn reading(line: &str) -> Result<Result<Asked, Misused>, atomos_arguments::Error> {
+        let words: Vec<OsString> = line.split_whitespace().map(OsString::from).collect();
+        match atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &Environment::default(),
+        )? {
+            Read::Run(invocation) => {
+                Ok(asked(&invocation).expect("the tree and the reading agree"))
+            }
+            other => panic!("{line}: {other:?}"),
+        }
     }
 
+    /// What `line` asks, read as a command line that misuses nothing.
+    fn read(line: &str) -> Result<Asked, atomos_arguments::Error> {
+        reading(line).map(|asked| asked.expect("no misuse"))
+    }
+
+    /// How `line` misuses the driver's form, the tree reading it whole.
+    fn misused(line: &str) -> Misused {
+        reading(line)
+            .expect("read")
+            .expect_err("a misuse the tree cannot say")
+    }
+
+    /// Verifies: CLI-020; decision 0252 as amended 2026-12-28. Technique:
+    /// error guessing (the driver's form beside two paths). Oracle: the
+    /// program's table: 3 for a misuse the tree cannot refuse, said, and
+    /// nothing merged.
     #[test]
-    fn the_command_line_names_a_tool_and_what_it_works_on() {
+    fn a_misused_driver_s_form_ends_in_the_usage_status_saying_why() {
+        let words: Vec<OsString> = "fold merge --kind rows --ancestor o --ours a --theirs b x y"
+            .split_whitespace()
+            .map(OsString::from)
+            .collect();
+        let Ok(Read::Run(invocation)) = atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &Environment::default(),
+        ) else {
+            panic!("the driver's form is not read as a run");
+        };
+        let (output, kept) = atomos_output::Output::kept(false);
         assert_eq!(
-            read_command(&words("rows docs/QUESTIONS.md ci/a.tsv")),
-            Ok(Command::Merge(
+            super::run(&invocation, &output).expect("the tree and the reading agree"),
+            std::process::ExitCode::from(crate::task::USAGE)
+        );
+        assert!(
+            kept.status()
+                .contains("--ancestor, --ours and --theirs are Git's versions of one path"),
+            "{}",
+            kept.status()
+        );
+    }
+
+    /// The refusal of `line`, with the usage status.
+    fn refused(line: &str) -> Refusal {
+        let error = read(line).expect_err(line);
+        assert_eq!(error.status, crate::task::USAGE, "{line}");
+        error.refusal
+    }
+
+    /// Verifies: REQ-CI-507, REQ-CI-508, CLI-020, CLI-021, CLI-027.
+    /// Technique: partition (each command; each kind; one path and
+    /// several; the flag before and after the operands, and by a prefix;
+    /// the driver's form) and a refusal per kind (no kind, a kind of none,
+    /// no path, no stack, no commit, a word too many, a version missing,
+    /// versions beside two paths, a former spelling). Oracle:
+    /// specification (the grammar of `fold merge` and `validate fold` as
+    /// the module declares it, decision 0285; gitattributes(5), a merge
+    /// driver's `%O %A %B %P`).
+    #[test]
+    fn a_command_line_of_fold_names_a_merge_s_kind_and_paths_or_a_stack_and_a_commit() {
+        assert_eq!(
+            read("fold merge --kind rows docs/QUESTIONS.md ci/a.tsv").expect("read"),
+            Asked::Merge(
                 Merge::Rows,
                 vec!["docs/QUESTIONS.md".to_owned(), "ci/a.tsv".to_owned()]
-            ))
+            )
         );
         assert_eq!(
-            read_command(&words("locks Cargo.lock")),
-            Ok(Command::Merge(Merge::Locks, vec!["Cargo.lock".to_owned()]))
+            read("fold merge Cargo.lock --kind=locks").expect("read"),
+            Asked::Merge(Merge::Locks, vec!["Cargo.lock".to_owned()])
         );
         assert_eq!(
-            read_command(&words("numbers a")),
-            Ok(Command::Merge(Merge::Numbers, vec!["a".to_owned()]))
+            read("fold merge --kind num a").expect("read"),
+            Asked::Merge(Merge::Numbers, vec!["a".to_owned()])
         );
-        let check = Ok(Command::Check {
+        let verify = Asked::Verify {
             onto: "HEAD~1".to_owned(),
             commit: "abc".to_owned(),
-        });
-        assert_eq!(read_command(&words("check --onto HEAD~1 abc")), check);
-        assert_eq!(read_command(&words("check abc --onto HEAD~1")), check);
-        assert_eq!(read_command(&[]), Err(Misused::Untooled));
+        };
         assert_eq!(
-            read_command(&words("glue a")),
-            Err(Misused::Unknown("glue".to_owned()))
+            read("validate fold --onto HEAD~1 abc").expect("read"),
+            verify
         );
-        assert_eq!(read_command(&words("rows")), Err(Misused::Unpathed("rows")));
         assert_eq!(
-            read_command(&words("locks")),
-            Err(Misused::Unpathed("locks"))
+            read("validate fold abc --onto HEAD~1").expect("read"),
+            verify
         );
-        let pin = Ok(Command::CheckPin {
+        assert_eq!(
+            refused("fold merge a.tsv"),
+            Refusal::Missing(vec!["--kind".to_owned()])
+        );
+        assert!(
+            matches!(
+                refused("fold merge --kind glue a"),
+                Refusal::InvalidArgument { of, .. } if of == "--kind"
+            ),
+            "a kind of none"
+        );
+        assert_eq!(
+            refused("fold merge --kind rows"),
+            Refusal::MissingOperand("FILE")
+        );
+        let pin = Asked::CheckPin {
             base: "develop".to_owned(),
             pin: "refs/qa/d".to_owned(),
-        });
-        assert_eq!(read_command(&words("check --base develop refs/qa/d")), pin);
-        assert_eq!(read_command(&words("check refs/qa/d --base develop")), pin);
+        };
         assert_eq!(
-            read_command(&words("check --base develop")),
-            Err(Misused::Unchecked)
-        );
-        assert_eq!(read_command(&words("check abc")), Err(Misused::Unchecked));
-        assert_eq!(
-            read_command(&words("check --onto a b c")),
-            Err(Misused::Unchecked)
-        );
-        assert_eq!(Merge::Numbers.word(), "numbers");
-        assert_eq!(
-            read_command(&words("derived a")),
-            Ok(Command::Merge(Merge::Derived, vec!["a".to_owned()]))
+            read("validate fold --base develop refs/qa/d").expect("read"),
+            pin
         );
         assert_eq!(
-            read_command(&words(
-                "rows --driver .merge_file_1 .merge_file_2 .merge_file_3 a b.md"
-            )),
-            Err(Misused::Undriven("rows"))
+            read("validate fold refs/qa/d --base develop").expect("read"),
+            pin
         );
         assert_eq!(
-            read_command(&words("locks --driver o a b")),
-            Err(Misused::Undriven("locks"))
+            refused("validate fold --base develop"),
+            Refusal::MissingOperand("COMMIT")
         );
         assert_eq!(
-            read_command(&words("numbers --driver o a b docs/cli.md")),
-            Ok(Command::Drive(
+            refused("validate fold --onto a --base b c"),
+            Refusal::Conflict("--onto".to_owned(), "--base".to_owned()),
+            "a pick and a pin, never both"
+        );
+        assert_eq!(
+            refused("validate fold abc"),
+            Refusal::Missing(vec!["--onto".to_owned(), "--base".to_owned()])
+        );
+        assert_eq!(
+            refused("validate fold --onto HEAD~1"),
+            Refusal::MissingOperand("COMMIT")
+        );
+        assert_eq!(
+            refused("validate fold --onto a b c"),
+            Refusal::ExtraOperand(OsString::from("c"))
+        );
+    }
+
+    /// Verifies: CLI-020, CLI-021; decision 0082. Technique: partition
+    /// (Git's driver form, misused) and the former spellings. Oracle:
+    /// specification (gitattributes(5), a merge driver's `%O %A %B %P`;
+    /// no former word taken, decision 0082).
+    #[test]
+    fn the_driver_s_form_of_fold_reads_one_path_and_no_former_spelling_is_taken() {
+        // Git's driver: its three versions and the one path.
+        assert_eq!(
+            read("fold merge --kind numbers --ancestor o --ours a --theirs b docs/cli.md")
+                .expect("read"),
+            Asked::Drive(
                 Merge::Numbers,
                 super::driver::Arguments {
                     base: "o".to_owned(),
@@ -733,8 +888,61 @@ mod tests {
                     theirs: "b".to_owned(),
                     path: "docs/cli.md".to_owned(),
                 }
-            ))
+            )
         );
+        assert_eq!(
+            misused(
+                "fold merge --kind rows --ancestor .merge_file_1 --ours .merge_file_2 --theirs \
+                 .merge_file_3 a b.md"
+            ),
+            Misused::Paths(2)
+        );
+        assert_eq!(
+            refused("fold merge --kind locks --ancestor o --ours a Cargo.lock"),
+            Refusal::Requires("--ours".to_owned(), "--theirs".to_owned())
+        );
+        for former in [
+            "fold rows a",
+            "fold check --onto a b",
+            "fold check --base develop refs/qa/d",
+            "fold verify --onto a b",
+            "fold derived a",
+            "fold",
+        ] {
+            assert!(
+                matches!(
+                    refused(former),
+                    Refusal::UnknownCommand { .. } | Refusal::MissingCommand
+                ),
+                "{former}"
+            );
+        }
+        assert!(
+            matches!(
+                refused("fold merge --kind derived a"),
+                Refusal::InvalidArgument { of, .. } if of == "--kind"
+            ),
+            "a derived file is no kind of fold merge's: build derived keeps it"
+        );
+        assert!(
+            matches!(
+                refused("fold numbers --driver o a b docs/cli.md"),
+                Refusal::UnknownCommand { .. }
+            ),
+            "the driver's former form"
+        );
+    }
+
+    /// Verifies: CLI-027. Technique: exhaustive (every kind). Oracle:
+    /// specification (the choice's words are the words the module
+    /// writes each kind with, in order).
+    #[test]
+    fn every_kind_is_chosen_by_the_word_it_is_written_with() {
+        let words: Vec<&str> = Merge::NAMES.iter().map(|group| group[0]).collect();
+        let written: Vec<&str> = Merge::VALUES.iter().map(|merge| merge.word()).collect();
+        assert_eq!(words, written);
+        assert_eq!(words, ["rows", "locks", "numbers"]);
+        assert_eq!(Merge::Derived.word(), "derived");
     }
 
     /// Verifies: a derived file is kept as ours had it, and said.

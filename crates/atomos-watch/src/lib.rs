@@ -679,7 +679,7 @@ pub fn run(
 }
 
 /// The usage `main` says of a command line it cannot read.
-pub const USAGE: &str = "usage: atomos-watch <home> | read-item <home> <directory> <upstream> <release>: the person's home, beneath which the watch keeps its state; started by `cargo xtask schedule run upstream-watch` in the checkout it watches, and by `cargo xtask schedule read-item` to say the item of that crate's directory or lock, upstream and release read today";
+pub const USAGE: &str = "usage: atomos-watch <home> | read-item <home> <directory> <upstream> <release>: the person's home, beneath which the watch keeps its state; started by `cargo xtask schedule run upstream-watch` in the checkout it watches, and by `cargo xtask component confirm` to say the item of that crate's directory or lock, upstream and release read today";
 
 /// Why the program's run failed.
 #[derive(Debug, thiserror::Error)]
@@ -712,7 +712,7 @@ enum Failed {
 /// read (decision 0147: never a silent pass), and with the driver's status
 /// of a misused command line ([`atomos_ci::task::USAGE`]) where it is not
 /// one path. `read-item`, the home, a crate's directory or lock, an
-/// upstream and a release -- what `cargo xtask schedule read-item` starts
+/// upstream and a release -- what `cargo xtask component confirm` starts
 /// it with -- says that item read on the day of `now` instead
 /// ([`read_item`]), and
 /// fails where the watch keeps no such item.
@@ -969,10 +969,10 @@ mod tests {
                 (
                     "ci/generated.tsv",
                     "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[source:]\t[part:]\t[unmarked:]\t[held:]\twhy\n\
-                     crates/atomos-p/src/generated/\tcargo xtask generate p\tcrates/atomos-p/x/\tthe code\n\
+                     crates/atomos-p/src/generated/\tcargo xtask build generated p\tcrates/atomos-p/x/\tthe code\n\
                      crates/atomos-p/x/pins.yaml\tcargo xtask p update\tthe releases\theld: a check\tthe pins\n\
-                     crates/atomos-p/src/generated/two/\tcargo xtask generate p\tcrates/atomos-p/x/\tmore\n\
-                     crates/atomos-pq/src/generated/\tcargo xtask generate pq\tcrates/atomos-pq/x/\tanother's\n",
+                     crates/atomos-p/src/generated/two/\tcargo xtask build generated p\tcrates/atomos-p/x/\tmore\n\
+                     crates/atomos-pq/src/generated/\tcargo xtask build generated pq\tcrates/atomos-pq/x/\tanother's\n",
                 ),
                 ("Cargo.lock", &lock(&[("dep", "0.1.0")])),
                 ("fuzz/Cargo.lock", &lock(&[])),
@@ -1063,7 +1063,7 @@ mod tests {
         // Each command once, of the crate's own files alone.
         assert_eq!(
             watched[1].generators,
-            ["cargo xtask generate p", "cargo xtask p update"]
+            ["cargo xtask build generated p", "cargo xtask p update"]
         );
         assert_eq!(watched[0].generators, Vec::<String>::new());
     }
@@ -1695,8 +1695,8 @@ mod tests {
     }
 
     /// Verifies: REQ-DEP-271, REQ-DEP-275.
-    /// Technique: scenario -- the program as `cargo xtask schedule
-    /// read-item` starts it: an item the watch does not keep said read, then
+    /// Technique: scenario -- the program as `cargo xtask component
+    /// confirm` starts it: an item the watch does not keep said read, then
     /// one it keeps, then a line of the item's words short.
     /// Oracle: the coordinator's ruling of 2026-12-30 20:55 on the review of
     /// fastlane, finding 2 (a) -- an urgent item is said read by a person,

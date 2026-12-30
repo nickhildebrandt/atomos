@@ -3,7 +3,7 @@
 #
 # The i915 traces tests/i915.rs reads, taken from a `frames` capture of the
 # test laptop (an HP EliteBook 650 G10, Raptor Lake's Iris Xe, its eDP
-# panel at 60 Hz, Linux 6.12): the archive `cargo xtask hardware capture
+# panel at 60 Hz, Linux 6.12): the archive `cargo xtask machine show
 # frames` keeps in the private archive (decision 0263), which the privacy
 # check passed on the laptop. Only these members are taken, renamed for
 # what they hold; nothing else of the capture is committed:

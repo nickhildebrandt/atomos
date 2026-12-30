@@ -1,6 +1,9 @@
-run
+machine
+verify
 --machine
 root@192.0.2.7
-camera
+--harness
+atomos-hardware-harness
 --seconds
 30
+camera

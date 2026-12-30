@@ -1,23 +1,179 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The tests of the CI's scheduled jobs: each job's definition, its units
-//! and its install, the commands read from their words and run. Apart
-//! from the jobs so that each file stays within CONTRIBUTING.md 5d rule
-//! 10's 3,000 lines.
+//! and its install, read and said. Apart from the schedule's code so that
+//! each file stays within CONTRIBUTING.md 5d rule 10's 3,000 lines.
 
 #![cfg(test)]
 
+use std::ffi::OsString;
 use std::path::Path;
 
+use atomos_arguments::{Choice, Environment, Refusal, Why};
 use atomos_output::Output;
 
 use super::{
-    Command, JOBS, Job, Misused, Place, Schedule, Work, installed, named, of, read, service, table,
+    Asked, JOBS, Job, Misused, Place, Schedule, Work, asked, installed, named, of, service, table,
     timer,
 };
 use crate::process::Program;
 use crate::snapshot::adopted::Given;
 use crate::snapshot::{Kind, Places};
+
+/// `line`'s words, the program's name left out, read by the driver's
+/// tree: what the reader refuses, or what `schedule` is asked.
+fn read(line: &str) -> Result<Result<Asked, Misused>, atomos_arguments::Error> {
+    let words: Vec<OsString> = line.split_whitespace().map(OsString::from).collect();
+    match atomos_arguments::read(
+        &crate::task::grammar::PROGRAM,
+        &words,
+        &Environment::default(),
+    )? {
+        atomos_arguments::Asked::Run(invocation) => {
+            Ok(asked(&invocation).expect("read as the tree declares it"))
+        }
+        other => panic!("{line}: {other:?}"),
+    }
+}
+
+/// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).
+/// Technique: an install with and without what it supersedes, and with
+/// no home. Oracle: specification (each act said, none done: no file
+/// written or removed, no command run; what the act would fail of
+/// before it began fails the rehearsal alike).
+#[test]
+fn a_rehearsed_install_says_each_act_and_does_none() {
+    let home = tempfile::tempdir().expect("a home of the test's own");
+    let places = Places {
+        home: Some(home.path().to_owned()),
+        ..Places::default()
+    };
+    let libexec = home.path().join(super::LIBEXEC);
+    let said = super::rehearsed_install(&places).expect("rehearsed");
+    assert!(
+        said[0].starts_with("would copy ")
+            && said[0].ends_with(&format!(" to {}", libexec.join(super::INSTALLED).display())),
+        "{said:?}"
+    );
+    assert_eq!(
+        said.iter()
+            .filter(|line| line.starts_with("would write "))
+            .count(),
+        installed(&libexec, Path::new("/units")).len()
+    );
+    assert_eq!(
+        said.last(),
+        Some(&format!(
+            "would run systemctl --user enable --now {}",
+            super::installed_timers().join(" ")
+        ))
+    );
+    assert!(!said.iter().any(|line| line.starts_with("would remove ")));
+    assert!(!libexec.exists(), "nothing is written");
+    // What an install supersedes is said removed where it is there.
+    std::fs::create_dir_all(&libexec).expect("made");
+    let superseded = libexec.join(super::SUPERSEDED[0]);
+    std::fs::write(&superseded, "").expect("written");
+    assert!(
+        super::rehearsed_install(&places)
+            .expect("rehearsed")
+            .contains(&format!("would remove {}", superseded.display()))
+    );
+    assert!(superseded.exists());
+    assert!(matches!(
+        super::rehearsed_install(&Places::default()),
+        Err(super::Failed::Homeless)
+    ));
+}
+
+/// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).
+/// Technique: decision table over the jobs' kinds of work and the
+/// places known, and the command line with each spelling of the flag.
+/// Oracle: specification (each act said, none done; a job of another
+/// place refused as its run is).
+#[test]
+fn a_rehearsed_job_says_its_act_and_does_none() {
+    let home = tempfile::tempdir().expect("a home of the test's own");
+    let places = Places {
+        home: Some(home.path().to_owned()),
+        ..Places::default()
+    };
+    let run = |job: &Job, given: &Given, places: &Places| {
+        super::rehearsed_run(job, given, places).map_err(|failed| atomos_error::said(&failed))
+    };
+    let dbs = home.path().join(".cargo/advisory-dbs");
+    assert_eq!(
+        run(&super::ADVISORY_SNAPSHOT, &Given::Recorded, &places),
+        Ok(vec![format!(
+            "would refresh the advisory snapshot in {}",
+            dbs.display()
+        )])
+    );
+    assert_eq!(
+        run(
+            &super::ADVISORY_SNAPSHOT,
+            &Given::Checkout("/c".into()),
+            &places
+        ),
+        Ok(vec![format!(
+            "would refresh the advisory snapshot in {}, keeping what the adopted code of /c \
+             needs",
+            dbs.display()
+        )])
+    );
+    assert!(
+        run(
+            &super::ADVISORY_SNAPSHOT,
+            &Given::Recorded,
+            &Places::default()
+        )
+        .is_err()
+    );
+    assert!(
+        run(
+            &super::TOOLCHAIN_SNAPSHOT,
+            &Given::Recorded,
+            &Places::default()
+        )
+        .is_err()
+    );
+    assert_eq!(
+        run(&super::FUZZING, &Given::Recorded, &places),
+        Ok(vec!["would run cargo xtask test fuzz".to_owned()])
+    );
+    assert_eq!(
+        run(&super::UPSTREAM_WATCH, &Given::Recorded, &places),
+        Ok(vec![format!(
+            "would run upstream-watch: {}",
+            super::UPSTREAM_WATCH.title
+        )])
+    );
+    assert!(run(&super::RELEASE_BUILD, &Given::Recorded, &places).is_err());
+    // Through the command line: answered, or failed, and nothing run.
+    let (output, kept) = Output::kept(false);
+    let driven = |words: &[&str]| {
+        crate::task::dispatch(
+            ["xtask"].iter().chain(words).map(Into::into).collect(),
+            &output,
+        )
+    };
+    assert_eq!(
+        driven(&["schedule", "run", "-n", "fuzzing"]),
+        std::process::ExitCode::SUCCESS
+    );
+    assert_eq!(kept.answered(), "would run cargo xtask test fuzz\n");
+    assert_eq!(
+        driven(&["schedule", "run", "--dry-run", "release-build"]),
+        std::process::ExitCode::FAILURE
+    );
+}
+
+/// What the reader refuses `line` with, at the usage status.
+fn refused(line: &str) -> Refusal {
+    let error = read(line).map(|_| ()).expect_err(line);
+    assert_eq!(error.status, crate::task::USAGE, "{line}");
+    error.refusal
+}
 
 /// Verifies: REQ-CI-15, REQ-CI-16. Technique: boundary values -- a
 /// schedule that divides the day and keeps three missed runs within
@@ -54,6 +210,10 @@ fn a_snapshot_is_refreshed_every_six_hours_within_its_day() {
     assert_eq!(Schedule::Continuous.cron(), None);
 }
 
+/// Verifies: REQ-CI-16. Technique: exhaustive over the jobs. Oracle:
+/// specification -- each job defined once, found by its name, and the
+/// command line's choice of a job is the table's one list, its words
+/// each job's name in the table's order.
 /// Verifies: REQ-CI-15. Technique: equivalence partitioning over
 /// the schedules of times -- every job's, and every number of hours
 /// that divides the day, the day itself among them. Oracle: systemd's
@@ -124,7 +284,7 @@ fn every_schedule_of_times_is_a_calendar_systemd_starts_every_so_many_hours() {
 #[test]
 fn every_job_is_named_once_and_found_by_its_name() {
     for (index, job) in JOBS.iter().enumerate() {
-        assert_eq!(named(job.name), Some(job));
+        assert_eq!(named(job.name), Some(*job));
         assert!(JOBS[..index].iter().all(|other| other.name != job.name));
     }
     assert_eq!(named("nothing"), None);
@@ -132,6 +292,10 @@ fn every_job_is_named_once_and_found_by_its_name() {
         named("fuzzing").map(super::Job::command).as_deref(),
         Some("cargo xtask schedule run fuzzing")
     );
+    let words: Vec<&[&str]> = <&Job as Choice>::NAMES.to_vec();
+    let names: Vec<[&str; 1]> = JOBS.iter().map(|job| [job.name]).collect();
+    assert_eq!(words, names);
+    assert_eq!(<&Job as Choice>::VALUES, JOBS);
 }
 
 #[test]
@@ -155,7 +319,7 @@ fn the_units_and_the_table_say_the_definition() {
             && !timer.contains('@'),
         "{timer}"
     );
-    assert_eq!(super::timer(&JOBS[0]), None);
+    assert_eq!(super::timer(JOBS[0]), None);
     let files = installed(Path::new("/l"), Path::new("/u"));
     let names: Vec<String> = files
         .iter()
@@ -187,7 +351,7 @@ fn the_units_and_the_table_say_the_definition() {
 #[test]
 fn the_release_lane_s_steps_are_defined_once_and_run_by_their_own_units() {
     let lane: Vec<&Job> = JOBS
-        .iter()
+        .into_iter()
         .filter(|job| matches!(job.work, Work::Lane(_)))
         .collect();
     assert_eq!(
@@ -204,10 +368,10 @@ fn the_release_lane_s_steps_are_defined_once_and_run_by_their_own_units() {
             "{table}"
         );
         assert_eq!(
-            read(&["check".to_owned(), job.name.to_owned()]),
-            Err(Misused::NoSnapshot(job.name.to_owned()))
+            read(&format!("validate schedule {}", job.name)).expect("read"),
+            Err(Misused::NoSnapshot(job.name))
         );
-        let failed = super::run(
+        let failed = super::run_job(
             job,
             &Given::Recorded,
             &Places::default(),
@@ -237,111 +401,225 @@ fn the_release_lane_s_steps_are_defined_once_and_run_by_their_own_units() {
     assert!(table.contains("| once the release build of a candidate is there |"));
 }
 
-/// Verifies: REQ-CI-6, REQ-CI-16, REQ-CI-649, REQ-CI-650. Technique:
-/// syntax -- each command, the advisories' refresh and check given a
-/// checkout, the schedule's code listed and compared, a word taken for
-/// an option, a job of no snapshot checked, a job there is none of,
-/// words of no command. Oracle: specification -- the usage.
+/// Verifies: REQ-CI-6, REQ-CI-16, REQ-CI-637, REQ-CI-649, REQ-CI-650,
+/// CLI-035. Technique: equivalence partitioning over each command of
+/// the noun and `validate schedule`, over `--checkout` and `--release`
+/// beside each kind of job -- a job that keeps the advisory snapshot,
+/// one that keeps the toolchain's, one that keeps none -- and neither; a
+/// release by its whole version and words that are none; a job by a
+/// prefix that names one alone, and by one that names two. Oracle:
+/// specification -- the grammar of
+/// `docs/cli/standard.md` (decision 0285) as the commands' statics
+/// declare it, and a refusal at the usage status, 3.
 #[test]
-fn the_command_line_is_read_as_its_usage_says() {
-    let words = |line: &str| {
-        line.split_whitespace()
-            .map(str::to_owned)
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(read(&[]), Ok(Command::List));
-    assert_eq!(read(&words("list")), Ok(Command::List));
-    assert_eq!(read(&words("install")), Ok(Command::Install));
+fn the_command_line_is_read_as_the_tree_declares_it() {
+    let asked = |line: &str| read(line).expect(line);
+    assert_eq!(asked("schedule list"), Ok(Asked::List));
+    assert_eq!(asked("schedule show"), Ok(Asked::Code));
+    assert_eq!(asked("schedule install"), Ok(Asked::Install));
     assert_eq!(
-        read(&words("read-item Cargo.lock syn 2.0.1")),
-        Ok(Command::ReadItem(
-            ["Cargo.lock", "syn", "2.0.1"].map(str::to_owned)
-        ))
-    );
-    assert_eq!(
-        read(&words("lay /tmp/laid /var/lib/atomos/advisories")),
-        Ok(Command::Lay {
+        asked("schedule install --into /tmp/laid --home /var/lib/atomos/advisories"),
+        Ok(Asked::Lay {
             into: "/tmp/laid".into(),
             home: "/var/lib/atomos/advisories".into()
         })
     );
     assert_eq!(
-        read(&words("run fuzzing")),
-        Ok(Command::Run(&super::FUZZING, Given::Recorded))
+        asked("schedule run fuzzing"),
+        Ok(Asked::Run(&super::FUZZING, Given::Recorded))
     );
+    // A prefix that names one job alone names it (gnulib's argmatch).
     assert_eq!(
-        read(&words("run advisory-snapshot .")),
-        Ok(Command::Run(
-            &super::ADVISORY_SNAPSHOT,
-            Given::Checkout(".".into())
-        ))
-    );
-    assert_eq!(
-        read(&words("check advisory-snapshot ../tree")),
-        Ok(Command::CheckAdopted("../tree".into()))
-    );
-    assert_eq!(read(&words("code")), Ok(Command::Code));
-    assert_eq!(
-        read(&words("code /srv/checkout")),
-        Ok(Command::CodeOf("/srv/checkout".into()))
+        asked("schedule run upstream"),
+        Ok(Asked::Run(&super::UPSTREAM_WATCH, Given::Recorded))
     );
     for line in [
-        "run toolchain-snapshot .",
-        "run advisory-snapshot --adopted",
-        "run advisory-snapshot --adopted a.lock 1.101.0",
-        "run fuzzing --adopted a.lock 1.1.1",
-        "check advisory-snapshot --checkout",
-        "code --all",
-        "code a b",
-        "lay laid /home",
-        "lay /laid home",
-        "lay /laid",
+        "schedule run --checkout . advisory-snapshot",
+        "schedule run advisory-snapshot --checkout .",
+        "schedule run --checkout=. advisory-snapshot",
     ] {
         assert_eq!(
-            read(&words(line)),
-            Err(Misused::NoCommand(line.to_owned())),
+            asked(line),
+            Ok(Asked::Run(
+                &super::ADVISORY_SNAPSHOT,
+                Given::Checkout(".".into())
+            )),
             "{line}"
         );
     }
     assert_eq!(
-        read(&words("check toolchain-snapshot")),
-        Ok(Command::Check(Kind::Toolchain))
+        asked("validate schedule toolchain-snapshot"),
+        Ok(Asked::Check(Kind::Toolchain))
     );
     // A release's installed toolchain held to its record: the
     // toolchain snapshot's alone, and a release by its whole version.
     assert_eq!(
-        read(&words("check toolchain-snapshot 1.101.0")),
-        Ok(Command::Compared("1.101.0".to_owned()))
+        asked("validate schedule --release 1.101.0 toolchain-snapshot"),
+        Ok(Asked::Compared("1.101.0".to_owned()))
+    );
+    assert_eq!(
+        asked("validate schedule toolchain-snapshot --release=1.101.0"),
+        Ok(Asked::Compared("1.101.0".to_owned()))
     );
     for (line, word) in [
-        ("check toolchain-snapshot stable", "stable"),
-        ("check toolchain-snapshot .", "."),
+        (
+            "validate schedule --release stable toolchain-snapshot",
+            "stable",
+        ),
+        ("validate schedule --release . toolchain-snapshot", "."),
     ] {
         assert_eq!(
-            read(&words(line)),
+            asked(line),
             Err(Misused::NoRelease(word.to_owned())),
             "{line}"
         );
     }
     assert_eq!(
-        read(&words("check upstream-watch 1.101.0")),
-        Err(Misused::NoCommand(
-            "check upstream-watch 1.101.0".to_owned()
-        ))
+        asked("validate schedule advisory-snapshot"),
+        Ok(Asked::Check(Kind::Advisories))
     );
     assert_eq!(
-        read(&words("check mutation")),
-        Err(Misused::NoSnapshot("mutation".to_owned()))
+        asked("validate schedule --checkout ../tree advisory-snapshot"),
+        Ok(Asked::CheckAdopted("../tree".into()))
     );
     assert_eq!(
-        read(&words("run nothing")),
-        Err(Misused::NoJob("nothing".to_owned()))
+        asked("validate schedule --checkout /srv/checkout"),
+        Ok(Asked::CodeOf("/srv/checkout".into()))
+    );
+}
+
+/// Verifies: REQ-CI-6, CLI-020. Technique: equivalence partitioning of
+/// what the tree takes and the command does not -- a checkout beside a
+/// job that keeps none, a release beside a job that is not the
+/// toolchain's, no job. Oracle: specification -- each said at the usage
+/// status by the command.
+#[test]
+fn what_the_tree_takes_and_the_command_does_not_is_said_as_a_misuse() {
+    let asked = |line: &str| read(line).expect(line);
+    for (line, misused) in [
+        (
+            "schedule run --checkout . toolchain-snapshot",
+            Misused::Checkout("toolchain-snapshot"),
+        ),
+        (
+            "schedule run --checkout . fuzzing",
+            Misused::Checkout("fuzzing"),
+        ),
+        (
+            "validate schedule --checkout . toolchain-snapshot",
+            Misused::Checkout("toolchain-snapshot"),
+        ),
+        (
+            "validate schedule mutation",
+            Misused::NoSnapshot("mutation"),
+        ),
+        (
+            "validate schedule --checkout . release-build",
+            Misused::NoSnapshot("release-build"),
+        ),
+        (
+            "validate schedule --release 1.101.0 upstream-watch",
+            Misused::NoSnapshot("upstream-watch"),
+        ),
+        (
+            "validate schedule --release 1.101.0 advisory-snapshot",
+            Misused::Release,
+        ),
+        (
+            "validate schedule --release 1.101.0 --checkout . toolchain-snapshot",
+            Misused::Release,
+        ),
+        ("validate schedule --release 1.101.0", Misused::Release),
+        (
+            "validate schedule --release 1.101.0 --checkout .",
+            Misused::Release,
+        ),
+        ("validate schedule", Misused::Unnamed),
+        (
+            "schedule install --into laid --home /home",
+            Misused::Relative,
+        ),
+        (
+            "schedule install --into /laid --home home",
+            Misused::Relative,
+        ),
+    ] {
+        assert_eq!(asked(line), Err(misused), "{line}");
+    }
+}
+
+/// Verifies: REQ-CI-6, REQ-CI-16, CLI-035. Technique: equivalence
+/// partitioning over the reader's refusals -- a word no job is, a
+/// prefix of two jobs, an operand missing and one too many, a flag
+/// without its argument and one the command does not take, no command
+/// and a former one. Oracle: specification -- the grammar of
+/// `docs/cli/standard.md` (decision 0285) as the commands' statics
+/// declare it, and a refusal at the usage status, 3.
+#[test]
+fn a_command_line_the_tree_does_not_take_is_refused() {
+    assert!(matches!(
+        refused("schedule run nothing"),
+        Refusal::InvalidArgument { of, why: Why::Choices { ambiguous: false, .. }, .. }
+            if of == "JOB"
+    ));
+    assert!(matches!(
+        refused("schedule run release-"),
+        Refusal::InvalidArgument {
+            why: Why::Choices {
+                ambiguous: true,
+                ..
+            },
+            ..
+        }
+    ));
+    assert_eq!(refused("schedule run"), Refusal::MissingOperand("JOB"));
+    assert_eq!(
+        refused("schedule run fuzzing mutation"),
+        Refusal::ExtraOperand("mutation".into())
     );
     assert_eq!(
-        read(&words("again")),
-        Err(Misused::NoCommand("again".to_owned()))
+        refused("validate schedule fuzzing mutation"),
+        Refusal::ExtraOperand("mutation".into())
     );
-    assert!(super::USAGE.starts_with("usage: cargo xtask schedule"));
+    assert_eq!(
+        refused("schedule show crates"),
+        Refusal::ExtraOperand("crates".into())
+    );
+    assert!(matches!(
+        refused("validate schedule --checkout"),
+        Refusal::Scan(_)
+    ));
+    assert!(matches!(
+        refused("validate schedule toolchain-snapshot --release"),
+        Refusal::Scan(_)
+    ));
+    assert!(matches!(
+        refused("schedule run --release 1.101.0 toolchain-snapshot"),
+        Refusal::Scan(_)
+    ));
+    assert!(matches!(
+        refused("schedule list --checkout ."),
+        Refusal::Scan(_)
+    ));
+    assert!(matches!(
+        refused("schedule install --all"),
+        Refusal::Scan(_)
+    ));
+    // What the install lays for another account names both places.
+    assert_eq!(
+        refused("schedule install --into /laid"),
+        Refusal::Requires("--into".to_owned(), "--home".to_owned())
+    );
+    assert_eq!(refused("schedule"), Refusal::MissingCommand);
+    for former in ["check", "code", "verify", "again"] {
+        assert!(
+            matches!(
+                refused(&format!("schedule {former} fuzzing")),
+                Refusal::UnknownCommand { word, .. } if word == former
+            ),
+            "{former}"
+        );
+    }
 }
 
 /// Verifies: REQ-CI-6141. Technique: specification walk of the job's
@@ -356,12 +634,12 @@ fn the_budgets_judged_job_is_the_release_vm_s_daily_check_and_fails_on_each_red(
     let job = &super::BUDGETS_JUDGED;
     assert_eq!(job.command(), "cargo xtask schedule run budgets-judged");
     assert_eq!(
-        read(&["run".to_owned(), job.name.to_owned()]),
-        Ok(Command::Run(job, Given::Recorded))
+        read(&format!("schedule run {}", job.name)).expect("read"),
+        Ok(Asked::Run(job, Given::Recorded))
     );
     assert_eq!(
-        read(&["check".to_owned(), job.name.to_owned()]),
-        Err(Misused::NoSnapshot(job.name.to_owned()))
+        read(&format!("validate schedule {}", job.name)).expect("read"),
+        Err(Misused::NoSnapshot(job.name))
     );
     assert!(table().contains(&format!(
         "| {} | `{}`: finds every absolute budget",
@@ -398,7 +676,7 @@ fn the_budgets_judged_job_is_the_release_vm_s_daily_check_and_fails_on_each_red(
          day (roadmap M0.503)"
     );
     // Run here, in the crate's directory, which holds no table.
-    let here = super::run(job, &Given::Recorded, &Places::default(), &output);
+    let here = super::run_job(job, &Given::Recorded, &Places::default(), &output);
     assert!(
         matches!(here, Err(super::Failed::Unjudged { count: 1 })),
         "{here:?}"
@@ -765,6 +1043,7 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
         // tools read the person's subordinate ids by: a leaf beneath
         // the driver, as the package database's reader is.
         "crates/atomos-accounts/",
+        "crates/atomos-arguments/",
         "crates/atomos-debian/",
         "crates/atomos-directories/",
         "crates/atomos-elf/",
@@ -838,13 +1117,13 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
 fn the_guard_of_repeatable_steps_is_build22_s_at_23_30_and_checked_by_its_record() {
     let job = &super::STEPS_COMPARED;
     assert_eq!(job.command(), "cargo xtask schedule run steps-compared");
+    assert!(matches!(
+        read(&format!("schedule run {}", job.name)),
+        Ok(Ok(Asked::Run(run, Given::Recorded))) if run == job
+    ));
     assert_eq!(
-        read(&["run".to_owned(), job.name.to_owned()]),
-        Ok(Command::Run(job, Given::Recorded))
-    );
-    assert_eq!(
-        read(&["check".to_owned(), job.name.to_owned()]),
-        Ok(Command::CheckGuard),
+        read(&format!("validate schedule {}", job.name)).expect("read"),
+        Ok(Asked::CheckGuard),
         "the guard's record checked"
     );
     assert_eq!(
@@ -907,7 +1186,6 @@ fn the_guard_of_repeatable_steps_is_build22_s_at_23_30_and_checked_by_its_record
 /// finding 3).
 #[test]
 fn the_guard_of_repeatable_steps_runs_the_effect_stage_comparing_and_fails_a_difference() {
-    use crate::process::Program;
     use crate::steps::{ALIKE, DIFFERENCES, RAN, Unrepeatable};
     let compared = |ran: &[&str], alike: &[&str], differences: &[&str]| {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1020,7 +1298,7 @@ fn the_upstream_watch_is_the_router_s_daily_job_and_fails_on_a_source_not_read()
     assert_eq!(job.command(), "cargo xtask schedule run upstream-watch");
     // Run as the job runs, with no home to keep its state beneath.
     assert!(matches!(
-        super::run(
+        super::run_job(
             job,
             &Given::Recorded,
             &Places::default(),
@@ -1028,14 +1306,14 @@ fn the_upstream_watch_is_the_router_s_daily_job_and_fails_on_a_source_not_read()
         ),
         Err(super::Failed::Homeless)
     ));
-    assert_eq!(
-        read(&["run".to_owned(), job.name.to_owned()]),
-        Ok(Command::Run(job, Given::Recorded))
-    );
-    assert_eq!(
-        read(&["check".to_owned(), job.name.to_owned()]),
-        Err(Misused::NoSnapshot(job.name.to_owned()))
-    );
+    assert!(matches!(
+        read(&format!("schedule run {}", job.name)),
+        Ok(Ok(Asked::Run(run, Given::Recorded))) if run == job
+    ));
+    assert!(matches!(
+        read(&format!("validate schedule {}", job.name)),
+        Ok(Err(Misused::NoSnapshot(name))) if name == job.name
+    ));
     assert_eq!(job.place, Place::RouterVm);
     assert!(table().contains(
         "| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream"
@@ -1095,8 +1373,28 @@ fn the_upstream_watch_is_the_router_s_daily_job_and_fails_on_a_source_not_read()
         super::handed_on(&super::Failed::Homeless),
         std::process::ExitCode::FAILURE
     );
-    // An item said read by a person: the watch's program asked with
-    // its command, the home and the item, its status the command's.
+}
+
+/// Verifies: decision 0412 point 3 (an item said read, `component
+/// confirm`). Technique: scenario -- no home, the watch's program
+/// failing, then saying the item read; the command line missing a part
+/// of the item. Oracle: specification -- the watch's program asked with
+/// its command, the home and the item, its status the command's; the
+/// tree refuses an item not named whole.
+#[test]
+fn an_item_said_read_is_the_watch_s_own_command() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let root = directory.path().to_owned();
+    let cargo = root.join("cargo");
+    let ending = |status: u8| {
+        atomos_testkit::executable::write(
+            &cargo,
+            format!("#!/bin/sh\necho \"$* in $PWD\" > asked\nexit {status}\n"),
+            0o755,
+        );
+    };
+    ending(1);
+    let home = root.join("home");
     let item = ["Cargo.lock", "syn", "2.0.1"].map(str::to_owned);
     assert!(matches!(
         super::read_item(Program::new(&cargo), &root, None, &item),
@@ -1116,6 +1414,25 @@ fn the_upstream_watch_is_the_router_s_daily_job_and_fails_on_a_source_not_read()
             home.display(),
             root.display()
         )
+    );
+    // Through the tree: each of the item's three named, or refused.
+    let (output, _kept) = Output::kept(false);
+    let driven = |words: &[&str]| {
+        crate::task::dispatch(
+            ["xtask"].iter().chain(words).map(Into::into).collect(),
+            &output,
+        )
+    };
+    assert_eq!(
+        driven(&[
+            "component",
+            "confirm",
+            "--directory",
+            "Cargo.lock",
+            "--upstream",
+            "syn"
+        ]),
+        std::process::ExitCode::from(crate::task::USAGE)
     );
 }
 
@@ -1163,7 +1480,7 @@ fn a_stage_s_job_runs_under_the_release_its_checkout_pins_or_not_at_all() {
     super::staged(&program, &root, crate::model::Stage::Fuzz, &output, &look).expect("ran");
     assert_eq!(
         std::fs::read_to_string(root.join("ran")).expect("ran"),
-        format!("ci fuzz under 1.101.0 0 in {}\n", root.display())
+        format!("test fuzz under 1.101.0 0 in {}\n", root.display())
     );
     task(3);
     let failed = super::staged(
@@ -1176,7 +1493,7 @@ fn a_stage_s_job_runs_under_the_release_its_checkout_pins_or_not_at_all() {
     .expect_err("failed");
     assert_eq!(
         failed.to_string(),
-        "cargo xtask ci coverage ended with status 3"
+        "cargo xtask test coverage ended with status 3"
     );
     // The release gone, and no rustup to install it: nothing runs.
     std::fs::remove_file(root.join("ran")).expect("removed");

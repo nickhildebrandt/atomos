@@ -219,7 +219,7 @@ fn a_commit_s_verdict_is_taken_from_the_gate_s_record_alone() {
     let ask = |more: &[(&str, &str)]| {
         let mut all = vec![("ATOMOS_AFFECTED_BASE", first.as_str())];
         all.extend_from_slice(more);
-        let said = fixture.asked(&["ci", "--tier", "feature", "mutation"], &environment, &all);
+        let said = fixture.asked(&["test", "mutation"], &environment, &all);
         (said.code, format!("{}{}", said.output, said.errors))
     };
     let calls = || std::fs::read_to_string(fixture.directory.path().join("calls")).expect("noted");
@@ -323,7 +323,7 @@ fn each_commit_is_judged_on_its_own_and_its_verdict_taken_where_it_holds() {
     let record_named = record.display().to_string();
     let ask = || {
         let said = fixture.asked(
-            &["ci", "--tier", "feature", "mutation"],
+            &["test", "mutation"],
             &environment,
             &[
                 ("ATOMOS_AFFECTED_BASE", &first),
@@ -417,7 +417,7 @@ fn the_mutation_stage_fails_a_survivor_of_the_core_and_nothing_else() {
     };
 
     let (code, all) = ask(
-        &["ci", "--tier", "feature", "mutation"],
+        &["test", "mutation"],
         &[
             ("ATOMOS_AFFECTED_BASE", &first),
             ("FIXTURE_MUTANTS_RUN", "missed"),
@@ -456,7 +456,7 @@ fn the_mutation_stage_fails_a_survivor_of_the_core_and_nothing_else() {
         ("100000", Some(1), "100000 mutants, which at"),
     ] {
         let (code, all) = ask(
-            &["ci", "--tier", "feature", "mutation"],
+            &["test", "mutation"],
             &[("ATOMOS_AFFECTED_BASE", &first), ("FIXTURE_LISTED", listed)],
         );
         assert_eq!(code, expected, "{listed}: {all}");
@@ -464,14 +464,11 @@ fn the_mutation_stage_fails_a_survivor_of_the_core_and_nothing_else() {
     }
 
     for (run, expected) in [("caught", Some(0)), ("nothing", Some(0)), ("cut", Some(1))] {
-        let (code, all) = ask(
-            &["ci", "--tier", "release", "mutation"],
-            &[("FIXTURE_MUTANTS_RUN", run)],
-        );
+        let (code, all) = ask(&["publish", "mutation"], &[("FIXTURE_MUTANTS_RUN", run)]);
         assert_eq!(code, expected, "{run}: {all}");
     }
     let (code, all) = ask(
-        &["ci", "--tier", "release", "mutation"],
+        &["publish", "mutation"],
         &[("FIXTURE_MUTANTS_RUN", "baseline")],
     );
     assert_eq!(code, Some(1), "{all}");
@@ -480,10 +477,7 @@ fn the_mutation_stage_fails_a_survivor_of_the_core_and_nothing_else() {
         ("4096", "no copy fits"),
         ("unsaid", "df could not say the room"),
     ] {
-        let (code, all) = ask(
-            &["ci", "--tier", "release", "mutation"],
-            &[("FIXTURE_ROOM", room)],
-        );
+        let (code, all) = ask(&["publish", "mutation"], &[("FIXTURE_ROOM", room)]);
         assert_eq!(code, Some(1), "{room}: {all}");
         assert!(all.contains(said), "{room}: {all}");
     }
@@ -504,7 +498,7 @@ fn the_continuous_job_runs_each_crate_s_parts_once_at_its_key() {
     let results = fixture.directory.path().join("results");
     let at = results.to_str().expect("a path in UTF-8");
     let step = |results: &str, more: &[(&str, &str)]| {
-        let said = fixture.asked(&["continuous", "mutate", results], &environment, more);
+        let said = fixture.asked(&["__mutation", "run", results], &environment, more);
         (said.code, format!("{}{}", said.output, said.errors))
     };
 
@@ -538,7 +532,7 @@ fn the_continuous_job_runs_each_crate_s_parts_once_at_its_key() {
     let (code, all) = step(at, &[]);
     assert_eq!(code, Some(5), "{all}");
     assert!(all.contains("nothing to mutate"), "{all}");
-    let said = fixture.asked(&["continuous", "mutate", at, "1/2"], &environment, &[]);
+    let said = fixture.asked(&["__mutation", "run", at, "1/2"], &environment, &[]);
     assert_eq!(said.code, Some(5), "{said:?}");
 
     let others = fixture.directory.path().join("others");
@@ -602,8 +596,8 @@ fn the_continuous_job_runs_each_crate_s_parts_once_at_its_key() {
     assert!(!ended.join("mutation.tsv").exists(), "{all}");
 
     for arguments in [
-        &["continuous", "mutate"][..],
-        &["continuous", "mutate", at, "2/2"],
+        &["__mutation", "run"][..],
+        &["__mutation", "run", at, "2/2"],
     ] {
         let said = fixture.asked(arguments, &environment, &[]);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
@@ -630,7 +624,7 @@ fn a_run_claims_the_machine_while_it_runs_and_leaves_no_claim() {
     let claims = fixture.directory.path().join("claims");
     std::fs::create_dir_all(&claims).expect("made");
     let (code, all) = ask(
-        &["ci", "mutation"],
+        &["test", "mutation"],
         &[
             ("ATOMOS_AFFECTED_BASE", "HEAD"),
             (
@@ -646,7 +640,7 @@ fn a_run_claims_the_machine_while_it_runs_and_leaves_no_claim() {
         "{all}"
     );
     let (code, all) = ask(
-        &["ci", "mutation"],
+        &["test", "mutation"],
         &[
             ("ATOMOS_AFFECTED_BASE", "HEAD"),
             ("ATOMOS_CI_CLAIMS", "/nonexistent/claims"),
@@ -674,7 +668,7 @@ fn the_continuous_job_yields_to_the_gates_claims() {
     std::fs::create_dir_all(&claims).expect("made");
     let said = fixture.asked(
         &[
-            "continuous",
+            "__mutation",
             "yield",
             claims.to_str().expect("a path in UTF-8"),
         ],
@@ -690,6 +684,6 @@ fn the_continuous_job_yields_to_the_gates_claims() {
                 .contains("0 claim(s) held: thaw nothing running"),
         "{said:?}"
     );
-    let said = fixture.asked(&["continuous", "yield", "/nonexistent"], &environment, &[]);
+    let said = fixture.asked(&["__mutation", "yield", "/nonexistent"], &environment, &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask features regenerate`: what cargo resolves --
+//! `cargo xtask build features` and `validate features`: what cargo
+//! resolves --
 //! the features each build root turns on in each crate it builds --
 //! written down where `atomos-epoch` reads it (decision 0159's amendment of
 //! 2026-12-22, CONTRIBUTING.md §13).
@@ -24,13 +25,13 @@
 //! builds and its shell steps read, so that the root and the build are one
 //! set.
 //!
-//! `regenerate` writes both files. The resolved features are a derived
-//! file (`ci/generated.tsv`), held to their derivation by `cargo xtask
-//! derive --check` and the `deps` stage's job of the derived files
+//! `build features` writes both files. The resolved features are a
+//! derived file (`ci/generated.tsv`), held to their derivation by `cargo
+//! xtask validate derived` and the `deps` stage's job of the derived files
 //! ([`crate::derive`]), which ask [`generated`] here. The release set is
 //! no such file -- a stale one would change what the release builds -- and
-//! is judged: `check` writes nothing and fails where it differs, byte for
-//! byte, in the same job.
+//! is judged: `validate features` writes nothing and fails where it
+//! differs, byte for byte, in the same job.
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -39,12 +40,60 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_arguments::{Argument, Command, Example, Flag, Invocation, Kind};
 use atomos_cargo::resolved::{self, NONE, PATH, Resolved};
 use atomos_output::Output;
 
 use crate::deps::metadata::{self, Members};
 use crate::process::{self, Program};
 use crate::release::set;
+use crate::task::grammar::TASK_EXITS;
+use crate::task::{Misread, optional};
+
+/// `--workspace`: the workspace whose resolution is meant.
+pub static WORKSPACE: Flag = Flag::long(
+    "workspace",
+    "the workspace at DIRECTORY, not the repository the working directory is in",
+)
+.takes(Argument::new("DIRECTORY", Kind::Path));
+
+/// `build features`: both files written, attached beneath `build`.
+pub static BUILD_FEATURES: Command = Command {
+    description: "Asks cargo what each build root of the workspace turns on in each crate it \
+                  builds -- the workspace, the workspace with its tests' dependencies, the \
+                  release's one invocation and each program whose build works out a cache \
+                  epoch -- and writes it, with the hash of what cargo resolves from, where \
+                  atomos-epoch reads it; and writes the release set beside it.",
+    flags: &[&WORKSPACE],
+    examples: &[Example {
+        line: "cargo xtask build features",
+        says: "both files written for the repository the working directory is in",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "features",
+        "Write the features each build root turns on, and the release set",
+    )
+};
+
+/// `validate features`: the release set held to what the driver derives,
+/// attached beneath `validate`.
+pub static VALIDATE_FEATURES: Command = Command {
+    description: "Writes nothing, and fails where the release set is not what the driver \
+                  derives from the table of programs, byte for byte, naming the first lines \
+                  that differ: the deps stage's check. The resolved features beside it are \
+                  validate derived's.",
+    flags: &[&WORKSPACE],
+    examples: &[Example {
+        line: "cargo xtask validate features",
+        says: "the release set held to the table of programs now",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "features",
+        "Hold the release set to what the driver derives",
+    )
+};
 
 /// The crate a program's tree holds when its build works out a cache
 /// epoch: the build scripts' build-dependency crate (§5d rule 8).
@@ -102,7 +151,7 @@ pub enum Error {
     #[error("the release set could not be read")]
     Set(#[from] set::Unread),
     /// A file is not there, where a check looks for it.
-    #[error("{path} is not there; `cargo xtask features regenerate` writes it")]
+    #[error("{path} is not there; `cargo xtask build features` writes it")]
     Absent {
         /// The file, from the workspace's directory.
         path: &'static str,
@@ -110,7 +159,7 @@ pub enum Error {
     /// A file is not what the driver derives.
     #[error(
         "{path} is not what the driver derives from this workspace's lock, manifests and table \
-         of programs, byte for byte; `cargo xtask features regenerate` writes it anew (decision \
+         of programs, byte for byte; `cargo xtask build features` writes it anew (decision \
          0159){lines}"
     )]
     Differs {
@@ -308,39 +357,24 @@ fn apart(one: &str, other: &str, most: usize) -> Vec<String> {
         .collect()
 }
 
-/// `cargo xtask features regenerate|check [--workspace <directory>]`, run:
-/// `regenerate` writes both files, `check` holds the release set ([`check`]);
-/// 0 written or as derived, 1 cargo that cannot be asked, a file that cannot
-/// be read or written or a release set that differs, 3 a usage error. The
-/// workspace is the repository's the driver was started in where none is
-/// named.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    let (write, rest) = match arguments.split_first() {
-        Some((command, rest)) if command == "regenerate" => (true, rest),
-        Some((command, rest)) if command == "check" => (false, rest),
-        _ => {
-            output.error(
-                "features takes regenerate or check: features regenerate|check \
-                 [--workspace <directory>]",
-            );
-            return ExitCode::from(crate::task::USAGE);
-        }
-    };
-    let root = match rest {
-        [] => {
-            let here = std::env::current_dir().unwrap_or_default();
-            match crate::repository::root(&here) {
-                Ok(root) => root,
-                Err(error) => {
-                    output.error(&atomos_error::said(&error));
-                    return ExitCode::FAILURE;
-                }
-            }
-        }
-        [flag, directory] if flag == "--workspace" => PathBuf::from(directory),
-        _ => {
-            output.error("features takes one option: --workspace <directory>");
-            return ExitCode::from(crate::task::USAGE);
+/// `cargo xtask build features` and `validate features [--workspace
+/// <DIRECTORY>]`, run: `build features` writes both files, `validate
+/// features` holds the release set ([`check`]); 0 written or as derived, 1
+/// cargo that cannot be asked, a file that cannot be read or written or a
+/// release set that differs. The workspace is the repository's the driver
+/// was started in where none is named.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let write = std::ptr::eq(invocation.command(), &raw const BUILD_FEATURES);
+    let named: Option<PathBuf> = optional(invocation, &WORKSPACE)?;
+    let found = named.map_or_else(
+        || crate::repository::root(&std::env::current_dir().unwrap_or_default()),
+        Ok,
+    );
+    let root = match found {
+        Ok(root) => root,
+        Err(error) => {
+            output.error(&atomos_error::said(&error));
+            return Ok(ExitCode::FAILURE);
         }
     };
     // The cargo that runs the driver, as a person's own cargo would.
@@ -350,7 +384,7 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     } else {
         check(&root)
     };
-    match said {
+    Ok(match said {
         Ok(said) => {
             output.note(&said);
             ExitCode::SUCCESS
@@ -359,13 +393,14 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
             output.error(&atomos_error::said(&error));
             ExitCode::FAILURE
         }
-    }
+    })
 }
 
 /// The release set of the workspace at `root` held to what the driver
 /// derives, byte for byte, as the deps stage's job of the derived files
 /// holds it ([`crate::deps::derived`]): what is said of it. The resolved
-/// features beside it are `cargo xtask derive --check`'s ([`crate::derive`]).
+/// features beside it are `cargo xtask validate derived`'s
+/// ([`crate::derive`]).
 ///
 /// # Errors
 ///
@@ -438,11 +473,75 @@ fn held_to(root: &Path, name: &'static str, fresh: &str, write: bool) -> Result<
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::ffi::OsString;
+    use std::path::PathBuf;
 
+    use atomos_arguments::{Asked as Read, Environment, Refusal};
     use proptest::prelude::{prop, prop_assert_eq, proptest};
 
-    use super::{Error, NONE, Resolved, apart, held_to, members, rows, written};
+    use super::{
+        BUILD_FEATURES, Error, NONE, Resolved, WORKSPACE, apart, held_to, members, rows, written,
+    };
     use crate::process::Program;
+
+    /// What `line`, read by the driver's tree, asks: whether the files are
+    /// written, and the workspace named; or the reader's refusal.
+    fn read(line: &str) -> Result<(bool, Option<PathBuf>), atomos_arguments::Error> {
+        let words: Vec<OsString> = line.split_whitespace().map(OsString::from).collect();
+        match atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &Environment::default(),
+        )? {
+            Read::Run(invocation) => Ok((
+                std::ptr::eq(invocation.command(), &raw const BUILD_FEATURES),
+                crate::task::optional(&invocation, &WORKSPACE)
+                    .expect("the tree and the reading agree"),
+            )),
+            other => panic!("{line}: {other:?}"),
+        }
+    }
+
+    /// Verifies: CLI-020, CLI-024; CONTRIBUTING §13. Technique: partition
+    /// (each verb; with and without a workspace, the last of two counting)
+    /// and a refusal per kind (a workspace without its directory, an
+    /// operand, an option neither takes, a former spelling). Oracle:
+    /// specification (the grammar of `build features` and `validate
+    /// features` as the module declares it, decision 0285).
+    #[test]
+    fn a_command_line_of_features_names_its_verb_and_a_workspace() {
+        assert_eq!(read("build features").expect("read"), (true, None));
+        assert_eq!(
+            read("validate features --workspace /w").expect("read"),
+            (false, Some(PathBuf::from("/w")))
+        );
+        assert_eq!(
+            read("build features --workspace /a --workspace=/b").expect("read"),
+            (true, Some(PathBuf::from("/b")))
+        );
+        let error = read("validate features /w").expect_err("an operand");
+        assert_eq!(error.status, crate::task::USAGE);
+        assert_eq!(error.refusal, Refusal::ExtraOperand(OsString::from("/w")));
+        for line in [
+            "validate features --workspace",
+            "validate features --all",
+            "features check",
+            "features regenerate",
+            "feature regenerate",
+            "feature verify",
+        ] {
+            let error = read(line).expect_err(line);
+            assert_eq!(error.status, crate::task::USAGE, "{line}");
+            assert!(
+                matches!(
+                    error.refusal,
+                    Refusal::Scan(_) | Refusal::UnknownCommand { .. }
+                ),
+                "{line}: {:?}",
+                error.refusal
+            );
+        }
+    }
 
     /// A workspace in a directory of its own, as Cargo is to read it: its
     /// manifest `manifest`, each of `crates` a package of its directory's

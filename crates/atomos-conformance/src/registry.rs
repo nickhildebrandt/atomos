@@ -45,7 +45,7 @@ use crate::{CHANGE_RULES, RULES};
 /// CONTRIBUTING §8's, which `atomos-cli`'s tests hold -- every command its
 /// examples, run as the pages show them (C-DOCS-2), and every build ending
 /// with what its image needs (C-DOCS-4); the watch over the CI's
-/// long-running jobs, which `atomos-ci`'s `continuous watch` holds
+/// long-running jobs, which `atomos-ci`'s `campaign verify` holds
 /// (C-CONTINUOUS-1); and two of §7's over the fuzz targets: every input on
 /// one fixed stack, which the owner table's refusals, its rule over each
 /// target's `main` and the replay of `hold_the_fixed_stack` hold

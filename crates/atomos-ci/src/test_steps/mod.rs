@@ -16,7 +16,7 @@
 //!
 //! **One build** ([`built`], REQ-CI-6156). The scope's test programs are
 //! built once, by one `cargo test` whose runner is the driver's recorder
-//! (`cargo xtask programs record`), with every feature the scope's crates
+//! (`cargo xtask __programs record`), with every feature the scope's crates
 //! declare but those of the suites no stage of a block runs -- `qemu`,
 //! `kms` and `real-world` (§5d rule 33), and any feature that turns one on
 //! ([`features`]): the product's features, whose test functions the shell
@@ -356,7 +356,7 @@ fn ran(
                     cargo: &cargo,
                     history: &history,
                     kept: &kept,
-                    tier: Some(within.tier.word()),
+                    tier: Some(within.tier),
                 },
                 crate::pdf_corpus::BOUNDS,
             )
@@ -792,7 +792,7 @@ pub fn chosen(
             Some(_) => {}
             None => {
                 return Err(Error::Unsuited(format!(
-                    "{} {}: its target is in no suite the driver reads (cargo xtask suites list)",
+                    "{} {}: its target is in no suite the driver reads (cargo xtask suite list)",
                     program.package().unwrap_or("?"),
                     program
                         .target
@@ -1467,7 +1467,7 @@ pub(crate) mod tests {
             chosen(&Scope::Every, &[program("c", "test/x")], &inventory).expect_err("refused");
         assert_eq!(
             atomos_error::said(&unsuited),
-            "c test/x: its target is in no suite the driver reads (cargo xtask suites list)"
+            "c test/x: its target is in no suite the driver reads (cargo xtask suite list)"
         );
     }
 
@@ -2939,14 +2939,14 @@ pub(crate) mod tests {
             std::fs::create_dir_all(root.join("built")).expect("made");
             atomos_testkit::executable::write(
                 &tasks,
-                format!("#!/bin/sh\n[ \"$*\" = 'oracles lay' ] || exit 9\necho '{named}'\n"),
+                format!("#!/bin/sh\n[ \"$*\" = 'build oracles' ] || exit 9\necho '{named}'\n"),
                 0o755,
             );
             let cargo_runs = root.join("cargo-runs");
             atomos_testkit::executable::write(
                 &cargo_runs,
                 format!(
-                    "#!/bin/sh\n[ \"$*\" = 'run --quiet --package atomos-manual-build -- oracles lay' ] \
+                    "#!/bin/sh\n[ \"$*\" = 'run --quiet --package atomos-manual-build -- build oracles' ] \
                      || exit 9\necho '{named}'\n"
                 ),
                 0o755,

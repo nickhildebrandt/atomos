@@ -14,7 +14,7 @@ publishes it (<https://rules.emergingthreats.net/open/suricata-8.0/>),
 vendored whole as `tests/fixtures/et-open/emerging.rules.tar.gz`, version
 11363, by the MD5 Emerging Threats publishes beside it and its SHA-256
 (`tests/fixtures/et-open/pin.tsv`, written by
-`cargo xtask intrusion-rules refresh`). The fuzz target
+`cargo xtask intrusion-rules update`). The fuzz target
 `read_intrusion_rules` takes some of its rules and the set's
 `classification.config` as its seeds (`fuzz/corpus/read_intrusion_rules/`).
 

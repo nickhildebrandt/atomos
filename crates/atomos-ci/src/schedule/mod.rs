@@ -11,12 +11,22 @@
 //! A schedule is written as systemd's `OnCalendar=` and as cron writes it,
 //! the same times, so that a GitLab or GitHub schedule takes the same line
 //! tomorrow that a timer takes today.
+//!
+//! The command line, `cargo xtask schedule list | show | run | install`
+//! ([`SCHEDULE`]) and `cargo xtask validate schedule`
+//! ([`VALIDATE_SCHEDULE`]), exits 0 where what was asked was done and
+//! holds, 1 where it failed or does not hold, and 3 on a command line it
+//! does not take. `cargo xtask component confirm` ([`CONFIRM`]) says an
+//! item of the upstream watch, whose job this is, read.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_arguments::{
+    Argument, Arity, Command, Example, Flag, Invocation, Operand, Reach, Relation,
+};
 use atomos_directories::{Base, Directories, Variable};
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, exchanged, moved, replace};
@@ -27,10 +37,168 @@ use crate::model::Stage;
 use crate::process::Program;
 use crate::snapshot::adopted::Given;
 use crate::snapshot::{self, Kind, Places, toolchain};
+use crate::task::grammar::{DRY_RUN, INTO, RELEASE, TASK_EXITS};
+use crate::task::{Misread, operand, operands, optional, path_of};
 use crate::tools::{self, Host};
 
 /// The hours of a day: a schedule of every so many runs once a day.
 const DAY_HOURS: u8 = 24;
+
+/// `--checkout`: a checkout of the repository, whose adopted code the
+/// advisory snapshot keeps the index entries of, or whose schedule code
+/// this program is held to.
+pub static CHECKOUT: Flag = Flag::long(
+    "checkout",
+    "the checkout whose adopted code the advisory snapshot keeps, or whose schedule code this program is held to",
+)
+.takes(Argument::new("DIRECTORY", atomos_arguments::Kind::Path));
+
+/// A scheduled job, by its name, one of [`JOBS`].
+const JOB: Argument = Argument::choice::<&'static Job>("JOB");
+
+/// `schedule list`: the table of `docs/ci.md`'s "Scheduled jobs".
+pub static LIST: Command = Command {
+    description: "The table docs/ci.md says under \"Scheduled jobs\": each job, the command it \
+                  runs, when, what it needs and where.",
+    examples: &[Example {
+        line: "cargo xtask schedule list",
+        says: "every scheduled job of the CI, and when it runs",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named("list", "List the CI's scheduled jobs and when each runs")
+};
+
+/// `schedule show`: the files of the schedule's own code.
+pub static SHOW: Command = Command {
+    description: "Each file a change to which makes another schedule: what decides what the \
+                  jobs do, what they read of a checkout, and the units they are installed as.",
+    exits: TASK_EXITS,
+    ..Command::named(
+        "show",
+        "Say the files of the schedule's own code, a path a line",
+    )
+};
+
+/// `schedule run`: a job run here and now.
+pub static RUN: Command = Command {
+    description: "Runs the job in the working directory, as its timer would: a snapshot \
+                  refreshed, a stage no tier runs started as cargo xtask test STAGE, the upstream \
+                  watch run. The release's steps run by their own units and \
+                  are refused here. With --checkout, the advisory snapshot's refresh also \
+                  records and keeps the index entries of the crates that checkout's adopted \
+                  code follows, fetched with the Rust release it pins; a checkout whose \
+                  manifests or pin cannot be read fails it. With -n what the job would do is \
+                  said, and nothing is run.",
+    flags: &[&DRY_RUN, &CHECKOUT],
+    operands: &[Operand::new(JOB, Arity::One, "the job, by its name")],
+    examples: &[
+        Example {
+            line: "cargo xtask schedule run toolchain-snapshot",
+            says: "the toolchain snapshot refreshed now",
+        },
+        Example {
+            line: "cargo xtask schedule run --checkout . advisory-snapshot",
+            says: "the advisory snapshot refreshed, keeping what this checkout's adopted code needs",
+        },
+    ],
+    exits: TASK_EXITS,
+    reach: Reach::Beyond,
+    ..Command::named("run", "Run a scheduled job here and now")
+};
+
+/// `validate schedule`: a job's snapshot and timer, a release's installed
+/// toolchain, or this program, held to what they must be.
+pub static VALIDATE_SCHEDULE: Command = Command {
+    description: "With a JOB: whether the snapshot it keeps is current and in the form this \
+                  program reads, and its timer runs a program built from this one's schedule \
+                  code, by the record the install laid beside it; with --checkout too, whether the advisory snapshot keeps the \
+                  index entry of every release that checkout's adopted code follows, each \
+                  named. With steps-compared: whether the guard of repeatable image steps \
+                  kept its last run in this machine's history less than 48 hours ago, and \
+                  found every repeated step alike in it. With toolchain-snapshot and --release, as the installed copy, \
+                  ~/.local/libexec/atomos/atomos-xtask, runs it -- never in a checkout that \
+                  pins the release: whether the toolchain rustup installed here for the \
+                  release is, artefact by artefact, the one its signed manifest names, by the \
+                  record the snapshot keeps or the manifest believed now; it is not where it \
+                  is not installed, or holds a target or component the record does not speak \
+                  for (reinstall it with the pin's alone). With --checkout alone: whether \
+                  this program is built from the schedule's code the checkout holds, each \
+                  file that differs named. Exit 1 where any of it does not hold.",
+    flags: &[&CHECKOUT, &RELEASE],
+    operands: &[Operand::new(
+        JOB,
+        Arity::Optional,
+        "the job whose snapshot and timer are held",
+    )],
+    examples: &[
+        Example {
+            line: "cargo xtask validate schedule advisory-snapshot",
+            says: "whether the advisory snapshot is current and its timer runs this program",
+        },
+        Example {
+            line: "cargo xtask validate schedule --release 1.101.0 toolchain-snapshot",
+            says: "whether the toolchain rustup installed for Rust 1.101.0 is the one its \
+                   signed manifest names, asked of the installed copy in a checkout that pins \
+                   another release",
+        },
+        Example {
+            line: "cargo xtask validate schedule --checkout ~/atomos",
+            says: "whether this program is the schedule of that checkout",
+        },
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "schedule",
+        "Hold a job's snapshot, a toolchain or this program to the schedule",
+    )
+};
+
+/// `--home`: the home of another account, where what `schedule install
+/// --into` lays is moved to and run from.
+pub static HOME: Flag = Flag::long(
+    "home",
+    "the home of the account the laid copy is moved into and run from, which its units name",
+)
+.takes(Argument::new("DIRECTORY", atomos_arguments::Kind::Path));
+
+/// `schedule install`: this machine's jobs, installed.
+pub static INSTALL: Command = Command {
+    description: "Copies this task program and the toolchain snapshot's verifier, built here, \
+                  to ~/.local/libexec/atomos, so that no checkout need stay in place, writes \
+                  each gate machine's job of times as a systemd user service and timer, and \
+                  enables the timers; the schedule's code the program was built from is \
+                  recorded beside it. With --into and --home, both absolute, what the install \
+                  writes is laid beneath --into as beneath a home, its units naming the copy in \
+                  --home, where it is to be moved, and no timer is started (docs/ci.md, \"A \
+                  gate host's accounts\"). With -n each file it would write or remove and each \
+                  command it would run is said, and nothing is done.",
+    flags: &[&DRY_RUN, &INTO, &HOME],
+    relations: &[
+        Relation::Requires(&INTO, &HOME),
+        Relation::Requires(&HOME, &INTO),
+    ],
+    examples: &[Example {
+        line: "cargo xtask schedule install --into /tmp/laid --home /var/lib/atomos/advisories",
+        says: "what the install writes, laid in /tmp/laid for the account whose home is \
+               /var/lib/atomos/advisories, and nothing started",
+    }],
+    exits: TASK_EXITS,
+    reach: Reach::Beyond,
+    ..Command::named(
+        "install",
+        "Install this machine's jobs as systemd user timers",
+    )
+};
+
+/// The noun `schedule`.
+pub static SCHEDULE: Command = Command {
+    description: "Every scheduled job of the CI is defined once (decision 0200): the systemd \
+                  user units a machine installs and the table of docs/ci.md are written from \
+                  the one definition; cargo xtask validate schedule holds a job's snapshot \
+                  and timer to what they must be.",
+    commands: &[&LIST, &SHOW, &RUN, &INSTALL],
+    ..Command::named("schedule", "The CI's scheduled jobs, each defined once")
+};
 
 /// When a job runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,8 +334,8 @@ pub enum Work {
     /// installed there and under the release that checkout pins alone
     /// ([`crate::tools::provide`]).
     Stage(Stage),
-    /// A step of the release lane, its command as a person types it: run
-    /// by its own units where it runs (`ci/jobs/atomos-release-*`, decision
+    /// A step of the release lane, its command as its unit runs it: run by
+    /// its own units where it runs (`ci/jobs/atomos-release-*`, decision
     /// 0115), never by `schedule run`.
     Lane(&'static str),
     /// The upstreams the checkout the job runs in follows, the crates its
@@ -252,7 +420,7 @@ pub const MUTATION: Job = Job {
     does: "the next part of every crate's mutants, the crates by risk -- the core, \
            cryptography, the readers of what comes from outside, the rest -- each run again \
            only where what decides its mutants moved, recorded in the results' `mutation.tsv`",
-    work: Work::Step("cargo xtask continuous mutate <results> [<i>/<n>]"),
+    work: Work::Step("cargo xtask __mutation run <results>"),
     schedule: Schedule::Continuous,
     needs: "`cargo-mutants` and the tests' tools (`cargo xtask setup --for mutation`)",
     place: Place::IdleBuildMachines,
@@ -265,9 +433,9 @@ pub const MUTATION: Job = Job {
 pub const AFTER_LANDING: Job = Job {
     name: "after-landing",
     title: "After-landing tier",
-    does: "the `after-landing` tier on the newest `develop`, in a fresh tree of it, the crates fetched once and every stage offline: the docs whole, every corpus replayed, the tests and the flakes' rounds of the crates the landed range changed -- where it puts every crate in scope, the tests judged once, by coverage's instrumented run -- the whole tree's coverage, its gaps lowered from its measure into the run's directory, a loss failed with its file named and given its owner and a day (decision 0358 point 2), within 90 minutes, a run past them `cut`, said, and never the start of the next range; develop's record kept of every test's and job's outcome, signature, time and level, each level that moved an event; each red new since the run before -- a test, a build that broke, the docs, a corpus's replay -- queued for the bisect's unit, three a run, or said for the duty with its log; a move no judging run started after within three hours said (`cargo xtask after-landing overdue`)",
+    does: "the `after-landing` tier on the newest `develop`, in a fresh tree of it, the crates fetched once and every stage offline: the docs whole, every corpus replayed, the tests and the flakes' rounds of the crates the landed range changed -- where it puts every crate in scope, the tests judged once, by coverage's instrumented run -- the whole tree's coverage, its gaps lowered from its measure into the run's directory, a loss failed with its file named and given its owner and a day (decision 0358 point 2), within 90 minutes, a run past them `cut`, said, and never the start of the next range; develop's record kept of every test's and job's outcome, signature, time and level, each level that moved an event; each red new since the run before -- a test, a build that broke, the docs, a corpus's replay -- queued for the bisect's unit, three a run, or said for the duty with its log; a move no judging run started after within three hours said (`cargo xtask __after-landing overdue --develop <record> --spool <spool>`)",
     work: Work::Lane(
-        "cargo xtask after-landing run <repository> <record> <spool> <target> <attention>",
+        "cargo xtask __after-landing run --repository <clone> --develop <record> --spool <spool> --into <target> --attention <file>",
     ),
     schedule: Schedule::Upon(
         "on each move of `develop`: the landing writes the move into the spool, whose `DirectoryNotEmpty=` path unit starts the run, one at a time, again after a run while a move waits; and every hour by a timer of its own, so that an unjudged run is run again",
@@ -284,7 +452,7 @@ pub const AFTER_LANDING_BISECT: Job = Job {
     title: "After-landing bisect",
     does: "each red the `after-landing` tier queued in develop's record, one at a time, the oldest first, by the one bisect engine over the landed batches -- a test's culprit proven by five runs red with it and five green without, a build's, the docs' or a replay's by one each way -- each bisect within four hours; the culprit's revert prepared as a commit under `refs/after-landing/reverts/`, written into the record's reverts for the queue's head (four a day) or proposed to the duty, and said; no branch moved, QA lands it; while a move waits in the spool, nothing is bisected and it exits 75, so that the move is judged first",
     work: Work::Lane(
-        "cargo xtask after-landing bisect <repository> <record> <spool> <target> <attention>",
+        "cargo xtask __after-landing bisect --repository <clone> --develop <record> --spool <spool> --into <target> --attention <file>",
     ),
     schedule: Schedule::Upon(
         "by a timer of its own, ten minutes after its last start ended (`OnUnitInactiveSec=10min`), one start at a time",
@@ -329,7 +497,7 @@ pub const BUDGETS_JUDGED: Job = Job {
 pub const STEPS_COMPARED: Job = Job {
     name: "steps-compared",
     title: "Steps compared",
-    does: "the effect stage run once on the newest `develop` sharing no image step: every test keeps each step's result as its own, and every result of a step more than one test ran is held, byte for byte, to the first the run kept under the same key; red, naming the step's summary and module, both tests, both digests and the paths whose entries differ, for every step whose result is not repeatable, and where nothing was compared or a comparison went unwritten; each run kept in the machine's history (`steps-compared.tsv`), which `cargo xtask schedule check steps-compared` reads, red where the last run ended more than 48 hours ago, did not find every repeated step alike, or is not there (D-20261229-1656)",
+    does: "the effect stage run once on the newest `develop` sharing no image step: every test keeps each step's result as its own, and every result of a step more than one test ran is held, byte for byte, to the first the run kept under the same key; red, naming the step's summary and module, both tests, both digests and the paths whose entries differ, for every step whose result is not repeatable, and where nothing was compared or a comparison went unwritten; each run kept in the machine's history (`steps-compared.tsv`), which `cargo xtask validate schedule steps-compared` reads, red where the last run ended more than 48 hours ago, did not find every repeated step alike, or is not there (D-20261229-1656)",
     work: Work::Compared,
     // The hour the release names: build22 starts it at 23:30.
     schedule: Schedule::Daily {
@@ -373,7 +541,7 @@ pub const WATCH_HOURS: u8 = 24;
 pub const UPSTREAM_WATCH: Job = Job {
     name: "upstream-watch",
     title: "Upstream watch",
-    does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule; each dated fact of the checkout -- a row of the register of technology choices looked at more than 60 days ago, a module's page cut to atomos checked more than half a year ago -- an item opened at its lead, 14 days before it lapses; each part's lag, and an upstream quiet for a year with an open advisory an item; each said once as it opens, is raised, falls unread past its read-by day (urgent, 2 days, `cargo xtask schedule read-item` marking it read), falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`), the open items, the lag per part and per kind published beside it in `published/`, stamped with when they go stale, two periods later; a source it could not read is said with the day it was last read, stale past two days, and fails the run",
+    does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule; each dated fact of the checkout -- a row of the register of technology choices looked at more than 60 days ago, a module's page cut to atomos checked more than half a year ago -- an item opened at its lead, 14 days before it lapses; each part's lag, and an upstream quiet for a year with an open advisory an item; each said once as it opens, is raised, falls unread past its read-by day (urgent, 2 days, `cargo xtask component confirm --directory <directory> --upstream <name> --release <version>` marking it read), falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`), the open items, the lag per part and per kind published beside it in `published/`, stamped with when they go stale, two periods later; a source it could not read is said with the day it was last read, stale past two days, and fails the run",
     work: Work::Watch,
     schedule: Schedule::Every { hours: WATCH_HOURS },
     needs: "the network to crates.io and the upstreams' Git hosts; `curl` and Git; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run",
@@ -386,7 +554,7 @@ pub const RELEASE_BUILD: Job = Job {
     title: "Release build",
     does: "in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14)",
     work: Work::Lane(
-        "cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds",
+        "cargo xtask build release --environment reference --tested-by <run> --into ~/.local/state/atomos-release/builds <commit>",
     ),
     schedule: Schedule::Upon("after each green stage-3 run, as its last step"),
     needs: "stage 3's checkout and the programs it tested",
@@ -398,28 +566,47 @@ pub const RELEASE_BUILD: Job = Job {
 pub const RELEASE_SIGNATURE: Job = Job {
     name: "release-signature",
     title: "Release signature",
-    does: "the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator",
-    work: Work::Lane("cargo xtask release request <commit> <build> /var/lib/atomos-release-sign"),
+    does: "the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask __release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator",
+    work: Work::Lane("cargo xtask __release request <commit> <build> /var/lib/atomos-release-sign"),
     schedule: Schedule::Upon("once the release build of a candidate is there"),
     needs: "the release key, a file the owner keeps, opened as an encrypted credential",
     place: Place::TestLaptop,
 };
 
-/// Every scheduled job, in the order the table says them.
-pub const JOBS: [Job; 12] = [
-    FUZZING,
-    MUTATION,
-    AFTER_LANDING,
-    AFTER_LANDING_BISECT,
-    SANITIZERS,
-    BUDGETS_JUDGED,
-    STEPS_COMPARED,
-    ADVISORY_SNAPSHOT,
-    TOOLCHAIN_SNAPSHOT,
-    UPSTREAM_WATCH,
-    RELEASE_BUILD,
-    RELEASE_SIGNATURE,
+/// Every scheduled job, in the order the table says them: the one list the
+/// table, the units and the command line's choice of a job are written
+/// from.
+pub const JOBS: [&Job; 12] = [
+    &FUZZING,
+    &MUTATION,
+    &AFTER_LANDING,
+    &AFTER_LANDING_BISECT,
+    &SANITIZERS,
+    &BUDGETS_JUDGED,
+    &STEPS_COMPARED,
+    &ADVISORY_SNAPSHOT,
+    &TOOLCHAIN_SNAPSHOT,
+    &UPSTREAM_WATCH,
+    &RELEASE_BUILD,
+    &RELEASE_SIGNATURE,
 ];
+
+/// Each job's name, a value's one word, in [`JOBS`]'s order.
+const JOB_NAMES: [&[&str]; JOBS.len()] = {
+    let mut names: [&[&str]; JOBS.len()] = [&[]; JOBS.len()];
+    let mut index = 0;
+    while index < JOBS.len() {
+        names[index] = std::slice::from_ref(&JOBS[index].name);
+        index += 1;
+    }
+    names
+};
+
+/// A job named on the command line, by its name: `schedule run fuzzing`.
+impl atomos_arguments::Choice for &'static Job {
+    const NAMES: &'static [&'static [&'static str]] = &JOB_NAMES;
+    const VALUES: &'static [Self] = &JOBS;
+}
 
 /// The job that refreshes `kind`'s snapshot.
 #[must_use]
@@ -433,7 +620,7 @@ pub fn of(kind: Kind) -> &'static Job {
 /// The job named `name`.
 #[must_use]
 pub fn named(name: &str) -> Option<&'static Job> {
-    JOBS.iter().find(|job| job.name == name)
+    JOBS.iter().copied().find(|job| job.name == name)
 }
 
 /// The table of `docs/ci.md`'s "Scheduled jobs", every job a row.
@@ -442,7 +629,7 @@ pub fn table() -> String {
     let mut said = String::from(
         "| Job | Command | Schedule | Needs | Where |\n| --- | --- | --- | --- | --- |\n",
     );
-    for job in &JOBS {
+    for job in JOBS {
         let _ = writeln!(
             said,
             "| {} | `{}`: {} | {} | {} | {} |",
@@ -492,7 +679,7 @@ pub fn timer(job: &Job) -> Option<String> {
 /// What installing the jobs of this machine writes, by its path: each gate
 /// machine's job of times, its service and its timer, in `units`, the
 /// services running the task program copied to `libexec`, the place it is
-/// run from (for a laid copy, the one it is moved to; see [`Command::Lay`]).
+/// run from (for a laid copy, the one it is moved to; see [`Asked::Lay`]).
 #[must_use]
 pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
     let program = libexec.join(INSTALLED);
@@ -515,8 +702,9 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// and as this program was built from it: what decides what the jobs do,
 /// what they read of a checkout -- its declarations of adopted code above all --
 /// and the units they are installed as. A program built from other such
-/// files is another schedule: `cargo xtask schedule code <checkout>` says
-/// whether this one is the checkout's, so that a machine renews the program
+/// files is another schedule: `cargo xtask validate schedule --checkout
+/// <DIRECTORY>` says whether this one is the checkout's, so that a machine
+/// renews the program
 /// its timers run when the line it judges changed the schedule, and never
 /// keeps one that reads that line's lists as an older line wrote them.
 ///
@@ -537,12 +725,13 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// read from the checkout's list and pin by them. The driver's shared
 /// modules the schedule's code calls (starting a program, the task's exit
 /// codes, the model of the stages, the toolchain's stage, JSON, Git, today's
-/// date) and the crates beneath every program of the driver (`atomos-error`,
-/// `atomos-json`, `atomos-output`, `atomos-syscall-process`,
-/// `atomos-directories`, where a person's directories are, and the readers
-/// of the machine's own files the setup looks with, dpkg's status by
-/// `atomos-debian` and a program's ELF header by `atomos-elf`) are not the
-/// schedule's own: a change to them renews no machine's program.
+/// date) and the crates beneath every program of the driver
+/// (`atomos-arguments`, `atomos-error`, `atomos-json`, `atomos-output`,
+/// `atomos-syscall-process`, `atomos-directories`, where a person's
+/// directories are, and the readers of the machine's own files the setup
+/// looks with, dpkg's status by `atomos-debian` and a program's ELF header
+/// by `atomos-elf`) are not the schedule's own: a change to them renews no
+/// machine's program.
 pub const CODE: [(&str, &[u8]); 18] = [
     (
         "crates/atomos-ci/src/schedule/mod.rs",
@@ -614,7 +803,7 @@ pub fn diverging(checkout: &Path) -> Vec<String> {
 
 /// What `cargo xtask schedule` is asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Command {
+pub enum Asked {
     /// The jobs, as the table says them.
     List,
     /// A job run now, here; the advisories' refresh given a checkout.
@@ -638,9 +827,6 @@ pub enum Command {
     Compared(String),
     /// This machine's jobs installed for the person, under systemd.
     Install,
-    /// An item of the upstream watch said read by a person, today: its
-    /// crate's directory or lock, its upstream and its release.
-    ReadItem([String; 3]),
     /// What the install writes, laid beneath a directory as beneath a
     /// home -- the program, its verifier and their record in
     /// `.local/libexec/atomos`, the units in `.config/systemd/user` -- for
@@ -653,21 +839,36 @@ pub enum Command {
     },
 }
 
-/// A command line `cargo xtask schedule` does not take.
+/// A command line of `cargo xtask schedule` its tree takes and the command
+/// does not: what its job and `--checkout` say of each other.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misused {
-    /// A job there is none of.
-    #[error("no scheduled job is named {0}")]
-    NoJob(String),
     /// A check of a job that keeps no snapshot.
     #[error("{0} keeps no snapshot to check")]
-    NoSnapshot(String),
-    /// Words of no command.
-    #[error("not a command of schedule: {0}")]
-    NoCommand(String),
+    NoSnapshot(&'static str),
+    /// `--checkout` given with a job that reads no checkout.
+    #[error(
+        "--checkout is taken by advisory-snapshot alone, whose index entries are of a checkout's adopted code, not by {0}"
+    )]
+    Checkout(&'static str),
+    /// `--release` given otherwise than with toolchain-snapshot alone.
+    #[error(
+        "--release is taken with toolchain-snapshot alone, whose record the release's installed toolchain is held to, and without --checkout"
+    )]
+    Release,
     /// A release handed over that is none.
     #[error("{0} is no Rust release")]
     NoRelease(String),
+    /// `validate schedule` with neither a job nor `--checkout`.
+    #[error(
+        "validate schedule holds a job's snapshot and timer (a JOB), or this program to a checkout's schedule code (--checkout DIRECTORY): name one"
+    )]
+    Unnamed,
+    /// `schedule install --into` or `--home` given a relative path.
+    #[error(
+        "schedule install lays for another account by absolute paths alone: --into and --home name each a directory from /"
+    )]
+    Relative,
 }
 
 /// Why a command of `cargo xtask schedule` failed.
@@ -695,7 +896,7 @@ pub enum Failed {
         why: tools::Unprovided,
     },
     /// A stage's run failed.
-    #[error("cargo xtask ci {stage} ended with status {status}")]
+    #[error("cargo xtask test {stage} ended with status {status}")]
     Ended {
         /// The stage.
         stage: &'static str,
@@ -876,135 +1077,134 @@ pub enum Failed {
     },
 }
 
-/// The command line of `cargo xtask schedule`, read.
+/// What the command line `invocation` reads asks of `cargo xtask
+/// schedule` or `cargo xtask validate schedule`.
 ///
 /// # Errors
 ///
-/// It names no command, or a job there is none of, or a check of a job
-/// that keeps no snapshot: what is wrong.
-pub fn read(arguments: &[String]) -> Result<Command, Misused> {
-    let job = |name: &str| named(name).ok_or_else(|| Misused::NoJob(name.to_owned()));
-    let advisories = |name: &str| name == ADVISORY_SNAPSHOT.name;
-    let path = |word: &str| (!word.starts_with('-')).then(|| PathBuf::from(word));
-    let absolute = |word: &str| word.starts_with('/').then(|| PathBuf::from(word));
-    match arguments
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
-        [] | ["list"] => Ok(Command::List),
-        ["run", name] => job(name).map(|job| Command::Run(job, Given::Recorded)),
-        ["run", name, checkout] if advisories(name) => path(checkout)
-            .map(|checkout| Command::Run(&ADVISORY_SNAPSHOT, Given::Checkout(checkout)))
-            .ok_or_else(|| Misused::NoCommand(arguments.join(" "))),
-        ["check", name, release] if *name == TOOLCHAIN_SNAPSHOT.name => {
-            if atomos_toolchain_file::is_release(release) {
-                Ok(Command::Compared((*release).to_owned()))
-            } else {
-                Err(Misused::NoRelease((*release).to_owned()))
-            }
-        }
-        ["check", name] => match job(name)?.work {
-            Work::Refresh(kind) => Ok(Command::Check(kind)),
-            Work::Compared => Ok(Command::CheckGuard),
-            Work::Stage(_) | Work::Lane(_) | Work::Watch | Work::Judged | Work::Step(_) => {
-                Err(Misused::NoSnapshot((*name).to_owned()))
-            }
-        },
-        ["check", name, checkout] if advisories(name) => path(checkout)
-            .map(Command::CheckAdopted)
-            .ok_or_else(|| Misused::NoCommand(arguments.join(" "))),
-        ["code"] => Ok(Command::Code),
-        ["code", checkout] => path(checkout)
-            .map(Command::CodeOf)
-            .ok_or_else(|| Misused::NoCommand(arguments.join(" "))),
-        ["install"] => Ok(Command::Install),
-        ["lay", into, home] => match (absolute(into), absolute(home)) {
-            (Some(into), Some(home)) => Ok(Command::Lay { into, home }),
-            _ => Err(Misused::NoCommand(arguments.join(" "))),
-        },
-        ["read-item", directory, upstream, release] => Ok(Command::ReadItem(
-            [directory, upstream, release].map(|word| (*word).to_owned()),
-        )),
-        _ => Err(Misused::NoCommand(arguments.join(" "))),
+/// [`Misused`], what its job, `--checkout` and `--release` say of each
+/// other, which the tree cannot say; [`Misread`], a fault of the tree.
+pub fn asked(invocation: &Invocation) -> Result<Result<Asked, Misused>, Misread> {
+    let command = invocation.command();
+    if std::ptr::eq(command, &raw const LIST) {
+        return Ok(Ok(Asked::List));
     }
+    if std::ptr::eq(command, &raw const SHOW) {
+        return Ok(Ok(Asked::Code));
+    }
+    if std::ptr::eq(command, &raw const INSTALL) {
+        let into: Option<PathBuf> = optional(invocation, &INTO)?;
+        let home: Option<PathBuf> = optional(invocation, &HOME)?;
+        return Ok(match (into, home) {
+            (Some(into), Some(home)) if into.is_absolute() && home.is_absolute() => {
+                Ok(Asked::Lay { into, home })
+            }
+            (Some(_), _) | (_, Some(_)) => Err(Misused::Relative),
+            (None, None) => Ok(Asked::Install),
+        });
+    }
+    let checkout: Option<PathBuf> = optional(invocation, &CHECKOUT)?;
+    if std::ptr::eq(command, &raw const RUN) {
+        let job: &'static Job = operand(invocation, 0)?;
+        return Ok(match (job.work, checkout) {
+            (_, None) => Ok(Asked::Run(job, Given::Recorded)),
+            (Work::Refresh(Kind::Advisories), Some(checkout)) => {
+                Ok(Asked::Run(job, Given::Checkout(checkout)))
+            }
+            (_, Some(_)) => Err(Misused::Checkout(job.name)),
+        });
+    }
+    let job: Option<&'static Job> = operands(invocation, 0)?.into_iter().next();
+    let release: Option<String> = optional(invocation, &RELEASE)?;
+    Ok(match (job, checkout, release) {
+        (None, None, None) => Err(Misused::Unnamed),
+        (None, Some(checkout), None) => Ok(Asked::CodeOf(checkout)),
+        (_, Some(_), Some(_)) | (None, None, Some(_)) => Err(Misused::Release),
+        (Some(job), checkout, release) => match (job.work, checkout, release) {
+            (Work::Stage(_) | Work::Lane(_) | Work::Watch | Work::Judged | Work::Step(_), _, _) => {
+                Err(Misused::NoSnapshot(job.name))
+            }
+            (Work::Compared, None, None) => Ok(Asked::CheckGuard),
+            (Work::Refresh(kind), None, None) => Ok(Asked::Check(kind)),
+            (Work::Refresh(Kind::Advisories), Some(checkout), None) => {
+                Ok(Asked::CheckAdopted(checkout))
+            }
+            (Work::Refresh(Kind::Toolchain) | Work::Compared, Some(_), _) => {
+                Err(Misused::Checkout(job.name))
+            }
+            (Work::Refresh(Kind::Advisories), _, Some(_)) | (Work::Compared, None, Some(_)) => {
+                Err(Misused::Release)
+            }
+            // A release by its whole version, as the pin names one.
+            (Work::Refresh(Kind::Toolchain), None, Some(release)) => {
+                if atomos_toolchain_file::is_release(&release) {
+                    Ok(Asked::Compared(release))
+                } else {
+                    Err(Misused::NoRelease(release))
+                }
+            }
+        },
+    })
 }
 
-/// What `cargo xtask schedule help` says.
-pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <job> [<release>] | code | install | lay <into> <home> | read-item <directory> <upstream> <release>]\n\n\
-    \x20 list           the CI's scheduled jobs, each defined once (docs/ci.md, \"Scheduled jobs\")\n\
-    \x20 run <job>      the job, here and now\n\
-    \x20 run advisory-snapshot <checkout>\n\
-    \x20                the same, the index entries of the crates the checkout's adopted code\n\
-    \x20                follows recorded and kept, fetched with the Rust release it pins; a\n\
-    \x20                checkout whose manifests or pin cannot be read fails it\n\
-    \x20 check <job>    whether the snapshot the job keeps is current and in the form this\n\
-    \x20                program reads, and its timer runs a program built from this one's\n\
-    \x20                schedule code, by the record the install laid beside it; exit 1 where\n\
-    \x20                one is not\n\
-    \x20 check steps-compared\n\
-    \x20                whether the guard of repeatable image steps kept its last run in this\n\
-    \x20                machine's history less than 48 hours ago, and found every repeated\n\
-    \x20                step alike in it; exit 1 where it did not, or kept none\n\
-    \x20 check advisory-snapshot <checkout>\n\
-    \x20                the same, and whether it keeps the index entry of every release the\n\
-    \x20                checkout's adopted code follows, each named; exit 1 where one is not,\n\
-    \x20                or the checkout's manifests cannot be read\n\
-    \x20 check toolchain-snapshot <release>\n\
-    \x20                as the installed copy, ~/.local/libexec/atomos/atomos-xtask, runs it,\n\
-    \x20                never in a checkout that pins the release:\n\
-    \x20                whether the toolchain rustup installed here for the release is, artefact\n\
-    \x20                by artefact, the one its signed manifest names, by the record the\n\
-    \x20                snapshot keeps or the manifest believed now; exit 1 where it is not,\n\
-    \x20                or is not installed, or holds a target or component the record does\n\
-    \x20                not speak for (reinstall it with the pin's alone)\n\
-    \x20 code           the files of the schedule's own code, a path a line\n\
-    \x20 code <checkout>\n\
-    \x20                whether this program is built from the schedule's code the checkout\n\
-    \x20                holds; exit 1, naming each file that differs, where it is not\n\
-    \x20 install        this machine's jobs as systemd user timers, the task program copied\n\
-    \x20                to ~/.local/libexec/atomos so that no checkout need stay in place,\n\
-    \x20                the schedule's code it was built from recorded beside it\n\
-    \x20 lay <into> <home>\n\
-    \x20                what install writes, laid beneath <into> as beneath a home, its units\n\
-    \x20                naming the copy in <home>, where it is to be moved; no timer started\n\
-    \x20                (both paths absolute; docs/ci.md, \"A gate host's accounts\")\n\
-    \x20 read-item <directory> <upstream> <release>\n\
-    \x20                the upstream watch's item of that crate's directory or lock, upstream\n\
-    \x20                and release said read by you today, in the watch's state: an urgent\n\
-    \x20                item is to be read within two days of the day it was found urgent;\n\
-    \x20                exit 1 where the watch keeps no such item\n";
-
-/// `cargo xtask schedule`: what the process exits with.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    let command = match read(arguments) {
-        Ok(command) => command,
+/// The command of `cargo xtask schedule`, or `cargo xtask validate
+/// schedule`, that `invocation` names, run, saying what it does on
+/// `output`: what the process exits with.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let asked = match asked(invocation)? {
+        Ok(asked) => asked,
         Err(misused) => {
-            output.error(&atomos_error::said(&misused));
-            output.relayed(USAGE);
-            return ExitCode::from(crate::task::USAGE);
+            output.error(&format!(
+                "{}: {}",
+                path_of(invocation),
+                atomos_error::said(&misused)
+            ));
+            return Ok(ExitCode::from(crate::task::USAGE));
         }
     };
     let places = Places::from_environment();
-    let done = match command {
-        Command::List => {
+    let rehearsal = match (&asked, invocation.flag(&DRY_RUN)) {
+        (Asked::Install, true) => Some(rehearsed_install(&places)),
+        (Asked::Lay { into, home }, true) => Some(rehearsed_laid(
+            &into.join(LIBEXEC),
+            &into.join(UNITS),
+            &home.join(LIBEXEC),
+        )),
+        (Asked::Run(job, given), true) => Some(rehearsed_run(job, given, &places)),
+        _ => None,
+    };
+    if let Some(rehearsal) = rehearsal {
+        return Ok(match rehearsal {
+            Ok(said) => {
+                for line in said {
+                    output.answer(&format!("{line}\n"));
+                }
+                ExitCode::SUCCESS
+            }
+            Err(failed) => {
+                output.error(&atomos_error::said(&failed));
+                ExitCode::FAILURE
+            }
+        });
+    }
+    let done = match asked {
+        Asked::List => {
             output.answer(&table());
             Ok(())
         }
-        Command::Run(job, given) => run(job, &given, &places, output),
-        Command::Check(kind) => checked(
+        Asked::Run(job, given) => run_job(job, &given, &places, output),
+        Asked::Check(kind) => checked(
             kind,
             snapshot::check(kind, places.of(kind).as_deref(), Timestamp::now()),
             &places,
             output,
         ),
-        Command::CheckGuard => guarded(
+        Asked::CheckGuard => guarded(
             crate::steps::record_here()
                 .and_then(|record| crate::steps::checked(&record, std::time::SystemTime::now())),
             output,
         ),
-        Command::CheckAdopted(checkout) => checked(
+        Asked::CheckAdopted(checkout) => checked(
             Kind::Advisories,
             snapshot::check_adopted(
                 places.of(Kind::Advisories).as_deref(),
@@ -1014,39 +1214,23 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
             &places,
             output,
         ),
-        Command::ReadItem(item) => read_item(
-            Program::cargo(),
-            Path::new("."),
-            places.home.as_deref(),
-            &item,
-        ),
-        Command::Code => {
+        Asked::Code => {
             let paths: Vec<&str> = CODE.iter().map(|(path, _)| *path).collect();
             output.answer(&format!("{}\n", paths.join("\n")));
             Ok(())
         }
-        Command::CodeOf(checkout) => built_from(&checkout, output),
-        Command::Compared(release) => compared(&release, &places, output),
-        Command::Install => install(&places, output),
-        Command::Lay { into, home } => {
-            let units = into.join(UNITS);
-            laid(&into.join(LIBEXEC), &units, &home.join(LIBEXEC)).map(|timers| {
-                output.note(&format!(
-                    "the scheduled jobs {} laid in {}, to run from {}",
-                    timers.join(", "),
-                    units.display(),
-                    home.join(LIBEXEC).join(INSTALLED).display()
-                ));
-            })
-        }
+        Asked::CodeOf(checkout) => built_from(&checkout, output),
+        Asked::Compared(release) => compared(&release, &places, output),
+        Asked::Install => install(&places, output),
+        Asked::Lay { into, home } => lay(&into, &home, output),
     };
-    match done {
+    Ok(match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(failed) => {
             output.error(&atomos_error::said(&failed));
             handed_on(&failed)
         }
-    }
+    })
 }
 
 /// The status a job's run ends with where `failed`: the upstream watch's
@@ -1062,7 +1246,7 @@ fn handed_on(failed: &Failed) -> ExitCode {
 }
 
 /// `job` run now, the advisories' refresh `given` what it is given.
-fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(), Failed> {
+fn run_job(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(), Failed> {
     match job.work {
         Work::Refresh(kind) => {
             // The verifier is the toolchain's alone, the copy beside the
@@ -1099,7 +1283,7 @@ fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(),
                 output.note(left);
             }
             let stage = Program::new(std::env::current_exe().map_err(Failed::Program)?)
-                .args(["ci", "effect"]);
+                .args(["test", "effect"]);
             let record = crate::steps::record_here().map_err(Failed::Unguarded)?;
             let tree = tree_named(
                 crate::repository::working_tree(
@@ -1119,7 +1303,7 @@ fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(),
 /// was compared, or the stage itself failed. Each run is kept in the record
 /// at `record`, a row on the tree named `tree`, whether its comparison
 /// found every later run of a step alike -- that of a stage that failed
-/// too, as far as it reached --, which `cargo xtask schedule check
+/// too, as far as it reached --, which `cargo xtask validate schedule
 /// steps-compared` reads ([`crate::steps::checked`]).
 fn steps_compared(
     directory: &Path,
@@ -1227,12 +1411,12 @@ fn staged(
         why,
     })?;
     output.note(&format!(
-        "cargo xtask ci {} runs under Rust {release}, the release {} pins",
+        "cargo xtask test {} runs under Rust {release}, the release {} pins",
         stage.word(),
         crate::toolchain::PIN
     ));
     let ran = Program::new(program)
-        .args(["ci", stage.word()])
+        .args(["test", stage.word()])
         .current_dir(root)
         .under_release(&release)
         .run_in_place()?;
@@ -1266,6 +1450,83 @@ fn watched(cargo: Program, root: &Path, home: Option<&Path>) -> Result<(), Faile
             status: ran.status(),
         })
     }
+}
+
+/// `component confirm`: an item of the upstream watch said read.
+pub static CONFIRM: Command = Command {
+    description: "Says the upstream watch's item of a crate's directory or lock, an upstream \
+                  and a release read by you today, in the watch's state beneath your home: an \
+                  urgent item is to be read within two days of the day it was found urgent. \
+                  The watch's program is built from the working directory's checkout and \
+                  started there; exit 1 where the watch keeps no such item. With -n what it \
+                  would say read, and where, is said, and nothing is run.",
+    flags: &[&DRY_RUN, &DIRECTORY, &crate::adopted::UPSTREAM, &RELEASE],
+    relations: &[
+        Relation::AtLeastOne(&[&DIRECTORY]),
+        Relation::AtLeastOne(&[&crate::adopted::UPSTREAM]),
+        Relation::AtLeastOne(&[&RELEASE]),
+    ],
+    examples: &[Example {
+        line: "cargo xtask component confirm --directory Cargo.lock --upstream syn --release 2.0.1",
+        says: "the watch's item of syn 2.0.1, which Cargo.lock pins, said read today",
+    }],
+    exits: TASK_EXITS,
+    reach: Reach::Beyond,
+    ..Command::named(
+        "confirm",
+        "Say an item of the upstream watch read by you today",
+    )
+};
+
+/// `--directory`: the crate's directory, or the lock, an item of the
+/// upstream watch is of.
+pub static DIRECTORY: Flag = Flag::long(
+    "directory",
+    "the crate's directory, or the lock, whose upstream the item is of, as the watch says it",
+)
+.takes(Argument::new("PATH", atomos_arguments::Kind::Text).read_as::<String>());
+
+/// `cargo xtask component confirm`: the item `invocation` names said read,
+/// through `output`; the watch's status where it did not say it.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub(crate) fn confirmed(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let item = [
+        crate::task::required::<String>(invocation, &DIRECTORY)?,
+        crate::task::required::<String>(invocation, &crate::adopted::UPSTREAM)?,
+        crate::task::required::<String>(invocation, &RELEASE)?,
+    ];
+    let places = Places::from_environment();
+    if invocation.flag(&DRY_RUN) {
+        let Some(home) = places.home.as_deref() else {
+            output.error(&atomos_error::said(&Failed::Homeless));
+            return Ok(ExitCode::FAILURE);
+        };
+        output.answer(&format!(
+            "would say {} {} {} read today in the upstream watch's state beneath {}\n",
+            item[0],
+            item[1],
+            item[2],
+            home.display()
+        ));
+        return Ok(ExitCode::SUCCESS);
+    }
+    Ok(
+        match read_item(
+            Program::cargo(),
+            Path::new("."),
+            places.home.as_deref(),
+            &item,
+        ) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(failed) => {
+                output.error(&atomos_error::said(&failed));
+                handed_on(&failed)
+            }
+        },
+    )
 }
 
 /// The upstream watch's item of a crate's directory or lock, an upstream
@@ -1315,12 +1576,12 @@ const INSTALLED: &str = "atomos-xtask";
 /// The record of the schedule's code the program the timers run was built
 /// from, beside it in `~/.local/libexec/atomos`: a directory holding each
 /// file of [`CODE`] by its path, laid by `cargo xtask schedule install` and
-/// read by a tree's `schedule check`. The files themselves rather than a
-/// digest of them: a copy is compared by [`diverging`], the one comparison
-/// `schedule code <checkout>` makes, and names each file that differs,
-/// where a digest says only that one does -- and would be a program's to
-/// make, coreutils' `sha256sum`, the driver linking no maker of one
-/// (decision 0200).
+/// read by a tree's `validate schedule`. The files themselves rather than
+/// a digest of them: a copy is compared by [`diverging`], the one
+/// comparison `validate schedule --checkout <DIRECTORY>` makes, and names
+/// each file that differs, where a digest says only that one does -- and
+/// would be a program's to make, coreutils' `sha256sum`, the driver
+/// linking no maker of one (decision 0200).
 pub const RECORD: &str = "atomos-xtask.code";
 
 /// What an install before this one left there and nothing runs any more:
@@ -1371,7 +1632,7 @@ fn checked(
         .and_then(|place| toolchain::candidate(&place))
     {
         output.note(&format!(
-            "{} a candidate is recorded, Rust {} (its manifest {}): cargo xtask ci candidate runs the tree under it",
+            "{} a candidate is recorded, Rust {} (its manifest {}): cargo xtask test candidate runs the tree under it",
             toolchain::ATTENTION,
             candidate.said,
             candidate.digest
@@ -1562,14 +1823,16 @@ fn compared(release: &str, places: &Places, output: &Output) -> Result<(), Faile
     Ok(())
 }
 
-/// This machine's jobs installed for the person: laid ([`laid`]) in
-/// `~/.local/libexec/atomos` and `$XDG_CONFIG_HOME/systemd/user`, and their
-/// timers started.
-fn install(places: &Places, output: &Output) -> Result<(), Failed> {
+/// Where [`install`] writes, of `places`: the directory the programs are
+/// copied to, `~/.local/libexec/atomos`, and the person's systemd user
+/// units' -- the configuration home by the one reading of a person's
+/// directories, beneath the home the places name.
+///
+/// # Errors
+///
+/// No home, or no configuration home.
+fn install_places(places: &Places) -> Result<(PathBuf, PathBuf), Failed> {
     let home = places.home.as_ref().ok_or(Failed::Homeless)?;
-    let libexec = home.join(LIBEXEC);
-    // The configuration home by the one reading of a person's directories,
-    // beneath the home the places name.
     let directories = Directories::of(|variable| match variable {
         Variable::Home => Some(home.as_os_str().to_owned()),
         other => std::env::var_os(other.word()),
@@ -1578,6 +1841,121 @@ fn install(places: &Places, output: &Output) -> Result<(), Failed> {
         .base(Base::Config)
         .map_err(Failed::Unconfigured)?
         .join("systemd/user");
+    Ok((home.join(LIBEXEC), units))
+}
+
+/// The timers [`install`] enables: each gate machine's job of times.
+fn installed_timers() -> Vec<String> {
+    JOBS.iter()
+        .filter(|job| job.place == Place::GateMachines && job.schedule.calendar().is_some())
+        .map(|job| format!("{}.timer", job.unit()))
+        .collect()
+}
+
+/// What [`install`] would do of `places`, said a line each and not done
+/// (`schedule install --dry-run`, CLI-060): each file it would write or
+/// remove, and each command it would run.
+///
+/// # Errors
+///
+/// What the install would fail of before it began: no home or
+/// configuration home, this program not found.
+fn rehearsed_install(places: &Places) -> Result<Vec<String>, Failed> {
+    let (libexec, units) = install_places(places)?;
+    let mut said = rehearsed_laid(&libexec, &units, &libexec)?;
+    said.push("would run systemctl --user daemon-reload".to_owned());
+    said.push(format!(
+        "would run systemctl --user enable --now {}",
+        installed_timers().join(" ")
+    ));
+    Ok(said)
+}
+
+/// What [`laid`] would do of `libexec`, `units` and `named`, said a line
+/// each and not done (`schedule install --into --dry-run`, CLI-060).
+///
+/// # Errors
+///
+/// This program not found.
+fn rehearsed_laid(libexec: &Path, units: &Path, named: &Path) -> Result<Vec<String>, Failed> {
+    let program = std::env::current_exe().map_err(Failed::Program)?;
+    let mut said = vec![
+        format!(
+            "would copy {} to {}",
+            program.display(),
+            libexec.join(INSTALLED).display()
+        ),
+        format!(
+            "would build the toolchain snapshot's verifier and copy it to {}",
+            libexec.join(toolchain::VERIFIER).display()
+        ),
+        format!(
+            "would record the schedule's code the program was built from in {}",
+            libexec.display()
+        ),
+    ];
+    said.extend(
+        installed(named, units)
+            .into_iter()
+            .map(|(path, _)| format!("would write {}", path.display())),
+    );
+    said.extend(
+        SUPERSEDED
+            .iter()
+            .map(|name| libexec.join(name))
+            .filter(|path| path.exists())
+            .map(|path| format!("would remove {}", path.display())),
+    );
+    Ok(said)
+}
+
+/// What [`run_job`] would do of `job`, given `given`, in `places`, said and
+/// not done (`schedule run --dry-run`, CLI-060).
+///
+/// # Errors
+///
+/// What the run would fail of before it began: a toolchain snapshot with
+/// no home for its verifier, a snapshot with no place, a job of the
+/// release's lane.
+fn rehearsed_run(job: &Job, given: &Given, places: &Places) -> Result<Vec<String>, Failed> {
+    let place = |kind: Kind| {
+        places
+            .of(kind)
+            .ok_or(snapshot::Error::Placeless(kind.named()))
+    };
+    Ok(vec![match (job.work, given) {
+        (Work::Refresh(Kind::Toolchain), _) if places.home.is_none() => {
+            return Err(Failed::Unverifiable);
+        }
+        (Work::Refresh(kind), Given::Recorded) => format!(
+            "would refresh {} in {}",
+            kind.named(),
+            place(kind)?.display()
+        ),
+        (Work::Refresh(kind), Given::Checkout(checkout)) => format!(
+            "would refresh {} in {}, keeping what the adopted code of {} needs",
+            kind.named(),
+            place(kind)?.display(),
+            checkout.display()
+        ),
+        (Work::Stage(stage), _) => format!("would run cargo xtask test {stage}"),
+        (Work::Lane(_) | Work::Step(_), _) => {
+            return Err(Failed::Elsewhere {
+                job: job.name,
+                place: job.place.said(),
+            });
+        }
+        (Work::Watch | Work::Judged | Work::Compared, _) => {
+            format!("would run {}: {}", job.name, job.title)
+        }
+    }])
+}
+
+/// This machine's jobs installed for the person: laid ([`laid`]) in
+/// `~/.local/libexec/atomos` and `$XDG_CONFIG_HOME/systemd/user`, and their
+/// timers started.
+fn install(places: &Places, output: &Output) -> Result<(), Failed> {
+    let (libexec, units) = install_places(places)?;
     let timers = laid(&libexec, &units, &libexec)?;
     for arguments in [
         vec!["--user".to_owned(), "daemon-reload".to_owned()],
@@ -1608,6 +1986,21 @@ fn install(places: &Places, output: &Output) -> Result<(), Failed> {
         libexec.join(INSTALLED).display()
     ));
     Ok(())
+}
+
+/// What `schedule install --into <into> --home <home>` lays
+/// ([`Asked::Lay`]): the install's files beneath `into` as beneath a home,
+/// the units naming the copy in `home`; no timer started.
+fn lay(into: &Path, home: &Path, output: &Output) -> Result<(), Failed> {
+    let units = into.join(UNITS);
+    laid(&into.join(LIBEXEC), &units, &home.join(LIBEXEC)).map(|timers| {
+        output.note(&format!(
+            "the scheduled jobs {} laid in {}, to run from {}",
+            timers.join(", "),
+            units.display(),
+            home.join(LIBEXEC).join(INSTALLED).display()
+        ));
+    })
 }
 
 /// What the install writes, and nothing started: the running task program
@@ -1657,11 +2050,7 @@ fn laid(libexec: &Path, units: &Path, named: &Path) -> Result<Vec<String>, Faile
             _ => {}
         }
     }
-    Ok(JOBS
-        .iter()
-        .filter(|job| job.place == Place::GateMachines && job.schedule.calendar().is_some())
-        .map(|job| format!("{}.timer", job.unit()))
-        .collect())
+    Ok(installed_timers())
 }
 
 #[cfg(test)]
