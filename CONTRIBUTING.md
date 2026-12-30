@@ -6180,9 +6180,26 @@ again to write it (`atomos_syscall_process::file::openat2`,
     with it at most what it waited since the last look; and where the bound
     is met, a wait still under way -- a runnable thread no look has seen on
     a processor since an earlier one -- is counted from that look before the
-    verdict, the longest such span, the stricter side. A wait on another
-    process -- one the program started, or the test's own thread, as a
-    traced helper on the tracer's listener -- is as strict as the clock.
+    verdict, the longest such span, the stricter side. A program whose
+    control group, or one above it, is held to a quota (`cpu.max`) and
+    throttled waits for a processor though one is free, in waits of whole
+    periods, which a thread that ends as soon as it runs takes with it
+    before a look: so the bound also reads what its groups were throttled
+    (`cpu.stat`'s `throttled_usec`), a count the group keeps when a thread
+    ends -- at each look the most one group grew, never more than the clock
+    between two looks (the flakes stage's starved row, 2026-12-28) -- and
+    takes away at each look the larger of that and what its threads' waits
+    grew, never both: a living thread's throttled wait is in both counts,
+    and their sum left a program always runnable in a group of half a
+    processor none of its own time (2026-12-29). The limits: a wait longer
+    than the span between two looks may be taken away by its group's count
+    and again by its thread's when it ends, and a program asleep in a group
+    its other processes keep throttled grows its own time only as fast as
+    the group runs -- held to half a processor it overruns at twice its
+    bound, in the starved row it is bounded by the clock's ceiling alone.
+    A wait on another process -- one the program started, or the test's own
+    thread, as a traced helper on the tracer's listener -- is as strict as
+    the clock.
 36. **A file a test starts is written by a process of its own** --
     `atomos_testkit::executable::write` -- never through a descriptor of the
     test process; so is a file the test hands a program to start. Every

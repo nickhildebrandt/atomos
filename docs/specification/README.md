@@ -2801,6 +2801,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/repository.rs | minor | CONTRIBUTING §5d rule 50 | the one way a test makes a Git repository, its housekeeping off |
 | crates/atomos-testkit/src/retained/ | minor | CONTRIBUTING §7 | what a program keeps of work it repeats, found by Valgrind's memcheck over repetitions; its open descriptors as memcheck lists them |
 | crates/atomos-testkit/src/run.rs | minor | CONTRIBUTING §7 | a program a test runs to its end |
+| crates/atomos-testkit/src/run_waits.rs | minor | CONTRIBUTING §7 | what a bound takes away from the clock: its threads' waits and its groups' throttled time |
 | crates/atomos-testkit/src/said_lines.rs | minor | CONTRIBUTING §5d | the lines a program says, searched under one deadline |
 | crates/atomos-testkit/src/screen.rs | minor | CONTRIBUTING §7 | a machine's screen and keys |
 | crates/atomos-testkit/src/secure_boot.rs | minor | M8.51 | the db keys a test signs UKIs with, a project's, its next and another project's |
