@@ -1024,6 +1024,27 @@ impl Esp {
             }))
     }
 
+    /// The newest version whose system entry is here under a name that
+    /// counts no boots, and its UKI: the version marked good -- as the
+    /// installer lays the version it installs, and as a start completed
+    /// leaves one -- which an installed machine that does not run starts,
+    /// and falls back to ([`crate::installed`]). None where every system
+    /// entry here counts its boots.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::entries_of_versions`].
+    pub fn marked_good(&self) -> Result<Option<(String, PathBuf)>, Error> {
+        Ok(self
+            .system_entries()?
+            .into_iter()
+            .rfind(|(_, path)| count_of(path).is_none())
+            .map(|(version, _)| {
+                let uki = self.uki(&version);
+                (version, uki)
+            }))
+    }
+
     /// Whether the system entry of `version` is here under a name that
     /// counts no boots: as the version that runs is, never renamed by the
     /// writer, and as one marked good is.
