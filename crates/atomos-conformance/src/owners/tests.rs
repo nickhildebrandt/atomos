@@ -1047,7 +1047,7 @@ fn a_name_is_given_by_the_replacement_and_its_named_lifts_alone() {
         Some(
             [
                 "crates/atomos-syscall-process/src/file.rs",
-                "crates/atomos-syscall-process/src/replacement.rs",
+                "crates/atomos-syscall-process/src/replacement/mod.rs",
                 "crates/atomos-syscall/src/fs/mod.rs",
             ]
             .map(str::to_owned)

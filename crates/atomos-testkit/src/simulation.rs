@@ -881,6 +881,38 @@ fn chosen(stated: Option<&str>, seeds: Range<u64>, kept: &[Seed]) -> Result<Vec<
     }
 }
 
+/// The one seed of a run that draws a single sequence, where each draw is
+/// too costly to run a range of seeds -- a machine booted for each: the one
+/// [`SEED_VARIABLE`] names, where it is set, or else the seed of the commit
+/// the test was built from, its name's 64-bit FNV-1a hash -- the same for a
+/// tree at every run, so that the gate judges the same thing each time,
+/// and another as the tree moves on. The run says it, so that a failure is
+/// run again by it.
+///
+/// # Errors
+///
+/// [`Unread`], where the variable names no seed.
+pub fn seed_of_the_run() -> Result<Seed, Unread> {
+    let stated =
+        std::env::var_os(SEED_VARIABLE).map(|stated| stated.to_string_lossy().into_owned());
+    stated_or(stated.as_deref(), of_the_commit(commit()).0)
+}
+
+/// The seed of the commit `commit`: its name's 64-bit FNV-1a hash, the
+/// workspace's one (`atomos_checksum::fnv`), a function of the name alone.
+fn of_the_commit(commit: &str) -> Seed {
+    Seed(atomos_checksum::fnv::hash(
+        commit.as_bytes(),
+        atomos_checksum::fnv::START,
+    ))
+}
+
+/// The seed `stated` names, where the variable says one, or `drawn`.
+fn stated_or(stated: Option<&str>, drawn: u64) -> Result<Seed, Unread> {
+    let mut chosen = chosen(stated, drawn..drawn.saturating_add(1), &[])?;
+    Ok(chosen.pop().unwrap_or(Seed(drawn)))
+}
+
 /// Runs `run` on each seed of `seeds` this build runs ([`seeds_run`]),
 /// with each of `kept` that the build measured for coverage would leave
 /// out -- the first a planted fault fails, so that both builds find it
@@ -958,7 +990,8 @@ mod tests {
     use super::{
         COVERAGE_SHARE, Clock, Draws, Explored, Fault, MOST_MEMBERS, Members, Rate, Schedule, Seed,
         Space, Step, Unread, Unsound, chosen, explore, explore_in, explored, first_failure,
-        first_failure_on, orders, panicked, seeds_of, seeds_run, share, threads,
+        first_failure_on, of_the_commit, orders, panicked, seeds_of, seeds_run, share, stated_or,
+        threads,
     };
 
     /// A model's kinds of fault, for the tests: a partition and two
@@ -1639,6 +1672,34 @@ mod tests {
             }
             .to_string(),
             "ATOMOS_SIMULATION_SEED is \"x\", which names no seed: a seed is a decimal number below 2^64"
+        );
+    }
+
+    /// Verifies: REQ-SIMULATION-2. Technique: partition, boundary. Oracle: specification.
+    ///
+    /// A run of one seed runs the one the variable names, read as a range's
+    /// is, or else the commit's -- the last of all among them -- and a
+    /// variable that names none is said; a commit's seed is FNV-1a's hash of
+    /// its name; and the run's own seed is the one the test's process
+    /// names, or its commit's.
+    #[test]
+    fn a_run_of_one_seed_runs_the_one_named_or_the_one_drawn() {
+        assert_eq!(stated_or(None, 7), Ok(Seed(7)));
+        // FNV-1a's own test vectors: nothing, and "a".
+        assert_eq!(of_the_commit(""), Seed(0xcbf2_9ce4_8422_2325));
+        assert_eq!(of_the_commit("a"), Seed(0xaf63_dc4c_8601_ec8c));
+        assert_eq!(stated_or(None, u64::MAX), Ok(Seed(u64::MAX)));
+        assert_eq!(stated_or(Some("17"), 7), Ok(Seed(17)));
+        assert_eq!(
+            stated_or(Some("0x10"), 7),
+            Err(Unread {
+                stated: "0x10".to_owned()
+            })
+        );
+        let stated = std::env::var(super::SEED_VARIABLE).ok();
+        assert_eq!(
+            super::seed_of_the_run(),
+            stated_or(stated.as_deref(), of_the_commit(super::commit()).0)
         );
     }
 }

@@ -7467,7 +7467,11 @@ it ran left behind -- is taken by its descriptor while it lives
     A move of what exists already -- a file renamed by a person, a
     directory into the trash, a laid tree into its name, a folder an
     operation made under a hidden name -- is the same module's `moved`,
-    `Existing::Refused` where nothing may be overwritten. Two names that
+    `Existing::Refused` where nothing may be overwritten, and its
+    `moved_durably` where the name must be on the disk -- the ESP's movers
+    (an update's UKI, a boot count given back, the update's ledger), which
+    sync their directories after: what was moved is synced under its new
+    name on FAT, for the reason above. Two names that
     trade what they hold in one step, a file, a link or a directory at
     either and neither name empty at any moment, are its `exchanged`
     (`RENAME_EXCHANGE`): two names a person exchanges (`mv --exchange`),
@@ -9317,6 +9321,33 @@ Two rules govern them, and the second is the one that gets forgotten:
   and every seed, held by the kit's own test; the coverage stage says the
   share in its log. A model check names each mutant's first breach, by its
   case or its seed, beside the property it breaks.
+- **A power cut falls at a step the act says, never after a time** (Q-335,
+  roadmap M0.31). A QEMU test cuts a machine's power with the kit's reset
+  (`Machine::cut_at`, QMP's `system_reset`: memory dropped, nothing shut
+  down or flushed) once the machine's console holds the act's own line for
+  a durable step -- a message of the catalogue's, or a test act's word --
+  and a number of its program's lines after it, read as QEMU writes them
+  from a mark taken before the act began; the next start is read from the
+  cut's end. The step comes from the run's seed
+  (`simulation::seed_of_the_run`: the variable's, or the commit's, so that
+  a tree is judged the same every time), and so does the count where the
+  act reports steps after it -- a test's own act, a line per write; where
+  the program says no line between its durable steps, the cut falls at
+  each step itself, a count of none, and a step of its own is what a cut
+  between two writes would need. A case's oracle is the invariant
+  it holds -- old or new, whole; opens to the last state said written;
+  imports without force -- and every claim of the next start; its breaker
+  is a planted writer the cut catches. A disk's volatile cache lost at the
+  cut is the block layer's replay's (M0.136), not this.
+- **A critical aspect is held to a model through random sequences of what
+  befalls it** (Q-335, roadmap M0.32). In process, the shipped code is
+  stepped beside a reference model on proptest's strategies -- events that
+  may come in any state drawn as a list, shrunk to the smallest that fails
+  -- and every step's postcondition checked against the model: a power
+  cut is the persistent state as it stood at a question the act asks, put
+  back after the act went on; a restart opens it again. Each model has a
+  breaker: a planted fault the model catches, its test asserting the
+  sequence it shrinks to.
 - **Fuzzing without coverage feedback is not fuzzing.** Running inputs and
   having something inspect coverage between runs does not substitute: the
   feedback loop is per-execution and runs millions of times an hour. Nothing

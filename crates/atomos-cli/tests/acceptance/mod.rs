@@ -70,6 +70,7 @@ pub(crate) mod pooled;
 pub(crate) mod pooled_lost;
 pub(crate) mod pooled_states;
 pub(crate) mod portal;
+pub(crate) mod power_cuts;
 pub(crate) mod prober;
 pub(crate) mod projects;
 pub(crate) mod protections;

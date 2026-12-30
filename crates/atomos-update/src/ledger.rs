@@ -46,7 +46,7 @@ use atomos_ledger::log::{self, Log, Reader};
 use atomos_ledger::store::{Directory, HEAD};
 use atomos_ledger::tile::WIDTH;
 use atomos_secret::Zeroize as _;
-use atomos_syscall_process::replacement::{Attributes, Existing, Name, Replacement, moved};
+use atomos_syscall_process::replacement::{Attributes, Existing, Name, Replacement, moved_durably};
 
 /// Where the log is, below the ESP: a directory as C2SP's tlog-tiles lays
 /// a log out.
@@ -217,14 +217,14 @@ pub fn written(esp: &Path, at: Reading) -> Result<(Ledger, Option<Unread>, Held)
     if std::fs::symlink_metadata(&aside).is_ok() {
         absent(&path, "taking away the ledger put aside before as")?;
     }
-    unless_absent(moved(
+    unless_absent(moved_durably(
         Name::path(&path),
         Name::path(&aside),
         Existing::Refused,
     ))
     .map_err(io("putting aside the ledger that did not read as", &aside))?;
     synced(&esp.join(ASIDE))?;
-    moved(Name::path(&staged), Name::path(&path), Existing::Refused)
+    moved_durably(Name::path(&staged), Name::path(&path), Existing::Refused)
         .map_err(io("naming the ledger begun anew", &path))?;
     synced(&esp.join(crate::esp::REFUSED_IN))?;
     let (ledger, log) = opened(esp, &path)?.map_err(|again| begun(&path, &again))?;
@@ -264,7 +264,7 @@ fn finished(path: &Path, staged: &Path) -> Result<(), Error> {
     if std::fs::symlink_metadata(path).is_ok() {
         return absent(staged, "taking away a ledger begun before at");
     }
-    moved(Name::path(staged), Name::path(path), Existing::Refused)
+    moved_durably(Name::path(staged), Name::path(path), Existing::Refused)
         .map_err(io("naming the ledger begun anew", path))?;
     synced(path.parent().unwrap_or(path))
 }
