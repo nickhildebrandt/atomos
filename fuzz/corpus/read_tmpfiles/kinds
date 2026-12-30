@@ -1,0 +1,8 @@
+q /tmp 1777 root root 10d
+x /tmp/systemd-private-%b-*
+R! /var/tmp/systemd-private-*
+r! /var/lib/systemd/coredump/.#*
+f+! /run/nologin 0644 - - - "System is booting up."
+L+ /etc/mtab - - - - ../proc/self/mounts
+C! /etc/pam.d - - - -
+c /dev/a 0600 - - - 1:3
