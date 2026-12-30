@@ -2369,6 +2369,7 @@ fn an_installer_medium_s_menu_ranks_its_machines_in_the_project_s_order_whatever
             settings: b"",
             image: 0,
             verity: 0,
+            signed: &[],
         })
         .collect();
     let menu = atomos_image::installer::Menu::of(&carried).expect("a menu of moments");

@@ -164,6 +164,25 @@ pub(super) fn read_since(
     Ok(())
 }
 
+/// What a version laid on a stick follows: the last publication to
+/// `machine` the record of the project whose file is `project` holds
+/// ([`crate::brake::record`]) -- the project's own word of what it gave
+/// the machine last, as a stick is written where no machine is asked.
+/// None where the record holds none.
+///
+/// # Errors
+///
+/// A record that does not read.
+pub(super) fn recorded_last(project: &Path, machine: &str) -> Result<Option<[u8; 32]>, Error> {
+    Ok(crate::brake::record(project, machine)?
+        .entries()
+        .iter()
+        .rev()
+        .filter_map(atomos_brake::ledger::Entry::acted)
+        .find(|acted| acted.class == Class::Publications)
+        .map(|acted| acted.statement))
+}
+
 /// The publication `--following` names, `text`: the SHA-256 of its
 /// manifest, as the machine's report and every refusal write it.
 ///
