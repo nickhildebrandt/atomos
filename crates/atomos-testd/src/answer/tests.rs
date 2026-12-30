@@ -1984,3 +1984,19 @@ fn the_machine_id_is_read_from_its_own_line_and_never_from_the_host_id_line() {
         assert_eq!(why, "atomos-init said nothing of the machine ID", "{alone}");
     }
 }
+
+#[test]
+fn a_kernel_setting_s_claim_is_answered_from_the_kernel_s_own_proc_sys() {
+    // Requirement: a claim of the kind is asked of the running kernel,
+    // under /proc/sys. Technique: a setting every Linux kernel shows the
+    // same, read by the claim's own dispatch. Oracle: uname(2)'s system
+    // name, which `kernel.ostype` is.
+    assert_eq!(
+        about(&claim("kernel-setting", &["kernel.ostype", "Linux"])),
+        Answer::Ok(value("Linux"))
+    );
+    assert!(matches!(
+        about(&claim("kernel-setting-not", &["kernel/ostype", "Linux"])),
+        Answer::Failed(_)
+    ));
+}

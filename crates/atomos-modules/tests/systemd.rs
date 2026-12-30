@@ -1648,6 +1648,7 @@ fn keygen_changed() -> Changed<'static> {
             "restart",
             "sets.service",
         ]],
+        reload_cleared: false,
     }
 }
 

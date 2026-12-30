@@ -22,10 +22,11 @@
 //! Broken by the switch set to 0, the kernel's default, under which both
 //! are given an instance.
 
-use super::super::{Breaker, Check, Expectation, Level, Origin, assigned};
+use super::super::{Breaker, Check, Expectation, Level, Origin, setting_written};
 
-/// The kernel's switch.
-pub(super) const SWITCH: &str = "kernel.io_uring_disabled";
+/// The kernel's switch, `kernel.io_uring_disabled`: its file under
+/// `/proc/sys`, which a breaker writes.
+const SWITCH_PATH: &str = "kernel/io_uring_disabled";
 
 /// The switch's value that refuses `io_uring` to every process.
 pub(super) const REFUSED: &str = "2";
@@ -55,8 +56,8 @@ pub(super) fn io_uring_refused() -> Vec<Expectation> {
         .into_iter()
         .map(|(side, properties)| Expectation {
             breaker: Breaker::Commands {
-                breaks: assigned(SWITCH, GIVEN),
-                mends: assigned(SWITCH, REFUSED),
+                breaks: setting_written(SWITCH_PATH, GIVEN),
+                mends: setting_written(SWITCH_PATH, REFUSED),
             },
             id: format!("hardening:io_uring/refused/{side}"),
             level: Level::Three,

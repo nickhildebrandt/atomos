@@ -55,7 +55,6 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("sh", "dash"),
     // A binary held to the release it was built from (decision 0148).
     ("sha256sum", "coreutils"),
-    ("sysctl", "procps"),
     ("systemctl", "systemd"),
     // A helper laid under the walls a manifest compiles to, in a unit of its
     // own (`hardening:confined_helpers/*`).

@@ -424,27 +424,18 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 );
                 continue;
             }
-            // Every interface's value, asked of all of them at once: what says
-            // so is the line for every one.
-            if let Some(direction) = rest
-                .strip_prefix("redirects/")
-                .and_then(|rest| rest.strip_suffix("/everywhere"))
-            {
-                let line = format!("net.ipv4.conf.*.{direction}_redirects = 0");
-                assert!(
-                    settings.lines().any(|written| written == line),
-                    "hardening:{rest} claims no interface has it, and the image does not say \
-                     so:\n{settings}"
-                );
-                continue;
-            }
-            let Check::CommandOutputContains { argv, needle } = &claim.check else {
-                panic!("{} is not a sysctl claim any more", claim.id);
+            let Check::KernelSetting {
+                name,
+                value,
+                held: true,
+            } = &claim.check
+            else {
+                panic!("{} is not a kernel setting's claim any more", claim.id);
             };
-            let key = argv.last().expect("the setting it asks about");
+            // Every interface's value too, by the line with its `*`.
             assert!(
-                sets(&settings, key, needle),
-                "hardening:{rest} claims {key} is {needle}, and the image does not say so:\n\
+                sets(&settings, name, value),
+                "hardening:{rest} claims {name} is {value}, and the image does not say so:\n\
                  {settings}"
             );
         }
@@ -485,15 +476,12 @@ fn every_setting_the_module_writes_is_one_the_running_machine_is_asked_for() {
         );
 
         let claims = expectations::derive(&config);
-        let asks = |id: &str, argument: &str| {
+        let asks = |id: &str, setting: &str| {
             claims.iter().any(|claim| {
                 claim.id == id
                     && matches!(
                         &claim.check,
-                        Check::CommandOutputContains { argv, .. }
-                        | Check::CommandOutputExcludes { argv, .. }
-                            if argv.first().is_some_and(|program| program == "sysctl")
-                                && argv.last().is_some_and(|last| last == argument)
+                        Check::KernelSetting { name, held: true, .. } if name == setting
                     )
             })
         };
@@ -516,7 +504,7 @@ fn every_setting_the_module_writes_is_one_the_running_machine_is_asked_for() {
                     assert!(
                         asks(
                             &format!("hardening:{facet}/everywhere"),
-                            &format!("^net\\.ipv4\\.conf\\..*\\.{switch}$")
+                            &format!("net.ipv4.conf.*.{switch}")
                         ),
                         "{switch} is written off and not asked of every interface"
                     );
@@ -527,33 +515,36 @@ fn every_setting_the_module_writes_is_one_the_running_machine_is_asked_for() {
 }
 
 #[test]
-fn the_program_every_setting_is_read_back_with_is_installed_with_the_settings() {
-    // Requirement: a claim's command is a program the machine has
-    // (atomos-config's tests/commands.rs names `sysctl`'s package, procps),
-    // and the hardening claims read every setting back with `sysctl -n` on
-    // every machine -- so the module that makes them true installs it, not
-    // a package that happens to depend on it (chrony did, through ucf, until
-    // the time service took its place, decision 0207, and 37 claims then
-    // found no `sysctl`). Technique: a machine of each role, built with a
-    // sandbox that records what dpkg is handed. Oracle: the claims derived
-    // for it, and the packages handed.
+fn every_setting_is_read_back_by_the_test_daemon_and_the_module_installs_no_program_for_it() {
+    // Requirement: the claims read every kernel setting back under
+    // /proc/sys themselves (the claim kind `kernel-setting`), never with
+    // `sysctl`, so that procps leaves every image nothing else needs it on
+    // (M4.133): the module hands dpkg nothing for its settings -- AppArmor's
+    // parser alone, where the machine loads a profile (`parser_on`).
+    // Technique: a machine of each role, built with a sandbox that records
+    // what dpkg is handed. Oracle: the claims derived for it, and the
+    // packages handed.
     for config in [consumer(), provider()] {
-        let reads_back = expectations::derive(&config).iter().any(|claim| {
-            use expectations::Check;
-            let (Check::CommandOutputContains { argv, .. }
-            | Check::CommandOutputExcludes { argv, .. }
-            | Check::CommandSucceeds { argv }) = &claim.check
-            else {
-                return false;
-            };
-            argv.first().is_some_and(|program| program == "sysctl")
-        });
-        assert!(reads_back, "a claim reads a setting back with sysctl");
+        let by_a_program: Vec<String> = expectations::derive(&config)
+            .into_iter()
+            .filter(|claim| {
+                use expectations::Check;
+                let (Check::CommandOutputContains { argv, .. }
+                | Check::CommandOutputExcludes { argv, .. }
+                | Check::CommandSucceeds { argv }) = &claim.check
+                else {
+                    return false;
+                };
+                argv.first().is_some_and(|program| program == "sysctl")
+            })
+            .map(|claim| claim.id)
+            .collect();
+        assert!(by_a_program.is_empty(), "{by_a_program:?}");
         let sandbox = Recording::default();
         common::build_config(&config, &sandbox);
         let installed = sandbox.installed();
         assert!(
-            installed.iter().any(|name| name == "procps"),
+            !installed.iter().any(|name| name == "procps"),
             "{installed:?}"
         );
     }

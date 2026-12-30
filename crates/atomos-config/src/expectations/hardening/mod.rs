@@ -35,8 +35,8 @@ use atomos_ingress_definition::units;
 
 use super::kernel_settings::{ALWAYS, KernelSetting};
 use super::{
-    AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted,
-    reassigned,
+    AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in,
+    kernel_setting, quoted,
 };
 use crate::accounts::{MACHINE_PIDS, STOP_ANSWERED};
 use crate::schema::Config;
@@ -1977,36 +1977,27 @@ fn sizing(config: &Config) -> Vec<String> {
 /// each broken by another value and mended by its own.
 fn setting_claimed(setting: KernelSetting, origin: &Origin) -> Vec<Expectation> {
     let held = |facet: &str, key: &str, value: &str| Expectation {
-        breaker: set(key, value),
+        breaker: set(key),
         id: format!("hardening:{facet}"),
         level: Level::Three,
         origin: origin.clone(),
-        check: Check::CommandOutputContains {
-            argv: sysctl(key),
-            needle: value.to_owned(),
-        },
+        check: kernel_setting(key, value),
     };
     match setting {
         KernelSetting::Held { facet, key, value } => vec![held(facet, key, value)],
         KernelSetting::OffEverywhere { facet, switch } => vec![
             held(facet, &format!("net.ipv4.conf.all.{switch}"), "0"),
             // And on every interface, not only `all`: the interfaces that
-            // exist at boot were made before any setting was read.
+            // exist at boot were made before any setting was read. `lo` is
+            // always one of them, so the name matches a setting on every
+            // machine; broken as its kind is, on the last interface it
+            // matches.
             Expectation {
-                // On one interface of them all: `lo`, which every machine has.
-                breaker: set(&format!("net.ipv4.conf.lo.{switch}"), "0"),
+                breaker: Breaker::OfItsKind,
                 id: format!("hardening:{facet}/everywhere"),
                 level: Level::Three,
                 origin: origin.clone(),
-                check: Check::CommandOutputExcludes {
-                    argv: vec![
-                        "sysctl".to_owned(),
-                        "--all".to_owned(),
-                        "--pattern".to_owned(),
-                        format!("^net\\.ipv4\\.conf\\..*\\.{switch}$"),
-                    ],
-                    needle: "= 1".to_owned(),
-                },
+                check: kernel_setting(&format!("net.ipv4.conf.*.{switch}"), "0"),
             },
         ],
     }
@@ -2183,7 +2174,7 @@ fn kubelet(config: &Config, out: &mut Vec<Expectation>) {
                      memory, which stops the machine and every service on it",
                 )
             } else {
-                set(key, value)
+                set(key)
             },
             id: format!("hardening:{key}"),
             level: Level::Three,
@@ -2191,7 +2182,7 @@ fn kubelet(config: &Config, out: &mut Vec<Expectation>) {
                 "sites.cluster",
                 config.cluster.as_ref().map(|cluster| cluster.entered.line),
             ),
-            check: super::answers(&format!("sysctl -n {key}"), value),
+            check: kernel_setting(key, value),
         });
     }
 }
@@ -2234,9 +2225,9 @@ const LATCHES: &[&str] = &[
     "kernel.unprivileged_bpf_disabled",
 ];
 
-/// A breaker for a kernel setting held at `value`: another value, and back
-/// (Q-230) -- or none for a setting that latches.
-fn set(key: &str, value: &str) -> Breaker {
+/// The breaker of a kernel setting's claim: its kind's, another value and
+/// back (Q-230) -- or none for a setting that latches.
+fn set(key: &str) -> Breaker {
     if LATCHES.contains(&key) {
         return Breaker::Unbreakable(
             Why::OneWay,
@@ -2244,11 +2235,7 @@ fn set(key: &str, value: &str) -> Breaker {
              again without a reboot",
         );
     }
-    reassigned(key, value)
-}
-
-fn sysctl(key: &str) -> Vec<String> {
-    vec!["sysctl".to_owned(), "-n".to_owned(), key.to_owned()]
+    Breaker::OfItsKind
 }
 
 /// Which kernel modules may load, asked of the kernel.

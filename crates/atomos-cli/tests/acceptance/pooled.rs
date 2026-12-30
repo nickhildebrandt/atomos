@@ -746,9 +746,9 @@ fn refused_by_what_holds_it(port: u16, root: &Path) {
         port,
         root,
         (
-            "instances=$(sysctl -n fs.inotify.max_user_instances) && \
-             sysctl -q -w fs.inotify.max_user_instances=1",
-            "sysctl -q -w fs.inotify.max_user_instances=\"$instances\"",
+            "instances=$(cat /proc/sys/fs/inotify/max_user_instances) && \
+             echo 1 > /proc/sys/fs/inotify/max_user_instances",
+            "echo \"$instances\" > /proc/sys/fs/inotify/max_user_instances",
         ),
         import,
     );

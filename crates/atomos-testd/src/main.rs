@@ -517,6 +517,7 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             page::serving(rest).map(provider::Https::serve),
         ),
         Some("ask-time") => asking_the_time(rest),
+        Some("set-kernel-setting") => setting_assigned(rest),
         // A clock of the machine's asked over NTS, as a device asks it.
         Some("ask-nts") => exited("ask-nts", nts::ask(rest)),
         // A person's network scanners, stood up where the test's namespace
@@ -714,6 +715,18 @@ fn manager_verb(verb: &str, rest: &[String]) -> Option<ExitCode> {
 
 /// How a command the prober runs itself as ended: what `what` could not
 /// do, said on its standard error.
+/// A kernel setting given a value in the namespace the daemon is run in,
+/// as the prober sets one in a network's (`set-kernel-setting`).
+fn setting_assigned(rest: &[String]) -> ExitCode {
+    exited(
+        "set-kernel-setting",
+        atomos_testd::setting::assigned(std::path::Path::new(atomos_testd::setting::ROOT), rest)
+            .map_err(|error| atomos_error::said(&error)),
+    )
+}
+
+/// How a server the prober runs itself as for one request ended: what
+/// `what` could not do, said where socat leaves it.
 #[expect(
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
@@ -1738,6 +1751,7 @@ mod tests {
             "serve-time",
             "ask-time",
             "ask-nts",
+            "set-kernel-setting",
             "confinement",
             "io-uring",
             "audit-tls",

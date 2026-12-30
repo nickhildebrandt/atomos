@@ -86,6 +86,7 @@ unescaped is part of the field it is in.
 | `file-equals` | path, contents |
 | `file-contains` | path, needle |
 | `mount-option` | place, file system type, option; the claim is that the file system of that type seen at the place -- the last mount the kernel's mount table names there -- has the option among its own options, its superblock's, the word whole (`atomos_mounts`): `/sys/fs/cgroup`, `cgroup2`, `favordynmods` on a desktop machine (rule R22.51). A word elsewhere in the table, a volume's place or label, never makes it hold |
+| `kernel-setting`, `kernel-setting-not` | name, value; the claim is that every kernel setting the name matches holds the value -- or, `kernel-setting-not`, holds another -- as the daemon reads it under `/proc/sys` itself, no program asked. The name is spelled as `sysctl.d(5)` spells one: its parts separated by `.`, a dot within a part -- a VLAN's interface -- written `/` (`net.ipv4.conf.eth0/10.rp_filter`); or, where its first separator is a `/`, the path under `/proc/sys` itself, a dot a dot (`net/ipv4/conf/eth0.10/rp_filter`); a `*` within a part stands for any run of characters there and never crosses a part (`net.ipv4.conf.*.accept_redirects`). A value is compared word by word, as the kernel prints a setting of several (`32768\t60999`) and a configuration writes them (`32768 60999`). A name that matches no setting fails either, and so does one that is no name: a claim over nothing would hold whatever the kernel did |
 | `memory-available` | bytes, then `at-least` or `less-than`; the claim is that the memory the kernel estimates it can give without swapping, `MemAvailable` in `/proc/meminfo`, is that many bytes or more, or fewer |
 | `space-available` | path, bytes, then `at-least` or `less-than`; the claim is that the space free to an unprivileged writer on the file system the path is on, `statvfs(3)`'s available fragments, is that many bytes or more, or fewer |
 | `arc-limits` | the file cache's share in per cent; the claim is that OpenZFS's cache took the most `atomos-pools arc` derived -- `c_max` in `/proc/spl/kstat/zfs/arcstats` is the share of `MemTotal` in whole bytes -- and holds the least OpenZFS 2.4.5 derives beside it as `c_min`: a thirty-second of the memory, or half the most where that is not below the most, never below 32 MiB. Read from the cache's statistics, never from the parameter `zfs_arc_max`, whose file still shows a most OpenZFS ignored |
@@ -787,12 +788,14 @@ about something not built yet as the claim inside it:
 | `writes-declared` | A path no start may write put into its record of the layer |
 | `sockets-attributed` | A socket no rule owns: a VXLAN device brought up by a transient service that then ends (`systemd-run --wait`) -- the daemon's own `vxlan`, which asks the kernel over route netlink, so that an image without `ip` is broken too --, whose UDP socket the kernel keeps, held by no process and made in a group that is gone -- at the first port from 4799 that no tunnel of the claim's is at, which would make it that interface's; the device taken away by the daemon's own `unlink` to mend it |
 | `listeners-declared` | A TCP listener at the wildcard on the first port from 9 that no network of the claim declares, served or not: the daemon's own `listen` run as a transient service of the system's slice, outside the test's; stopped to mend it |
+| `kernel-setting` | The last setting the name matches, in the order of their paths -- an interface's where it matches every interface's, `all` and `default` sorting first -- given another value the kernel takes: a number one less, one more where it is nought or less, and for a text the word `atomos-broken`; and given back what it held -- and, for the forwarding of every interface, after it what the kernel derived from its change: each interface's `forwarding`, and for IPv4's `conf/all/accept_redirects`, which forwarding put back off turns on (Linux's `inet_forward_change` and `addrconf_fixup_forwarding`) |
+| `kernel-setting-not` | The last setting the name matches given the value itself, and given back what it held |
 | `port-open` | Dropped as it arrives from the network it is asked from, before anything decides where it goes, in a table of the breaker's own -- but DHCP's, `udp/67`, on the network it serves, which the prober asks as a client does: broken as `leased` is, Kea's answers dropped as they leave, since Kea hears its client on a packet socket a drop on the way in never reaches (at 4ddb22d9 `services:dhcp/<network>` held while broken so) |
 | `port-closed` | Let in from that network ahead of atomos's own rules, with something listening on it |
 | `echo-answered` | Its echo dropped as it arrives from the network, in a table of the breaker's own, as `port-open` |
 | `echo-unanswered` | Its echo let in from the network ahead of atomos's own rules, for the kernel to answer |
 | `routes`, `forwards-port` | Dropped on its way through, in a table of the breaker's own |
-| `no-route` | Let through ahead of atomos's own rules, with forwarding on for the moment: on a machine that forwards nothing a rule alone lets nothing cross |
+| `no-route` | Let through ahead of atomos's own rules, with forwarding on for the moment: on a machine that forwards nothing a rule alone lets nothing cross; mended with forwarding put back and then `conf/all/accept_redirects`, which forwarding put back off turns on |
 | `echoed` | Its echo dropped on its way through, in a table of the breaker's own |
 | `http`, `http-node` | Refused with a TCP reset on its way in at the page's port from the network it is asked from, in a table of the breaker's own -- the client hears it at once, where a drop would leave it waiting out its patience |
 | `tls`, `tls-audited` | Refused with a TCP reset on its way in from the network it is asked from, at the certificate's port or the audited server's, in a table of the breaker's own, as `http` -- a horizon too, which a certificate not served is not held to; and before that, a prober's horizon asked one second past the last instant it lasts ([`beyond <id>`](#asked-on-its-line)), where the `horizon` verb must say it does not |
@@ -945,7 +948,8 @@ The kinds that carry values, and which:
 
 | Kind | `expected` | `found` |
 | --- | --- | --- |
-| `file-equals` (an operator's `sysctl` test is one) | the contents | the contents, trimmed, at most 60 characters |
+| `file-equals` | the contents | the contents, trimmed, at most 60 characters |
+| `kernel-setting` (an operator's `sysctl` test is one) | the value, word by word | the value of the first setting the name matches that holds another, at most 60 characters |
 | `memory-available` | `at least` or `less than`, and the bytes | the bytes `MemAvailable` says |
 | `space-available` | `at least` or `less than`, and the bytes | the bytes free to an unprivileged writer there |
 | `arc-limits` | `c_min` and `c_max` as derived, in bytes | `c_min` and `c_max` as the cache's statistics say them |
@@ -1804,7 +1808,10 @@ leased, the wire's address is defended (RFC 5227, 2.4) by a card of its own
 beside it, `defender` in the namespace named by the wire's and `-defender`:
 a `/32`, no subnet route, no IPv6, nothing listening, and `arp_ignore` 2, so
 that its kernel answers a probe of the address, from no address, and never a
-request from any other address. Nothing it says leaves the machine: the wire
+request from any other address -- both set by the daemon itself in that
+namespace, `ip netns exec <namespace> <program> set-kernel-setting
+<name>=<value>...`, which writes each setting a name matches under
+`/proc/sys`, as the namespace shows them to a process in it. Nothing it says leaves the machine: the wire
 drops every frame whose source is the defender's hardware address as it
 sends it (`tc`'s `clsact` and `flower`), and the defender's answers reach
 the prober's own cards from card to card. A router that probes the address
