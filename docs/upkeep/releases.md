@@ -11,10 +11,11 @@ made and kept.
 **atomos is a rolling release** (the owner, 2026-12-27 19:36,
 D-20261227-1936-4): the newest version is the one version. There are no
 fixed releases, no long-term version and no support period per version.
-Every version, a fix or a large change, is signed by itself once every
-test and analysis is green (D-20261223-0229), a security fix is an
-ordinary update (D-20261222-2237), and machines take updates
-automatically by default (Q-620).
+Every version, a fix or a large change, is signed by the owner himself,
+with the release key, by his command, once every test and analysis is
+green (D-20261229-1147-8, which supersedes D-20261223-0229's signing by
+itself), a security fix is an ordinary update (D-20261222-2237), and
+machines take updates automatically by default (Q-620).
 
 ## Trigger
 
@@ -33,12 +34,16 @@ automatically by default (Q-620).
 
 - **Stage 3's loop** on the release VM: runs the release tier on the
   newest `develop`, then the release build.
-- **The release lane**: packages what stage 3 tested, asks the signer,
-  checks its answer ([the release
+- **The release lane**: packages what stage 3 tested, writes the request
+  into its outbox, checks the answer the owner copies back and lays the
+  signed release out ([the release
   lane](../ci.md#a-release-built-once-and-signed-as-tested)).
-- **The signer** on the test laptop: signs and does nothing else, with the
-  release key the owner keeps (D-20261223-0652-2).
-- **The owner**: keeps the key and its successor ([credentials.md](credentials.md)).
+- **The owner**: signs each version himself, on his own computer, by one
+  command, `atomos-release-signer sign`, with the release key, a file he
+  keeps (D-20261223-0652-2, D-20261229-1147-8); copies the request and
+  the answer and puts the release on the web space; keeps the key and its
+  successor ([credentials.md](credentials.md)). No signer runs on the
+  test laptop or anywhere else.
 - **The coordinator**: judges a red or unjudged run of stage 3 and gives
   its cause an owner.
 
@@ -62,10 +67,14 @@ automatically by default (Q-620).
    packages the programs stage 3 tested, compiling nothing; a commit built
    already is not built again.
 3. **The signature**: `cargo xtask release request <commit> <build>
-   /var/lib/atomos-release-sign` hands the build's `SHA256SUMS` and its
-   statement to the signer, which `cargo xtask release sign` answers
-   through its path unit; the lane checks every signature against the
-   public halves in `docs/`.
+   ~/.local/state/atomos-release/outbox` writes the request -- the
+   build's `SHA256SUMS` and statement, its commit -- into the outbox and
+   ends 4 while no answer is there. The owner copies it to his own
+   computer, signs it there himself with `atomos-release-signer sign
+   <place>/request <medium>/release-key`, which checks the request before
+   it signs and refuses otherwise, writing nothing, and copies the answer
+   back; the lane's next run checks every signature against
+   `docs/release-key.pem` ([the releases page](../releases.md#signing-a-release)).
 4. **The publication**: the signed release is put on the ordinary web
    space at the owner's provider, where the website and the documentation
    lie, with no server of atomos's behind it (D-20261227-1526-9). The
@@ -74,11 +83,13 @@ automatically by default (Q-620).
    advisory feed are the block releasepublish's.
 5. **The index**: the release is entered in the signed release index every
    host's `atomos` checks (the block releaseindex, roadmap M2.24); it
-   expires 30 days after it is signed (D-20261227-2253-10, PF5). How it
-   is renewed in a month without a release -- a release at least every 30
-   days, or the index signed again with the one release key -- is not
-   decided: the coordinator settles it. The index's 48-hour timestamp
-   goes (D-20261227-1526-9).
+   expires 30 days after it is signed (D-20261227-2253-10, PF5). The
+   owner signs it again before its 30 days end -- the index's own
+   request, `SignIndex`, by his command -- with or without a release in
+   between; its renewal, the reminder and the day are the block
+   04-releasegate's (its item 4). The index's 48-hour timestamp goes
+   (D-20261227-1526-9). *(Amended 2026-12-30, block ownersigns: this step
+   called the renewal undecided.)*
 6. **The notes**: what changed, from the interface ledger's difference,
    the departures opened and closed, the advisories fixed and the gaps the
    gate recorded (the blocks releasegate and interfaceledger; roadmap
@@ -133,9 +144,9 @@ newest, and the way to it is the update.
 
 ## Checks after
 
-- The release lane's checks of the signer's answer: every file the one the
-  lane writes from the same inputs, every signature valid against
-  `docs/release-key-ed25519.pem` and `docs/release-key-mldsa87.pem`.
+- The release lane's checks of the answer the owner copied back: every
+  file the one the lane writes from the same inputs, every signature
+  valid against `docs/release-key.pem`, the release key's public half.
 - `INSTALL.txt`'s commands, run on a fresh Debian 13 by the release tier.
 - A host's `atomos` checks the index (the block releaseindex).
 - The release gate (the block releasegate) refuses a release with an
@@ -146,10 +157,16 @@ newest, and the way to it is the update.
 
 ## Automatic or a person's
 
-From a green stage 3 everything is automatic: the build, the request and
-the signature, by the signer on the test laptop without a button pressed
-(D-20261223-0229). A person's: the owner keeps the key and its successor;
-the coordinator judges a run that is red or was not judged.
+From a green stage 3 the build and the request are automatic; the
+signature is the owner's own act, by his command at his own computer,
+for every version (D-20261229-1147-8), and so are copying the request
+and the answer and putting the release on the web space. No signer runs
+on the test laptop or anywhere without him. A person's besides: the
+owner keeps the key and its successor; the coordinator judges a run that
+is red or was not judged. *(Amended 2026-12-30, block ownersigns: until
+then this section had the signature made by a signer on the test laptop
+without a button pressed, D-20261223-0229, which D-20261229-1147-8
+supersedes.)*
 
 ## Undo
 
@@ -174,16 +191,22 @@ the slot before (decision 0067).
   was judged at all.
 - `release request` ends with 2: the signature is held, the epoch
   generator's root missing.
-- A request the signer never took gives way to the next; the lane removes
-  the signer's answers.
+- A request the owner has not signed gives way to a newer build's; an
+  answer that is no signature of the release stays the commit's answer,
+  said by every run, until the owner removes it.
+- The owner's command refuses a request, saying why on the terminal and
+  writing nothing: today every request, since no stage-3 run answers the
+  screen lock's claims under their ids yet (06-lockclient1,
+  07-lockclient); a request whose claims are not the ones its statement
+  records, or whose place another account may write, always.
 - A host's `atomos` refuses the index as expired.
 
 ## Deadlines
 
 - an urgent fix: released within its two days;
-- the index: renewed before it expires, 30 days after it was signed
-  (D-20261227-2253-10); in a month without a release, as the coordinator
-  settles;
+- the index: signed again by the owner before it expires, 30 days after
+  it was signed (D-20261227-2253-10), with or without a release; the
+  reminder and the day are the block 04-releasegate's (its item 4);
 - none per version: a version is replaced by the next (D-20261227-1936-4).
 
 ## Examples

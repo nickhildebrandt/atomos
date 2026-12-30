@@ -8,9 +8,9 @@
 //! built in, or a failure -- and on the build directories it left. A
 //! release is built once: the release VM's build, in the reference
 //! surroundings and naming the stage-3 run that tested it, is the commit's
-//! alone and attested, and it is what the lane asks the owner to carry to
-//! the release signer on his signing computer, held while its commit's
-//! release set is no root of the epoch generator. A rebuild in
+//! alone and attested, and it is what the lane asks the owner to sign
+//! himself by the release signer's command at his own computer, held while
+//! its commit's release set is no root of the epoch generator. A rebuild in
 //! the changed surroundings, which reach it each of them, is compared with
 //! another build byte for byte -- a test of repeatability, wherever the two
 //! ran -- and a difference is named with `diffoscope`'s report kept.
@@ -64,6 +64,10 @@ fi
 /// The stage-3 run the release VM's builds name.
 const RUN: &str = "stage3-run-1";
 
+/// What a test of that run kept of its machine's answers: a line each, the
+/// console's number and the test daemon's answer.
+const RECORDED: &str = "1\tTESTD ok desktop:lock/lid [lock:2]\n1\tTESTD ok desktop:lock/idle [lock:1]\n1\tTESTD failed desktop:lock/super-l [lock:3]\tno lock\n";
+
 /// When the tests' commits were made: 2026-12-22, 10:00 UTC.
 const MADE: &str = "2026-12-22T10:00:00Z";
 
@@ -100,6 +104,11 @@ impl Project {
         atomos_testkit::repository::made(&fixture.root(), &["--initial-branch=main"]);
         fixture.git(&["add", "--all"]);
         fixture.git(&["commit", "--quiet", "--message", "a release"]);
+        // The stage-3 run's records in stage 3's target directory, as its
+        // QEMU tests keep them: a test of the lock, its machine's answers.
+        let record = fixture.path(&format!("stage-3-target/ci/{RUN}/qemu/lock/locks"));
+        fs::create_dir_all(&record).expect("made");
+        fs::write(record.join("claims"), RECORDED).expect("written");
         fixture
     }
 
@@ -240,6 +249,19 @@ fn a_release_is_built_from_its_commit_alone_listed_and_attested_and_not_built_tw
     assert_eq!(read.subject[0].digest.sha256, sums[..64]);
     assert!(read.builder().starts_with("urn:atomos:builder:"));
     assert!(read.lock().is_some());
+    // The claims its tested run answered, read from the run's records,
+    // beside the list and recorded by the statement by their SHA-256, as
+    // the file read back is summed.
+    let claims = fs::read_to_string(built.join("claims")).expect("the claims");
+    assert_eq!(
+        claims,
+        format!(
+            "run\t{RUN}\ndesktop:lock/idle\tok\ndesktop:lock/lid\tok\ndesktop:lock/super-l\tfailed\n"
+        )
+    );
+    let summed = atomos_ci::digest::of_file(&built.join("claims")).expect("read");
+    assert_eq!(read.claims(), Some(summed.as_str()));
+    readable_as_released(&built);
     // The build's log kept beside it as evidence.
     assert!(builds.join(format!("{commit}.work/build.log")).is_file());
     let again = fixture.build("reference", &builds);
@@ -251,6 +273,30 @@ fn a_release_is_built_from_its_commit_alone_listed_and_attested_and_not_built_tw
         "{}",
         again.errors
     );
+}
+
+/// Verifies: REQ-SIGN-231. Technique: partition -- the stage-3 run the
+/// release VM's build names: one with no directory among stage 3's runs.
+/// Oracle: the build module's protocol -- the claims a release is signed
+/// by are read from the records of the run it names, and a run that left
+/// none there builds no release.
+#[test]
+fn a_release_build_naming_a_run_that_left_no_directory_builds_nothing() {
+    let fixture = Project::new("same");
+    fs::remove_dir_all(fixture.path(&format!("stage-3-target/ci/{RUN}"))).expect("removed");
+    let commit = fixture.git(&["rev-parse", "HEAD"]);
+    let builds = fixture.path("builds");
+    let said = fixture.build("reference", &builds);
+    assert_eq!(said.status, Some(1), "{}", said.errors);
+    assert!(
+        said.errors.contains(&format!(
+            "the stage-3 run {RUN} has no directory {}: the release VM's build names the run whose programs it packages",
+            fixture.path(&format!("stage-3-target/ci/{RUN}")).display()
+        )),
+        "{}",
+        said.errors
+    );
+    assert!(!builds.join(&commit).exists());
 }
 
 #[test]
@@ -469,6 +515,10 @@ fn a_rebuild_lays_its_checkout_s_sysroot_first_and_fails_where_it_cannot() {
             ("CARGO", cargo.as_os_str()),
             ("FIXTURE_ASKED", asked.as_os_str()),
             ("FIXTURE_ANSWER", OsStr::new("3")),
+            (
+                "CARGO_TARGET_DIR",
+                fixture.path("stage-3-target").as_os_str(),
+            ),
         ],
     );
     assert_eq!(said.status, Some(0), "{}", said.errors);
@@ -880,7 +930,7 @@ fn an_attested_release_build_is_asked_for_through_the_outbox_and_waited_for_with
     assert_eq!(said.status, Some(4), "{}", said.errors);
     assert!(
         said.errors.contains(&format!(
-            "asked: carry {} to the signing computer, and its answer back beside it",
+            "asked: copy {} to your own computer, sign it there with atomos-release-signer sign, and copy its answer back beside it",
             outbox.join("request").display()
         )),
         "{}",
@@ -894,7 +944,7 @@ fn an_attested_release_build_is_asked_for_through_the_outbox_and_waited_for_with
     assert_eq!(said.status, Some(4), "{}", said.errors);
     assert!(
         said.errors.contains(&format!(
-            "asked before, and not answered yet: {} waits to be carried to the signing computer",
+            "asked before, and not answered yet: {} waits to be signed by the owner at his own computer",
             outbox.join("request").display()
         )),
         "{}",

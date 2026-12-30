@@ -2491,7 +2491,15 @@ owner's of 02:51 to 03:55, in corecommands' record 0299 (M24.30 to M24.54). In s
   once every test and analysis of its one build is green (a release built
   once, the owner, 2026-12-24 00:10, D-20261224-0010); the
   release key is a file the owner looks after, no hardware token, no
-  security module, no purchase (06:52).
+  security module, no purchase (06:52). *Superseded 2026-12-30 by
+  D-20261229-1147-8* (the owner, 2026-12-29 11:42; block ownersigns;
+  D-20261227-1526-9): **every version is signed by the owner himself**,
+  with the release key, a backup key at most -- no small signing
+  computer, nothing automatic: by one command he starts at his own
+  computer, once every test and analysis of its one build is green; the
+  key stays a file he looks after, and the successor the only second key
+  ([decision 0300](../decisions/0300-the-exit-from-debian.md) point 8 as
+  amended).
 - **Dev environments** (02:29, 04:09): environments of the current Debian
   stable, from atomos's own bootstrapper since 2026-12-24 (D-20261224-0205;
   Debian's OCI image before), persistent on a data pool; foreign

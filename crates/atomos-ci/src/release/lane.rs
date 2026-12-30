@@ -6,15 +6,18 @@
 //! space ([decision 0115](../../../../docs/decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
 //! as amended on 2026-12-28; D-20261227-1526-9).
 //!
-//! The lane reads the repository; the signer, on the owner's signing
+//! The lane reads the repository; the owner's signing command, at his own
 //! computer, does not, and no machine fetches from the builder or reaches
-//! the signing computer. So the lane checks first what only the repository
+//! his computer. So the lane checks first what only the repository
 //! says: the build attests the commit ([`exchange::released`]), its
 //! statement's version and lock list are the ones the commit makes
 //! ([`Release::sourced`]), and the publication's precondition holds
-//! ([`crate::release::held`]). Then it writes the request into its outbox,
-//! for the owner to carry to the signing computer, and he carries the
-//! answer back beside it.
+//! ([`crate::release::held`]). Then it writes the request into its outbox
+//! -- the build's list, statement and the claims its tested run answered,
+//! as the release VM's build wrote them beside its list ([`CLAIMS`]), which
+//! the signing command takes only as the statement records them -- for the
+//! owner to copy to his own computer and sign there himself, and he copies
+//! the answer back beside it.
 //!
 //! Each run of the lane says where the request is, and takes no step it
 //! need not; it never waits. The first run writes the request
@@ -29,8 +32,8 @@
 //! The outbox, the lane's own directory:
 //!
 //! - [`REQUEST`]: the request, made whole as `request.part/` and moved into
-//!   place, which the owner copies to the signing computer;
-//! - [`ANSWER`]: the signer's answer, which the owner copies back as
+//!   place, which the owner copies to his own computer;
+//! - [`ANSWER`]: the signing command's answer, which the owner copies back as
 //!   `answer.part/` and moves into place, as every writer of the exchange
 //!   makes what it hands over whole before its name is the one read;
 //! - [`RELEASE`]: the signed release, laid out whole as `release.part/` and
@@ -53,8 +56,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_release_record::checks::{CHECKS, statement_name};
+use atomos_release_record::claims::CLAIMS;
 use atomos_release_record::exchange::{
-    self, ANSWER, BUILD, COMMIT, KIND, REFUSED, REQUEST, Request, SIGNED, Unreleased,
+    self, ANSWER, BUILD, COMMIT, KIND, REQUEST, Request, SIGNED, Unreleased,
 };
 use atomos_release_record::provenance::{Release, STATEMENT_FILE, Unattested};
 use atomos_release_record::sums::{Digest, Entry, SUMS, Sums};
@@ -285,8 +289,14 @@ pub fn request(asked: &Asked<'_>) -> Result<Outcome, Error> {
         }
         Some(_) | None => {}
     }
+    // The claims the release VM's build wrote of its tested run, carried
+    // as they are: the signing command holds them to the statement.
+    let claims = match exchange::read(&asked.build.join(CLAIMS)) {
+        Ok(claims) => claims,
+        Err(unreleased) => return Ok(Outcome::Refused(Refusal::Unreleased(unreleased))),
+    };
     let request = asked.outbox.join(REQUEST);
-    let asking = asking(&commit, &release);
+    let asking = asking(&commit, &release, claims);
     if standing(&request, &asking) {
         return Ok(Outcome::Waiting(request));
     }
@@ -294,10 +304,10 @@ pub fn request(asked: &Asked<'_>) -> Result<Outcome, Error> {
     Ok(Outcome::Requested(request))
 }
 
-/// The files of the request of `commit` for `release`, each its path in
-/// the request and its bytes, in the order [`exchange::REQUESTED`] names
-/// them.
-fn asking(commit: &str, release: &Release) -> Vec<(String, Vec<u8>)> {
+/// The files of the request of `commit` for `release` and its tested run's
+/// `claims`, each its path in the request and its bytes, in the order
+/// [`exchange::REQUESTED`] names them.
+fn asking(commit: &str, release: &Release, claims: Vec<u8>) -> Vec<(String, Vec<u8>)> {
     vec![
         (
             KIND.to_owned(),
@@ -309,6 +319,7 @@ fn asking(commit: &str, release: &Release) -> Vec<(String, Vec<u8>)> {
             format!("{BUILD}/{STATEMENT_FILE}"),
             release.statement().written().into_bytes(),
         ),
+        (format!("{BUILD}/{CLAIMS}"), claims),
     ]
 }
 
@@ -322,14 +333,13 @@ fn standing(request: &Path, asking: &[(String, Vec<u8>)]) -> bool {
         .all(|(name, bytes)| exchange::read(&request.join(name)).is_ok_and(|read| read == *bytes))
 }
 
-/// `line` without the priority a program of atomos writes before a line
-/// where its standard error is no journal's stream, `<N>` (sd-daemon(3)):
-/// the verifier's words alone.
-fn unprefixed(line: &str) -> &str {
-    line.strip_prefix('<')
-        .and_then(|rest| rest.split_once('>'))
-        .filter(|(level, _)| level.len() == 1 && level.bytes().all(|byte| byte.is_ascii_digit()))
-        .map_or(line, |(_, text)| text)
+/// `line` without the label atomos-output writes before a command's last
+/// word where nothing is drawn ([`atomos_output::ERROR`]): the verifier's
+/// words alone.
+fn unlabelled(line: &str) -> &str {
+    line.strip_prefix(atomos_output::ERROR)
+        .and_then(|rest| rest.strip_prefix(' '))
+        .unwrap_or(line)
 }
 
 /// Whether the answer in `outbox` is laid out: its two signatures the ones
@@ -396,7 +406,7 @@ fn checked(
         1 => {
             removed(&part)?;
             Ok(Outcome::Refused(Refusal::Rejected(
-                unprefixed(errors.lines().last().unwrap_or_default()).to_owned(),
+                unlabelled(errors.lines().last().unwrap_or_default()).to_owned(),
             )))
         }
         status => {
@@ -447,9 +457,9 @@ fn elsewhere(root: &Path, commit: &str) -> Result<Option<Refusal>, Error> {
 }
 
 /// The files of the answer in `answer` the verifier reads -- the commit, the
-/// list, `CHECKS.txt`, the statement and the two signatures, or the commit
-/// and the refusal -- copied into `part`, each read whole and bounded, a
-/// link refused unread ([`exchange::read`]).
+/// list, `CHECKS.txt`, the statement and the two signatures -- copied into
+/// `part`, each read whole and bounded, a link refused unread
+/// ([`exchange::read`]).
 ///
 /// [`Refusal::Rejected`] where a file of the answer is not there or not
 /// read.
@@ -458,17 +468,13 @@ fn elsewhere(root: &Path, commit: &str) -> Result<Option<Refusal>, Error> {
 ///
 /// Where a copy cannot be written.
 fn taken(answer: &Path, part: &Path, release: &Release) -> Result<Option<Refusal>, Error> {
-    let mut names: Vec<String> = vec![COMMIT.to_owned()];
-    if fs::symlink_metadata(answer.join(REFUSED)).is_ok() {
-        names.push(REFUSED.to_owned());
-    } else {
-        names.extend([
-            SUMS.to_owned(),
-            CHECKS.to_owned(),
-            statement_name(release.statement()),
-        ]);
-        names.extend(SIGNED.iter().map(|name| exchange::signature(name)));
-    }
+    let mut names: Vec<String> = vec![
+        COMMIT.to_owned(),
+        SUMS.to_owned(),
+        CHECKS.to_owned(),
+        statement_name(release.statement()),
+    ];
+    names.extend(SIGNED.iter().map(|name| exchange::signature(name)));
     for name in &names {
         let bytes = match exchange::read(&answer.join(name)) {
             Ok(bytes) => bytes,
@@ -596,27 +602,17 @@ fn unwritten(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
 
 #[cfg(test)]
 mod tests {
-    use super::{unprefixed, verifier};
+    use super::{unlabelled, verifier};
 
-    /// Verifies: REQ-SIGN-205. Technique: partition -- a line with each
-    /// level's prefix, with none, and with words in brackets that are no
-    /// level. Oracle: sd-daemon(3)'s prefixes, `<0>` to `<7>`.
+    /// Verifies: REQ-SIGN-205. Technique: partition -- a line with the
+    /// label, with none, and with words like it that are not it. Oracle:
+    /// atomos-output's `error`, which writes the label and a space before a
+    /// command's last word.
     #[test]
-    fn the_verifier_s_words_are_taken_without_their_priority() {
-        for level in 0..=7 {
-            assert_eq!(
-                unprefixed(&format!("<{level}>refused: why")),
-                "refused: why"
-            );
-        }
-        for line in [
-            "refused: why",
-            "<ab>refused",
-            "<10>refused",
-            "<>refused",
-            "<3",
-        ] {
-            assert_eq!(unprefixed(line), line, "{line}");
+    fn the_verifier_s_words_are_taken_without_their_label() {
+        assert_eq!(unlabelled("error: refused: why"), "refused: why");
+        for line in ["refused: why", "error:refused", "errors: refused", "error"] {
+            assert_eq!(unlabelled(line), line, "{line}");
         }
     }
 

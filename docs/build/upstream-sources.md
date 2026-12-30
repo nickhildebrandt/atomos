@@ -53,6 +53,11 @@ The intake function is the plan's, open to the owner's veto
 - a new series of a project with maintained series -- the kernel's longterm
   lines, up to OpenZFS's `Linux-Maximum` -- after about eight weeks.
 
-No step waits for a person once the item is taken: every version is signed
-autonomously once every test and analysis of its one build is green
-(the owner, 2026-12-23 02:29; a release built once, 2026-12-24 00:10).
+No step waits for a person once the item is taken but the signature:
+every version is signed by the owner himself, with the release key, by
+his command, once every test and analysis of its one build is green (the
+owner, 2026-12-29 11:42, D-20261229-1147-8; a release built once,
+2026-12-24 00:10). *(Amended 2026-12-30, block ownersigns: until then
+this page had every version "signed autonomously", the owner's
+D-20261223-0229 of 2026-12-23 02:29, which D-20261229-1147-8
+supersedes.)*

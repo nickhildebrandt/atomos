@@ -39,9 +39,14 @@
 //!
 //! What it leaves, under `<builds>/`:
 //!
-//! - `<commit>/`: the artefacts, `SHA256SUMS` over them, and
-//!   `provenance.json`, made whole under `<commit>.part/` and moved there in
-//!   one step; a commit built already is not built again;
+//! - `<commit>/`: the artefacts, `SHA256SUMS` over them, `provenance.json`
+//!   and, of the release VM's build, `claims` -- the claims the stage-3 run
+//!   it packages answered, read from that run's records
+//!   ([`crate::claims::answered`]) and recorded by the statement by their
+//!   SHA-256, so that a release is signed by the claims its run held and
+//!   by no others (decision 0115 as amended 2026-12-30, D-20261229-1348-3)
+//!   -- made whole under `<commit>.part/` and moved there in one step; a
+//!   commit built already is not built again;
 //! - `<commit>.work/`: the build's log, and a rebuild's checkout, kept as
 //!   evidence while the build is kept, a rebuild's target directory removed
 //!   as the next build starts;
@@ -59,6 +64,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use atomos_output::Output;
+use atomos_release_record::claims::CLAIMS;
 use atomos_release_record::exchange::is_commit;
 use atomos_release_record::provenance::{Environment, Made, Source, Statement};
 use atomos_release_record::sums::{Digest, Entry, Sums, valid_name};
@@ -304,6 +310,23 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// The stage-3 run it names has no directory among the checkout's runs.
+    #[error(
+        "the stage-3 run {run} has no directory {}: the release VM's build names the run whose programs it packages, as the run's directory is named, and reads the claims it answered there",
+        path.display()
+    )]
+    Untested {
+        /// The run named.
+        run: String,
+        /// Where its directory would be.
+        path: PathBuf,
+    },
+    /// The run's records could not be read for its claims.
+    #[error("the claims of the run it packages could not be read")]
+    Unclaimed(#[source] crate::claims::Error),
+    /// The run's claims could not be written in their form.
+    #[error("the claims of the run it packages cannot be written in their form")]
+    Unwritable(#[source] atomos_tsv::Unwritable),
     /// A program said what it should not.
     #[error("{program} failed: {said}")]
     Refused {
@@ -338,6 +361,9 @@ pub struct Asked<'a> {
     pub builds: &'a Path,
     /// The stage-3 run that tested what the release VM packages.
     pub tested_by: Option<&'a str>,
+    /// The checkout's runs, `<target>/ci` ([`runs`]): the run
+    /// [`Asked::tested_by`] names keeps its records there.
+    pub runs: &'a Path,
     /// How long `ci/release-package.sh` may take: [`WITHIN`].
     pub within: Duration,
     /// The stop flag of the job that builds it -- stage 3's, whose last
@@ -359,6 +385,7 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
         revision,
         builds,
         tested_by,
+        runs,
         within,
         stop,
     } = *asked;
@@ -411,6 +438,7 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
     let sums = summed(&out)?;
     let part = builds.join(format!("{commit}.part"));
     fs::create_dir_all(&part).map_err(unmade(&part))?;
+    let claims = tested_by.map(|run| claimed(runs, run, &part)).transpose()?;
     for entry in sums.entries() {
         let to = part.join(&entry.name);
         // Into the release's part directory, which this build made new.
@@ -432,6 +460,7 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
             environment: environment.word().to_owned(),
             surroundings: surroundings.said(),
             tested_by: tested_by.map(str::to_owned),
+            claims,
             host: host(&machine::Kernel::this().hostname),
             invocation: format!("{commit}-{}", environment.word()),
             times: (started.instant(), now().instant()),
@@ -445,6 +474,46 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
     )?;
     moved(Name::path(&part), Name::path(&done), Existing::Replaced).map_err(unmade(&done))?;
     Ok(Built::Now(done))
+}
+
+/// The checkout at `root`'s runs: its target directory's `ci/` --
+/// `CARGO_TARGET_DIR` where it is named, `target/` beneath `root` else --
+/// where a run of the CI keeps its directory, by its name.
+#[must_use]
+pub fn runs(root: &Path) -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR")
+        .filter(|directory| !directory.is_empty())
+        .map_or_else(|| root.join("target"), PathBuf::from)
+        .join("ci")
+}
+
+/// The claims the stage-3 run `run` answered, read from its records in
+/// `runs` ([`crate::claims::answered`]) and written into the build's part
+/// `part` as [`CLAIMS`], readable as every release file is: their SHA-256,
+/// which the statement records.
+fn claimed(runs: &Path, run: &str, part: &Path) -> Result<Digest, Error> {
+    let directory = runs.join(run);
+    if !directory.is_dir() {
+        return Err(Error::Untested {
+            run: run.to_owned(),
+            path: directory,
+        });
+    }
+    let claims = crate::claims::answered(&directory.join(crate::run::RECORDS), run)
+        .map_err(Error::Unclaimed)?;
+    let path = part.join(CLAIMS);
+    let bytes = claims.written().map_err(Error::Unwritable)?;
+    // Made new: an artefact of the same name is the build's error, never
+    // overwritten (`provenance::reserved` refuses it at the release).
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .and_then(|mut file| std::io::Write::write_all(&mut file, &bytes))
+        .map_err(unmade(&path))?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).map_err(unmade(&path))?;
+    // Summed as written, read back as every artefact is ([`summed`]).
+    Digest::of_file(&path).map_err(|source| Error::Unread { path, source })
 }
 
 /// The commit in `checkout`: a rebuild's cloned from `root` and checked

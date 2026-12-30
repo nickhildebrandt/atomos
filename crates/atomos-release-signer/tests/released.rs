@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The release signer end to end (decision 0115 as amended on 2026-12-24
-//! and 2026-12-28; the owner, 2026-12-23 06:52 and 2026-12-27 15:26,
-//! D-20261223-0652-2, D-20261227-1526-9; Q-410): the lane on a publishing
-//! builder of the test's own (`atomos_ci::release::lane`), the request and
-//! the answer carried between its outbox and the signer's exchange as the
-//! owner carries them -- copied whole under a part's name, then moved to
-//! their own -- the signer as the program its unit runs,
-//! `atomos-release-signer sign`, with a key seed of the test's own in its
-//! credentials directory -- never the project's -- the lane taking the
-//! answer by the same program's `verify` and laying the signed release out,
-//! and that directory served by a plain static web server and checked by a
-//! client that knows the public half alone. The seam's own refusals and the
-//! verifier's on forged answers are held through the library; the units
-//! that run the program are read as they ship in `ci/jobs/`.
+//! The owner's signing end to end (decision 0115 as amended on 2026-12-24,
+//! 2026-12-28 and 2026-12-30; the owner, 2026-12-23 06:52, 2026-12-27 15:26
+//! and 2026-12-29 11:42, D-20261223-0652-2, D-20261227-1526-9,
+//! D-20261229-1147-8; Q-410): the lane on a publishing builder of the
+//! test's own (`atomos_ci::release::lane`), the request copied from its
+//! outbox to a place of the owner's and the answer copied back as he
+//! copies them -- whole under a part's name, then moved to their own --
+//! the signing command as he runs it, `atomos-release-signer sign`, as the
+//! test's own account with a key file of the test's own -- never the
+//! project's -- the lane taking the answer by the same program's `verify`
+//! and laying the signed release out, and that directory served by a plain
+//! static web server and checked by a client that knows the public half
+//! alone. The seam's own refusals and the verifier's on forged answers are
+//! held through the library.
 
 use std::ffi::OsStr;
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
 use atomos_ci::process::Program;
@@ -25,13 +25,13 @@ use atomos_ci::release::held::FEATURES;
 use atomos_ci::release::lane::{self, Asked, Outcome, PUBLIC_KEY, Refusal};
 use atomos_cryptography::signature::{Namespace, PublicKey, SigningKey};
 use atomos_release_record::checks::CHECKS;
+use atomos_release_record::claims::{CLAIMS, Claims, HELD, Malformed};
 use atomos_release_record::exchange::{
-    ANSWER, BUILD, COMMIT, KIND, LONGEST_FILE, REFUSED, REQUEST, Request, SIGNING, Unreleased, part,
+    ANSWER, BUILD, COMMIT, KIND, LONGEST_FILE, REQUEST, Request, Unreleased, part,
 };
 use atomos_release_record::provenance::{Made, STATEMENT_FILE, Side, Statement, Unattested};
 use atomos_release_record::sums::{Digest, Entry, SUMS};
-use atomos_release_signer::key::CREDENTIAL;
-use atomos_release_signer::seam::{self, Answer, Refused};
+use atomos_release_signer::seam::{self, Answer, LOCKED, Refused};
 use atomos_release_signer::verify::{self, Rejected};
 use atomos_secret::Key;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -39,6 +39,11 @@ use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::{Strategy, prop, prop_assert, prop_assert_eq};
 use proptest::proptest;
+
+/// The account the tests run as: the owner, who signs.
+fn me() -> u32 {
+    atomos_syscall::process::geteuid().as_raw()
+}
 
 /// The program, as cargo built it for these tests.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-release-signer");
@@ -158,6 +163,13 @@ fn builder(directory: &Path, host: &str, commit: &str, listed: &[Entry]) -> Path
     let mut sorted = listed.to_vec();
     sorted.sort();
     let release = host == RELEASE_VM;
+    // The release VM's build writes the claims its tested run answered
+    // beside its list and records them by their SHA-256 (`release build`):
+    // here, a run that held every claim of the lock.
+    let claims = release.then(|| locked().written().expect("written"));
+    if let Some(claims) = &claims {
+        fs::write(place.join(CLAIMS), claims).expect("written");
+    }
     let statement = Statement::of(
         &Made {
             commit: commit.to_owned(),
@@ -168,6 +180,7 @@ fn builder(directory: &Path, host: &str, commit: &str, listed: &[Entry]) -> Path
             environment: if release { "reference" } else { "changed" }.to_owned(),
             surroundings: Vec::new(),
             tested_by: release.then(|| RUN.to_owned()),
+            claims: claims.as_deref().map(Digest::of_content),
             host: host.to_owned(),
             invocation: "test".to_owned(),
             times: (
@@ -195,67 +208,102 @@ fn restated(directory: &Path, change: impl FnOnce(&mut Statement)) {
     fs::write(path, said.written()).expect("written");
 }
 
-/// The file the owner keeps beside the credentials directory
-/// `credentials`, which `LoadCredential=` loaded the copy in it from.
-fn kept(credentials: &Path) -> PathBuf {
-    credentials.with_extension("key")
-}
-
-/// A release key of the test's own, made from the seed of `byte`: its
-/// seed in the file the owner keeps (0600, [`kept`]) and in a credentials
-/// directory as `LoadCredential=` lays it (0400), and its public half as
-/// the repository keeps it (`release-key.pem`) in a keys directory. The
-/// credentials directory, the keys directory and the key.
+/// A release key of the test's own, made from the seed of `byte`: its seed
+/// in a file of the test's account's alone (0600), as the owner keeps his,
+/// and its public half as the repository keeps it (`release-key.pem`) in a
+/// keys directory. The key's file, the keys directory and the key.
 fn key(directory: &Path, name: &str, byte: u8) -> (PathBuf, PathBuf, SigningKey) {
-    let credentials = directory.join(format!("{name}-credentials"));
+    let file = directory.join(format!("{name}.key"));
     let keys = directory.join(format!("{name}-keys"));
-    fs::create_dir_all(&credentials).expect("made");
     fs::create_dir_all(&keys).expect("made");
-    fs::write(kept(&credentials), [byte; 32]).expect("written");
-    fs::set_permissions(kept(&credentials), fs::Permissions::from_mode(0o600)).expect("its mode");
-    let seed = credentials.join(CREDENTIAL);
-    fs::write(&seed, [byte; 32]).expect("written");
-    fs::set_permissions(&seed, fs::Permissions::from_mode(0o400)).expect("its mode");
+    fs::write(&file, [byte; 32]).expect("written");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).expect("its mode");
     let signing = SigningKey::from_seed(&Key::new(Box::new([byte; 32]))).expect("a key");
     fs::write(
         keys.join(PUBLIC_KEY),
         signing.public().to_pem().expect("its PEM"),
     )
     .expect("written");
-    (credentials, keys, signing)
+    (file, keys, signing)
 }
 
-/// The program run with `arguments`, the credentials directory
-/// `credentials` where one is given: its status and what it said on its
-/// standard output and error.
-///
-/// It runs as its unit's manager reads the key: the files the test made
-/// are root's (`unshare --map-root-user` maps the test's account to root in
-/// a user namespace of its own), and the program has no capability there
-/// (`setpriv` empties its bounding and inheritable sets), so that it reads
-/// and writes by the files' modes alone, as the signer's unit does.
-fn signer(arguments: &[&OsStr], credentials: Option<&Path>) -> (Option<i32>, Vec<u8>, String) {
-    let mut run = Run::new("unshare")
-        .args([
-            "--user",
-            "--map-root-user",
-            "setpriv",
-            "--bounding-set=-all",
-            "--inh-caps=-all",
-            PROGRAM,
-        ])
-        .args(arguments)
-        .env_remove("CREDENTIALS_DIRECTORY")
-        .timeout(Timeout::Answer);
-    if let Some(credentials) = credentials {
-        run = run.env("CREDENTIALS_DIRECTORY", credentials);
-    }
-    let said = run.output().expect("the program ran");
+/// The program run with `arguments` as the owner runs it, as the test's own
+/// account: its status and what it said on its standard output and error.
+fn signer(arguments: &[&OsStr]) -> (Option<i32>, Vec<u8>, String) {
+    said(Run::new(PROGRAM).args(arguments))
+}
+
+/// The program run with `arguments` as root: the test's account mapped to
+/// root in a user namespace of its own (`unshare --map-root-user`), with no
+/// capability there (`setpriv` empties its bounding and inheritable sets).
+fn as_root(arguments: &[&OsStr]) -> (Option<i32>, Vec<u8>, String) {
+    said(
+        Run::new("unshare")
+            .args([
+                "--user",
+                "--map-root-user",
+                "setpriv",
+                "--bounding-set=-all",
+                "--inh-caps=-all",
+                PROGRAM,
+            ])
+            .args(arguments),
+    )
+}
+
+/// What `run` came to: its status, its standard output and its standard
+/// error.
+fn said(run: Run) -> (Option<i32>, Vec<u8>, String) {
+    let said = run
+        .timeout(Timeout::Answer)
+        .output()
+        .expect("the program ran");
     (
         said.status.code(),
         said.stdout,
         String::from_utf8_lossy(&said.stderr).into_owned(),
     )
+}
+
+/// The claims of a run that held every claim of the screen lock
+/// ([`LOCKED`]), as the request carries them: what a run that tested a
+/// version which may be signed says (D-20261229-1348-3).
+fn locked() -> Claims {
+    LOCKED
+        .iter()
+        .fold(Claims::of(RUN), |claims, id| claims.with(id, HELD))
+}
+
+/// The claims `claims` -- a table's bytes -- laid in the build in `build`
+/// and recorded by its statement, as the release VM's build writes and
+/// records the claims its run answered: what the statement covers.
+fn recorded(build: &Path, claims: &[u8]) {
+    fs::write(build.join(CLAIMS), claims).expect("written");
+    restated(build, |said| {
+        let recorded = said
+            .predicate
+            .build_definition
+            .resolved_dependencies
+            .iter_mut()
+            .find(|dependency| dependency.name.as_deref() == Some(CLAIMS))
+            .expect("the claims recorded");
+        recorded.digest.sha256 = Some(Digest::of_content(claims).as_str().to_owned());
+    });
+}
+
+/// Every directory under `directory`, itself among them, given 0755 and
+/// every file 0644, whatever mask they were made under: the owner's alone
+/// to write, as a request he copied is.
+fn tidied(directory: &Path) {
+    fs::set_permissions(directory, fs::Permissions::from_mode(0o755)).expect("its mode");
+    for entry in fs::read_dir(directory).expect("read") {
+        let entry = entry.expect("an entry");
+        if entry.file_type().expect("its type").is_dir() {
+            tidied(&entry.path());
+        } else {
+            fs::set_permissions(entry.path(), fs::Permissions::from_mode(0o644)).expect("its mode");
+        }
+    }
 }
 
 /// The publishing builder's outbox in `directory`.
@@ -288,6 +336,7 @@ fn copied(from: &Path, to: &Path) {
             fs::copy(entry.path(), &target).expect("copied");
         }
     }
+    tidied(to);
 }
 
 /// A run of the lane on `commit`'s build `build`, its outbox `outbox`, its
@@ -304,33 +353,39 @@ fn lane_run(root: &Path, (commit, build): (&str, &Path), outbox: &Path, keys: &P
     .expect("the outbox is writable")
 }
 
-/// The signer run on `exchange` as its unit runs it, with the key in
-/// `credentials`: its status and what it said.
-fn signed_in(exchange: &Path, credentials: &Path) -> (Option<i32>, String) {
-    let (status, _, errors) = signer(
-        &[
-            OsStr::new("sign"),
-            exchange.as_os_str(),
-            kept(credentials).as_os_str(),
-        ],
-        Some(credentials),
-    );
+/// The signing command run as the owner runs it, on the request in
+/// `request` with the key in `key_file`: its status and what it said.
+fn signed_by(request: &Path, key_file: &Path) -> (Option<i32>, String) {
+    let (status, _, errors) = signer(&[
+        OsStr::new("sign"),
+        request.as_os_str(),
+        key_file.as_os_str(),
+    ]);
     (status, errors)
 }
 
-/// The whole way of a release's signature: the lane asks, the owner
-/// carries the request to the signing computer, the signer signs as its
-/// unit runs it, the owner carries the answer back, and the lane takes it.
-/// What the lane's second run came to, and the outbox.
+/// The lane's request in `outbox` copied to the owner's place `place` as he
+/// copies it -- the claims its build recorded carried in it by the lane:
+/// the request there.
+fn copied_to_the_owner(outbox: &Path, place: &Path) -> PathBuf {
+    fs::create_dir_all(place).expect("made");
+    let request = place.join(REQUEST);
+    carried(&outbox.join(REQUEST), &request);
+    tidied(place);
+    request
+}
+
+/// The whole way of a release's signature: the lane asks, the owner copies
+/// the request to his own computer, signs it there by his command, copies
+/// the answer back, and the lane takes it. What the lane's second run came
+/// to, and the outbox.
 fn signed_end_to_end(
     root: &Path,
     (commit, build): (&str, &Path),
-    (credentials, keys): (&Path, &Path),
+    (key_file, keys): (&Path, &Path),
     place: &Path,
 ) -> (Outcome, PathBuf) {
     let outbox = outbox_at(place);
-    let exchange = place.join("exchange");
-    fs::create_dir_all(&exchange).expect("made");
     let asked = lane_run(root, (commit, build), &outbox, keys);
     assert!(
         matches!(&asked, Outcome::Requested(request) if *request == outbox.join(REQUEST)),
@@ -342,12 +397,13 @@ fn signed_end_to_end(
         matches!(&again, Outcome::Waiting(request) if *request == outbox.join(REQUEST)),
         "{again:?}"
     );
-    carried(&outbox.join(REQUEST), &exchange.join(REQUEST));
-    let (status, errors) = signed_in(&exchange, credentials);
+    let owner = place.join("owner");
+    let request = copied_to_the_owner(&outbox, &owner);
+    let (status, errors) = signed_by(&request, key_file);
     assert!(matches!(status, Some(0 | 1)), "{status:?}: {errors}");
-    assert!(!exchange.join(REQUEST).exists());
-    assert!(!exchange.join(SIGNING).exists());
-    carried(&exchange.join(ANSWER), &outbox.join(ANSWER));
+    if owner.join(ANSWER).exists() {
+        carried(&owner.join(ANSWER), &outbox.join(ANSWER));
+    }
     (lane_run(root, (commit, build), &outbox, keys), outbox)
 }
 
@@ -394,35 +450,39 @@ fn mode(path: &Path) -> u32 {
     fs::metadata(path).expect("there").permissions().mode() & 0o7777
 }
 
-/// Verifies: REQ-SIGN-206, REQ-SIGN-205, REQ-SIGN-204, REQ-SIGN-218,
+/// Verifies: REQ-SIGN-206, REQ-SIGN-205, REQ-SIGN-229, REQ-SIGN-218,
 /// REQ-SIGN-161. Technique: state transition, end to end. Oracle:
 /// the SHA-256 of each file read back and the composite's verification
 /// under each namespace.
 #[test]
 fn a_release_build_that_attests_its_commit_is_signed_end_to_end_and_laid_out_whole() {
-    // Specification (decision 0115 as amended 2026-12-28; D-20261227-1526-9;
-    // Q-410; the composite's forms, decision 0353): the one build asked for
-    // by the lane, the request carried to the signing computer, signed by
-    // the signer's program, the answer carried back, taken by the lane and
-    // the release laid out whole for the web space. Oracles: the SHA-256 of
-    // each file read back, for the statement's sum in CHECKS.txt and for
-    // each artefact laid out, and the composite's own verification under
-    // each namespace -- the list's signature verifies as a list's and not
-    // as CHECKS.txt's, and the other way round.
+    // Specification (decision 0115 as amended 2026-12-28 and 2026-12-30;
+    // D-20261229-1147-8; Q-410; the composite's forms, decision 0353): the
+    // one build asked for by the lane, the request copied to the owner's
+    // computer, signed by his command, the answer copied back, taken by the
+    // lane and the release laid out whole for the web space. Oracles: the
+    // SHA-256 of each file read back, for the statement's sum in CHECKS.txt
+    // and for each artefact laid out, and the composite's own verification
+    // under each namespace -- the list's signature verifies as a list's and
+    // not as CHECKS.txt's, and the other way round.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let (build, listed) = release_build_of(directory.path(), &commit, &ARTEFACTS);
-    let (credentials, keys, signing) = key(directory.path(), "release", 7);
-    let (outcome, outbox) = signed_end_to_end(
-        &root,
-        (&commit, &build),
-        (&credentials, &keys),
-        &directory.path().join("way"),
-    );
+    let (key_file, keys, signing) = key(directory.path(), "release", 7);
+    let way = directory.path().join("way");
+    let (outcome, outbox) = signed_end_to_end(&root, (&commit, &build), (&key_file, &keys), &way);
     let Outcome::Signed(release) = outcome else {
         panic!("not signed: {outcome:?}");
     };
     assert_eq!(release, outbox.join(lane::RELEASE));
+    // On the owner's computer: the request he copied and the answer beside
+    // it, nothing else; the answer everyone's to read, as he copies it.
+    let owner = way.join("owner");
+    assert_eq!(names_in(&owner), [ANSWER, REQUEST]);
+    assert_eq!(mode(&owner.join(ANSWER)), 0o755);
+    for name in names_in(&owner.join(ANSWER)) {
+        assert_eq!(mode(&owner.join(ANSWER).join(&name)), 0o644, "{name}");
+    }
     let published = format!("provenance.{RELEASE_VM}.json");
     assert_eq!(
         names_in(&release),
@@ -499,9 +559,8 @@ fn a_release_build_that_attests_its_commit_is_signed_end_to_end_and_laid_out_who
         .iter()
         .map(|name| fs::read(release.join(name)).expect("read"))
         .collect();
-    let keys_again = keys.clone();
     assert!(matches!(
-        lane_run(&root, (&commit, &build), &outbox, &keys_again),
+        lane_run(&root, (&commit, &build), &outbox, &keys),
         Outcome::Signed(_)
     ));
     let after: Vec<Vec<u8>> = names_in(&release)
@@ -534,6 +593,117 @@ fn fetched(served: &atomos_testkit::served::Served, name: &str) -> Vec<u8> {
     said.stdout
 }
 
+/// The shell blocks of docs/releases.md's section "Checking a release",
+/// each as the page writes it, in their order.
+fn the_page_s_checks() -> Vec<String> {
+    let page =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/releases.md"))
+            .expect("the releases page");
+    let section = page
+        .split_once("\n## Checking a release\n")
+        .and_then(|(_, rest)| rest.split("\n## ").next())
+        .expect("the section");
+    let mut blocks = Vec::new();
+    let mut lines = section.lines();
+    while let Some(line) = lines.next() {
+        if line.trim() == "```sh" {
+            let block: Vec<&str> = lines
+                .by_ref()
+                .take_while(|line| line.trim() != "```")
+                .map(str::trim_start)
+                .collect();
+            blocks.push(block.join("\n"));
+        }
+    }
+    blocks
+}
+
+/// `script` run by `sh -e` in `directory`: whether it succeeded, and what it
+/// said on its standard output.
+fn shell(directory: &Path, script: &str) -> (bool, String) {
+    let said = Run::new("sh")
+        .args(["-e", "-c", script])
+        .current_dir(directory)
+        .timeout(Timeout::Answer)
+        .output()
+        .expect("sh ran");
+    (
+        said.status.success(),
+        String::from_utf8_lossy(&said.stdout).into_owned(),
+    )
+}
+
+/// Verifies: REQ-SIGN-218, REQ-SIGN-206. Technique: end to end, scenario;
+/// a breaker. Oracle: the page's own commands as it writes them, run by
+/// OpenSSL and coreutils: the fingerprint the key's DER sums to, and each
+/// half of each signature verified -- and a list changed by one byte not.
+#[test]
+fn a_downloaded_release_is_checked_by_the_page_s_own_openssl_commands() {
+    // Scenario (Q-410, docs/releases.md "Checking a release"): a user with
+    // OpenSSL 3.5 and coreutils alone, in a directory holding the laid-out
+    // release and the public half, runs the page's blocks in order; then
+    // the same for CHECKS.txt as the page says to change them.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = repository(directory.path(), Some(ROOTED));
+    let (build, _) = release_build_of(directory.path(), &commit, &ARTEFACTS);
+    let (key_file, keys, signing) = key(directory.path(), "release", 7);
+    let (outcome, _) = signed_end_to_end(
+        &root,
+        (&commit, &build),
+        (&key_file, &keys),
+        &directory.path().join("way"),
+    );
+    let Outcome::Signed(release) = outcome else {
+        panic!("not signed: {outcome:?}");
+    };
+    let blocks = the_page_s_checks();
+    assert_eq!(blocks.len(), 5, "{blocks:?}");
+    let checked = |name: &str, change: &dyn Fn(&str) -> String| {
+        let download = directory.path().join(name);
+        copied(&release, &download);
+        fs::copy(keys.join(PUBLIC_KEY), download.join("release-key.pem")).expect("copied");
+        let mut said = String::new();
+        for block in &blocks {
+            let (succeeded, out) = shell(&download, &change(block));
+            said.push_str(&out);
+            if !succeeded {
+                return (false, said, download);
+            }
+        }
+        (true, said, download)
+    };
+    let (verified, said, _) = checked("sums", &str::to_owned);
+    assert!(verified, "{said}");
+    assert!(
+        said.contains(&format!("{} *key.der", signing.public().fingerprint())),
+        "the fingerprint: {said}"
+    );
+    assert!(said.contains("Signature Verified Successfully"), "{said}");
+    assert!(said.contains("Verified OK"), "{said}");
+    // CHECKS.txt, as the page says: its file in place of the list's in
+    // steps 3 to 5, and its context, 24 bytes long.
+    let for_checks = |block: &str| {
+        block.replace("SHA256SUMS", "CHECKS.txt").replace(
+            "printf '\\026%s' atomos/release-sums/v1",
+            "printf '\\030%s' atomos/release-checks/v1",
+        )
+    };
+    let (verified, said, _) = checked("checks", &for_checks);
+    assert!(verified, "{said}");
+    assert!(said.contains("Verified OK"), "{said}");
+    // A breaker: the list changed by one byte fails the check.
+    let broken = directory.path().join("broken");
+    let (verified, said, download) = checked("broken", &|block: &str| {
+        if block.contains("head -c 4627 SHA256SUMS.sig") {
+            format!("printf x >> SHA256SUMS\n{block}")
+        } else {
+            block.to_owned()
+        }
+    });
+    assert!(!verified, "{said}");
+    assert_eq!(download, broken);
+}
+
 /// Verifies: REQ-SIGN-218, REQ-SIGN-206. Technique: end to end, scenario.
 /// Oracle: the one check of a published release (`verify::signed`) with
 /// the published public half alone, and the SHA-256 of each file fetched.
@@ -552,11 +722,11 @@ fn a_laid_out_release_is_taken_whole_from_a_plain_static_web_server_by_its_publi
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let (build, _) = release_build_of(directory.path(), &commit, &ARTEFACTS);
-    let (credentials, keys, signing) = key(directory.path(), "release", 7);
+    let (key_file, keys, signing) = key(directory.path(), "release", 7);
     let (outcome, _) = signed_end_to_end(
         &root,
         (&commit, &build),
-        (&credentials, &keys),
+        (&key_file, &keys),
         &directory.path().join("way"),
     );
     let Outcome::Signed(release) = outcome else {
@@ -644,19 +814,17 @@ fn an_artefact_changed_after_its_request_is_refused_and_nothing_is_laid_out() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let (build, _) = release_build_of(directory.path(), &commit, &ARTEFACTS);
-    let (credentials, keys, _) = key(directory.path(), "release", 7);
+    let (key_file, keys, _) = key(directory.path(), "release", 7);
     let place = directory.path().join("way");
     let outbox = outbox_at(&place);
-    let exchange = place.join("exchange");
-    fs::create_dir_all(&exchange).expect("made");
     assert!(matches!(
         lane_run(&root, (&commit, &build), &outbox, &keys),
         Outcome::Requested(_)
     ));
-    carried(&outbox.join(REQUEST), &exchange.join(REQUEST));
-    let (status, errors) = signed_in(&exchange, &credentials);
+    let request = copied_to_the_owner(&outbox, &place.join("owner"));
+    let (status, errors) = signed_by(&request, &key_file);
     assert_eq!(status, Some(0), "{errors}");
-    carried(&exchange.join(ANSWER), &outbox.join(ANSWER));
+    carried(&place.join("owner").join(ANSWER), &outbox.join(ANSWER));
     fs::write(build.join(PACKAGE), b"another package\n").expect("changed");
     let outcome = lane_run(&root, (&commit, &build), &outbox, &keys);
     assert!(
@@ -672,100 +840,84 @@ fn an_artefact_changed_after_its_request_is_refused_and_nothing_is_laid_out() {
 /// verification by the published public half.
 #[test]
 fn a_signature_by_a_key_that_is_not_the_project_s_is_refused_by_the_lane() {
-    // The signing computer holds another key than the public half the
-    // repository keeps: signed, carried back, and refused by the lane's
-    // verifier as no release, naming the list's signature.
+    // The owner signs with another key than the public half the repository
+    // keeps: signed, copied back, and refused by the lane's verifier as no
+    // release, naming the list's signature.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let (build, _) = release_build_of(directory.path(), &commit, &ARTEFACTS);
-    let (credentials, _, _) = key(directory.path(), "held", 7);
+    let (held, _, _) = key(directory.path(), "held", 7);
     let (_, published, _) = key(directory.path(), "published", 8);
     let (outcome, outbox) = signed_end_to_end(
         &root,
         (&commit, &build),
-        (&credentials, &published),
+        (&held, &published),
         &directory.path().join("way"),
     );
     assert!(
         matches!(&outcome, Outcome::Refused(Refusal::Rejected(said))
-            if said == "[release-signer-answer-rejected] atomos-release-signer: the signature of SHA256SUMS does not verify with the release key's public half"),
+            if said == "the signature of SHA256SUMS does not verify with the release key's public half"),
         "{outcome:?}"
     );
     assert!(!outbox.join(lane::RELEASE).exists());
 }
 
-/// Verifies: REQ-SIGN-205, REQ-SIGN-160. Technique: state transition. Oracle:
-/// the exchange module's protocol.
+/// Verifies: REQ-SIGN-229, REQ-SIGN-160. Technique: state transition.
+/// Oracle: the seam's protocol: a refusal writes nothing; the request
+/// copied again is signed.
 #[test]
-fn a_refusal_of_the_signer_s_reaches_the_lane_and_stays_until_a_person_clears_it() {
-    // State transitions of one exchange's life: a request whose list is
-    // not the one its statement attests (changed in the outbox after the
-    // lane asked) refused by the signer and said by the lane; then the
-    // lane's next request of a good build signed through the same
-    // exchange and outbox.
+fn a_request_changed_on_its_way_is_refused_with_nothing_written_and_signed_once_copied_again() {
+    // State transitions of one request's way: the owner's copy changed on
+    // its way (its list not the one its statement attests) -> the command
+    // refuses, saying why, writes nothing, and the lane waits; the request
+    // copied again from the outbox -> signed, copied back, laid out.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let (build, _) = release_build_of(directory.path(), &commit, &ARTEFACTS);
-    let (credentials, keys, _) = key(directory.path(), "release", 7);
+    let (key_file, keys, _) = key(directory.path(), "release", 7);
     let place = directory.path().join("way");
     let outbox = outbox_at(&place);
-    let exchange = place.join("exchange");
-    fs::create_dir_all(&exchange).expect("made");
     assert!(matches!(
         lane_run(&root, (&commit, &build), &outbox, &keys),
         Outcome::Requested(_)
     ));
+    let owner = place.join("owner");
+    let request = copied_to_the_owner(&outbox, &owner);
     fs::write(
-        outbox.join(REQUEST).join(BUILD).join(SUMS),
+        request.join(BUILD).join(SUMS),
         listing(&entries(&[(PACKAGE, B)])),
     )
     .expect("written");
-    carried(&outbox.join(REQUEST), &exchange.join(REQUEST));
-    let (status, errors) = signed_in(&exchange, &credentials);
+    let (status, errors) = signed_by(&request, &key_file);
     assert_eq!(status, Some(1), "{errors}");
     assert!(
         errors.contains(
-            "refused: the release build's statement is not about exactly the artefacts of its list"
+            "refused, nothing signed: the release build's statement is not about exactly the artefacts of its list"
         ),
         "{errors}"
     );
-    carried(&exchange.join(ANSWER), &outbox.join(ANSWER));
-    let outcome = lane_run(&root, (&commit, &build), &outbox, &keys);
-    assert!(
-        matches!(&outcome, Outcome::Refused(Refusal::Rejected(said))
-            if said.contains("the signer refused: the release build's statement is not about exactly the artefacts of its list")),
-        "{outcome:?}"
-    );
-    // The refusal stays the commit's answer, said by every run (detect and
-    // warn): asked again, the same build is answered the same way. A later
-    // commit's request replaces it; here a person clears it, and the same
-    // commit, asked again, is signed: the signer's new answer takes the
-    // place of its old one in the exchange.
-    let again = lane_run(&root, (&commit, &build), &outbox, &keys);
-    assert!(
-        matches!(&again, Outcome::Refused(Refusal::Rejected(_))),
-        "{again:?}"
-    );
-    fs::remove_dir_all(outbox.join(ANSWER)).expect("cleared by a person");
+    assert_eq!(names_in(&owner), [REQUEST], "nothing written");
     assert!(matches!(
         lane_run(&root, (&commit, &build), &outbox, &keys),
-        Outcome::Requested(_)
+        Outcome::Waiting(_)
     ));
-    carried(&outbox.join(REQUEST), &exchange.join(REQUEST));
-    let (status, errors) = signed_in(&exchange, &credentials);
+    fs::remove_dir_all(&request).expect("removed by the owner");
+    let request = copied_to_the_owner(&outbox, &owner);
+    let (status, errors) = signed_by(&request, &key_file);
     assert_eq!(status, Some(0), "{errors}");
-    carried(&exchange.join(ANSWER), &outbox.join(ANSWER));
+    carried(&owner.join(ANSWER), &outbox.join(ANSWER));
     assert!(matches!(
         lane_run(&root, (&commit, &build), &outbox, &keys),
         Outcome::Signed(_)
     ));
 }
 
-/// A request in `exchange`, made by hand as the owner lays one:
-/// `commit`, and the release VM's build of `listed`. Its build's directory,
-/// for a test to change.
-fn handed(exchange: &Path, commit: &str, listed: &[Entry]) -> PathBuf {
-    let request = exchange.join(REQUEST);
+/// A request in the directory `place`, made as the lane writes one and the
+/// owner copies it: `commit`, and the release VM's build of `listed` with
+/// the claims of a run that held every claim of the lock, which its
+/// statement records. Its build's directory, for a test to change.
+fn handed(place: &Path, commit: &str, listed: &[Entry]) -> PathBuf {
+    let request = place.join(REQUEST);
     fs::create_dir_all(&request).expect("made");
     fs::write(request.join(KIND), format!("{}\n", Request::SIGN_RELEASE)).expect("written");
     fs::write(request.join(COMMIT), format!("{commit}\n")).expect("written");
@@ -776,7 +928,19 @@ fn handed(exchange: &Path, commit: &str, listed: &[Entry]) -> PathBuf {
         Existing::Refused,
     )
     .expect("moved");
+    tidied(place);
     request.join(BUILD)
+}
+
+/// The request in `place` signed by the seam with `key`, which must
+/// refuse it: why, and that nothing beside the request was written.
+fn refused_in(place: &Path, key: &SigningKey) -> Refused {
+    let answer = seam::sign(&place.join(REQUEST), key, me()).expect("answered");
+    let Answer::Refused(refused) = answer else {
+        panic!("signed: {answer:?}");
+    };
+    assert_eq!(names_in(place), [REQUEST], "nothing written: {refused:?}");
+    refused
 }
 
 /// The names of the files in `directory`, in their order as bytes.
@@ -795,281 +959,397 @@ fn names_in(directory: &Path) -> Vec<String> {
     names
 }
 
-/// Verifies: REQ-SIGN-160. Technique: state transition, partition. Oracle: the
-/// exchange module's protocol.
+/// Verifies: REQ-SIGN-160, REQ-SIGN-229, REQ-SIGN-216. Technique:
+/// partition -- each file of a request missing, out of its form, and of
+/// another commit. Oracle: the exchange module's protocol: refused with
+/// nothing signed and nothing written.
 #[test]
-fn the_signer_checks_for_itself_and_signs_nothing_it_was_not_given_to_check() {
-    // State transitions of the seam: no request; a request whose list is
-    // not the one its statement attests, whose list is no list, which names
-    // no commit -- each refused, the refusal and the commit it names (where
-    // it names one) the whole answer; a file planted where the answer is
-    // made gives way. Oracle: the exchange module's protocol.
+fn the_command_checks_for_itself_and_signs_nothing_it_was_not_given_to_check() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (_, _, signing) = key(directory.path(), "release", 7);
-    let exchange = directory.path().join("exchange");
-    fs::create_dir_all(&exchange).expect("made");
+    let listed = entries(&[(PACKAGE, A)]);
+    // No request where it is named.
+    let empty = directory.path().join("empty");
+    fs::create_dir_all(&empty).expect("made");
+    tidied(&empty);
     assert!(matches!(
-        seam::sign(&exchange, &signing),
-        Ok(Answer::Nothing)
+        seam::sign(&empty.join(REQUEST), &signing, me()),
+        Ok(Answer::Refused(Refused::Unreleased(
+            Unreleased::Unread { .. }
+        )))
     ));
-    let refused = |exchange: &Path, names: &[&str]| {
-        let answer = exchange.join(ANSWER);
-        assert_eq!(names_in(&answer), names);
-        fs::read_to_string(answer.join(REFUSED)).expect("the refusal")
+    assert_eq!(names_in(&empty), Vec::<String>::new());
+    // Each file of a request missing.
+    for missing in [
+        KIND.to_owned(),
+        COMMIT.to_owned(),
+        format!("{BUILD}/{SUMS}"),
+        format!("{BUILD}/{STATEMENT_FILE}"),
+        format!("{BUILD}/{CLAIMS}"),
+    ] {
+        let place = directory
+            .path()
+            .join(format!("without-{}", missing.replace('/', "-")));
+        handed(&place, NAMED, &listed);
+        fs::remove_file(place.join(REQUEST).join(&missing)).expect("removed");
+        let refused = refused_in(&place, &signing);
+        assert!(
+            matches!(&refused, Refused::Unreleased(Unreleased::Unread { path, .. }) if path.ends_with(&missing)),
+            "{missing}: {refused:?}"
+        );
+    }
+    // Each out of its form.
+    let malformed = |name: &str, change: &dyn Fn(&Path)| {
+        let place = directory.path().join(name);
+        handed(&place, NAMED, &listed);
+        change(&place.join(REQUEST));
+        refused_in(&place, &signing)
     };
-    let build = handed(&exchange, NAMED, &entries(&[(PACKAGE, A)]));
-    fs::write(build.join(SUMS), listing(&entries(&[(PACKAGE, B)]))).expect("written");
-    let answer = seam::sign(&exchange, &signing).expect("answered");
-    assert!(
-        matches!(
-            answer,
-            Answer::Refused(Refused::Unreleased(Unreleased::Unattested(
-                Unattested::Subjects {
-                    side: Side::Release
-                }
-            )))
-        ),
-        "{answer:?}"
-    );
-    assert_eq!(
-        refused(&exchange, &[COMMIT, REFUSED]),
-        "the release build's statement is not about exactly the artefacts of its list, with their sums\n"
-    );
-    assert_eq!(
-        fs::read_to_string(exchange.join(ANSWER).join(COMMIT)).expect("read"),
-        format!("{NAMED}\n")
-    );
-    assert!(!exchange.join(REQUEST).exists());
-    assert!(!exchange.join(SIGNING).exists());
-    // The answer is moved into place open to the exchange's group, with no
-    // set-group-ID bit the signer's unit refuses to set.
-    assert_eq!(
-        fs::metadata(exchange.join(ANSWER))
-            .expect("there")
-            .permissions()
-            .mode()
-            & 0o7777,
-        0o770
-    );
-
-    let build = handed(&exchange, NAMED, &entries(&[(PACKAGE, A)]));
-    fs::write(build.join(SUMS), "").expect("written");
-    let answer = seam::sign(&exchange, &signing).expect("answered");
-    assert!(
-        matches!(
-            answer,
-            Answer::Refused(Refused::Unreleased(Unreleased::List { .. }))
-        ),
-        "{answer:?}"
-    );
-    assert!(
-        refused(&exchange, &[COMMIT, REFUSED])
-            .starts_with("the release build's SHA256SUMS is not a list of sums")
-    );
-
-    fs::write(exchange.join(format!("{ANSWER}.part")), "planted").expect("written");
-    handed(&exchange, "main", &entries(&[(PACKAGE, A)]));
     assert!(matches!(
-        seam::sign(&exchange, &signing),
-        Ok(Answer::Refused(Refused::Unreleased(Unreleased::NoCommit)))
+        malformed("kind", &|request| fs::write(
+            request.join(KIND),
+            "sign-index\n"
+        )
+        .expect("written")),
+        Refused::Unreleased(Unreleased::Unasked { .. })
     ));
-    assert_eq!(
-        refused(&exchange, &[REFUSED]),
-        "the request names no commit\n"
+    assert!(matches!(
+        malformed("commit", &|request| fs::write(
+            request.join(COMMIT),
+            "main\n"
+        )
+        .expect("written")),
+        Refused::Unreleased(Unreleased::NoCommit)
+    ));
+    assert!(matches!(
+        malformed("list", &|request| fs::write(
+            request.join(BUILD).join(SUMS),
+            ""
+        )
+        .expect("written")),
+        Refused::Unreleased(Unreleased::List { .. })
+    ));
+    assert!(matches!(
+        malformed("statement", &|request| {
+            fs::write(request.join(BUILD).join(STATEMENT_FILE), "no statement\n").expect("written");
+        }),
+        Refused::Unreleased(Unreleased::Statement { line: 1, .. })
+    ));
+    assert!(matches!(
+        malformed("oversized", &|request| {
+            let longest = usize::try_from(LONGEST_FILE).expect("a length");
+            fs::write(request.join(COMMIT), vec![b'a'; longest + 1]).expect("written");
+        }),
+        Refused::Unreleased(Unreleased::Oversized { .. })
+    ));
+}
+
+/// Verifies: REQ-SIGN-160, REQ-SIGN-229, REQ-SIGN-231. Technique: partition
+/// -- a request of another commit than its build: the list not the one its
+/// statement attests, and a statement of another commit than the request
+/// names; claims not the ones the statement records: written by hand beside
+/// the build, a statement that records none; and recorded claims out of
+/// their form: a line without its verdict, claims without the run that
+/// tested them. Oracle: the statement's checks (`provenance::released`),
+/// the claims its statement records and the claims' form: refused with
+/// nothing signed and nothing written.
+#[test]
+fn a_request_of_another_commit_or_with_claims_out_of_form_is_refused_with_nothing_written() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (_, _, signing) = key(directory.path(), "release", 7);
+    let listed = entries(&[(PACKAGE, A)]);
+    let malformed = |name: &str, change: &dyn Fn(&Path)| {
+        let place = directory.path().join(name);
+        handed(&place, NAMED, &listed);
+        change(&place.join(REQUEST));
+        refused_in(&place, &signing)
+    };
+    assert!(matches!(
+        malformed("another-list", &|request| {
+            fs::write(
+                request.join(BUILD).join(SUMS),
+                listing(&entries(&[(PACKAGE, B)])),
+            )
+            .expect("written");
+        }),
+        Refused::Unreleased(Unreleased::Unattested(Unattested::Subjects {
+            side: Side::Release
+        }))
+    ));
+    // A breaker: claims written by hand beside the build, every claim of
+    // the lock held and the run's name copied from the statement -- five
+    // lines the release VM's build did not write.
+    let by_hand = format!(
+        "run\t{RUN}\n{}",
+        LOCKED.map(|id| format!("{id}\tok\n")).concat()
+    );
+    let refused = malformed("claims by hand", &|request| {
+        fs::write(request.join(BUILD).join(CLAIMS), &by_hand).expect("written");
+    });
+    assert!(
+        matches!(&refused, Refused::Unreleased(Unreleased::Unmatched { found, .. })
+            if *found == Digest::of_content(by_hand.as_bytes()).as_str()),
+        "{refused:?}"
+    );
+    assert!(matches!(
+        malformed("claims unrecorded", &|request| restated(
+            &request.join(BUILD),
+            |said| {
+                said.predicate
+                    .build_definition
+                    .resolved_dependencies
+                    .retain(|dependency| dependency.name.as_deref() != Some(CLAIMS));
+            }
+        )),
+        Refused::Unreleased(Unreleased::Unrecorded)
+    ));
+    assert!(matches!(
+        malformed("claims", &|request| recorded(
+            &request.join(BUILD),
+            b"run\tstage3-run-1\na ok\n"
+        )),
+        Refused::Unreleased(Unreleased::Claims(Malformed::Line { line: 2, .. }))
+    ));
+    assert!(matches!(
+        malformed("claims without their run", &|request| recorded(
+            &request.join(BUILD),
+            b"desktop:lock/idle\tok\n"
+        )),
+        Refused::Unreleased(Unreleased::Claims(Malformed::Run))
+    ));
+    let refused = malformed("another-commit", &|request| {
+        restated(&request.join(BUILD), |said| {
+            OTHER.clone_into(&mut said.predicate.build_definition.external_parameters.commit);
+        });
+    });
+    assert!(
+        matches!(&refused, Refused::Unreleased(Unreleased::Unattested(_))),
+        "{refused:?}"
     );
 }
 
-/// Verifies: REQ-SIGN-204. Technique: partition -- what the signer comes
-/// to: a signing, a refusal, no request. Oracle: sd-daemon(3), whose `<N>`
-/// before a line on a unit's standard error journald stores as the entry's
-/// PRIORITY: a signing a notice (5), a refusal or a failure an error (3)
-/// (decision 0256; CONTRIBUTING §12d).
+/// Verifies: REQ-SIGN-231. Technique: partition -- the claims a build
+/// records: none answered, every claim of the lock held but one, one of
+/// them red, all held by another run, every one held. Oracle:
+/// D-20261229-1348-3 (the screen lock is built before a release), the
+/// refusal naming each claim by its id.
 #[test]
-fn each_line_of_the_signer_is_said_with_its_priority() {
+fn a_version_whose_run_did_not_hold_the_lock_s_claims_is_refused_naming_each() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (credentials, _, _) = key(directory.path(), "release", 7);
-    let exchange = directory.path().join("exchange");
-    fs::create_dir_all(&exchange).expect("made");
-    let priority = |errors: &str| -> Vec<(String, String)> {
-        errors
-            .lines()
-            .map(|line| {
-                let (level, text) = line
-                    .strip_prefix('<')
-                    .and_then(|rest| rest.split_once('>'))
-                    .unwrap_or_else(|| panic!("no priority before {line:?}"));
-                (level.to_owned(), text.to_owned())
-            })
-            .collect()
+    let (key_file, _, _) = key(directory.path(), "release", 7);
+    let listed = entries(&[(PACKAGE, A)]);
+    let sign = |name: &str, claims: &Claims| {
+        let place = directory.path().join(name);
+        let build = handed(&place, NAMED, &listed);
+        recorded(&build, &claims.written().expect("written"));
+        let (status, errors) = signed_by(&place.join(REQUEST), &key_file);
+        (status, errors, names_in(&place))
     };
-    handed(&exchange, NAMED, &entries(&[(PACKAGE, A)]));
-    let (status, errors) = signed_in(&exchange, &credentials);
-    assert_eq!(status, Some(0), "{errors}");
-    assert_eq!(
-        priority(&errors),
-        [(
-            "5".to_owned(),
-            format!("[release-signer-signed] atomos-release-signer: signed the release of {NAMED}")
-        )]
-    );
-    let build = handed(&exchange, NAMED, &entries(&[(PACKAGE, A)]));
-    fs::write(build.join(SUMS), format!("{B}  {PACKAGE}\n")).expect("written");
-    let (status, errors) = signed_in(&exchange, &credentials);
+    // A breaker: the run answered none of them -- every claim of the lock
+    // named.
+    let (status, errors, written) = sign("none", &Claims::of(RUN));
     assert_eq!(status, Some(1), "{errors}");
-    let said = priority(&errors);
-    assert_eq!(said.len(), 1, "{errors}");
-    assert_eq!(said[0].0, "3");
+    for id in LOCKED {
+        assert!(
+            errors.contains(&format!("{id} (not answered)")),
+            "{id}: {errors}"
+        );
+    }
+    assert_eq!(written, [REQUEST]);
+    // A breaker: the lid's claim not answered.
+    let without_lid = LOCKED
+        .iter()
+        .filter(|id| **id != "desktop:lock/lid")
+        .fold(Claims::of(RUN), |claims, id| claims.with(id, HELD));
+    let (status, errors, written) = sign("absent", &without_lid);
+    assert_eq!(status, Some(1), "{errors}");
     assert!(
-        said[0]
-            .1
-            .starts_with("[release-signer-request-refused] atomos-release-signer: refused: "),
+        errors.contains(
+            "refused, nothing signed: the run that tested it held no passing claim desktop:lock/lid (not answered): no version is signed whose desktop does not lock"
+        ),
         "{errors}"
     );
-    fs::remove_dir_all(exchange.join(ANSWER)).expect("removed");
-    let (status, errors) = signed_in(&exchange, &credentials);
-    assert_eq!(status, Some(2), "{errors}");
+    assert_eq!(written, [REQUEST]);
+    // A breaker: Super+L's claim red.
+    let (status, errors, written) = sign("red", &locked().with("desktop:lock/super-l", "failed"));
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(
+        errors.contains("held no passing claim desktop:lock/super-l (answered failed):"),
+        "{errors}"
+    );
+    assert_eq!(written, [REQUEST]);
+    // A breaker: every claim of the lock held, by another run than the one
+    // that tested the build.
+    let other_run = LOCKED
+        .iter()
+        .fold(Claims::of("stage3-run-2"), |claims, id| {
+            claims.with(id, HELD)
+        });
+    let (status, errors, written) = sign("another-run", &other_run);
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(
+        errors.contains(&format!(
+            "refused, nothing signed: the release build's claims are the run stage3-run-2's, where its statement names the run {RUN}"
+        )),
+        "{errors}"
+    );
+    assert_eq!(written, [REQUEST]);
+    // The passer: every claim of the lock held, others beside them.
+    let (status, errors, written) = sign("passer", &locked().with("system:hostname/live", HELD));
+    assert_eq!(status, Some(0), "{errors}");
+    assert_eq!(written, [ANSWER, REQUEST]);
+}
+
+/// Verifies: REQ-SIGN-229. Technique: partition -- what the command comes
+/// to: a signing, a refusal. Oracle: CONTRIBUTING §6b, as atomos-output
+/// lays it out where nothing is drawn: the route's title first, each step
+/// by its name in the order taken, and the last word -- a note where it
+/// signed, an error where it refused -- last.
+#[test]
+fn the_command_shows_its_route_and_says_its_last_word_last() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (key_file, _, _) = key(directory.path(), "release", 7);
+    let place = directory.path().join("signed");
+    handed(&place, NAMED, &entries(&[(PACKAGE, A)]));
+    let request = place.join(REQUEST);
+    let (status, errors) = signed_by(&request, &key_file);
+    assert_eq!(status, Some(0), "{errors}");
+    let lines: Vec<&str> = errors.lines().collect();
+    assert!(
+        lines[0].starts_with(&format!("Sign the release asked in {}", request.display())),
+        "{errors}"
+    );
+    let mut from = 0;
+    for step in [
+        "Check the request: your own, its build against its commit, its run's claims as its statement records them",
+        "Open the release key",
+        "Sign the list and CHECKS.txt, and write the answer whole",
+        "Move the answer into place beside the request",
+    ] {
+        let at = errors[from..]
+            .find(step)
+            .unwrap_or_else(|| panic!("{step:?} not after the step before: {errors}"));
+        from += at + step.len();
+    }
+    // What it signs, shown before the key is opened: the commit and its
+    // version, the run, every artefact by its SHA-256.
+    assert!(
+        errors.contains(&format!(
+            "note: signs: the release of {NAMED}, version {VERSION}"
+        )),
+        "{errors}"
+    );
+    assert!(
+        errors.contains(&format!(
+            "note: signs: built by {RELEASE_VM} as stage-3 run {RUN} tested it, which held every claim of the screen lock"
+        )),
+        "{errors}"
+    );
+    assert!(
+        errors.contains(&format!("note: signs: {A}  {PACKAGE}")),
+        "{errors}"
+    );
     assert_eq!(
-        priority(&errors),
-        [(
-            "3".to_owned(),
-            "[release-signer-nothing-asked] atomos-release-signer: no request to sign".to_owned()
-        )]
+        lines.last().copied(),
+        Some(
+            format!(
+                "note: signed the release of {NAMED}: its answer is {}",
+                place.join(ANSWER).display()
+            )
+            .as_str()
+        ),
+        "{errors}"
+    );
+    // Asked again beside its answer: refused at its first step, the answer
+    // as it was -- and the key never asked for: named where none is, it is
+    // the request's refusal that is said.
+    let before = fs::read(place.join(ANSWER).join("SHA256SUMS.sig")).expect("read");
+    let (status, errors) = signed_by(&request, &directory.path().join("no-key-is-here"));
+    assert_eq!(status, Some(1), "{errors}");
+    let last = errors.lines().last().unwrap_or_default();
+    assert!(
+        last.starts_with("error: refused, nothing signed: ")
+            && last.contains("is there already: an answer is never written over"),
+        "{errors}"
+    );
+    assert_eq!(
+        fs::read(place.join(ANSWER).join("SHA256SUMS.sig")).expect("read"),
+        before
     );
 }
 
 /// Verifies: REQ-SIGN-160. Technique: fault injection -- no program on
-/// the signer's path but the two its run here is sandboxed by. Oracle: the
-/// owner's ruling of 2026-12-27 (D-20261227-1526-10): the statement's
-/// SHA-256 and every signature are made in the signer's own process, no
-/// `openssl` and no `sha256sum` started.
+/// the command's path. Oracle: the owner's ruling of 2026-12-27
+/// (D-20261227-1526-10): the statement's SHA-256 and every signature are
+/// made in the command's own process, no `openssl` and no `sha256sum`
+/// started.
 #[test]
 fn a_signer_that_can_start_no_program_signs_in_its_own_process() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (credentials, _, _) = key(directory.path(), "release", 7);
-    let exchange = directory.path().join("exchange");
-    fs::create_dir_all(&exchange).expect("made");
-    let build = handed(&exchange, NAMED, &entries(&[(PACKAGE, A)]));
+    let (key_file, _, _) = key(directory.path(), "release", 7);
+    let place = directory.path().join("owner");
+    let build = handed(&place, NAMED, &entries(&[(PACKAGE, A)]));
     let statement_sum = sha256(&build.join(STATEMENT_FILE));
-    let tools = directory.path().join("sandbox-alone");
-    fs::create_dir_all(&tools).expect("made");
-    let path = std::env::var_os("PATH").expect("a PATH");
-    for program in ["unshare", "setpriv"] {
-        let found = std::env::split_paths(&path)
-            .map(|directory| directory.join(program))
-            .find(|candidate| candidate.is_file())
-            .expect("on the PATH");
-        std::os::unix::fs::symlink(found, tools.join(program)).expect("linked");
-    }
-    let said = Run::new(tools.join("unshare"))
-        .args([
-            "--user",
-            "--map-root-user",
-            "setpriv",
-            "--bounding-set=-all",
-            "--inh-caps=-all",
-            PROGRAM,
-        ])
-        .args([
-            OsStr::new("sign"),
-            exchange.as_os_str(),
-            kept(&credentials).as_os_str(),
-        ])
-        .env("CREDENTIALS_DIRECTORY", &credentials)
-        .env("PATH", &tools)
-        .timeout(Timeout::Answer)
-        .output()
-        .expect("the program ran");
-    let errors = String::from_utf8_lossy(&said.stderr);
-    assert_eq!(said.status.code(), Some(0), "{errors}");
-    let checks = fs::read_to_string(exchange.join(ANSWER).join(CHECKS)).expect("CHECKS.txt");
+    let nothing = directory.path().join("no-programs");
+    fs::create_dir_all(&nothing).expect("made");
+    let (status, _, errors) = said(
+        Run::new(PROGRAM)
+            .args([
+                OsStr::new("sign"),
+                place.join(REQUEST).as_os_str(),
+                key_file.as_os_str(),
+            ])
+            .env("PATH", &nothing),
+    );
+    assert_eq!(status, Some(0), "{errors}");
+    let checks = fs::read_to_string(place.join(ANSWER).join(CHECKS)).expect("CHECKS.txt");
     assert!(
         checks.contains(&format!(", SHA-256 {statement_sum}\n")),
         "{checks}"
     );
 }
 
-/// Verifies: REQ-SIGN-217. Technique: state transition -- the signer
-/// stopped after each of its steps, then started again. Oracle: docs/ci.md,
-/// "The release's exchange": what a stopped signer left is taken up again
-/// by the signer at its next start, never by a person.
+/// Verifies: REQ-SIGN-230. Technique: state transition -- a run stopped
+/// after its answer was made whole as its part and before it was moved,
+/// then run again. Oracle: the answer made whole and moved: no answer after
+/// the stop, one after the next run, no part left.
 #[test]
-fn a_signer_stopped_between_any_two_of_its_steps_takes_its_request_up_again_at_its_next_start() {
+fn a_run_stopped_before_its_answer_is_moved_leaves_none_and_the_next_answers_once() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (_, _, signing) = key(directory.path(), "release", 7);
-    let listed = entries(&[(PACKAGE, A)]);
-    // Each stop leaves what the step before it made: the request taken;
-    // the answer begun, a part of it written; the answer moved into place,
-    // the request taken not yet removed; and a newer request the owner
-    // laid beside it. And a state no stop of this signer leaves, as an
-    // earlier one could: the request taken beside the answer of an earlier
-    // request, of another commit, which the owner carried out and left --
-    // never taken for this request's own.
-    let taken = |exchange: &Path| {
-        handed(exchange, NAMED, &listed);
-        moved(
-            Name::path(&exchange.join(REQUEST)),
-            Name::path(&exchange.join(SIGNING)),
-            Existing::Refused,
-        )
-        .expect("taken");
-    };
-    for stop in [
-        "taken",
-        "answer begun",
-        "answered",
-        "a newer request",
-        "an earlier answer",
-    ] {
-        let exchange = directory.path().join(stop);
-        fs::create_dir_all(&exchange).expect("made");
-        taken(&exchange);
-        match stop {
-            "answer begun" => {
-                let part = exchange.join(format!("{ANSWER}.part"));
-                fs::create_dir(&part).expect("made");
-                fs::write(part.join(SUMS), "half").expect("written");
-            }
-            "answered" => {
-                fs::create_dir(exchange.join(ANSWER)).expect("made");
-                fs::write(exchange.join(ANSWER).join(COMMIT), format!("{NAMED}\n"))
-                    .expect("written");
-            }
-            "a newer request" => {
-                handed(&exchange, OTHER, &listed);
-            }
-            "an earlier answer" => {
-                fs::create_dir(exchange.join(ANSWER)).expect("made");
-                fs::write(exchange.join(ANSWER).join(COMMIT), format!("{OTHER}\n"))
-                    .expect("written");
-            }
-            _ => {}
-        }
-        let answer = seam::sign(&exchange, &signing).expect("answered");
-        let names = names_in(&exchange);
-        match stop {
-            "answered" => {
-                assert!(matches!(answer, Answer::Nothing), "{stop}: {answer:?}");
-                assert_eq!(names_in(&exchange.join(ANSWER)), [COMMIT], "{stop}");
-            }
-            "a newer request" => {
-                assert!(
-                    matches!(&answer, Answer::Signed(commit) if commit == OTHER),
-                    "{stop}: {answer:?}"
-                );
-            }
-            _ => {
-                assert!(
-                    matches!(&answer, Answer::Signed(commit) if commit == NAMED),
-                    "{stop}: {answer:?}"
-                );
-                assert!(
-                    names_in(&exchange.join(ANSWER)).contains(&format!("{SUMS}.sig")),
-                    "{stop}"
-                );
-            }
-        }
-        assert_eq!(names, [ANSWER], "{stop}: nothing else is left");
-    }
+    let place = directory.path().join("owner");
+    handed(&place, NAMED, &entries(&[(PACKAGE, A)]));
+    let request = place.join(REQUEST);
+    // The first step taken and the run stopped there, as a power loss or a
+    // signal stops it: its part whole, no answer.
+    let _stopped = seam::checked(&request, me())
+        .expect("may be signed")
+        .drafted(&signing)
+        .expect("drafted");
+    assert_eq!(names_in(&place), [part(ANSWER), REQUEST.to_owned()]);
+    assert!(!place.join(ANSWER).exists());
+    // A part of a run stopped half way through writing it, besides.
+    fs::remove_file(place.join(part(ANSWER)).join(CHECKS)).expect("removed");
+    // Run again: one answer, no part.
+    let answer = seam::sign(&request, &signing, me()).expect("answered");
+    assert!(
+        matches!(&answer, Answer::Signed(signed) if signed.commit == NAMED && signed.answer == place.join(ANSWER)),
+        "{answer:?}"
+    );
+    assert_eq!(names_in(&place), [ANSWER, REQUEST]);
+    assert!(place.join(ANSWER).join(CHECKS).is_file());
+    // And a draft whose answer came to its name meanwhile is not moved over
+    // it.
+    let other = directory.path().join("raced");
+    handed(&other, NAMED, &entries(&[(PACKAGE, A)]));
+    let drafted = seam::checked(&other.join(REQUEST), me())
+        .expect("may be signed")
+        .drafted(&signing)
+        .expect("drafted");
+    fs::create_dir(other.join(ANSWER)).expect("made");
+    let unwritten = drafted.handed().expect_err("not moved over an answer");
+    assert_eq!(unwritten.path, other.join(ANSWER));
+    assert_eq!(names_in(&other.join(ANSWER)), Vec::<String>::new());
 }
 
 /// Verifies: REQ-SIGN-161, REQ-SIGN-160. Technique: invariant, metamorphic.
@@ -1081,22 +1361,22 @@ fn checks_txt_is_the_same_bytes_for_the_same_request_and_nothing_where_one_thing
     // surroundings or run writes nothing and signs nothing.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (_, _, signing) = key(directory.path(), "release", 7);
-    let exchange = directory.path().join("exchange");
-    fs::create_dir_all(&exchange).expect("made");
     let listed = entries(&[(PACKAGE, A)]);
-    let checks = || {
-        handed(&exchange, NAMED, &listed);
-        let answer = seam::sign(&exchange, &signing).expect("answered");
+    let checks = |name: &str| {
+        let place = directory.path().join(name);
+        handed(&place, NAMED, &listed);
+        let answer = seam::sign(&place.join(REQUEST), &signing, me()).expect("answered");
         assert!(
-            matches!(&answer, Answer::Signed(commit) if commit == NAMED),
+            matches!(&answer, Answer::Signed(signed) if signed.commit == NAMED),
             "{answer:?}"
         );
-        fs::read(exchange.join(ANSWER).join(CHECKS)).expect("CHECKS.txt")
+        fs::read(place.join(ANSWER).join(CHECKS)).expect("CHECKS.txt")
     };
-    assert_eq!(checks(), checks());
+    assert_eq!(checks("first"), checks("second"));
 
     for case in ["digest", "commit", "surroundings", "run"] {
-        let build = handed(&exchange, NAMED, &listed);
+        let place = directory.path().join(case);
+        let build = handed(&place, NAMED, &listed);
         match case {
             "digest" => {
                 fs::write(build.join(SUMS), listing(&entries(&[(PACKAGE, B)]))).expect("written");
@@ -1120,12 +1400,10 @@ fn checks_txt_is_the_same_bytes_for_the_same_request_and_nothing_where_one_thing
                     .tested_by = None;
             }),
         }
-        let answer = seam::sign(&exchange, &signing).expect("answered");
-        assert!(matches!(answer, Answer::Refused(_)), "{case}: {answer:?}");
-        assert_eq!(
-            names_in(&exchange.join(ANSWER)),
-            [COMMIT, REFUSED],
-            "{case}"
+        let refused = refused_in(&place, &signing);
+        assert!(
+            matches!(refused, Refused::Unreleased(_)),
+            "{case}: {refused:?}"
         );
     }
 }
@@ -1144,15 +1422,42 @@ fn lists() -> impl Strategy<Value = Vec<Entry>> {
     )
 }
 
+/// Every path under `directory`, a directory's with `/` after it, and the
+/// bytes of each file: what is there, to compare before and after.
+fn tree(directory: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut found = Vec::new();
+    let mut pending = vec![directory.to_owned()];
+    while let Some(next) = pending.pop() {
+        for entry in fs::read_dir(&next).expect("read") {
+            let entry = entry.expect("an entry");
+            let path = entry.path();
+            let name = path
+                .strip_prefix(directory)
+                .expect("beneath")
+                .to_string_lossy()
+                .into_owned();
+            if entry.file_type().expect("its type").is_dir() {
+                found.push((format!("{name}/"), Vec::new()));
+                pending.push(path);
+            } else {
+                found.push((name, fs::read(&path).expect("read")));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
 proptest! {
     // Each case makes two composite signatures: sixteen cases keep the
     // property within seconds.
     #![proptest_config(atomos_testkit::properties::with_cases(16))]
 
-    /// Verifies: REQ-SIGN-160, REQ-SIGN-206. Technique: property over
-    /// lists. Oracle: the composite's verification of the list's bytes.
+    /// Verifies: REQ-SIGN-160, REQ-SIGN-206, REQ-SIGN-229. Technique:
+    /// property over lists. Oracle: the composite's verification of the
+    /// list's bytes, and the tree beside the request before and after.
     #[test]
-    fn what_the_signer_signs_is_exactly_the_list_its_build_attests(
+    fn what_the_command_signs_is_exactly_the_list_its_build_attests_and_it_writes_only_its_answer(
         attested in lists(),
         other in lists(),
         same in proptest::bool::ANY,
@@ -1160,20 +1465,27 @@ proptest! {
         // Invariant: a request's statement attests `attested`, its list is
         // `listed`; signed exactly where the list is the one attested, and
         // then the signed bytes are the list's, verified under the list's
-        // namespace by the public half.
+        // namespace by the public half; and whatever the request, nothing
+        // is written but the answer, beside it, and nothing changed.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let (_, _, signing) = key(directory.path(), "release", 7);
         let listed = if same { attested.clone() } else { other };
-        let exchange = directory.path().join("exchange");
-        let build = handed(&exchange, NAMED, &attested);
+        let place = directory.path().join("owner");
+        let build = handed(&place, NAMED, &attested);
         fs::write(build.join(SUMS), listing(&listed)).expect("written");
-        let answer = seam::sign(&exchange, &signing).expect("answered");
+        let before = tree(directory.path());
+        let answer = seam::sign(&place.join(REQUEST), &signing, me()).expect("answered");
+        let after: Vec<(String, Vec<u8>)> = tree(directory.path())
+            .into_iter()
+            .filter(|(name, _)| !name.starts_with("owner/answer/"))
+            .collect();
+        prop_assert_eq!(&after, &before);
         let (attested, listed) = (listing(&attested), listing(&listed));
-        let signed = exchange.join(ANSWER).join(SUMS);
+        let signed = place.join(ANSWER).join(SUMS);
         if attested == listed {
             prop_assert!(matches!(answer, Answer::Signed(_)), "{:?}", answer);
             prop_assert_eq!(fs::read(&signed).expect("read"), listed.clone());
-            let signature = fs::read(exchange.join(ANSWER).join("SHA256SUMS.sig")).expect("read");
+            let signature = fs::read(place.join(ANSWER).join("SHA256SUMS.sig")).expect("read");
             prop_assert!(signing.public().verify(Namespace::ReleaseSums, &listed, &signature));
         } else {
             prop_assert!(
@@ -1184,7 +1496,7 @@ proptest! {
                 "{:?}",
                 answer
             );
-            prop_assert_eq!(names_in(&exchange.join(ANSWER)), [COMMIT, REFUSED]);
+            prop_assert!(!place.join(ANSWER).exists());
         }
     }
 }
@@ -1196,18 +1508,18 @@ fn a_forged_answer_is_rejected_by_the_verifier_naming_what_is_wrong() {
     // Partition of forgeries of a signed answer (the verify module's
     // checks, in order): another list, another CHECKS.txt, a signature
     // under the other namespace, an answer of another commit, an oversized
-    // refusal, an empty answer; and the true answer verified.
+    // signature, an empty answer; and the true answer verified.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (_, _, signing) = key(directory.path(), "release", 7);
     let listed = entries(&[(PACKAGE, A)]);
-    let exchange = directory.path().join("exchange");
+    let place = directory.path().join("owner");
     let build = release_build(&directory.path().join("build"), NAMED, &listed);
-    handed(&exchange, NAMED, &listed);
+    handed(&place, NAMED, &listed);
     assert!(matches!(
-        seam::sign(&exchange, &signing),
+        seam::sign(&place.join(REQUEST), &signing, me()),
         Ok(Answer::Signed(_))
     ));
-    let answer = exchange.join(ANSWER);
+    let answer = place.join(ANSWER);
     let public = signing.public();
     assert!(verify::checked(&answer, &build, NAMED, &public).is_ok());
     let forged = |name: &str, change: &dyn Fn(&Path)| {
@@ -1252,11 +1564,11 @@ fn a_forged_answer_is_rejected_by_the_verifier_naming_what_is_wrong() {
         "{rejected:?}"
     );
     let longest = usize::try_from(LONGEST_FILE).expect("a length");
-    let rejected = forged("oversized-refusal", &|copy| {
-        fs::write(copy.join(REFUSED), vec![b'x'; longest + 1]).expect("written");
+    let rejected = forged("oversized-signature", &|copy| {
+        fs::write(copy.join("CHECKS.txt.sig"), vec![b'x'; longest + 1]).expect("written");
     });
     assert!(
-        matches!(&rejected, Rejected::Unreleased(Unreleased::Oversized { path }) if path.ends_with(REFUSED)),
+        matches!(&rejected, Rejected::Unreleased(Unreleased::Oversized { path }) if path.ends_with("CHECKS.txt.sig")),
         "{rejected:?}"
     );
     let empty = directory.path().join("empty");
@@ -1267,177 +1579,200 @@ fn a_forged_answer_is_rejected_by_the_verifier_naming_what_is_wrong() {
     ));
 }
 
-/// Verifies: REQ-SIGN-203. Technique: partition, boundary. Oracle: the
-/// program's documented exit statuses.
+/// Verifies: REQ-SIGN-228, REQ-SIGN-229. Technique: partition, boundary.
+/// Oracle: the program's documented exit statuses.
 #[test]
 fn the_program_answers_each_command_and_refuses_what_it_is_not_given() {
-    // Partition of the command line and the program's surroundings
-    // (main.rs's exit statuses: 0 done, 1 refused or failed, 2 no
-    // request, 3 usage): a usage error; `sign` without its unit's
-    // credentials, with a key open to others, and with no request; `public`
-    // giving the seed's public half.
+    // Partition of the command line (main.rs's exit statuses: 0 done, 1
+    // refused, 2 not written, 3 usage): a usage error, `sign` without its
+    // key file; `public` giving the seed's public half, and refusing a key
+    // the rule refuses with nothing on its standard output.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (credentials, keys, signing) = key(directory.path(), "release", 7);
-    let exchange = directory.path().join("exchange");
-    fs::create_dir_all(&exchange).expect("made");
-    let source = kept(&credentials);
-    let (status, _, errors) = signer(&[OsStr::new("publish")], None);
+    let (key_file, keys, signing) = key(directory.path(), "release", 7);
+    let (status, _, errors) = signer(&[OsStr::new("publish")]);
     assert_eq!(status, Some(3));
     assert!(
         errors.contains(
-            "usage: atomos-release-signer sign <exchange> <key-file> | public <key-file> | verify"
+            "usage: atomos-release-signer sign <request> <key-file> | public <key-file> | verify"
         ),
         "{errors}"
     );
-    let (status, _, errors) = signer(&[OsStr::new("sign"), exchange.as_os_str()], None);
+    let (status, _, errors) = signer(&[OsStr::new("sign"), directory.path().as_os_str()]);
     assert_eq!(status, Some(3), "the key file not named: {errors}");
-    let (status, _, errors) = signer(
-        &[OsStr::new("sign"), exchange.as_os_str(), source.as_os_str()],
-        None,
-    );
-    assert_eq!(status, Some(1));
-    assert!(
-        errors.contains("no CREDENTIALS_DIRECTORY: the signer runs as its unit"),
-        "{errors}"
-    );
-    let (status, _, errors) = signer(
-        &[
-            OsStr::new("sign"),
-            exchange.as_os_str(),
-            kept(&credentials).as_os_str(),
-        ],
-        Some(&credentials),
-    );
-    assert_eq!(status, Some(2));
-    assert!(errors.contains("no request to sign"), "{errors}");
-    let exposed = directory.path().join("exposed");
-    fs::create_dir_all(&exposed).expect("made");
-    fs::copy(credentials.join(CREDENTIAL), exposed.join(CREDENTIAL)).expect("copied");
-    fs::set_permissions(exposed.join(CREDENTIAL), fs::Permissions::from_mode(0o644)).expect("mode");
-    let (status, _, errors) = signer(
-        &[OsStr::new("sign"), exchange.as_os_str(), source.as_os_str()],
-        Some(&exposed),
-    );
-    assert_eq!(status, Some(1));
-    assert!(
-        errors.contains("is open to others than its owner (mode 0644)"),
-        "{errors}"
-    );
-    // The file the owner keeps open to others, its copy the unit's alone
-    // as the manager makes it (systemd.exec(5), `LoadCredential=`).
-    let open = directory.path().join("open.key");
-    fs::copy(&source, &open).expect("copied");
-    fs::set_permissions(&open, fs::Permissions::from_mode(0o644)).expect("mode");
-    let (status, _, errors) = signer(
-        &[OsStr::new("sign"), exchange.as_os_str(), open.as_os_str()],
-        Some(&credentials),
-    );
-    assert_eq!(status, Some(1));
-    assert!(
-        errors.contains("open.key is open to others than its owner (mode 0644)"),
-        "{errors}"
-    );
 
-    let (status, output, errors) = signer(
-        &[OsStr::new("public"), source.as_os_str()],
-        Some(&credentials),
-    );
+    let (status, output, errors) = signer(&[OsStr::new("public"), key_file.as_os_str()]);
     assert_eq!(status, Some(0), "{errors}");
     let public = PublicKey::read_pem(&output).expect("a public half");
     assert_eq!(public.fingerprint(), signing.public().fingerprint());
     assert_eq!(output, fs::read(keys.join(PUBLIC_KEY)).expect("read"));
-    let (status, _, errors) = signer(&[OsStr::new("public"), source.as_os_str()], None);
-    assert_eq!(status, Some(1));
-    assert!(errors.contains("no CREDENTIALS_DIRECTORY"), "{errors}");
-    // Nor is it said from a key the rule refuses: the file the owner keeps
-    // open to others.
-    let (status, output, errors) = signer(
-        &[OsStr::new("public"), open.as_os_str()],
-        Some(&credentials),
+    // The key named by its name alone: read in the working directory and
+    // nowhere else -- two directories each holding a key of that name, each
+    // answered with its own key's public half.
+    let elsewhere = directory.path().join("elsewhere");
+    fs::create_dir(&elsewhere).expect("made");
+    let (_, _, other) = key(&elsewhere, "release", 9);
+    for (place, expected) in [(directory.path(), &signing), (elsewhere.as_path(), &other)] {
+        let (status, bare, errors) = said(
+            Run::new(PROGRAM)
+                .current_dir(place)
+                .args(["public", "release.key"]),
+        );
+        assert_eq!(status, Some(0), "{errors}");
+        assert_eq!(
+            PublicKey::read_pem(&bare)
+                .expect("a public half")
+                .fingerprint(),
+            expected.public().fingerprint(),
+            "{}",
+            place.display()
+        );
+    }
+    assert_ne!(signing.public().fingerprint(), other.public().fingerprint());
+    // And signed with: a request signed by the key named bare in the
+    // directory the command runs in.
+    let owner = directory.path().join("bare");
+    handed(&owner, NAMED, &entries(&[(PACKAGE, A)]));
+    let (status, _, errors) = said(Run::new(PROGRAM).current_dir(&elsewhere).args([
+        OsStr::new("sign"),
+        owner.join(REQUEST).as_os_str(),
+        OsStr::new("release.key"),
+    ]));
+    assert_eq!(status, Some(0), "{errors}");
+    let list = fs::read(owner.join(ANSWER).join(SUMS)).expect("signed");
+    let signature = fs::read(owner.join(ANSWER).join("SHA256SUMS.sig")).expect("signed");
+    assert!(
+        other
+            .public()
+            .verify(Namespace::ReleaseSums, &list, &signature)
     );
+    assert!(
+        !signing
+            .public()
+            .verify(Namespace::ReleaseSums, &list, &signature)
+    );
+    let open = directory.path().join("open.key");
+    fs::copy(&key_file, &open).expect("copied");
+    fs::set_permissions(&open, fs::Permissions::from_mode(0o644)).expect("mode");
+    let (status, output, errors) = signer(&[OsStr::new("public"), open.as_os_str()]);
     assert_eq!(status, Some(1));
     assert!(output.is_empty(), "nothing said on standard output");
     assert!(
-        errors.contains("open.key is open to others than its owner (mode 0644)"),
+        errors.contains("open.key is refused") && errors.contains("(mode 0644)"),
         "{errors}"
     );
 }
 
-/// Verifies: REQ-SIGN-203. Technique: partition -- the key's file
-/// another account's than root's. Oracle: the key's rule
-/// (docs/releases.md, "The release key").
+/// Verifies: REQ-SIGN-228. Technique: partition -- the key's file: a link,
+/// a named pipe, a file with a bit of its group's, one with a bit of
+/// others', a byte short, a byte long, another account's; and the command
+/// run as root. Oracle: open(2), `O_NOFOLLOW`; the owner's rule
+/// (D-20261223-0652-2: refused when others can read it); the key's
+/// account, the one that runs the command and never root. Each refused by
+/// its own cause, nothing written.
 #[test]
-fn the_program_signs_nothing_with_a_key_not_root_s() {
+fn the_program_signs_nothing_with_a_key_that_is_not_the_owner_s_alone() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (credentials, _, _) = key(directory.path(), "release", 7);
-    let exchange = directory.path().join("exchange");
-    fs::create_dir_all(exchange.join(REQUEST)).expect("made");
-    // The file the owner keeps another account's than root's: a file of
-    // the host's root, which the namespace the program runs in does not
-    // map (its owner the overflow account there).
-    let (status, _, errors) = signer(
-        &[
-            OsStr::new("sign"),
-            exchange.as_os_str(),
-            OsStr::new("/etc/passwd"),
-        ],
-        Some(&credentials),
+    let (key_file, _, _) = key(directory.path(), "release", 7);
+    let made = |name: &str, bytes: &[u8], mode: u32| {
+        let path = directory.path().join(name);
+        fs::write(&path, bytes).expect("written");
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).expect("mode");
+        path
+    };
+    let link = directory.path().join("link.key");
+    std::os::unix::fs::symlink(&key_file, &link).expect("linked");
+    let pipe = directory.path().join("pipe.key");
+    atomos_testkit::told::pipe(&pipe);
+    // A file of another account's: the host's /etc/passwd, root's -- or,
+    // where the tests run in a user namespace that does not map root, the
+    // overflow account's, as the kernel shows it there.
+    let passwd = Path::new("/etc/passwd");
+    let another = format!(
+        "is the account {}'s, where it is to be",
+        fs::metadata(passwd).expect("there").uid()
     );
-    assert_eq!(status, Some(1));
-    assert!(
-        errors.contains("/etc/passwd is the account ")
-            && errors.contains("where it is root's alone"),
-        "{errors}"
-    );
-    // Nothing done: the request where it was, nothing taken.
-    assert!(exchange.join(REQUEST).is_dir());
-    assert!(!exchange.join(SIGNING).exists());
-    assert!(!exchange.join(ANSWER).exists());
+    let cases: [(PathBuf, &str); 7] = [
+        (link, "is a symbolic link, which is never followed"),
+        (pipe, "is no regular file"),
+        (
+            made("group.key", &[7; 32], 0o640),
+            "is open to its group (mode 0640)",
+        ),
+        (
+            made("others.key", &[7; 32], 0o604),
+            "is open to others than its owner and its group (mode 0604)",
+        ),
+        (
+            made("short.key", &[7; 31], 0o600),
+            "holds 31 bytes, where it is to hold 32",
+        ),
+        (
+            made("long.key", &[7; 33], 0o600),
+            "holds 33 bytes, where it is to hold 32",
+        ),
+        (passwd.to_path_buf(), &another),
+    ];
+    for (path, cause) in &cases {
+        let place = directory.path().join(format!(
+            "with-{}",
+            path.file_name().expect("a name").to_string_lossy()
+        ));
+        handed(&place, NAMED, &entries(&[(PACKAGE, A)]));
+        let (status, errors) = signed_by(&place.join(REQUEST), path);
+        assert_eq!(status, Some(1), "{}: {errors}", path.display());
+        assert!(
+            errors.contains("error: nothing signed: the release key") && errors.contains(cause),
+            "{}: {errors}",
+            path.display()
+        );
+        assert_eq!(names_in(&place), [REQUEST], "{}", path.display());
+    }
+    // The owner's own key, run as root: refused before it is opened.
+    let place = directory.path().join("as-root");
+    handed(&place, NAMED, &entries(&[(PACKAGE, A)]));
+    let request = place.join(REQUEST);
+    let (status, _, errors) = as_root(&[
+        OsStr::new("sign"),
+        request.as_os_str(),
+        key_file.as_os_str(),
+    ]);
+    assert_eq!(status, Some(1), "{errors}");
+    assert!(errors.contains("never by root"), "{errors}");
+    assert_eq!(names_in(&place), [REQUEST]);
+    // And the same key as the test's own account: signed.
+    let (status, errors) = signed_by(&request, &key_file);
+    assert_eq!(status, Some(0), "{errors}");
 }
 
-/// Verifies: REQ-SIGN-203, REQ-SIGN-204. Technique: fault injection.
+/// Verifies: REQ-SIGN-229, REQ-SIGN-230. Technique: fault injection.
 /// Oracle: the program's documented exit statuses.
 #[test]
 fn the_program_says_what_it_could_not_write_and_which_atomos_made_it() {
-    // Fault injection: an exchange the signer may read and not write, a
-    // request in it -> nothing answered, what could not be written said,
-    // status 1; a part left where the answer is made -> removed. And
-    // `--version`, which every program of atomos's answers (decision
+    // Fault injection: a request in a directory the owner may read and not
+    // write -> nothing answered, what could not be written said, status 2;
+    // and `--version`, which every program of atomos's answers (decision
     // 0068).
     let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let (credentials, _, _) = key(directory.path(), "release", 7);
-    let source = kept(&credentials);
-    let (status, version, _) = signer(&[OsStr::new("--version")], None);
+    let (key_file, _, _) = key(directory.path(), "release", 7);
+    let (status, version, _) = signer(&[OsStr::new("--version")]);
     assert_eq!(status, Some(0));
     assert!(
         String::from_utf8_lossy(&version).starts_with("atomos-release-signer "),
         "{}",
         String::from_utf8_lossy(&version)
     );
-
-    let exchange = directory.path().join("exchange");
-    fs::create_dir_all(exchange.join(REQUEST)).expect("made");
-    fs::set_permissions(&exchange, fs::Permissions::from_mode(0o500)).expect("its mode");
-    let (status, _, errors) = signer(
-        &[OsStr::new("sign"), exchange.as_os_str(), source.as_os_str()],
-        Some(&credentials),
+    let place = directory.path().join("owner");
+    handed(&place, NAMED, &entries(&[(PACKAGE, A)]));
+    fs::set_permissions(&place, fs::Permissions::from_mode(0o500)).expect("its mode");
+    let (status, errors) = signed_by(&place.join(REQUEST), &key_file);
+    fs::set_permissions(&place, fs::Permissions::from_mode(0o700)).expect("its mode");
+    assert_eq!(status, Some(2), "{errors}");
+    assert!(
+        errors.contains("error: no answer handed over: ")
+            && errors.contains("answer.part could not be written"),
+        "{errors}"
     );
-    fs::set_permissions(&exchange, fs::Permissions::from_mode(0o700)).expect("its mode");
-    assert_eq!(status, Some(1), "{errors}");
-    assert!(errors.contains("could not be written"), "{errors}");
-    assert!(exchange.join(REQUEST).is_dir());
-    assert!(!exchange.join(ANSWER).exists());
-    // A part a signer that stopped left, a file where the answer is made:
-    // removed, and the request, which names no commit, refused.
-    fs::write(exchange.join("answer.part"), "left\n").expect("written");
-    let (status, _, errors) = signer(
-        &[OsStr::new("sign"), exchange.as_os_str(), source.as_os_str()],
-        Some(&credentials),
-    );
-    assert_eq!(status, Some(1), "{errors}");
-    assert!(errors.contains("refused: "), "{errors}");
-    assert!(exchange.join(ANSWER).join(REFUSED).is_file());
-    assert!(!exchange.join("answer.part").exists());
+    assert_eq!(names_in(&place), [REQUEST]);
 }
 
 /// Verifies: REQ-SIGN-205. Technique: partition. Oracle: the program's
@@ -1464,7 +1799,7 @@ fn the_verifier_gives_no_verdict_on_a_public_half_that_is_not_there_or_no_pem() 
         .iter()
         .map(std::ffi::OsString::as_os_str)
         .collect();
-    let (status, _, errors) = signer(&arguments, None);
+    let (status, _, errors) = signer(&arguments);
     assert_eq!(status, Some(4));
     assert!(errors.contains("no-key.pem could not be read"), "{errors}");
     let garbled = directory.path().join("garbled.pem");
@@ -1474,90 +1809,11 @@ fn the_verifier_gives_no_verdict_on_a_public_half_that_is_not_there_or_no_pem() 
         .iter()
         .map(std::ffi::OsString::as_os_str)
         .collect();
-    let (status, _, errors) = signer(&arguments, None);
+    let (status, _, errors) = signer(&arguments);
     assert_eq!(status, Some(4));
     assert!(
         errors.contains("is no public half of a composite key"),
         "{errors}"
-    );
-}
-
-/// Verifies: REQ-SIGN-203, REQ-SIGN-204. Technique: inspection against the
-/// specification. Oracle: decision 0115 as amended 2026-12-28.
-#[test]
-fn the_units_run_the_signer_with_its_key_alone_on_the_request_the_owner_brings() {
-    // Specification of the signing computer as ci/jobs ships it (decision
-    // 0115 as amended 2026-12-28; D-20261223-0652-2, D-20261227-1526-9; the
-    // r30 addendum's LoadCredential= from a root-owned file): the signer's
-    // unit runs this program on the exchange, its credential named as the
-    // program reads it and no other, with no network and no capability; the
-    // path unit starts it on the request the owner moves in, and on a
-    // request taken and not answered, which the signer takes up again; the
-    // exchange is the group's the owner is a member of; and no unit fetches
-    // or returns anything.
-    let jobs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ci/jobs");
-    let read = |name: &str| fs::read_to_string(jobs.join(name)).expect("the unit");
-    let values = |text: &str, key: &str| -> Vec<String> {
-        text.lines()
-            .filter_map(|line| line.strip_prefix(key))
-            .map(str::to_owned)
-            .collect()
-    };
-    let exchange = "/var/lib/atomos-release-sign";
-    let service = read("atomos-release-sign.service");
-    assert_eq!(
-        values(&service, "ExecStart="),
-        [format!(
-            "/usr/local/libexec/atomos/atomos-release-signer sign {exchange} /etc/atomos/release-key"
-        )]
-    );
-    // The key file the signer holds to the key's rule is the one its
-    // copy is loaded from, and the one credential the unit loads.
-    assert_eq!(
-        values(&service, "LoadCredential="),
-        [format!("{CREDENTIAL}:/etc/atomos/release-key")]
-    );
-    assert_eq!(values(&service, "PrivateNetwork="), ["yes"]);
-    assert_eq!(values(&service, "IPAddressDeny="), ["any"]);
-    assert_eq!(values(&service, "CapabilityBoundingSet="), [""]);
-    assert_eq!(values(&service, "DynamicUser="), ["yes"]);
-    assert_eq!(values(&service, "ReadWritePaths="), [exchange]);
-    assert_eq!(values(&service, "SupplementaryGroups="), ["atomos-release"]);
-    assert_eq!(
-        values(&read("atomos-release-sign.path"), "PathExists="),
-        [
-            format!("{exchange}/{REQUEST}"),
-            format!("{exchange}/{SIGNING}")
-        ]
-    );
-    assert!(
-        read("tmpfiles.d/atomos-release-sign.conf")
-            .lines()
-            .any(|line| line == format!("d {exchange} 2770 root atomos-release -"))
-    );
-    // The group alone, no account of the release's: the signer is a
-    // dynamic user, and the owner's own account is the group's member.
-    let accounts: Vec<String> = read("sysusers.d/atomos-release.conf")
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.is_empty())
-        .map(str::to_owned)
-        .collect();
-    assert_eq!(accounts, ["g atomos-release -"]);
-    let mut units: Vec<String> = fs::read_dir(&jobs)
-        .expect("read")
-        .map(|entry| {
-            entry
-                .expect("an entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .filter(|name| name.starts_with("atomos-release"))
-        .collect();
-    units.sort();
-    assert_eq!(
-        units,
-        ["atomos-release-sign.path", "atomos-release-sign.service"]
     );
 }
 
@@ -1590,7 +1846,7 @@ fn the_signer_s_dependency_closure_is_the_golden_list() {
     // crate it comes to link is a reviewed change of this list. Oracle:
     // `cargo tree`'s resolve of the signer alone, its features as a build
     // of it unifies them, the normal dependencies alone, for the target
-    // the signing computer runs. Blessed by ATOMOS_BLESS=1.
+    // the owner's computer runs. Blessed by ATOMOS_BLESS=1.
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let said = Run::new(env!("CARGO"))
         .args([

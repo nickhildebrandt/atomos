@@ -22,16 +22,21 @@ the clock moved.
   weakened.
 - **A loss or a theft** of the release key, or a suspicion of either.
 - **A ceremony due**: the release keys made again before 1.0 (roadmap
-  M2.13), the test release key on the test laptop retired before
-  2026-12-31 (D-20261222-2202).
+  M2.13), the test release key on the test laptop retired in writing on
+  2027-01-02 (D-20261222-2202, D-20261229-0241; the coordinator's ruling
+  4 of 2026-12-29 16:17).
 
 ## Roles
 
-- **The owner** keeps the release key, a file whose security he looks
-  after (D-20261223-0652-2), and its successor offline in a safe apart
-  from it (D-20261227-1936-5); he holds the ceremony.
-- **The release lane** asks the signer; the signer, on the test laptop,
-  signs and does nothing else ([the release lane](../ci.md#a-release-built-once-and-signed-as-tested)).
+- **The owner** holds the release key, a file whose security he looks
+  after (D-20261223-0652-2), on a medium of his, and signs each version
+  himself with it, by his command at his own computer
+  (D-20261229-1147-8; [releases](../releases.md#signing-a-release)); he
+  keeps its successor offline in a safe apart from it
+  (D-20261227-1936-5), and holds the ceremony.
+- **The release lane** writes the request into its outbox and checks
+  the answer the owner copies back ([the release lane](../ci.md#a-release-built-once-and-signed-as-tested)).
+  No signer runs on the test laptop.
 - **A project's administrators** rotate the project's own keys with
   `atomos key`.
 - **A machine** renews what renews itself: its TLS certificates, the
@@ -54,7 +59,7 @@ the clock moved.
    | an administrator's key | `atomos_vault::administrator`'s `YEARS` and `GRACE` (Q-389) | by a command |
    | a machine's TLS certificate | `atomos-cryptography`'s server `VALID_DAYS` | itself |
    | an update's manifest | `atomos_update::manifest::VALID_DAYS` | by publishing again |
-   | the release index and its timestamp | `atomos_release_index::sign`'s `INDEX_LIFETIME` and `TIMESTAMP_LIFETIME` | 30 days (D-20261227-2253-10, PF5); by a release, and in a month without one as the coordinator settles (not decided yet); the timestamp goes (D-20261227-1526-9) |
+   | the release index and its timestamp | `atomos_release_index::sign`'s `INDEX_LIFETIME` and `TIMESTAMP_LIFETIME` | 30 days (D-20261227-2253-10, PF5 as accepted): the owner signs it again, by his command, before they end, with or without a release; its renewal, the reminder and the day are the block 04-releasegate's (its item 4); the timestamp goes (D-20261227-1526-9) |
    | the release key and its successor | none: replaced by its successor, never by a date | a ceremony |
    | the project's Secure Boot db key | none: firmware does not check a certificate's dates (`atomos_engine::secure_boot`'s `NEVER`; the key Q-405) | by a KEK-signed db update |
    | an upstream's OpenPGP key | as the upstream set it, in `crates/atomos-base-line/data/keys/` | a new key file |
@@ -122,8 +127,12 @@ blocks watchall and lifetimes; today the runtime entry
 3. The successor's private half is kept offline in a safe, apart from the
    first; it never signs an update. It alone may revoke the release key
    and name a new one in its place (D-20261227-1936-5).
-4. The test release key of the test laptop is retired in writing before
-   2026-12-31 (D-20261222-2202): the coordinator's act.
+4. The test release key of the test laptop signs only the test laptop's
+   images, never a release. Its end is the coordinator's
+   (D-20261229-0241, amending D-20261222-2202's "before 2026-12-31"),
+   set by his ruling 4 of 2026-12-29 16:17: in service until 2027-01-02,
+   and retired in writing that day, after the last image and after the
+   owner is told.
 
 ### The release key lost
 
@@ -149,8 +158,12 @@ else holds it.
 
 A suspicion is treated as a theft; nobody waits for proof.
 
-1. The signer is stopped at once: its unit on the test laptop disabled
-   and the encrypted credential it opens removed.
+1. The medium that held the key, and every computer the key's file was
+   on, is no longer trusted: nothing more is signed with that file, and
+   the owner's command is not run again until the new key is made.
+   *(Amended 2026-12-30, block ownersigns: until then this step stopped
+   a signer's unit on the test laptop; no signer runs there, and the key
+   is the owner's file.)*
 2. The owner takes the successor out of the safe, and a ceremony makes a
    new release key and a new successor.
 3. The successor signs one statement: the stolen key revoked; the
@@ -267,7 +280,9 @@ only after its recovery is proven.
 - a site's root: renewed within the sixty days the watch says (Q-162);
 - an SSH host certificate: a build within the sixty days before its end;
 - a stolen release key: revoked the same day it is suspected;
-- the test release key: retired before 2026-12-31 (D-20261222-2202);
+- the test release key: in service until 2027-01-02 and retired in
+  writing that day (D-20261222-2202, D-20261229-0241; the coordinator's
+  ruling 4 of 2026-12-29 16:17);
 - the release keys made again in a ceremony before 1.0 (roadmap M2.13).
 
 ## Examples

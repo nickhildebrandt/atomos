@@ -1,0 +1,5 @@
+run	stage3-run-1
+desktop:lock/held-until-unlock	ok
+desktop:lock/idle	ok
+desktop:lock/lid	ok
+desktop:lock/super-l	ok

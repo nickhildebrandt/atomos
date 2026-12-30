@@ -45,6 +45,12 @@
 //!
 //! A record set aside as a failed case's (`<test>.failed`) is the same
 //! test's: held to the same rule, its answers not counted again.
+//!
+//! And the release VM's build reads its tested run's records here for the
+//! claims a release is signed by ([`answered`], decision 0115 as amended
+//! 2026-12-30, D-20261229-1348-3): each claim's id and the verdict the run
+//! gave it, written beside the build's list and recorded by its statement
+//! (`atomos_release_record::claims`).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -53,6 +59,7 @@ use std::process::ExitCode;
 
 use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
 use atomos_output::Output;
+use atomos_release_record::claims::Claims;
 use atomos_test_world::answer::{Answer, PREFIX, Verdict};
 
 /// The claims, in a test's record (atomos-testkit's
@@ -96,6 +103,15 @@ pub enum Error {
         /// Why.
         #[source]
         source: std::io::Error,
+    },
+    /// A line of a record's claims is no answer: the run's claims stage
+    /// fails such a record, and no release is built of a run it failed.
+    #[error("line {line} of {} is no answer", path.display())]
+    Unanswered {
+        /// The record's claims.
+        path: PathBuf,
+        /// The line, from one.
+        line: usize,
     },
 }
 
@@ -152,6 +168,52 @@ fn usage(output: &Output) -> ExitCode {
          acceptance test targets the stage ran",
     );
     ExitCode::from(crate::task::USAGE)
+}
+
+/// The claims the records under `records` -- a run's, `<program>/<test>/`
+/// each -- answered, as the run named `run` gave them: each claim's id and
+/// its verdict, `ok` where every answer to it held and else the first
+/// other verdict any record kept of it, in the order the records are
+/// read. A failed case's record set aside is its test's, not read again;
+/// a run with no records answered none.
+///
+/// # Errors
+///
+/// A directory or file that could not be read, or a line of a record's
+/// claims that is no answer ([`Error::Unanswered`]).
+pub fn answered(records: &Path, run: &str) -> Result<Claims, Error> {
+    let mut verdicts: BTreeMap<String, Verdict> = BTreeMap::new();
+    for program in directories(records)? {
+        for test in directories(&program)? {
+            if test.to_string_lossy().ends_with(FAILED_ASIDE) {
+                continue;
+            }
+            let path = test.join(CLAIMS);
+            let said = match std::fs::read_to_string(&path) {
+                Ok(said) => said,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(source) => return Err(unread(&path)(source)),
+            };
+            for (index, line) in said.lines().enumerate() {
+                let answer = line
+                    .split_once('\t')
+                    .and_then(|(_, answer)| Answer::read(answer))
+                    .ok_or_else(|| Error::Unanswered {
+                        path: path.clone(),
+                        line: index + 1,
+                    })?;
+                let kept = verdicts.entry(answer.id).or_insert(answer.verdict);
+                if *kept == Verdict::Ok {
+                    *kept = answer.verdict;
+                }
+            }
+        }
+    }
+    Ok(verdicts
+        .into_iter()
+        .fold(Claims::of(run), |claims, (id, verdict)| {
+            claims.with(&id, verdict.word())
+        }))
 }
 
 /// `judged`, a stage that ran `ran` acceptance test targets and whose tests
@@ -547,7 +609,8 @@ mod tests {
     use atomos_archive_encoder::{Encoder, Encoding};
 
     use super::{
-        CLAIMS, CONSOLE_CUT, Judged, LEFT_OUT, SUMMARY, TRANSCRIPTS, judged, main, ran_any, table,
+        CLAIMS, CONSOLE_CUT, Error, Judged, LEFT_OUT, SUMMARY, TRANSCRIPTS, answered, judged, main,
+        ran_any, table,
     };
 
     /// A held answer of `kind` about `id`.
@@ -592,6 +655,87 @@ mod tests {
         assert_eq!(CONSOLE_CUT, atomos_testkit::evidence::CONSOLE_CUT);
         assert_eq!(TRANSCRIPTS, atomos_testkit::evidence::KEPT_TRANSCRIPTS);
         assert_eq!(SUMMARY, atomos_testkit::claims::SUMMARY);
+    }
+
+    /// Verifies: REQ-SIGN-231. Technique: specification. Oracle: the test
+    /// daemon's answer's one definition (atomos-test-world): the word a
+    /// release's request says a claim held by is the word a held answer is
+    /// said by, so that what the owner's signing command takes for a pass
+    /// is a pass of the run's.
+    #[test]
+    fn a_release_s_claims_say_a_claim_held_by_the_test_daemon_s_word() {
+        assert_eq!(
+            atomos_release_record::claims::HELD,
+            atomos_test_world::answer::Verdict::Ok.word()
+        );
+        for verdict in atomos_test_world::answer::Verdict::ALL {
+            let claims = atomos_release_record::claims::Claims::of("r")
+                .with("desktop:lock/idle", verdict.word());
+            assert_eq!(
+                claims.held("desktop:lock/idle"),
+                verdict == atomos_test_world::answer::Verdict::Ok,
+                "{verdict:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-SIGN-231. Technique: partition -- a run's records: none
+    /// at all; a claim held in one record; a claim held in one and failed in
+    /// another; a claim answered only in a failed case set aside; a record
+    /// without claims; a line that is no answer. Oracle: the test daemon's
+    /// verdicts (docs/boot/testd.md), a claim held only where every answer
+    /// to it held, and the records' layout (`<program>/<test>/claims`,
+    /// `<console><TAB><answer>`).
+    #[test]
+    fn a_run_s_claims_are_each_claim_s_verdict_held_only_where_every_answer_held() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let records = directory.path().join("qemu");
+        assert_eq!(
+            answered(&records, "run-1").expect("none"),
+            atomos_release_record::claims::Claims::of("run-1")
+        );
+        let lock = |id: &str| format!("1\t{}\n", held(id, "lock"));
+        record(
+            &records,
+            "lock",
+            Some(&format!(
+                "{}{}",
+                lock("desktop:lock/idle"),
+                lock("desktop:lock/lid")
+            )),
+            &[],
+        );
+        record(
+            &records,
+            "suspend",
+            Some(&format!(
+                "{}1\tTESTD failed desktop:lock/lid [x:2]\twoke unlocked\n",
+                lock("desktop:lock/idle")
+            )),
+            &[],
+        );
+        record(
+            &records,
+            "lock.failed",
+            Some(&lock("desktop:lock/super-l")),
+            &[],
+        );
+        record(&records, "unanswering", None, &[]);
+        let claims = answered(&records, "run-1").expect("read");
+        assert_eq!(claims.run(), "run-1");
+        assert!(claims.held("desktop:lock/idle"));
+        assert_eq!(claims.verdict("desktop:lock/lid"), Some("failed"));
+        assert_eq!(claims.verdict("desktop:lock/super-l"), None);
+        assert_eq!(
+            String::from_utf8(claims.written().expect("written")).expect("text"),
+            "run\trun-1\ndesktop:lock/idle\tok\ndesktop:lock/lid\tfailed\n"
+        );
+        record(&records, "torn", Some("1\tTESTD o\n"), &[]);
+        let torn = answered(&records, "run-1").expect_err("refused");
+        assert!(
+            matches!(&torn, Error::Unanswered { path, line: 1 } if path.ends_with("torn/claims")),
+            "{torn:?}"
+        );
     }
 
     #[test]

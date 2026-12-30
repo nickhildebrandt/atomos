@@ -1,31 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The exchange between the lane, which asks for a release's signature,
-//! and the signer, which gives it (decision 0115 as amended on 2026-12-28,
-//! D-20261227-1526-9): directories whose names say whose a request or an
+//! and the owner's signing command, which gives it (decision 0115 as
+//! amended on 2026-12-28 and 2026-12-30; D-20261227-1526-9,
+//! D-20261229-1147-8): directories whose names say what a request or an
 //! answer is at each moment, each made whole under a name of its own
 //! ([`part`]) and moved into place, so that no reader ever sees half of
 //! one.
 //!
 //! A request is [`KIND`], what it asks ([`Request`]), a line; [`COMMIT`],
 //! the commit to be released, a line; and [`BUILD`], the one build's
-//! [`SUMS`] and [`STATEMENT_FILE`]. An answer is
-//! the files the signature covers and their signatures ([`answered`]),
-//! with the commit it answers -- or [`REFUSED`], saying why, with the
-//! commit.
+//! [`SUMS`], [`STATEMENT_FILE`] and [`CLAIMS`] -- the claims the run that
+//! tested the build answered ([`crate::claims`]), which the release VM's
+//! build wrote from that run's records and its statement records by their
+//! SHA-256 ([`claimed`]). An answer is the files the signature covers and
+//! their signatures ([`answered`]), with the commit it answers.
 //!
 //! No machine carries them: the owner does. On the publishing builder the
 //! lane moves its request into its outbox as [`REQUEST`]; the owner copies
-//! it to his signing computer and moves it into the signer's exchange
-//! directory as [`REQUEST`], which starts the signer; the signer takes it
-//! as [`SIGNING`] and moves its answer in as [`ANSWER`]; the owner copies
-//! that back into the outbox as [`ANSWER`]. Whoever writes, the lane, the
-//! signer or the owner, makes a request or an answer whole as its
-//! [`part`] and then moves it to its name. Every file of either is read
-//! only up to [`LONGEST_FILE`], and only where it is a file of its own: a
-//! link, or another kind of file, is refused unread and never followed,
-//! so that nothing a request or an answer carries points a reader at a file
-//! it may read and the writer may not ([`read`], [`directory`]).
+//! it to his own computer, where he runs the signing command on it, which
+//! writes its answer beside it as [`ANSWER`]; he copies that back into the
+//! outbox as [`ANSWER`]. Whoever writes, the lane, the command or the
+//! owner, makes a request or an answer whole as its [`part`] and then moves
+//! it to its name. Every file of either is read only up to
+//! [`LONGEST_FILE`], and only where it is a file of its own: a link, or
+//! another kind of file, is refused unread and never followed, so that
+//! nothing a request or an answer carries points a reader at a file it may
+//! read and the writer may not ([`read`], [`directory`]).
 
 use std::fs;
 use std::io::Read as _;
@@ -33,26 +34,30 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use crate::checks::CHECKS;
+use crate::claims::{CLAIMS, Claims, Malformed as MalformedClaims};
 use crate::provenance::{self, Release, STATEMENT_FILE, Statement, Unattested};
-use crate::sums::{Malformed, SUMS, Sums};
+use crate::sums::{Digest, Malformed, SUMS, Sums};
 
 /// A request, where the lane or the owner moved it in whole.
 pub const REQUEST: &str = "request";
-/// A request on the signing computer, taken by the signer.
-pub const SIGNING: &str = "signing";
-/// An answer, where the signer or the owner moved it in whole.
+/// An answer, where the signing command or the owner moved it in whole.
 pub const ANSWER: &str = "answer";
 /// What a request asks, a line: a [`Request`]'s word.
 pub const KIND: &str = "kind";
 /// The commit, in a request and in its answer.
 pub const COMMIT: &str = "commit";
-/// The build's part of a request: its list and its statement.
+/// The build's part of a request: its list, its statement and its tested
+/// run's claims.
 pub const BUILD: &str = "build";
-/// An answer's refusal, in place of the files and their signatures.
-pub const REFUSED: &str = "refused";
 
 /// The files a request holds, by their paths in it.
-pub const REQUESTED: [&str; 4] = [KIND, COMMIT, "build/SHA256SUMS", "build/provenance.json"];
+pub const REQUESTED: [&str; 5] = [
+    KIND,
+    COMMIT,
+    "build/SHA256SUMS",
+    "build/provenance.json",
+    "build/claims",
+];
 
 /// The files the release key signs, in this order: the list and
 /// `CHECKS.txt`.
@@ -145,6 +150,35 @@ pub enum Unreleased {
     /// The statement does not attest the list and the commit.
     #[error(transparent)]
     Unattested(#[from] Unattested),
+    /// The build's claims are not a list of them.
+    #[error(transparent)]
+    Claims(#[from] MalformedClaims),
+    /// The build's statement records no claims of the run that tested it.
+    #[error(
+        "the release build's statement records no claims of the run that tested it, which the release VM's build writes beside its list from that run's records"
+    )]
+    Unrecorded,
+    /// The build's claims are not the file its statement records.
+    #[error(
+        "the release build's claims are not the ones its statement records: their SHA-256 is {found}, the statement's {recorded}; claims are taken only as the release VM's build wrote them from its tested run's records"
+    )]
+    Unmatched {
+        /// The SHA-256 the statement records.
+        recorded: String,
+        /// The claims' own.
+        found: String,
+    },
+    /// The build's claims are another run's than the one its statement
+    /// names.
+    #[error(
+        "the release build's claims are the run {claimed}'s, where its statement names the run {tested}"
+    )]
+    AnotherRun {
+        /// The run the claims say answered them.
+        claimed: String,
+        /// The run the statement names.
+        tested: String,
+    },
 }
 
 /// The directory at `path` held to be one of its own: no link, which a
@@ -257,12 +291,12 @@ pub fn released(build: &Path, commit: &str) -> Result<Release, Unreleased> {
     Ok(provenance::released(sums, statement, commit)?)
 }
 
-/// What a request asks of the signer, read and checked: the one gate
-/// every request passes on the signing computer, each kind a typed request
-/// checked its own way before the key signs anything of it. A kind is
-/// added here and nowhere else: the release index's typed requests
-/// (`atomos_release_index::sign::SignIndex` and `SignTimestamp`, roadmap
-/// M24.7) join it as the signer's deployment comes to serve them.
+/// What a request asks of the signing command, read and checked: the one
+/// gate every request passes on the owner's computer, each kind a typed
+/// request checked its own way before the key signs anything of it. A
+/// kind is added here and nowhere else: the release index's typed requests
+/// (`atomos_release_index::sign::SignIndex`, roadmap M24.7) join it as the
+/// command comes to serve them.
 #[derive(Debug)]
 pub enum Request {
     /// A release's one build, to be signed as the release of its commit.
@@ -270,13 +304,17 @@ pub enum Request {
 }
 
 /// A request to sign a release's one build as the release of its commit:
-/// the commit, and its build checked against it ([`released`]).
+/// the commit, its build checked against it ([`released`]), and the claims
+/// the run that tested it answered, as its statement records them
+/// ([`claimed`]).
 #[derive(Debug)]
 pub struct SignRelease {
     /// The commit.
     pub commit: String,
     /// Its build, checked against it.
     pub release: Release,
+    /// The claims the run that tested the build answered.
+    pub claims: Claims,
 }
 
 impl Request {
@@ -285,11 +323,13 @@ impl Request {
 }
 
 /// The request in the directory `request` read and checked: what it asks,
-/// its commit, and its build against it.
+/// its commit, its build against it, and the claims its build carries,
+/// held to its statement by their SHA-256 ([`claimed`]).
 ///
 /// # Errors
 ///
-/// As [`commit`] and [`released`], or [`Unreleased::Unasked`].
+/// As [`commit`], [`released`] and [`claimed`], or
+/// [`Unreleased::Unasked`].
 pub fn requested(request: &Path) -> Result<Request, Unreleased> {
     directory(request)?;
     let kind = read(&request.join(KIND))?;
@@ -302,7 +342,44 @@ pub fn requested(request: &Path) -> Result<Request, Unreleased> {
     }
     let commit = commit(&request.join(COMMIT))?;
     let release = released(&request.join(BUILD), &commit)?;
-    Ok(Request::SignRelease(SignRelease { commit, release }))
+    let claims = claimed(&request.join(BUILD), release.statement())?;
+    Ok(Request::SignRelease(SignRelease {
+        commit,
+        release,
+        claims,
+    }))
+}
+
+/// The claims of the build in the directory `build`, read as [`read`]
+/// reads a file and taken only where they are the file `statement` records
+/// -- its SHA-256, atomos's one ([`Digest::of_content`]), the one the
+/// statement names -- of the run it names, in their one form: claims are
+/// the release VM's build's, written from its tested run's records, never
+/// a file put beside a build.
+///
+/// # Errors
+///
+/// As [`read`]; [`Unreleased::Unrecorded`], [`Unreleased::Unmatched`],
+/// [`Unreleased::Claims`] or [`Unreleased::AnotherRun`].
+pub fn claimed(build: &Path, statement: &Statement) -> Result<Claims, Unreleased> {
+    let bytes = read(&build.join(CLAIMS))?;
+    let recorded = statement.claims().ok_or(Unreleased::Unrecorded)?;
+    let found = Digest::of_content(&bytes);
+    if found.as_str() != recorded {
+        return Err(Unreleased::Unmatched {
+            recorded: recorded.to_owned(),
+            found: found.as_str().to_owned(),
+        });
+    }
+    let claims = Claims::read(&bytes)?;
+    let tested = statement.tested_by().unwrap_or_default();
+    if claims.run() != tested {
+        return Err(Unreleased::AnotherRun {
+            claimed: claims.run().to_owned(),
+            tested: tested.to_owned(),
+        });
+    }
+    Ok(claims)
 }
 
 /// The files of an answer that signs `published` -- the files
@@ -331,19 +408,28 @@ mod tests {
     use std::fs;
 
     use super::{
-        COMMIT, KIND, LONGEST_FILE, Request, Unreleased, answered, commit, directory, is_commit,
-        part, read, released, requested, signature,
+        COMMIT, KIND, LONGEST_FILE, Request, Unreleased, answered, claimed, commit, directory,
+        is_commit, part, read, released, requested, signature,
     };
+    use crate::claims::{CLAIMS, Malformed};
     use crate::provenance::{Made, STATEMENT_FILE, Statement};
     use crate::sums::{Digest, Entry, SUMS};
+
+    /// The claims of the run the statement names, the lock's one held.
+    const CLAIMED: &str = "run\tstage3-run-1\ndesktop:lock/idle\tok\n";
 
     const NAMED: &str = "0123456789abcdef0123456789abcdef01234567";
     const PACKAGE: &str = "atomos_0.1.0~nightly.20261222-1_amd64.deb";
     const A: &str = "1111111111111111111111111111111111111111111111111111111111111111";
 
     /// The release VM's statement of a build of [`NAMED`] holding
-    /// [`PACKAGE`], as `release build` writes one.
+    /// [`PACKAGE`], recording [`CLAIMED`], as `release build` writes one.
     fn statement() -> String {
+        recording(Some(CLAIMED.as_bytes()))
+    }
+
+    /// [`statement`], recording `claims` by their SHA-256, or none.
+    fn recording(claims: Option<&[u8]>) -> String {
         let made = Made {
             commit: NAMED.to_owned(),
             version: "0.1.0-nightly.20261222".to_owned(),
@@ -353,6 +439,7 @@ mod tests {
             environment: "reference".to_owned(),
             surroundings: vec!["CARGO_BUILD_JOBS=4".to_owned()],
             tested_by: Some("stage3-run-1".to_owned()),
+            claims: claims.map(Digest::of_content),
             host: "atomos-build4".to_owned(),
             invocation: "build".to_owned(),
             times: (
@@ -367,7 +454,7 @@ mod tests {
         Statement::of(&made, &entries).written()
     }
 
-    /// Verifies: REQ-SIGN-204. Technique: partition -- what stands at a
+    /// Verifies: REQ-SIGN-229. Technique: partition -- what stands at a
     /// name of the exchange: nothing, a link, a file of the other kind, one
     /// past the longest and one at it. Oracle: the exchange's protocol
     /// (docs/ci.md, "The release's exchange"): each read whole and bounded,
@@ -411,7 +498,7 @@ mod tests {
         ));
     }
 
-    /// Verifies: REQ-SIGN-204. Technique: partition -- a commit's file:
+    /// Verifies: REQ-SIGN-229. Technique: partition -- a commit's file:
     /// one line of a commit, the same without its line's end, and words
     /// that are none. Oracle: gitglossary, "object name".
     #[test]
@@ -435,7 +522,7 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-SIGN-204, REQ-SIGN-216. Technique: partition -- a
+    /// Verifies: REQ-SIGN-229, REQ-SIGN-216. Technique: partition -- a
     /// request's build: a statement that is no statement, a list that is
     /// no list, and a build that attests its commit. Oracle: the exchange's
     /// protocol; the statement as `release build` writes it.
@@ -460,8 +547,10 @@ mod tests {
             Err(Unreleased::List { .. })
         ));
         fs::write(build.join(SUMS), format!("{A}  {PACKAGE}\n")).expect("written");
+        fs::write(build.join(CLAIMS), CLAIMED).expect("written");
         let Request::SignRelease(asked) = requested(&request).expect("a request");
         assert_eq!(asked.commit, NAMED);
+        assert!(asked.claims.held("desktop:lock/idle"));
         assert_eq!(
             asked.release.bytes(),
             format!("{A}  {PACKAGE}\n").into_bytes()
@@ -496,6 +585,66 @@ mod tests {
             requested(&request),
             Err(Unreleased::Unread { path, .. }) if path == request.join("commit")
         ));
+    }
+
+    /// Verifies: REQ-SIGN-231. Technique: partition -- a build's claims:
+    /// none there, a link, a statement that records none, claims written by
+    /// hand beside the build (not the file the statement records), the
+    /// recorded file out of its form, the recorded file of another run, and
+    /// the recorded file of the statement's run. Oracle: the exchange's
+    /// protocol (a link refused unread) and the release build's statement,
+    /// which records the claims it wrote by their SHA-256.
+    #[test]
+    fn a_build_s_claims_are_taken_only_as_its_statement_records_them() {
+        let place = tempfile::tempdir().expect("a directory");
+        let build = place.path();
+        let path = build.join(CLAIMS);
+        let taken = |recorded: Option<&[u8]>| {
+            let statement = Statement::read(&recording(recorded)).expect("a statement");
+            claimed(build, &statement)
+        };
+        assert!(matches!(
+            taken(Some(CLAIMED.as_bytes())),
+            Err(Unreleased::Unread { .. })
+        ));
+        let elsewhere = place.path().join("elsewhere");
+        fs::write(&elsewhere, CLAIMED).expect("written");
+        std::os::unix::fs::symlink(&elsewhere, &path).expect("linked");
+        assert!(matches!(
+            taken(Some(CLAIMED.as_bytes())),
+            Err(Unreleased::Irregular { .. })
+        ));
+        fs::remove_file(&path).expect("removed");
+        fs::write(&path, CLAIMED).expect("written");
+        assert!(matches!(taken(None), Err(Unreleased::Unrecorded)));
+        // Written by hand: every lock claim held, the run's name copied
+        // from the statement -- and not the file the build recorded.
+        let by_hand = "run\tstage3-run-1\ndesktop:lock/held-until-unlock\tok\ndesktop:lock/idle\tok\ndesktop:lock/lid\tok\ndesktop:lock/super-l\tok\n";
+        fs::write(&path, by_hand).expect("written");
+        let refused = taken(Some(CLAIMED.as_bytes())).expect_err("refused");
+        assert!(
+            matches!(&refused, Unreleased::Unmatched { recorded, found }
+                if *recorded == Digest::of_content(CLAIMED.as_bytes()).as_str()
+                    && *found == Digest::of_content(by_hand.as_bytes()).as_str()),
+            "{refused:?}"
+        );
+        let unordered = "run\tstage3-run-1\nb\tok\na\tok\n";
+        fs::write(&path, unordered).expect("written");
+        assert!(matches!(
+            taken(Some(unordered.as_bytes())),
+            Err(Unreleased::Claims(Malformed::Order { line: 3 }))
+        ));
+        let another = "run\tstage3-run-2\ndesktop:lock/idle\tok\n";
+        fs::write(&path, another).expect("written");
+        assert!(matches!(
+            taken(Some(another.as_bytes())),
+            Err(Unreleased::AnotherRun { claimed, tested })
+                if claimed == "stage3-run-2" && tested == "stage3-run-1"
+        ));
+        fs::write(&path, CLAIMED).expect("written");
+        let claims = taken(Some(CLAIMED.as_bytes())).expect("the recorded claims");
+        assert_eq!(claims.run(), "stage3-run-1");
+        assert!(claims.held("desktop:lock/idle"));
     }
 
     #[test]
