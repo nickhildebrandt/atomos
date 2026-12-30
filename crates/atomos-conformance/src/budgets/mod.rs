@@ -12,25 +12,26 @@
 //!
 //! | Class | Admitted units | Bound | What it does |
 //! | --- | --- | --- | --- |
-//! | `count-gate` | a count: steps, bytes, packages, ... | `= n`, `<= n`, `level` | fails |
+//! | `count-gate` | a count: steps, bytes, packages, components, ... | `= n`, `<= n`, `level` | fails |
 //! | `cpu-gate` | processor seconds, an exponent of processor time | `<= n`, `level` | fails |
 //! | `ab-regression` | processor or wall seconds, the version before against the candidate | `+n %` | fails beyond its shift |
 //! | `measurement` | any, the wall clock among them | `-` | recorded, never a gate |
 //!
 //! The table is read once, here ([`read`]), by this module's rules and by
 //! the programs that judge against it: the bench reads each scenario's
-//! shift (`atomos_ci::bench`), the CI's driver stage 1's bound
-//! (`atomos_ci::times`), and the `budgets` stage of stage 3 the tests of
-//! the absolute budgets (`atomos_ci::budgets`): the rows whose instrument
-//! is the one judgement of an absolute budget ([`ABSOLUTE`]), each scoped
-//! to its test ([`Tested`]), which C-BUDGETS-3 (`crate::testing`) holds to
-//! the code.
+//! shifts, its processor time's and its wall time's (`atomos_ci::bench`),
+//! the CI's driver stage 1's bound (`atomos_ci::times`), and the `budgets`
+//! stage of stage 3 the tests of the absolute budgets
+//! (`atomos_ci::budgets`): the rows whose instrument is the one judgement
+//! of an absolute budget ([`ABSOLUTE`]), each scoped to its test
+//! ([`Tested`]), which C-BUDGETS-3 (`crate::testing`) holds to the code.
 //!
 //! - **C-BUDGETS-1** (`ROWS`), over the tree: every row of the table's
 //!   form, its unit one its class admits -- a wall-clock unit in a gate is
 //!   rule 45's breach --, its measurement a record of `docs/measurements/`,
 //!   its instrument and its breaker there in the tree, each id once, and
-//!   every scenario of the bench with one row of its shift.
+//!   every scenario of the bench with one row of its processor time's
+//!   shift and one of its wall time's.
 //! - **C-BUDGETS-2** (`BASE`), over a change: a bound looser than the
 //!   base's, a gate made a measurement and a budget dropped while what it
 //!   measures stands each need their justification -- for a count, the
@@ -161,6 +162,9 @@ pub enum Unit {
     Bytes,
     /// Packages.
     Packages,
+    /// Components of an image: what it is composed of, as its build's
+    /// record names them -- Debian's packages and what atomos laid itself.
+    Components,
     /// Frames.
     Frames,
     /// System calls.
@@ -182,10 +186,11 @@ pub enum Unit {
 
 impl Unit {
     /// Every unit.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Steps,
         Self::Bytes,
         Self::Packages,
+        Self::Components,
         Self::Frames,
         Self::Calls,
         Self::Files,
@@ -203,6 +208,7 @@ impl Unit {
             Self::Steps => "steps",
             Self::Bytes => "bytes",
             Self::Packages => "packages",
+            Self::Components => "components",
             Self::Frames => "frames",
             Self::Calls => "calls",
             Self::Files => "files",
@@ -1018,7 +1024,8 @@ pub(crate) const ROWS: Rule = Rule {
     holds: "every budget is a row of ci/budgets.tsv in its form: a unit its class of rule 45 \
             admits -- no wall clock in a gate --, a bound of its class, a measurement record of \
             docs/measurements, an instrument and a breaker test that the crates hold, its id \
-            once; and every scenario of the bench has one row of its shift",
+            once; and every scenario of the bench has one row of its processor time's shift and \
+            one of its wall time's",
     // A table matched to the tree: each row's record, instrument and
     // breaker are the tree's own, and the bench's scenarios the table's.
     class: Class::Positive,
@@ -1304,7 +1311,7 @@ fn held_rows(tree: &Tree) -> Vec<Finding> {
         }
     };
     let mut ids: BTreeMap<&str, usize> = BTreeMap::new();
-    let mut shifts: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    let mut shifts: BTreeMap<(&str, &str), Vec<usize>> = BTreeMap::new();
     for row in &table {
         let budget = match row {
             Ok(budget) => budget,
@@ -1323,8 +1330,16 @@ fn held_rows(tree: &Tree) -> Vec<Finding> {
                 ),
             ));
         }
-        if let (Instrument::Bench(scenario), Gate::Regression) = (&budget.instrument, budget.gate) {
-            shifts.entry(scenario).or_default().push(budget.line);
+        // A wall time's row counts while its gate is off as well: a
+        // measurement the bench counts and fails nothing by.
+        if let (Instrument::Bench(scenario), Gate::Regression | Gate::Measurement) =
+            (&budget.instrument, budget.gate)
+            && (budget.gate == Gate::Regression || budget.unit == Unit::WallSeconds)
+        {
+            shifts
+                .entry((scenario, timed(budget.unit)))
+                .or_default()
+                .push(budget.line);
         }
         findings.extend(
             holdings
@@ -1333,28 +1348,52 @@ fn held_rows(tree: &Tree) -> Vec<Finding> {
                 .map(|message| finding(ROWS_ID, budget.line, message)),
         );
     }
-    for (scenario, lines) in &shifts {
+    for ((scenario, time), lines) in &shifts {
         if let [_, second, ..] = lines.as_slice() {
             findings.push(finding(
                 ROWS_ID,
                 *second,
-                format!("bench:{scenario} has a second row of its shift: the bench reads one"),
-            ));
-        }
-    }
-    for scenario in scenarios.iter().flatten() {
-        if !shifts.contains_key(scenario.as_str()) {
-            findings.push(finding(
-                ROWS_ID,
-                0,
                 format!(
-                    "the bench's scenario {scenario} has no row of its shift: add one, an \
-                     ab-regression with instrument bench:{scenario}"
+                    "bench:{scenario} has a second row of its {time}'s shift: the bench reads one"
                 ),
             ));
         }
     }
+    for scenario in scenarios.iter().flatten() {
+        for (time, unit) in TIMED {
+            if !shifts.contains_key(&(scenario.as_str(), time)) {
+                findings.push(finding(
+                    ROWS_ID,
+                    0,
+                    format!(
+                        "the bench's scenario {scenario} has no row of its {time}'s shift: add \
+                         one, an ab-regression in {} with instrument bench:{scenario} (a wall \
+                         time's a measurement while its gate is off)",
+                        unit.word()
+                    ),
+                ));
+            }
+        }
+    }
     findings
+}
+
+/// The two times the bench judges every scenario by, each by a row of its
+/// own: the processor's (measurement 0191) and the wall clock's (decision
+/// 0279, question 12.1).
+const TIMED: [(&str, Unit); 2] = [
+    ("processor time", Unit::ProcessorSeconds),
+    ("wall time", Unit::WallSeconds),
+];
+
+/// The time a row of an A/B regression in `unit` judges, as [`TIMED`]
+/// names it: an A/B regression counts processor or wall seconds alone.
+fn timed(unit: Unit) -> &'static str {
+    if unit == Unit::ProcessorSeconds {
+        TIMED[0].0
+    } else {
+        TIMED[1].0
+    }
 }
 
 /// Every place of a step of the change that breaks [`BASE`] against the
@@ -1700,6 +1739,7 @@ mod tests {
                 "steps",
                 "bytes",
                 "packages",
+                "components",
                 "frames",
                 "calls",
                 "files",
@@ -2078,7 +2118,7 @@ mod tests {
         assert!(
             found.iter().any(|finding| finding
                 .message
-                .contains("bench:x has a second row of its shift")),
+                .contains("bench:x has a second row of its processor time's shift")),
             "{found:?}"
         );
         assert!(
