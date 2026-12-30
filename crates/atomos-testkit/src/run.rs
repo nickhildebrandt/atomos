@@ -95,6 +95,10 @@
 //! overran says all of these ([`Overrun`], [`Accounting`]), so that which it
 //! was is read, not guessed.
 //!
+//! **A group held to a quota.** What a program's control groups were
+//! throttled is taken away at a look where it is more than its threads'
+//! waits, never beside them (`crate::run_waits`, whose words say how).
+//!
 //! **And the clock's ceiling** ([`ceiling`]). A program that runs in a
 //! circle on a processor forty programs ask for grows its own time a
 //! fortieth as fast as the clock; however busy the machine, the wait ends
@@ -141,6 +145,7 @@ use atomos_syscall::time::Timespec;
 use atomos_syscall_process::process::{Pid, Signal, WaitId, WaitIdOptions};
 
 use crate::bus;
+use crate::run_waits::{Account, Look, Throttling};
 use crate::timeout::Timeout;
 
 /// A program to run: what it is given, how what it says is kept, and how
@@ -247,8 +252,9 @@ pub enum Error {
         ran: String,
         /// The deadline it was given.
         within: Timeout,
-        /// How the time went that it took.
-        overrun: Overrun,
+        /// How the time went that it took, held apart: it is the largest of
+        /// what the error says.
+        overrun: Box<Overrun>,
         /// What it had said: standard output, then standard error where the
         /// two were apart.
         said: String,
@@ -588,7 +594,7 @@ impl Following {
                 Error::TimedOut {
                     ran: self.ran,
                     within: self.within,
-                    overrun,
+                    overrun: Box::new(overrun),
                     said: String::from_utf8_lossy(&stdout).into_owned(),
                 }
             }
@@ -1138,8 +1144,10 @@ fn killed(child: &Child) {
 }
 
 /// A program's bound of its own time, from when it was set: the clock less
-/// what any of its threads waited on a run queue since, and the clock's
-/// [`ceiling`] over it (the module's words, "Every thread's wait").
+/// what any of its threads waited on a run queue since, or what its control
+/// groups were throttled where a look finds that more, and the clock's
+/// [`ceiling`] over it (the module's words, "Every thread's wait" and "A
+/// group held to a quota").
 ///
 /// [`Run`] and [`ended`] wait by it; so does a test that waits for a
 /// process of its own by other means -- an answer on a socket, or the
@@ -1183,6 +1191,8 @@ pub struct Bound {
     looked: Instant,
     /// Its program's own time as counted up to then.
     account: Account,
+    /// What its program's control groups were throttled up to then.
+    throttling: Throttling,
 }
 
 impl Bound {
@@ -1195,7 +1205,8 @@ impl Bound {
 
     /// `bound` of the own time of the program `pid`, from now.
     fn of(pid: u32, bound: Duration) -> Self {
-        let account = Account::of(counts_of(pid));
+        let Look { threads, groups } = Look::of(pid);
+        let (account, throttling) = (Account::of(threads), Throttling::of(groups));
         let began = Instant::now();
         Self {
             pid,
@@ -1203,15 +1214,18 @@ impl Bound {
             began,
             looked: began,
             account,
+            throttling,
         }
     }
 
     /// The program's own time up to the last look at its threads: the clock
-    /// until then less every thread's wait for a processor, added.
+    /// until then less every thread's wait for a processor, added, and what
+    /// its groups were throttled beyond them.
     fn counted(&self) -> Duration {
         self.looked
             .saturating_duration_since(self.began)
             .saturating_sub(self.account.queued)
+            .saturating_sub(self.throttling.throttled)
     }
 
     /// The rest of the wait by the clock, as long as the bound may still be
@@ -1227,15 +1241,17 @@ impl Bound {
     /// has reached it, or the clock its [`ceiling`].
     pub fn rest(&mut self) -> Result<Duration, Overrun> {
         let pid = self.pid;
-        self.rest_at(Instant::now(), |thread| runnable(pid, thread))
+        self.rest_at(Instant::now(), |thread| runnable(pid, thread), Look::of)
     }
 
     /// [`Bound::rest`] at the moment `now`, the program's threads that are
-    /// runnable then those `runnable` says.
+    /// runnable then those `runnable` says, and what the kernel counted of
+    /// the program what `read` says of it.
     fn rest_at(
         &mut self,
         now: Instant,
         runnable: impl Fn(u32) -> bool,
+        read: impl Fn(u32) -> Look,
     ) -> Result<Duration, Overrun> {
         let wall = now.saturating_duration_since(self.began);
         let limit = ceiling(self.own);
@@ -1248,7 +1264,9 @@ impl Bound {
             || self.counted().saturating_add(unlooked) >= self.own
             || wall >= limit
         {
-            self.account.looked(wall, counts_of(self.pid));
+            let Look { threads, groups } = read(self.pid);
+            let waited = self.account.looked(wall, threads);
+            self.throttling.looked(unlooked, groups, waited);
             self.looked = now;
         }
         // Where the bound is met, a wait still under way counts too: the
@@ -1262,11 +1280,13 @@ impl Bound {
         let own = self
             .looked
             .saturating_duration_since(self.began)
-            .saturating_sub(queued);
+            .saturating_sub(queued)
+            .saturating_sub(self.throttling.throttled);
         if own >= self.own || wall >= limit {
             return Err(Overrun {
                 wall,
                 queued,
+                throttled: self.throttling.throttled,
                 threads: self.account.threads,
                 accounting: Accounting::of(self.pid),
             });
@@ -1292,120 +1312,16 @@ impl Bound {
 /// it below a hundredth.
 pub const SAMPLING_PERIOD: Duration = Duration::from_millis(100);
 
-/// What a program's threads waited for a processor, as its [`Bound`]
-/// counted it up to its last look.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Account {
-    /// Each of its threads, by its ID, as it was seen then.
-    seen: BTreeMap<u32, Seen>,
-    /// What its threads waited since the bound was set, added.
-    queued: Duration,
-    /// How many threads were counted.
-    threads: usize,
-}
-
-/// A thread as a look saw it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Seen {
-    /// What the kernel counted of it then.
-    counts: Counts,
-    /// When, from the bound's start, a look last saw it moved -- given a
-    /// processor, or longer on one, since the look before -- or first saw
-    /// it.
-    moved: Duration,
-}
-
-impl Account {
-    /// The account of a program whose threads the kernel counted as
-    /// `counts` at the bound's start: nothing waited yet.
-    fn of(counts: BTreeMap<u32, Counts>) -> Self {
-        Self {
-            threads: counts.len(),
-            seen: counts
-                .into_iter()
-                .map(|(thread, counts)| {
-                    let moved = Duration::ZERO;
-                    (thread, Seen { counts, moved })
-                })
-                .collect(),
-            queued: Duration::ZERO,
-        }
-    }
-
-    /// The account taken on to a look at `at` from the bound's start, at
-    /// which the kernel counted the program's threads as `counts`: what
-    /// each waited since the last look, added (the module's words). A thread
-    /// not in the last look began since, and all its count is new; so is a
-    /// thread whose counts went back, which the kernel never says of one
-    /// thread: its ID is another's, given again after the first ended -- an
-    /// ID the kernel gives again only once it has given every other of its
-    /// range, so that one given again within a look and counted no lower is
-    /// not told apart. A thread of the last look that is not in this one
-    /// has ended, its count gone with it.
-    fn looked(&mut self, at: Duration, counts: BTreeMap<u32, Counts>) {
-        let (mut grown, mut begun) = (Duration::ZERO, 0);
-        let seen = counts
-            .into_iter()
-            .map(|(thread, counts)| {
-                let seen = match self.seen.get(&thread) {
-                    Some(before) if counts.follows(before.counts) => {
-                        grown = grown
-                            .saturating_add(counts.waited.saturating_sub(before.counts.waited));
-                        let moved = if counts.moved_from(before.counts) {
-                            at
-                        } else {
-                            before.moved
-                        };
-                        Seen { counts, moved }
-                    }
-                    _ => {
-                        begun += 1;
-                        grown = grown.saturating_add(counts.waited);
-                        Seen { counts, moved: at }
-                    }
-                };
-                (thread, seen)
-            })
-            .collect();
-        self.queued = self.queued.saturating_add(grown);
-        self.threads = self.threads.saturating_add(begun);
-        self.seen = seen;
-    }
-
-    /// What a wait the kernel has not added yet may hold at `at`, the moment
-    /// of the last look: of the threads `runnable` says are runnable but no
-    /// look since `moved` saw moved, the longest span since. Deliberately
-    /// the stricter side: the longest, not the spans added as
-    /// [`Account::looked`] adds the waits that ended -- the spans are
-    /// inferred, not counted, and each may have been sleep before the
-    /// thread woke -- so a program whose threads are all stuck at once is
-    /// held to its own time less the longest of them, never less. A kernel
-    /// that keeps no account gives no thread a turn: then nothing is
-    /// inferred, and the clock alone counts.
-    fn waiting(&self, at: Duration, runnable: impl Fn(u32) -> bool) -> Duration {
-        if !self.seen.values().any(|seen| seen.counts.turns > 0) {
-            return Duration::ZERO;
-        }
-        self.seen
-            .iter()
-            .filter(|(_, seen)| seen.moved < at)
-            .filter(|&(&thread, _)| runnable(thread))
-            .map(|(_, seen)| at.saturating_sub(seen.moved))
-            .max()
-            .unwrap_or_default()
-    }
-}
-
 /// What the kernel counts of a thread's scheduling (its `schedstat`, as
 /// the kernel's `sched-stats.rst` names its three fields).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-struct Counts {
+pub(crate) struct Counts {
     /// Its time on a processor.
-    ran: Duration,
+    pub(crate) ran: Duration,
     /// Its time waiting on a run queue, each wait added when it ends.
-    waited: Duration,
+    pub(crate) waited: Duration,
     /// How many times it was given a processor.
-    turns: u64,
+    pub(crate) turns: u64,
 }
 
 impl Counts {
@@ -1423,13 +1339,13 @@ impl Counts {
 
     /// Whether these are a later look at the thread `before` was of: no
     /// count lower.
-    fn follows(self, before: Self) -> bool {
+    pub(crate) fn follows(self, before: Self) -> bool {
         self.ran >= before.ran && self.waited >= before.waited && self.turns >= before.turns
     }
 
     /// Whether the thread was given a processor, or ran on longer, since
     /// `before`.
-    fn moved_from(self, before: Self) -> bool {
+    pub(crate) fn moved_from(self, before: Self) -> bool {
         self.ran != before.ran || self.turns != before.turns
     }
 }
@@ -1445,6 +1361,10 @@ pub struct Overrun {
     /// them, as its bound counted them at its last look, taken as it
     /// overran -- a wait still under way then among them.
     pub queued: Duration,
+    /// How long its control groups were throttled meanwhile beyond those
+    /// waits, as its bound read them at its last look: at each look what
+    /// the most throttled group grew less what the waits grew, where more.
+    pub throttled: Duration,
     /// How many of its threads were counted, those that ended among them.
     pub threads: usize,
     /// What else it waited for.
@@ -1452,11 +1372,14 @@ pub struct Overrun {
 }
 
 impl Overrun {
-    /// Its own time: the clock less its threads' waits for a processor,
-    /// never less than nothing (the module's words, "Every thread's wait").
+    /// Its own time: the clock less its threads' waits for a processor and
+    /// its groups' throttled time beyond them, never less than nothing (the
+    /// module's words, "Every thread's wait" and "A group held to a quota").
     #[must_use]
     pub fn own(&self) -> Duration {
-        self.wall.saturating_sub(self.queued)
+        self.wall
+            .saturating_sub(self.queued)
+            .saturating_sub(self.throttled)
     }
 }
 
@@ -1465,11 +1388,13 @@ impl std::fmt::Display for Overrun {
         write!(
             formatter,
             "{:?} by the clock and {:?} of its own time, {:?} waiting for a processor added \
-             over its threads (threads counted: {}), {}",
+             over its threads (threads counted: {}), {:?} throttled in its control groups \
+             beyond those waits, {}",
             self.wall,
             self.own(),
             self.queued,
             self.threads,
+            self.throttled,
             self.accounting
         )
     }
@@ -1570,7 +1495,7 @@ fn runnable(pid: u32, thread: u32) -> bool {
 /// where the process is not there. A thread that ended between the listing
 /// and its reading, or whose counts say nothing readable, is not among
 /// them.
-fn counts_of(pid: u32) -> BTreeMap<u32, Counts> {
+pub(crate) fn counts_of(pid: u32) -> BTreeMap<u32, Counts> {
     let Ok(threads) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
         return BTreeMap::new();
     };
@@ -1616,11 +1541,11 @@ impl Write for Forwarding {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
 
     use super::{
-        Account, Accounting, Answer, Bound, Counts, Error, Heard, Kept, NO_STATE, Run,
+        Account, Accounting, Answer, Bound, Counts, Error, Heard, Kept, Look, NO_STATE, Run,
         SAMPLING_PERIOD, STATE_HOME, ceiling, cleared, command, counts_of, ended,
         ended_with_its_group, ended_within, named_for, orphanless, pinned, pinned_orphanless,
         runnable, started, stat_field, test_output, test_started, waited_for_a_processor,
@@ -2103,6 +2028,7 @@ mod tests {
                 && told.contains(
                     " waiting for a processor added over its threads (threads counted: 1), "
                 )
+                && told.contains(" throttled in its control groups beyond those waits, ")
                 && told.contains(" major page faults, ")
                 && told.ends_with(&format!(
                     " KiB in swap; and its process group was killed; what it had said until \
@@ -2398,6 +2324,68 @@ mod tests {
         false
     }
 
+    /// What a program in no throttled group is read as: its threads as the
+    /// kernel counts them, and no group.
+    fn unthrottled(pid: u32) -> Look {
+        let threads = counts_of(pid);
+        Look {
+            threads,
+            ..Look::default()
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(crate::properties::configuration())]
+        #[test]
+        fn a_program_is_held_to_the_clock_less_the_larger_of_its_waits_and_its_groups_throttling(
+            groups in proptest::collection::vec((0_u64..10_000_000, 0_u64..1_000), 0..4),
+            waited in 0_u64..1_000,
+        ) {
+            // A program of one thread, which waited so many milliseconds
+            // for a processor after the first look, while each of its
+            // groups -- each read first at a count of microseconds of its
+            // own -- was throttled so many more: its own time is the clock
+            // less the larger of the two, never both (`crate::run_waits`).
+            let ms = Duration::from_millis;
+            let groups = &groups;
+            let read = |grown: bool| {
+                move |_: u32| {
+                    let more = |count| if grown { ms(count) } else { Duration::ZERO };
+                    let groups = groups.iter().enumerate().map(|(group, &(base, more_of))| {
+                        let count = Duration::from_micros(base) + more(more_of);
+                        (PathBuf::from(format!("/group-{group}")), count)
+                    });
+                    let thread = Counts { ran: ms(1), waited: more(waited), turns: 1 };
+                    Look { threads: BTreeMap::from([(1, thread)]), groups: groups.collect() }
+                }
+            };
+            let throttled = ms(groups.iter().map(|&(_, more)| more).max().unwrap_or_default());
+            let taken = throttled.max(ms(waited));
+            let second = Duration::from_secs(1);
+            let mut held = Bound::of(u32::MAX, second);
+            let mut over = Bound::of(u32::MAX, second);
+            over.began = held.began;
+            over.looked = held.began;
+            let began = held.began;
+            for bound in [&mut held, &mut over] {
+                let first = bound.rest_at(began + ms(100), none_runnable, read(false));
+                proptest::prop_assert!(first.is_ok(), "{first:?}");
+            }
+            // Short of its bound by a millisecond of its own time: held on.
+            let short = began + second.saturating_sub(ms(1)) + taken;
+            proptest::prop_assert_eq!(held.rest_at(short, none_runnable, read(true)), Ok(ms(1)));
+            // At it: overrun, its own time all of the bound, its wait and
+            // its groups' throttling beyond it the larger of the two.
+            let overrun = over
+                .rest_at(began + second + taken, none_runnable, read(true))
+                .expect_err("overran");
+            proptest::prop_assert_eq!(
+                (overrun.own(), overrun.queued, overrun.queued + overrun.throttled),
+                (second, ms(waited), taken)
+            );
+        }
+    }
+
     #[test]
     fn where_the_bound_is_met_a_wait_under_way_is_counted_before_the_verdict() {
         // A zombie's thread, given a processor before and seen moved by no
@@ -2411,11 +2399,16 @@ mod tests {
         waiting.looked = asleep.began;
         let at = asleep.began + bound_of;
         // Asleep, its time is its own: the bound is met.
-        let overrun = asleep.rest_at(at, none_runnable).expect_err("overran");
+        let overrun = asleep
+            .rest_at(at, none_runnable, unthrottled)
+            .expect_err("overran");
         assert_eq!((overrun.own(), overrun.queued), (bound_of, Duration::ZERO));
         // Runnable, the span since it last moved is taken away before the
         // verdict: no overrun, and a whole period to the next look.
-        assert_eq!(waiting.rest_at(at, |_| true), Ok(SAMPLING_PERIOD));
+        assert_eq!(
+            waiting.rest_at(at, |_| true, unthrottled),
+            Ok(SAMPLING_PERIOD)
+        );
         assert_eq!(
             waiting.account.queued,
             Duration::ZERO,
@@ -2424,7 +2417,7 @@ mod tests {
         // At the clock's ceiling the overrun says the wait under way.
         let ceiling_at = waiting.began + ceiling(bound_of);
         let overrun = waiting
-            .rest_at(ceiling_at, |_| true)
+            .rest_at(ceiling_at, |_| true, unthrottled)
             .expect_err("its ceiling");
         assert_eq!(
             (overrun.wall, overrun.queued, overrun.own()),
@@ -2449,12 +2442,15 @@ mod tests {
         let began = bound.began;
         assert_eq!(bound.account.threads, 1);
         // Within a period no look is due: the rest of the period.
-        assert_eq!(bound.rest_at(began + ms(30), none_runnable), Ok(ms(70)));
+        assert_eq!(
+            bound.rest_at(began + ms(30), none_runnable, unthrottled),
+            Ok(ms(70))
+        );
         assert_eq!(bound.looked, began, "not looked at");
         // A period past: a look, all of the span its own time -- a zombie
         // waits for no processor -- and a whole period to the next.
         assert_eq!(
-            bound.rest_at(began + ms(100), none_runnable),
+            bound.rest_at(began + ms(100), none_runnable, unthrottled),
             Ok(SAMPLING_PERIOD)
         );
         assert_eq!(bound.looked, began + ms(100));
@@ -2462,12 +2458,16 @@ mod tests {
         // Nearer its bound than a period: the rest of the bound.
         let bound_of = Timeout::Answer.duration();
         assert_eq!(
-            bound.rest_at(began + bound_of.saturating_sub(ms(10)), none_runnable),
+            bound.rest_at(
+                began + bound_of.saturating_sub(ms(10)),
+                none_runnable,
+                unthrottled
+            ),
             Ok(ms(10))
         );
         // At its bound: its own time all of the clock's.
         let overrun = bound
-            .rest_at(began + bound_of, none_runnable)
+            .rest_at(began + bound_of, none_runnable, unthrottled)
             .expect_err("overran");
         assert_eq!(
             (overrun.wall, overrun.own(), overrun.queued, overrun.threads),
@@ -2487,7 +2487,7 @@ mod tests {
         let mut bound = Bound::of(zombie.id(), ms(30));
         let began = bound.began;
         let overrun = bound
-            .rest_at(began + ms(40), none_runnable)
+            .rest_at(began + ms(40), none_runnable, unthrottled)
             .expect_err("overran");
         assert_eq!((overrun.wall, overrun.own()), (ms(40), ms(40)));
         assert_eq!(bound.looked, began + ms(40));
@@ -2502,7 +2502,7 @@ mod tests {
         // Its threads waited for a processor all the clock long, or more.
         bound.account.queued = ceiling(second);
         let overrun = bound
-            .rest_at(bound.began + ceiling(second), none_runnable)
+            .rest_at(bound.began + ceiling(second), none_runnable, unthrottled)
             .expect_err("past its ceiling");
         assert_eq!(
             (overrun.wall, overrun.own(), overrun.threads),
