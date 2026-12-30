@@ -1,0 +1,48 @@
+[package]
+name = "atomos-tss2"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The TPM Software Stack's binding, tpm2-tss 4.1's ESAPI (`libtss2-esys`), its loader of transmission interfaces, its marshalling of TPM 2.0's structures and its words for a response code, generated from tpm2-tss's headers: a context on one TPM, each command atomos sends a method by its name in TPM 2.0 Part 3, every resource an owner that flushes or closes it, every output the ESAPI allocates freed once -- the one crate whose `unsafe` touches the TPM stack, which `atomos-cryptography` alone depends on (decisions 0074 and 0422)"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# What every binding shares (decision 0422 section 5): a foreign call's
+# failure named by its call, its code and the library's text, and a text
+# handed to C, refused where it holds a NUL.
+atomos-foreign = { workspace = true }
+# A secret the TPM answers -- an opened sealed object, a credential, its
+# random bytes -- held in the one secret type from the moment it leaves the
+# library's memory, which is wiped before it is freed (decision 0156).
+atomos-secret = { workspace = true }
+# Its error type (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
+# built, and nothing in the program.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# SHA-256, by which a test works out the policy digests, `aHash` and the
+# audit digest TPM 2.0 Part 3 defines, beside the TPM that answers them: the
+# workspace's one digest of a TPM's policy; and atomos's sealing over this
+# binding (its feature `tpm`), whose bytes on the wire a test holds.
+atomos-cryptography = { features = ["tpm"], workspace = true }
+# An error said whole, its causes with it, in a test's report (CONTRIBUTING
+# section 5d rule 39).
+atomos-error = { workspace = true }
+# The known answers, written in hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
+# The software TPM a test asks, and the stand-in on its channel that keeps
+# what crossed it (atomos_testkit::tpm).
+atomos-testkit = { workspace = true }
+# The directory a test's TPM keeps its state in.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -433,7 +433,7 @@ deny = [
     { crate = "mdns-sd", reason = "mDNS and DNS-SD: replaced by its one owner, atomos-mdns (decision 0224: DNS-SD over multicast DNS is atomos-mdns's, on atomos-dns's one reader of DNS's wire format (decision 0271); decision 0284's reflector reads through it) (C-TECHNOLOGIES-1)" },
     { crate = "simple-mdns", reason = "mDNS and DNS-SD: replaced by its one owner, atomos-mdns (decision 0224: DNS-SD over multicast DNS is atomos-mdns's, on atomos-dns's one reader of DNS's wire format (decision 0271); decision 0284's reflector reads through it) (C-TECHNOLOGIES-1)" },
     { crate = "zeroconf", reason = "mDNS and DNS-SD: replaced by its one owner, atomos-mdns (decision 0224: DNS-SD over multicast DNS is atomos-mdns's, on atomos-dns's one reader of DNS's wire format (decision 0271); decision 0284's reflector reads through it) (C-TECHNOLOGIES-1)" },
-    { crate = "zeroize", wrappers = ["atomos-secret", "picky-asn1-der", "tss-esapi"], reason = "secrets in memory: linked by its one owner, atomos-secret (decision 0156 as amended 2026-12-22 and decision 0074 as amended 2026-12-23: every secret is held in atomos-secret's types, whose box is built on zeroize's volatile writes; the TPM binding wipes its own buffers with it, inside the binding) (C-TECHNOLOGIES-1)" },
+    { crate = "zeroize", wrappers = ["atomos-secret"], reason = "secrets in memory: linked by its one owner, atomos-secret (decision 0156 as amended 2026-12-22 and decision 0422: every secret is held in atomos-secret's types, whose box is built on zeroize's volatile writes; the TPM binding, atomos-tss2, wipes its buffers into atomos-secret's types) (C-TECHNOLOGIES-1)" },
     { crate = "secrets", reason = "secrets in memory: replaced by its one owner, atomos-secret (decision 0156 as amended 2026-12-22 and decision 0074 as amended 2026-12-23: every secret is held in atomos-secret's types, whose box is built on zeroize's volatile writes; the TPM binding wipes its own buffers with it, inside the binding) (C-TECHNOLOGIES-1)" },
     { crate = "zeroize_derive", wrappers = ["zeroize"], reason = "secrets in memory: replaced by its one owner, atomos-secret (decision 0156 as amended 2026-12-22 and decision 0074 as amended 2026-12-23: every secret is held in atomos-secret's types, whose box is built on zeroize's volatile writes; the TPM binding wipes its own buffers with it, inside the binding) (C-TECHNOLOGIES-1)" },
     { crate = "gstreamer", wrappers = ["gstreamer-audio", "gstreamer-base", "gstreamer-pbutils", "gstreamer-video", "atomos-camera", "atomos-clocks-alarms", "atomos-gstreamer", "atomos-microphones", "atomos-sound-recorder"], reason = "sound and video: replaced by atomos's own, being built (decision 0399 (D-20261226-2240 and -2250): atomos Media, one media engine on FFmpeg's codecs, takes the place of GStreamer, at least as good in every case (D-20261227-0926-4); each crate that still links GStreamer owes it to the block that moves it onto atomos Media); owed by atomos-camera, atomos-clocks-alarms, atomos-gstreamer, atomos-microphones, atomos-sound-recorder until each debt is paid (ci/technology-dependents.tsv) (C-TECHNOLOGIES-1)" },
@@ -502,11 +502,6 @@ deny = [
 # The one that was in a shipped binary, `linux-raw-sys` 0.9 under drm-sys,
 # went with the drm crate (decision 0157).
 #
-# And `target-lexicon` 0.12, which tss-esapi-sys's build script names the
-# target with before it asks pkg-config for the TPM Software Stack (decision
-# 0074 as amended 2026-12-23), beside the workspace's 0.13: a build
-# dependency alone, in no binary.
-#
 # And `miniz_oxide` 0.8, which `png` 0.18.1, the newest, reads a PNG's
 # ancillary compressed chunks with in the decode helper, beside the 0.9
 # that `png`'s dependency on flate2's defaults brings under flate2 1.1. It
@@ -523,7 +518,6 @@ deny = [
 skip = [
     { crate = "system-deps@7", reason = "libadwaita-sys's, sourceview5-sys's and vte4-sys's build scripts, in no binary (decision 0104)" },
     { crate = "syn@2", reason = "serde_derive, zerocopy-derive and derive_builder's darling, procedural macros compiled for the compiler and in no binary" },
-    { crate = "target-lexicon@0.12", reason = "tss-esapi-sys's build script, in no binary (decision 0074 as amended 2026-12-23)" },
     { crate = "miniz_oxide@0.8", reason = "png 0.18.1's, the newest, in the decode helper, beside flate2 1.1's 0.9 (decisions 0235 and 0247)" },
     { crate = "darling@0.20", reason = "derive_builder's, beside diesel_derives' 0.24, procedural macros compiled for the compiler and in no binary (D-20261223-0140)" },
     { crate = "darling_core@0.20", reason = "derive_builder's darling 0.20, beside diesel_derives' 0.24, in no binary (D-20261223-0140)" },
