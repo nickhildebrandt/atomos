@@ -36,7 +36,7 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::ClientId;
 use atomos_wayland_server::Resource as _;
 
-use super::overview::REARRANGE_US;
+use super::overview::{ANIMATION_US, REARRANGE_US};
 use super::{Changed, Desktop};
 
 /// A window's number, as the shell knows it: from 1, never held by two
@@ -361,31 +361,45 @@ impl Desktop {
         Ok(())
     }
 
-    /// Where in the overview the windows are laid out, and where the
-    /// workspaces' strip goes; a rectangle of no size for none. What a
-    /// component asks is held to the output: the part of either off it is
-    /// none, so no reckoning with it can leave `i32`.
-    pub fn set_overview_areas(&mut self, windows: Rectangle<Logical>, strip: Rectangle<Logical>) {
+    /// Where in the overview the windows are laid out, where the
+    /// workspaces' strip goes, and where the component's dock is; a
+    /// rectangle of no size for none. What a component asks is held to the
+    /// output: the part of any off it is none, so no reckoning with it can
+    /// leave `i32`.
+    pub fn set_overview_areas(
+        &mut self,
+        windows: Rectangle<Logical>,
+        strip: Rectangle<Logical>,
+        dock: Rectangle<Logical>,
+    ) {
         let output = self.output_rect();
         let held = |area: Rectangle<Logical>| area.intersection(output).unwrap_or_default();
-        let (windows, strip) = (held(windows), held(strip));
+        let (windows, strip, dock) = (held(windows), held(strip), held(dock));
         // No area for the windows, once there was one: the component shows
         // its search's results there. The windows fade out where they are
         // laid out, take no pointer and no keyboard, and fade in again
-        // when it gives them an area back.
+        // when it gives them an area back; the dock goes out below and
+        // comes back, on the passage's clock (`dock`).
         let hidden =
             windows.size.is_empty() && !self.management.overview.windows_area.size.is_empty();
         if hidden != self.management.overview.windows_hidden {
             let (shown_us, fade_us) = (self.management.frame_us, self.animated(REARRANGE_US));
+            let move_us = self.animated(ANIMATION_US);
             let overview = &mut self.management.overview;
             overview.windows_hidden = hidden;
             overview
                 .windows_shown
                 .go(if hidden { 0.0 } else { 1.0 }, shown_us, fade_us);
+            overview
+                .dock
+                .searched(hidden, overview.shown, shown_us, move_us);
             if hidden {
                 self.set_highlight(None);
                 self.management.overview.pointed = None;
             }
+            self.changed = Changed::Places;
+        }
+        if self.management.overview.dock.set_area(dock) {
             self.changed = Changed::Places;
         }
         let overview = &mut self.management.overview;
@@ -658,8 +672,9 @@ impl ShellHandler for Desktop {
         &mut self,
         windows: Option<protocol::Area>,
         strip: Option<protocol::Area>,
+        dock: Option<protocol::Area>,
     ) {
-        Self::set_overview_areas(self, rectangle(windows), rectangle(strip));
+        Self::set_overview_areas(self, rectangle(windows), rectangle(strip), rectangle(dock));
     }
 
     fn click_switcher_application(&mut self, window: u32) {
