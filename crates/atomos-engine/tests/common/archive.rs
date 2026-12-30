@@ -155,6 +155,7 @@ pub(crate) fn record_of(asked: &Asked, packages: Vec<Package>) -> Recorded {
         packages,
         expected: atomos_engine::actions::Expectations::default(),
         containers: Vec::new(),
+        epochs: Vec::new(),
     }
 }
 
