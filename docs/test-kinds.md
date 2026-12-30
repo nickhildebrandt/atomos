@@ -257,6 +257,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-packet | yes | yes | yes | yes |
 | atomos-network-plan | yes | yes | yes | yes |
 | atomos-network-manager | yes | yes | yes | yes |
+| atomos-vrrp | no -- every module held through its public interface, by the tests of `tests/`, as the reconciler and the heartbeat use it | yes | yes | yes |
 | atomos-netlink | yes | yes | yes | yes |
 | atomos-ruleset | yes | yes | yes | yes |
 | atomos-location | yes | yes | yes | yes |
