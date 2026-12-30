@@ -16,8 +16,9 @@
 //! - [`answered`] is the helper's work, the one engine's evaluation, so
 //!   that the search and the Calculator's window evaluate alike;
 //! - [`answerer`] is the Calculator's side: the helper started, asked
-//!   within a deadline, and ended and started again where it does not
-//!   answer in it.
+//!   within a wait counted from when it can answer -- its start in no
+//!   question's wait --, and ended and started again where, ready, it
+//!   does not answer in it.
 //!
 //! No algebra is asked (no CAS in search, research §5): the helper links
 //! the engine alone, never Giac. A unit is named by its English symbol in
@@ -49,6 +50,25 @@ use question::Question;
 /// five busy loops a processor (chancereds4, 2026-12-28). The clock is the
 /// Calculator's front's to bound, by its wait; the work is the question's.
 pub const BUDGET: Duration = Duration::from_millis(30);
+
+/// How long the Calculator waits for a question's answer once the helper
+/// can answer it ([`answerer::Bounds`]): a quarter of the shell's second
+/// (decision 0262 point 6), so that a ready helper that does not answer is
+/// ended, and the section said empty, well before the shell gives up on
+/// the provider. A ready helper's question is 0.1 to 0.2 ms of its work,
+/// and came back within 217 ms on the clock beside six busy loops a
+/// processor (measurement 0554).
+pub const WAIT: Duration = Duration::from_millis(250);
+
+/// How long after a question came its answer is still shown, given the
+/// shell's `deadline` for a provider's answer (decision 0262 point 6): the
+/// deadline less one [`WAIT`], which is left to the call's way to the
+/// Calculator and its answer's way back. The one rule both the search's
+/// front and measurement 0554 bound a question by.
+#[must_use]
+pub const fn shown(deadline: Duration) -> Duration {
+    deadline.saturating_sub(WAIT)
+}
 
 /// The digits of a fraction an answer is written with at most: the
 /// Calculator's own default.
@@ -111,8 +131,19 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Answer, Question, answered, bare};
+    use super::{Answer, Question, WAIT, answered, bare, shown};
     use crate::error::Kind;
+
+    /// Verifies: R21.6 (the shell's deadline). Technique: boundary (the
+    /// shell's second, a deadline no longer than the wait, none). Oracle:
+    /// specification (decision 0262 point 6: the deadline less one wait,
+    /// left to the call's way back; nothing where no wait is left).
+    #[test]
+    fn what_is_shown_is_the_shell_s_deadline_less_one_wait() {
+        assert_eq!(shown(WAIT * 4), WAIT * 3);
+        assert_eq!(shown(WAIT), Duration::ZERO);
+        assert_eq!(shown(Duration::ZERO), Duration::ZERO);
+    }
 
     /// The answer to `expression` with the radix `radix`, an answer's time to
     /// spare.
