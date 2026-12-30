@@ -1399,6 +1399,7 @@ dependencies = [
  "atomos-peer",
  "atomos-png",
  "atomos-statistics",
+ "atomos-syscall",
  "atomos-test-harness",
  "atomos-testkit",
  "atomos-wayland",

@@ -150,9 +150,17 @@ impl Client {
             .expect("the global")
     }
 
-    /// A buffer of `width` by `height` in shared memory.
+    /// A buffer of `width` by `height` in shared memory: its pool's file a
+    /// memfd, as a client makes one. The world takes only shared memory as
+    /// a pool, which a file under `TMPDIR` is not where that is a disk.
     fn buffer(&self, shm: &wl_shm::WlShm, width: i32, height: i32) -> wl_buffer::WlBuffer {
-        let file = tempfile::tempfile().expect("a file");
+        let file = std::fs::File::from(
+            atomos_syscall::fs::memfd_create(
+                "atomos-desktop-testkit-world",
+                atomos_syscall::fs::MemfdFlags::empty(),
+            )
+            .expect("a memfd"),
+        );
         let bytes = width * height * 4;
         file.set_len(u64::try_from(bytes).expect("a size"))
             .expect("sized");
