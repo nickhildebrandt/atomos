@@ -74,9 +74,7 @@ consequence of what the project writes, never a field of its own, and
 - **Ordinal members** each carry a fact of their own: an address on a
   network, a member's name in an app's cluster, a database
   instance. They never move by themselves. The survivors of their
-  app carry the service, and a member returns with its machine, or
-  once the administrators state that the machine is gone for good with
-  `atomos machine out-of-service`.
+  app carry the service, and a member returns with its machine.
 - **Single-active** workloads must never run twice at once: a scheduler,
   a job runner without locking of its own. A workload of one replica is
   single-active unless its module or the project says otherwise. It holds
