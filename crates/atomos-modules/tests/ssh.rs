@@ -921,7 +921,7 @@ fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
     let agent = text(&image, AGENT);
     for line in [
         "\nLoadCredential=ssh_host_ed25519_key:/etc/ssh/ssh_host_ed25519_key\n",
-        "\nAfter=sshd-keygen.service\n",
+        "\nAfter=sshd-keygen.service atomos-ssh-host-key-seal.service\n",
     ] {
         assert!(agent.contains(line), "{line:?}: {agent}");
     }
@@ -938,6 +938,16 @@ fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
         "/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf",
     );
     assert!(!asked.contains("/run/atomos-keyring/"), "{asked}");
+    // Neither Debian's unit nor the sealing in atomos Setup, whose start
+    // makes and seals no key (decision 0260): the condition alone keeps
+    // them out, as the sealing is shown no `/proc/cmdline` to tell Setup's
+    // start by (`ProcSubset=pid`; roadmap M4.276).
+    for unit in [&asked, &text(&image, SEAL)] {
+        assert!(
+            unit.contains("ConditionKernelCommandLine=!systemd.unit=atomos-setup.target\n"),
+            "{unit}"
+        );
+    }
 
     // Opened before sysinit.target, the moment the image's signed PCR policy
     // opens what is sealed to it, and before Debian's unit asks for a key:
@@ -1024,8 +1034,8 @@ fn the_key_opened_is_the_copy_pid_1_held_to_how_atomos_seals_it() {
         atomos_config::expectations::SSH_HOST_KEY_REFUSED
     );
     assert_eq!(
-        format!("/{}", atomos_init::sealed_key::HOST_KEY.none),
-        atomos_config::expectations::SSH_HOST_KEY_NONE
+        format!("/{}", atomos_init::sealed_key::HOST_KEY.to_make),
+        atomos_config::expectations::SSH_HOST_KEY_TO_MAKE
     );
     // The PCRs PID 1 holds it to, those the unit seals it to.
     let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
@@ -1060,7 +1070,7 @@ fn a_key_made_at_this_boot_is_sealed_by_atomos_init_in_one_process_and_the_barri
         // Its directory made first, by a unit that writes nothing else.
         "\nRequires=atomos-ssh-host-key-directory.service\n",
         "\nConditionPathExists=/etc/ssh/ssh_host_ed25519_key.pub\n",
-        "\nConditionPathExists=!/run/atomos-init/ssh-host-key.tpm\n",
+        "\nConditionPathExists=/run/atomos-init/ssh-host-key-to-make\n",
         "\nType=oneshot\n",
         "\nRemainAfterExit=yes\n",
         "\nRuntimeDirectory=atomos-ssh-host-key-seal\n",
@@ -1196,12 +1206,14 @@ fn the_sealing_unit_s_words_and_places_are_atomos_init_s_and_its_claims_say() {
         places.public.display().to_string(),
         "/etc/ssh/ssh_host_ed25519_key.pub"
     );
+    // The record beside the sealed key, in its directory: written by the
+    // one unit that writes there.
     assert_eq!(
         places
-            .replaced
+            .record
             .parent()
             .map(|directory| directory.display().to_string()),
-        Some("/efi/EFI/atomos/ssh".to_owned())
+        Some(atomos_config::expectations::SSH_HOST_KEY_DIRECTORY.to_owned())
     );
     // The program its units run, where the build lays it
     // (atomos-engine's `init_written`).
@@ -1235,48 +1247,85 @@ fn without_the_line(unit: &str, line: &str) -> String {
 }
 
 #[test]
-fn a_machine_whose_sealed_key_pid_1_handed_on_never_makes_or_seals_a_new_one() {
-    // Debian's unit makes no key, and the sealing unit seals none, where
-    // PID 1 handed a sealed key on to be opened (roadmap M4.278; the study
-    // earlydone, row D5). The opening may fail -- another TPM -- or systemd
-    // 257 may count it done while it still opens: either way the machine's
-    // key is the sealed one, and that start offers no SSH rather than
-    // another identity. What PID 1 laid before systemd started decides, and
-    // no unit's state.
+fn a_machine_whose_esp_keeps_a_sealed_key_never_makes_or_seals_a_new_one() {
+    // Debian's unit makes no key, and the sealing unit seals none, unless
+    // PID 1 found no sealed key on the ESP at all and said so (roadmap
+    // M4.278, M4.276; the study earlydone, row D5). A key handed on may not
+    // open -- another TPM -- or systemd 257 may count its opening done while
+    // it still opens; a key PID 1 refused may be damaged: either way the
+    // machine's key is the sealed one, and that start offers no SSH rather
+    // than another identity. What PID 1 laid before systemd started
+    // decides, and no unit's state; where it laid nothing, nothing is made.
+    // Technique: state partition over what PID 1 leaves. Oracle: the
+    // owner's rule, detect and warn, never self-repair (D-20261223-0423-2).
     let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
     let seal = text(&image, SEAL);
     let keygen = text(
         &image,
         "/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf",
     );
+    let none = atomos_config::expectations::SSH_HOST_KEY_TO_MAKE;
     assert_eq!(
-        format!("/{}", atomos_init::sealed_key::HOST_KEY.handed),
-        atomos_config::expectations::SSH_HOST_KEY_HANDED
+        format!("/{}", atomos_init::sealed_key::HOST_KEY.to_make),
+        none
     );
-    let condition = "ConditionPathExists=!/run/atomos-init/ssh-host-key.tpm";
-    assert!(keygen.contains(&format!("\n{condition}\n")), "{keygen}");
+    let condition = format!("ConditionPathExists={none}");
+    for unit in [&keygen, &seal] {
+        assert!(unit.contains(&format!("\n{condition}\n")), "{unit}");
+    }
     let made = "/etc/ssh/ssh_host_ed25519_key.pub";
-    let handed = "/run/atomos-init/ssh-host-key.tpm";
-    // A first start -- or a key PID 1 refused: nothing handed on, a key
-    // made, then sealed.
-    assert!(starts_where(&keygen, &[]));
-    assert!(starts_where(&seal, &[made]));
-    // Handed on, whether it opened or not: nothing made, nothing sealed.
-    assert!(!starts_where(&keygen, &[handed]));
-    assert!(!starts_where(&seal, &[handed]));
-    // A key put in /etc/ssh by anything else is still not sealed.
-    assert!(!starts_where(&seal, &[handed, made]));
-    // The breakers: each condition taken away, as they were until
-    // 2026-12-28 -- a key made where the sealed one did not open, and
-    // sealed over it.
-    assert!(starts_where(
-        &without_the_line(&keygen, condition),
-        &[handed]
-    ));
-    assert!(starts_where(
-        &without_the_line(&seal, condition),
-        &[handed, made]
-    ));
+    let handed = atomos_config::expectations::SSH_HOST_KEY_HANDED;
+    let refused = atomos_config::expectations::SSH_HOST_KEY_REFUSED;
+    // A first start: no sealed key on the ESP, a key made, then sealed.
+    assert!(starts_where(&keygen, &[none]));
+    assert!(starts_where(&seal, &[none, made]));
+    // Handed on, whether it opened or not; refused; or nothing said by
+    // PID 1: nothing made, nothing sealed.
+    for left in [&[handed][..], &[refused], &[]] {
+        assert!(!starts_where(&keygen, left), "{left:?}");
+        let mut with_a_key = left.to_vec();
+        with_a_key.push(made);
+        // A key put in /etc/ssh by anything else is still not sealed.
+        assert!(!starts_where(&seal, &with_a_key), "{left:?}");
+    }
+    // The breakers: each condition taken away -- a key made where the
+    // sealed one did not open or was refused, and sealed in its place.
+    for left in [handed, refused] {
+        assert!(starts_where(
+            &without_the_line(&keygen, &condition),
+            &[left]
+        ));
+        assert!(starts_where(
+            &without_the_line(&seal, &condition),
+            &[left, made]
+        ));
+    }
+}
+
+#[test]
+fn a_key_made_at_a_start_is_served_only_once_it_is_sealed() {
+    // The host key agent, which serves the key to sshd, starts after the
+    // sealing unit and needs it, where the TPM keeps the key: a start cut
+    // while it seals served no key, so no identity a client saw is lost
+    // with it, and a start whose sealing is refused serves none (roadmap
+    // M4.276). Where the vault keeps the key, no sealing is asked.
+    // Technique: decision table over the two ways a key is kept. Oracle:
+    // the brief's order, made, sealed, served.
+    let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
+    let agent = text(&image, AGENT);
+    for line in [
+        format!("\nRequires={SEAL_UNIT}\n"),
+        format!("\nAfter=sshd-keygen.service {SEAL_UNIT}\n"),
+    ] {
+        assert!(agent.contains(&line), "{line}: {agent}");
+    }
+    let kept = common::build_on(PROJECT, &keeping(), &OpensshPackaging::default());
+    let agent = text(&kept, AGENT);
+    assert!(!agent.contains(SEAL_UNIT), "{agent}");
+    assert!(
+        agent.contains("\nAfter=sshd-keygen.service atomos-device-vault-kept.service\n"),
+        "{agent}"
+    );
 }
 
 /// What systemd and the keyring open to reach a TPM: given to a machine
@@ -1356,8 +1405,11 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
         "{made}"
     );
 
-    // Nothing of it sealed to the TPM: the vault keeps it.
+    // Nothing of it sealed to the TPM: the vault keeps it. The sealing
+    // unit's place is the one PID 1 asks before it says a sealed key gone
+    // (roadmap M4.276), so such an image says none.
     assert!(!image.exists(OPEN) && !image.exists(SEAL));
+    assert_eq!(SEAL, format!("/{}", atomos_init::sealing::SEALING_UNIT));
 
     // The keyring keeps what the table lets it keep, and from that unit alone.
     let table = image.entry(TABLE).expect("the table");
