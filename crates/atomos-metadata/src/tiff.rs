@@ -315,13 +315,18 @@ impl Directory {
         &mut directories[0]
     }
 
-    /// Its pointer `tag` taken out, with the directories it points to.
+    /// Its pointer `tag` taken out, with the directories it points to --
+    /// every pointer of the tag, the first returned.
     pub(crate) fn unpoint(&mut self, tag: u16) -> Option<Pointer> {
         let at = self
             .pointers
             .iter()
             .position(|pointer| pointer.tag == tag)?;
-        Some(self.pointers.remove(at))
+        let first = self.pointers.remove(at);
+        // A tag pointing twice is taken out twice: a reader that finds the
+        // first gone reads the second.
+        self.pointers.retain(|pointer| pointer.tag != tag);
+        Some(first)
     }
 
     /// Whether it holds nothing at all.
@@ -1360,6 +1365,8 @@ mod tests {
             Some(2)
         );
         assert_eq!(directory.pointers[0].kind, KIND_LONG);
+        // A second GPS pointer goes with the first.
+        directory.pointers.push(directory.pointers[0].clone());
         assert!(directory.unpoint(0x8825).is_some());
         assert!(directory.pointed(0x8825).is_none());
         assert!(directory.unpoint(0x8825).is_none());

@@ -9,16 +9,13 @@
 //! - [`transform`]: an app changed the content; what the change made
 //!   untrue is corrected by the table of EXIF 3.0 annex H and XMP Part 1
 //!   section 8.6, the rest kept;
-//! - [`strip`]: a person leaves out classes; every form of every property
+//! - [`crate::strip`]: a person leaves out classes; every form of every property
 //!   of them goes, and no byte of them stays in the file written.
 
 use crate::container::{Format, Part, Role, jpeg};
 use crate::exif::{Exif, Ifd, KIND_RATIONAL, KIND_SIGNED_RATIONAL};
-use crate::iptc::resources;
-use crate::record::{
-    Appended, Error, Model, PHOTOSHOP_COPIES, Record, is_text_form, is_unread_tag,
-};
-use crate::semantic::{Class, Form, Property, Value};
+use crate::record::{Appended, Error, Model, Record};
+use crate::semantic::{Form, Property, Value};
 use crate::tiff::{self, Directory, Entry, Order};
 use crate::xmp;
 
@@ -71,13 +68,6 @@ pub struct Content<'a> {
     pub height: u32,
 }
 
-/// Whether `property` says how the content is shown -- its orientation,
-/// its colour space -- so that a strip keeps it: leaving it out would
-/// change the picture, not its metadata.
-fn shows_the_content(property: Property) -> bool {
-    matches!(property, Property::Orientation | Property::ColourSpace)
-}
-
 /// `record` with `changes` made: each property given a value written into
 /// every form of it present (or, where none is, into XMP and, for what
 /// EXIF defines, EXIF), each given none taken out of every form.
@@ -87,6 +77,7 @@ fn shows_the_content(property: Property) -> bool {
 /// [`Error::Fixed`] for a property a person does not edit
 /// ([`Property::is_editable`]), [`Error::Shape`] for a value of another
 /// shape than its property's or an orientation outside EXIF's 1 to 8,
+/// [`Error::Character`] for a text with a character XML 1.0 does not hold,
 /// [`Error::Iptc`] for an IIM digest the cryptography library refuses.
 /// The record is then as it was.
 pub fn edit(record: &Record, changes: &[(Property, Option<Value>)]) -> Result<Record, Error> {
@@ -100,6 +91,9 @@ pub fn edit(record: &Record, changes: &[(Property, Option<Value>)]) -> Result<Re
         });
         if !fits {
             return Err(Error::Shape(property.word()));
+        }
+        if value.as_ref().is_some_and(|value| !value.is_xml_text()) {
+            return Err(Error::Character(property.word()));
         }
     }
     let mut edited = record.clone();
@@ -115,133 +109,6 @@ pub fn edit(record: &Record, changes: &[(Property, Option<Value>)]) -> Result<Re
     }
     edited.settle()?;
     Ok(edited)
-}
-
-/// `record` with every form of every property of `classes` taken out, and
-/// with them what [`Property::companions`] names; what shows the content
-/// -- the orientation and the colour space -- stays. The blocks that do
-/// not read go too, and every carrier no model reads, since what it holds
-/// cannot be told and may be of any class: the application segments and
-/// ancillary chunks, a PNG's texts of other keywords, Photoshop's copies of
-/// EXIF and XMP, an image directory's private tags. Each further image a
-/// JPEG's Multi-Picture index names is stripped as a record of its own.
-/// What the record written holds of them is nothing: every block is
-/// written anew from its model, padded with zeros. The media after the
-/// picture that are no image -- a Motion Photo's video -- stay, named by
-/// [`Record::held`].
-///
-/// # Errors
-///
-/// [`Error::Picture`] for a further image that does not read,
-/// [`Error::Overlaid`] for a TIFF's piece that lies over its metadata,
-/// [`Error::Iptc`] for an IIM digest the cryptography library refuses.
-pub fn strip(record: &Record, classes: &[Class]) -> Result<Record, Error> {
-    let mut stripped = record.clone();
-    if let Some(tag) = stripped.exif.as_ref().and_then(Exif::overlaid) {
-        return Err(Error::Overlaid(tag));
-    }
-    for property in Property::ALL {
-        if classes.contains(&property.class()) && !shows_the_content(property) {
-            for form in property.forms().iter().chain(property.companions()) {
-                stripped.remove_form(*form);
-            }
-        }
-    }
-    strip_pictures(&mut stripped, classes)?;
-    // A PNG's text under a keyword no property is written in, Photoshop's
-    // copies of EXIF and XMP and an image directory's private tags: no
-    // model reads them, so what they hold cannot be told.
-    for text in &mut stripped.texts {
-        if text.text.is_some() && !is_text_form(&text.keyword) {
-            text.text = None;
-            text.changed = true;
-        }
-    }
-    if let Some(section) = stripped.resources.as_mut()
-        && section
-            .blocks
-            .iter()
-            .any(|block| PHOTOSHOP_COPIES.contains(&block.id))
-    {
-        section
-            .blocks
-            .retain(|block| !PHOTOSHOP_COPIES.contains(&block.id));
-        stripped.changed.insert(Model::Resources);
-    }
-    if let Some(exif) = stripped.exif.as_mut() {
-        exif.remove_entries(is_unread_tag);
-    }
-    stripped.unreadable_left_out = true;
-    // So are the segments and chunks no model reads: what they hold cannot
-    // be told either (a camera's own segment may hold the place).
-    stripped
-        .left_out
-        .extend([Part::Application, Part::Ancillary]);
-    // Every model is written anew, so that no byte its block held beyond
-    // its values -- a value no entry names any more, padding -- stays.
-    for (held, model) in [
-        (stripped.exif.is_some(), Model::Exif),
-        (stripped.xmp.is_some(), Model::Xmp),
-        (stripped.iim.is_some(), Model::Iim),
-    ] {
-        if held {
-            stripped.changed.insert(model);
-        }
-    }
-    // An IIM in Photoshop's resources that does not read is such a block:
-    // it goes, and the resources around it stay.
-    if stripped.iim.is_none()
-        && let Some(section) = stripped.resources.as_mut()
-        && section.iim().is_some()
-    {
-        section
-            .blocks
-            .retain(|block| !matches!(block.id, resources::IPTC | resources::IPTC_DIGEST));
-        stripped.changed.insert(Model::Resources);
-    }
-    stripped.settle()?;
-    Ok(stripped)
-}
-
-/// `stripped`'s further images, those a JPEG's Multi-Picture index names
-/// after the picture, each stripped of `classes` as a record of its own; the
-/// bytes between them -- a video, padding -- kept as they are.
-fn strip_pictures(stripped: &mut Record, classes: &[Class]) -> Result<(), Error> {
-    if stripped.left_out.contains(&Part::Trailer) {
-        return Ok(());
-    }
-    let Some(places) = stripped.further_pictures() else {
-        return Ok(());
-    };
-    let Some(trailer) = stripped
-        .layout
-        .all(Part::Trailer)
-        .next()
-        .map(|region| region.range.clone())
-    else {
-        return Ok(());
-    };
-    let mut written = Vec::new();
-    let mut pictures = Vec::new();
-    let mut at = trailer.start;
-    for place in places {
-        if place.start < at || place.end > trailer.end {
-            return Err(Error::Picture(place.start));
-        }
-        written.extend_from_slice(&stripped.source[at..place.start]);
-        let image = Record::read(&stripped.source[place.clone()])
-            .map_err(|_| Error::Picture(place.start))?;
-        let bytes = strip(&image, classes)?.written()?.bytes;
-        pictures.push(written.len()..written.len() + bytes.len());
-        written.extend_from_slice(&bytes);
-        at = place.end;
-    }
-    written.extend_from_slice(&stripped.source[at..trailer.end]);
-    stripped.appended = Some(Appended {
-        trailer: written,
-        pictures,
-    });
-    Ok(())
 }
 
 /// The record of `content`, an encoder's file of the content `record`'s
@@ -263,7 +130,8 @@ fn strip_pictures(stripped: &mut Record, classes: &[Class]) -> Result<(), Error>
 /// segments, comments, text, an ICC profile where the content's file has
 /// none and the colours were not converted, the blocks that do not read.
 /// A proof of origin is never carried: the change broke it (see
-/// [`Record::held`] with [`Class::Proof`] to name it before).
+/// [`Record::held`] with [`crate::semantic::Class::Proof`] to name it
+/// before).
 ///
 /// # Errors
 ///
@@ -638,7 +506,7 @@ fn turn(entry: &mut Entry, from: Order, to: Order) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use crate::container::{Format, Part, jpeg};
     use crate::exif::{Exif, Ifd};
     use crate::iptc::{self, Dataset, Iim, resources};
@@ -651,25 +519,25 @@ mod tests {
     // TIFF/EP's IPTC tag.
     const WIDTH: u16 = 0x0100;
     const HEIGHT: u16 = 0x0101;
-    const MAKE: u16 = 0x010f;
+    pub(crate) const MAKE: u16 = 0x010f;
     const ORIENTATION: u16 = 0x0112;
-    const ARTIST: u16 = 0x013b;
-    const EXPOSURE_TIME: u16 = 0x829a;
+    pub(crate) const ARTIST: u16 = 0x013b;
+    pub(crate) const EXPOSURE_TIME: u16 = 0x829a;
     const WINDOWS_TITLE: u16 = 0x9c9b;
     const RELATED_WIDTH: u16 = 0x1001;
-    const LATITUDE_REFERENCE: u16 = 0x0001;
+    pub(crate) const LATITUDE_REFERENCE: u16 = 0x0001;
     const LATITUDE: u16 = 0x0002;
     const IPTC_TAG: u16 = 33_723;
-    const PIXEL_WIDTH: u16 = 0xa002;
-    const ASCII: u16 = 2;
+    pub(crate) const PIXEL_WIDTH: u16 = 0xa002;
+    pub(crate) const ASCII: u16 = 2;
     const SHORT: u16 = 3;
-    const UNDEFINED: u16 = 7;
+    pub(crate) const UNDEFINED: u16 = 7;
 
     /// XMP's resource references, `stRef` (XMP Part 1, 8.2.2.9).
     const RESOURCE_REFERENCE: &str = "http://ns.adobe.com/xap/1.0/sType/ResourceRef#";
 
     /// A JPEG of `segments`, then one scan of two bytes.
-    fn jpeg_file(segments: &[Vec<u8>]) -> Vec<u8> {
+    pub(crate) fn jpeg_file(segments: &[Vec<u8>]) -> Vec<u8> {
         let mut file = vec![0xff, 0xd8];
         for segment in segments {
             file.extend_from_slice(segment);
@@ -679,14 +547,14 @@ mod tests {
     }
 
     /// An XMP segment of the packet `build` makes.
-    fn xmp_segment(build: impl FnOnce(&mut Packet)) -> Vec<u8> {
+    pub(crate) fn xmp_segment(build: impl FnOnce(&mut Packet)) -> Vec<u8> {
         let mut packet = Packet::default();
         build(&mut packet);
         jpeg::xmp_segment(&packet.written()).expect("a segment")
     }
 
     /// The IIM of `datasets`.
-    fn iim(datasets: &[(iptc::Tag, &str)]) -> Iim {
+    pub(crate) fn iim(datasets: &[(iptc::Tag, &str)]) -> Iim {
         Iim {
             datasets: datasets
                 .iter()
@@ -700,7 +568,7 @@ mod tests {
     }
 
     /// Photoshop's resources holding a `ResolutionInfo` block (0x03ED).
-    fn resolution() -> resources::Section {
+    pub(crate) fn resolution() -> resources::Section {
         resources::Section {
             blocks: vec![resources::Block {
                 signature: resources::PHOTOSHOP,
@@ -719,7 +587,7 @@ mod tests {
     }
 
     /// The APP13 segments of `section`.
-    fn resources_segment(section: &resources::Section) -> Vec<u8> {
+    pub(crate) fn resources_segment(section: &resources::Section) -> Vec<u8> {
         jpeg::resources_segments(&section.written().expect("resources")).expect("segments")
     }
 
@@ -767,7 +635,7 @@ mod tests {
     }
 
     /// `text` as a value.
-    fn text(text: &str) -> Value {
+    pub(crate) fn text(text: &str) -> Value {
         Value::Text(text.to_owned())
     }
 
@@ -1121,7 +989,7 @@ mod tests {
 
     /// A Multi-Picture file: a JPEG of `segments` and an index naming
     /// `second`, appended after it, and then `rest`.
-    fn multi_picture(segments: &[Vec<u8>], second: &[u8], rest: &[u8]) -> Vec<u8> {
+    pub(crate) fn multi_picture(segments: &[Vec<u8>], second: &[u8], rest: &[u8]) -> Vec<u8> {
         let length = |bytes: usize| u32::try_from(bytes).expect("a length");
         let mut all = segments.to_vec();
         all.push(picture_index(0, 0, 0));

@@ -23,10 +23,32 @@
 //! profile; and no byte of a form stripped -- a text of four bytes or more,
 //! an entry's value -- is anywhere in the file written, unless the bytes
 //! the strip keeps hold it too: the content, a property not stripped, the
-//! framing and the standards' own names. After a transform, the dimensions
-//! are the content's, a turned picture is upright, converted colours have
-//! no colour space but the profile, the instance is new, and every other
-//! property reads as before, unless the record names it as not carried.
+//! framing and the standards' own names, the regions kept taken together
+//! where they adjoin, with each other segment's marker and length and
+//! each other chunk's length, type and checksum -- looked for in the
+//! thumbnails as well, each of which the strip keeps as a record of its
+//! own stripped, XMP's decoded from base64. After a transform, the
+//! dimensions are the content's, a turned picture is upright, converted
+//! colours have no colour space but the profile, the instance is new, and
+//! every other property reads as before, unless the record names it as
+//! not carried.
+//!
+//! Its regression cases (metadatastripped, 2026-12-29): an IIM text with a
+//! control character, which MWG's reconciling wrote into XMP as a packet
+//! that did not read; an EXIF entry of a kind no standard defines, whose
+//! count a strip kept, spelling a place; a thumbnail in EXIF, in
+//! Photoshop's resources and in XMP that holds a place of its own; and two
+//! the oracle once took for a place stripped: a thumbnail resource
+//! copying the IIM a strip keeps, and a title across two adjoining scans.
+//! From the block's review: a TIFF's preview JPEG of
+//! `JPEGInterchangeFormat` and a TIFF page's JPEG strip that hold a place,
+//! each stripped as a record of its own or left out with its directory (in
+//! a TIFF, a piece that is a JPEG is looked into as a thumbnail is, and
+//! after a strip its directory's content may be written anew or left
+//! out); TIFF/EP's capture time in IFD0, kept by a strip of another class
+//! and taken out by one of its own; an uncompressed thumbnail's strip; and
+//! one the oracle once took for content lost: a JPEG of
+//! `JPEGInterchangeFormat` that does not read, left out with its directory.
 //!
 //! Checksums: the CRC-32 of each PNG chunk, recomputed by `framed`:
 //! after a PNG's signature, each chunk the bytes hold -- its length, its
@@ -37,12 +59,12 @@
 use std::ptr;
 
 use atomos_metadata::container::{Format, Part, Role, jpeg, png};
-use atomos_metadata::exif::Ifd;
+use atomos_metadata::exif::{self, Ifd};
 use atomos_metadata::iptc::resources;
 use atomos_metadata::semantic::{
     Altitude, Angle, Class, Clock, Form, Moment, Position, Property, Value,
 };
-use atomos_metadata::tiff::Directory;
+use atomos_metadata::tiff::{self, Directory};
 use atomos_metadata::{Change, Content, Record, edit, strip, transform, xmp};
 
 /// The letters an edit's texts are made of: ASCII, and the Latin-1 and
@@ -73,9 +95,6 @@ const CHANGES: [Change; 6] = [
 /// Photoshop's resources (XMP Part 3, 1.1.6; TIFF/EP).
 const TIFF_XMP: u16 = 700;
 const TIFF_CARRIERS: [u16; 3] = [TIFF_XMP, 33_723, 34_377];
-
-/// Photoshop's copies of EXIF and XMP, resources 1058 and 1060.
-const PHOTOSHOP_COPIES: [u16; 2] = [0x0422, 0x0424];
 
 /// The names the standards frame blocks with, which a file written holds
 /// whatever was stripped.
@@ -297,29 +316,91 @@ fn content<'a>(bytes: &'a [u8], record: &Record) -> Vec<&'a [u8]> {
         .collect()
 }
 
+/// Whether `bytes` begin as a JPEG.
+fn is_jpeg(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xff, 0xd8])
+}
+
+/// Every directory of `record`'s structure, below one another.
+fn directories(record: &Record) -> Vec<&Directory> {
+    let mut found = Vec::new();
+    let mut pending: Vec<&Directory> = record
+        .exif()
+        .map(|exif| exif.structure().chain.iter().collect())
+        .unwrap_or_default();
+    while let Some(directory) = pending.pop() {
+        found.push(directory);
+        for pointer in &directory.pointers {
+            pending.extend(&pointer.directories);
+        }
+    }
+    found
+}
+
+/// TIFF's `JPEGInterchangeFormat` (TIFF 6.0, section 22): the tag of the
+/// offset of a JPEG.
+const JPEG_INTERCHANGE: u16 = 0x0201;
+
+/// The pieces in `file` of each directory of a TIFF's `record` that holds
+/// a JPEG -- one of `JPEGInterchangeFormat`, whatever its bytes, or a strip
+/// or a tile that is one -- which a strip strips as a record of its own,
+/// or leaves out with its directory where it does not read or holds
+/// metadata.
+fn jpeg_directories(file: &[u8], record: &Record) -> Vec<std::ops::Range<usize>> {
+    directories(record)
+        .into_iter()
+        .filter(|directory| {
+            directory.pieces.iter().any(|pieces| {
+                pieces.offsets == JPEG_INTERCHANGE
+                    || pieces
+                        .ranges
+                        .iter()
+                        .any(|range| file.get(range.clone()).is_some_and(is_jpeg))
+            })
+        })
+        .flat_map(|directory| directory.pieces.iter().flat_map(|pieces| &pieces.ranges))
+        .cloned()
+        .collect()
+}
+
 /// Every content region of `file` is in `written` byte for byte: in the
 /// same order in a JPEG and a PNG; in a TIFF, whose writer lays each strip
 /// and tile anew where it was laid over another, each region within a
-/// strip or tile written, and each of those within `file`.
-fn content_kept(file: &[u8], record: &Record, written: &[u8], again: &Record) {
-    let before = content(file, record);
+/// strip or tile written, and each of those within `file` -- but, after a
+/// strip, a directory's that holds a JPEG, which the strip strips as a
+/// record of its own or leaves out ([`jpeg_directories`]).
+fn content_kept(file: &[u8], record: &Record, written: &[u8], again: &Record, stripped: bool) {
     let after = content(written, again);
     if record.format() == Format::Tiff {
-        for region in &before {
+        let jpegs = if stripped {
+            jpeg_directories(file, record)
+        } else {
+            Vec::new()
+        };
+        for region in &record.layout().regions {
+            let range = region.range.clone();
+            let rewritten = jpegs
+                .iter()
+                .any(|piece| piece.start < range.end && range.start < piece.end);
             assert!(
-                after.iter().any(|piece| contains(piece, region)),
+                region.part.role() != Role::Content
+                    || rewritten
+                    || after
+                        .iter()
+                        .any(|piece| contains(piece, &file[range.clone()])),
                 "every content region is written byte for byte"
             );
         }
         for piece in &after {
             assert!(
-                contains(file, piece),
+                (stripped && is_jpeg(piece)) || contains(file, piece),
                 "no content is written that the file did not hold"
             );
         }
     } else {
         assert_eq!(
-            before, after,
+            content(file, record),
+            after,
             "every content region is written byte for byte"
         );
     }
@@ -345,7 +426,12 @@ fn bare(file: &[u8], record: &Record) -> Vec<u8> {
 /// again, every content region kept. None where the write is refused by
 /// name: a block grown past its framing, a maker note that cannot keep its
 /// place.
-fn written_again(file: &[u8], record: &Record, changed: &Record) -> Option<(Vec<u8>, Record)> {
+fn written_again(
+    file: &[u8],
+    record: &Record,
+    changed: &Record,
+    stripped: bool,
+) -> Option<(Vec<u8>, Record)> {
     let written = changed.written().ok()?;
     assert_eq!(
         written.inverse.applied(&written.bytes).as_deref(),
@@ -353,7 +439,7 @@ fn written_again(file: &[u8], record: &Record, changed: &Record) -> Option<(Vec<
         "the inverse delta rebuilds the file read"
     );
     let again = Record::read(&written.bytes).expect("a file written reads");
-    content_kept(file, record, &written.bytes, &again);
+    content_kept(file, record, &written.bytes, &again, stripped);
     Some((written.bytes, again))
 }
 
@@ -371,7 +457,7 @@ fn edited(file: &[u8], record: &Record, changes: &[(Property, Option<Value>)]) {
     let Ok(changed) = edit(record, changes) else {
         return;
     };
-    let Some((_, again)) = written_again(file, record, &changed) else {
+    let Some((_, again)) = written_again(file, record, &changed, false) else {
         return;
     };
     let blocked = blocked(record);
@@ -418,11 +504,16 @@ fn stripped_forms(classes: &[Class]) -> Vec<Form> {
         .collect()
 }
 
-/// Whether the entry `tag` of `ifd` is a form among `forms`. A TIFF's
-/// second directory is its next page, no thumbnail.
+/// Whether the entry `tag` of `ifd` is a form among `forms`: IFD0's is the
+/// Exif directory's too where TIFF/EP places it there. A TIFF's second
+/// directory is its next page, no thumbnail.
 fn exif_stripped(forms: &[Form], format: Format, ifd: Ifd, tag: u16) -> bool {
     forms.iter().any(|form| match *form {
-        Form::Exif(each, number) => each == ifd && number == tag,
+        Form::Exif(each, number) => {
+            number == tag
+                && (each == ifd
+                    || (each == Ifd::Photo && ifd == Ifd::Image && exif::TIFF_EP.contains(&tag)))
+        }
         Form::Windows(number) => ifd == Ifd::Image && number == tag,
         Form::Directory(each) => each == ifd && !(ifd == Ifd::Thumbnail && format == Format::Tiff),
         _ => false,
@@ -491,6 +582,63 @@ fn further(bytes: &[u8], record: &Record) -> Vec<std::ops::Range<usize>> {
     let mut pictures = jpeg::further_pictures(bytes, index.range.clone()).unwrap_or_default();
     pictures.sort_by_key(|picture| (picture.start, picture.end));
     pictures
+}
+
+/// Whether `block` is a thumbnail resource, a form of the thumbnails.
+fn is_thumbnail(block: &resources::Block) -> bool {
+    Property::Thumbnails
+        .forms()
+        .contains(&Form::Resource(block.id))
+}
+
+/// The thumbnails `record`, read from `file`, holds that hold a picture
+/// of their own, which a strip that leaves them strips as records of their
+/// own: EXIF's JPEG of IFD1 but in a TIFF, whose IFD1 is its next page; a
+/// TIFF's every piece that is a JPEG, which a strip strips as a record of
+/// its own or leaves out; the JPEGs of Photoshop's thumbnail resources, and
+/// XMP's images, decoded.
+fn thumbnails(file: &[u8], record: &Record) -> Vec<Vec<u8>> {
+    let mut found = Vec::new();
+    if record.format() == Format::Tiff {
+        found.extend(
+            directories(record)
+                .into_iter()
+                .flat_map(|directory| &directory.pieces)
+                .flat_map(|pieces| &pieces.ranges)
+                .filter_map(|range| file.get(range.clone()))
+                .filter(|bytes| is_jpeg(bytes))
+                .map(<[u8]>::to_vec),
+        );
+    } else {
+        found.extend(
+            record
+                .exif()
+                .and_then(|exif| exif.thumbnail())
+                .map(<[u8]>::to_vec),
+        );
+    }
+    if let Some(section) = record.resources() {
+        found.extend(
+            section
+                .blocks
+                .iter()
+                .filter(|block| is_thumbnail(block))
+                .filter_map(|block| resources::thumbnail(&block.data))
+                .map(<[u8]>::to_vec),
+        );
+    }
+    if let Some(packet) = record.xmp() {
+        found.extend(packet.thumbnails().into_iter().filter_map(decoded));
+    }
+    found
+}
+
+/// The bytes of an XMP thumbnail's image, where it decodes.
+fn decoded(image: xmp::Thumbnail<'_>) -> Option<Vec<u8>> {
+    match image {
+        xmp::Thumbnail::Decoded(bytes) => Some(bytes),
+        xmp::Thumbnail::Undecoded(_) => None,
+    }
 }
 
 /// How many byte values `bytes` holds.
@@ -621,6 +769,11 @@ fn needles(
                 found.extend(needles(&file[picture], &image, classes, forms, depth + 1));
             }
         }
+        for thumbnail in thumbnails(file, record) {
+            if let Ok(image) = Record::read(&thumbnail) {
+                found.extend(needles(&thumbnail, &image, classes, forms, depth + 1));
+            }
+        }
     }
     found.sort();
     found.dedup();
@@ -629,14 +782,33 @@ fn needles(
 
 /// What the file `bytes`, read as `record` after a strip of `forms`, holds
 /// that the strip keeps: its content, framing, profile, index of further
-/// images, proof and comments and texts not stripped; the values of every
+/// images, and comments and texts not stripped -- no proof, which a strip
+/// breaks; the values of every
 /// EXIF entry, IIM dataset and resource not stripped; its XMP packet,
 /// whose names and values not stripped the strip writes anew; and the
 /// media after the picture, each further image's of the same.
 fn explaining(bytes: &[u8], record: &Record, forms: &[Form], depth: usize) -> Vec<Vec<u8>> {
     let mut found: Vec<Vec<u8>> = Vec::new();
     let format = record.format();
+    // The regions kept, and the marker and length of each other JPEG
+    // segment and the length, type and checksum of each other PNG chunk --
+    // the framing a writer gives a block -- taken together where they
+    // adjoin: a value may lie across them.
+    let mut kept_ranges: Vec<std::ops::Range<usize>> = Vec::new();
     for region in &record.layout().regions {
+        // A TIFF's piece that is a JPEG the strip wrote as a record of its
+        // own keeps what that record keeps.
+        if format == Format::Tiff
+            && region.part == Part::Content
+            && is_jpeg(&bytes[region.range.clone()])
+        {
+            found.extend(explaining_thumbnail(
+                &bytes[region.range.clone()],
+                forms,
+                depth,
+            ));
+            continue;
+        }
         let kept = match region.part {
             Part::Content
             | Part::Framing
@@ -644,15 +816,31 @@ fn explaining(bytes: &[u8], record: &Record, forms: &[Form], depth: usize) -> Ve
             | Part::MultiPicture
             | Part::Xmp
             | Part::ExtendedXmp => true,
-            Part::Provenance | Part::Comment => !forms.contains(&Form::Part(region.part)),
+            Part::Comment => !forms.contains(&Form::Part(region.part)),
             Part::Text => keyword_and_text(png::data(bytes, region))
                 .is_some_and(|(keyword, _)| kept_keyword(forms, keyword)),
             _ => false,
         };
-        if kept {
-            found.push(bytes[region.range.clone()].to_vec());
+        let range = region.range.clone();
+        let framing = match format {
+            _ if kept => vec![range],
+            Format::Jpeg if bytes.get(range.start) == Some(&0xff) => {
+                vec![range.start..range.end.min(range.start + 4)]
+            }
+            Format::Png => vec![
+                range.start..range.end.min(range.start + 8),
+                range.end.saturating_sub(4).max(range.start)..range.end,
+            ],
+            _ => Vec::new(),
+        };
+        for piece in framing {
+            match kept_ranges.last_mut() {
+                Some(last) if last.end == piece.start => last.end = piece.end,
+                _ => kept_ranges.push(piece),
+            }
         }
     }
+    found.extend(kept_ranges.into_iter().map(|range| bytes[range].to_vec()));
     if let Some(exif) = record.exif() {
         let named: Vec<(Ifd, &Directory)> = Ifd::ALL
             .into_iter()
@@ -669,7 +857,11 @@ fn explaining(bytes: &[u8], record: &Record, forms: &[Form], depth: usize) -> Ve
                     && ifd == Some(Ifd::Image)
                     && TIFF_CARRIERS.contains(&entry.tag);
                 let stripped = ifd.is_some_and(|ifd| exif_stripped(forms, format, ifd, entry.tag));
-                if (carrier && entry.tag == TIFF_XMP) || (!carrier && !stripped) {
+                // An entry of a kind no standard defines and a maker note,
+                // wherever it stands, are carriers no model reads, which a
+                // strip keeps none of.
+                let unread = tiff::unit(entry.kind).is_none() || entry.tag == tiff::MAKER_NOTE;
+                if (carrier && entry.tag == TIFF_XMP) || (!carrier && !stripped && !unread) {
                     found.push(entry.value.clone());
                 }
             }
@@ -677,7 +869,14 @@ fn explaining(bytes: &[u8], record: &Record, forms: &[Form], depth: usize) -> Ve
                 pending.extend(&pointer.directories);
             }
         }
-        found.extend(exif.thumbnail().map(<[u8]>::to_vec));
+        // A TIFF's IFD1 is its next page, whose pieces are its content,
+        // explained with the regions; a thumbnail is stripped as a record
+        // of its own.
+        if format != Format::Tiff
+            && let Some(thumbnail) = exif.thumbnail()
+        {
+            found.extend(explaining_thumbnail(thumbnail, forms, depth));
+        }
     }
     if let Some(iim) = record.iim() {
         for dataset in &iim.datasets {
@@ -686,14 +885,35 @@ fn explaining(bytes: &[u8], record: &Record, forms: &[Form], depth: usize) -> Ve
             }
         }
     }
+    // An IIM of no dataset stripped is kept whole, its datasets' tags and
+    // lengths with their values.
+    if record.iim().is_some_and(|iim| {
+        iim.datasets
+            .iter()
+            .all(|dataset| !forms.contains(&Form::Iim(dataset.tag)))
+    }) {
+        found.extend(
+            record
+                .resources()
+                .and_then(resources::Section::iim)
+                .map(<[u8]>::to_vec),
+        );
+    }
     if let Some(section) = record.resources() {
         for block in &section.blocks {
-            if !matches!(block.id, resources::IPTC | resources::IPTC_DIGEST)
-                && !PHOTOSHOP_COPIES.contains(&block.id)
-                && !forms.contains(&Form::Resource(block.id))
+            let thumbnail = is_thumbnail(block)
+                .then(|| resources::thumbnail(&block.data))
+                .flatten();
+            if let Some(thumbnail) = thumbnail {
+                let header = block.data.len() - thumbnail.len();
+                found.push(block.data[..header].to_vec());
+                found.extend(explaining_thumbnail(thumbnail, forms, depth));
+            } else if resources::shows_the_content(block)
+                || (is_thumbnail(block)
+                    && !forms.contains(&Form::Resource(block.id))
+                    && resources::is_raw_thumbnail(&block.data))
             {
                 found.push(block.data.clone());
-                found.push(block.name.clone());
             }
         }
     }
@@ -719,13 +939,28 @@ fn explaining(bytes: &[u8], record: &Record, forms: &[Form], depth: usize) -> Ve
     found
 }
 
+/// What the thumbnail `thumbnail` a strip of `forms` wrote holds that it
+/// keeps: what a record of its own keeps, its own derived copies stripped
+/// too; the whole where it does not read, or lies past the deepest image
+/// followed.
+fn explaining_thumbnail(thumbnail: &[u8], forms: &[Form], depth: usize) -> Vec<Vec<u8>> {
+    match Record::read(thumbnail) {
+        Ok(read) if depth < DEEPEST => {
+            let mut own = forms.to_vec();
+            own.extend(stripped_forms(&[Class::Derived]));
+            explaining(thumbnail, &read, &own, depth + 1)
+        }
+        _ => vec![thumbnail.to_vec()],
+    }
+}
+
 /// A strip of `classes` from `record`: nothing of them is held, and no
 /// byte of a form of them stays but what the strip keeps holds too.
 fn stripped(file: &[u8], record: &Record, classes: &[Class]) {
     let Ok(changed) = strip(record, classes) else {
         return;
     };
-    let Some((bytes, again)) = written_again(file, record, &changed) else {
+    let Some((bytes, again)) = written_again(file, record, &changed, true) else {
         return;
     };
     let held = again.held(classes);
@@ -746,16 +981,48 @@ fn stripped(file: &[u8], record: &Record, classes: &[Class]) {
         .collect();
     assert_eq!(unread, [], "no carrier nobody read is kept");
     let forms = stripped_forms(classes);
-    let kept = explaining(&bytes, &again, &forms, 0);
+    let mut kept = explaining(&bytes, &again, &forms, 0);
+    // XMP's thumbnails are written in base64: what they hold is looked for
+    // in them decoded, and what they keep explained there.
+    let mut haystacks = vec![bytes.clone()];
+    for image in xmp_thumbnails(&bytes, &again, 0) {
+        kept.extend(explaining_thumbnail(&image, &forms, 0));
+        haystacks.push(image);
+    }
     for needle in needles(file, record, classes, &forms, 0) {
         let explained = LITERALS.iter().any(|literal| contains(literal, &needle))
             || kept.iter().any(|kept| contains(kept, &needle));
         assert!(
-            explained || !contains(&bytes, &needle),
+            explained || !haystacks.iter().any(|haystack| contains(haystack, &needle)),
             "no byte of a form stripped stays: {:?}",
             String::from_utf8_lossy(&needle)
         );
     }
+}
+
+/// The XMP thumbnails of `record`, read from `file`, decoded, and of its
+/// further images and thumbnails, down to the deepest image followed.
+fn xmp_thumbnails(file: &[u8], record: &Record, depth: usize) -> Vec<Vec<u8>> {
+    let mut found: Vec<Vec<u8>> = record
+        .xmp()
+        .map(xmp::Packet::thumbnails)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(decoded)
+        .collect();
+    if depth < DEEPEST {
+        for picture in further(file, record) {
+            if let Ok(image) = Record::read(&file[picture.clone()]) {
+                found.extend(xmp_thumbnails(&file[picture], &image, depth + 1));
+            }
+        }
+        for thumbnail in thumbnails(file, record) {
+            if let Ok(image) = Record::read(&thumbnail) {
+                found.extend(xmp_thumbnails(&thumbnail, &image, depth + 1));
+            }
+        }
+    }
+    found
 }
 
 /// The text of the `xmpMM` property `local` of `record`'s packet.
@@ -789,7 +1056,7 @@ fn transformed(file: &[u8], record: &Record, changes: &[Change], script: &mut Sc
         "a file transformed is written as it was read"
     );
     let again = Record::read(&written.bytes).expect("a file written reads");
-    content_kept(file, record, &written.bytes, &again);
+    content_kept(file, record, &written.bytes, &again, false);
     let not_carried = changed.not_carried();
     let carried = |property: Property| {
         !property

@@ -181,6 +181,33 @@ fn entropy(jpeg: &[u8], start: usize) -> Option<usize> {
     }
 }
 
+/// The width and height of `jpeg`'s frame: its first frame header's (ITU-T
+/// T.81, B.2.2), of any of the start-of-frame markers C0 to CF but DHT's
+/// (C4), JPG's (C8) and DAC's (CC); none where it has none or does not
+/// read.
+#[must_use]
+pub(crate) fn frame_size(jpeg: &[u8]) -> Option<(u16, u16)> {
+    regions(jpeg).ok()?.iter().find_map(|region| {
+        let bytes = &jpeg[region.range.clone()];
+        // A segment begins with its fill and marker; entropy-coded data,
+        // which has no marker of its own, never with FF.
+        let fill = bytes.iter().take_while(|byte| **byte == 0xff).count();
+        if fill == 0
+            || !matches!(
+                bytes.get(fill)?,
+                0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf
+            )
+        {
+            return None;
+        }
+        let header = payload(jpeg, region);
+        let number = |at: usize| Some(u16::from_be_bytes(header.get(at..at + 2)?.try_into().ok()?));
+        // Its sample precision, then the lines, then the samples a line.
+        let height = number(1)?;
+        Some((number(3)?, height))
+    })
+}
+
 /// The payload of the segment `region` of `jpeg` holds, after its marker
 /// and length, and after the fill bytes before them.
 #[must_use]
@@ -538,7 +565,7 @@ pub fn moved_pictures(
 mod tests {
     use super::{
         LARGEST_EXTENDED_PIECE, LARGEST_ICC_PIECE, LARGEST_PAYLOAD, exif_segment, extended_xmp,
-        extended_xmp_segments, icc, icc_segments, moved_pictures, payload, regions,
+        extended_xmp_segments, frame_size, icc, icc_segments, moved_pictures, payload, regions,
         resources_segments, segment, xmp_segment,
     };
     use crate::container::{Error, Part, Region};
@@ -558,6 +585,34 @@ mod tests {
             .iter()
             .map(|region| region.part)
             .collect()
+    }
+
+    /// Verifies: REQ-METADATA-17. Technique: partition. Oracle: specification.
+    /// ITU-T T.81, B.2.2: a frame header's lines and samples a line, of the
+    /// first start of frame of any process; none without a whole one.
+    #[test]
+    fn a_frame_s_size_is_its_first_frame_header_s() {
+        let framed = |marker: u8, header: &[u8]| {
+            let mut jpeg = minimal();
+            let frame = segment(marker, header).expect("a segment");
+            jpeg.splice(2..2, frame);
+            jpeg
+        };
+        // Precision 8, 2 lines of 3 samples, one component.
+        let header = [8, 0, 2, 0, 3, 1, 1, 0x11, 0];
+        assert_eq!(frame_size(&framed(0xc0, &header)), Some((3, 2)));
+        assert_eq!(frame_size(&framed(0xc2, &header)), Some((3, 2)));
+        assert_eq!(frame_size(&framed(0xcf, &header)), Some((3, 2)));
+        // DHT, JPG and DAC are no frames; nor is a header cut short.
+        for marker in [0xc4, 0xc8, 0xcc] {
+            assert_eq!(frame_size(&framed(marker, &header)), None);
+        }
+        assert_eq!(frame_size(&framed(0xc0, &header[..4])), None);
+        // Scan data that begins as a frame's marker is no frame.
+        let mut scan = minimal();
+        scan[11] = 0xc0;
+        assert_eq!(frame_size(&scan), None);
+        assert_eq!(frame_size(b"no JPEG"), None);
     }
 
     /// Verifies: REQ-METADATA-1. Technique: partition. Oracle: specification.
