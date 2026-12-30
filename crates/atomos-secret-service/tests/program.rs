@@ -43,7 +43,7 @@ use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
 use atomos_secret_service::program::{
-    self, MOST_CONNECTIONS, NAME, Places, SOCKET, Unidentified, admitted, identified,
+    self, CALLERS, MOST_CONNECTIONS, NAME, Places, SOCKET, Unidentified, identified,
     identified_peer, refusal, serve, told,
 };
 use atomos_secret_service::service::Program;
@@ -1087,24 +1087,27 @@ fn a_peer_s_first_call_written_with_its_authentication_is_answered() {
     assert_eq!(answer.reply_serial(), Some(NonZeroU32::MIN));
 }
 
-/// Verifies: REQ-PERM-168. Technique: partition. Oracle: specification.
+/// Verifies: REQ-PERM-168, REQ-PERM-290. Technique: partition. Oracle:
+/// specification.
 ///
 /// A connection to the provider's own socket is admitted by atomos-peer's
-/// rule of the person's user alone: another user and a peer the kernel
-/// cannot name are refused, each said -- a full socket is the socket's
-/// caps', which the provider's own test of a flood holds it to.
+/// rule of any process bound to the person (the person's-user bound,
+/// coretech-r46 B1): another user and a peer the kernel cannot name are
+/// refused, each said -- a full socket is the socket's caps', which the
+/// provider's own test of a flood holds it to.
 #[test]
 fn a_connection_is_refused_to_a_stranger_and_an_untold_user() {
     let (ours, _theirs) = UnixStream::pair().expect("a pair");
     let caller = atomos_peer::Caller::of(&ours).expect("named");
     let uid = own_uid();
     let stranger = uid.wrapping_add(1);
-    assert_eq!(admitted(uid), [atomos_peer::Rule::User(uid)]);
+    assert_eq!(CALLERS, [atomos_peer::Rule::AnyUser]);
     // The test's own user, as another person's provider sees it.
+    let kind = atomos_peer::Stranger::of(uid);
     assert_eq!(
         refusal(Ok(&caller), stranger),
         Some(format!(
-            "a process of user {uid} is admitted by none of the rules: not user {stranger}"
+            "the caller rule 0 admits runs as {kind}, not as the person the service serves"
         ))
     );
     let untold = atomos_peer::Refusal::Untold(std::io::Error::other("no peer"));
@@ -1225,18 +1228,29 @@ fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
     let own = app.join(std::process::id().to_string());
     std::fs::write(own.join("cgroup"), "0::/system.slice/cron.service\n").expect("written");
     assert_eq!(told_by(uid, pidfd(), &app), Program::Outside);
-    // What cannot be told says why: the bus's silence, another user, a
-    // descriptor that is no pidfd, and a peer that is no socket's.
+    // Another user's process, named so by the bus, and one whose user the
+    // bus did not say: a program the provider does not serve, whose every
+    // call it refuses.
+    let other = uid.wrapping_add(1);
+    let kind = atomos_peer::Stranger::of(other);
+    assert_eq!(
+        told_by(other, pidfd(), &app),
+        Program::Unadmitted(format!(
+            "it may not call: the caller rule 0 admits runs as {kind}, not as the person the \
+             service serves"
+        ))
+    );
+    assert!(matches!(
+        told(Err(Unidentified::Unasked(Error::NoProcessFd))),
+        Program::Unadmitted(why)
+            if why.starts_with("the bus did not say who it is: the bus handed no pidfd")
+    ));
+    // What cannot be told says why: a descriptor that is no pidfd, and a
+    // peer that is no socket's.
     let untold = |program: Program| match program {
         Program::Untold(why) => why,
         other => panic!("untold, not {other}"),
     };
-    assert!(
-        untold(told(Err(Unidentified::Unasked(Error::NoProcessFd))))
-            .starts_with("the bus did not say who it is: the bus handed no pidfd")
-    );
-    let other = uid.wrapping_add(1);
-    assert!(untold(told_by(other, pidfd(), &app)).contains(&format!("as user {other},")));
     let (reader, _writer) = std::io::pipe().expect("a pipe");
     assert!(
         untold(told_by(uid, OwnedFd::from(reader), &app))
