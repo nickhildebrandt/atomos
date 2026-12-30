@@ -3243,7 +3243,13 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   told each window's app so, and the switcher groups by it, so that a
   window of another program makes the app neither run nor come to the
   front. A program of the person's own that names a unit it asks the
-  person's manager for is not held so; an app's confinement holds it.
+  person's manager for is not held so; an app's confinement holds it. A
+  window of no app's unit, as of a program started from a terminal, is
+  shown in the dock and the switcher as a program of its own -- the
+  windows of the process that made it together under one number the
+  compositor never gives another process, the neutral program icon, and
+  its newest window's own title, which proves nothing --, never under an
+  installed app's name, icon or place, whatever ID it claims.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
