@@ -103,7 +103,7 @@
     }
   ],
   "wlans": [],
-  "vrrp": [],
+  "vrrp": null,
   "vetoes": [],
   "country": null
 }
