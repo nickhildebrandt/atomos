@@ -139,7 +139,8 @@ service and its package know -- `/var/lib/kea`, `/var/lib/atomos-feeds`,
 and desktop modules say), with room of its own (32, 128 and 16 MiB,
 Q-287), the early key where the pool is
 encrypted (Kea and the fetcher do not wait for the vault; Q-399 amended),
-backed up with the pool. No program is told another path -- Kea 2.6 refuses a
+never sent to a backup hub (the coordinator's K7 (a), D-20261230-0806-14).
+No program is told another path -- Kea 2.6 refuses a
 lease file outside `/var/lib/kea` anyway -- and nothing lies between: no bind.
 systemd orders a unit after the mount its `StateDirectory=` is on and requires
 it, so a pool that did not import keeps Kea and the fetcher down rather than
@@ -1472,9 +1473,10 @@ from its seal itself
 ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md),
 as amended 2026-12-23).
 
-**The backup takes ZFS's snapshots** of every dataset of a pool by one `zfs
-snapshot`, at one moment (M19.6), as `<pool>/<dataset>@atomos-backup`,
-mounted by systemd below `/run/atomos-backup`, root's alone, and lets them
+**The backup takes ZFS's snapshots** of every dataset of a pool it sends
+([backup](backup.md#what-is-sent-and-what-never-is)) by one `zfs snapshot`,
+at one moment (M19.6), as `<pool>/<dataset>@atomos-backup`, mounted by
+systemd below `/run/atomos-backup`, root's alone, and lets them
 go after: a snapshot of that name found on a pool is a backup's
 cut short, let go by the next run and as the machine starts. A dataset
 `<pool>/atomos-restore-check` is a restore's check, encrypted with a key

@@ -428,7 +428,7 @@ Caveats:
 Where your home folder, or another folder of yours, is a dataset of one
 of the computer's ZFS pools and the computer's backup goes to a hub, the
 computer keeps earlier versions of your files: the backup takes a
-snapshot of every dataset of the pool as often
+snapshot of every dataset of the pool it backs up as often
 as the project's `backup.every` says, each day unless it says otherwise,
 and keeps each snapshot on the computer for two weeks (see
 [Backups](../concepts/backups.md)). A snapshot is the whole dataset as it

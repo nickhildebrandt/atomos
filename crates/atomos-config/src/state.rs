@@ -13,14 +13,15 @@
 //!   [`Place::dataset`] says and mounted at the place the service and its
 //!   package know, `/var/lib/<place>` -- as PostgreSQL's databases are
 //!   (Q-141). `noexec`, in the early key's encryption domain (Q-399), with
-//!   room of its own ([`Place::reservation`], Q-287), backed up with the
-//!   pool. No program is told another path, and no bind lies between: where
-//!   the data lies is the build's business alone, and systemd, which orders
-//!   a unit after the mounts its `StateDirectory=` is on and requires them,
-//!   gives the directory the unit's owner and mode at each start -- and, as
-//!   a network's Kea starts only where its card is there, so does a rule of
-//!   `tmpfiles.d` the storage module writes from each place at every start
-//!   of the machine.
+//!   room of its own ([`Place::reservation`], Q-287), never sent to a backup
+//!   hub ([`crate::schema::Config::backed_up`]; the coordinator's K7 (a),
+//!   D-20261230-0806-14). No program is told another path, and no bind lies
+//!   between: where the data lies is the build's business alone, and
+//!   systemd, which orders a unit after the mounts its `StateDirectory=` is
+//!   on and requires them, gives the directory the unit's owner and mode at
+//!   each start -- and, as a network's Kea starts only where its card is
+//!   there, so does a rule of `tmpfiles.d` the storage module writes from
+//!   each place at every start of the machine.
 //! - **In memory, by design**, on a machine without a pool: the same
 //!   places in the writable layer, lost at every start. Every build says so
 //!   as a decision ([`crate::decisions`]); where a place whose loss a pool

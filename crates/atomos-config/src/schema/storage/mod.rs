@@ -1227,30 +1227,47 @@ impl super::Config {
     /// M6.39's open item ([`Self::encrypted_home`]).
     #[must_use]
     pub fn datasets(&self) -> Vec<MountedDataset<'_>> {
-        let mut out: Vec<MountedDataset<'_>> = self
+        self.datasets_by_kind()
+            .into_iter()
+            .map(|(_, one)| one)
+            .collect()
+    }
+
+    /// Each of [`Self::datasets`], in its order, with the place of
+    /// [`Self::kept`] it holds: none for a dataset the configuration
+    /// declares.
+    fn datasets_by_kind(&self) -> Vec<(Option<Kept<'_>>, MountedDataset<'_>)> {
+        let mut out: Vec<(Option<Kept<'_>>, MountedDataset<'_>)> = self
             .pools
             .iter()
             .flat_map(|pool| {
-                pool.datasets.iter().map(move |dataset| MountedDataset {
-                    pool,
-                    name: &dataset.name.value,
-                    path: Cow::Borrowed(dataset.path.value.as_str()),
-                    noexec: false,
-                    encrypted: pool.is_encrypted().then_some(Key::Pool),
-                    owner: self
-                        .person_at(&dataset.path.value)
-                        .map_or(MADE, |person| Owner::person(&person.name.value)),
-                    because: format!(
-                        "The dataset {} of the pool {}",
-                        dataset.name.value, pool.name.value
-                    ),
+                pool.datasets.iter().map(move |dataset| {
+                    let one = MountedDataset {
+                        pool,
+                        name: &dataset.name.value,
+                        path: Cow::Borrowed(dataset.path.value.as_str()),
+                        noexec: false,
+                        encrypted: pool.is_encrypted().then_some(Key::Pool),
+                        owner: self
+                            .person_at(&dataset.path.value)
+                            .map_or(MADE, |person| Owner::person(&person.name.value)),
+                        because: format!(
+                            "The dataset {} of the pool {}",
+                            dataset.name.value, pool.name.value
+                        ),
+                    };
+                    (None, one)
                 })
             })
             .collect();
         // The places atomos keeps the machine's state at, each a dataset of
         // the pool that holds it.
         if let Some(pool) = self.state_holder() {
-            out.extend(self.kept().into_iter().map(|kept| kept.on(pool)));
+            out.extend(
+                self.kept()
+                    .into_iter()
+                    .map(|kept| (Some(kept), kept.on(pool))),
+            );
         }
         out
     }
@@ -1329,6 +1346,26 @@ impl<'a> Kept<'a> {
             Self::Cluster(_) => Cow::Borrowed(crate::project::CLUSTER_DATA),
             Self::Place(place) => Cow::Borrowed(place.path),
             Self::Service(name) => Cow::Owned(super::services::state_of(name)),
+        }
+    }
+
+    /// Whether the backup sends its dataset to the hub
+    /// ([`super::Config::backed_up`]; the coordinator's K7 (a),
+    /// D-20261230-0806-14). Decided here by its kind alone, so that a kind
+    /// added is decided where it is added.
+    const fn sent(self) -> bool {
+        match self {
+            // The journal is sent as it always was; a cluster member's
+            // k3s's until a cluster is shown to come back whole without it;
+            // what a service of the project's keeps is the project's data,
+            // as a dataset it declares is.
+            Self::Journal | Self::Cluster(_) | Self::Service(_) => true,
+            // What the machine's own services keep -- the clock's last
+            // synchronised time, the bonds, the scanners' pins, the leases
+            // -- is never sent: taken back, a copy would roll that state
+            // back, which is an attack, and a machine made anew makes its
+            // own.
+            Self::Place(_) => false,
         }
     }
 
@@ -1443,30 +1480,26 @@ impl super::Config {
         out
     }
 
-    /// The datasets of the pool `pool` its backup takes (M19.6), each with
-    /// where it is mounted, in the order [`Self::datasets`] gives them:
-    /// every one atomos mounts from it, and the device vault's where the
-    /// pool keeps it (Q-128) -- every dataset atomos makes there, so that a
-    /// restore gives the machine back all it kept. None for a pool the
-    /// configuration does not declare.
+    /// The datasets of the pool `pool` its backup sends to the hub (M19.6),
+    /// each with where it is mounted, in the order [`Self::datasets`] gives
+    /// them: each the configuration declares there, and of the places atomos
+    /// keeps the machine's state at, where they are on it, the journal's, a
+    /// cluster member's k3s's and each of the project's services'
+    /// (`Kept::sent`). Never sent, on any pool: a place of the machine's
+    /// own state (decision 0094's places -- the clock's, the bonds', the
+    /// scanners' pins and every other service's of the machine's own) and
+    /// the device vault (Q-128): what counters, seals and state places hold,
+    /// rolled back from a copy, is an attack, and a machine made anew makes
+    /// its own (the coordinator's K7 (a), D-20261230-0806-14; the device
+    /// vault, D-20261230-0900). None for a pool the configuration does not
+    /// declare.
     #[must_use]
     pub fn backed_up(&self, pool: &str) -> Vec<(&str, Cow<'_, str>)> {
-        let mut out: Vec<(&str, Cow<'_, str>)> = self
-            .datasets()
+        self.datasets_by_kind()
             .into_iter()
-            .filter(|one| one.pool.name.value == pool)
-            .map(|one| (one.name, one.path))
-            .collect();
-        if self
-            .device_vault_pool()
-            .is_some_and(|kept| kept.name.value == pool)
-        {
-            out.push((
-                super::vault::DEVICE_VAULT_DATASET,
-                Cow::Borrowed(super::vault::DEVICE_VAULT_MOUNT),
-            ));
-        }
-        out
+            .filter(|(kept, one)| one.pool.name.value == pool && kept.is_none_or(Kept::sent))
+            .map(|(_, one)| (one.name, one.path))
+            .collect()
     }
 
     /// The pool whose early key opens the datasets needed before the vault

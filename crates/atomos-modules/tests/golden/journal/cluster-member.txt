@@ -3169,7 +3169,7 @@ Defined-By: atomos
 
 The keyring keeps what the machine makes itself -- its SSH host key, its router pair's certificates -- in the device vault, a file on the first pool made once. The pool is open, and the file the entry names is not there, though the pool's record says it was made: what it kept is lost. No new one is made in its place (D-20261225-0413-3): the SSH server and every unit that takes its keys from the device vault, or hands it something to keep, is not started, and everything else runs. The machine is reached at its console.
 
-What to do: Nothing of atomos brings it back yet: the site's backup hub keeps the device vault's dataset, which atomos restore does not put back, and a device vault is given up only by a person's act that says so, which atomos does not have yet. Until then the machine serves no SSH, and its administrators reach it at its console.
+What to do: No backup puts it back: a device vault is never sent to the site's backup hub, and atomos restore never restores one. Installing the machine anew makes a new one. Until then the machine serves no SSH, and its administrators reach it at its console.
 
 -- ad041c3bf0004d6197960516e71d4936
 Subject: The device vault is not open, as its pool is not open

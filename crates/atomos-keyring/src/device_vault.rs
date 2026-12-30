@@ -85,15 +85,17 @@ pub enum Place {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
     /// Its file is not there, and its pool's record does not hold it
-    /// planned: made before, and lost.
+    /// planned: made before, and lost. No backup puts it back: a device
+    /// vault is never sent and never put back (D-20261230-0900), and what an
+    /// earlier image sent of it is never restored; a new install plans a new
+    /// one on its new pool.
     #[error(
         "the device vault at {} is not there, and its pool's record does not hold it planned: \
          made before, what it kept -- this machine's SSH host key, its router pair's \
          certificates -- is lost, and no new one is made in its place (D-20261225-0413-3). The \
          SSH server and what takes its keys from the device vault are held, everything else \
-         runs, and the machine is reached at its console. Its backup is on the site's backup \
-         hub, which `atomos restore` does not yet put back, and a device vault is given up \
-         only by a person's act that says so: atomos has neither yet",
+         runs, and the machine is reached at its console. No backup puts it back; installing the \
+         machine anew makes a new one",
         path.display()
     )]
     Lost {

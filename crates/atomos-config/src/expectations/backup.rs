@@ -16,10 +16,10 @@ use atomos_backup_moment::keeping::{DATASETS, SETTINGS};
 use super::{Breaker, Check, DropIn, Expectation, Level, Origin, Section, quoted, reading};
 use crate::schema::Config;
 use crate::schema::backup::{
-    ALLOWED_SIGNERS, Backup, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, Holding,
-    MARKED_MOMENT, MOMENT, NAMESPACE, NOTHING_TO_FETCH, PORT, PULLED, READ_WHOLE, RECEIVED,
-    RECEIVED_AT, RECEIVES, SENDS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED, STAGING,
-    Source, THIN_UNIT, check_unit, fetch_unit, pull_unit, pulled_claim, release_unit,
+    ALLOWED_SIGNERS, Backup, DATASETS_SENT, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT,
+    Holding, MARKED_MOMENT, MOMENT, NAMESPACE, NOTHING_TO_FETCH, PORT, PULLED, READ_WHOLE,
+    RECEIVED, RECEIVED_AT, RECEIVES, SENDS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED,
+    STAGING, Source, THIN_UNIT, check_unit, fetch_unit, pull_unit, pulled_claim, release_unit,
     snapshot_unit,
 };
 use crate::schema::vault::KEYRING_UNIT;
@@ -577,10 +577,17 @@ fn pulled(holding: &Holding, source: &str) -> Expectation {
     }
 }
 
-/// The age of the newest backup of each of `source`'s datasets the hub
-/// holds, by the hub's own clock as it received it: none older than the
-/// interval and a day -- what monitoring asks of a backup, and what a hub
-/// that stopped pulling, or a machine that stopped answering, fails.
+/// The age of the newest backup of each dataset `source` sends, as its
+/// last pull read its list ([`DATASETS_SENT`]), by the hub's own clock as
+/// it received it: none older than the interval and a day -- what
+/// monitoring asks of a backup, and what a hub that stopped pulling, or a
+/// machine that stopped answering, fails. A dataset listed that the hub
+/// holds no backup of fails it, and so does a machine whose list the hub
+/// holds none of; what the hub holds of a dataset the machine no longer
+/// lists is said kept since the day it received it last, and fails nothing
+/// (the coordinator, 2026-12-30, on the review of backedupset). What it
+/// prints, a line each, is what a test reads the hub's holding by: each
+/// dataset listed, in the list's order, then each kept.
 fn current(backup: &Backup, holding: &Holding, source: &str) -> Expectation {
     let below = format!("{}/{RECEIVED}/{source}", holding.pool);
     let seconds = (backup.every + 1) * 86_400;
@@ -604,13 +611,23 @@ fn current(backup: &Backup, holding: &Holding, source: &str) -> Expectation {
         level: Level::Three,
         origin: held(holding),
         check: script(format!(
-            "now=$(date +%s) && found=0 && for dataset in $(zfs list -H -o name -t filesystem \
-             -d 2 {below} | awk -F/ 'NF == {depth}'); do newest=$(zfs get -H -p -o value -s \
-             local -r -t snapshot {RECEIVED_AT} \"$dataset\" | sort -n | tail -n 1); [ -z \
-             \"$newest\" ] && continue; found=1; [ $((now - newest)) -le {seconds} ] || {{ echo \
-             \"the newest backup of $dataset was received $((now - newest)) s ago, past \
-             {seconds}\" >&2; exit 1; }}; done; [ \"$found\" = 1 ] || {{ echo \"the hub holds no \
-             backup of {source}\" >&2; exit 1; }}",
+            "now=$(date +%s) && newest() {{ zfs get -H -p -o value -s local -r -t snapshot \
+             {RECEIVED_AT} \"$1\" 2>/dev/null | sort -n | tail -n 1; }} && listed=$(zfs get -H \
+             -o value -s local {DATASETS_SENT} {below} 2>/dev/null || true) && {{ [ -n \
+             \"$listed\" ] || {{ echo \"the hub holds no list of the datasets {source} sends: no \
+             pull of it read one\" >&2; exit 1; }}; }} && for dataset in $listed; do [ -n \"$(zfs \
+             list -H -o name -t snapshot -r {below}/$dataset 2>/dev/null)\" ] || {{ echo \"{source} \
+             lists $dataset, of which the hub holds no backup\" >&2; exit 1; }}; received=$(newest \
+             {below}/$dataset); [ -n \"$received\" ] || {{ echo \"no backup of {below}/$dataset \
+             is dated by a trusted time yet: its age cannot be judged\" >&2; exit 1; }}; [ $((now \
+             - received)) -le {seconds} ] || {{ echo \"the newest backup of {below}/$dataset was \
+             received $((now - received)) s ago, past {seconds}\" >&2; exit 1; }}; echo \"the hub \
+             holds $dataset of {source}\"; done && for dataset in $(zfs list -H -o name \
+             -t filesystem -d 2 {below} | awk -F/ 'NF == {depth}'); do case \" $listed \" in *\" \
+             ${{dataset#{below}/}} \"*) continue ;; esac; received=$(newest \"$dataset\"); since=\"a \
+             day no trusted time dated\"; [ -z \"$received\" ] || since=$(date -u -d \
+             \"@$received\" +%F); echo \"the hub keeps ${{dataset#{below}/}} of {source}, which \
+             it no longer sends, since $since\"; done",
             depth = below.split('/').count() + 2
         )),
     }

@@ -265,6 +265,15 @@ pub const TAKEN_AT: &str = "atomos:backup-taken";
 /// once, and then takes the property away.
 pub const NAME_UNJUDGED: &str = "atomos:backup-name-unjudged";
 
+/// The user property a hub keeps on its part of a machine
+/// (`<holding>/atomos-backups/<machine>`): the datasets the machine listed
+/// at its last pull, `<pool>/<dataset>` separated by a space -- the
+/// sender's own word for what it sends (`Config::backed_up` on its side),
+/// which the hub's claim judges the age of its backups by. What the hub
+/// holds of a dataset it no longer lists is kept and said, never judged
+/// stale (the coordinator, 2026-12-30, on the review of backedupset).
+pub const DATASETS_SENT: &str = "atomos:backup-datasets";
+
 /// The user property of a pool's [`STAGING`] that says which moment what it
 /// holds is of.
 pub const MOMENT: &str = "atomos:restore-moment";

@@ -1053,6 +1053,189 @@ mod pulls {
     }
 }
 
+/// What a hub keeps of the datasets a machine sends, and how its claim that
+/// the machine's backups are current judges by it (the coordinator,
+/// 2026-12-30, on the review of backedupset).
+mod sent {
+    use std::process::Output;
+
+    use atomos_config::schema::backup::DATASETS_SENT;
+
+    use super::{MONDAY, Machine, days_after, pulled, site, snapshotted, told};
+
+    /// The hub's part of `files`.
+    const PART: &str = "backups/atomos-backups/files";
+
+    /// What the hub says as it finds the journal's dataset no longer listed.
+    const NO_LONGER: &str = "<4>files no longer lists data/atomos-journal: what this hub holds \
+                             of it is kept, and judged current no more";
+
+    /// The project the hub's claim is derived from, as the backup module's
+    /// tests write it: `keeper`, whose pool `backups` holds the backups,
+    /// and `files`, every day, kept as long as it says by default.
+    const PROJECT: &str = "name: office\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  \
+                           - name: lab\n    range: 10.9.0.0/24\n    internet: none\nmachines:\n  \
+                           - name: keeper\n    instances: one\n  - name: files\n    instances: \
+                           one\n";
+    const KEEPER: &str = "networks:\n  - network: lab\n    address: 10.9.0.2\nvault:\n  unlock: \
+                          passphrase\npools:\n  - name: backups\n    disks: 2\n    holds: \
+                          [backups]\n";
+    const FILES: &str = "networks:\n  - network: lab\n    address: 10.9.0.20\nvault:\n  unlock: \
+                         passphrase\npools:\n  - name: data\n    disks: 1\n    encrypted: true\n    \
+                         datasets:\n      - name: srv\n        path: /srv\n";
+
+    /// The script of the hub's claim `backup:current/files`, as the build
+    /// derives it for `keeper`.
+    fn current() -> String {
+        let machines = atomos_config::recommended::every(PROJECT, &[KEEPER, FILES])
+            .unwrap_or_else(|error| panic!("assembled: {}", atomos_error::said(&error)));
+        let keeper = machines
+            .iter()
+            .find(|config| config.name.value == "keeper")
+            .expect("keeper");
+        atomos_config::expectations::derive(keeper)
+            .into_iter()
+            .find(|claim| claim.id == "backup:current/files")
+            .and_then(|claim| match claim.check {
+                atomos_config::expectations::Check::CommandSucceeds { argv } => {
+                    argv.into_iter().nth(2)
+                }
+                _ => None,
+            })
+            .expect("the claim's script")
+    }
+
+    /// The hub's claim asked of `hub` as it stands: what its check said.
+    fn asked(hub: &Machine, script: &str) -> Output {
+        atomos_testkit::executable::write(
+            hub.at().join("bin/current"),
+            format!("#!/bin/sh\n{script}\n"),
+            0o755,
+        );
+        hub.run("current", &[], None)
+    }
+
+    /// `files` sending `srv` alone from now on, as an image whose list of
+    /// the pool no longer names the journal's.
+    fn srv_alone(machine: &Machine) {
+        let srv = machine.at().join("srv");
+        machine.write(
+            "etc/datasets/data",
+            &format!("srv {} pool\n", srv.display()),
+        );
+    }
+
+    /// Verifies: REQ-BACKUP-162, decision 0094. Technique: state transition
+    /// (a list sent, shrunk, pulled again). Oracle: docs/modules/backup.md
+    /// "The hub keeps what a machine says it sends" -- the list kept as the
+    /// pull finds it, a shrink said once, what the hub holds left there.
+    #[test]
+    fn a_pull_keeps_what_the_machine_lists_and_says_once_what_it_lists_no_more() {
+        let (machine, hub) = site();
+        snapshotted(&machine, MONDAY);
+        pulled(&hub);
+        assert_eq!(
+            hub.property(PART, DATASETS_SENT),
+            "data/atomos-journal data/srv"
+        );
+        // Its list shrinks: said at the pull that finds it, and kept so.
+        srv_alone(&machine);
+        let day = days_after(MONDAY, 1, "20261216T020000Z");
+        snapshotted(&machine, day);
+        hub.when(day);
+        let shrunk = pulled(&hub);
+        assert_eq!(hub.property(PART, DATASETS_SENT), "data/srv");
+        let later = pulled(&hub);
+        assert_eq!(
+            (
+                shrunk.matches(NO_LONGER).count(),
+                later.matches(NO_LONGER).count()
+            ),
+            (1, 0),
+            "{shrunk}\n{later}"
+        );
+        // What the hub holds of it stays: nothing takes it away.
+        assert!(hub.holds(&format!("{PART}/data/atomos-journal")));
+    }
+
+    /// Verifies: REQ-BACKUP-162, decision 0094. Technique: decision table
+    /// (listed or not; fresh, too old, undated; held or not). Oracle:
+    /// docs/modules/backup.md -- a dataset listed is red unheld, too old or
+    /// dated by no trusted time; one no longer listed is said kept, no
+    /// failure.
+    #[test]
+    fn the_hub_s_claim_judges_what_the_machine_lists_and_says_what_it_no_longer_sends_kept() {
+        let script = current();
+        let (machine, hub) = site();
+        snapshotted(&machine, MONDAY);
+        pulled(&hub);
+        let fresh = asked(&hub, &script);
+        assert!(fresh.status.success(), "{}", told(&fresh));
+        assert_eq!(
+            String::from_utf8_lossy(&fresh.stdout),
+            "the hub holds data/atomos-journal of files\nthe hub holds data/srv of files\n"
+        );
+        // No longer listed: past its age, kept and said, no failure.
+        srv_alone(&machine);
+        let day = days_after(MONDAY, 1, "20261216T020000Z");
+        snapshotted(&machine, day);
+        hub.when(day);
+        pulled(&hub);
+        hub.when((MONDAY.0 + 2 * 86_400 + 3_600, "20261217T030000Z"));
+        let kept = asked(&hub, &script);
+        assert!(kept.status.success(), "{}", told(&kept));
+        assert_eq!(
+            String::from_utf8_lossy(&kept.stdout),
+            "the hub holds data/srv of files\nthe hub keeps data/atomos-journal of files, which \
+             it no longer sends, since 2026-12-15\n"
+        );
+        // Listed, and past its age: red, as ever.
+        hub.when((MONDAY.0 + 3 * 86_400 + 3_600, "20261218T030000Z"));
+        let stale = asked(&hub, &script);
+        assert_eq!(stale.status.code(), Some(1));
+        assert_eq!(
+            String::from_utf8_lossy(&stale.stderr),
+            format!(
+                "the newest backup of {PART}/data/srv was received 176400 s ago, past 172800\n"
+            )
+        );
+        // Listed, and no backup of it dated by a trusted time -- each
+        // received while none was trusted -- red: its age is not judged.
+        let srv = format!("{PART}/data/srv");
+        for snapshot in hub
+            .zfs(&["list", "-H", "-o", "name", "-t", "snapshot", "-r", &srv])
+            .lines()
+        {
+            hub.zfs(&["inherit", "atomos:backup-received", snapshot]);
+        }
+        let undated = asked(&hub, &script);
+        assert_eq!(undated.status.code(), Some(1));
+        assert_eq!(
+            String::from_utf8_lossy(&undated.stderr),
+            format!(
+                "no backup of {srv} is dated by a trusted time yet: its age cannot be judged\n"
+            )
+        );
+        // Listed and not come: red.
+        hub.when(day);
+        hub.zfs(&["set", &format!("{DATASETS_SENT}=data/notes data/srv"), PART]);
+        let missing = asked(&hub, &script);
+        assert_eq!(missing.status.code(), Some(1));
+        assert_eq!(
+            String::from_utf8_lossy(&missing.stderr),
+            "files lists data/notes, of which the hub holds no backup\n"
+        );
+        // No list at all: red.
+        hub.zfs(&["inherit", DATASETS_SENT, PART]);
+        let unlisted = asked(&hub, &script);
+        assert_eq!(unlisted.status.code(), Some(1));
+        assert_eq!(
+            String::from_utf8_lossy(&unlisted.stderr),
+            "the hub holds no list of the datasets files sends: no pull of it read one\n"
+        );
+    }
+}
+
 /// The site after two snapshots of the machine's, a day apart, both
 /// pulled: what the machine fetches back is there to fetch.
 pub(super) fn backed_up() -> (Machine, Machine) {
