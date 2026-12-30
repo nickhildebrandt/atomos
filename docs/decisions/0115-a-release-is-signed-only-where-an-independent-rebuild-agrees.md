@@ -3,7 +3,10 @@
 **Date:** 2026-12-18 · **Status:** superseded in part 2026-12-24 by the
 owner (voice, 00:10, D-20261224-0010): a release is built once, and the
 second, independent build as a condition of the signature is struck;
-amended 2026-12-28 by the owner's word D-20261227-1526-9 (his one key, on
+amended 2026-12-30 by the owner's words D-20261227-1526-9 and
+D-20261229-1147-8 (every version signed by the owner himself, by a
+command at his own computer; the signing service and its request path
+gone; the block ownersigns); amended 2026-12-28 by the owner's word D-20261227-1526-9 (his one key, on
 ordinary web space, no machine that fetches requests); amended 2026-12-23
 by 0300; accepted 2026-12-18: the release build on a
 virtual machine of its own and the test laptop freed for hardware tests by
@@ -15,10 +18,106 @@ the owner's; not yet in the pipeline (M2.14) · **Amends:**
 **Paragraphs:** §5, §9, §10 · [the release](../releases.md) · **Amended
 by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: the rule covers
 every atomos version, the base included; signed autonomously once every
-test and analysis is green); the owner's word of 2026-12-27 15:26
+test and analysis is green -- *superseded 2026-12-30 by
+D-20261229-1147-8: signed by the owner himself*); the owner's word of 2026-12-27 15:26
 (D-20261227-1526-9: his one key, ordinary web space, no machine that
-fetches requests; built 2026-12-28) · **Superseded in part by:** the
-owner's word of 2026-12-24 00:10 (D-20261224-0010)
+fetches requests; built 2026-12-28); the owner's word of 2026-12-29
+11:42 (D-20261229-1147-8: every version signed by the owner himself;
+built 2026-12-30) · **Superseded in part by:** the
+owner's word of 2026-12-24 00:10 (D-20261224-0010); the owner's word of
+2026-12-29 11:42 (D-20261229-1147-8), which supersedes D-20261223-0229
+
+> **Amended 2026-12-30** (block ownersigns; D-20261227-1526-9,
+> D-20261229-1147-8). The owner, 2026-12-29 11:42 (D-20261229-1147-8,
+> superseding D-20261223-0229 and answering the open question rl-1
+> below): a new version is signed by the owner himself with the release
+> key, a backup key at most; no small signing computer, nothing
+> automatic. The coordinator's one text of 2026-12-29 13:20: the owner
+> signs each version himself, by a command at his own machine; the
+> signing service and its request path go.
+>
+> - **Who signs, and where:** the owner, as his own account (never root:
+>   run as root the command refuses), on his own computer, by one
+>   command he starts: `atomos-release-signer sign <request> <key-file>`
+>   ([releases](../releases.md#signing-a-release)). It ends once it has
+>   answered; nothing waits for a request and nothing starts it. Nothing
+>   signs without him.
+> - **The key:** the file he names, on his own computer or a medium he
+>   keeps, holding the 32-byte seed of Q-410's composite
+>   ([0353](0353-the-composite-signature-s-forms.md)), read by
+>   atomos-secret's one reader of a key of a fixed length: opened without
+>   following a link and judged on the open descriptor -- a regular file,
+>   owned by the account that runs the command, no permission bit for
+>   group or others, exactly 32 bytes -- and held only while it signs. It
+>   never enters the repository, the CI, a build VM or a cache. "A backup
+>   key at most" is read in these texts as an offline copy of that one
+>   file (the registrar's reading, decisions-r3 R3-4 (3), not put to the
+>   owner); the successor (D-20261227-1936-5) stays the only second key
+>   and signs no update. Under either reading nothing makes or trusts a
+>   second signing key.
+> - **What the command checks:** the build's statement against the
+>   commit and its list, as before, and that the request's claims -- the
+>   table the release VM's build wrote from the records of the stage-3
+>   run it packages, recorded by the statement by its SHA-256 and carried
+>   by the lane into the request, of the run the statement names -- hold
+>   the screen lock's claims
+>   `desktop:lock/idle`, `desktop:lock/lid`, `desktop:lock/super-l` and
+>   `desktop:lock/held-until-unlock` with the verdict `ok`, since the
+>   screen lock is built before a release (D-20261229-1348-3 as amended by
+>   D-20261230-0009; decisions-r16 R16-1; roadmap M22.11); it refuses,
+>   naming the claims' SHA-256 where they are not the recorded file, the
+>   other run, or each claim missing or not held, otherwise: claims
+>   written by hand are never taken. It reads the request only where it
+>   and the directory that holds it are the owner's account's and no
+>   other's to write, and shows him the commit, the run and each artefact
+>   by its SHA-256 before the key is opened. Nothing else is held by it:
+>   builds, the release pointer and test images go on. Until the lock's
+>   claims are answered under these ids (06-lockclient1, 07-lockclient
+>   and the block that locks on idle) every request is refused. The gate
+>   host's signed verdict over exactly these digests, the revocation list
+>   and the version rule (03-releaseverdict) and the log leaf appended
+>   before the signature leaves (03-releasesigner) are checked by the same
+>   command once those blocks land; until then it checks the statement
+>   and the lock's claims it records alone, as these pages say. There is no rate limit: a
+>   limit guards a signer nobody watches, and with a person at the key it
+>   has no object.
+> - **The answer:** written beside the request as `answer/`, made whole
+>   as `answer.part/` and moved into place; a part a stopped run left is
+>   removed by the next run, and an `answer/` already there is refused,
+>   nothing written. A refusal writes nothing and says why on the
+>   terminal. The owner copies the request from the publishing builder's
+>   outbox and the answer back into it; the lane checks the answer and
+>   lays the signed release out, as the amendment of 2026-12-28 below has
+>   it.
+> - **What this amendment withdraws:** the signing computer, which no
+>   machine reached; the units `ci/jobs/atomos-release-sign.{path,service}`,
+>   their `tmpfiles.d` and `sysusers.d` entries, the group
+>   `atomos-release` and the exchange directory
+>   `/var/lib/atomos-release-sign`; the key at `/etc/atomos/release-key`,
+>   root's, loaded by `LoadCredential=` for a dynamic user; the signer's
+>   `signing/` state and its taking a request up again after a stop; a
+>   refusal written as an answer (`answer/refused`); the schedule's job
+>   `release-signer`. Where the text below and the amendments above have
+>   a signer sign with nobody at it -- by itself once green, without a
+>   button press -- or have a machine hold the key, that is superseded.
+> - **The test key**, an Ed25519 and an ML-DSA-87 half sealed in the test
+>   laptop's TPM (`docs/release-key-ed25519.pem`,
+>   `docs/release-key-mldsa87.pem`), signs only the test laptop's images,
+>   never a release. D-20261222-2202 asked its retirement before
+>   2026-12-31; the owner's later D-20261229-0241 (2026-12-29 02:38) gave
+>   its end to the coordinator, whose ruling 4 of 2026-12-29 16:17 set the
+>   day: it stays in service until 2027-01-02 and is retired in writing
+>   that day, after the last image and after the owner is told, by a line
+>   of the coordinator's register not yet written.
+> - **Built 2026-12-30** (the block ownersigns): the signer as the
+>   owner's command; the units, the exchange directory, the signing state
+>   and the schedule's signer job removed; the refusal of a candidate
+>   without the screen lock's claims, which the release VM's build writes
+>   from its tested run's records and its statement records. Waits for:
+>   the lock's claims under their ids (06-lockclient1, 07-lockclient),
+>   03-releaseverdict (the gate host's verdict, the revocation list, the
+>   version rule) and 03-releasesigner (the log leaf before the signature
+>   leaves).
 
 > **Amended 2026-12-28** (D-20261227-1526-9; block releasedeploy2). The
 > owner, 2026-12-27 15:26: releases are signed with his one key and put on
@@ -37,7 +136,10 @@ owner's word of 2026-12-24 00:10 (D-20261224-0010)
 >   own (`ci/jobs/atomos-release-sign.{path,service}`): a dynamic user, no
 >   network, no capability, the key loaded for it alone by
 >   `LoadCredential=` and refused where it is not root's or is open to
->   another account.
+>   another account. *(Superseded 2026-12-30 by D-20261229-1147-8: the
+>   key is a file of the owner's own account on his own computer, and he
+>   runs the signer himself; no signing computer, unit or credential,
+>   above.)*
 > - **How a release goes:** the publishing builder, `atomos-build4` until
 >   it moves, builds the release once (as amended 2026-12-24). The lane
 >   there (`cargo xtask release request`) checks the build against its
@@ -54,24 +156,31 @@ owner's word of 2026-12-24 00:10 (D-20261224-0010)
 >   whole: the artefacts, each held to the signed list, `SHA256SUMS`,
 >   `CHECKS.txt`, the statement and the two signatures. That directory is
 >   copied as it is to the web space, under the release's version; nothing
->   of atomos's runs there.
+>   of atomos's runs there. *(Superseded in part 2026-12-30: the owner
+>   copies the request to his own computer and runs the signer there; no
+>   exchange directory, above.)*
 > - **What this amendment withdraws:** where the text below and the
 >   amendments above have the test laptop, or a signing host the release's
 >   machines reach, hold or open the key, or have the signature ask for
 >   anything beyond the owner's one key, that is replaced by the form
 >   above. The laptop's TPM keeps its test key, for tests and signing no
->   release, until 2026-12-31 (D-20261222-2202). Point 2's two signatures of
+>   release, until 2026-12-31 (D-20261222-2202; *amended 2026-12-30 by
+>   D-20261229-0241: in service for the test laptop's images until
+>   2027-01-02, above*). Point 2's two signatures of
 >   each signed file are one composite signature each, as 0353 has every
 >   signature of atomos made.
 > - **Open (rl-1):** releases are signed with the owner's one key; whether
 >   a green version is signed by itself or by his hand is open (rl-1). The
 >   request and its answer are files, whoever carries them; nothing of the
->   lane or the signer depends on the answer.
+>   lane or the signer depends on the answer. *(Answered 2026-12-29 by
+>   D-20261229-1147-8: by his hand, every version; above.)*
 > - **The signer's program** is built from the commit on two machines that
 >   share nothing -- a build VM and the owner's machine at home -- and
 >   installed on the signing computer only where both are the same bytes
 >   (the coordinator's ruling of 2026-12-28 on the block's review;
->   [releases](../releases.md#setting-up-the-signing-computer)).
+>   [releases](../releases.md#setting-up-the-owners-computer)).
+>   *(Amended 2026-12-30: used from the owner's own account on his own
+>   computer, where the two builds agree; no signing computer.)*
 > - **What stays:** the one build and its repeatability test (as amended
 >   2026-12-24); `release compare`, the tool that shows whether two builds
 >   of one commit made the same bytes, a test of repeatability and never a
@@ -88,7 +197,8 @@ owner's word of 2026-12-24 00:10 (D-20261224-0010)
 >   (releasepublish), the user's check of a published release
 >   (releasebom2) and the update of a person's atomos from the web space,
 >   with its end-to-end test against a plain static web server (hoststore,
->   the coordinator's ruling of 2026-12-28).
+>   the coordinator's ruling of 2026-12-28). *(Its units and exchange
+>   directory removed 2026-12-30, above.)*
 
 > **Superseded in part 2026-12-24** (the owner, voice, 00:10, in a call
 > with QA; D-20261224-0010). His words: "Ja, doppelter Bau streichen, auf
@@ -149,13 +259,18 @@ owner's word of 2026-12-24 00:10 (D-20261224-0010)
 > TPM stays a test key, for tests only and signing no release, until
 > 2026-12-31 (D-20261222-2202); where this record has it sign releases
 > (points 2 and 5), that is interim until the blocks releasedeploy and
-> releasesigner amend it.
+> releasesigner amend it. *(Superseded 2026-12-30 by D-20261229-1147-8:
+> no version is signed by itself or without a person; the owner signs
+> each himself. The test key's end is D-20261229-0241's, in service
+> until 2027-01-02: the amendment of 2026-12-30 above.)*
 
 > **Amended 2026-12-27** (block stopgapwords; D-20261226-1701): "interim"
 > above names no form to be kept: no release is signed until the block
 > releasesigner lands, with releasedeploy, which complete the signing
 > step built here (`ci/jobs/atomos-release-sign.*`): the log before the
 > signature, the typed requests and the signer's own conditions.
+> *(Amended 2026-12-30: those units are gone; the signing step is the
+> owner's command, above.)*
 
 > **Amended 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
 > (the owner, voice, 02:06, 02:29). The rule covers every atomos version,
@@ -172,7 +287,10 @@ owner's word of 2026-12-24 00:10 (D-20261224-0010)
 > also issues each release's ephemeral module certificate and signs the
 > release's tested modules ([0054](0054-zfs-the-one-filesystem.md) as
 > amended, M24.14). The test laptop as signer is superseded (it leaves on
-> 2026-12-31). *(Rewritten 2026-12-24 where the owner's word of that day
+> 2026-12-31). *(Superseded 2026-12-30 by D-20261229-1147-8: signing is
+> not autonomous, and no host holds the key; the owner signs each version
+> himself, by his command at his own computer, which makes the plan's
+> checks before it signs -- the amendment of 2026-12-30 above.)* *(Rewritten 2026-12-24 where the owner's word of that day
 > struck it: this amendment had a second builder rebuild the whole base
 > line, the signature wait until the two builds agreed, the signer sign
 > the modules both had compared, the two builds run on different host
@@ -238,7 +356,13 @@ bytes from two independent builds).
    against the commit and the list -- the commit, the reference
    surroundings, the stage-3 run, exactly the listed artefacts -- and
    signs only where that holds. It sends back the two signatures of each
-   signed file.
+   signed file. *(Superseded 2026-12-28 and 2026-12-30, D-20261227-1526-9,
+   D-20261229-1147-8: the laptop keeps only the test key, which signs the
+   test laptop's images and never a release, until 2027-01-02
+   (D-20261222-2202, D-20261229-0241); the owner signs each version
+   himself, by his command at his own computer, which checks the
+   statement itself and fetches nothing -- the amendment of 2026-12-30
+   above.)*
 3. **A build that does not attest its commit stops the release** (amended
    2026-12-24). Nothing is signed or published, and the refusal says why.
    *(The first form stopped a release on any difference between two
@@ -250,7 +374,10 @@ bytes from two independent builds).
    attests.
 5. **The key never moves.** No private half of the release key is on a
    build VM, in Azure or anywhere else than the laptop's TPM (as superseded
-   in part on 2026-12-23, above).
+   in part on 2026-12-23, above). *(Amended 2026-12-30: no private half of
+   the release key is on a build VM, in Azure, in the repository, the CI
+   or a cache; it is a file of the owner's on his own computer or a
+   medium he keeps.)*
 6. **Builds stay repeatable** (added 2026-12-24, D-20261224-0010: builds
    stay bit for bit repeatable). The repeatability test is the release
    tier's package check: a second package of the same commit, made in a

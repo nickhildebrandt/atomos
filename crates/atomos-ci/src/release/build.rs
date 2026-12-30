@@ -40,9 +40,14 @@
 //!
 //! What it leaves, under `<builds>/`:
 //!
-//! - `<commit>/`: the artefacts, `SHA256SUMS` over them, and
-//!   `provenance.json`, made whole under `<commit>.part/` and moved there in
-//!   one step; a commit built already is not built again;
+//! - `<commit>/`: the artefacts, `SHA256SUMS` over them, `provenance.json`
+//!   and, of the release VM's build, `claims` -- the claims the stage-3 run
+//!   it packages answered, read from that run's records
+//!   ([`claims_answered`]) and recorded by the statement by their
+//!   SHA-256, so that a release is signed by the claims its run held and
+//!   by no others (decision 0115 as amended 2026-12-30, D-20261229-1348-3)
+//!   -- made whole under `<commit>.part/` and moved there in one step; a
+//!   commit built already is not built again;
 //! - `<commit>.work/`: the build's log, and a rebuild's checkout, kept as
 //!   evidence while the build is kept, a rebuild's target directory removed
 //!   as the next build starts;
@@ -54,6 +59,7 @@
 //! - the newest [`KEPT`] builds, the older removed as a build starts, with
 //!   whatever an unfinished build left.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -62,11 +68,13 @@ use std::time::{Duration, SystemTime};
 use atomos_cargo::environment::UNINHERITED;
 use atomos_cargo_workspace::manifest;
 use atomos_output::Output;
+use atomos_release_record::claims::{CLAIMS, Claims};
 use atomos_release_record::exchange::is_commit;
 use atomos_release_record::provenance::{Environment, Made, Source, Statement};
 use atomos_release_record::sums::{Digest, Entry, Sums, valid_name};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_syscall_process::supervision::{self, Stop, Waited};
+use atomos_test_world::answer::{Answer, Verdict};
 
 use crate::continuous::tables::Second;
 use crate::machine;
@@ -293,6 +301,23 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// The stage-3 run it names has no directory among the checkout's runs.
+    #[error(
+        "the stage-3 run {run} has no directory {}: the release VM's build names the run whose programs it packages, as the run's directory is named, and reads the claims it answered there",
+        path.display()
+    )]
+    Untested {
+        /// The run named.
+        run: String,
+        /// Where its directory would be.
+        path: PathBuf,
+    },
+    /// The run's records could not be read for its claims.
+    #[error("the claims of the run it packages could not be read")]
+    Unclaimed(#[source] Unclaimed),
+    /// The run's claims could not be written in their form.
+    #[error("the claims of the run it packages cannot be written in their form")]
+    Unwritable(#[source] atomos_tsv::Unwritable),
     /// A program said what it should not.
     #[error("{program} failed: {said}")]
     Refused {
@@ -327,6 +352,9 @@ pub struct Asked<'a> {
     pub builds: &'a Path,
     /// The stage-3 run that tested what the release VM packages.
     pub tested_by: Option<&'a str>,
+    /// The checkout's runs, `<target>/ci` ([`runs`]): the run
+    /// [`Asked::tested_by`] names keeps its records there.
+    pub runs: &'a Path,
     /// How long `ci/release-package.sh` may take: [`WITHIN`].
     pub within: Duration,
     /// The stop flag of the job that builds it -- stage 3's, whose last
@@ -348,6 +376,7 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
         revision,
         builds,
         tested_by,
+        runs,
         within,
         stop,
     } = *asked;
@@ -396,6 +425,7 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
     let sums = summed(&out)?;
     let part = builds.join(format!("{commit}.part"));
     fs::create_dir_all(&part).map_err(unmade(&part))?;
+    let claims = tested_by.map(|run| claimed(runs, run, &part)).transpose()?;
     for entry in sums.entries() {
         let to = part.join(&entry.name);
         // Into the release's part directory, which this build made new.
@@ -417,6 +447,7 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
             environment: environment.word().to_owned(),
             surroundings: surroundings.said(),
             tested_by: tested_by.map(str::to_owned),
+            claims,
             host: host(&machine::Kernel::this().hostname),
             invocation: format!("{commit}-{}", environment.word()),
             times: (started.instant(), now().instant()),
@@ -430,6 +461,154 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
     )?;
     moved(Name::path(&part), Name::path(&done), Existing::Replaced).map_err(unmade(&done))?;
     Ok(Built::Now(done))
+}
+
+/// The checkout at `root`'s runs: its target directory's `ci/` --
+/// `CARGO_TARGET_DIR` where it is named, `target/` beneath `root` else --
+/// where a run of the CI keeps its directory, by its name.
+#[must_use]
+pub fn runs(root: &Path) -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR")
+        .filter(|directory| !directory.is_empty())
+        .map_or_else(|| root.join("target"), PathBuf::from)
+        .join("ci")
+}
+
+/// The claims the stage-3 run `run` answered, read from its records in
+/// `runs` ([`claims_answered`]) and written into the build's part `part` as
+/// [`CLAIMS`], readable as every release file is: their SHA-256
+/// ([`Digest::of_content`]), which the statement records.
+fn claimed(runs: &Path, run: &str, part: &Path) -> Result<Digest, Error> {
+    let directory = runs.join(run);
+    if !directory.is_dir() {
+        return Err(Error::Untested {
+            run: run.to_owned(),
+            path: directory,
+        });
+    }
+    let claims =
+        claims_answered(&directory.join(crate::run::RECORDS), run).map_err(Error::Unclaimed)?;
+    let path = part.join(CLAIMS);
+    let bytes = claims.written().map_err(Error::Unwritable)?;
+    // Made new: an artefact of the same name is the build's error, never
+    // overwritten (`provenance::reserved` refuses it at the release).
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .and_then(|mut file| std::io::Write::write_all(&mut file, &bytes))
+        .map_err(unmade(&path))?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).map_err(unmade(&path))?;
+    Ok(Digest::of_content(&bytes))
+}
+
+/// The claims a test's record keeps, a line an answer: the console's
+/// number and the test daemon's answer line (atomos-testkit's
+/// `claims::CLAIMS`, held equal by a test).
+const RECORDED: &str = "claims";
+
+/// What a failed case's record set aside is named by, after its test's
+/// (atomos-testkit's evidence module).
+const FAILED_ASIDE: &str = ".failed";
+
+/// Why the claims a run's records keep could not be read
+/// ([`claims_answered`]).
+#[derive(Debug, thiserror::Error)]
+pub enum Unclaimed {
+    /// A directory or file could not be read.
+    #[error("{} could not be read", path.display())]
+    Unread {
+        /// What.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A line of a record's claims is no answer: the run's claims stage
+    /// fails such a record, and no release is built of a run it failed.
+    #[error("line {line} of {} is no answer", path.display())]
+    Unanswered {
+        /// The record's claims.
+        path: PathBuf,
+        /// The line, from one.
+        line: usize,
+    },
+}
+
+/// The claims the records under `records` -- a run's, `<program>/<test>/`
+/// each, as its QEMU tests keep them -- answered, as the run named `run`
+/// gave them: each claim's id and its verdict, `ok` where every answer to
+/// it held and else the first other verdict any record kept of it, in the
+/// order the records are read. A failed case's record set aside is its
+/// test's, not read again; a run with no records answered none. Each line
+/// is read as the claims stage reads it (`atomos-claims`), its answer by
+/// the test daemon's one definition ([`Answer::read`]); the transcripts
+/// are not read here, so that the driver links no decoder of them.
+///
+/// # Errors
+///
+/// A directory or file that could not be read, or a line of a record's
+/// claims that is no answer ([`Unclaimed::Unanswered`]).
+pub fn claims_answered(records: &Path, run: &str) -> Result<Claims, Unclaimed> {
+    let mut verdicts: BTreeMap<String, Verdict> = BTreeMap::new();
+    for program in directories(records)? {
+        for test in directories(&program)? {
+            if test.to_string_lossy().ends_with(FAILED_ASIDE) {
+                continue;
+            }
+            let path = test.join(RECORDED);
+            let said = match fs::read_to_string(&path) {
+                Ok(said) => said,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(source) => return Err(Unclaimed::Unread { path, source }),
+            };
+            for (index, line) in said.lines().enumerate() {
+                let answer = line
+                    .split_once('\t')
+                    .and_then(|(_, answer)| Answer::read(answer))
+                    .ok_or_else(|| Unclaimed::Unanswered {
+                        path: path.clone(),
+                        line: index + 1,
+                    })?;
+                let kept = verdicts.entry(answer.id).or_insert(answer.verdict);
+                if *kept == Verdict::Ok {
+                    *kept = answer.verdict;
+                }
+            }
+        }
+    }
+    Ok(verdicts
+        .into_iter()
+        .fold(Claims::of(run), |claims, (id, verdict)| {
+            claims.with(&id, verdict.word())
+        }))
+}
+
+/// The directories in `directory`, in the order of their names; none
+/// where it is not there.
+fn directories(directory: &Path) -> Result<Vec<PathBuf>, Unclaimed> {
+    let entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(source) => return Err(unread(directory)(source)),
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(unread(directory))?;
+        if entry.file_type().map_err(unread(&entry.path()))?.is_dir() {
+            found.push(entry.path());
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// The error of `path`, which could not be read for a run's claims.
+fn unread(path: &Path) -> impl FnOnce(std::io::Error) -> Unclaimed + '_ {
+    |source| Unclaimed::Unread {
+        path: path.to_owned(),
+        source,
+    }
 }
 
 /// The commit in `checkout`: a rebuild's cloned from `root` and checked
@@ -791,7 +970,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Error, Homes, KEPT, answered, cleared, host, places, source_of, summed, surroundings,
+        Error, Homes, KEPT, RECORDED, Unclaimed, answered, claims_answered, cleared, host, places,
+        source_of, summed, surroundings,
     };
     use crate::process::Program;
     use crate::release::evidence::{REFUSAL, REPORT};
@@ -1084,6 +1264,101 @@ mod tests {
                 "/w/elsewhere/atomos-rebuilt".into(),
                 Some("/w/elsewhere/target-rebuilt".into())
             )
+        );
+    }
+
+    /// A record of `test` under `records`, keeping `claims` -- none where
+    /// it is `None` -- as the test kit keeps them.
+    fn record(records: &Path, test: &str, claims: Option<&str>) {
+        let at = records.join("qemu-test").join(test);
+        std::fs::create_dir_all(&at).expect("made");
+        if let Some(claims) = claims {
+            std::fs::write(at.join(RECORDED), claims).expect("written");
+        }
+    }
+
+    /// A held answer about `id`, as a test daemon says it.
+    fn held(id: &str) -> String {
+        format!("TESTD ok {id} [x:1]\t\ttook=1\tkind=lock\tasked=q\traw=v\tat=7")
+    }
+
+    #[test]
+    fn a_record_keeps_its_claims_where_the_test_kit_writes_them() {
+        // Specification: the test kit's name of a record's claims.
+        assert_eq!(RECORDED, atomos_testkit::claims::CLAIMS);
+    }
+
+    /// Verifies: REQ-SIGN-231. Technique: specification. Oracle: the test
+    /// daemon's answer's one definition (atomos-test-world): the word a
+    /// release's request says a claim held by is the word a held answer is
+    /// said by, so that what the owner's signing command takes for a pass
+    /// is a pass of the run's.
+    #[test]
+    fn a_release_s_claims_say_a_claim_held_by_the_test_daemon_s_word() {
+        assert_eq!(
+            atomos_release_record::claims::HELD,
+            atomos_test_world::answer::Verdict::Ok.word()
+        );
+        for verdict in atomos_test_world::answer::Verdict::ALL {
+            let claims = atomos_release_record::claims::Claims::of("r")
+                .with("desktop:lock/idle", verdict.word());
+            assert_eq!(
+                claims.held("desktop:lock/idle"),
+                verdict == atomos_test_world::answer::Verdict::Ok,
+                "{verdict:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-SIGN-231. Technique: partition -- a run's records: none
+    /// at all; a claim held in one record; a claim held in one and failed in
+    /// another; a claim answered only in a failed case set aside; a record
+    /// without claims; a line that is no answer. Oracle: the test daemon's
+    /// verdicts (docs/boot/testd.md), a claim held only where every answer
+    /// to it held, and the records' layout (`<program>/<test>/claims`,
+    /// `<console><TAB><answer>`).
+    #[test]
+    fn a_run_s_claims_are_each_claim_s_verdict_held_only_where_every_answer_held() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let records = directory.path().join("qemu");
+        assert_eq!(
+            claims_answered(&records, "run-1").expect("none"),
+            atomos_release_record::claims::Claims::of("run-1")
+        );
+        let lock = |id: &str| format!("1\t{}\n", held(id));
+        record(
+            &records,
+            "lock",
+            Some(&format!(
+                "{}{}",
+                lock("desktop:lock/idle"),
+                lock("desktop:lock/lid")
+            )),
+        );
+        record(
+            &records,
+            "suspend",
+            Some(&format!(
+                "{}1\tTESTD failed desktop:lock/lid [x:2]\twoke unlocked\n",
+                lock("desktop:lock/idle")
+            )),
+        );
+        record(&records, "lock.failed", Some(&lock("desktop:lock/super-l")));
+        record(&records, "unanswering", None);
+        let claims = claims_answered(&records, "run-1").expect("read");
+        assert_eq!(claims.run(), "run-1");
+        assert!(claims.held("desktop:lock/idle"));
+        assert_eq!(claims.verdict("desktop:lock/lid"), Some("failed"));
+        assert_eq!(claims.verdict("desktop:lock/super-l"), None);
+        assert_eq!(
+            String::from_utf8(claims.written().expect("written")).expect("text"),
+            "run\trun-1\ndesktop:lock/idle\tok\ndesktop:lock/lid\tfailed\n"
+        );
+        record(&records, "torn", Some("1\tTESTD o\n"));
+        let torn = claims_answered(&records, "run-1").expect_err("refused");
+        assert!(
+            matches!(&torn, Unclaimed::Unanswered { path, line: 1 } if path.ends_with("torn/claims")),
+            "{torn:?}"
         );
     }
 }

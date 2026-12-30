@@ -2,8 +2,7 @@
 
 //! An answer checked as the lane checks it before it lays the release out
 //! for the web space (`cargo xtask release request` on the publishing
-//! builder): no refusal,
-//! the commit asked for, every file the one the lane writes itself from
+//! builder): the commit asked for, every file the one the lane writes itself from
 //! the same build ([`checks::published`]), and the signature of the list
 //! and of `CHECKS.txt` each verified by the release key's public half
 //! under its own namespace ([`crate::namespace`]).
@@ -12,12 +11,11 @@
 //! the lane's of an answer, and the one a check of a laid-out or published
 //! release makes, the release's own directory holding the same files.
 
-use std::fs;
 use std::path::Path;
 
 use atomos_cryptography::signature::PublicKey;
 use atomos_release_record::checks;
-use atomos_release_record::exchange::{self, COMMIT, REFUSED, Unreleased};
+use atomos_release_record::exchange::{self, COMMIT, Unreleased};
 use atomos_release_record::provenance::Release;
 
 use crate::namespace;
@@ -29,9 +27,6 @@ pub enum Rejected {
     /// is no release of the commit.
     #[error(transparent)]
     Unreleased(#[from] Unreleased),
-    /// The signer refused, and why.
-    #[error("the signer refused: {0}")]
-    Refused(String),
     /// The answer is of another commit.
     #[error("the answer is of {answered}, not of {asked}")]
     Commit {
@@ -56,15 +51,6 @@ pub enum Rejected {
 /// [`Rejected`]: the first thing that does not hold.
 pub fn checked(answer: &Path, build: &Path, commit: &str, key: &PublicKey) -> Result<(), Rejected> {
     exchange::directory(answer)?;
-    let refused = answer.join(REFUSED);
-    // Its name alone, never what a link there names: a link is refused
-    // unread (`exchange::read`).
-    if fs::symlink_metadata(&refused).is_ok() {
-        let why = exchange::read(&refused)?;
-        return Err(Rejected::Refused(
-            String::from_utf8_lossy(&why).trim_end().to_owned(),
-        ));
-    }
     let answered = exchange::commit(&answer.join(COMMIT))?;
     if answered != commit {
         return Err(Rejected::Commit {
@@ -107,7 +93,7 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     use atomos_cryptography::signature::SigningKey;
-    use atomos_release_record::exchange::{COMMIT, REFUSED, Unreleased};
+    use atomos_release_record::exchange::{COMMIT, Unreleased};
     use atomos_secret::Key;
 
     use super::{Rejected, checked};
@@ -120,10 +106,10 @@ mod tests {
     /// unread, never followed.
     #[test]
     fn an_answer_that_is_a_link_or_holds_one_is_refused_unread() {
-        // Partition of where a link stands: the answer itself; its refusal,
-        // pointing at a file the reader may read and the writer may not;
-        // its commit. Each refused as no file of its own, nothing of what
-        // it points at said.
+        // Partition of where a link stands: the answer itself; its commit,
+        // pointing at a file the reader may read and the writer may not.
+        // Each refused as no file of its own, nothing of what it points at
+        // said.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let key = SigningKey::from_seed(&Key::new(Box::new([7; 32])))
             .expect("a key")
@@ -150,15 +136,7 @@ mod tests {
 
         let answer = directory.path().join("answer");
         fs::create_dir(&answer).expect("made");
-        symlink(&secret, answer.join(REFUSED)).expect("linked");
-        assert!(matches!(
-            refused(&answer),
-            Rejected::Unreleased(Unreleased::Irregular { path }) if path == answer.join(REFUSED)
-        ));
-        fs::remove_file(answer.join(REFUSED)).expect("removed");
-        let commit = directory.path().join("commit");
-        fs::write(&commit, format!("{NAMED}\n")).expect("written");
-        symlink(&commit, answer.join(COMMIT)).expect("linked");
+        symlink(&secret, answer.join(COMMIT)).expect("linked");
         assert!(matches!(
             refused(&answer),
             Rejected::Unreleased(Unreleased::Irregular { path }) if path == answer.join(COMMIT)

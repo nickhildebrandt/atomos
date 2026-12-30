@@ -111,13 +111,21 @@ reasons.
 ## Install a release
 
 A release is a Debian package for Debian 13 on amd64, published with a list
-of SHA-256 sums that carries both signatures of the release key. There is no
-public download location yet. The public halves of the release key are in
-this repository, [docs/release-key-ed25519.pem](docs/release-key-ed25519.pem)
-and [docs/release-key-mldsa87.pem](docs/release-key-mldsa87.pem). Check a
-release against them as [Releases](docs/releases.md#checking-a-release)
-says -- the keys' fingerprints, both signatures and every file's sum --
-and only then install it:
+of SHA-256 sums that the release key signs: Q-410's composite of ML-DSA-87
+and ECDSA P-384, the owner's one key, with which he signs each version
+himself (D-20261229-1147-8). There is no public download location yet, and
+no release is signed before the owner has made the key and its public half
+is committed to this repository ([Releases](docs/releases.md#making-the-key)
+says where).
+
+The two files [docs/release-key-ed25519.pem](docs/release-key-ed25519.pem)
+and [docs/release-key-mldsa87.pem](docs/release-key-mldsa87.pem) are the
+halves of the test key, sealed in the test laptop's TPM: it signs only the
+test laptop's images and never a release, and is in service until
+2027-01-02 (D-20261222-2202, D-20261229-0241), when it is retired in
+writing. Their fingerprints are on [Releases](docs/releases.md#the-release-key).
+Check a release as [Releases](docs/releases.md#checking-a-release) says --
+its signatures and every file's sum -- and only then install it:
 
 ```sh
 sudo apt install ./atomos_<version>_amd64.deb

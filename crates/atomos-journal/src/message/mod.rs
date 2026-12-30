@@ -78,7 +78,6 @@ pub mod preferences;
 pub mod printd;
 pub mod realtime;
 pub mod reflect;
-pub mod release_signer;
 pub mod search;
 pub mod search_feed;
 pub mod secret_service;
@@ -157,9 +156,8 @@ pub enum SaidOn {
     /// On a machine: a program an image runs.
     Machine,
     /// On the build host alone -- the command line's build and the test
-    /// kit, to a person's display or a test's capture -- or on the owner's
-    /// signing computer, the release signer, never on a machine: no image
-    /// carries its messages.
+    /// kit, to a person's display or a test's capture -- never on a
+    /// machine: no image carries its messages.
     BuildHost,
 }
 
@@ -381,11 +379,6 @@ pub static PROGRAMS: &[Program] = &[
         said_on: SaidOn::Machine,
     },
     Program {
-        name: "atomos-release-signer",
-        messages: release_signer::MESSAGES,
-        said_on: SaidOn::BuildHost,
-    },
-    Program {
         name: "atomos-search",
         messages: search::MESSAGES,
         said_on: SaidOn::Machine,
@@ -507,9 +500,8 @@ pub fn all() -> impl Iterator<Item = (&'static Program, &'static Message)> {
 /// it: for each message of a program an image runs ([`SaidOn::Machine`]),
 /// `-- ` and its identifier, its headers, an empty line and its text. Every
 /// image carries it as `/usr/lib/systemd/catalog/atomos.catalog`; what is
-/// said on the build host alone, the build's, the test kit's and the
-/// release signer's, ships in none -- the documentation's page holds every
-/// message ([`page`]).
+/// said on the build host alone, the build's and the test kit's, ships in
+/// none -- the documentation's page holds every message ([`page`]).
 #[must_use]
 pub fn catalogue() -> String {
     let mut text = String::from(
@@ -685,11 +677,10 @@ mod tests {
     /// Requirement: an image's catalogue holds the messages of the
     /// programs an image runs, and the page every message (decision 0256 as
     /// amended 2026-12-28; the coordinator's ruling of 2026-12-29): the
-    /// build's, the test kit's and the release signer's text, said on the
-    /// build host alone, ships in no image. Technique: partition (a program
-    /// said on a machine, one said on the build host). Oracle:
-    /// specification -- each message's identifier in the catalogue, or not,
-    /// and on the page.
+    /// build's and the test kit's text, said on the build host alone, ships
+    /// in no image. Technique: partition (a program said on a machine, one
+    /// said on the build host). Oracle: specification -- each message's
+    /// identifier in the catalogue, or not, and on the page.
     #[test]
     fn an_image_s_catalogue_holds_what_its_programs_say_and_the_page_every_message() {
         let (text, page) = (catalogue(), page());
@@ -698,7 +689,7 @@ mod tests {
             .filter(|program| program.said_on == SaidOn::BuildHost)
             .map(|program| program.name)
             .collect();
-        assert_eq!(host, ["atomos", "atomos-release-signer", "every test"]);
+        assert_eq!(host, ["atomos", "every test"]);
         for (program, message) in all() {
             let carried = text.contains(&format!("\n-- {}\n", message.id()));
             assert_eq!(

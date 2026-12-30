@@ -267,6 +267,7 @@ mod tests {
                 environment: if release { "reference" } else { "changed" }.to_owned(),
                 surroundings: vec!["CARGO_BUILD_JOBS=4".to_owned()],
                 tested_by: release.then(|| "stage3-run-1".to_owned()),
+                claims: None,
                 host: host.to_owned(),
                 invocation: "build".to_owned(),
                 times: (
