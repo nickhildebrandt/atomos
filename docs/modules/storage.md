@@ -274,7 +274,7 @@ entry.
 disk they put in, on any bus — USB, an SD card, Thunderbolt, FireWire, a SATA
 disk plugged in while the machine runs. So whoever marks a member also
 **lists** it, by its partition's GUID, on the ESP the machine boots from:
-`EFI/atomos/members.id`, a line per member, `<pool>:<n> <partition GUID>
+`EFI/ATOMOS/members.id`, a line per member, `<pool>:<n> <partition GUID>
 <transport>` — `atomos install` on every disk's ESP, `atomos installer
 write` on a virtual machine's disk, and `atomos test` for the disks it
 stands in. A member is a partition whose GUID is listed for its pool and number
@@ -393,7 +393,7 @@ anything.
 write both on a stick — so a mark says where a pool may be created, never
 which pool is the machine's. That is its GUID, which ZFS draws as it
 creates the pool: kept, once the pool is created and before it is imported,
-in `EFI/atomos/pools.id` on the ESP the machine booted from, a line per pool,
+in `EFI/ATOMOS/pools.id` on the ESP the machine booted from, a line per pool,
 `<pool> <guid>`. The ESP is the one place of the machine's own that outlasts
 a boot and is open before any pool is: the root is the image's and forgets,
 `/etc/hostid` is made of the machine's ID at every start, and a pool cannot
@@ -469,8 +469,16 @@ a pool does:
    (<why>)` — and the next start finds it made, and keeps it.
 
 `TimeoutStartSec=3min` bounds the whole. The unit may write the ESP's
-`EFI/atomos` alone (`ReadWritePaths=-/efi/EFI/atomos`), and the ESP is
-unmounted only once it has ended (`RequiresMountsFor=`). A shutdown that
+`EFI/ATOMOS` alone (`ReadWritePaths=/efi/EFI/ATOMOS`), and the ESP is
+unmounted only once it has ended (`RequiresMountsFor=`). The place has no
+`-`: the unit must write its record there, so a machine where it is not
+there fails the unit at its start, systemd saying the place, rather than
+run it without the right. It is spelt as atomos's directory's one
+spelling, `atomos_init::esp::DIRECTORY`: the kernel's FAT driver names the
+directory as PID 1 looked it up, systemd compares the unit's place with
+that name byte for byte, and a place spelt otherwise is left read-only --
+every write there fails as on a read-only file system, and the record
+writer then says the directory's two spellings at the error level. A shutdown that
 comes while it runs stops it, as it stops every early unit (`Conflicts=`
 and `Before=shutdown.target`), and the act holds that stop off where it
 may not end (M19.58): while a member is waited for it ends with nothing
@@ -1157,7 +1165,7 @@ make nothing.
 
 | Unit | Runs as | Holds | Devices |
 | --- | --- | --- | --- |
-| the creation | root | `CAP_SYS_ADMIN` | `/dev/zfs`, and the disks read and written: `atomos-pools` reads each disk's table, clears what a creation cut short left on a member, and creates the pool through ZFS's libraries, which write the labels; of the files, `/efi/EFI/atomos` alone written, where the GUID is kept |
+| the creation | root | `CAP_SYS_ADMIN` | `/dev/zfs`, and the disks read and written: `atomos-pools` reads each disk's table, clears what a creation cut short left on a member, and creates the pool through ZFS's libraries, which write the labels; of the files, `/efi/EFI/ATOMOS` alone written, where the GUID is kept |
 | the import, which makes the datasets of no key | root | `CAP_SYS_ADMIN` | `/dev/zfs`, and the disks (`block-sd`, `block-virtblk`, `block-blkext`, `block-mmc`) read and written: ZFS opens a pool's disks to write as it imports it, and the kernel holds that to the device policy of the process that asks |
 | the key's, and the early key's, which make the datasets of a key | root | `CAP_SYS_ADMIN` | `/dev/zfs` |
 | the reservations | a user of the moment | `CAP_SYS_ADMIN` | `/dev/zfs` |
@@ -1237,7 +1245,7 @@ What was decided:
 | Each dataset — two with a `mount`, one a service keeps its state on, the journal's — has a mount unit, `What=<pool>/<name>`, `Type=zfs`, requiring and after the pool's import, ten seconds, `noexec` for the journal's alone, held by `AssertPathExists=!` on its fact in `/run/atomos-pools/held`, enabled for `local-fs.target`; nothing of btrfs's, no device by label | The image's half, whole |
 | Each place the flagship keeps state in -- Kea's leases, the threat feeds' -- a `d` rule of its own in `/etc/tmpfiles.d/atomos-state.conf`, its path, mode, owner and group the state model's place, its mount among the local filesystems the rule is applied after; a pool that keeps no service's state writes none; an owner said as no account, group and octal mode refused. Oracle: `systemd-tmpfiles --dry-run` reads the rule in a root of the test's own and would make each place, and refuses it where the root has no such account (`systemd_tmpfiles_reads_the_owners_of_the_kept_places`) | Decision 0094: a place is its service's though no unit of it started -- a network whose card is absent starts no Kea |
 | The places of a desktop person's home: `d <path> :0700 :ada :ada -` for `~/.config` and `~/.config/dconf`, a base before what is below it, in `/etc/atomos/session-places.conf`, each bound by every part of the shell's unit; the person's unit `atomos-session-places-ada.service` as `ada`, a oneshot that remains, no capability, `ProtectHome=tmpfs` with `BindPaths=/home/ada` alone and its reason (`Exception::OwnHome`), `RequiresMountsFor=/home/ada`, `systemd-tmpfiles --create --prefix=/home/ada`, wanted by `multi-user.target`, which every part wants and starts after, none requiring it; none on a machine without a desktop (`each_place_of_her_home_the_shell_binds_is_made_hers_by_her_before_her_session`, in `tests/desktop.rs`). Applied by systemd-tmpfiles 257 in a root of the test's own: each made `0700` and the person's; a mode the person changed kept on the next start (`systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed`). On the booted desktop her unit ran to its end as her and succeeded (`ActiveState=active`, `Result=success`, `User=ada`), and her places are hers. Her unit started again on the booted desktop over her `.config` laid as a link of hers to a directory of root's: failed (`Result=exit-code`), the unsafe path said, nothing made through it; over her home given to root: failed, "Permission denied" said, the owner kept and nothing re-owned; the shell's parts running on each time, and one started again meanwhile starting; each put back and her unit succeeding again (the desktop's QEMU test, `her_unit_refuses_what_is_not_hers`). On the versions machine, her home a dataset of the pool, her unit succeeded and her places are hers (`a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_in_files`) | the coordinator's ruling (b) of 2026-12-23: a setting the person changes in their first session is where the bar reads it; D-20261226-1659: the person makes them, holding no right, so nothing of the person's can turn the rule on a file of the machine's, and nothing is re-owned |
-| The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, `/dev/zfs` and the disks, `/efi/EFI/atomos` alone writable; one argument vector, `atomos-pools create <pool> <disks> <survives> <internal|external> cachefile=none compatibility=openzfs-2.4`, every pool's properties and not its root's, its block shift its disks', no shell (`each_unit_of_a_pool_asks_atomos_pools_for_its_act_and_runs_no_shell`); enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
+| The creating unit: early, after modules-load and udev, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, `/dev/zfs` and the disks, `/efi/EFI/ATOMOS` alone writable; one argument vector, `atomos-pools create <pool> <disks> <survives> <internal|external> cachefile=none compatibility=openzfs-2.4`, every pool's properties and not its root's, its block shift its disks', no shell (`each_unit_of_a_pool_asks_atomos_pools_for_its_act_and_runs_no_shell`); enabled; the import requiring it and converging the root's properties and the datasets of no key | Q-370: created, bounded, never forced, bound by its GUID |
 | The import unit: early, after modules-load, udev and the creation, a oneshot that remains, three minutes, root with `CAP_SYS_ADMIN` alone, no `ReadWritePaths=` and the runtime directory `atomos-pools/held` kept past it, `/dev/zfs` and the disks; one argument vector, `atomos-pools import <pool> <internal|external>`, the root's properties and the datasets of no key, no shell and no socket; enabled | Imported by its GUID, bounded, never forced |
 | ZFS loaded at boot; the ARC's unit early, after modules-load and before every pool's creation and import, `atomos-pools arc`, root with no capability, `ReadWritePaths=` OpenZFS's parameter alone; the share at 50 % | The ARC derived |
 | An encrypted pool's key unit: requiring the import and the vault opened (`atomos-vault-opened.service`, by the unit module's rule, and only where `/run/atomos-keyring/give` is there), `LoadCredential=key:/run/atomos-keyring/give`, a oneshot that does not remain; the keyring's table line, `0600`; its dataset not among the local filesystems | The key written nowhere |
@@ -1323,7 +1331,7 @@ over it.
 
 | Claim | Asks | Broken by |
 | --- | --- | --- |
-| `storage:imported/<pool>` | the pool of its name imported has the GUID kept for it in `/efi/EFI/atomos/pools.id` — the one this machine created, never another of its name | not broken: everything mounted from it stands on it |
+| `storage:imported/<pool>` | the pool of its name imported has the GUID kept for it in `/efi/EFI/ATOMOS/pools.id` — the one this machine created, never another of its name | not broken: everything mounted from it stands on it |
 | `storage:disks/<pool>` | at least as many disks by their paths as declared | not broken: shown failing on a machine of its own, a mirror started with a member absent, whose member ZFS names by its GUID |
 | `storage:integrity/<pool>` | where it survives any disk: `numchildren` of its `mirror-0` as many as its members, or `numchildren` and `parity` of its `raidz<n>-0` its members and the number it survives (vdevprops(7)) | not broken |
 | `storage:aligned/<pool>` | each top-level device's `ashift` (vdevprops(7)) — a mirror, a RAIDZ or a disk on its own — at least 12 and at least the base-2 logarithm, rounded up, of the largest physical block sysfs says of its leaves' disks, as far as 16 (OpenZFS's `ASHIFT_MAX`, the most the creating act makes), at least one leaf read | a block of 64 KiB bound over what sysfs says of its first leaf's disk, the pool untouched; mended by unmounting it |
@@ -1484,7 +1492,7 @@ nobody has, and destroyed the same way ([`backup`](backup.md)).
 without `-f`. A machine's disks moved into another machine — whose machine ID
 and so host ID differ, and whose ESP keeps no GUID of that pool — are imported
 there by hand, once, with `zpool import -f`, and its GUID written to
-`EFI/atomos/pools.id` on that machine's ESP by a person; the machine's own
+`EFI/ATOMOS/pools.id` on that machine's ESP by a person; the machine's own
 import takes it after.
 
 **A pool is found by its GUID, never by its name** (Q-370). A pool of the
@@ -1493,7 +1501,7 @@ imported, and never makes the machine believe its own is there. The price is
 the other way round: a pool whose GUID is kept and whose disks are gone is
 never created again, however often the machine starts — its data is gone, and
 a person says what is to replace it, by removing its line from
-`EFI/atomos/pools.id`. An ESP replaced, or a machine reinstalled, keeps no
+`EFI/ATOMOS/pools.id`. An ESP replaced, or a machine reinstalled, keeps no
 GUID and no host ID (as of 2026-12-23): the installer writes a fresh machine
 ID, and the host ID is made of it, so the pool its labels say another host
 ID had last is refused as another machine's — never written over, never
@@ -1509,7 +1517,7 @@ not named as ZFS names a kind of device — `mirror`, `raidz`, `draid`, `spare`,
 
 **A partition is a member only where the ESP lists it.** A disk put in later
 — a second disk added by hand, a replacement — is never taken, however it is
-marked: a person adds its line to `EFI/atomos/members.id`, or the installer
+marked: a person adds its line to `EFI/ATOMOS/members.id`, or the installer
 writes it again.
 
 **A member listed as external is a member on a disk anybody can take out** —
@@ -1518,7 +1526,7 @@ external. The machine says so at the notice level and creates or imports the
 pool; whether a pool belongs on such a disk is the operator's to decide, and
 the journal is where they see it. A disk moved from one kind of carrier to
 the other — an internal disk put in an enclosure — is refused until a person
-says so on its line of `EFI/atomos/members.id`.
+says so on its line of `EFI/ATOMOS/members.id`.
 
 ## Example
 

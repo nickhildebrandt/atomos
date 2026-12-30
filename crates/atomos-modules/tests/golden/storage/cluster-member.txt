@@ -131,10 +131,10 @@ profile "atomos-pool-create-data" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-pools mr,
-  # ReadWritePaths=/efi/EFI/atomos
-  /efi/EFI/atomos rwkl,
-  /efi/EFI/atomos/ rwkl,
-  /efi/EFI/atomos/** rwkl,
+  # ReadWritePaths=/efi/EFI/ATOMOS
+  /efi/EFI/ATOMOS rwkl,
+  /efi/EFI/ATOMOS/ rwkl,
+  /efi/EFI/ATOMOS/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -255,8 +255,8 @@ profile "atomos-pool-import-data" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
   # What its trace recorded it reading, executing and connecting to.
-  /efi/EFI/atomos/members.id r,
-  /efi/EFI/atomos/pools.id r,
+  /efi/EFI/ATOMOS/members.id r,
+  /efi/EFI/ATOMOS/pools.id r,
   /etc/hostid r,
   /sys/class/block/ r,
   /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/ r,
@@ -779,7 +779,7 @@ DefaultDependencies=no
 Conflicts=shutdown.target
 After=systemd-modules-load.service systemd-udev-trigger.service
 Before=shutdown.target
-RequiresMountsFor=/efi/EFI/atomos
+RequiresMountsFor=/efi/EFI/ATOMOS
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
@@ -795,7 +795,7 @@ X-AtomosStopAnswered=it blocks SIGTERM and reads it from a signal descriptor of 
 User=root
 Group=root
 PrivatePIDs=yes
-ReadWritePaths=-/efi/EFI/atomos
+ReadWritePaths=/efi/EFI/ATOMOS
 TimeoutStartSec=3min
 
 # Decided by atomos, not by the service (§12).
@@ -848,7 +848,7 @@ Requires=atomos-pool-create-data.service
 Conflicts=shutdown.target
 After=systemd-modules-load.service systemd-udev-trigger.service atomos-pool-create-data.service
 Before=shutdown.target
-RequiresMountsFor=/efi/EFI/atomos
+RequiresMountsFor=/efi/EFI/ATOMOS
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]

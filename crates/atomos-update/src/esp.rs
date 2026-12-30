@@ -41,7 +41,7 @@ use crate::settled::{Settling, read_back};
 
 /// Where the versions the writer does not try again are kept on the ESP: one
 /// a line, each one whose bytes were not the manifest's.
-pub const REFUSED: &str = "EFI/atomos/update-refused";
+pub const REFUSED: &str = "EFI/ATOMOS/update-refused";
 
 /// The directory [`REFUSED`] is in, and the brake's ledger
 /// ([`crate::ledger`]).
@@ -53,7 +53,7 @@ const REFUSED_KEPT: usize = 16;
 /// Where the beginning of a system a push cut short is noted on the ESP
 /// ([`crate::prefix`]): which slot holds it, the system it begins, and what
 /// of it is written.
-pub const PREFIX: &str = "EFI/atomos/update-prefix";
+pub const PREFIX: &str = "EFI/ATOMOS/update-prefix";
 
 /// What a version's UKI is renamed to, after its version, where it shares
 /// its clusters with its staged copy and its slot is to be written over: a
@@ -616,7 +616,7 @@ impl Esp {
         }
     }
 
-    /// `EFI/atomos/` synced: what was put in it or taken from it is on the
+    /// `EFI/ATOMOS/` synced: what was put in it or taken from it is on the
     /// disk.
     fn directory_settled(&self) -> Result<(), Error> {
         let directory = self.at.join(REFUSED_IN);
@@ -1130,7 +1130,7 @@ mod tests {
         // A note in a directory nothing may take away from is said; one
         // that cannot be read, too; and one that cannot be written.
         esp.keep_prefix(&prefix).expect("noted");
-        let atomos = directory.path().join("EFI/atomos");
+        let atomos = directory.path().join("EFI/ATOMOS");
         let mode = |mode| {
             std::fs::set_permissions(&atomos, std::os::unix::fs::PermissionsExt::from_mode(mode))
                 .expect("its mode");

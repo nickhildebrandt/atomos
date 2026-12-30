@@ -110,8 +110,8 @@ pub(crate) fn asked_to_create_again(port: u16, root: &Path, member: &str, let_go
         port,
         root,
         "systemctl stop atomos-pool-create-data.service && \
-         rm /efi/EFI/atomos/pools.id && : > /efi/EFI/atomos/pools.id && \
-         chmod a-w /efi/EFI/atomos/pools.id",
+         rm /efi/EFI/ATOMOS/pools.id && : > /efi/EFI/ATOMOS/pools.id && \
+         chmod a-w /efi/EFI/ATOMOS/pools.id",
     );
     let (failed, refused) = super::started_now(
         port,

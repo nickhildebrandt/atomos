@@ -5,7 +5,7 @@
 //! as it was.
 //!
 //! A disk that holds another system keeps its ESP, and atomos shares it
-//! (decision 0061), writing only under `EFI/atomos/` and the fallback path
+//! (decision 0061), writing only under `EFI/ATOMOS/` and the fallback path
 //! where atomos owns it. So this is where a FAT volume is changed rather
 //! than written whole ([`crate::write`]): FAT32 alone -- what an ESP of a
 //! gibibyte or more is, whoever made it. Names are spelled as the writer of

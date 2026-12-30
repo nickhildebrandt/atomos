@@ -1067,6 +1067,30 @@ fn the_examples_profiles_are_held_to_their_goldens() {
     }
 }
 
+/// Requirement: no unit, drop-in or `AppArmor` profile of any example
+/// machine names atomos's directory on the ESP otherwise than by its one
+/// spelling, which the kernel names it by. Technique: exhaustive over the
+/// examples' machines, each built in process, held to the build audit's own
+/// rule. Oracle: systemd 257, which leaves a unit's place read-only where it
+/// differs from the kernel's name by a byte (the `EROFS` of
+/// `atomos-pool-create-data` on d28b778dd4c).
+#[test]
+fn no_example_s_unit_names_atomos_s_esp_directory_otherwise() {
+    let machines = common::example_machines();
+    assert!(
+        machines.len() >= 9,
+        "the examples' machines are read: {machines:?}"
+    );
+    for example in machines {
+        let built = common::built_example(&example);
+        if let Err(carries) =
+            atomos_engine::audit::every_esp_place_is_spelt_as_its_owner(&built.image)
+        {
+            panic!("{example}: {}", atomos_error::said(&carries));
+        }
+    }
+}
+
 /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: scenario, over the
 /// examples whose profiles are held to their goldens. Oracle: the claims'
 /// own list (`atomos_config::expectations::enforced_on`).

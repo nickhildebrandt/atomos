@@ -624,10 +624,10 @@ profile "atomos-ssh-host-key-directory" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/bin/mkdir mr,
-  # ReadWritePaths=/efi/EFI/atomos
-  /efi/EFI/atomos rwkl,
-  /efi/EFI/atomos/ rwkl,
-  /efi/EFI/atomos/** rwkl,
+  # ReadWritePaths=/efi/EFI/ATOMOS
+  /efi/EFI/ATOMOS rwkl,
+  /efi/EFI/ATOMOS/ rwkl,
+  /efi/EFI/ATOMOS/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -723,13 +723,13 @@ profile "atomos-ssh-host-key-seal" {
   # RuntimeDirectory=atomos-ssh-host-key-seal
   /run/atomos-ssh-host-key-seal/ rwkl,
   /run/atomos-ssh-host-key-seal/** rwkl,
-  # ReadWritePaths=/etc/ssh /efi/EFI/atomos/ssh
+  # ReadWritePaths=/etc/ssh /efi/EFI/ATOMOS/ssh
   /etc/ssh rwkl,
   /etc/ssh/ rwkl,
   /etc/ssh/** rwkl,
-  /efi/EFI/atomos/ssh rwkl,
-  /efi/EFI/atomos/ssh/ rwkl,
-  /efi/EFI/atomos/ssh/** rwkl,
+  /efi/EFI/ATOMOS/ssh rwkl,
+  /efi/EFI/ATOMOS/ssh/ rwkl,
+  /efi/EFI/ATOMOS/ssh/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,

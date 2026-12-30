@@ -157,7 +157,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   microcode for both vendors where the machine takes it, and no shell and no
   program but `atomos-init` and the loader and libraries it names
   (D-20261224-1352, [the initramfs](../output/initramfs.md)).
-- **The machine ID** on the ESP the machine booted from, `EFI/atomos/machine.id`,
+- **The machine ID** on the ESP the machine booted from, `EFI/ATOMOS/MACHINE.ID`,
   made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id)),
   and the **host ID**, `/etc/hostid`, made of it at every boot
   ([its host ID](../boot/atomos-init.md#the-machines-host-id)).

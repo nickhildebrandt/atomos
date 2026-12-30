@@ -73,7 +73,7 @@ one's own key revoked, and the removal of a signer this machine blocked
 for their own count in the last day, are responses -- counted, never
 blocked.
 The writer counts them in the machine's ledger,
-`EFI/atomos/brake` -- a log of the one log engine, `atomos-ledger`
+`EFI/ATOMOS/brake` -- a log of the one log engine, `atomos-ledger`
 (decision 0307): each entry a leaf of its Merkle tree, each pass's entries
 one checkpoint, signed by a key whose seed lies beside it on the ESP
 (`brake.key`, its verifier key `brake.vkey`) -- per signer and for
@@ -455,7 +455,7 @@ is whole, or says nothing for two minutes, is the way failing, not the version: 
 the administrator's command, run again, pushes the version again. Where
 the connection ended while the system was written, more of it come than
 the pass took up and not all of it, what came of it stays in the slot,
-synced, the verity partition cleared, and the ESP notes it (`EFI/atomos/update-prefix`: the
+synced, the verity partition cleared, and the ESP notes it (`EFI/ATOMOS/update-prefix`: the
 slot, the system's size and SHA-256, and how many bytes are written and
 their SHA-256). The next push of the same system into the same slot reads
 those bytes back from the disk, holds them to the note, and asks for the
