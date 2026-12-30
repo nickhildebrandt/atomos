@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A server a test starts, on a port of the loopback proven its own; and a
-//! port of the loopback that refuses, held.
+//! A server a test starts, on a port of the loopback proven its own; a
+//! port of the loopback that refuses, held; and a local socket whose queue
+//! of connections is [`full`].
 //!
 //! **The race this ends.** A port found free -- bound to port 0, read, and
 //! given back -- is free only at the moment it is read. Between that and the
@@ -129,7 +130,8 @@ use std::path::Path;
 use std::process::ExitStatus;
 use std::time::{Duration, Instant};
 
-use atomos_syscall::net::{AddressFamily, SocketType};
+use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType, Waiting};
+use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal};
 
 use crate::sockets::Socket;
@@ -302,6 +304,43 @@ pub fn refusing_datagrams() -> (UdpSocket, SocketAddrV4) {
         .expect("the address it was bound to")
         .port();
     (held, SocketAddrV4::new(Ipv4Addr::LOCALHOST, port))
+}
+
+/// A local stream socket listening at `path` with a backlog of nought, its
+/// queue of connections filled: clients connected to it, never accepted,
+/// until the next is refused for want of room (`EAGAIN`, unix(7)) -- the
+/// listener a connect that waits for room is tested against, since a full
+/// queue gives no event to wait for. The listener, which blocks, and the
+/// clients that hold its queue, which do not.
+///
+/// # Panics
+///
+/// Where the socket cannot be made, bound or listened on, or a client is
+/// refused otherwise than for want of room.
+#[must_use]
+pub fn full(path: &Path) -> (OwnedFd, Vec<OwnedFd>) {
+    let address = SocketAddrUnix::new(path).expect("a socket's path");
+    let listener = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)
+        .expect("a socket");
+    atomos_syscall::net::bind(&listener, &address).expect("bound");
+    atomos_syscall::net::listen(&listener, 0).expect("listening");
+    let mut queued = Vec::new();
+    loop {
+        let client = atomos_syscall::net::socket_waiting(
+            AddressFamily::UNIX,
+            SocketType::STREAM,
+            None,
+            Waiting::Returns,
+        )
+        .expect("a socket");
+        match atomos_syscall::net::connect(&client, &address) {
+            Ok(()) => queued.push(client),
+            refused => {
+                assert_eq!(refused, Err(Errno::AGAIN), "refused for want of room");
+                return (listener, queued);
+            }
+        }
+    }
 }
 
 /// The discard port (RFC 863): no client sends from it.
@@ -617,8 +656,8 @@ mod tests {
 
     use super::{
         DISCARD, Holding, KERNEL_RANGE, NotListening, Transport, UNPRIVILEGED, candidate, drawn,
-        drawn_by, ended, exit_status, holding, refusing, refusing_datagrams, side_by_side, started,
-        started_by, stop, zombie_or_dead,
+        drawn_by, ended, exit_status, full, holding, refusing, refusing_datagrams, side_by_side,
+        started, started_by, stop, zombie_or_dead,
     };
     use crate::sockets::{Socket, bound};
     use crate::timeout::Timeout;
@@ -1746,5 +1785,37 @@ mod tests {
             "the foreign listener's port is not the server's"
         );
         drop(foreign);
+    }
+
+    /// State transition, oracle unix(7) (a listener's queue holds its
+    /// backlog and one more) and `unix_listen` (`net/unix/af_unix.c`, a
+    /// backlog raised on a listening socket): a connect that does not wait
+    /// is refused for want of room (`EAGAIN`) while the queue is full, and
+    /// taken once the queue is given room for one more.
+    #[test]
+    fn a_full_queue_refuses_a_connect_for_want_of_room_until_it_is_given_room() {
+        // In a shallow directory, for the length of the socket's path
+        // (§5d rule 31).
+        let directory = crate::shallow::directory("full-queue").expect("a directory");
+        let path = directory.path().join("full");
+        let (listener, queued) = full(&path);
+        assert!(!queued.is_empty(), "the queue holds one at least");
+        let address = atomos_syscall::net::SocketAddrUnix::new(&path).expect("an address");
+        let client = || {
+            atomos_syscall::net::socket_waiting(
+                AddressFamily::UNIX,
+                SocketType::STREAM,
+                None,
+                atomos_syscall::net::Waiting::Returns,
+            )
+            .expect("a socket")
+        };
+        assert_eq!(
+            atomos_syscall::net::connect(client(), &address),
+            Err(atomos_syscall_process::Errno::AGAIN)
+        );
+        atomos_syscall::net::listen(&listener, 1).expect("a longer queue");
+        assert_eq!(atomos_syscall::net::connect(client(), &address), Ok(()));
+        drop(queued);
     }
 }
