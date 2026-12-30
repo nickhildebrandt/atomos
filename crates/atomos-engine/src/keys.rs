@@ -3,7 +3,8 @@
 //! Cache keys: the name a step's result is stored under.
 //!
 //! `SHA256(parent || cache_epoch || module_id || canonical inputs || aux)`,
-//! as §13 fixes it, each part a field of one [`Framed`] digest under its
+//! as §13 fixes it, each part a field of one
+//! [`Framed`](atomos_cryptography::digest::Framed) digest under its
 //! domain, `atomos step`. Two properties follow from the shape and both are the
 //! point:
 //!
@@ -27,7 +28,7 @@
 //! version (`atomos-modules/build.rs`) — and the `contract` stage refuses a
 //! module that answers with anything else.
 
-use atomos_cryptography::digest::{Framed, framed};
+use atomos_cryptography::digest::framed;
 use atomos_modulekit::step::Step;
 
 /// The name a step's result is stored under.
@@ -93,19 +94,22 @@ pub fn derive(parent: Key, epoch: &[u8; 32], step: &Step, aux: &[AuxInput]) -> K
     // Every part a field of its own, for the same reason the step's own
     // rendering is length-prefixed: two different sets of parts must never
     // produce the same stream of bytes.
-    let mut key = Framed::new("atomos step");
-    key.field(parent.0.as_slice())
-        .field(epoch)
-        .field(step.module.word().as_bytes())
-        .field(&step.canonical());
-
+    let canonical = step.canonical();
     // Sorted by name, so that the order a module happened to collect them in
     // does not reach the key.
     let mut aux: Vec<&AuxInput> = aux.iter().collect();
     aux.sort_by(|a, b| a.name.cmp(&b.name));
+    let mut fields: Vec<&[u8]> = Vec::with_capacity(4 + 2 * aux.len());
+    fields.extend([
+        parent.0.as_slice(),
+        epoch.as_slice(),
+        step.module.word().as_bytes(),
+        canonical.as_slice(),
+    ]);
     for input in aux {
-        key.field(input.name.as_bytes()).field(&input.digest);
+        fields.extend([input.name.as_bytes(), input.digest.as_slice()]);
     }
-
-    Key(key.finish())
+    // At once, on the thread's kept digest context: a key is derived for
+    // every step of every machine.
+    Key(framed("atomos step", &fields))
 }

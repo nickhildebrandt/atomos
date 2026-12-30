@@ -80,6 +80,26 @@ mod kept {
     }
 
     impl Algorithm {
+        /// How many algorithms the crate fetches: the places
+        /// [`Algorithm::index`] gives them.
+        pub(crate) const KINDS: usize = 8;
+
+        /// Its place among the [`Algorithm::KINDS`], its own: where a table
+        /// of one entry an algorithm keeps its entry (`sha`'s contexts kept
+        /// a thread).
+        pub(crate) const fn index(self) -> usize {
+            match self {
+                Self::Md5 => 0,
+                Self::Sha1 => 1,
+                Self::Sha224 => 2,
+                Self::Sha256 => 3,
+                Self::Sha384 => 4,
+                Self::Sha512 => 5,
+                Self::Sha3_256 => 6,
+                Self::Shake256 => 7,
+            }
+        }
+
         /// Its name in OpenSSL's default provider (EVP_MD-SHA2(7),
         /// EVP_MD-MD5(7), EVP_MD-SHA1(7), EVP_MD-SHA3(7), EVP_MD-SHAKE(7)).
         pub(super) fn name(self) -> &'static CStr {

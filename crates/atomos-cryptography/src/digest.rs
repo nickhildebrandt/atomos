@@ -406,17 +406,21 @@ impl<W: io::Write> io::Write for HashingWriter<'_, W> {
     }
 }
 
-/// The digest `digest` gives over `bytes`, at once.
-fn once(mut digest: Hashing, bytes: &[u8]) -> [u8; SHA256] {
-    digest.update(bytes);
-    digest.finish()
+/// The SHA-256 of `bytes`, of `of`, at once: on the context OpenSSL's
+/// binding keeps on the thread for a digest in one call ([`State::fed`]),
+/// none made or freed for it.
+fn once(of: Of, bytes: &[u8]) -> [u8; SHA256] {
+    // What it is of names the digest where it is asked for, and lays out
+    // none of its bytes.
+    let _ = of;
+    State::fed(|state| state.update(bytes))
 }
 
 /// The SHA-256 of one value's own bytes -- a file, a package, a blob, a
 /// statement -- at once.
 #[must_use]
 pub fn content(bytes: &[u8]) -> [u8; SHA256] {
-    once(Hashing::content(), bytes)
+    once(Of::Content, bytes)
 }
 
 /// The SHA-512 of one value's own bytes, at once: a [`content`] digest
@@ -432,13 +436,13 @@ pub fn content_sha512(bytes: &[u8]) -> [u8; 64] {
 /// The SHA-256 of `bytes`, laid out as `standard` fixes, at once.
 #[must_use]
 pub fn standard(standard: Standard, bytes: &[u8]) -> [u8; SHA256] {
-    once(Hashing::standard(standard), bytes)
+    once(Of::Standard(standard), bytes)
 }
 
 /// The SHA-256 of `bytes`, as `shared` computes a name by it, at once.
 #[must_use]
 pub fn shared(shared: Shared, bytes: &[u8]) -> [u8; SHA256] {
-    once(Hashing::shared(shared), bytes)
+    once(Of::Shared(shared), bytes)
 }
 
 /// The digest of `bytes`, laid out as the TPM 2.0 structure `of` fixes,
@@ -509,8 +513,7 @@ impl Framed {
 
     /// `bytes` fed in as the next field.
     pub fn field(&mut self, bytes: &[u8]) -> &mut Self {
-        self.0.update(&(bytes.len() as u64).to_le_bytes());
-        self.0.update(bytes);
+        frame(&mut self.0, bytes);
         self
     }
 
@@ -561,14 +564,24 @@ impl Pinned {
     }
 }
 
-/// The [`Framed`] digest of `domain` and `fields`, at once.
+/// The [`Framed`] digest of `domain` and `fields`, at once: on the context
+/// OpenSSL's binding keeps on the thread for a digest in one call
+/// ([`State::fed`]), none made or freed for it.
 #[must_use]
 pub fn framed(domain: &str, fields: &[&[u8]]) -> [u8; SHA256] {
-    let mut digest = Framed::new(domain);
-    for field in fields {
-        digest.field(field);
-    }
-    digest.finish()
+    State::fed(|state| {
+        frame(state, domain.as_bytes());
+        for field in fields {
+            frame(state, field);
+        }
+    })
+}
+
+/// `bytes` fed into `state` as the next field of a [`Framed`] digest: its
+/// length in eight bytes, least significant first, then its bytes.
+fn frame(state: &mut State, bytes: &[u8]) {
+    state.update(&(bytes.len() as u64).to_le_bytes());
+    state.update(bytes);
 }
 
 /// The SHA-2 digests a signature is made over, as its format names the
@@ -598,7 +611,7 @@ impl Sha2 {
     #[must_use]
     pub fn of(self, format: SignatureFormat, bytes: &[u8]) -> Vec<u8> {
         match self {
-            Self::Sha256 => once(Hashing::of(Of::Signature(format)), bytes).to_vec(),
+            Self::Sha256 => once(Of::Signature(format), bytes).to_vec(),
             Self::Sha384 => atomos_openssl::sha::sha384(bytes).to_vec(),
             Self::Sha512 => atomos_openssl::sha::sha512(bytes).to_vec(),
         }

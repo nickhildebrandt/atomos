@@ -10,6 +10,15 @@
 //! deprecated, nor the one-shot `SHA256`, which fetches the digest by name
 //! at every call (`EVP_Q_digest`).
 //!
+//! A digest in one call ([`sha256`], [`Sha256::fed`] and their kin) takes
+//! the context its thread keeps for the algorithm, and leaves it started
+//! again, as [`Sha256::finish_reset`] does: a digest context and the
+//! provider's state of it are made once a thread and an algorithm, not
+//! made and freed at every call -- two allocations and their release, and
+//! the provider's start of a context -- and what stays on the thread
+//! between two calls is the algorithm's initial state, nothing of the
+//! bytes a call was given (`EVP_DigestInit_ex` starts it anew).
+//!
 //! ```
 //! use atomos_openssl::sha::{Sha256, sha256};
 //!
@@ -19,6 +28,7 @@
 //! assert_eq!(parts.finish(), sha256(b"Hello, world"));
 //! ```
 
+use std::cell::Cell;
 use std::fmt;
 use std::ptr;
 
@@ -40,7 +50,7 @@ use crate::raw::sys as ffi;
 #[inline]
 #[must_use]
 pub fn sha1(data: &[u8]) -> [u8; 20] {
-    Parts::new(Algorithm::Sha1).taken(data).finish()
+    once(Algorithm::Sha1, |parts| parts.taken(data))
 }
 
 /// `EVP_DigestInit_ex()`, `EVP_DigestUpdate()` and `EVP_DigestFinal_ex()`
@@ -56,7 +66,7 @@ pub fn sha1(data: &[u8]) -> [u8; 20] {
 #[inline]
 #[must_use]
 pub fn sha224(data: &[u8]) -> [u8; 28] {
-    Parts::new(Algorithm::Sha224).taken(data).finish()
+    once(Algorithm::Sha224, |parts| parts.taken(data))
 }
 
 /// `EVP_DigestInit_ex()`, `EVP_DigestUpdate()` and `EVP_DigestFinal_ex()`
@@ -72,7 +82,7 @@ pub fn sha224(data: &[u8]) -> [u8; 28] {
 #[inline]
 #[must_use]
 pub fn sha256(data: &[u8]) -> [u8; 32] {
-    Parts::new(Algorithm::Sha256).taken(data).finish()
+    once(Algorithm::Sha256, |parts| parts.taken(data))
 }
 
 /// `EVP_DigestInit_ex()`, `EVP_DigestUpdate()` and `EVP_DigestFinal_ex()`
@@ -88,7 +98,7 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
 #[inline]
 #[must_use]
 pub fn sha384(data: &[u8]) -> [u8; 48] {
-    Parts::new(Algorithm::Sha384).taken(data).finish()
+    once(Algorithm::Sha384, |parts| parts.taken(data))
 }
 
 /// `EVP_DigestInit_ex()`, `EVP_DigestUpdate()` and `EVP_DigestFinal_ex()`
@@ -104,7 +114,7 @@ pub fn sha384(data: &[u8]) -> [u8; 48] {
 #[inline]
 #[must_use]
 pub fn sha512(data: &[u8]) -> [u8; 64] {
-    Parts::new(Algorithm::Sha512).taken(data).finish()
+    once(Algorithm::Sha512, |parts| parts.taken(data))
 }
 
 foreign_type_and_impl_send_sync! {
@@ -122,6 +132,37 @@ foreign_type_and_impl_send_sync! {
 /// otherwise (FIPS 180-4 takes any input), and its start fails only where
 /// it cannot allocate its state.
 const OUT_OF_MEMORY: &str = "OpenSSL could not allocate a digest's state: out of memory";
+
+thread_local! {
+    /// The context this thread keeps of each algorithm for its digests in
+    /// one call ([`once`]), at the algorithm's place
+    /// ([`Algorithm::index`]): none until the thread's first digest of it,
+    /// then that digest's, started again. Freed when the thread ends.
+    static KEPT: [Cell<Option<MdCtx>>; Algorithm::KINDS] =
+        const { [const { Cell::new(None) }; Algorithm::KINDS] };
+}
+
+/// The digest under `algorithm`, whose digests are `N` bytes long, of what
+/// `feed` takes into a digest of nothing yet, in one call: on the context
+/// the thread keeps of the algorithm ([`KEPT`]), taken from its place for
+/// the call -- so that a digest `feed` asks for itself takes a context of
+/// its own -- or, where it keeps none, on one made anew; ended, started
+/// again (`EVP_DigestInit_ex`, as [`Parts::finish_reset`] does), and put in
+/// its place for the thread's next. Where the thread's storage is gone --
+/// a digest asked for by another value's destructor as the thread ends --
+/// the context is freed instead.
+///
+/// # Panics
+///
+/// As [`Parts::new`] and [`Parts::finish`] say.
+fn once<const N: usize>(algorithm: Algorithm, feed: impl FnOnce(Parts<N>) -> Parts<N>) -> [u8; N] {
+    let place = algorithm.index();
+    let kept = KEPT.try_with(|kept| kept[place].take()).ok().flatten();
+    let mut parts = feed(kept.map_or_else(|| Parts::new(algorithm), Parts));
+    let digest = parts.finish_reset();
+    let _ = KEPT.try_with(move |kept| kept[place].set(Some(parts.0)));
+    digest
+}
 
 /// A context made anew (`EVP_MD_CTX_new`).
 ///
@@ -291,6 +332,29 @@ impl Sha256 {
         Sha256(Parts::new(Algorithm::Sha256))
     }
 
+    /// `EVP_DigestInit_ex()`, `EVP_DigestUpdate()` and `EVP_DigestFinal_ex()`
+    /// (`openssl/evp.h`): the digest of what `feed` takes into a digest of
+    /// nothing yet, in one call -- several pieces, as [`sha256`] takes one --
+    /// on the context the thread keeps for SHA-256 (the module's
+    /// introduction).
+    ///
+    /// # Panics
+    ///
+    /// Where OpenSSL cannot allocate its state, or offers no SHA-256, as
+    /// for [`Sha256::new`].
+    #[doc(alias = "EVP_DigestInit_ex")]
+    #[doc(alias = "EVP_DigestUpdate")]
+    #[doc(alias = "EVP_DigestFinal_ex")]
+    #[inline]
+    #[must_use]
+    pub fn fed(feed: impl FnOnce(&mut Sha256)) -> [u8; 32] {
+        once(Algorithm::Sha256, |parts| {
+            let mut digest = Sha256(parts);
+            feed(&mut digest);
+            digest.0
+        })
+    }
+
     /// `EVP_DigestUpdate()` (`openssl/evp.h`): takes `data` in, after what was
     /// taken before.
     ///
@@ -342,8 +406,9 @@ impl Sha256 {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Sha256, sha1, sha224, sha256, sha384, sha512};
+    use super::{KEPT, Parts, Sha256, sha1, sha224, sha256, sha384, sha512};
     use crate::md::Algorithm;
+    use crate::raw::foreign::ForeignType;
 
     /// FIPS 180-4's two-block example message (its appendix, "abcdbcde...").
     const TWO_BLOCKS: &[u8] = b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
@@ -390,6 +455,109 @@ mod tests {
             assert_eq!(hex::encode(kept.finish_reset()), expected, "{input:?}");
         }
         assert_eq!(hex::encode(kept.finish()), empty);
+    }
+
+    /// The context this thread keeps for `algorithm`: where it is, none
+    /// where it keeps none; left in its place.
+    fn kept_here(algorithm: Algorithm) -> Option<usize> {
+        KEPT.with(|kept| {
+            let held = kept[algorithm.index()].take();
+            let place = held.as_ref().map(|context| context.as_ptr().addr());
+            kept[algorithm.index()].set(held);
+            place
+        })
+    }
+
+    /// Verifies: REQ-CRYPTO-269, REQ-CRYPTO-268. Technique: state-transition. Oracle: specification.
+    ///
+    /// A digest in one call takes the context its thread keeps for the
+    /// algorithm and leaves it there started again: FIPS 180-4's examples
+    /// in turn on one thread, each answered its own digest, on the one
+    /// context made by the thread's first; and what the thread keeps
+    /// between two calls is a digest of nothing yet -- ended as it is, it
+    /// is the digest of the empty message, nothing of the bytes before it.
+    #[test]
+    fn a_digest_in_one_call_keeps_its_thread_s_context_started_again() {
+        let one_block = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let two_blocks = "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1";
+        let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        std::thread::spawn(move || {
+            assert_eq!(kept_here(Algorithm::Sha256), None, "none before the first");
+            assert_eq!(hex::encode(sha256(b"abc")), one_block);
+            let context = kept_here(Algorithm::Sha256).expect("kept by the first");
+            for (input, expected) in [(TWO_BLOCKS, two_blocks), (b"", empty), (b"abc", one_block)] {
+                assert_eq!(hex::encode(sha256(input)), expected, "{input:?}");
+                assert_eq!(
+                    kept_here(Algorithm::Sha256),
+                    Some(context),
+                    "the same context"
+                );
+            }
+            let fed = Sha256::fed(|digest| {
+                digest.update(b"abcdbcdecdefdefgefghfghighijhijk");
+                digest.update(b"ijkljklmklmnlmnomnopnopq");
+            });
+            assert_eq!(hex::encode(fed), two_blocks);
+            assert_eq!(kept_here(Algorithm::Sha256), Some(context));
+            let left = KEPT
+                .with(|kept| kept[Algorithm::Sha256.index()].take())
+                .expect("kept");
+            assert_eq!(hex::encode(Parts::<32>(left).finish()), empty);
+            // Each algorithm keeps its own.
+            assert_eq!(kept_here(Algorithm::Sha512), None);
+            assert_eq!(
+                hex::encode(sha512(b"abc")),
+                "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a\
+                 2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+            );
+            assert!(kept_here(Algorithm::Sha512).is_some());
+        })
+        .join()
+        .expect("the thread's digests");
+    }
+
+    /// Verifies: REQ-CRYPTO-269, REQ-CRYPTO-268. Technique: state-transition. Oracle: specification.
+    ///
+    /// A digest in one call asked for while another is fed on the same
+    /// thread takes a context of its own, the kept one being the other's:
+    /// both are answered their own digest, FIPS 180-4's two examples.
+    #[test]
+    fn a_digest_asked_for_while_one_is_fed_answers_both() {
+        let mut inner = [0_u8; 32];
+        let outer = Sha256::fed(|digest| {
+            digest.update(b"ab");
+            inner = sha256(TWO_BLOCKS);
+            digest.update(b"c");
+        });
+        assert_eq!(
+            hex::encode(outer),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            hex::encode(inner),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+    }
+
+    /// Verifies: REQ-CRYPTO-269. Technique: exhaustive. Oracle: invariant.
+    ///
+    /// Every algorithm has a place of its own among the kept contexts, and
+    /// within them.
+    #[test]
+    fn every_algorithm_has_a_place_of_its_own() {
+        let all = [
+            Algorithm::Md5,
+            Algorithm::Sha1,
+            Algorithm::Sha224,
+            Algorithm::Sha256,
+            Algorithm::Sha384,
+            Algorithm::Sha512,
+            Algorithm::Sha3_256,
+            Algorithm::Shake256,
+        ];
+        let mut places: Vec<usize> = all.iter().map(|algorithm| algorithm.index()).collect();
+        places.sort_unstable();
+        assert_eq!(places, (0..Algorithm::KINDS).collect::<Vec<_>>());
     }
 
     /// Verifies: OS-9, REQ-CRYPTO-269. Technique: state-transition. Oracle: specification.
