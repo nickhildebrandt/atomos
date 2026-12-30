@@ -5,12 +5,12 @@
 //! below it (GNOME Text Editor 51.0's `EditorPropertiesPanel`,
 //! `src/editor-properties-panel.c` and `.ui`).
 //!
-//! The location row opens the file's folder in the file manager through
-//! GTK's file launcher, which asks the desktop's portal or the file
-//! manager's D-Bus interface, as upstream asked the latter itself. A
-//! failure is said in an alert over the window, as a failed print is, where
-//! upstream only logged it. The counts are kept current only while the
-//! panel is shown.
+//! The location row opens the file's folder in Files, by the kit's one way
+//! (`atomos_desktop_kit::file_manager`): upstream asked the file manager's
+//! D-Bus interface, which no program of atomos serves yet, to show the file
+//! marked in it. A failure is said in an alert over the window, as a
+//! failed print is, where upstream only logged it. The counts are kept
+//! current only while the panel is shown.
 
 mod imp;
 

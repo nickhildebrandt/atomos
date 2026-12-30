@@ -48,17 +48,24 @@
 //! as an app, or along `needs`. Its decision is one `docs/decisions/`
 //! records, and its row is held as a `waits` entry's is.
 //!
+//! A name of another namespace that atomos takes on to serve ([`ADOPTED`],
+//! `org.freedesktop.FileManager1`, which Files is to serve) is read and
+//! held as a name of atomos's own is, written whole in `serves`; and one no
+//! program declares served is a finding wherever a program an image
+//! carries asks it, for none would answer: GTK's file launcher asked that
+//! interface for "show a file in its folder", and nothing showed.
+//!
 //! What it cannot see, said: a name made at run time (`format!` of its
-//! parts) or handed in from outside (a command line's socket); a name of
-//! another namespace (`org.freedesktop.Notifications`, which no table of
-//! atomos's says who serves); a name read through the table of programs,
-//! which names every program and is not read ([`TABLE`]); a name in an
-//! attribute, in a data file the code includes (`include_str!`) or in an
-//! object path (`/de/ts13/atomos/...`); and a name a program serves without
-//! declaring it, whose askers are then not seen. A test module of its own
-//! file under `src/` (`#[cfg(test)] mod tests;`), a test's item within a
-//! macro's body and a test's expression are read as production code: what
-//! they spell is asked, never passed.
+//! parts) or handed in from outside (a command line's socket); any other
+//! name of another namespace (`org.freedesktop.Notifications`, which no
+//! table of atomos's says who serves); a name read through the table of
+//! programs, which names every program and is not read ([`TABLE`]); a name
+//! in an attribute, in a data file the code includes (`include_str!`) or in
+//! an object path (`/de/ts13/atomos/...`); and a name a program serves
+//! without declaring it, whose askers are then not seen. A test module of
+//! its own file under `src/` (`#[cfg(test)] mod tests;`), a test's item
+//! within a macro's body and a test's expression are read as production
+//! code: what they spell is asked, never passed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -79,6 +86,29 @@ const ID: &str = "C-SHIPPING-1";
 
 /// atomos's namespace, as a name in it begins (decision 0319).
 const NAMESPACE: &str = "de.ts13.atomos.";
+
+/// The names of other namespaces that atomos takes on to serve, each with
+/// its own and the names beneath it: the freedesktop.org file manager
+/// interface, which Files is to serve (the coordinator's ruling
+/// D-20261229-2306-3) and the apps ask to show an item in its folder.
+const ADOPTED: [&str; 1] = ["org.freedesktop.FileManager1"];
+
+/// The adopted name `name` is, or lies beneath, where it is one.
+fn adopted_of(name: &str) -> Option<&'static str> {
+    ADOPTED.into_iter().find(|adopted| {
+        name.strip_prefix(adopted)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    })
+}
+
+/// `name` as a program writes it: a name of atomos's namespace with the
+/// namespace, an adopted one whole.
+fn written(name: &str) -> String {
+    match adopted_of(name) {
+        Some(_) => name.to_owned(),
+        None => format!("{NAMESPACE}{name}"),
+    }
+}
 
 /// atomos's one table of programs, which names every program's identifier
 /// and asks none: a crate that links it to know a program's place or name
@@ -109,8 +139,8 @@ struct Program<'w> {
     root: bool,
     /// The programs it needs, by name.
     needs: Vec<String>,
-    /// The names it serves, without the namespace: its identifier's and
-    /// those `serves` declares.
+    /// The names it serves, without the namespace (an adopted one whole):
+    /// its identifier's and those `serves` declares.
     serves: Vec<String>,
     /// Those `serves` declares.
     declared: Vec<String>,
@@ -274,18 +304,20 @@ impl Spelling<'_> {
     }
 
     /// `text`, a literal's value on `line`: each name in the namespace it
-    /// holds.
+    /// holds, and each adopted one, whole.
     fn literal(&mut self, text: &str, line: usize) {
         for (at, _) in text.match_indices(NAMESPACE) {
-            let rest = &text[at + NAMESPACE.len()..];
-            let end = rest
-                .find(|character: char| {
-                    !(character.is_ascii_alphanumeric() || "._".contains(character))
-                })
-                .unwrap_or(rest.len());
-            let name = rest[..end].trim_end_matches('.');
+            let name = name_at(&text[at + NAMESPACE.len()..]);
             if is_name(name) {
                 self.note(name.to_owned(), line);
+            }
+        }
+        for adopted in ADOPTED {
+            for (at, _) in text.match_indices(adopted) {
+                let name = name_at(&text[at..]);
+                if name == adopted || name.starts_with(&format!("{adopted}.")) {
+                    self.note(name.to_owned(), line);
+                }
             }
         }
     }
@@ -360,6 +392,15 @@ impl Spelling<'_> {
             self.note(name, syntax::place(span).0);
         }
     }
+}
+
+/// The name `text` begins with: its letters, digits, `_` and `.`, but a
+/// last `.`.
+fn name_at(text: &str) -> &str {
+    let end = text
+        .find(|character: char| !(character.is_ascii_alphanumeric() || "._".contains(character)))
+        .unwrap_or(text.len());
+    text[..end].trim_end_matches('.')
 }
 
 /// The text of `literal`, where it is a string literal of any kind.
@@ -603,8 +644,9 @@ fn served_twice(programs: &[Program<'_>]) -> Vec<Finding> {
                 findings.push(finding(
                     program,
                     format!(
-                        "{name} declares that it serves {NAMESPACE}{served}, which {other} \
-                         serves too: a name has one server"
+                        "{name} declares that it serves {}, which {other} serves too: a name \
+                         has one server",
+                        written(served)
                     ),
                 ));
             }
@@ -642,8 +684,9 @@ fn judged(
             findings.push(finding(
                 program,
                 format!(
-                    "{name} declares that it serves {NAMESPACE}{served}, which no code it \
-                     builds spells: `serves` names what the program owns or listens as"
+                    "{name} declares that it serves {}, which no code it builds spells: \
+                     `serves` names what the program owns or listens as",
+                    written(served)
                 ),
             ));
         }
@@ -659,32 +702,34 @@ fn judged(
         }
     }
     if program.carried {
+        findings.extend(unserved(program, programs, asked));
         findings.extend(servers.iter().filter_map(|(server_name, (server, spelled))| {
             let waited = program.waits.iter().any(|(waited, _)| waited == server_name);
+            let asking = written(&spelled.name);
             let message = if let Some((decision, row)) = &server.preview
                 && !waited
             {
                 format!(
-                    "{name}, which an image carries, asks {NAMESPACE}{} ({}:{}), which \
+                    "{name}, which an image carries, asks {asking} ({}:{}), which \
                      {server_name} serves, and only a test image's preview carries \
                      {server_name} (decision {decision}): name in {name}'s `waits` the roadmap \
                      row that ends the preview, {row}",
-                    spelled.name, spelled.path, spelled.line
+                    spelled.path, spelled.line
                 )
             } else if !server.carried && !waited {
                 format!(
-                    "{name}, which an image carries, asks {NAMESPACE}{} ({}:{}), which \
+                    "{name}, which an image carries, asks {asking} ({}:{}), which \
                      {server_name} serves, and no image carries {server_name}: take it into \
                      every image that carries {name} by `needs`, or name in its `waits` the \
                      roadmap row that lays it",
-                    spelled.name, spelled.path, spelled.line
+                    spelled.path, spelled.line
                 )
             } else if server.ordinary() && taken.contains(name) && !taken.contains(server_name) {
                 format!(
-                    "{name}, which the atomos Desktop root takes, asks {NAMESPACE}{} ({}:{}), \
-                     which {server_name} serves, and the root does not take {server_name}: \
-                     name it in {name}'s `needs`",
-                    spelled.name, spelled.path, spelled.line
+                    "{name}, which the atomos Desktop root takes, asks {asking} ({}:{}), which \
+                     {server_name} serves, and the root does not take {server_name}: name it \
+                     in {name}'s `needs`",
+                    spelled.path, spelled.line
                 )
             } else {
                 return None;
@@ -781,6 +826,34 @@ fn decisions(tree: &Tree) -> BTreeSet<String> {
             let file = path.strip_prefix(DECISIONS)?;
             let (number, _) = file.split_once('-')?;
             (!file.contains('/') && syntax::has_extension(file, "md")).then(|| number.to_owned())
+        })
+        .collect()
+}
+
+/// Every name atomos takes on that `program`'s code `asked` and no program
+/// of `programs` serves, a finding each, where it is first spelled.
+fn unserved(program: &Program<'_>, programs: &[Program<'_>], asked: &[&Spelled]) -> Vec<Finding> {
+    let name = program.member.name.as_str();
+    let mut first: BTreeMap<&str, &Spelled> = BTreeMap::new();
+    for spelled in asked {
+        if let Some(adopted) = adopted_of(&spelled.name)
+            && server(programs, &spelled.name).is_none()
+        {
+            first.entry(adopted).or_insert(spelled);
+        }
+    }
+    first
+        .iter()
+        .map(|(adopted, spelled)| {
+            finding(
+                program,
+                format!(
+                    "{name}, which an image carries, asks {} ({}:{}), which no program of \
+                     atomos's serves: {adopted} is asked only once the program that serves it \
+                     declares it in `serves`",
+                    spelled.name, spelled.path, spelled.line
+                ),
+            )
         })
         .collect()
 }
@@ -972,6 +1045,28 @@ const CLIENT_TESTS_ONLY: (&str, &str) = (
      #[test]\nfn asks() { let _ = \"de.ts13.atomos.Alpha.Beta\"; }\n",
 );
 
+/// The client's code asking a name atomos takes on, and one beneath it,
+/// and spelling a name that only begins as one does.
+const ADOPTING_CODE: (&str, &str) = (
+    "crates/atomos-gamma/src/main.rs",
+    "fn main() { call(\"org.freedesktop.FileManager1\", \"ShowItems\"); \
+     call!(b\"org.freedesktop.FileManager1.ShowItems\"); \
+     let _ = \"org.freedesktop.FileManager10\"; }\n",
+);
+
+/// A carried program serving the name atomos takes on.
+const ADOPTED_SERVER: (&str, &str) = (
+    "crates/atomos-beta/Cargo.toml",
+    "[package]\nname = \"atomos-beta\"\n\n[package.metadata.atomos]\nrole = \"app\"\n\
+     serves = [\"org.freedesktop.FileManager1\"]\n",
+);
+
+/// The server's code, spelling the name it serves.
+const ADOPTED_SERVER_CODE: (&str, &str) = (
+    "crates/atomos-beta/src/main.rs",
+    "const NAME: &str = \"org.freedesktop.FileManager1\";\nfn main() {}\n",
+);
+
 /// The roadmap of the cases: a row not built, one built, and one with no
 /// share done.
 const ROWS: (&str, &str) = (
@@ -1002,9 +1097,10 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: PARAGRAPH,
     holds: "every program an image carries is carried with every program that serves a name \
-            in atomos's namespace its code asks, or waits for it until a roadmap row not yet \
-            built while no image carries it, a program only a test image's preview carries is \
-            waited for and never needed, and no ordinary image's set holds it, and every name a \
+            in atomos's namespace, or one atomos takes on, its code asks, or waits for it until \
+            a roadmap row not yet built while no image carries it, a program only a test image's \
+            preview carries is waited for and never needed, and no ordinary image's set holds it; \
+            a name atomos takes on is asked only where a program serves it; and every name a \
             program declares it serves is one its code spells",
     // Positive (decision 0279): what each program's code asks matched to
     // what the programs serve and carry, and the declarations of serving
@@ -1321,8 +1417,26 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "a carried program asking, in a string and in a macro's byte string, a name \
+                   atomos takes on that no program serves",
+            files: &[ROOT, CLIENT, ADOPTING_CODE],
+            links: &[],
+        },
     ],
     passers: &[
+        Case {
+            name: "a carried program asking a name atomos takes on, which a carried program \
+                   declares served, and a name that only begins as it does",
+            files: &[
+                ROOT,
+                ADOPTED_SERVER,
+                ADOPTED_SERVER_CODE,
+                CLIENT,
+                ADOPTING_CODE,
+            ],
+            links: &[],
+        },
         Case {
             name: "a carried program linking the table, which names every program",
             files: &[
@@ -1498,6 +1612,24 @@ mod tests {
                  serves, and no image carries atomos-beta: take it into every image that \
                  carries atomos-gamma by `needs`, or name in its `waits` the roadmap row that \
                  lays it (C-SHIPPING-1, \u{a7}5 shipping)"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-786. Technique: partition -- the name, and one
+    /// beneath it, in a string and in a macro's byte string. Oracle:
+    /// specification (§5's "Shipping"): a name atomos takes on is asked only
+    /// where a program serves it, said once, at the first place that asks
+    /// it.
+    #[test]
+    fn a_carried_program_asking_a_name_atomos_takes_on_that_none_serves_is_refused() {
+        assert_eq!(
+            said(&RULE, 22),
+            [
+                "crates/atomos-gamma/Cargo.toml:0:0: atomos-gamma, which an image carries, asks \
+                 org.freedesktop.FileManager1 (crates/atomos-gamma/src/main.rs:1), which no \
+                 program of atomos's serves: org.freedesktop.FileManager1 is asked only once the \
+                 program that serves it declares it in `serves` (C-SHIPPING-1, \u{a7}5 shipping)"
             ]
         );
     }

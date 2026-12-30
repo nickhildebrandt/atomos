@@ -86,8 +86,9 @@ therefore taken under the project's GPL-3.0-or-later.
 - The GVfs metadata of documents, replaced by the session file.
 - The frame-clock animation engine (`src/editor-animation.c`,
   `src/editor-frame-source.c`): libadwaita's animations instead.
-- `src/editor-file-manager.c` and `src/editor-fullscreen-box.c`: GTK's
-  `GtkFileLauncher` shows a file in its folder, and libadwaita's
+- `src/editor-file-manager.c` and `src/editor-fullscreen-box.c`: the
+  desktop kit's `file_manager` opens a file's folder in the app that opens
+  folders (the file not yet marked in it), and libadwaita's
   `AdwToolbarView` reveals the bars of a full-screen window.
 - The four action icons of `data/icons/hicolor/scalable/actions/`: the
   Adwaita icon theme's own are used.

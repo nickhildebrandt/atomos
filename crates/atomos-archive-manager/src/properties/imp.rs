@@ -35,8 +35,8 @@ pub struct Properties {
     /// How many files.
     #[template_child]
     pub(super) count_row: TemplateChild<adw::ActionRow>,
-    /// The archive's folder.
-    pub(super) folder: RefCell<PathBuf>,
+    /// The archive's file, shown in its folder by the location row.
+    pub(super) archive: RefCell<PathBuf>,
 }
 
 #[glib::object_subclass]

@@ -25,11 +25,13 @@ use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::extraction::{Replace, Request};
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::operations::{Indicator, Operation, Operations, Scope, State};
+use atomos_desktop_testkit::activation::Handler;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{self, Services};
 use atomos_desktop_testkit::wait::{completed, ran_for};
 use atomos_journal::Priority;
+use atomos_journal::message::archive_manager::ARCHIVE_MANAGER_NOT_OPENED;
 use atomos_syscall_process::replacement::{self, Existing, moved};
 use atomos_testkit::timeout::Timeout;
 
@@ -191,6 +193,20 @@ fn extracted() {
     idle(&window);
     toast_answered(&window, "_Show the Files");
     toasted(&window, "could not be opened");
+    // With an app that opens folders, the destination opens there -- Files
+    // on the desktop (oracle: the folder it is asked to open, by D-Bus
+    // activation's `Open`).
+    let folders = Handler::folders().unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.extract-all-by-default", None);
+    let asked = extract_dialog(&window);
+    let shown = root.path().join("shown");
+    std::fs::create_dir(&shown).unwrap_or_else(|error| panic!("{}", said(&error)));
+    asked.set_destination(&shown);
+    asked.chosen();
+    idle(&window);
+    toast_answered(&window, "_Show the Files");
+    assert_eq!(folders.opened(1), [vec![address(&shown)]]);
+    drop(folders);
     let mut found: Vec<String> = std::fs::read_dir(&into)
         .unwrap_or_else(|error| panic!("{}", said(&error)))
         .filter_map(Result::ok)
@@ -844,8 +860,18 @@ fn properties() {
     assert_ne!(modified.subtitle().unwrap_or_default(), "");
     modified.set_subtitle("DATE");
     dialog_compared(&shown, "properties", root.path());
+    // The location row shows the archive in its folder: where no app opens
+    // folders, the journal says why; with one, the folder opens there
+    // (oracle: the folder it is asked to open, by D-Bus activation's
+    // `Open`, and the program's message).
     let location: adw::ActionRow = part(&shown, "location_row");
     location.emit_by_name::<()>("activated", &[]);
+    let unopened = journal::awaited(Sought::Message(&ARCHIVE_MANAGER_NOT_OPENED));
+    assert_eq!(unopened.priority, Priority::Warning);
+    let folders = Handler::folders().unwrap_or_else(|error| panic!("{}", said(&error)));
+    location.emit_by_name::<()>("activated", &[]);
+    assert_eq!(folders.opened(1), [vec![address(root.path())]]);
+    drop(folders);
     drained();
     dismissed(&window);
     // A ZIP named otherwise is described by what it is; an empty archive
@@ -1772,4 +1798,9 @@ fn work_drawn() {
     // Ended work stays listed a while: gone before the next test's window.
     until("the work is gone", || operations.model().n_items() == 0);
     window.destroy();
+}
+
+/// The address of the folder at `path`, as a launcher hands it over.
+fn address(path: &Path) -> String {
+    gio::File::for_path(path).uri().to_string()
 }

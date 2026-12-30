@@ -31,6 +31,12 @@ name = "help"
 harness = false
 name = "clipboard"
 
+# Show in Files: the app that opens folders of the tests' own data, which
+# the kit's other tests must not have.
+[[test]]
+harness = false
+name = "file_manager"
+
 # The operations indicator, with the work an app runs, on its own display.
 [[test]]
 harness = false

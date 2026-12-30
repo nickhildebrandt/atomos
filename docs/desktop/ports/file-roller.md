@@ -483,7 +483,8 @@ decided. Numbers in brackets are upstream issues.
    opened in the window never replaces it with a link. A toast says a
    name as plain text, never as markup. Nothing else of an archive's is
    handed to another program: "Show the Files" opens the destination the
-   person chose, Properties the archive's own folder, Help a fixed file,
+   person chose, Properties the archive's own folder (both by the desktop
+   kit's `file_manager`, in the app that opens folders), Help a fixed file,
    the manual's page under `/usr/share/doc/atomos/html`; there is no
    preview and no dragging out (D6).
 4. **F** `\` and `..` are not parts of names to upstream's

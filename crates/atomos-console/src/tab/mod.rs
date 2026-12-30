@@ -32,7 +32,7 @@ use atomos_console_model::link::{self, Link};
 use atomos_console_model::location::Location;
 use atomos_console_model::status::Status;
 use atomos_console_model::{paste, quoting, search, title};
-use atomos_desktop_kit::label;
+use atomos_desktop_kit::{file_manager, label};
 use atomos_journal::Priority;
 use atomos_journal::message::console::{
     CONSOLE_CLIPBOARD_UNREAD, CONSOLE_LAUNCH_FAILED, CONSOLE_LINK_PATTERN_REFUSED,
@@ -763,27 +763,29 @@ impl Tab {
         ));
     }
 
-    /// Shows the shell's directory in the file manager.
+    /// Shows the shell's directory in Files ([`Self::folder_shown`]).
     fn show_in_files(&self) {
-        // The action is enabled only where there is a directory; without
-        // one the launcher refuses, as any other failure.
-        let folder = self.directory().map(gio::File::for_path);
+        // The action is enabled only where there is a directory.
+        self.directory()
+            .map(gio::File::for_path)
+            .into_iter()
+            .for_each(|folder| self.folder_shown(folder));
+    }
+
+    /// Opens `folder` in Files -- the app that opens folders --, by the
+    /// kit's one way (`atomos_desktop_kit::file_manager`); where it cannot,
+    /// a toast says so and the journal why.
+    fn folder_shown(&self, folder: gio::File) {
         let window = self.root().and_downcast::<gtk::Window>();
-        let launcher = gtk::FileLauncher::new(folder.as_ref());
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = tab)]
             self,
             async move {
-                if let Err(error) = launcher.launch_future(window.as_ref()).await
-                    && !error.matches(gtk::DialogError::Dismissed)
-                {
+                if let Err(error) = file_manager::show_folder(window.as_ref(), &folder).await {
                     atomos_journal::say(
                         Priority::Info,
                         &CONSOLE_LAUNCH_FAILED,
-                        format_args!(
-                            "a folder could not be shown: {}",
-                            atomos_error::said(&error)
-                        ),
+                        atomos_error::said(&error),
                     );
                     tab.toast(&translated(messages::FOLDER_FAILED, &[] as &[&str]));
                 }

@@ -205,6 +205,12 @@ disallowed-methods = [
     # holds off is held by the kit's one inhibitor, which lets go on drop.
     { path = "gtk4::prelude::GtkApplicationExt::inhibit", reason = "an app holds the session off by atomos_desktop_kit::inhibit::Inhibitor, let go on its drop (the desktop's rulebook, R23.15)", allow-invalid = true },
     { path = "gtk4::prelude::GtkApplicationExt::uninhibit", reason = "an inhibition is let go by atomos_desktop_kit::inhibit::Inhibitor's drop (the desktop's rulebook, R23.15)", allow-invalid = true },
+    # Show in Files: every app shows a folder, or an item in its folder, by
+    # the kit's one way, which opens it in the app that opens folders. GTK's
+    # own way asks org.freedesktop.FileManager1, which no program of atomos
+    # serves yet: called, it shows nothing (Files's port, roadmap M22.23).
+    { path = "gtk4::FileLauncher::open_containing_folder", reason = "an app shows an item in its folder by atomos_desktop_kit::file_manager::show_item, which opens the folder in the app that opens folders; GTK's call asks org.freedesktop.FileManager1, which no program of atomos serves yet, and shows nothing (roadmap M22.23)", allow-invalid = true },
+    { path = "gtk4::FileLauncher::open_containing_folder_future", reason = "an app shows an item in its folder by atomos_desktop_kit::file_manager::show_item, which opens the folder in the app that opens folders; GTK's call asks org.freedesktop.FileManager1, which no program of atomos serves yet, and shows nothing (roadmap M22.23)", allow-invalid = true },
     # A test and a program wait for an event, never for a while (§5d rule 44).
     # A pause kept as a debt is granted by its function's row of ci/pauses.tsv
     # (a test's, C-TEST-44) or ci/polls.tsv (a program's poll, C-CODE-44), for

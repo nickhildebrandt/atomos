@@ -1553,8 +1553,10 @@ fn links() {
     closed();
 }
 
-/// Show in Files opens the shell's directory, and says so where no app
-/// does.
+/// Show in Files opens the shell's directory in the app that opens
+/// folders -- Files on the desktop --, and says so where no app does
+/// (oracle: the folder the app is asked to open, by D-Bus activation's
+/// `Open`).
 fn show_in_files() {
     let (_, tab) = window();
     typed(&tab, "printf '\\033]7;file:///usr\\007'\n");
@@ -1563,6 +1565,10 @@ fn show_in_files() {
     });
     act(&tab, "term.show-in-files");
     toasted(&tab, "Couldn't Open Folder");
+    let folders = activation::Handler::folders().unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&tab, "term.show-in-files");
+    assert_eq!(folders.opened(1), [vec!["file:///usr".to_owned()]]);
+    drop(folders);
     // The same place by another address, and the program giving the title
     // the tab has, change nothing.
     let notified = std::rc::Rc::new(std::cell::Cell::new(0));

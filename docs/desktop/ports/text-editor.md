@@ -96,7 +96,7 @@ per rules §4):
 | styles/*.xml | Builder and Peninsula schemes, printing scheme | `resources`, `data/resources/styles/printing.xml` | the printing scheme ported, compiled into the program's resource (decision 0109); Builder and Peninsula dropped (section 9) |
 | style.css (168) | the app's CSS | `data/style.css` | ported without the selector's and the schemes' rules; window selectors use `window.text-editor` |
 | editor-animation.c (1187), editor-frame-source.c (173) | a frame-clock animation engine | dropped | libadwaita's `AdwTimedAnimation` replaces it (`position_label`'s fade) |
-| editor-file-manager.c (210) | "Show in Files" over the FileManager1 D-Bus interface | replaced by `gtk::FileLauncher::open_containing_folder` in `properties` (the panel's location row) | no D-Bus of the app's own; a failure is said in a toast |
+| editor-file-manager.c (210) | "Show in Files" over the FileManager1 D-Bus interface | replaced by the kit's `file_manager::show_item` in `properties` (the panel's location row) and `file_manager` in `folder_pane`: the folder opened in the app that opens folders, the file not yet marked (Files's port, M22.23) | no D-Bus of the app's own; a failure is said in an alert or a toast |
 | editor-utils.c (433) | binding transforms, date formatting, font CSS | spread over the modules that use them | ported; dates in `recent`, font CSS in `source_view` and `preferences` |
 | editor-types.h, *-private.h, build-ident.h.in, org.gnome.TextEditor.gresource.xml, win32.rc.in, data/macos/ | build and platform files | dropped | upstream's resource bundle replaced by the program's own GResource of language definitions and the printing scheme (section 2.4, decision 0109), no macOS or Windows |
 
@@ -562,9 +562,9 @@ over the text at a time.
   collapses; a FIFO or a device is passed over, as reading one would wait
   for good.
 - **Not here**: making, renaming, moving and removing files are Files's
-  work; the pane's menu opens the folder there, through the file
-  manager's interface on the session bus (`ShowFolders`), and says in a
-  toast where it cannot. Project search across files, symbols and Git are
+  work; the pane's menu opens the folder there, by the kit's
+  `file_manager` in the app that opens folders, and says in a toast where
+  it cannot. Project search across files, symbols and Git are
   an IDE's (the owner).
 - **Not yet**: typing into the tree to filter it by name (desktop
   unification §5.5) waits for the central matching of nested lists

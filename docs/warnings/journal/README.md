@@ -10454,11 +10454,11 @@ Where the file may not be read, see to its permissions; a file EditorConfig's ow
 
 ### What it says
 
-The person asked the Text Editor to open a folder -- the folder pane's or one of its entries' through GTK's file launcher, which opens it with the app that opens folders, or a document's through the file manager's interface on the session bus (org.freedesktop.FileManager1). The folder could not be opened, for the reason the entry says, and a toast or an alert said so.
+The person asked the Text Editor to show a folder in Files -- the folder pane's, one of its entries', or a document's --, which it opens with the app that opens folders. The folder could not be opened, for the reason the entry says, and a toast or an alert said so.
 
 ### What to do
 
-Read the file manager's entries (atomos-files): it may not start, or not serve the interface.
+Read Files's entries (atomos-files): it may not start; and see that it is the app that opens folders.
 
 ## text-editor-font-not-chosen
 
