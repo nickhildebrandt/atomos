@@ -14,26 +14,31 @@ Q-323, Q-324 and [measurement
 plain OVMF) · **Amended by:**
 [0079](0079-a-guest-s-vault-key-in-two-halves.md) (a guest's vault key also
 needs the project's half) and [0080](0080-physical-access-and-the-pin.md)
-(TPM and PIN an unlock option, never the default), and
+(as amended 2026-12-30: every machine's vault opened by its TPM, with no
+PIN beside it; before, TPM and PIN an unlock option, never the default), and
 [0102](0102-the-image-s-own-command-line.md) (the tests of a boot entry's
 load options start their firmware with Secure Boot switched off), and
 [0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
 (2026-12-25: a VM set's instance is the `vm` target's image delivered as a
-containerDisk, with no vault and an ephemeral vTPM) ·
+containerDisk, with no vault and an ephemeral vTPM), and
+D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN) ·
 **Paragraphs:** §14a · **Supersedes in part:**
 [0031](0031-the-vault-opened-at-boot.md) (its `passphrase` and `hypervisor`
 ways)
 
+> **Amended 2026-12-30** (D-20261230-0009, the owner: no machine has a
+> start PIN; D-20261230-0026, the coordinator: no field of physical
+> access): **every machine starts by itself.** The point the amendment of
+> 2026-12-20 made here -- a PIN following the declared physical-access
+> protection, a machine declared `open` waiting for it at every start (the
+> owner, voice, the night of 2026-12-18, "Unlocking FINAL";
+> D-20261223-0828) -- is void, and the text below holds in this: every
+> machine opens its vault by the TPM and starts by itself, and a person's
+> data stays closed until that person signs in ([decision
+> 0080](0080-physical-access-and-the-pin.md) as amended 2026-12-30).
+
 > **Amended 2026-12-20** (reconciliation R-38, R-39, R-44; Q-585). These
 > parts below no longer hold, and their text stays for its reasons:
-> - **Not every machine starts by itself.** The PIN follows the declared
->   physical-access protection (the owner, voice, the night of 2026-12-18, "Unlocking FINAL"): a
->   machine whose `physical_access` is `open` opens its vault by the TPM
->   and a PIN, and waits for the PIN at every start; `restricted` and
->   `controlled` machines open by the TPM alone and start by themselves
->   ([decision 0080](0080-physical-access-and-the-pin.md) as amended).
->   **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): "the place" became
->   the declared physical-access protection.
 > - **There is no installer image.** "The installer image is built like
 >   any atomos system ... with the installer role on top" is superseded by
 >   Q-370 as amended (owner, voice 2026-12-18, read back and confirmed):

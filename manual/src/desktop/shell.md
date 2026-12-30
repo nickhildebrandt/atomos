@@ -71,7 +71,10 @@ settings, laid out as in GNOME:
   machine awake longer than you meant to costs its battery, and leaves an
   unlocked screen in front of whoever passes by. It holds off only what
   your absence would do: closing a laptop's lid still suspends it where
-  it would have without Keep Awake.
+  it would have without Keep Awake, and the screen locks before the
+  machine sleeps (roadmap M22.11 and M22.109). Ending your session once it
+  has stayed locked for 24 hours, as at logging out, so that your keys
+  leave memory while the machine runs on, is planned (roadmap M22.16).
 
 {{#picture shell-quick-settings}}
 

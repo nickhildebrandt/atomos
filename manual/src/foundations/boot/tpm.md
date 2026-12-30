@@ -128,7 +128,6 @@ The conditions a machine's start depends on:
 
 - **`PolicyPCR`** names some PCRs and their expected values. The secret
   opens only while those PCRs hold exactly those values.
-- **`PolicyAuthValue`** asks for a value a person knows, a PIN.
 - **`PolicyAuthorize`** names a public key instead of values. The secret
   opens for any policy that the holder of the private key has signed. A
   system whose PCR 11 changes with every update signs, for each new kernel
@@ -136,9 +135,11 @@ The conditions a machine's start depends on:
   and accepts it. One seal then holds for every version its owner signs,
   and for nothing else.
 
-A TPM also guards against guessing. Every wrong authorization counts
-towards its *dictionary attack lockout*, after which it refuses for a time
-that grows with the failures, so even a short PIN withstands guessing.
+A policy can also ask for a value a person knows, `PolicyAuthValue`, and
+the TPM guards such a value against guessing. Every wrong authorization
+counts towards its *dictionary attack lockout*, after which it refuses for
+a time that grows with the failures, so even a short value withstands
+guessing. A start that asks for one cannot happen unattended.
 
 ## Counters that only go up
 
@@ -163,10 +164,15 @@ counter is refused.
   by the TPM's maker -- keeps it from reading what is unsealed; an
   interposer that changes what is measured on its way to the TPM is out of
   reach of any session.
+- **A discrete TPM can be reset on its own.** Whoever resets the chip
+  apart from the processor and then extends its PCRs with the measurements
+  of a proper start, from a system of their own, unseals what a seal to
+  PCRs holds.
 - **A machine stolen whole still starts.** Sealing protects a disk taken out
   of its machine, not the machine: whoever carries it away and switches it
-  on gets the same measurements and the same unsealed key. Only a PIN, or a
-  second factor kept apart, protects a machine that is stolen with its TPM.
+  on gets the same measurements and the same unsealed key. What must stay
+  closed even then needs a key the TPM does not release by itself, such as
+  one a person brings when they log in.
 - **Measured is not checked.** A TPM records; it refuses nothing at start.
   What it protects is only what is sealed to it, and only as long as the
   PCRs chosen cover everything an attacker could change. A seal that leaves
@@ -220,8 +226,20 @@ counter is refused.
   for each kind of signature, and builds what it signs itself, so a
   service can ask it for a quote, never for a signature over bytes of its
   choosing.
-- A PIN in the TPM's policy, for a machine that stands where anyone can
-  reach it, is decided and planned.
+- No machine's start asks for a PIN, and no setting makes it ask for one.
+  The data that matters is the persons' and the services' datasets: a
+  person's opens only with that person's login (roadmap M6.27), and the
+  services' open by the TPM, so that a machine starts again by itself
+  after a power cut. The system itself is
+  public, signed and checked, and is not encrypted. A whole stolen machine
+  opens what its TPM opens -- the measured start holding out anything
+  changed -- and a person's data stays closed until that person signs in;
+  a reset-and-replay attack on a discrete TPM is not held out. Where a
+  machine's desktop signs a person in at boot, the claim does not hold for
+  that person's data: whoever starts the stolen machine finds that person's
+  session open, and such a session is a finding on every machine.
+  [Encryption at rest](../storage/encryption-at-rest.md#where-atomos-uses-it)
+  says all that atomos claims against theft.
 - `atomos test` gives every machine it starts a virtual TPM, `swtpm`.
 
 ## Specifications

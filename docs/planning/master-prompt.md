@@ -1520,10 +1520,10 @@ default in the sense of being slipped in.
 
 > **Changed 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): this table is superseded --
 > every device opens its vault by its TPM (Q-405, [decision
-> 0063](../decisions/0063-one-machine-type.md)), and by its TPM and a PIN
-> where its declared `physical_access` is `open` ([decision
-> 0080](../decisions/0080-physical-access-and-the-pin.md)); nothing is chosen
-> by a kind of machine or a place.
+> 0063](../decisions/0063-one-machine-type.md)), and no machine has a start
+> PIN ([decision 0080](../decisions/0080-physical-access-and-the-pin.md),
+> amended 2026-12-30: the owner's D-20261230-0009); nothing is chosen by a
+> kind of machine or a place.
 
 The TPM seal is to the **boot PCRs**: firmware, bootloader, kernel. The vault
 opens only when *this* image booted on *this* machine. Move the disk elsewhere,
