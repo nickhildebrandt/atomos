@@ -38,7 +38,8 @@ impl AppItem {
         made
     }
 
-    /// Takes on what `item` says now: running, focused, progress and count.
+    /// Takes on what `item` says now: running, focused, progress, count, and
+    /// whether it asks for the person ([`Item::urgent`]).
     pub fn update(&self, item: &Item) {
         self.set_running(item.running);
         self.set_focused(item.focused);
@@ -46,7 +47,7 @@ impl AppItem {
         self.set_progress(item.entry.progress().unwrap_or(0.0));
         self.set_count_visible(item.entry.count().is_some());
         self.set_count_label(item.entry.count().map_or_default(|count| count.to_string()));
-        self.set_urgent(item.entry.urgent());
+        self.set_urgent(item.urgent());
     }
 }
 

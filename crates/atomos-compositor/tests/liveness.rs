@@ -24,8 +24,8 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use atomos_compositor::desktop::ANSWER_BOUND_US;
 use atomos_compositor::desktop::responsiveness::Outcome;
+use atomos_compositor::desktop::{ANSWER_BOUND_US, Ground};
 use atomos_compositor::input::Event;
 use atomos_compositor::shell::HandedRole;
 use atomos_journal::entry::Entry;
@@ -535,6 +535,9 @@ fn application_of(world: &mut World, process: OwnedFd, says: WindowSays<'_>) -> 
             WindowSays::AppId(app_id) => window.toplevel.set_app_id(common::wire(app_id)),
             WindowSays::Title(title) => window.toplevel.set_title(common::wire(title)),
         }
+        // Started as the person starts an app, with the launcher's token:
+        // focused as it shows (R22.88).
+        world.launch(&window.surface);
         world.show(&window.surface, 100, 80, WHITE);
     });
     app.told.silent = true;
@@ -1709,7 +1712,7 @@ fn a_window_shown_and_one_focused_ask_nothing() {
             .find(|held| held.protocol_id() == id)
             .expect("the first window held")
     };
-    world.session.desktop_mut().activate(&first_id);
+    world.session.desktop_mut().focus(&first_id, Ground::Input);
     answers_read(&mut world);
     assert!(
         world.told.toplevel.len() > configures,

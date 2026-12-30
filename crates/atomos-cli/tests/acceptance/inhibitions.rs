@@ -35,7 +35,7 @@ use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::desktop::{as_ada, as_ada_until, every_app_stopped, settled};
-use super::desktop_apps::no_app_ran_since_login;
+use super::desktop_apps::{focused_by_the_person, no_app_ran_since_login};
 use super::entries;
 use super::pooled::as_root;
 
@@ -274,7 +274,10 @@ pub(crate) fn unsaved_work_holds_the_end(machine: &Machine, port: u16, key: &Pat
         ),
         "the Text Editor was not asked to open the note",
     );
+    // Shown without the focus, as a window an app shows of its own: the
+    // person gives it, as the keys pressed to it ask.
     let _ = settled(machine, "the note shown");
+    focused_by_the_person(machine, port, key, EDITOR);
     let session = graphical_session(port, key);
     // A key typed until the editor holds the end off: a window takes the
     // keyboard a moment after it draws, and a key pressed before is lost.

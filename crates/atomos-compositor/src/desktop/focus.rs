@@ -4,11 +4,28 @@
 //! used in: Mutter's `meta_window_activate`, `meta_window_raise`, its MRU
 //! list and `focus_ancestor_or_mru_window`.
 //!
-//! A window that maps is focused and raised (Mutter's `focus-new-windows`,
-//! `smart`, gives a Wayland window the focus, since none says when it was
-//! asked for). A window focused is told it is activated, and the one before
-//! it that it no longer is; a window of another client than the one whose
-//! popup holds a grab ends the grab. A window focused on another workspace
+//! A window gains the focus by one rule alone, written here once
+//! ([`Ground`], the rulebook's R22.88): by the person's act on it or on the
+//! shell, by an activation token made for such an act and used before the
+//! person's next, as a dialog of the focused window's own client, by a
+//! component of the shell, as the next window after the focused one went,
+//! as the window the person last had focused, given back, or as the
+//! kiosk's program -- never by mapping, nor by going full screen; behind
+//! the lock only the next window and the one given back. A window that
+//! shows on none of these grounds is shown without the focus, stacked
+//! beneath the focused window and the least recent of the windows, and
+//! marked as wanting the person's attention, which the shell shows on its
+//! app; the person's act raises and focuses it. No window is focused for
+//! having been mapped at all -- not for a recent start, nor for a guess at
+//! what the person meant -- so that a program in the background takes
+//! neither the keys the person types nor the selections, which follow the
+//! keyboard's focus alone (R22.37): a window that showed while the person
+//! typed elsewhere would otherwise take the rest of what was typed, a
+//! password among it.
+//!
+//! A window focused is told it is activated, and the one before it that
+//! it no longer is; a window of another client than the one whose popup
+//! holds a grab ends the grab. A window focused on another workspace
 //! shows that workspace, and a minimised one is shown again. A window that
 //! goes, is minimised or is moved to another workspace hands the focus to
 //! its parent where that is shown, and to the window used most recently
@@ -19,6 +36,8 @@
 //! the overview's component, or the active window, or nowhere while the
 //! compositor holds it or the session is away from the front of its seat.
 
+use atomos_wayland::access;
+use atomos_wayland::activation::TOKEN_LIFETIME_US;
 use atomos_wayland::seat::{Modifiers, ResolvedKey};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
@@ -27,9 +46,53 @@ use atomos_wayland_server::Resource;
 
 use super::ready::Typed;
 use super::responsiveness::Awaited;
-use super::{Changed, Desktop, Press, Suspension, Window, WindowNumber};
+use super::{Changed, Desktop, Press, Suspension, Window, WindowNumber, activation};
 use crate::input::keyboard::Resolution;
 use crate::input::milliseconds;
+
+/// The ground a window gains the keyboard's focus on: the one rule every
+/// way to the focus is judged by (the rulebook's R22.88). There is no
+/// other, and mapping is none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ground {
+    /// The person's act on it or on the shell: a click on it, the
+    /// switcher, the overview, a key binding.
+    Input,
+    /// An activation token made for the person's act, used before a press
+    /// of theirs came after it (`xdg_activation_v1`): handed back before
+    /// its window shows, as it shows, or after.
+    Token,
+    /// A dialog of the window with the focus, of that window's own client,
+    /// as it first shows.
+    Dialog,
+    /// A component of the shell: its request to raise a window, or its own
+    /// window as it shows -- the login screen's.
+    Shell,
+    /// The next window after the one with the focus closed, was minimised
+    /// or moved off the workspace shown, or as the person shows another
+    /// workspace: its parent where that shows, or the window used most
+    /// recently.
+    Succession,
+    /// The window the person last had focused, given back once the
+    /// windows of the last start are back (decision 0361, item 7, as
+    /// amended 2026-12-29); a window coming back before is shown without
+    /// the focus.
+    Restored,
+    /// The kiosk's program's: the one client a kiosk serves, beside which
+    /// no other's window is.
+    Kiosk,
+}
+
+/// What a token handed back for a window not yet shown leaves it, judged as
+/// the window shows: when the token was made, and how many of the person's
+/// presses had come by then. Made by the desktop alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Granted {
+    /// When the token was made, in microseconds of `CLOCK_MONOTONIC`.
+    pub(super) made_us: i64,
+    /// The person's presses and gestures by then ([`Desktop::person_acted`]).
+    pub(super) inputs: u64,
+}
 
 /// What is kept of a window no longer shown, to say it went: its surface,
 /// its number, and whether the shell was told of it.
@@ -57,6 +120,8 @@ impl Gone {
             prompt: window.part == Some(super::ShellSurface::Prompt) && window.location.is_some(),
         };
         window.pending = None;
+        window.attention = false;
+        window.granted = None;
         window.location = None;
         window.suspension = Suspension::Active;
         window.toplevel.with_pending(|pending| {
@@ -89,14 +154,35 @@ impl Desktop {
             .collect()
     }
 
-    /// Focuses the window of the surface `window` and raises it, as
-    /// Mutter's `meta_window_activate` does; a window not shown is left.
-    pub fn activate(&mut self, window: &ObjectId) {
+    /// The ground the window with the focus was last given it on; none
+    /// while no window has it.
+    #[must_use]
+    pub const fn focus_ground(&self) -> Option<Ground> {
+        self.focused_by
+    }
+
+    /// Focuses the window of the surface `window` on `ground` and raises
+    /// it, as Mutter's `meta_window_activate` does; a window not shown is
+    /// left. Every way to the focus comes here, naming its ground. Behind
+    /// the lock only two grounds hold, both of a window the person had
+    /// focused or worked in before: the next after the focused one went
+    /// ([`Ground::Succession`]) and the window last focused, given back at
+    /// a start's end ([`Ground::Restored`]); a window on any other ground
+    /// wants the person's attention instead.
+    pub fn focus(&mut self, window: &ObjectId, ground: Ground) {
         let Some(index) = self.index_of(window) else {
             return;
         };
+        if self.lock.is_engaged() && !matches!(ground, Ground::Succession | Ground::Restored) {
+            self.want_attention(window);
+            return;
+        }
         if self.windows[index].location.is_none() || self.windows[index].part.is_some() {
             return;
+        }
+        self.focused_by = Some(ground);
+        if std::mem::take(&mut self.windows[index].attention) {
+            self.tell_window(index);
         }
         if self.windows[index].minimised {
             self.windows[index].minimised = false;
@@ -151,6 +237,7 @@ impl Desktop {
     /// No window has the focus any more: the one that had it is told it is
     /// no longer activated.
     pub(super) fn unfocus(&mut self) {
+        self.focused_by = None;
         if let Some(old) = self.active.take() {
             self.tell_activated(&old, false);
         }
@@ -173,8 +260,106 @@ impl Desktop {
             })
             .cloned();
         match next {
-            Some(next) => self.activate(&next),
+            Some(next) => self.focus(&next, Ground::Succession),
             None => self.unfocus(),
+        }
+    }
+
+    /// The window at `index`, whose surface is `id`, an application's,
+    /// shown: focused where a ground holds for it as it shows -- a
+    /// component of the shell's, the kiosk's program, a token, a dialog of
+    /// the focused window's client, or `otherwise`, the ground its caller
+    /// knows of -- and else shown without the focus
+    /// ([`Desktop::shown_unfocused`]). A token it was handed is used up
+    /// either way. Nothing is focused behind the lock screen.
+    pub(super) fn focus_shown(&mut self, index: usize, id: &ObjectId, otherwise: Option<Ground>) {
+        let granted = self.windows[index].granted.take();
+        let ground = if self.lock.is_engaged() {
+            None
+        } else if self.windows[index]
+            .toplevel
+            .wl_surface()
+            .client()
+            .is_some_and(|client| activation::activates(&access::access_of(&client)))
+        {
+            Some(Ground::Shell)
+        } else if self.is_kiosk() {
+            Some(Ground::Kiosk)
+        } else if granted.is_some_and(|granted| self.holds(granted)) {
+            Some(Ground::Token)
+        } else if self.is_dialog_of_focused(index) {
+            Some(Ground::Dialog)
+        } else {
+            otherwise
+        };
+        match ground {
+            Some(ground) => self.focus(id, ground),
+            None => self.shown_unfocused(index, id),
+        }
+    }
+
+    /// The person pressed a key or a button, or began a gesture, whatever
+    /// it reaches -- the one mark of the person's act: the activation
+    /// tokens made before are void, and a window they are handed for wants
+    /// the person's attention instead; what the person sees is kept from
+    /// now on, and the windows of the last start are awaited no longer.
+    pub fn person_acted(&mut self) {
+        self.inputs = self.inputs.wrapping_add(1);
+        self.person_began();
+    }
+
+    /// Whether a token handed back with `granted` holds now: not older than
+    /// a token lives, and no press of the person's since it was made -- so
+    /// that a token held back takes no window the person turned to in the
+    /// meantime.
+    pub(super) fn holds(&self, granted: Granted) -> bool {
+        granted.inputs == self.inputs
+            && self.dispatched_us.saturating_sub(granted.made_us) <= TOKEN_LIFETIME_US
+    }
+
+    /// Whether the window at `index` is a dialog of the window with the
+    /// focus, of the same client: its parent is that window, which names a
+    /// toplevel of its own client alone (`xdg_toplevel.set_parent`).
+    fn is_dialog_of_focused(&self, index: usize) -> bool {
+        let toplevel = &self.windows[index].toplevel;
+        toplevel.parent().is_some_and(|parent| {
+            self.active.as_ref() == Some(&parent.id())
+                && parent.client().map(|client| client.id())
+                    == toplevel.wl_surface().client().map(|client| client.id())
+        })
+    }
+
+    /// The window at `index`, whose surface is `id`, shown without the
+    /// focus: stacked just beneath the window with the focus, so that it
+    /// covers nothing the person works in, the least recent of the windows,
+    /// and wanting the person's attention.
+    fn shown_unfocused(&mut self, index: usize, id: &ObjectId) {
+        if let Some(active) = self
+            .active
+            .as_ref()
+            .and_then(|active| self.index_of(active))
+            && active < index
+        {
+            let window = self.windows.remove(index);
+            self.windows.insert(active, window);
+            self.changed = Changed::Places;
+            self.pointer.stale = true;
+        }
+        self.recent.retain(|held| held != id);
+        self.recent.push(id.clone());
+        self.want_attention(id);
+    }
+
+    /// The window of the surface `id`, shown, wants the person's attention,
+    /// where it has not the focus: the shell is told.
+    pub(super) fn want_attention(&mut self, id: &ObjectId) {
+        if self.active.as_ref() == Some(id) {
+            return;
+        }
+        if let Some(index) = self.index_of(id)
+            && !std::mem::replace(&mut self.windows[index].attention, true)
+        {
+            self.tell_window(index);
         }
     }
 
@@ -307,6 +492,7 @@ impl Desktop {
         // of its next initial commit; gone, it is told nothing.
         self.tell_activated(window, false);
         self.active = None;
+        self.focused_by = None;
         let workspace = self.management.workspaces.active();
         let shown = |id: &ObjectId| {
             self.index_of(id)
@@ -317,7 +503,7 @@ impl Desktop {
             .filter(|id| shown(id))
             .or_else(|| self.recent.iter().find(|id| shown(id)).cloned());
         if let Some(next) = next {
-            self.activate(&next);
+            self.focus(&next, Ground::Succession);
         } else {
             self.focus_keyboard();
             self.tell_focus();

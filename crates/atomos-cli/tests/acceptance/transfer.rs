@@ -23,7 +23,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::tail;
 use super::compositor;
 use super::desktop::{BAR_HEIGHT, PARKED, SCREEN, as_ada, first_screen_that, settled};
-use super::desktop_apps::activations;
+use super::desktop_apps::{activations, focused_by_the_person};
 use super::pooled::as_root;
 
 /// What the Calculator shows as [`super::desktop_overview::the_overview_and_the_switcher`]
@@ -125,8 +125,9 @@ const STEPS: u32 = 16;
 /// The answer passes from the Calculator to the Text Editor three ways,
 /// each read back from the Text Editor's draft: copied by Control+C, which
 /// the Calculator has the keyboard for, and pasted by Control+V in the
-/// Text Editor, opened after by its name on the session bus as a launcher
-/// opens it; selected by a double click in the
+/// Text Editor, opened after by its name on the session bus and given the
+/// focus by the person ([`focused_by_the_person`]); selected by a double
+/// click in the
 /// Calculator and pasted by a click of the middle button in the Text
 /// Editor's text; and dragged from the Calculator, where it is still
 /// selected, and dropped in the Text Editor's text. The Text Editor is
@@ -162,6 +163,9 @@ pub(crate) fn text_passes_between_two_apps(
         )]
         std::thread::sleep(Duration::from_secs(1));
     }
+    // Shown without the focus, below the Calculator that has it: the
+    // person gives it the focus, which raises it.
+    focused_by_the_person(machine, port, key, EDITOR);
     let (header, moved_to) = header_moved();
     drag(&mut monitor(machine), header, moved_to, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -288,12 +292,13 @@ fn a_copy_outlives_the_program_that_made_it(
         &activations(&[EDITOR]),
         "the Text Editor could not be started anew",
     );
-    // Its window drawn anew where it was closed (decision 0361), and given
-    // the keyboard.
+    // Its window drawn anew where it was closed (decision 0361), without
+    // the focus, which the person gives it: the keyboard is hers to give.
     let _ = first_screen_that(machine, "the Text Editor started anew", |now| {
         *now != closed
     });
     let _ = settled(machine, "the Text Editor started anew");
+    focused_by_the_person(machine, port, key, EDITOR);
     machine
         .press_together(&["ctrl", "v"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

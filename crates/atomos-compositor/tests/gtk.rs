@@ -9,6 +9,8 @@
 mod common;
 #[path = "gtk/gestures.rs"]
 mod gestures;
+#[path = "gtk/resting_pointer.rs"]
+mod resting_pointer;
 #[path = "gtk/secret_mark.rs"]
 mod secret_mark;
 
@@ -21,9 +23,10 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use atomos_compositor::desktop::Popup;
+use atomos_compositor::desktop::{Ground, Popup};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
+use atomos_compositor::input::bindings::ABOVE_TAB;
 use atomos_compositor::session::Session;
 use atomos_compositor::shell::HandedRole;
 use atomos_compositor::time::{Monotonic, now_us};
@@ -102,24 +105,33 @@ fn small_session(keyboard: atomos_compositor::input::keyboard::Keyboard) -> Sess
 }
 
 /// The test binary started again as the client of the test `test`, on the
-/// display in `runtime`.
-fn client_started(runtime: &tempfile::TempDir, test: &str) -> Child {
+/// display in `runtime`, launched by `session`'s launcher.
+fn client_started<S: atomos_compositor::session::Screen>(
+    session: &mut Session<S>,
+    runtime: &tempfile::TempDir,
+    test: &str,
+) -> Child {
     rerun_as_client(
         runtime,
         &runtime.path().join("wayland-0"),
         test,
         (CLIENT, "1"),
+        Some(&common::launcher::token(session)),
     )
 }
 
 /// The test binary started again as the client of the test `test`, on the
 /// display at `display`, with `runtime` its runtime directory and the
-/// variable `told` telling it which client it is.
+/// variable `told` telling it which client it is; handed `launched`, a
+/// launcher's token, in `XDG_ACTIVATION_TOKEN`, where one is given, as the
+/// shell's launcher starts an app the person chose -- GTK hands it back as
+/// it presents its window, which is focused as it shows (R22.88).
 fn rerun_as_client(
     runtime: &tempfile::TempDir,
     display: &std::path::Path,
     test: &str,
     told: (&str, &str),
+    launched: Option<&str>,
 ) -> Child {
     let home = runtime.path().join("home");
     std::fs::create_dir(&home).expect("a home");
@@ -133,6 +145,9 @@ fn rerun_as_client(
     // the kit's stopper of GTK's own motion -- is covered by it.
     if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
         client.env("LLVM_PROFILE_FILE", profile);
+    }
+    if let Some(token) = launched {
+        client.env("XDG_ACTIVATION_TOKEN", token);
     }
     client
         .args(["--exact", test, "--nocapture"])
@@ -179,7 +194,11 @@ fn a_gtk_window_is_shown_on_the_headless_screen() {
     }
     let (runtime, listener) = listening();
     let mut session = small_session(us());
-    let mut child = client_started(&runtime, "a_gtk_window_is_shown_on_the_headless_screen");
+    let mut child = client_started(
+        &mut session,
+        &runtime,
+        "a_gtk_window_is_shown_on_the_headless_screen",
+    );
     let start = Instant::now();
     let mut centre = [0; 4];
     while start.elapsed() < PATIENCE {
@@ -290,7 +309,11 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
     }
     let (runtime, listener) = listening();
     let mut session = small_session(de());
-    let mut child = client_started(&runtime, "text_typed_and_a_click_reach_a_gtk_window");
+    let mut child = client_started(
+        &mut session,
+        &runtime,
+        "text_typed_and_a_click_reach_a_gtk_window",
+    );
     let stdout = child.stdout.take().expect("the client's output");
     let (said, heard) = mpsc::channel();
     let reader = thread::spawn(move || {
@@ -494,6 +517,7 @@ fn on_a_scaled_output(value: u32) {
         &runtime.path().join("wayland-0"),
         "a_gtk_window_on_a_scaled_output_has_its_logical_size_and_takes_a_click_on_its_widget",
         (SCALED, "1"),
+        Some(&common::launcher::token(&mut session)),
     );
     let (mut woken, heard, reader) = Woken::reading(listener, &mut child);
     let mut lines = Vec::new();
@@ -753,6 +777,10 @@ const REFERENCE: &str = "ATOMOS_SHADOW_REFERENCE";
 /// The screen the scene is drawn on, under both compositors.
 const SCENE_SIZE: (u32, u32) = (640, 480);
 
+/// The kernel's number of the left Alt key (`KEY_LEFTALT`), which the
+/// scene's window is switched to with.
+const KEY_LEFTALT: u32 = 56;
+
 /// The dark backdrop: `#241f31`, the desktop's background.
 const DARK: [u8; 3] = [0x24, 0x1f, 0x31];
 
@@ -914,18 +942,20 @@ fn steady<T: PartialEq>(mut next: impl FnMut() -> T) -> T {
     last
 }
 
-/// The scene's client started on `display`, and a channel of the lines it
-/// says.
+/// The scene's client started on `display`, handed `launched` where it is
+/// given, and a channel of the lines it says.
 fn scene_started(
     runtime: &tempfile::TempDir,
     display: &std::path::Path,
     backdrop: &str,
+    launched: Option<&str>,
 ) -> (Child, mpsc::Receiver<String>) {
     let mut child = rerun_as_client(
         runtime,
         display,
         "a_window_s_and_a_popover_s_shadows_are_drawn_as_mutter_draws_them",
         (SCENE, backdrop),
+        launched,
     );
     let stdout = child.stdout.take().expect("the client's output");
     let (said, heard) = mpsc::channel();
@@ -963,11 +993,31 @@ fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
     )
     .expect("a headless screen");
     let mut session = Session::new(screen, us(), None).expect("a session");
-    let (child, heard) = scene_started(&runtime, &runtime.path().join("wayland-0"), backdrop);
+    // Launched, as the person starts it: its first window is focused for
+    // the launcher's token.
+    let token = common::launcher::token(&mut session);
+    let (child, heard) = scene_started(
+        &runtime,
+        &runtime.path().join("wayland-0"),
+        backdrop,
+        Some(&token),
+    );
     let start = Instant::now();
     let mut ready = false;
     while !ready && start.elapsed() < PATIENCE {
         turn(&mut session, &listener);
+        // The window over the backdrop, shown by the client's own step and
+        // no act of the person's, shows beneath the backdrop focused before
+        // it (R22.88), where Mutter shows it above, as its reference
+        // pictures were drawn: the person raises it by switching between
+        // the application's windows, Alt+`Above_Tab` -- a key, so that no
+        // pointer is drawn into the scene -- tapped before the switcher's
+        // popup is due, so that none is drawn either.
+        if let Some(scene) = titled(&session, "scene")
+            && session.desktop().active() != Some(&scene)
+        {
+            handed_chord(&mut session, &[KEY_LEFTALT, ABOVE_TAB]);
+        }
         ready = heard.try_iter().any(|line| line == "ready");
         #[expect(
             clippy::disallowed_methods,
@@ -986,6 +1036,11 @@ fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
     });
     let said = ended(child);
     assert!(ready, "the scene's client was not ready; it {said}");
+    assert_eq!(
+        session.desktop().focus_ground(),
+        Some(Ground::Input),
+        "the scene's window raised by the person's switch"
+    );
     atomos_testkit::screen::Picture {
         width: usize::try_from(width).expect("a width"),
         height: usize::try_from(height).expect("a height"),
@@ -1005,7 +1060,7 @@ fn under_mutter(backdrop: &str, framebuffer: &std::path::Path) -> atomos_testkit
     let display = std::path::PathBuf::from(
         std::env::var_os("WAYLAND_DISPLAY").expect("Mutter's display, as WAYLAND_DISPLAY"),
     );
-    let (child, heard) = scene_started(&runtime, &display, backdrop);
+    let (child, heard) = scene_started(&runtime, &display, backdrop, None);
     // The client is this test binary, which says what it runs first.
     let until = Instant::now() + PATIENCE;
     let ready = std::iter::from_fn(|| {
@@ -1460,6 +1515,7 @@ fn umlauts_dead_keys_and_a_compose_sequence_reach_a_gtk_entry_on_a_german_keyboa
     let (runtime, listener) = listening();
     let mut session = small_session(de());
     let mut child = client_started(
+        &mut session,
         &runtime,
         "umlauts_dead_keys_and_a_compose_sequence_reach_a_gtk_entry_on_a_german_keyboard",
     );
@@ -1563,6 +1619,7 @@ fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_k
     // J, pressed, is the input method's Japanese.
     let method = common::input_method::started(far, Deactivated::KeepsGrab);
     let mut child = client_started(
+        &mut session,
         &runtime,
         "an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_key",
     );
@@ -1738,6 +1795,7 @@ fn a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered
     let (runtime, listener) = listening();
     let mut session = small_session(us());
     let mut child = client_started(
+        &mut session,
         &runtime,
         "a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered",
     );
@@ -1752,9 +1810,19 @@ fn a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered
                 && session.desktop().unexposed_callbacks() > 0
         })
     };
-    let covered = turned_until(&mut session, &listener, &heard, &mut lines, |session, _| {
-        hidden(session)
+    // The cover, shown by the client's own step and no act of the
+    // person's, shows beneath the window focused before it (R22.88): the
+    // person clicks it where the other is not, which raises it.
+    let cover_shown = turned_until(&mut session, &listener, &heard, &mut lines, |session, _| {
+        titled(session, "cover").is_some()
     });
+    if cover_shown {
+        press_left_at(&mut session, 310.0, 230.0);
+    }
+    let covered = cover_shown
+        && turned_until(&mut session, &listener, &heard, &mut lines, |session, _| {
+            hidden(session)
+        });
     // Left alone for a second, it draws not a frame more: its ticks are
     // counted once the lines its last frame said have come.
     let alone = |session: &mut Session<Headless>, lines: &mut Vec<String>, long: Duration| {
@@ -2113,8 +2181,9 @@ fn a_gtk_menu_opened_by_its_key_again_and_again_leaves_its_window_taking_clicks_
         Monotonic,
     )
     .expect("a headless screen");
-    let session = Session::new(screen, us(), None).expect("a session");
+    let mut session = Session::new(screen, us(), None).expect("a session");
     let mut child = client_started(
+        &mut session,
         &runtime,
         "a_gtk_menu_opened_by_its_key_again_and_again_leaves_its_window_taking_clicks_and_drags",
     );
@@ -2432,6 +2501,7 @@ fn context_menu_at(value: u32) {
         &runtime.path().join("wayland-0"),
         "a_context_menu_ends_as_far_below_its_last_item_as_above_its_first_at_every_scale",
         (CONTEXT, "1"),
+        Some(&common::launcher::token(&mut session)),
     );
     let (mut woken, heard, reader) = Woken::reading(listener, &mut child);
     let mut lines: Vec<String> = Vec::new();
@@ -2521,418 +2591,5 @@ fn context_menu_at(value: u32) {
     assert!(
         over.abs_diff(under) <= 1,
         "{over} rows above the first item and {under} below the last, {told}"
-    );
-}
-
-// --- a page's values under a resting pointer ----------------------------------
-
-/// Set in the client of the still page: `mended` where its window stops
-/// the motion GTK makes up after a layout, as every window of a kit app
-/// does (`atomos_desktop_kit::pointer`), `unmended` where it does not.
-const PAGE: &str = "ATOMOS_COMPOSITOR_TEST_PAGE";
-
-/// The still page's screen.
-const PAGE_SCREEN: (u32, u32) = (640, 520);
-
-/// The still page's window, centred on its screen: as tall as the System
-/// Monitor's Resources page on the test laptop, whose scrollbar's strip
-/// was 445 pixels tall (image r7, 2026-12-25).
-const PAGE_WINDOW: (i32, i32) = (600, 480);
-
-/// How often the page's value changes: half a second, so that a sample
-/// falls in each of GTK's half-second looks whether to hide its scrollbar.
-const SAMPLE: Duration = Duration::from_millis(500);
-
-/// The samples let pass after the pointer came to rest, before the count:
-/// the scrollbar the pointer's coming showed is hidden by then -- GTK shows
-/// it for two seconds after the motion, looks each half second and fades
-/// it out over one (`INDICATOR_FADE_OUT_DELAY`, `maybe_hide_indicator`,
-/// `INDICATOR_FADE_OUT_DURATION`), three and a half at most.
-const SETTLING: u32 = 8;
-
-/// The samples the commits are counted over.
-const COUNTED: u32 = 8;
-
-/// The samples the commits are counted over after the pointer moved: the
-/// scrollbar fades in over the first two.
-const MOVED: u32 = 2;
-
-/// The still page's client: a scrolled page taller than its window whose
-/// value, a label, changes each [`SAMPLE`]; it says `shown` once it
-/// painted, and titles its window `sample N` once the frame that drew the
-/// value's Nth change was committed ([`page_titled`]).
-#[expect(
-    clippy::print_stdout,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
-fn page_client(mended: bool) {
-    gtk::init().expect("GTK on the compositor's display");
-    let value = gtk::Label::builder().label("0").xalign(0.0).build();
-    let column = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .build();
-    column.append(&value);
-    // The rest of the page: three windows tall, so that it scrolls.
-    column.append(
-        &gtk::Box::builder()
-            .height_request(PAGE_WINDOW.1 * 3)
-            .build(),
-    );
-    let page = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .child(&column)
-        .build();
-    let window = gtk::Window::builder()
-        .title("atomos")
-        .default_width(PAGE_WINDOW.0)
-        .default_height(PAGE_WINDOW.1)
-        .decorated(false)
-        .child(&page)
-        .build();
-    if mended {
-        atomos_desktop_kit::pointer::synthetic_motion_stopped(&window);
-    }
-    window.present();
-    let sampled = Cell::new(0_u32);
-    // The sample changed and not drawn yet, which the frame that draws it
-    // names.
-    let undrawn = std::rc::Rc::new(Cell::new(None::<u32>));
-    let drawn = std::rc::Rc::clone(&undrawn);
-    let titled = window.clone();
-    after_painting(&window, move || {
-        println!("shown");
-        // Named after the frame's commit: GDK commits a frame as it paints
-        // it, before the frame clock's after-paint handlers connected after
-        // its own run, and the compositor reads the title after that commit,
-        // as it reads a client's requests, in order.
-        let clock = titled
-            .frame_clock()
-            .expect("the frame clock of the window shown");
-        clock.connect_after_paint(move |_| {
-            if let Some(sample) = drawn.take() {
-                titled.set_title(Some(format!("sample {sample}").as_str()));
-            }
-        });
-        gtk::glib::timeout_add_local(SAMPLE, move || {
-            sampled.set(sampled.get() + 1);
-            // A value of another width each time, as a rate's is.
-            value.set_label(&"8".repeat(usize::try_from(sampled.get() % 7 + 1).unwrap_or(1)));
-            undrawn.set(Some(sampled.get()));
-            gtk::glib::ControlFlow::Continue
-        });
-    });
-    let main = gtk::glib::MainLoop::new(None, false);
-    let quit = main.clone();
-    gtk::glib::timeout_add_local_once(PATIENCE, move || quit.quit());
-    main.run();
-}
-
-/// The still page's window's commits and frames, summed over `summaries`.
-fn page_window(summaries: &[atomos_compositor::attribution::Summary]) -> (u64, u64) {
-    let window: Vec<_> = summaries
-        .iter()
-        .flat_map(|summary| &summary.surfaces)
-        .filter(|counted| counted.surface.surface.starts_with("xdg_toplevel "))
-        .collect();
-    assert!(
-        !window.is_empty() && window.iter().all(|counted| counted.seen),
-        "the page's window was counted, and seen: {summaries:?}"
-    );
-    (
-        window.iter().map(|counted| counted.counts.commits).sum(),
-        window.iter().map(|counted| counted.counts.frames()).sum(),
-    )
-}
-
-/// The still page's window's commits and frames over [`COUNTED`] samples,
-/// the pointer at rest over its page, and its commits over the [`MOVED`]
-/// samples after the pointer then moved; `mended` or not.
-fn page_counted(mended: bool) -> ((u64, u64), u64) {
-    let (runtime, listener) = listening();
-    let (width, height) = PAGE_SCREEN;
-    let mut session = Session::new(
-        Headless::new(
-            atomos_graphics::Size { width, height },
-            Scale::ONE,
-            60_000,
-            Monotonic,
-        )
-        .expect("a headless screen"),
-        us(),
-        None,
-    )
-    .expect("a session");
-    let mut child = rerun_as_client(
-        &runtime,
-        &runtime.path().join("wayland-0"),
-        "a_page_whose_values_change_under_a_resting_pointer_shows_no_scrollbar",
-        (PAGE, if mended { "mended" } else { "unmended" }),
-    );
-    let (mut woken, heard, reader) = Woken::reading(listener, &mut child);
-    let mut lines = Vec::new();
-    // Each span ends on what the compositor read and drew, never on a line
-    // of the client's: a line comes on a pipe of its own, read on a thread
-    // of the test's, in no order with the client's requests, and the client
-    // said each sample's line before it drew the sample. So a span ended
-    // on lines -- kept, those heard before it among them -- held none of
-    // the window's commits where the client was kept from its processor:
-    // the flakes stage's starved row, 1 % of one processor for 0.2 to 2 s,
-    // left the span after the pointer's motion its own frames alone (a
-    // release run of 2026-12-29, round 14). A span ends once the window's
-    // title names the sample `least` or a later one, which the client sets
-    // after the commit of the frame that drew it ([`page_client`]), and the
-    // frames of every commit read have been drawn, each counted for the
-    // window.
-    let titled = |woken: &mut Woken, session: &mut Session<Headless>, least: u32| {
-        woken.turned_until(session, |session| {
-            page_titled(session).is_some_and(|sample| sample >= least)
-                && session.desktop().attribution_waiting() == 0
-        })
-    };
-    let pointed = |session: &mut Session<Headless>, x: f64| {
-        session.input(
-            Event::Position {
-                time_us: now_us().expect("the clock"),
-                x,
-                y: f64::from(height) / 2.0,
-            },
-            now_us().expect("the clock"),
-        );
-    };
-    let shown = woken.turned_until(&mut session, |_| {
-        lines.extend(heard.try_iter());
-        lines.iter().any(|said: &String| said == "shown")
-    });
-    // The pointer comes to rest over the page, at the window's centre.
-    pointed(&mut session, f64::from(width) / 2.0);
-    let settled = shown && titled(&mut woken, &mut session, SETTLING);
-    let from = page_titled(&session).unwrap_or(SETTLING);
-    session.set_attributing(true);
-    let counted = settled && titled(&mut woken, &mut session, from + COUNTED);
-    session.set_attributing(false);
-    let resting = session.take_attributed();
-    let rested = page_titled(&session).unwrap_or(from + COUNTED);
-    // A person moves the pointer over the page: its scrollbar shows.
-    session.set_attributing(true);
-    pointed(&mut session, f64::from(width) / 2.0 + 8.0);
-    let moved = counted && titled(&mut woken, &mut session, rested + MOVED);
-    session.set_attributing(false);
-    let moving = session.take_attributed();
-    let ending = ended(child);
-    let _joined = reader.join();
-    assert!(
-        moved,
-        "the page's samples were not drawn: shown {shown}, settled {settled}, counted {counted}; the client {ending}"
-    );
-    (page_window(&resting), page_window(&moving).0)
-}
-
-/// The sample the still page's window's title names, as the compositor
-/// read it: the last whose frame its client committed before
-/// ([`page_client`]); none before the first.
-fn page_titled(session: &Session<Headless>) -> Option<u32> {
-    let title = session.desktop().windows().first()?.toplevel.title()?;
-    title.as_str().strip_prefix("sample ")?.parse().ok()
-}
-
-#[test]
-fn a_page_whose_values_change_under_a_resting_pointer_shows_no_scrollbar() {
-    // Requirement (M22.426, R22.11): a page whose value changes each
-    // sample, the pointer resting over it, commits once a sample and
-    // never its scrollbar. Technique: the case of the test laptop's System
-    // Monitor (image r7: 478 of 503 commits in 15 s its scrollbar's strip),
-    // with its breaker -- the same page without the kit's stopper.
-    // Oracle: the compositor's own count of the window's commits and
-    // frames (`atomos_compositor::attribution`).
-    if let Some(variant) = std::env::var_os(PAGE) {
-        page_client(variant == "mended");
-        return;
-    }
-    let samples = u64::from(COUNTED);
-    // The breaker: GTK's own motion after each sample's layout shows the
-    // scrollbar, which fades in and out at the refresh.
-    let ((commits, frames), _) = page_counted(false);
-    println!("without the stopper: {commits} commits, {frames} frames over {samples} samples");
-    assert!(
-        commits > 2 * samples && frames > 2 * samples,
-        "without the stopper the scrollbar was not drawn: {commits} commits, {frames} frames over {samples} samples"
-    );
-    // Mended: the value's change, at most once a sample, and nothing else
-    // -- were GTK's own motion no longer marked by its missing time, the
-    // stopper would let it through and this would fail as the breaker
-    // does. The claim is the bound above: a client held up past a sample
-    // (a loaded machine, a coverage build) draws two samples' changes in
-    // one commit, so below it only that the page drew at all. And a
-    // person's motion, which bears the compositor's time, still shows the
-    // scrollbar, faded in at the refresh.
-    let ((commits, frames), moving) = page_counted(true);
-    let moved = u64::from(MOVED);
-    println!(
-        "with the stopper: {commits} commits, {frames} frames over {samples} samples; {moving} commits over the {moved} after a motion"
-    );
-    assert!(
-        (1..=samples + 1).contains(&commits) && frames <= samples + 1,
-        "{commits} commits, {frames} frames over {samples} samples"
-    );
-    assert!(
-        moving > 4 * moved,
-        "a person's motion showed no scrollbar: {moving} commits over {moved} samples"
-    );
-}
-
-/// Set in the client of the hover test.
-const HOVER: &str = "ATOMOS_COMPOSITOR_TEST_HOVER";
-
-/// The hover test's window, centred on [`PAGE_SCREEN`].
-const HOVER_WINDOW: (i32, i32) = (300, 200);
-
-/// The hover test's client, its window stopping GTK's own motion as a kit
-/// app's does: a strip 100 pixels tall above a button with a tooltip and
-/// the `pointer` cursor. It says `shown` once it painted; as the pointer
-/// enters it hides the strip, so that the layout moves the button under
-/// the resting pointer, and says `hovered CURSOR` once the button is
-/// hovered, with the cursor the window then shows; `tooltip` as GTK asks
-/// for the button's tooltip.
-#[expect(
-    clippy::print_stdout,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
-fn hover_client() {
-    use gtk::gdk::prelude::{DisplayExt as _, SeatExt as _, SurfaceExt as _};
-
-    gtk::init().expect("GTK on the compositor's display");
-    let strip = gtk::Box::builder().height_request(100).build();
-    let button = gtk::Button::builder()
-        .height_request(80)
-        .tooltip_text("a tooltip")
-        .build();
-    button.set_cursor_from_name(Some("pointer"));
-    let column = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .build();
-    column.append(&strip);
-    column.append(&button);
-    column.append(&gtk::Box::builder().vexpand(true).build());
-    let window = gtk::Window::builder()
-        .title("atomos")
-        .default_width(HOVER_WINDOW.0)
-        .default_height(HOVER_WINDOW.1)
-        .decorated(false)
-        .child(&column)
-        .build();
-    atomos_desktop_kit::pointer::synthetic_motion_stopped(&window);
-    let entered = gtk::EventControllerMotion::new();
-    entered.connect_enter(move |_, _, _| strip.set_visible(false));
-    window.add_controller(entered);
-    let watched = window.clone();
-    button.connect_state_flags_changed(move |button, _| {
-        if button.state_flags().contains(gtk::StateFlags::PRELIGHT) {
-            // GTK sets the cursor after the crossing that hovers the
-            // button, within the same event: read once it is handled.
-            let watched = watched.clone();
-            gtk::glib::idle_add_local_once(move || {
-                let cursor = gtk::prelude::NativeExt::surface(&watched).and_then(|surface| {
-                    let pointer = surface.display().default_seat()?.pointer()?;
-                    surface.device_cursor(&pointer)
-                });
-                println!(
-                    "hovered {}",
-                    cursor
-                        .and_then(|cursor| cursor.name())
-                        .map_or_else(String::new, String::from)
-                );
-            });
-        }
-    });
-    button.connect_query_tooltip(|_, _, _, _, tooltip| {
-        println!("tooltip");
-        tooltip.set_text(Some("a tooltip"));
-        true
-    });
-    window.present();
-    after_painting(&window, || println!("shown"));
-    let main = gtk::glib::MainLoop::new(None, false);
-    let quit = main.clone();
-    gtk::glib::timeout_add_local_once(PATIENCE, move || quit.quit());
-    main.run();
-}
-
-#[test]
-fn what_gtk_does_for_a_resting_pointer_is_kept_by_the_stopper() {
-    // Requirement (M22.426): the kit's stopper of GTK's own motion takes
-    // nothing GTK does for the pointer before its widgets see an event:
-    // after a layout moved a button under the resting pointer, the button
-    // is hovered and the window shows the button's cursor; and the pointer
-    // resting on it, GTK asks for its tooltip. Technique: example, on the
-    // compositor with a pointer to rest. Oracle: GTK's own state -- the
-    // button's PRELIGHT flag, the surface's cursor for the pointer, its
-    // `query-tooltip`.
-    if std::env::var_os(HOVER).is_some() {
-        hover_client();
-        return;
-    }
-    let (runtime, listener) = listening();
-    let (width, height) = PAGE_SCREEN;
-    let mut session = Session::new(
-        Headless::new(
-            atomos_graphics::Size { width, height },
-            Scale::ONE,
-            60_000,
-            Monotonic,
-        )
-        .expect("a headless screen"),
-        us(),
-        None,
-    )
-    .expect("a session");
-    let mut child = rerun_as_client(
-        &runtime,
-        &runtime.path().join("wayland-0"),
-        "what_gtk_does_for_a_resting_pointer_is_kept_by_the_stopper",
-        (HOVER, "1"),
-    );
-    let (mut woken, heard, reader) = Woken::reading(listener, &mut child);
-    let mut lines = Vec::new();
-    let mut said = |woken: &mut Woken, session: &mut Session<Headless>, prefix: &str| {
-        woken.turned_until(session, |_| {
-            lines.extend(heard.try_iter());
-            lines.iter().any(|said: &String| said.starts_with(prefix))
-        });
-        lines.iter().find(|said| said.starts_with(prefix)).cloned()
-    };
-    // The window's top left; the pointer rests 40 pixels down its middle,
-    // over the strip, where the button comes once the strip is hidden.
-    let corner = (
-        f64::from((i32::try_from(width).expect("a width") - HOVER_WINDOW.0) / 2),
-        f64::from((i32::try_from(height).expect("a height") - HOVER_WINDOW.1) / 2),
-    );
-    let pointed = |session: &mut Session<Headless>, dx: f64| {
-        session.input(
-            Event::Position {
-                time_us: now_us().expect("the clock"),
-                x: corner.0 + f64::from(HOVER_WINDOW.0) / 2.0 + dx,
-                y: corner.1 + 40.0,
-            },
-            now_us().expect("the clock"),
-        );
-    };
-    let shown = said(&mut woken, &mut session, "shown");
-    if shown.is_some() {
-        pointed(&mut session, 0.0);
-    }
-    let hovered = shown.and_then(|_| said(&mut woken, &mut session, "hovered "));
-    // The pointer comes to rest on the button: its tooltip is asked for.
-    if hovered.is_some() {
-        pointed(&mut session, 4.0);
-    }
-    let tooltip = hovered
-        .as_ref()
-        .and_then(|_| said(&mut woken, &mut session, "tooltip"));
-    let ending = ended(child);
-    let _joined = reader.join();
-    assert_eq!(
-        (hovered.as_deref(), tooltip.as_deref()),
-        (Some("hovered pointer"), Some("tooltip")),
-        "the client {ending}"
     );
 }

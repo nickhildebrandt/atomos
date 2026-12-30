@@ -1370,6 +1370,7 @@ mod tests {
             client: None,
             holder: None,
             created_us: 0,
+            inputs: 0,
         }
     }
 
