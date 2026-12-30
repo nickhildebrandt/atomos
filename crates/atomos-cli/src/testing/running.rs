@@ -136,7 +136,8 @@ fn asked_and_recorded(
     let enrolled = enrolling::told(asked.building.keys, (&display, carried), output)?;
     let root = crate::program::cache_root(asked.building.cache)?;
     let testd = asked.building.programs.program(&atomos_programs::TESTD)?;
-    let every = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours)?);
+    let world = carried.world_beside(asked.neighbours)?;
+    let every = Disturbance::chosen(asked.left_out, (world, super::qemu::Clock::under_test()));
     let (disturbing, restarting) = Disturbance::measurable(every, asked.measured.is_some());
     let ((left, left_ids), unbroken) = chosen(asked, carried, &display)?;
     let capture = capturing(carried, &left);
@@ -287,6 +288,8 @@ fn boot<'a>(
             logins,
             stood: Some(made.stood),
             left_out: (!left_ids.is_empty()).then_some(left_ids),
+            // As patient with the image as the run is.
+            slower: super::qemu::Clock::under_test().slower(),
             ..Beside::default()
         },
         unbroken,
