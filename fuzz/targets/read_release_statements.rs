@@ -4,9 +4,10 @@
 //! on 2026-12-24, D-20261224-0010), the first byte choosing: a build's list
 //! of sums, two of them compared -- the input's halves -- a build's
 //! statement, the epoch generator's file the precondition reads, the
-//! command line of `cargo xtask release`, a word a line, and the one
-//! statement of a release, the rest of the input, checked against a fixed
-//! list and its own commit and `CHECKS.txt` written from it. Whatever they
+//! command line of `cargo xtask release`, a word a line, read by the
+//! driver's one tree, and the one statement of a release, the rest of the
+//! input, checked against a fixed list and its own commit and `CHECKS.txt`
+//! written from it. Whatever they
 //! are, a list read is written back to the very bytes it was read from, two
 //! lists agree exactly where they are the same bytes and a refusal names
 //! the artefact or the list, a statement read is read back from what it
@@ -26,9 +27,9 @@ use atomos_ci::release::checks::{CHECKS, published, statement_name};
 use atomos_ci::release::compare::compare;
 use atomos_ci::release::held::rooted;
 use atomos_ci::release::provenance::{Side, Source, Statement, Unattested, released};
-use atomos_ci::release::read_command;
 use atomos_ci::release::sign::SUMS;
 use atomos_ci::release::sums::{Digest, Sums, valid_name};
+use atomos_ci::task::grammar::{PROGRAM, USAGE};
 
 /// The list the release's statement is checked against.
 const LISTED: &[u8] =
@@ -210,9 +211,18 @@ fn exercise(data: &[u8]) {
             let _ = rooted(&String::from_utf8_lossy(rest));
         }
         4 => {
+            // The words after `cargo xtask release`, read by the driver's
+            // one tree: a command, its help, or a usage error.
             let text = String::from_utf8_lossy(rest);
-            let words: Vec<String> = text.split('\n').map(str::to_owned).collect();
-            let _ = read_command(&words);
+            let words: Vec<std::ffi::OsString> = std::iter::once("release")
+                .chain(text.split('\n'))
+                .map(std::ffi::OsString::from)
+                .collect();
+            if let Err(error) =
+                atomos_arguments::read(&PROGRAM, &words, &atomos_arguments::Environment::default())
+            {
+                assert_eq!(error.status, USAGE.status, "a refusal is a usage error");
+            }
         }
         _ => {
             if let Ok(statement) = Statement::read(&String::from_utf8_lossy(rest)) {

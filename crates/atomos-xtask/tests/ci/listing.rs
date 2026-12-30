@@ -3,7 +3,7 @@
 //! The tests a stage runs of a test program, end to end: what its listing
 //! names less what it ignores, the measurements stage's ignored alone, a
 //! listing the driver's `gating` cannot read refused, and the effect
-//! stage's runner, `cargo xtask acceptance`, run with `--ignored` or
+//! stage's runner, `cargo xtask __acceptance`, run with `--ignored` or
 //! without, a test born in its group, and a run asked out of its form.
 
 use atomos_testkit::run::Run;
@@ -113,30 +113,31 @@ fn a_stage_runs_no_ignored_test_by_its_name_and_the_measurements_stage_the_ignor
     }
 }
 
-/// The driver's `gating` read as it is misused, and a listing it cannot
+/// The driver's `__gating` read as it is misused, and a listing it cannot
 /// read refused: no list of tests from what is no program's listing.
 #[test]
 fn the_driver_s_gating_refuses_what_is_no_listing() {
     let fixture = Fixture::new(TOOLS);
+    // Read as GNU's getopt_long reads it: `--module --x` names the module
+    // `--x`, so only what the reader refuses is here.
     for arguments in [
-        &["gating"][..],
-        &["gating", "--ignored"],
-        &["gating", "-x", "y", "z"],
-        &["gating", "--ignored", "--module"],
-        &["gating", "--ignored", "--module", "real_world"],
-        &["gating", "--module", "real_world", "ignored"],
-        &["gating", "--ignored", "--module", "--x", "ignored"],
-        &["gating", "--ignored", "--module", "real_world", "--x"],
+        &["__gating"][..],
+        &["__gating", "--ignored"],
+        &["__gating", "-x", "y", "z"],
+        &["__gating", "--ignored", "--module"],
+        &["__gating", "--ignored", "--module", "real_world"],
+        &["__gating", "--module", "real_world", "ignored"],
+        &["__gating", "--ignored", "--module", "real_world", "--x"],
     ] {
         let said = fixture.xtask(arguments, &[]);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
         assert!(
             said.errors
-                .contains("gating [--ignored [--module <module>]] <ignored>"),
+                .contains("Try 'cargo xtask __gating --help' for more information."),
             "{said:?}"
         );
     }
-    let said = fixture.xtask(&["gating", "/nonexistent/atomos-ignored"], &[]);
+    let said = fixture.xtask(&["__gating", "/nonexistent/atomos-ignored"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors.contains("the ignored tests could not be read"),
@@ -145,7 +146,7 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
     let ignored = fixture.directory.path().join("ignored");
     std::fs::write(&ignored, "running 2 tests\n").expect("written");
     let path = ignored.display().to_string();
-    let said = fixture.xtask(&["gating", &path], &[]);
+    let said = fixture.xtask(&["__gating", &path], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -163,13 +164,13 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
                 .expect("ran"),
         )
     };
-    let said = gated(&["gating", &path], b"a: test\nb: test\n");
+    let said = gated(&["__gating", &path], b"a: test\nb: test\n");
     assert_eq!(
         (said.code, said.output.as_str()),
         (Some(0), "a\n"),
         "{said:?}"
     );
-    let said = gated(&["gating", "--ignored", &path], b"a: test\nb: test\n");
+    let said = gated(&["__gating", "--ignored", &path], b"a: test\nb: test\n");
     assert_eq!(
         (said.code, said.output.as_str()),
         (Some(0), "b\n"),
@@ -179,7 +180,7 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
     // naming it.
     std::fs::write(&ignored, "m::b: test\nc: test\n").expect("written");
     let said = gated(
-        &["gating", "--ignored", "--module", "m", &path],
+        &["__gating", "--ignored", "--module", "m", &path],
         b"a: test\nm::b: test\nc: test\n",
     );
     assert_eq!(
@@ -188,7 +189,7 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
         "{said:?}"
     );
     let said = gated(
-        &["gating", "--ignored", "--module", "gone", &path],
+        &["__gating", "--ignored", "--module", "gone", &path],
         b"a: test\nm::b: test\nc: test\n",
     );
     assert_eq!((said.code, said.output.as_str()), (Some(1), ""), "{said:?}");
@@ -199,9 +200,9 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
     );
     std::fs::write(&ignored, "b: test\n").expect("written");
     // A program whose every test is ignored has none a stage runs by name.
-    let said = gated(&["gating", &path], b"b: test\n");
+    let said = gated(&["__gating", &path], b"b: test\n");
     assert_eq!((said.code, said.output.as_str()), (Some(0), ""), "{said:?}");
-    let said = gated(&["gating", &path], b"a: test\n\xff: test\n");
+    let said = gated(&["__gating", &path], b"a: test\n\xff: test\n");
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -210,7 +211,7 @@ fn the_driver_s_gating_refuses_what_is_no_listing() {
     );
 }
 
-/// `cargo xtask acceptance`, the effect stage's runner, in no run's
+/// `cargo xtask __acceptance`, the effect stage's runner, in no run's
 /// control groups, on a program that writes down what it was asked: with
 /// `--ignored`, the program is asked for the ignored test it names and
 /// keeps what it prints, and without it the test alone -- the measurements
@@ -255,7 +256,7 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
     );
     let asked = |ignored: &[&str]| {
         let mut arguments = vec![
-            "acceptance",
+            "__acceptance",
             &memory,
             "feature",
             "2",
@@ -336,7 +337,7 @@ fn package_in(directory: &std::path::Path) {
     std::fs::write(directory.join("src/lib.rs"), "").expect("written");
 }
 
-/// `cargo xtask control-groups exec`: the driver enters the test's groups
+/// `cargo xtask __control-groups enter`: the driver enters the test's groups
 /// of a run's tree and becomes the program; one that cannot be run leaves
 /// it there, saying why, with 127, and a test entered twice is refused
 /// with 2, as its group is there already.
@@ -353,11 +354,10 @@ fn a_test_is_born_in_its_group_by_the_driver_becoming_its_program() {
     let nowhere = nowhere.to_str().expect("a path in UTF-8");
     let born = |arguments: &[&str]| Said::from(fixture.command(arguments).output().expect("ran"));
     let said = born(&[
-        "control-groups",
-        "exec",
+        "__control-groups",
+        "enter",
         place,
         "a_test",
-        "--",
         nowhere,
         "--exact",
     ]);
@@ -373,12 +373,12 @@ fn a_test_is_born_in_its_group_by_the_driver_becoming_its_program() {
         "the driver's own ID: {procs:?}"
     );
     assert!(scope.join("builds/a_test").is_dir());
-    let said = born(&["control-groups", "exec", place, "a_test", "--", nowhere]);
-    assert_eq!(said.code, Some(2), "{said:?}");
+    let said = born(&["__control-groups", "enter", place, "a_test", nowhere]);
+    assert_eq!(said.code, Some(126), "{said:?}");
     assert!(said.errors.contains("could not be made"), "{said:?}");
 }
 
-/// `cargo xtask control-groups exec` hands the program it becomes the
+/// `cargo xtask __control-groups enter` hands the program it becomes the
 /// variables the run set for the test whole: the file the test tells its
 /// case in and the broker's, which a run of acceptance tests names beside
 /// the test's group -- else a test that picks its case would be timed under
@@ -395,14 +395,7 @@ fn a_test_born_in_its_group_is_told_where_to_name_its_case() {
     let case = directory.path().join("a_test.case");
     let said = Said::from(
         fixture
-            .command(&[
-                "control-groups",
-                "exec",
-                place,
-                "a_test",
-                "--",
-                "/usr/bin/env",
-            ])
+            .command(&["__control-groups", "enter", place, "a_test", "/usr/bin/env"])
             .env(atomos_testkit::case::VARIABLE, &case)
             .env("ATOMOS_MEMORY_BROKER", "/run/broker")
             .output()
@@ -420,10 +413,10 @@ fn a_test_born_in_its_group_is_told_where_to_name_its_case() {
     }
 }
 
-/// `cargo xtask acceptance` refuses a command line out of its form, and a
-/// list of tests that does not read, with 3; a history of what the tests
-/// held that cannot be read, and results that cannot be written, are said,
-/// with 1.
+/// `cargo xtask __acceptance` refuses a command line out of its form with
+/// 3; a list of tests that does not read, a history of what the tests held
+/// that cannot be read, and results that cannot be written, are said, with
+/// 1.
 #[test]
 fn an_acceptance_run_asked_out_of_its_form_runs_nothing() {
     let fixture = Fixture::new(TOOLS);
@@ -439,7 +432,7 @@ fn an_acceptance_run_asked_out_of_its_form_runs_nothing() {
     // The whole form, its jobs at 2; the room is the run's own to read.
     let whole = |jobs: &str, memory: &str| -> Vec<String> {
         [
-            "acceptance",
+            "__acceptance",
             memory,
             "feature",
             jobs,
@@ -463,7 +456,7 @@ fn an_acceptance_run_asked_out_of_its_form_runs_nothing() {
     };
     for (arguments, input) in [
         (
-            vec!["acceptance".to_owned(), memory.clone()],
+            vec!["__acceptance".to_owned(), memory.clone()],
             &b"60\ta\n"[..],
         ),
         (whole("two", &memory), &b"60\ta\n"[..]),
@@ -473,13 +466,24 @@ fn an_acceptance_run_asked_out_of_its_form_runs_nothing() {
             [whole("2", &memory), vec!["--room=8192".to_owned()]].concat(),
             &b"60\ta\n"[..],
         ),
-        (whole("2", &memory), &b"sixty\ta\n"[..]),
-        (whole("2", &memory), &b"60\t\n"[..]),
     ] {
         let said = asked(&arguments, input);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
         assert!(
-            said.errors.contains("acceptance takes <memory>"),
+            said.errors.starts_with("cargo xtask: ")
+                && said
+                    .errors
+                    .contains("Try 'cargo xtask __acceptance --help' for more information."),
+            "{said:?}"
+        );
+    }
+    // A list of tests that does not read is no command line: it fails.
+    for input in [&b"sixty\ta\n"[..], &b"60\t\n"[..]] {
+        let said = asked(&whole("2", &memory), input);
+        assert_eq!(said.code, Some(1), "{said:?}");
+        assert!(
+            said.errors
+                .contains("__acceptance reads each test's deadline in seconds and its name"),
             "{said:?}"
         );
     }

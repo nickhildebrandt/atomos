@@ -436,7 +436,7 @@ pub const ENDS: Ends = Ends {
     failed: "the stage failed",
 };
 
-/// `parts verdict <run>...`: the verdict over the runs named, said, and its
+/// `run verify RUN...`: the verdict over the runs named, said, and its
 /// status.
 pub(super) fn verdict(runs: &[String], output: &Output) -> ExitCode {
     let (evidence, unread) = evidence::gathered(runs);
@@ -482,7 +482,7 @@ mod tests {
         judged(runs, "t1")
     }
 
-    /// The verdict said, as `parts verdict` says it.
+    /// The verdict said, as `run verify` says it.
     fn said(verdict: &Verdict) -> String {
         crate::evidence::said(verdict, &ENDS)
     }

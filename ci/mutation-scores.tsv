@@ -4,7 +4,7 @@
 # out (M0.133), from its
 # newest pass of the continuous job, every part of the crate at one key;
 # then the counts it is made of, the revision of the pass's newest part
-# and when it ended. Written by `cargo xtask continuous import` alone. A
+# and when it ended. Written by `cargo xtask __continuous import` alone. A
 # score only ever rises: a pass that scores lower leaves the row, and is a
 # find. Its target is 100.00 for every crate.
 # kind: data

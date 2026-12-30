@@ -2,7 +2,7 @@
 
 //! The records LLVM's runtime wrote on the measured machines' shares, read
 //! off into a coverage run's directory (measurement 0180, §7), as `cargo
-//! xtask shares`, which the coverage stage's machines start.
+//! xtask __shares`, which the coverage stage's machines start.
 //!
 //! Each measured machine counts onto a share of its own, an ext4 file
 //! system in a file (`<shares>/<name>.ext4`, `atomos_testkit::measured`).

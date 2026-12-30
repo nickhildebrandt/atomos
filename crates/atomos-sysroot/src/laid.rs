@@ -16,7 +16,7 @@
 //! build is not reproducible, a verdict only one key can give; under
 //! another, the recipe -- the code of its module included -- changed since
 //! the pin was made, the pin is of an older recipe, and `cargo xtask
-//! sysroot pin` makes it anew. The pin's bytes made under another key are
+//! sysroot update` makes it anew. The pin's bytes made under another key are
 //! laid: the key moves with every change of the code the recipe's module
 //! reaches -- its epoch, a moved comment included -- and the bytes only
 //! with what the build reads. A build that is not reproducible under a key
@@ -119,7 +119,7 @@ pub enum Unlaid {
     /// another step key than the pin's: the pin is of an older recipe.
     #[error(
         "the pin of {component} is of an older recipe: it was built under the step key {}, and the \
-         facility builds it under {} now; `cargo xtask sysroot pin` makes it anew",
+         facility builds it under {} now; `cargo xtask sysroot update` makes it anew",
         hex::encode(.pinned),
         hex::encode(.built)
     )]
@@ -686,8 +686,8 @@ mod tests {
                 refused.to_string(),
                 format!(
                     "the pin of openzfs is of an older recipe: it was built under the step key \
-                     {}, and the facility builds it under {} now; `cargo xtask sysroot pin` \
-                     makes it anew",
+                     {}, and the facility builds it under {} now; `cargo xtask sysroot \
+                     update` makes it anew",
                     "2a".repeat(32),
                     "3b".repeat(32)
                 )

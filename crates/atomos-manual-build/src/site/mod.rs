@@ -211,14 +211,14 @@ fn walked(directory: &Path, beneath: &str, found: &mut Vec<String>) -> Result<()
     Ok(())
 }
 
-/// The manual built in `manual` by `cargo xtask manual build`, held to
+/// The manual built in `manual` by `cargo xtask build manual`, held to
 /// being one and to lying outside `into`, which a build empties first.
 fn built(manual: &Path, into: &Path) -> Result<(), Error> {
     if !manual.join(crate::manual::BUILT).is_file() {
         return Err(Error::Malformed {
             path: manual.to_owned(),
             why: format!(
-                "it is no manual `cargo xtask manual build` built: it holds no {}",
+                "it is no manual `cargo xtask build manual` built: it holds no {}",
                 crate::manual::BUILT
             ),
         });
@@ -387,7 +387,7 @@ fn destination(source: &Path, into: &Path, target: &Path) -> Result<PathBuf, Err
     }
     write(
         &absolute.join(MARK),
-        b"Built by `cargo xtask site build`: the next build empties this directory and builds \
+        b"Built by `cargo xtask build site`: the next build empties this directory and builds \
           the site into it again.\n",
     )?;
     Ok(absolute)
@@ -1347,9 +1347,9 @@ fn written(
     })
 }
 
-/// `cargo xtask site build`: the website of `workspace` built as
+/// `cargo xtask build site`: the website of `workspace` built as
 /// `settings` say into `public/` of `into`, ready to upload, with the
-/// manual `cargo xtask manual build` built in `manual` copied beneath it
+/// manual `cargo xtask build manual` built in `manual` copied beneath it
 /// and the release in `release`, where one is given; `target`, cargo's
 /// target directory, where a build may empty what it finds.
 pub(crate) fn build(
@@ -1437,7 +1437,7 @@ pub(crate) fn build(
     Ok(())
 }
 
-/// `cargo xtask site pin`: every decision the claims of the site in
+/// `cargo xtask site update`: every decision the claims of the site in
 /// `workspace` were written from, recorded with its SHA-256 in
 /// `site/claims.lock`, once the claims' words are read against them.
 pub(crate) fn pin(workspace: &Path, output: &Output) -> Result<(), Error> {
@@ -1642,7 +1642,7 @@ pub(crate) mod tests {
         release::tests::released(&release::tests::RELEASE)
     }
 
-    /// A manual as `cargo xtask manual build` leaves it, in `manual`: pages
+    /// A manual as `cargo xtask build manual` leaves it, in `manual`: pages
     /// that run a script, set a style and handle an event inline, the
     /// three that are no page of their own, and the mark of its build.
     fn manual(manual: &Path) {
@@ -1826,7 +1826,7 @@ pub(crate) mod tests {
             outcome.notes,
             [
                 "the claim built was written from the decision 0001-a, which is not pinned: run \
-                 `cargo xtask site pin` once its words are read against it",
+                 `cargo xtask site update` once its words are read against it",
                 "the claim planned describes atomos as 1.0 is planned: M1.2 (0 %) not done yet",
             ]
         );
@@ -2616,7 +2616,7 @@ pub(crate) mod tests {
         };
         assert_eq!(
             why,
-            "it is no manual `cargo xtask manual build` built: it holds no .atomos-manual-build"
+            "it is no manual `cargo xtask build manual` built: it holds no .atomos-manual-build"
         );
         manual(&source);
         built(&source, &directory.path().join("site")).expect("a manual, outside the site");

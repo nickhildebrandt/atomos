@@ -11,11 +11,50 @@ use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
 use super::{
-    Error, Host, Installs, Kind, Left, Linked, Malformed, Missing, Pin, Tool, installed, lacking,
-    linking, missing, named, page, provide, read, read_file, said_missing, setup,
+    Error, Host, Installs, Kind, Left, Linked, Malformed, Missing, Pin, Scope, Tool, installed,
+    lacking, linking, missing, named, page, provide, read, read_file, said_missing, setup, state,
 };
 use crate::model::Stage;
 use crate::process::Program;
+
+/// Verifies: CLI-021, `--for`. Technique: partition -- the stages'
+/// words, a word of none, a word that is no text. Oracle:
+/// specification (the stages' words, comma-separated).
+#[test]
+fn a_scope_is_read_of_the_stages_words_alone() {
+    use std::os::unix::ffi::OsStrExt;
+
+    use atomos_arguments::FromArgument;
+    let read = |word: &[u8]| Scope::from_argument(std::ffi::OsStr::from_bytes(word));
+    assert_eq!(
+        read(b"docs,docbuild").map(|scope| scope.0),
+        Ok(vec![Stage::Docs, Stage::Docbuild])
+    );
+    assert!(read(b"pakage").is_err());
+    assert!(read(b"docs,\xff").is_err());
+}
+
+/// Verifies: CLI-041, `doctor --json`'s document. Technique: partition
+/// -- a row `setup` gives, a device it cannot. Oracle: specification
+/// (the list's rows as written; a device only the machine can offer).
+#[test]
+fn the_state_names_each_row_lacking_and_whether_setup_gives_it() {
+    let list = "package\tgit\t-\tall\tci/host-setup.sh\tthe tree\n\
+                device\t/nonexistent/kvm\t-\teffect\tci/host-setup.sh\tmachines\n";
+    let (directory, look) = checkout(list, 0);
+    let lacked = state(directory.path(), &Stage::ALL, &look).expect("looked");
+    let named: Vec<(&str, &str, bool)> = lacked
+        .iter()
+        .map(|row| (row.name.as_str(), row.kind, row.given_by_setup))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("git", "package", true),
+            ("/nonexistent/kvm", "device", false)
+        ]
+    );
+}
 
 const LIST: &str = "# kind\tname\tversion\tstages\tused by\twhy\n\
                     package\tgit\t-\tall\tci/host-setup.sh\tthe tree is read through it\n\
@@ -159,7 +198,7 @@ fn the_setup_installs_what_is_lacking_root_only_for_what_needs_it() {
     );
     assert!(
         !directory.path().join("asked").exists(),
-        "nothing installed by --check"
+        "nothing installed by doctor"
     );
     assert_eq!(
         setup(

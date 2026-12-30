@@ -40,7 +40,7 @@ pub enum Error {
     #[error(
         "the job runs in {}, no scope its processor's controller was handed to; the driver \
          starts it in one (systemd-run --user --scope --slice-inherit -p Delegate=yes): run \
-         it through cargo xtask ci flakes",
+         it through cargo xtask test flakes",
         group.display()
     )]
     Undelegated {
@@ -52,7 +52,7 @@ pub enum Error {
         "the job runs in {}, where a person's apps run ({APPS}): a program under test that \
          tells an app by its unit refuses a process there that runs as no app; the driver \
          starts the job in the slice it runs in itself (systemd-run --slice-inherit), and \
-         cargo xtask ci starts the driver apart from the apps: run it through cargo xtask ci \
+         cargo xtask starts the driver apart from the apps: run it through cargo xtask test \
          flakes",
         group.display()
     )]
@@ -279,7 +279,7 @@ mod tests {
         let refused = Starving::laid(&hierarchy, 41).expect_err("no scope");
         let said = atomos_error::said(&refused);
         assert!(said.contains("gate.service, no scope"), "{said}");
-        assert!(said.contains("cargo xtask ci flakes"), "{said}");
+        assert!(said.contains("cargo xtask test flakes"), "{said}");
         let other = tempfile::tempdir().expect("a directory");
         let hierarchy = stand_in(other.path(), SCOPE, "memory pids\n");
         assert!(matches!(

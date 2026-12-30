@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What two builds of one commit disagree on, kept: `release compare
-//! --evidence <directory>` writes the refusal there first and then
+//! What two builds of one commit disagree on, kept: `release verify
+//! --evidence DIRECTORY` writes the refusal there first and then
 //! `diffoscope`'s report on the first artefact that differs, a finding to
 //! be fixed in a block of its own -- bounded in time ([`WITHIN`]) and in
 //! size ([`LONGEST_REPORT`]). A release is built once (decision 0115 as

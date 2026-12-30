@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask parts`: a part's tests of a target selected as the effect
-//! stage asks for them, the one verdict over the parts' runs, and the
-//! tests' times written from a machine's history -- each as a person or the
-//! stage types it, and each misuse refused (roadmap M0.306).
+//! The effect stage's parts: a part's tests of a target selected as the
+//! effect stage asks for them (`cargo xtask __parts`), the one verdict over
+//! the parts' runs (`cargo xtask run verify`), and the tests' times written
+//! from a machine's history (`cargo xtask build part-times`) -- each as a person
+//! or the stage types it, and each misuse refused (roadmap M0.306).
 
 mod common;
 
@@ -20,12 +21,12 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 const TIMES: &str = "# kind: data\n# columns:\ttarget\ttest\tseconds\n\
                      t/q\ta\t9\nt/q\tb\t7\nt/q\tc\t5\n";
 
-/// `parts` run with `arguments`, `input` on its standard input, and the
+/// The driver run with `arguments`, `input` on its standard input, and the
 /// variable that names where a division goes set to `division`, where one
 /// is given.
 fn parts(arguments: &[&str], input: &[u8], division: Option<&Path>) -> Said {
     let mut run = Run::new(PROGRAM)
-        .args(["parts"].iter().chain(arguments))
+        .args(arguments)
         .env_remove(atomos_ci::partition::DIVISION)
         .stdin(input)
         .timeout(Timeout::Start);
@@ -35,37 +36,96 @@ fn parts(arguments: &[&str], input: &[u8], division: Option<&Path>) -> Said {
     Said::from(run.output().expect("the driver ran"))
 }
 
-// Requirement: M0.306, `parts` takes its three verbs and nothing else.
-// Technique: partition over the misused command lines. Oracle: the usage
-// error's status, 3, and its words.
+// Requirement: M0.306, CLI-001: `build part-times`, `run verify` and `__parts
+// select|ran` take their words and nothing else. Technique: partition over
+// the misused command lines, the former spellings among them. Oracle: the
+// usage error's status, 3, GNU's words for each refusal, and the pointer
+// to the help of the command reached.
 #[test]
-fn a_misused_parts_ends_in_three_and_says_what_it_takes() {
-    for arguments in [
-        &[][..],
-        &["select", "1/2", "t/q"],
-        &["select", "1/2", "t/q", "times", "more"],
-        &["verdict"],
-        &["ran"],
-        &["ran", "t/q", "more"],
-        &["times", "history", "release"],
-        &["what"],
+fn a_misused_command_of_the_parts_ends_in_three_and_says_why() {
+    for (arguments, words, help) in [
+        (&["__parts"][..], "missing command", "__parts"),
+        (
+            &["__parts", "select", "1/2", "t/q"][..],
+            "missing times operand",
+            "__parts select",
+        ),
+        (
+            &["__parts", "select", "1/2", "t/q", "times", "more"][..],
+            "extra operand 'more'",
+            "__parts select",
+        ),
+        (
+            &["__parts", "select", "3/2", "t/q", "times"][..],
+            "invalid argument '3/2' for 'INDEX/COUNT': a part is <index>/<count>",
+            "__parts select",
+        ),
+        (&["run", "verify"][..], "missing run operand", "run verify"),
+        (
+            &["__parts", "ran"][..],
+            "missing target operand",
+            "__parts ran",
+        ),
+        (
+            &["__parts", "ran", "t/q", "more"][..],
+            "extra operand 'more'",
+            "__parts ran",
+        ),
+        (
+            &[
+                "build",
+                "part-times",
+                "--history",
+                "history",
+                "--tier",
+                "release",
+            ][..],
+            "missing target operand",
+            "build part-times",
+        ),
+        (
+            &["build", "part-times", "--tier", "release", "a/b"][..],
+            "missing option '--history'",
+            "build part-times",
+        ),
+        (
+            &[
+                "build",
+                "part-times",
+                "--history",
+                "h",
+                "--tier",
+                "nightly",
+                "a/b",
+            ][..],
+            "invalid argument 'nightly' for '--tier'",
+            "build part-times",
+        ),
+        (
+            &["__parts", "what"][..],
+            "unknown command 'what'",
+            "__parts",
+        ),
+        (&["parts", "verdict"][..], "unknown command 'parts'", ""),
     ] {
         let said = parts(arguments, b"", None);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
+        let pointer = if help.is_empty() {
+            "Try 'cargo xtask --help' for more information.".to_owned()
+        } else {
+            format!("Try 'cargo xtask {help} --help' for more information.")
+        };
         assert!(
-            said.errors.contains(
-                "parts takes: select <index>/<count> <crate>/<target> <times>, ran \
-                 <crate>/<target>, verdict <run>..., or times <history> <tier> \
-                 <crate>/<target>..."
-            ),
-            "{said:?}"
+            said.errors.contains(words) && said.errors.contains(&pointer),
+            "{arguments:?}: {said:?}"
         );
     }
 }
 
 // Requirement: M0.306, a part answers its tests and writes the whole
-// division where the run named; outside a run, or given what is no part,
-// target, file of times or listing, it refuses with why. Technique:
+// division where the run named; outside a run, or given what is no
+// target, file of times or listing, it refuses with why (a word that is
+// no part the tree refuses, above). Technique:
 // partition over each input, the passing case first. Oracle: the
 // division by the rule (partition's worked example) and each refusal's
 // words.
@@ -77,7 +137,7 @@ fn a_part_s_tests_are_selected_and_its_division_written_for_the_run() {
     let times = times.display().to_string();
     let division = directory.path().join("effect-legacy.division");
     let said = parts(
-        &["select", "2/2", "t/q", &times],
+        &["__parts", "select", "2/2", "t/q", &times],
         b"c\nb\na\n",
         Some(&division),
     );
@@ -87,7 +147,7 @@ fn a_part_s_tests_are_selected_and_its_division_written_for_the_run() {
         "{said:?}"
     );
     let said = parts(
-        &["select", "1/2", "t/q", &times],
+        &["__parts", "select", "1/2", "t/q", &times],
         b"a\nb\nc\n\n",
         Some(&division),
     );
@@ -108,25 +168,25 @@ fn a_part_s_tests_are_selected_and_its_division_written_for_the_run() {
         assert_eq!(said.output, "", "{said:?}");
     };
     refused(
-        &["select", "1/2", "t/q", &times],
+        &["__parts", "select", "1/2", "t/q", &times],
         b"a\n",
         None,
         "a part's tests are selected and said within a run of the part",
     );
     refused(
-        &["select", "3/2", "t/q", &times],
-        b"a\n",
-        Some(&division),
-        "not \"3/2\"",
-    );
-    refused(
-        &["select", "1/2", "tq", &times],
+        &["__parts", "select", "1/2", "tq", &times],
         b"a\n",
         Some(&division),
         "not a target, <crate>/<target>: \"tq\"",
     );
     refused(
-        &["select", "1/2", "t/q", "/nonexistent/atomos-times.tsv"],
+        &[
+            "__parts",
+            "select",
+            "1/2",
+            "t/q",
+            "/nonexistent/atomos-times.tsv",
+        ],
         b"a\n",
         Some(&division),
         "/nonexistent/atomos-times.tsv could not be read",
@@ -134,7 +194,13 @@ fn a_part_s_tests_are_selected_and_its_division_written_for_the_run() {
     let malformed = directory.path().join("malformed.tsv");
     std::fs::write(&malformed, "t/q\ta\n").expect("written");
     refused(
-        &["select", "1/2", "t/q", &malformed.display().to_string()],
+        &[
+            "__parts",
+            "select",
+            "1/2",
+            "t/q",
+            &malformed.display().to_string(),
+        ],
         b"a\n",
         Some(&division),
         &format!(
@@ -144,19 +210,19 @@ fn a_part_s_tests_are_selected_and_its_division_written_for_the_run() {
         ),
     );
     refused(
-        &["select", "1/2", "t/q", &times],
+        &["__parts", "select", "1/2", "t/q", &times],
         b"a\n\xff\n",
         Some(&division),
         "the tests could not be read from standard input",
     );
     refused(
-        &["select", "1/2", "t/q", &times],
+        &["__parts", "select", "1/2", "t/q", &times],
         b"a\na\n",
         Some(&division),
         "t/q: the listing names a twice",
     );
     refused(
-        &["select", "1/2", "t/q", &times],
+        &["__parts", "select", "1/2", "t/q", &times],
         b"a\n",
         Some(&directory.path().join("missing/effect-legacy.division")),
         "missing/effect-legacy.division could not be written",
@@ -172,23 +238,23 @@ fn a_part_s_tests_are_selected_and_its_division_written_for_the_run() {
 fn the_tests_a_part_ran_are_written_beside_its_division() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let division = directory.path().join("effect-legacy.division");
-    let said = parts(&["ran", "t/q"], b"c\nb\n\n", Some(&division));
+    let said = parts(&["__parts", "ran", "t/q"], b"c\nb\n\n", Some(&division));
     assert_eq!((said.code, said.output.as_str()), (Some(0), ""), "{said:?}");
-    let said = parts(&["ran", "t/q"], b"", Some(&division));
+    let said = parts(&["__parts", "ran", "t/q"], b"", Some(&division));
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(
         std::fs::read_to_string(&division).expect("the division"),
         "{\"event\":\"ran\",\"target\":\"t/q\",\"ran\":[\"b\",\"c\"]}\n\
          {\"event\":\"ran\",\"target\":\"t/q\",\"ran\":[]}\n"
     );
-    let said = parts(&["ran", "t/q"], b"a\n", None);
+    let said = parts(&["__parts", "ran", "t/q"], b"a\n", None);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
             .contains("a part's tests are selected and said within a run of the part"),
         "{said:?}"
     );
-    let said = parts(&["ran", "tq"], b"a\n", Some(&division));
+    let said = parts(&["__parts", "ran", "tq"], b"a\n", Some(&division));
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -241,11 +307,11 @@ fn events(part: usize, tree: &str, outcome: &str) -> Vec<String> {
     ]
 }
 
-/// `parts verdict` over `runs`, asked in `checkout`.
+/// `run verify` over `runs`, asked in `checkout`.
 fn verdict_in(checkout: &Path, runs: &[&str]) -> Said {
     Said::from(
         Run::new(PROGRAM)
-            .args(["parts", "verdict"].iter().chain(runs))
+            .args(["run", "verify"].iter().chain(runs))
             .current_dir(checkout)
             .timeout(Timeout::Start)
             .output()
@@ -389,17 +455,18 @@ fn the_times_are_written_from_a_machine_s_history() {
     )
     .expect("written");
     let place = history.display().to_string();
-    let said = parts(
-        &[
-            "times",
-            &place,
+    let update = |targets: &[&str]| {
+        let words = [
+            "build",
+            "part-times",
+            "--history",
+            place.as_str(),
+            "--tier",
             "release",
-            "atomos-cli/qemu",
-            "atomos-testkit/qemu",
-        ],
-        b"",
-        None,
-    );
+        ];
+        parts(&[&words[..], targets].concat(), b"", None)
+    };
+    let said = update(&["atomos-cli/qemu", "atomos-testkit/qemu"]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.output.starts_with("# The measured time of each"),
@@ -410,7 +477,7 @@ fn the_times_are_written_from_a_machine_s_history() {
             .ends_with("# kind: data\n# columns:\ttarget\ttest\tseconds\natomos-cli/qemu\tquick\t2.5\natomos-cli/qemu\tslow\t20.0\n"),
         "{said:?}"
     );
-    let said = parts(&["times", &place, "release", "atomos-cli"], b"", None);
+    let said = update(&["atomos-cli"]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -418,6 +485,6 @@ fn the_times_are_written_from_a_machine_s_history() {
         "{said:?}"
     );
     std::fs::create_dir(history.join("acceptance-a-b.tsv")).expect("made");
-    let said = parts(&["times", &place, "release", "a/b"], b"", None);
+    let said = update(&["a/b"]);
     assert_eq!(said.code, Some(1), "{said:?}");
 }

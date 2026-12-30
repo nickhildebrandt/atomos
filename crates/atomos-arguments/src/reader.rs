@@ -261,21 +261,24 @@ fn walk(
                     }
                 }
             }
-            let assigned = distributed(command.operands, &mut operands)?;
-            let read: Vec<&'static Flag> = path
-                .iter()
-                .flat_map(|command| command.flags.iter().copied())
-                .collect();
-            variables(&read, environment, &mut given)?;
-            let invocation = Invocation {
-                path: path.clone(),
-                given,
-                operands,
-                assigned,
-            };
-            invocation.related()?;
-            return Ok(Asked::Run(invocation));
+            return ran(path, given, operands, environment);
         }
+        // A command that runs alone reads its own flags only where it runs
+        // so: where a command beneath it is named, its level reads what that
+        // command takes from above, which refuses them as unrecognised.
+        let (table, switches) = if command.alone && names_beneath(&switches, rest, sealed) {
+            let table: Vec<&'static Flag> = table
+                .into_iter()
+                .filter(|flag| {
+                    flag.scope == Scope::Global
+                        || !command.flags.iter().any(|own| std::ptr::eq(*own, *flag))
+                })
+                .collect();
+            let switches = self::switches(&table);
+            (table, switches)
+        } else {
+            (table, switches)
+        };
         let mut scanner = Scanner::new(&switches, rest, Order::RequireOrder);
         if !sealed {
             while let Some(item) = scanner.next_before_operand() {
@@ -293,6 +296,9 @@ fn walk(
         }
         let remaining = scanner.rest();
         let Some(word) = remaining.first() else {
+            if command.alone {
+                return ran(path, given, Vec::new(), environment);
+            }
             return Err(Refusal::MissingCommand);
         };
         let Some(next) = command
@@ -314,6 +320,49 @@ fn walk(
         path.push(next);
         rest = &remaining[1..];
     }
+}
+
+/// The run of the command at the end of `path`, given `given` and the
+/// words `operands`: the operands assigned to its declared ones, the
+/// variables of the flags not given read, the relations held.
+fn ran(
+    path: &[&'static Command],
+    mut given: Vec<Given>,
+    mut operands: Vec<OsString>,
+    environment: &Environment,
+) -> Result<Asked, Refusal> {
+    let command = path[path.len() - 1];
+    let assigned = distributed(command.operands, &mut operands)?;
+    let read: Vec<&'static Flag> = path
+        .iter()
+        .flat_map(|command| command.flags.iter().copied())
+        .collect();
+    variables(&read, environment, &mut given)?;
+    let invocation = Invocation {
+        path: path.to_vec(),
+        given,
+        operands,
+        assigned,
+    };
+    invocation.related()?;
+    Ok(Asked::Run(invocation))
+}
+
+/// Whether `words`, read at a level whose scanner's table is `switches`,
+/// name a command after their options: a word left once the options are
+/// read, or any word after `--` where the options were ended above. A word
+/// the table refuses names none: the scan of the level refuses it.
+fn names_beneath(switches: &[Switch<usize>], words: &[OsString], sealed: bool) -> bool {
+    if sealed {
+        return !words.is_empty();
+    }
+    let mut probe = Scanner::new(switches, words, Order::RequireOrder);
+    while let Some(item) = probe.next_before_operand() {
+        if item.is_err() {
+            return false;
+        }
+    }
+    !probe.rest().is_empty()
 }
 
 /// The flags a level reads: its own, the global ones above, `--help`, and
@@ -915,6 +964,87 @@ mod tests {
 
     fn names(path: &[&Command]) -> Vec<&'static str> {
         path.iter().map(|command| command.name).collect()
+    }
+
+    /// Verifies: REQ-ARG-3. Technique: state-transition (a level that runs
+    /// alone: no word after its options, a command named after none, after
+    /// a global flag, after its own flag, after `--`, a help asked; a level
+    /// that does not, left without a command). Oracle: specification
+    /// (`git stash` runs alone; a flag of the level's own is the level's
+    /// alone, so a command named after it does not take it).
+    #[test]
+    fn a_level_that_runs_alone_runs_where_no_command_is_named_and_keeps_its_flags() {
+        static KEEP: Flag = Flag::long("keep", "keep what was staged");
+        static LOUD: Flag = Flag::long("loud", "say more").global();
+        static PUSH: Command = Command::named("push", "Put it away");
+        static STASH: Command = Command {
+            flags: &[&KEEP, &LOUD],
+            commands: &[&PUSH],
+            alone: true,
+            ..Command::named("stash", "Put it away, or another verb")
+        };
+        static TOP: Command = Command {
+            commands: &[&STASH, &ADMIN],
+            ..Command::named("git", "A program")
+        };
+        static STASHING: Program = Program {
+            root: &TOP,
+            usage: 2,
+            exits: &[],
+        };
+        let read = |given: &[&str]| read(&STASHING, &words(given), &Environment::default());
+        let Ok(Asked::Run(alone)) = read(&["stash", "--keep", "--loud"]) else {
+            panic!("stash alone is no run");
+        };
+        assert_eq!(names(&alone.path), ["git", "stash"]);
+        assert!(alone.flag(&KEEP) && alone.flag(&LOUD));
+        let Ok(Asked::Run(bare)) = read(&["stash"]) else {
+            panic!("stash with nothing is no run");
+        };
+        assert_eq!(
+            (names(&bare.path), bare.given.len()),
+            (vec!["git", "stash"], 0)
+        );
+        let Ok(Asked::Run(pushed)) = read(&["stash", "--loud", "push"]) else {
+            panic!("a global flag before the command is refused");
+        };
+        assert_eq!(names(&pushed.path), ["git", "stash", "push"]);
+        assert!(pushed.flag(&LOUD));
+        let Ok(Asked::Run(sealed)) = read(&["stash", "--", "push"]) else {
+            panic!("a command after -- is refused");
+        };
+        assert_eq!(names(&sealed.path), ["git", "stash", "push"]);
+        // Options ended above the command: every word after is a command or
+        // an operand, so `push` is named beneath, and nothing runs alone.
+        let Ok(Asked::Run(above)) = read(&["--", "stash", "push"]) else {
+            panic!("a command beneath, options ended above, is refused");
+        };
+        assert_eq!(names(&above.path), ["git", "stash", "push"]);
+        let Ok(Asked::Run(above_alone)) = read(&["--", "stash"]) else {
+            panic!("stash alone, options ended above, is no run");
+        };
+        assert_eq!(names(&above_alone.path), ["git", "stash"]);
+        let refused = read(&["stash", "--keep", "push"])
+            .map(|_| ())
+            .map_err(|error| error.refusal);
+        assert_eq!(
+            refused,
+            Err(Refusal::Scan(Refused::Unrecognised(OsString::from("keep"))))
+        );
+        let refused = read(&["stash", "--bogus"])
+            .map(|_| ())
+            .map_err(|error| error.refusal);
+        assert_eq!(
+            refused,
+            Err(Refusal::Scan(Refused::Unrecognised(OsString::from(
+                "bogus"
+            ))))
+        );
+        assert!(
+            matches!(read(&["stash", "--help", "push"]), Ok(Asked::Help(path)) if path.len() == 2)
+        );
+        let refused = read(&["admin"]).map(|_| ()).map_err(|error| error.refusal);
+        assert_eq!(refused, Err(Refusal::MissingCommand));
     }
 
     /// Verifies: REQ-ARG-3. Technique: state-transition (each level, each

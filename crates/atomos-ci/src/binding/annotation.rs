@@ -775,12 +775,12 @@ fn source(binding: &Binding, headers: &Headers) -> Vec<String> {
 fn command(binding: &Binding, clang: &[String]) -> Vec<String> {
     let mut lines = vec![
         "//".to_owned(),
+        "// Do not edit: change bindings.list or bindings.h and run".to_owned(),
         format!(
-            "// Do not edit: change bindings.list or bindings.h and run `cargo xtask binding {}`",
+            "// `cargo xtask build binding {}` (atomos-ci's binding), which does",
             binding.name()
         ),
-        "// (atomos-ci's binding), which does all that follows. In this crate's".to_owned(),
-        "// directory, it runs".to_owned(),
+        "// all that follows. In this crate's directory, it runs".to_owned(),
         "//".to_owned(),
         "//   LIBCLANG_PATH=/usr/lib/llvm-19/lib bindgen bindings.h \\".to_owned(),
     ];
@@ -1620,7 +1620,9 @@ mod tests {
             "{pam}"
         );
         assert!(
-            pam.contains("run `cargo xtask binding atomos-pam`"),
+            lines.contains(
+                &"// `cargo xtask build binding atomos-pam` (atomos-ci's binding), which does"
+            ),
             "{pam}"
         );
         assert!(

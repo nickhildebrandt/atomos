@@ -4,7 +4,7 @@
 # The manual's diagrams rendered (decision 0087, CONTRIBUTING §8a): every
 # manual/diagrams/<name>.dot drawn by Graphviz to SVG, by the recipe
 # manual/diagrams.recipe, as <target>/manual/diagrams/<key>.svg, where
-# `cargo xtask manual build` and `check` read it and draw it into the page
+# `cargo xtask build manual` and `verify` read it and draw it into the page
 # that names it. Graphviz is a program of its own, so the CI scripting runs
 # it and the task never does (§3).
 #

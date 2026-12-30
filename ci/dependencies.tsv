@@ -1,6 +1,6 @@
 # The judgements of every direct dependency of the workspace and of the
 # fuzz targets (the owner, 2026-12-20; roadmap M3.101; CONTRIBUTING §4,
-# C-DEPS-1): a row each, from which `cargo xtask generate dependencies`
+# C-DEPS-1): a row each, from which `cargo xtask build generated dependencies`
 # writes docs/dependencies.md beside what the locks say -- the version, the
 # crates of ours that use it, what it alone brings into the lock's graph and
 # what is beneath it, counted, never written here.

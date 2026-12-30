@@ -21,7 +21,7 @@
 //!   macro's body included -- a `proptest!` block's tests;
 //! - `mutation in <column>` -- a mutation as cargo-mutants names it, whose
 //!   function ([`mutated`]) the file of the row's `<column>` names as a
-//!   word -- the rule by which `cargo xtask continuous import` strikes a
+//!   word -- the rule by which `cargo xtask __continuous import` strikes a
 //!   survivor of code that is gone, the same function;
 //! - `user of <column>` -- the file that starts or uses what the row's
 //!   `<column>` names: `<path>`, the file naming the column's value as a
@@ -107,7 +107,7 @@ const DEFINES: [&str; 9] = [
 /// The lists a program writes, each with the command that strikes a row
 /// of code that is gone: the list's own writer's rule, run without the
 /// router's results.
-const STRUCK_BY: &[(&str, &str)] = &[("ci/mutants-survived.tsv", "cargo xtask continuous strike")];
+const STRUCK_BY: &[(&str, &str)] = &[("ci/mutants-survived.tsv", "cargo xtask campaign prune")];
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
@@ -1001,7 +1001,7 @@ mod tests {
             gone,
             [
                 "ci/mutants-survived.tsv:4:0: names crates/a/src/lib.rs, which the tree does not \
-                 have: the list's writer strikes the row: run `cargo xtask continuous strike`, \
+                 have: the list's writer strikes the row: run `cargo xtask campaign prune`, \
                  never by hand (C-LISTS-3, \u{a7}10)"
             ]
         );
@@ -1103,8 +1103,8 @@ mod tests {
             said_of(2),
             [
                 "ci/mutants-survived.tsv:4:0: names the function gone, which crates/a/src/lib.rs \
-                 no longer names: the list's writer strikes the row: run `cargo xtask continuous \
-                 strike`, never by hand (C-LISTS-3, \u{a7}10)"
+                 no longer names: the list's writer strikes the row: run `cargo xtask campaign \
+                 prune`, never by hand (C-LISTS-3, \u{a7}10)"
             ]
         );
         assert!(

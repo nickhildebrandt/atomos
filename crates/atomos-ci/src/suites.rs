@@ -13,7 +13,7 @@
 //! test target be gated, the `#![cfg(feature = "...")]` at the head of its
 //! file ([`atomos_conformance::target_gates`]). A target is in the suite its
 //! gates give it ([`Suite::of`]), and the stages of the shell script ask
-//! the driver for the targets of their suite (`cargo xtask suites <suite>`):
+//! the driver for the targets of their suite (`cargo xtask __suites <suite>`):
 //! a target added is run where its suite runs, without a word written
 //! anywhere else.
 //!
@@ -122,6 +122,25 @@ pub const LISTED: [Suite; 4] = [
     Suite::FeatureGated,
 ];
 
+/// The words of the [`LISTED`] suites, in its order: written from
+/// [`Suite::word`], so that a suite listed needs no line of the grammar's.
+const LISTED_WORDS: [&str; LISTED.len()] = {
+    let mut words = [""; LISTED.len()];
+    let mut index = 0;
+    while index < words.len() {
+        words[index] = LISTED[index].word();
+        index += 1;
+    }
+    words
+};
+
+// The suites the stages of the shell script name to the driver
+// (`cargo xtask __suites <SUITE>`), by the words `Suite::word` gives.
+impl atomos_arguments::Choice for Suite {
+    const NAMES: &'static [&'static [&'static str]] = &crate::task::grammar::choices(&LISTED_WORDS);
+    const VALUES: &'static [Self] = &LISTED;
+}
+
 impl Suite {
     /// The suite of a target gated on `gates`, the features §5d rule 33
     /// names; none for a set no rule gives a suite.
@@ -183,7 +202,7 @@ impl Suite {
     /// The word the suite is written with, on the command line and in the
     /// listing.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Ordinary => "ordinary",
             Self::Network => "network",
@@ -885,10 +904,40 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
 
-    use super::{Inventory, Suite, Within, judged};
+    use super::{Inventory, LISTED, Suite, Within, judged};
     use crate::deps::metadata::{Metadata, Package, Resolve, Target};
     use crate::model::{Stage, Tier};
     use crate::run::Outcome;
+
+    /// Verifies: M3.221, the driver is asked for a suite by the word the
+    /// suite is said with. Technique: the whole domain. Oracle:
+    /// [`Suite::word`] and [`LISTED`], each read through `__suites`.
+    #[test]
+    fn a_listed_suite_is_asked_for_by_its_word() {
+        let read = |words: &[&str]| {
+            let words: Vec<std::ffi::OsString> =
+                words.iter().map(std::ffi::OsString::from).collect();
+            atomos_arguments::read(
+                &crate::task::grammar::PROGRAM,
+                &words,
+                &atomos_arguments::Environment::default(),
+            )
+        };
+        for suite in LISTED {
+            let Ok(atomos_arguments::Asked::Run(invocation)) = read(&["__suites", suite.word()])
+            else {
+                panic!("{}: a run", suite.word());
+            };
+            assert_eq!(
+                crate::task::operand::<Suite>(&invocation, 0).ok(),
+                Some(suite)
+            );
+        }
+        let Err(refused) = read(&["__suites", Suite::Ordinary.word()]) else {
+            panic!("a suite no stage asks for is refused");
+        };
+        assert_eq!(refused.status, 3);
+    }
 
     fn set(features: &[&str]) -> BTreeSet<String> {
         features

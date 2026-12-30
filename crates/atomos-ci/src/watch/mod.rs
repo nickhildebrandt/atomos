@@ -602,10 +602,10 @@ mod tests {
                 (
                     "ci/generated.tsv",
                     "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[source:]\t[part:]\t[unmarked:]\t[held:]\twhy\n\
-                     crates/atomos-p/src/generated/\tcargo xtask generate p\tcrates/atomos-p/x/\tthe code\n\
+                     crates/atomos-p/src/generated/\tcargo xtask build generated p\tcrates/atomos-p/x/\tthe code\n\
                      crates/atomos-p/x/pins.yaml\tcargo xtask p update\tthe releases\theld: a check\tthe pins\n\
-                     crates/atomos-p/src/generated/two/\tcargo xtask generate p\tcrates/atomos-p/x/\tmore\n\
-                     crates/atomos-pq/src/generated/\tcargo xtask generate pq\tcrates/atomos-pq/x/\tanother's\n",
+                     crates/atomos-p/src/generated/two/\tcargo xtask build generated p\tcrates/atomos-p/x/\tmore\n\
+                     crates/atomos-pq/src/generated/\tcargo xtask build generated pq\tcrates/atomos-pq/x/\tanother's\n",
                 ),
                 ("Cargo.lock", &lock(&[("dep", "0.1.0")])),
                 ("fuzz/Cargo.lock", &lock(&[])),
@@ -659,7 +659,7 @@ mod tests {
         // Each command once, of the crate's own files alone.
         assert_eq!(
             watched[1].generators,
-            ["cargo xtask generate p", "cargo xtask p update"]
+            ["cargo xtask build generated p", "cargo xtask p update"]
         );
         assert_eq!(watched[0].generators, Vec::<String>::new());
     }

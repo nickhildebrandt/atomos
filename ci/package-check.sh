@@ -35,7 +35,7 @@
 #    of the manual's desktop part there, as manual/src/SUMMARY.md names
 #    them, each with the search index it loads; the page of third-party
 #    notices; and every link and anchor of it followed in the unpacked
-#    package, offline (`atomos-manual-build manual links`).
+#    package, offline (`atomos-manual-build validate manual --pages`).
 # 3. Installed as a user installs it, `apt install ./atomos_<version>_amd64.deb`,
 #    on a new Debian 13 made for the check with mmdebstrap in a user
 #    namespace, no root and no virtual machine (ci/package-machine.sh):
@@ -103,7 +103,7 @@ done
 . "$REPO_ROOT/ci/release-flags.sh"
 listed="$(release_set "$REPO_ROOT")" || exit 1
 # And the atomos Desktop's, which the package carries in its tree at
-# /usr/lib/atomos/desktop (gathered by `cargo xtask release programs`),
+# /usr/lib/atomos/desktop (gathered by `cargo xtask build programs`),
 # each in the directory the list names for it, built with its profile: the
 # same list, read once.
 PROGRAMS=()
@@ -364,7 +364,7 @@ while IFS= read -r line; do
 done <<<"$found"
 [ -f "$manual/reference/third-party-notices.html" ] \
     || failed "the manual has no page of third-party notices, reference/third-party-notices.html"
-if ! followed="$(CARGO_TARGET_DIR="$target" "$target/release/atomos-manual-build" manual links "$manual" 2>&1)"; then
+if ! followed="$(CARGO_TARGET_DIR="$target" "$target/release/atomos-manual-build" validate manual --pages "$manual" 2>&1)"; then
     printf '%s\n' "$followed" | sed 's/^/    /' >&2
     failed "the manual in the package has a link that leads nowhere (above)"
 fi
@@ -386,7 +386,7 @@ status=0
 # hands its hooks a pipe by number, which dash's `cat >&N` refuses past 9
 # ("Bad fd number", mmdebstrap's status 25), and every descriptor this
 # script inherits -- the CI driver's jobserver among them -- pushes that
-# pipe's number up: under `cargo xtask ci` it was 10 (2026-12-22; with
+# pipe's number up: under `cargo xtask publish` it was 10 (2026-12-22; with
 # seven descriptors held open, 15, and failed so; with none, it passed).
 # shellcheck disable=SC2016 # expanded by the shell that runs each hook
 (cd "$WORK" && for descriptor in /proc/self/fd/*; do

@@ -199,9 +199,18 @@ fn as_written(pages: &Path, source: &Path) -> Vec<String> {
 /// the next build may empty it.
 pub(super) const MARK: &str = ".atomos-manual-build";
 
-/// What [`MARK`] says, to whoever finds it.
-const MARKED: &str = "Built by `cargo xtask manual`: the next build empties this directory and \
-                      builds the manual into it again.\n";
+/// The command of `cargo xtask`'s tree that builds the manual, its words
+/// after the program's name, which [`MARK`] names.
+pub(crate) const BUILT_BY: &[&str] = &["build", "manual"];
+
+/// What [`MARK`] says, to whoever finds it: the command [`BUILT_BY`] names.
+fn marked() -> String {
+    format!(
+        "Built by `cargo xtask {}`: the next build empties this directory and builds the manual \
+         into it again.\n",
+        BUILT_BY.join(" ")
+    )
+}
 
 /// The roadmap of `workspace`, whose rows a section of the desktop's
 /// chapter may await: empty where the workspace has none, and why where it
@@ -247,7 +256,7 @@ pub(super) fn build(
     let mut config = config(root)?;
     runs_nothing(&config)?;
     let into = destination(root, into, target)?;
-    write(&into.join(MARK), MARKED.as_bytes())?;
+    write(&into.join(MARK), marked().as_bytes())?;
     into.clone_into(&mut config.build.build_dir);
     let mut book = MDBook::load_with_config(root, config)
         .map_err(|error| Error::Book(atomos_error::said(error.as_ref())))?;
@@ -265,7 +274,7 @@ pub(super) fn build(
     }
     built.map_err(|error| Error::Book(atomos_error::said(error.as_ref())))?;
     // mdBook emptied the directory before it wrote the pages.
-    write(&into.join(MARK), MARKED.as_bytes())?;
+    write(&into.join(MARK), marked().as_bytes())?;
     for (id, picture) in &found.pictures {
         write(
             &into.join(pictures::BUILT).join(format!("{id}.png")),
@@ -408,7 +417,7 @@ fn runs_nothing(config: &Config) -> Result<(), Error> {
     } else {
         Err(Error::Faults(vec![format!(
             "book.toml: {} would have mdBook run a program; the manual is built by `cargo xtask \
-             manual` alone, with the HTML renderer (§3)",
+             build manual` alone, with the HTML renderer (§3)",
             named.join(", ")
         )]))
     }
@@ -827,7 +836,7 @@ mod tests {
             refused.to_string(),
             "the manual breaks 1 of its rules (CONTRIBUTING §8a):\n  book.toml: \
              [preprocessor.mermaid], [output.pdf] would have mdBook run a program; the manual is \
-             built by `cargo xtask manual` alone, with the HTML renderer (§3)"
+             built by `cargo xtask build manual` alone, with the HTML renderer (§3)"
         );
         assert!(!into.exists());
     }

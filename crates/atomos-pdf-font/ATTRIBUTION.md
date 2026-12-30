@@ -319,7 +319,7 @@ The watch reads the commits after the one followed that touch a file
 followed (hayro writes `<crate>: <summary>`, and those of `hayro-font:`
 and `hayro-cmap:` are this crate's to read), and the `deps` stage fails
 where an advisory names the release by which the commit is judged.
-`cargo xtask adopted compare` holds the kept files to any later release or
+`cargo xtask component verify` holds the kept files to any later release or
 commit, a line each file it changed.
 
 ### What is atomos's own throughout

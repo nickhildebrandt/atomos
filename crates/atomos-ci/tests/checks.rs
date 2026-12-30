@@ -645,7 +645,7 @@ fn every_stage_lists_a_test_program_through_the_driver_s_gating() {
     assert!(
         bodies["tests_to_run"]
             .iter()
-            .any(|line| line.contains("| \"$ATOMOS_CI_DRIVER\" gating ")),
+            .any(|line| line.contains("| \"$ATOMOS_CI_DRIVER\" __gating ")),
         "tests_to_run no longer hands the listing to the driver's gating"
     );
     for (name, lines) in &bodies {
@@ -678,7 +678,7 @@ fn a_part_of_the_effect_stage_runs_the_driver_s_share_and_says_what_it_ran() {
     };
     let selected = after(
         0,
-        "listing=\"$(printf '%s\\n' \"${tests[@]}\" | \"$ATOMOS_CI_DRIVER\" parts select",
+        "listing=\"$(printf '%s\\n' \"${tests[@]}\" | \"$ATOMOS_CI_DRIVER\" __parts select",
     );
     assert!(
         body[selected + 1]
@@ -693,7 +693,7 @@ fn a_part_of_the_effect_stage_runs_the_driver_s_share_and_says_what_it_ran() {
     );
     let none = after(taken, "none of its tests is part $ATOMOS_CI_PART's");
     assert!(
-        body[none + 1].contains("\"$ATOMOS_CI_DRIVER\" parts ran \"$crate/$name\" </dev/null"),
+        body[none + 1].contains("\"$ATOMOS_CI_DRIVER\" __parts ran \"$crate/$name\" </dev/null"),
         "a part with no share says not that it ran none: {}",
         body[none + 1]
     );
@@ -704,7 +704,7 @@ fn a_part_of_the_effect_stage_runs_the_driver_s_share_and_says_what_it_ran() {
     );
     after(
         finished,
-        "printf '%s\\n' \"${finished[@]}\" | \"$ATOMOS_CI_DRIVER\" parts ran \"$crate/$name\"",
+        "printf '%s\\n' \"${finished[@]}\" | \"$ATOMOS_CI_DRIVER\" __parts ran \"$crate/$name\"",
     );
 }
 
@@ -733,7 +733,7 @@ fn a_slow_acceptance_test_is_run_again_at_once_and_judged_again() {
     let again = &bodies["acceptance_again"];
     for asked in [
         "run_acceptance \"$dir\"",
-        "| \"$ATOMOS_CI_DRIVER\" judge \"$history\" \"$KEPT\" \"${ATOMOS_CI_TREE:--}\"",
+        "| \"$ATOMOS_CI_DRIVER\" validate times --history \"$history\" --tier \"$KEPT\" --tree \"${ATOMOS_CI_TREE:--}\"",
         "keep_time \"$history\"",
         "slow-again)",
     ] {
@@ -766,14 +766,16 @@ fn a_listing_is_told_from_a_message_that_names_one() {
         "    out=$($binary --list --format terse)"
     ));
     assert!(lists_a_test_program("    true | $1 --list"));
-    assert!(!lists_a_test_program("    cargo xtask ci \"\" --list"));
-    assert!(!lists_a_test_program("    cargo xtask ci --list"));
+    assert!(!lists_a_test_program(
+        "    cargo xtask validate \"\" --list"
+    ));
+    assert!(!lists_a_test_program("    cargo xtask stage list"));
     assert!(!lists_a_test_program("    \"$binary\"--list"));
     assert!(!lists_a_test_program("    true"));
     let script = "\
 tests_to_run() {
     # \"$1\" --list in a comment
-    \"$1\" --list --format terse | \"$ATOMOS_CI_DRIVER\" gating \"$ignored\"
+    \"$1\" --list --format terse | \"$ATOMOS_CI_DRIVER\" __gating \"$ignored\"
 }
 ";
     assert_eq!(bodies(script)["tests_to_run"].len(), 1);
@@ -929,9 +931,9 @@ fn the_network_suite_lays_the_corpus_for_its_readers_and_fails_where_they_are_un
         format!(
             "#!/bin/sh\n\
              case \"$1 $2\" in\n\
-             'suites network') printf 'reads\\tnetwork\\tcorpus\\nplain\\tnetwork\\twire\\n' ;;\n\
-             'pdf-corpus readers') [ -e '{refuse}' ] && exit 1; echo reads ;;\n\
-             'pdf-corpus lay') printf '%s\\n' \"$*\" >>'{asked}'; echo '{store}' ;;\n\
+             '__suites network') printf 'reads\\tnetwork\\tcorpus\\nplain\\tnetwork\\twire\\n' ;;\n\
+             '__corpus list') [ -e '{refuse}' ] && exit 1; echo reads ;;\n\
+             '__corpus lay') printf '%s\\n' \"$*\" >>'{asked}'; echo '{store}' ;;\n\
              esac\n",
             refuse = place.path().join("refuse").display(),
             asked = place.path().join("asked").display(),
@@ -974,7 +976,7 @@ fn the_network_suite_lays_the_corpus_for_its_readers_and_fails_where_they_are_un
     assert!(said.ends_with("returned 0\n"), "{said}");
     assert_eq!(
         std::fs::read_to_string(place.path().join("asked")).expect("laid"),
-        "pdf-corpus lay /history/pdf-corpus.tsv release release\n"
+        "__corpus lay /history/pdf-corpus.tsv release release\n"
     );
     std::fs::write(place.path().join("refuse"), "").expect("written");
     let said = bashed(&body, place.path(), &environment);

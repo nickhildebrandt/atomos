@@ -1073,7 +1073,7 @@ The daemon of the machine under test, run as its unit
 own, nor a daemon run off a machine, as its own tests run it on a host,
 nor one whose round is [deferred](#asked-on-its-line), whose readiness would
 count the wait for its line -- says just before its first round's summary
-what coming up took the machine: the half of `cargo xtask bench`'s image scenarios that
+what coming up took the machine: the half of `cargo xtask scenario verify`'s image scenarios that
 only the guest can read (roadmap M0.44, [docs/ci.md](../ci.md) "The
 images"), which the bench takes from the image's transcript `atomos test`
 keeps beside its console (`ATOMOS_TEST_CONSOLES`). No answer reader takes these lines for an
