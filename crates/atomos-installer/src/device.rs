@@ -1597,7 +1597,7 @@ mod tests {
         // Oracle: REQ-STORAGE-348, the label's serial said where the two
         // differ.
         let directory = tempfile::tempdir().expect("a directory");
-        let sys = directory.path().join("8:16");
+        let sys = directory.path().join("sdb");
         let device = sys.join("device");
         std::fs::create_dir_all(&device).expect("made");
         std::fs::write(device.join("vendor"), "SEAGATE \n").expect("written");
@@ -1628,7 +1628,7 @@ mod tests {
         // 2026-12-28); one that comes out, named by its USB device's
         // serial, is not. Oracle: the ruling.
         let directory = tempfile::tempdir().expect("a directory");
-        let sys = directory.path().join("8:32");
+        let sys = directory.path().join("sdc");
         let scsi = directory
             .path()
             .join("usb1/1-2/1-2:1.0/host0/target0:0:0/0:0:0:0");

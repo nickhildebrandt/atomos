@@ -745,6 +745,10 @@ profile "atomos-ingress-assessment" {
   /run/atomos-ingress/protected/private/port r,
   /sys/class/net/ r,
   /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/ifindex r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/iflink r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan_port/ifindex r,
+  /sys/devices/virtual/net/lan/ifindex r,
+  /sys/devices/virtual/net/lan/iflink r,
   /sys/devices/virtual/net/lo/ifindex r,
   /sys/devices/virtual/net/private/ifindex r,
   /sys/devices/virtual/net/private/iflink r,
@@ -837,9 +841,12 @@ profile "atomos-ingress@guests" {
   # What its trace recorded it reading, executing and connecting to.
   /sys/class/net/ r,
   /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/guests/ifindex r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/guests/iflink r,
   /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/ifindex r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan_port/ifindex r,
   /sys/devices/virtual/net/guests/ifindex r,
   /sys/devices/virtual/net/guests/iflink r,
+  /sys/devices/virtual/net/lan/ifindex r,
   /sys/devices/virtual/net/lo/ifindex r,
   /sys/devices/virtual/net/private/ifindex r,
 }
@@ -889,7 +896,10 @@ profile "atomos-ingress@servers" {
   # What its trace recorded it reading, executing and connecting to.
   /sys/class/net/ r,
   /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/ifindex r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan_port/ifindex r,
   /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/servers/ifindex r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/servers/iflink r,
+  /sys/devices/virtual/net/lan/ifindex r,
   /sys/devices/virtual/net/lo/ifindex r,
   /sys/devices/virtual/net/private/ifindex r,
   /sys/devices/virtual/net/servers/ifindex r,
@@ -941,7 +951,10 @@ profile "atomos-ingress@staff" {
   # What its trace recorded it reading, executing and connecting to.
   /sys/class/net/ r,
   /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/ifindex r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan_port/ifindex r,
   /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/staff/ifindex r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/staff/iflink r,
+  /sys/devices/virtual/net/lan/ifindex r,
   /sys/devices/virtual/net/lo/ifindex r,
   /sys/devices/virtual/net/private/ifindex r,
   /sys/devices/virtual/net/staff/ifindex r,
@@ -1131,6 +1144,8 @@ profile "atomos-keyring" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
   # What its trace recorded it reading, executing and connecting to.
+  /efi/EFI/ATOMOS/vault/master r,
+  /efi/EFI/ATOMOS/vault/unlock r,
   /etc/atomos/credentials.d/ r,
   /etc/atomos/credentials.d/atomos-time-serve r,
   /etc/atomos/credentials.d/ssh r,
@@ -2067,6 +2082,7 @@ profile "atomos-time" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
   # What its trace recorded it reading, executing and connecting to.
+  "/usr/share/ca-certificates/**" r,
   /etc/ssl/certs/ r,
   /etc/ssl/certs/ca-certificates.crt r,
   /etc/ssl/openssl.cnf r,

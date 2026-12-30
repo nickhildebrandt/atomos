@@ -48,14 +48,19 @@ const TRACE: &str = include_str!("../../data/apparmor-trace.tsv");
 /// # Errors
 ///
 /// [`Error::Unsupported`] for a path its manifest names that a profile
-/// cannot say ([`atomos_program_manifest::Unsayable`]), naming it.
+/// cannot say ([`atomos_program_manifest::Unsayable`]), naming it; and for
+/// a row of the trace that does not read ([`Unread`]), said whole.
 pub(super) fn compiled(service: &Service) -> Result<Option<SystemFile>, Error> {
     if service.program.class() != Class::System {
         return Ok(None);
     }
+    let observed = traced(TRACE, &service.program.name).map_err(|unread| Error::Unsupported {
+        module: ID,
+        problem: atomos_error::said(&unread),
+    })?;
     let profile = service
         .program
-        .profile(&handed(service), &traced(TRACE, &service.program.name))
+        .profile(&handed(service), &observed)
         .map_err(|unsayable| Error::Unsupported {
             module: ID,
             problem: atomos_error::said(&unsayable),
@@ -176,37 +181,116 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     })
 }
 
-/// What `trace` -- [`TRACE`]'s form -- recorded of the profile `name`'s
-/// reads, executions and connections: its own rows, and, for an instance
-/// of a template (`<template>@<instance>`), the template's (`<template>@`),
-/// each `%i` in them the instance.
-fn traced(trace: &str, name: &str) -> Vec<Observed> {
+/// The accesses of a trace's row a profile is compiled with, as
+/// [`Observed`]: a read, an execution, a connection to a local socket.
+const GRANTED: [&str; 3] = ["read", "execute", "connect"];
+
+/// The accesses of a trace's row no trace grants: each one the service's
+/// manifest does not say yet -- a file written, a capability, a socket, a
+/// signal, a reading of another process, a mount, anything else the kernel
+/// mediates.
+const UNGRANTED: [&str; 7] = [
+    "file",
+    "capability",
+    "network",
+    "signal",
+    "ptrace",
+    "mount",
+    "other",
+];
+
+/// The form of the rows of the system services' trace
+/// (crates/atomos-modules/data/apparmor-trace.tsv), by which its one
+/// writer, the QEMU test of their profiles, writes each row and the unit
+/// builder reads it, so that no row reads otherwise than it was written
+/// (coretech-r93 A93-1): the profile, the access, what it reached -- three
+/// columns a tab apart, none empty, none holding a tab or a line's end.
+pub const TRACE_FORM: atomos_tsv::Form<3> = atomos_tsv::Form::new(["profile", "access", "reached"]);
+
+/// A line of a trace the unit builder cannot read as a row: refused whole,
+/// never passed over, since a row that read otherwise than it was written
+/// could grant what nobody wrote (coretech-r93 A93-1).
+#[derive(Debug, thiserror::Error)]
+#[error("line {line} of the AppArmor trace, {row:?}, is no row of it: {why}")]
+pub(super) struct Unread {
+    /// Its line, counted from one.
+    line: usize,
+    /// The line, as the trace holds it.
+    row: String,
+    /// What makes it none.
+    why: String,
+}
+
+/// What `trace` -- [`TRACE`]'s form, [`TRACE_FORM`] -- recorded of the
+/// profile `name`'s reads, executions and connections: its own rows, and,
+/// for an instance of a template (`<template>@<instance>`), the template's
+/// (`<template>@`), each `%i` in them the instance. The rows of an access
+/// of [`UNGRANTED`] are passed over by name: no trace grants them.
+///
+/// # Errors
+///
+/// [`Unread`] for the first line of the trace, whoever's row it is, that
+/// is no row of [`TRACE_FORM`]; that holds a control character; whose
+/// access is neither of [`GRANTED`] nor of [`UNGRANTED`]; or that grants
+/// what is no absolute path.
+fn traced(trace: &str, name: &str) -> Result<Vec<Observed>, Unread> {
     let instance = name
         .split_once('@')
         .filter(|(_, instance)| !instance.is_empty())
         .map(|(template, instance)| (format!("{template}@"), instance));
-    trace
-        .lines()
-        .filter(|line| !line.starts_with('#'))
-        .filter_map(|line| {
-            let mut fields = line.splitn(3, '\t');
-            let (profile, access, reached) = (fields.next()?, fields.next()?, fields.next()?);
-            // A template's rows are its instances': `%i` names none in
-            // the template itself.
-            let reached = if profile == name && !name.ends_with('@') {
-                reached.to_owned()
-            } else {
-                let (template, instance) = instance.as_ref()?;
-                (profile == template).then(|| reached.replace("%i", instance))?
-            };
-            match access {
-                "read" => Some(Observed::Read(reached)),
-                "execute" => Some(Observed::Executed(reached)),
-                "connect" => Some(Observed::Connected(reached)),
-                _ => None,
+    let unread = |line: usize, why: String| Unread {
+        line,
+        row: trace
+            .lines()
+            .nth(line.saturating_sub(1))
+            .unwrap_or_default()
+            .to_owned(),
+        why,
+    };
+    let mut observed = Vec::new();
+    for row in TRACE_FORM.rows(trace) {
+        let atomos_tsv::Fields {
+            line,
+            values: [profile, access, reached],
+        } = row.map_err(|refused| unread(refused.line, refused.misfit.to_string()))?;
+        if [profile, access, reached]
+            .iter()
+            .any(|value| value.chars().any(char::is_control))
+        {
+            return Err(unread(line, "it holds a control character".to_owned()));
+        }
+        if !GRANTED.contains(&access) && !UNGRANTED.contains(&access) {
+            return Err(unread(
+                line,
+                format!("its access `{access}` is none the trace knows"),
+            ));
+        }
+        if GRANTED.contains(&access) && !reached.starts_with('/') {
+            return Err(unread(
+                line,
+                "it grants what is no absolute path".to_owned(),
+            ));
+        }
+        // A template's rows are its instances': `%i` names none in the
+        // template itself.
+        let reached = if profile == name && !name.ends_with('@') {
+            reached.to_owned()
+        } else {
+            match &instance {
+                Some((template, instance)) if profile == template => {
+                    reached.replace("%i", instance)
+                }
+                _ => continue,
             }
-        })
-        .collect()
+        };
+        match access {
+            "read" => observed.push(Observed::Read(reached)),
+            "execute" => observed.push(Observed::Executed(reached)),
+            "connect" => observed.push(Observed::Connected(reached)),
+            _ => {}
+        }
+    }
+    Ok(observed)
 }
 
 /// What `service`'s unit hands its program beside its manifest: the
@@ -299,25 +383,9 @@ mod tests {
     use super::super::serving::Serving;
     use super::super::sockets::{Framing, Listening};
     use super::super::{Service, render, written_by};
-    use super::{TRACE, handed, loader, loader_beside, traced, unsayable};
-
-    /// The accesses of [`TRACE`] a profile is compiled with, as
-    /// `Observed`: a read, an execution, a connection to a local socket.
-    const GRANTED: [&str; 3] = ["read", "execute", "connect"];
-
-    /// The accesses of [`TRACE`] no trace grants: each one the service's
-    /// manifest does not say yet -- a file written, a capability, a socket,
-    /// a signal, a reading of another process, a mount, anything else the
-    /// kernel mediates.
-    const UNGRANTED: [&str; 7] = [
-        "file",
-        "capability",
-        "network",
-        "signal",
-        "ptrace",
-        "mount",
-        "other",
-    ];
+    use super::{
+        GRANTED, TRACE, TRACE_FORM, UNGRANTED, handed, loader, loader_beside, traced, unsayable,
+    };
 
     /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle:
     /// specification.
@@ -335,8 +403,8 @@ mod tests {
                      thing\tcapability\tchown\n\
                      thing\texecute\t/usr/bin/true\n\
                      thing\tfile\t/var/lib/thing/x w\n\
-                     thing\tconnect\t/run/dbus/system_bus_socket\n\
-                     thing\tread\n";
+                     thing\tconnect\t/run/dbus/system_bus_socket\n";
+        let traced = |trace, name| traced(trace, name).expect("a trace that reads");
         assert_eq!(
             traced(trace, "thing"),
             [
@@ -365,6 +433,71 @@ mod tests {
         assert_eq!(traced(templated, "kea@"), []);
     }
 
+    /// Verifies: STD-SEC-38, M4.9 (coretech-r93 A93-1). Technique:
+    /// partition over how a line fails to read as a row: a column missing,
+    /// one too many, an empty one, a carriage return, another control
+    /// character, an access the trace does not know, a grant of no path --
+    /// each of another profile's row too. Oracle: specification (the
+    /// trace's form, `TRACE_FORM`, and the vocabulary its writer writes).
+    ///
+    /// A line of the trace that does not read is refused, said whole with
+    /// its line and why, whoever's row it is -- never passed over, so that
+    /// a row read otherwise than it was written grants nothing; the
+    /// accesses that grant nothing read, and are passed over by name.
+    #[test]
+    fn a_row_of_the_trace_that_does_not_read_is_refused_whole_never_passed_over() {
+        for (row, why) in [
+            ("thing\tread", "has no column `reached`"),
+            (
+                "thing\tread\t/etc/passwd\textra",
+                "has more columns than its 3",
+            ),
+            ("thing\tread\t ", "has the column `reached` empty"),
+            ("\tread\t/etc/passwd", "has the column `profile` empty"),
+            (
+                "thing\tread\t/etc/pass\rwd",
+                "has a carriage return in the column `reached`",
+            ),
+            (
+                "thing\tread\t/etc/pass\u{1b}wd",
+                "it holds a control character",
+            ),
+            (
+                "thing\twrite\t/etc/passwd",
+                "its access `write` is none the trace knows",
+            ),
+            (
+                "thing\tread\tetc/passwd",
+                "it grants what is no absolute path",
+            ),
+            ("other\tread", "has no column `reached`"),
+            (
+                "other\tgrant\t/etc/shadow",
+                "its access `grant` is none the trace knows",
+            ),
+        ] {
+            let trace = format!("# the trace\nthing\tread\t/etc/localtime\n{row}\n");
+            let unread = traced(&trace, "thing").expect_err(row);
+            assert_eq!(unread.line, 3, "{row:?}");
+            let said = unread.to_string();
+            assert!(
+                said.starts_with(&format!(
+                    "line 3 of the AppArmor trace, {row:?}, is no row of it: "
+                )),
+                "{said}"
+            );
+            assert!(said.contains(why), "{said}");
+        }
+        // The accesses no trace grants read, and are passed over by name.
+        let ungranted = UNGRANTED.iter().fold(String::new(), |mut trace, access| {
+            trace.push_str("thing\t");
+            trace.push_str(access);
+            trace.push_str("\t/etc/shadow w\n");
+            trace
+        });
+        assert_eq!(traced(&ungranted, "thing").expect("rows that read"), []);
+    }
+
     /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle:
     /// specification.
     ///
@@ -377,21 +510,24 @@ mod tests {
             .lines()
             .filter(|line| !line.starts_with('#'))
             .collect();
-        for row in &rows {
-            let fields: Vec<&str> = row.split('\t').collect();
-            assert_eq!(fields.len(), 3, "{row:?}");
+        for row in TRACE_FORM.rows(TRACE) {
+            let [_, access, reached] = row.expect("a row of the trace's form").values;
             assert!(
-                !fields[0].is_empty()
-                    && (GRANTED.contains(&fields[1]) || UNGRANTED.contains(&fields[1]))
-                    && !fields[2].is_empty(),
-                "{row:?}"
+                GRANTED.contains(&access) || UNGRANTED.contains(&access),
+                "{access}"
             );
             // What a profile is compiled with is a path it can say.
             assert!(
-                !GRANTED.contains(&fields[1]) || fields[2].starts_with('/'),
-                "{row:?}"
+                !GRANTED.contains(&access) || reached.starts_with('/'),
+                "{reached}"
             );
         }
+        // Every whole line of the trace was written by its form.
+        assert_eq!(
+            TRACE_FORM.rows(TRACE).count(),
+            rows.len(),
+            "a blank line among the rows"
+        );
         assert!(rows.is_sorted() && rows.windows(2).all(|pair| pair[0] != pair[1]));
     }
 
@@ -435,6 +571,42 @@ mod tests {
         assert!(
             realtime.contains(&"atomos-realtime\tread\t/run/systemd/users/%U"),
             "{realtime:?}"
+        );
+    }
+
+    /// Verifies: STD-SEC-38, M4.9. Technique: partition over the
+    /// directories of roots, the trust module's two. Oracle: specification
+    /// (update-ca-certificates(8): the hashed links of `/etc/ssl/certs`
+    /// lead to the roots there).
+    ///
+    /// No row of the trace names a root of the trust store by its file:
+    /// which root a service opens is the one its server's chain ends in, or
+    /// the first its store's check finds -- each said by its directory's
+    /// token, `%R`, which the profile compiles to everything beneath it
+    /// (`atomos_program_manifest::TRACED_STEPS`).
+    #[test]
+    fn no_row_of_the_trace_names_a_root_of_the_trust_store_by_its_file() {
+        let directories = [
+            crate::trust::bundle::DISTRIBUTED,
+            crate::trust::bundle::LOCAL,
+        ];
+        for row in TRACE.lines().filter(|line| !line.starts_with('#')) {
+            let reached = row.splitn(3, '\t').nth(2).unwrap_or_default();
+            for directory in directories {
+                let beneath = reached
+                    .strip_prefix(directory)
+                    .and_then(|rest| rest.strip_prefix('/'));
+                assert!(
+                    beneath.is_none_or(|rest| rest.is_empty() || rest == "%R"),
+                    "{row:?} names a root beneath {directory}"
+                );
+            }
+        }
+        assert!(
+            TRACE
+                .lines()
+                .any(|line| line == "atomos-time\tread\t/usr/share/ca-certificates/%R"),
+            "the time service's roots"
         );
     }
 

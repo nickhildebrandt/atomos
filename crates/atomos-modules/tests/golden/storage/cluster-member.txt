@@ -169,11 +169,13 @@ profile "atomos-pool-create-data" {
   ptrace (readby),
   # What its trace recorded it reading, executing and connecting to.
   /etc/hostid r,
+  /etc/ssl/openssl.cnf r,
   /sys/class/block/ r,
   /sys/devices/pci0000:00/0000:00:02.0/virtio0/ r,
   /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/ r,
   /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/dev r,
   /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/logical_block_size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/physical_block_size r,
   /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/removable r,
   /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda1/partition r,
   /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda2/partition r,
@@ -258,6 +260,7 @@ profile "atomos-pool-import-data" {
   /efi/EFI/ATOMOS/members.id r,
   /efi/EFI/ATOMOS/pools.id r,
   /etc/hostid r,
+  /etc/ssl/openssl.cnf r,
   /sys/class/block/ r,
   /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/ r,
   /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/logical_block_size r,
@@ -335,6 +338,8 @@ profile "atomos-pool-lost-data" {
   signal (send, receive) peer="atomos-pool-lost-data",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /run/atomos-pools/held/ r,
 }
 == /etc/apparmor.d/atomos-pool-reserve-data  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-pool-reserve-data service, compiled from its manifest as its unit is (decision 0323).

@@ -215,13 +215,17 @@ pub struct Grant {
     pub rules: Vec<Rule>,
 }
 
-/// The tokens a trace writes for the steps of a path that name a person or
-/// a login session (crates/atomos-modules/data/apparmor-trace.tsv), each
-/// with the `AppArmor` pattern a profile says in its place
-/// (apparmor.d(5), "Globbing"): `%U`, a person's user ID, any step that
-/// begins with a digit, as every user ID does; `%L`, a login session's ID,
-/// any step. In a path a trace recorded, a `%` is a token's alone.
-pub const TRACED_STEPS: [(&str, &str); 2] = [("%U", "[0-9]*"), ("%L", "*")];
+/// The tokens a trace writes for the steps of a path that name a person, a
+/// login session or a root of the machine's trust store
+/// (crates/atomos-modules/data/apparmor-trace.tsv), each with the
+/// `AppArmor` pattern a profile says in its place (apparmor.d(5),
+/// "Globbing"): `%U`, a person's user ID, any step that begins with a
+/// digit, as every user ID does; `%L`, a login session's ID, any step;
+/// `%R`, the rest of a path beneath a directory of roots, every file and
+/// directory there -- which root a program opens is the one a server's
+/// chain ends in, or the first its store's check finds, never one a profile
+/// can name. In a path a trace recorded, a `%` is a token's alone.
+pub const TRACED_STEPS: [(&str, &str); 3] = [("%U", "[0-9]*"), ("%L", "*"), ("%R", "**")];
 
 /// An access a trace of the program recorded on a running machine: a file
 /// it read, a program it executed, or a local socket it connected to by
@@ -588,10 +592,12 @@ impl Compiler<'_> {
     }
 
     /// A path a trace recorded, said: each step's token that stands for a
-    /// person's user ID or a login session's ID ([`TRACED_STEPS`]) the
-    /// pattern of every one, the rest as [`Self::said`] says it. A profile
-    /// that named the test guest's person or session would refuse everyone
-    /// else (archreview-r144-9 (b)).
+    /// person's user ID, a login session's ID or a root of the trust store
+    /// ([`TRACED_STEPS`]) the pattern of every one, the rest as
+    /// [`Self::said`] says it. A profile that named the test guest's person
+    /// or session would refuse everyone else (archreview-r144-9 (b)), and
+    /// one that named the root its trace's server chained to, every other
+    /// server.
     fn said_traced(&self, path: &str) -> Result<String, Unsayable> {
         let said = self.said(path, "")?;
         Ok(TRACED_STEPS

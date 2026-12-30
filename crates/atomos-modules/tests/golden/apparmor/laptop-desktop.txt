@@ -168,6 +168,10 @@ profile "atomos-ingress-assessment" {
   /run/atomos-ingress/protected/private/port r,
   /sys/class/net/ r,
   /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/ifindex r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/iflink r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan_port/ifindex r,
+  /sys/devices/virtual/net/lan/ifindex r,
+  /sys/devices/virtual/net/lan/iflink r,
   /sys/devices/virtual/net/lo/ifindex r,
   /sys/devices/virtual/net/private/ifindex r,
   /sys/devices/virtual/net/private/iflink r,
@@ -218,9 +222,12 @@ profile "atomos-ingress@home" {
   # What its trace recorded it reading, executing and connecting to.
   /sys/class/net/ r,
   /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/home/ifindex r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/home/iflink r,
   /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/ifindex r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan_port/ifindex r,
   /sys/devices/virtual/net/home/ifindex r,
   /sys/devices/virtual/net/home/iflink r,
+  /sys/devices/virtual/net/lan/ifindex r,
   /sys/devices/virtual/net/lo/ifindex r,
   /sys/devices/virtual/net/private/ifindex r,
 }
@@ -385,6 +392,7 @@ profile "atomos-realtime" {
   # What its trace recorded it reading, executing and connecting to.
   "/run/systemd/sessions/*" r,
   "/run/systemd/users/[0-9]*" r,
+  "/sys/fs/cgroup/user.slice/user-[0-9]*.slice/" r,
   "/sys/fs/cgroup/user.slice/user-[0-9]*.slice/session-*.scope/cgroup.procs" r,
   "/sys/fs/cgroup/user.slice/user-[0-9]*.slice/user@[0-9]*.service/session.slice/pipewire-pulse.service/cgroup.procs" r,
   "/sys/fs/cgroup/user.slice/user-[0-9]*.slice/user@[0-9]*.service/session.slice/pipewire.service/cgroup.procs" r,
@@ -749,7 +757,9 @@ profile "atomos-ssh-host-key-seal" {
   # What its trace recorded it reading, executing and connecting to.
   /etc/ssl/openssl.cnf r,
   /run/systemd/tpm2-pcr-public-key.pem r,
+  /run/systemd/tpm2-srk-public-key.tpm2b_public r,
   /sys/devices/LNXSYSTM:00/LNXSYBUS:00/MSFT0101:00/tpm/tpm0/pcr-sha256/12 r,
+  /sys/devices/LNXSYSTM:00/LNXSYBUS:00/MSFT0101:00/tpm/tpm0/pcr-sha256/7 r,
   /usr/bin/cat mrix,
   /usr/lib/locale/C.utf8/LC_ADDRESS r,
   /usr/lib/locale/C.utf8/LC_COLLATE r,
@@ -823,6 +833,7 @@ profile "atomos-time" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
   # What its trace recorded it reading, executing and connecting to.
+  "/usr/share/ca-certificates/**" r,
   /etc/ssl/certs/ r,
   /etc/ssl/certs/ca-certificates.crt r,
   /etc/ssl/openssl.cnf r,

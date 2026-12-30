@@ -153,6 +153,8 @@ profile "atomos-keyring" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
   # What its trace recorded it reading, executing and connecting to.
+  /efi/EFI/ATOMOS/vault/master r,
+  /efi/EFI/ATOMOS/vault/unlock r,
   /etc/atomos/credentials.d/ r,
   /etc/atomos/credentials.d/atomos-time-serve r,
   /etc/atomos/credentials.d/ssh r,

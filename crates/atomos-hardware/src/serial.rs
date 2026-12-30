@@ -9,9 +9,11 @@
 //! on the disk identity, option B; roadmap M19.67).
 //!
 //! **Where the kernel shows it** ([`shown`]): a disk's own -- a virtio
-//! disk's `serial` -- else what its SCSI device answers in its pages of
-//! vital product data: a SATA disk's unit serial number of page 0x80, as
-//! libata answers for it from IDENTIFY; any other's identifier as
+//! disk's `serial` -- else, for a disk the kernel names a SCSI disk's
+//! (`sd`, `sr`, `cciss`, as udev asks only them), what its SCSI device
+//! answers in its pages of vital product data: a SATA disk's unit serial
+//! number of page 0x80, as libata answers for it from IDENTIFY; any
+//! other's identifier as
 //! `scsi_id` chooses it, page 0x83's first in its order -- a SAS disk's
 //! world-wide name -- before page 0x80's ([`scsi_identifier`]), its
 //! label's serial said beside it ([`label`]) -- else the nearest
@@ -163,8 +165,10 @@ pub fn shown(at: &Path) -> Result<Option<Shown>, Unread> {
     let on_usb = device.as_deref().is_some_and(below_usb);
     // A USB disk that comes out is named by `usb_id` alone: `ata_id` is
     // asked only of one that does not (rules line 69), `scsi_id` of none
-    // (line 75: `usb_id`, line 72, always sets `ID_SERIAL`).
-    if !(on_usb && comes_out(at)?) {
+    // (line 75: `usb_id`, line 72, always sets `ID_SERIAL`). Neither is
+    // asked of a disk the kernel names otherwise than a SCSI disk: a
+    // virtio disk's device shows its bus's `vendor`, no answer to INQUIRY.
+    if asked_as_scsi(at) && !(on_usb && comes_out(at)?) {
         if on_usb || answers_ata(at)? {
             if let Some(serial) = unit_serial(at)? {
                 // `ata_id` reads the 20 bytes of IDENTIFY's serial
@@ -416,6 +420,27 @@ const ATA_SERIAL: usize = 20;
 /// [`shown`] tells by the bridge.
 fn answers_ata(at: &Path) -> Result<bool, Unread> {
     Ok(crate::inventory::said(&at.join("device/vendor"))?.as_deref() == Some(b"ATA"))
+}
+
+/// The kernel names of the disks udev asks `ata_id` or `scsi_id` of, by
+/// their beginning (rules lines 61, 69, 75 and 76: `sd*`, `sr*`,
+/// `cciss*`).
+const SCSI_NAMES: [&[u8]; 3] = [b"sd", b"sr", b"cciss"];
+
+/// Whether the disk at `at` is one udev asks `ata_id` or `scsi_id` of: its
+/// kernel's name, the last step of its directory's real path, one of
+/// [`SCSI_NAMES`]. A virtio, `NVMe` or MMC disk is asked neither, and its
+/// device's `vendor`, where it has one, is never read as an answer to
+/// INQUIRY.
+fn asked_as_scsi(at: &Path) -> bool {
+    std::fs::canonicalize(at)
+        .ok()
+        .and_then(|real| real.file_name().map(std::ffi::OsStr::to_owned))
+        .is_some_and(|name| {
+            SCSI_NAMES
+                .iter()
+                .any(|scsi| name.as_encoded_bytes().starts_with(scsi))
+        })
 }
 
 /// Whether the SCSI device at `device` is below a USB device.
@@ -860,7 +885,7 @@ mod tests {
         let at = directory.path();
         let controller = at.join("pci/nvme/nvme0");
         std::fs::create_dir_all(&controller).expect("made");
-        let sys = at.join("259:0");
+        let sys = at.join("sda");
         std::fs::create_dir_all(&sys).expect("made");
         assert_eq!(shown(&sys).expect("read"), None, "nothing shown");
         std::os::unix::fs::symlink(&controller, sys.join("device")).expect("a link");
@@ -963,7 +988,7 @@ mod tests {
             std::fs::write(device.join("idVendor"), "0781\n").expect("written");
         }
         std::fs::write(hub.join("serial"), "0000:00:14.0\n").expect("written");
-        let sys = directory.path().join("8:0");
+        let sys = directory.path().join("sda");
         std::fs::create_dir_all(&sys).expect("made");
         std::os::unix::fs::symlink(&scsi, sys.join("device")).expect("a link");
         assert_eq!(shown(&sys).expect("read"), None, "the hub's is no disk's");
@@ -1018,6 +1043,46 @@ mod tests {
         );
     }
 
+    /// Verifies: M19.67, REQ-STORAGE-348. Technique: partition over the
+    /// kernel's name of a disk without a serial of its own: a SCSI disk's
+    /// (`sd`, `sr`, `cciss`), reached by its name or by its numbers' link,
+    /// and a virtio, an `NVMe` and an MMC disk's. Oracle: specification
+    /// (systemd 257.13's 60-persistent-storage.rules, lines 61, 75 and 76:
+    /// `ata_id` and `scsi_id` are asked of `sd*`, `sr*` and `cciss*`
+    /// alone).
+    ///
+    /// The device of a disk udev asks neither is never read as a SCSI
+    /// device's: a virtio disk's `vendor` is its bus's, no answer to
+    /// INQUIRY -- here one that would read as libata's, with a page 0x80
+    /// beside it, names no disk that is no SCSI disk.
+    #[test]
+    fn only_a_disk_the_kernel_names_a_scsi_disk_is_asked_as_one() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let device = at.join("devices/answering");
+        put(&device, "vendor", b"ATA     \n");
+        put(&device, "vpd_pg80", b"\x00\x80\x00\x14     WD-WCC6Y0000001");
+        for (name, named) in [
+            ("sda", true),
+            ("sr0", true),
+            ("cciss!c0d0", true),
+            ("vda", false),
+            ("nvme0n1", false),
+            ("mmcblk0", false),
+        ] {
+            let sys = at.join("block").join(name);
+            std::fs::create_dir_all(&sys).expect("made");
+            std::os::unix::fs::symlink(&device, sys.join("device")).expect("a link");
+            let read = shown(&sys).expect("read");
+            assert_eq!(read.is_some(), named, "{name}: {read:?}");
+            // The same disk reached by its numbers, as /sys/dev/block
+            // links it.
+            let numbers = at.join(format!("{name}-numbers"));
+            std::os::unix::fs::symlink(&sys, &numbers).expect("a link");
+            assert_eq!(shown(&numbers).expect("read"), read, "{name}");
+        }
+    }
+
     /// Verifies: M19.67, REQ-STORAGE-348. Technique: partition, boundary. Oracle: reference (systemd 257.13's own SCSI identifier program, its source).
     #[test]
     fn a_scsi_disk_is_named_as_scsi_id_names_it_by_page_0x83_before_page_0x80() {
@@ -1034,7 +1099,7 @@ mod tests {
         let at = directory.path();
         let scsi = at.join("host0/target0:0:0/0:0:0:0");
         std::fs::create_dir_all(&scsi).expect("made");
-        let sys = at.join("8:0");
+        let sys = at.join("sda");
         std::fs::create_dir_all(&sys).expect("made");
         std::os::unix::fs::symlink(&scsi, sys.join("device")).expect("a link");
         put(&scsi, "vendor", b"QEMU    \n");

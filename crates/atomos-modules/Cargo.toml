@@ -260,6 +260,10 @@ atomos-time = { workspace = true }
 # the clock synchronised, which the time module's path unit waits for: its
 # one definition, beside the record's (decision 0207).
 atomos-time-record = { workspace = true }
+# The system services' AppArmor trace, a list that grants, read by the
+# one reader of tab-separated values in the form its writer writes it by,
+# its columns declared once (coretech-r93 A93-1, roadmap M0.296).
+atomos-tsv = { workspace = true }
 # Unbound's control socket, which the resolver's configuration names and the
 # threat feeds' loader tells it over: one place, as the ingress module's
 # names are with its loader (decision 0313).

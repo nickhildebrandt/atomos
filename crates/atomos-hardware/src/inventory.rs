@@ -1634,18 +1634,19 @@ pub(crate) mod tests {
             ))
         );
         // What the kernel never writes there is refused, naming the file.
-        for (file, contents) in [
-            ("nguid", &b"0025385b\n"[..]),
-            ("eui", b"00 25\n"),
-            ("device/vpd_pg80", b"\0\x83\0\x01x"),
+        // A page 0x80 is asked of a SCSI disk alone, as udev asks it.
+        for (disk, file, contents) in [
+            ("nvme0n1", "nguid", &b"0025385b\n"[..]),
+            ("nvme0n1", "eui", b"00 25\n"),
+            ("sda", "device/vpd_pg80", b"\0\x83\0\x01x"),
         ] {
             let root = tempfile::tempdir().expect("a directory");
             let blocks = root.path().join("sys/block");
-            put(&blocks, "nvme0n1/size", "8\n");
+            put(&blocks, &format!("{disk}/size"), "8\n");
             if file != "device/vpd_pg80" {
-                put(&blocks, "nvme0n1/device/serial", "S\n");
+                put(&blocks, &format!("{disk}/device/serial"), "S\n");
             }
-            put(&blocks, &format!("nvme0n1/{file}"), contents);
+            put(&blocks, &format!("{disk}/{file}"), contents);
             let error = crate::disk::disks(root.path()).expect_err("refused");
             assert!(error.path().ends_with(file), "{}", error.path().display());
         }

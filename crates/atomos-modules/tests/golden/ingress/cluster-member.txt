@@ -83,6 +83,10 @@ profile "atomos-ingress-assessment" {
   /run/atomos-ingress/protected/private/port r,
   /sys/class/net/ r,
   /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/ifindex r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/iflink r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan_port/ifindex r,
+  /sys/devices/virtual/net/lan/ifindex r,
+  /sys/devices/virtual/net/lan/iflink r,
   /sys/devices/virtual/net/lo/ifindex r,
   /sys/devices/virtual/net/private/ifindex r,
   /sys/devices/virtual/net/private/iflink r,
@@ -133,9 +137,12 @@ profile "atomos-ingress@lab" {
   # What its trace recorded it reading, executing and connecting to.
   /sys/class/net/ r,
   /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lab/ifindex r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lab/iflink r,
   /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/ifindex r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan_port/ifindex r,
   /sys/devices/virtual/net/lab/ifindex r,
   /sys/devices/virtual/net/lab/iflink r,
+  /sys/devices/virtual/net/lan/ifindex r,
   /sys/devices/virtual/net/lo/ifindex r,
   /sys/devices/virtual/net/private/ifindex r,
 }

@@ -871,6 +871,31 @@ fn a_traced_person_or_session_is_said_by_its_pattern_never_by_its_number() {
     );
 }
 
+/// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification
+/// (apparmor.d(5), "Globbing").
+///
+/// A traced read of a root of the trust store is said by its directory and
+/// the pattern of everything beneath it, `**`: the root a program opens is
+/// the one its server's chain ends in, so that a profile that named the
+/// root its trace saw would refuse every server certified by another.
+#[test]
+fn a_traced_root_of_the_trust_store_is_said_by_its_directory_never_by_its_file() {
+    let observed = [
+        Observed::Read("/usr/local/share/ca-certificates/%R".to_owned()),
+        Observed::Read("/usr/share/ca-certificates/%R".to_owned()),
+    ];
+    let profile = plain()
+        .profile(&Handed::default(), &observed)
+        .expect("a sayable profile");
+    assert_eq!(
+        grant(&profile, "What its trace recorded"),
+        [
+            file("\"/usr/local/share/ca-certificates/**\"", Access::Read),
+            file("\"/usr/share/ca-certificates/**\"", Access::Read),
+        ]
+    );
+}
+
 /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification.
 #[test]
 fn a_path_is_said_as_itself_quoted_and_escaped_where_apparmor_would_read_it_otherwise() {

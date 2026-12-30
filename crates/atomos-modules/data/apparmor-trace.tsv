@@ -10,9 +10,16 @@
 # of its template (`<name>@`), the instance's name in a path as `%i`. A
 # person's user ID and a login session's ID in a path are said as `%U` and
 # `%L`, which the unit builder compiles to patterns, so that no profile
-# names the test guest's person or session (archreview-r144-9 (b)). Not
-# edited by hand. A row: the profile, a tab, the access, a tab, what it
-# reached.
+# names the test guest's person or session (archreview-r144-9 (b)). A
+# root of the trust store read -- a file beneath /usr/share/ca-certificates
+# or /usr/local/share/ca-certificates, where the hashed links of
+# /etc/ssl/certs lead -- is said as its directory's `%R`, which the unit
+# builder compiles to all beneath it: the root a service opens is the one
+# its server's chain ends in, or the first its store's check finds, and
+# no profile names one. A new row of a service whose profile is enforced
+# is a fault of the product, said first and apart; one of any other
+# service is to be judged before it is written in. Not edited by hand. A
+# row: the profile, a tab, the access, a tab, what it reached.
 atomos-connection-table	read	/etc/atomos/connection-share
 atomos-device-errors-data	execute	/usr/sbin/zpool
 atomos-device-errors-data	read	/etc/hostid
@@ -41,6 +48,10 @@ atomos-ingress-assessment	read	/run/atomos-ingress/protected/lan/port
 atomos-ingress-assessment	read	/run/atomos-ingress/protected/private/port
 atomos-ingress-assessment	read	/sys/class/net/
 atomos-ingress-assessment	read	/sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/ifindex
+atomos-ingress-assessment	read	/sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/iflink
+atomos-ingress-assessment	read	/sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan_port/ifindex
+atomos-ingress-assessment	read	/sys/devices/virtual/net/lan/ifindex
+atomos-ingress-assessment	read	/sys/devices/virtual/net/lan/iflink
 atomos-ingress-assessment	read	/sys/devices/virtual/net/lo/ifindex
 atomos-ingress-assessment	read	/sys/devices/virtual/net/private/ifindex
 atomos-ingress-assessment	read	/sys/devices/virtual/net/private/iflink
@@ -55,9 +66,12 @@ atomos-ingress-clients	read	/var/lib/kea/kea-leases4-private.csv
 atomos-ingress@	file	/run/atomos-ingress/protected/%i/.replacing-* l
 atomos-ingress@	read	/sys/class/net/
 atomos-ingress@	read	/sys/devices/pci0000:00/0000:00:10.0/virtio1/net/%i/ifindex
+atomos-ingress@	read	/sys/devices/pci0000:00/0000:00:10.0/virtio1/net/%i/iflink
 atomos-ingress@	read	/sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/ifindex
+atomos-ingress@	read	/sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan_port/ifindex
 atomos-ingress@	read	/sys/devices/virtual/net/%i/ifindex
 atomos-ingress@	read	/sys/devices/virtual/net/%i/iflink
+atomos-ingress@	read	/sys/devices/virtual/net/lan/ifindex
 atomos-ingress@	read	/sys/devices/virtual/net/lo/ifindex
 atomos-ingress@	read	/sys/devices/virtual/net/private/ifindex
 atomos-kea@	read	/etc/kea/subnets/%i.json
@@ -65,6 +79,8 @@ atomos-kea@	read	/etc/ssl/openssl.cnf
 atomos-kea@	read	/sys/devices/system/cpu/online
 atomos-kea@	read	/usr/share/zoneinfo/Etc/UTC
 atomos-keyring	file	/var/lib/atomos-keyring/vault/.replacing-* l
+atomos-keyring	read	/efi/EFI/ATOMOS/vault/master
+atomos-keyring	read	/efi/EFI/ATOMOS/vault/unlock
 atomos-keyring	read	/etc/atomos/credentials.d/
 atomos-keyring	read	/etc/atomos/credentials.d/atomos-time-serve
 atomos-keyring	read	/etc/atomos/credentials.d/ssh
@@ -122,11 +138,13 @@ atomos-pool-create-data	file	/run/blkid/ c
 atomos-pool-create-data	file	/run/blkid/blkid.tab c
 atomos-pool-create-data	file	/run/blkid/blkid.tab wc
 atomos-pool-create-data	read	/etc/hostid
+atomos-pool-create-data	read	/etc/ssl/openssl.cnf
 atomos-pool-create-data	read	/sys/class/block/
 atomos-pool-create-data	read	/sys/devices/pci0000:00/0000:00:02.0/virtio0/
 atomos-pool-create-data	read	/sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/
 atomos-pool-create-data	read	/sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/dev
 atomos-pool-create-data	read	/sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/logical_block_size
+atomos-pool-create-data	read	/sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/physical_block_size
 atomos-pool-create-data	read	/sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/removable
 atomos-pool-create-data	read	/sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda1/partition
 atomos-pool-create-data	read	/sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda2/partition
@@ -161,6 +179,7 @@ atomos-pool-import-data	execute	/usr/sbin/zpool
 atomos-pool-import-data	read	/efi/EFI/ATOMOS/members.id
 atomos-pool-import-data	read	/efi/EFI/ATOMOS/pools.id
 atomos-pool-import-data	read	/etc/hostid
+atomos-pool-import-data	read	/etc/ssl/openssl.cnf
 atomos-pool-import-data	read	/sys/class/block/
 atomos-pool-import-data	read	/sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/
 atomos-pool-import-data	read	/sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/logical_block_size
@@ -201,6 +220,7 @@ atomos-pool-import-data	read	/usr/lib/locale/C.utf8/LC_PAPER
 atomos-pool-import-data	read	/usr/lib/locale/C.utf8/LC_TELEPHONE
 atomos-pool-import-data	read	/usr/lib/locale/C.utf8/LC_TIME
 atomos-pool-import-data	read	/usr/share/zfs/compatibility.d/openzfs-2.4
+atomos-pool-lost-data	read	/run/atomos-pools/held/
 atomos-pool-reserve-data	execute	/usr/sbin/zfs
 atomos-pool-reserve-data	execute	/usr/sbin/zpool
 atomos-pool-reserve-data	read	/sys/module/zfs/features.pool/
@@ -242,6 +262,7 @@ atomos-power	read	/sys/class/power_supply/
 atomos-realtime	read	/run/systemd/sessions/
 atomos-realtime	read	/run/systemd/sessions/%L
 atomos-realtime	read	/run/systemd/users/%U
+atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/
 atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/session-%L.scope/cgroup.procs
 atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user@%U.service/session.slice/pipewire-pulse.service/cgroup.procs
 atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user@%U.service/session.slice/pipewire.service/cgroup.procs
@@ -262,6 +283,16 @@ atomos-scrub-data	read	/usr/lib/locale/C.utf8/LC_NUMERIC
 atomos-scrub-data	read	/usr/lib/locale/C.utf8/LC_PAPER
 atomos-scrub-data	read	/usr/lib/locale/C.utf8/LC_TELEPHONE
 atomos-scrub-data	read	/usr/lib/locale/C.utf8/LC_TIME
+atomos-session-places-ada	file	/home/ada/.config/ c
+atomos-session-places-ada	file	/home/ada/.config/dconf/ c
+atomos-session-places-ada	file	/home/ada/.local/ c
+atomos-session-places-ada	file	/home/ada/.local/state/ c
+atomos-session-places-ada	file	/home/ada/.local/state/atomos-compositor/ c
+atomos-session-places-ada	other	getattr Failed name lookup - disconnected path
+atomos-session-places-ada	read	/etc/atomos/session-places.conf
+atomos-session-places-ada	read	/etc/group
+atomos-session-places-ada	read	/etc/nsswitch.conf
+atomos-session-places-ada	read	/etc/passwd
 atomos-ssh-host-key-agent	execute	/usr/bin/ssh-keygen
 atomos-ssh-host-key-agent	read	/etc/machine-id
 atomos-ssh-host-key-agent	read	/etc/nsswitch.conf
@@ -289,7 +320,9 @@ atomos-ssh-host-key-seal	file	/run/systemd/tpm-rng-credited wc
 atomos-ssh-host-key-seal	other	getattr Failed name lookup - disconnected path
 atomos-ssh-host-key-seal	read	/etc/ssl/openssl.cnf
 atomos-ssh-host-key-seal	read	/run/systemd/tpm2-pcr-public-key.pem
+atomos-ssh-host-key-seal	read	/run/systemd/tpm2-srk-public-key.tpm2b_public
 atomos-ssh-host-key-seal	read	/sys/devices/LNXSYSTM:00/LNXSYBUS:00/MSFT0101:00/tpm/tpm0/pcr-sha256/12
+atomos-ssh-host-key-seal	read	/sys/devices/LNXSYSTM:00/LNXSYBUS:00/MSFT0101:00/tpm/tpm0/pcr-sha256/7
 atomos-ssh-host-key-seal	read	/usr/lib/locale/C.utf8/LC_ADDRESS
 atomos-ssh-host-key-seal	read	/usr/lib/locale/C.utf8/LC_COLLATE
 atomos-ssh-host-key-seal	read	/usr/lib/locale/C.utf8/LC_CTYPE
@@ -307,6 +340,7 @@ atomos-time	file	/run/atomos-time/.replacing-* l
 atomos-time	read	/etc/ssl/certs/
 atomos-time	read	/etc/ssl/certs/ca-certificates.crt
 atomos-time	read	/etc/ssl/openssl.cnf
+atomos-time	read	/usr/share/ca-certificates/%R
 atomos-time-serve	read	/etc/ssl/openssl.cnf
 atomos-time-serve	read	/run/atomos-time/status
 atomos-trim-data	execute	/usr/sbin/zpool
@@ -406,6 +440,8 @@ atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/seri
 atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/transport
 atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/type
 atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/uevent
+atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan_port/type
+atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan_port/uevent
 atomos-update-hardware	read	/sys/devices/system/cpu/online
 atomos-update-hardware	read	/sys/devices/system/memory/
 atomos-update-hardware	read	/sys/devices/system/memory/block_size_bytes

@@ -1398,7 +1398,7 @@ mod tests {
         };
         let device = match bus {
             Bus::Virtio => {
-                put("sys/disk/serial", raw);
+                put("sys/sda/serial", raw);
                 "devices/virtio1"
             }
             Bus::Nvme => {
@@ -1427,7 +1427,7 @@ mod tests {
             Bus::Usb | Bus::Uas => {
                 put("devices/usb1/1-1/idVendor", b"46f4\n");
                 put("devices/usb1/1-1/serial", raw);
-                put("sys/disk/removable", b"1\n");
+                put("sys/sda/removable", b"1\n");
                 let device = "devices/usb1/1-1/1-1:1.0/host0/target0:0:0/0:0:0:0";
                 if matches!(bus, Bus::Uas) {
                     put(&format!("{device}/vpd_pg80"), b"\x00\x80\x00\x04UAS1");
@@ -1441,8 +1441,8 @@ mod tests {
             }
         };
         std::fs::create_dir_all(at.join(device)).expect("made");
-        std::fs::create_dir_all(at.join("sys/disk")).expect("made");
-        std::os::unix::fs::symlink(at.join(device), at.join("sys/disk/device")).expect("a link");
+        std::fs::create_dir_all(at.join("sys/sda")).expect("made");
+        std::os::unix::fs::symlink(at.join(device), at.join("sys/sda/device")).expect("a link");
         put("dev/disk", b"");
         let node = at.join("dev/disk").canonicalize().expect("there");
         let (links, by_serial) = links_of(bus, raw);
@@ -1455,7 +1455,7 @@ mod tests {
             std::os::unix::fs::symlink(&node, link).expect("a link");
         }
         std::fs::create_dir_all(at.join("by-id")).expect("made");
-        (node, at.join("sys/disk"), by_serial)
+        (node, at.join("sys/sda"), by_serial)
     }
 
     proptest::proptest! {
