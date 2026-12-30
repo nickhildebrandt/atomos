@@ -358,8 +358,10 @@ screen (`.ppm.gz`), never a screenshot taken by hand.
 - **Shown on its own line**, where the section needs it:
   `{{#picture calculator-history}}`.
 - **Pinned to what it shows.** Run `cargo xtask manual pin` once the
-  words are read against the picture. When a test's golden changes, the
-  build names every picture of it: look at it, mend its words where they
+  words are read against the picture: it pins the picture's pixels and
+  its source's bytes. When a test's golden changes, the `lint` stage
+  names every picture of it at the commit (C-PICTURES-1), and the build
+  every one whose pixels changed: look at it, mend its words where they
   no longer hold, and pin again, in the same commit as the golden.
 
 ## Building and checking
