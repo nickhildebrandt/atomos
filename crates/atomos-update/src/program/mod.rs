@@ -2294,7 +2294,10 @@ fn refusal(error: &written::Error) -> Option<&'static Message> {
         )
         | written::Error::Unadmitted { .. } => &update::UPDATE_SIGNATURE_REFUSED,
         written::Error::Refused(
-            Refusal::Elsewhere { .. } | Refusal::Expired { .. } | Refusal::Future { .. },
+            Refusal::Elsewhere { .. }
+            | Refusal::Expired { .. }
+            | Refusal::Overlong { .. }
+            | Refusal::Future { .. },
         )
         | written::Error::Manifest(_) => &update::UPDATE_MANIFEST_REFUSED,
         written::Error::Refused(Refusal::Floor { .. }) => &update::UPDATE_BELOW_MINIMUM,

@@ -35,8 +35,15 @@
 //!
 //! A pull is refused where the source is not the Lease's holder, lists a
 //! generation below the Lease's, or below the highest the copy has received
-//! -- the fencing token on the data path -- and where its list contradicts
-//! itself.
+//! -- the fencing token on the data path --, lists one above the Lease's,
+//! and where its list contradicts itself. The Lease is the authority over
+//! the generation: a holder sets the generation it lists itself, so one
+//! listed above the Lease's is a generation no Lease gave, and a copy that
+//! kept it as the highest received would refuse every later holder as
+//! behind it -- after a site switch too, as the site token is bounded by
+//! nothing a holder lists. Refused, it is never kept, and the highest a
+//! copy keeps is never above a Lease's generation (CONTRIBUTING §12,
+//! C-KEPT-1).
 //!
 //! [`received`] and [`promoted`] are the properties a copy's datasets carry
 //! and those a successor sets when it promotes its copy (§2.4.4, §3.11).
@@ -257,6 +264,18 @@ pub enum Refusal {
         /// What it would have to be at least.
         required: Generation,
     },
+    /// The source lists a generation above the Lease's: one no Lease gave.
+    #[error(
+        "the source lists generation {listed}, above {lease}, the Lease's: a generation no Lease \
+         gave, which this copy would keep as the highest received and refuse every later holder \
+         by -- nothing is pulled"
+    )]
+    Ahead {
+        /// What the source listed.
+        listed: Generation,
+        /// The Lease's generation.
+        lease: Generation,
+    },
     /// The source's list contradicts itself: a snapshot of a later
     /// generation than its own, or one GUID twice.
     #[error("the source's list contradicts itself: {why}")]
@@ -275,7 +294,7 @@ pub enum Refusal {
 /// # Errors
 ///
 /// [`Refusal`] where the source is not the Lease's holder, is behind the
-/// Lease or the copy, or lists what cannot be.
+/// Lease or the copy, is ahead of the Lease, or lists what cannot be.
 pub fn plan(source: &Source<'_>, own: &[Snapshot], highest: Generation) -> Result<Pull, Refusal> {
     let listed = admitted(source, highest)?;
     let Some(&to) = listed.last() else {
@@ -303,13 +322,15 @@ pub fn plan(source: &Source<'_>, own: &[Snapshot], highest: Generation) -> Resul
 /// What `source` lists, in the order of the volume's history, once it is
 /// shown to be a source anything may be pulled from by a party that has
 /// received up to `highest`: the Lease's holder, at the Lease's generation
-/// or above it and at `highest` or above it, its list consistent. A copy's
-/// pull and the hub's ([`crate::hub`]) are admitted by this one check.
+/// -- never above it, a generation no Lease gave -- and at `highest` or
+/// above it, its list consistent. A copy's pull and the hub's
+/// ([`crate::hub`]) are admitted by this one check, so that neither keeps
+/// a highest generation above a Lease's.
 ///
 /// # Errors
 ///
 /// [`Refusal`] where the source is not the Lease's holder, is behind the
-/// Lease or the party, or lists what cannot be.
+/// Lease or the party, is ahead of the Lease, or lists what cannot be.
 pub(crate) fn admitted(
     source: &Source<'_>,
     highest: Generation,
@@ -325,6 +346,12 @@ pub(crate) fn admitted(
         return Err(Refusal::Stale {
             listed: source.listed,
             required,
+        });
+    }
+    if source.listed > source.lease {
+        return Err(Refusal::Ahead {
+            listed: source.listed,
+            lease: source.lease,
         });
     }
     let listed: BTreeSet<Snapshot> = source.snapshots.iter().copied().collect();
@@ -450,7 +477,7 @@ mod tests {
         Kind, Listed, Pull, Refusal, Snapshot, Source, Unreadable, chain, diverged,
         held_generation, plan, promoted, received,
     };
-    use crate::generation::{Generation, Transitions};
+    use crate::generation::{Generation, MOST_IN_SITE, Transitions};
     use crate::lease::Record;
 
     /// Generation `in_site` at the first site.
@@ -656,6 +683,78 @@ mod tests {
         );
     }
 
+    /// The generation at the most a site token and a Lease's count hold:
+    /// `4294967295.2147483647`.
+    fn the_most() -> Generation {
+        Generation::of_lease(
+            u32::MAX,
+            Transitions::new(MOST_IN_SITE).expect("the most a Lease counts"),
+        )
+    }
+
+    /// Verifies: REQ-REPLICATION-23. Technique: boundary -- the Lease's
+    /// generation, one more in the site, one more site, and the most a
+    /// generation holds -- and attack-r18's probe as a scenario. Oracle:
+    /// CONTRIBUTING §12 (C-KEPT-1): the Lease is the authority over the
+    /// generation, so a holder listing above it is refused, and a copy
+    /// keeps no highest above a Lease's, by which a later holder could be
+    /// refused.
+    #[test]
+    fn a_holder_listing_a_generation_above_the_lease_s_is_refused_and_later_holders_are_taken() {
+        let a_holds = lease(Some("a"), 3);
+        let answered = |listed: Generation, read: &Record, highest: Generation| {
+            let snapshots = [Snapshot::read(listed, 1, 7).expect("a snapshot")];
+            plan(
+                &Source::answered("a", listed, &snapshots, read, 0),
+                &[],
+                highest,
+            )
+        };
+        assert!(answered(generation(3), &a_holds, Generation::FIRST).is_ok());
+        let next_site = Generation::of_lease(1, Transitions::NONE);
+        for above in [generation(4), next_site, the_most()] {
+            assert_eq!(
+                answered(above, &a_holds, Generation::FIRST),
+                Err(Refusal::Ahead {
+                    listed: above,
+                    lease: generation(3)
+                })
+            );
+        }
+        let refused = answered(the_most(), &a_holds, Generation::FIRST).expect_err("ahead");
+        assert_eq!(
+            refused.to_string(),
+            "the source lists generation 4294967295.2147483647, above 0.3, the Lease's: a \
+             generation no Lease gave, which this copy would keep as the highest received and \
+             refuse every later holder by -- nothing is pulled"
+        );
+        // attack-r18's probe: refused, the hostile listing is never kept, so
+        // the copy's highest stays the Lease's 0.3, and the holder `b` after
+        // a takeover at 0.4 and `c` after a site switch at 1.1 are taken.
+        let highest = generation(3);
+        let b_holds = lease(Some("b"), 4);
+        let at_b = [Snapshot::read(generation(4), 1, 9).expect("a snapshot")];
+        assert_eq!(
+            plan(
+                &Source::answered("b", generation(4), &at_b, &b_holds, 0),
+                &[],
+                highest
+            ),
+            Ok(Pull::Whole { to: at_b[0] })
+        );
+        let switched = Generation::of_lease(1, Transitions::new(1).expect("one"));
+        let c_holds = lease(Some("c"), 1);
+        let at_c = [Snapshot::read(switched, 1, 11).expect("a snapshot")];
+        assert_eq!(
+            plan(
+                &Source::answered("c", switched, &at_c, &c_holds, 1),
+                &[],
+                generation(4)
+            ),
+            Ok(Pull::Whole { to: at_c[0] })
+        );
+    }
+
     /// Verifies: REQ-REPLICATION-6. Technique: partition. Oracle: specification.
     #[test]
     fn a_list_that_contradicts_itself_is_refused() {
@@ -767,6 +866,47 @@ mod tests {
         })
     }
 
+    /// A turn of a volume's Lease and its holder's answers, as a copy
+    /// meets them.
+    #[derive(Debug, Clone, Copy)]
+    enum Turn {
+        /// Another machine takes the Lease over in the site.
+        TakenOver,
+        /// The project's active site switches, and another machine holds
+        /// the new site's Lease, counting one.
+        Switched,
+        /// The holder answers at the Lease's generation.
+        Genuine,
+        /// The holder answers listing a generation above the Lease's.
+        Hostile(Above),
+    }
+
+    /// How far above the Lease's generation a hostile holder lists.
+    #[derive(Debug, Clone, Copy)]
+    enum Above {
+        /// This many more in the site.
+        InSite(u32),
+        /// This many more sites.
+        Sites(u32),
+        /// The most a generation holds.
+        Most,
+    }
+
+    /// A series of turns, a hostile holder's answers among them.
+    fn turns() -> impl Strategy<Value = Vec<Turn>> {
+        proptest::collection::vec(
+            prop_oneof![
+                Just(Turn::TakenOver),
+                Just(Turn::Switched),
+                Just(Turn::Genuine),
+                (1u32..1_000).prop_map(|more| Turn::Hostile(Above::InSite(more))),
+                (1u32..10).prop_map(|more| Turn::Hostile(Above::Sites(more))),
+                Just(Turn::Hostile(Above::Most)),
+            ],
+            1..16,
+        )
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-REPLICATION-14. Technique: property, metamorphic. Oracle: relation.
@@ -829,6 +969,64 @@ mod tests {
             let source = Source::answered("b", generation(listed), &snapshots, &read, 0);
             let planned = plan(&source, &[], generation(highest));
             prop_assert_eq!(planned.is_err(), listed < highest);
+        }
+
+        /// Verifies: REQ-REPLICATION-23, REQ-REPLICATION-6. Technique:
+        /// property, state-based (CONTRIBUTING §7a rule 11, C-KEPT-1): a
+        /// series of takeovers and site switches, the holder answering at
+        /// the Lease's generation or, hostile, above it -- at the most a
+        /// generation holds among them -- the copy keeping the highest
+        /// generation it received. Oracle: invariant: every hostile answer
+        /// is refused, the copy's highest is never above the Lease's, and
+        /// every genuine holder is taken, whatever was answered before.
+        #[test]
+        fn a_copy_takes_every_genuine_holder_whatever_a_holder_listed_above_its_lease(
+            turns in turns(),
+        ) {
+            let machines = ["a", "b", "c"];
+            let (mut site, mut in_site, mut holder) = (0u32, 1u32, 0usize);
+            let mut highest = Generation::FIRST;
+            for (sequence, turn) in (1u64..).zip(turns) {
+                match turn {
+                    Turn::TakenOver => {
+                        in_site += 1;
+                        holder = (holder + 1) % machines.len();
+                        continue;
+                    }
+                    Turn::Switched => {
+                        (site, in_site) = (site + 1, 1);
+                        holder = (holder + 1) % machines.len();
+                        continue;
+                    }
+                    Turn::Genuine | Turn::Hostile(_) => {}
+                }
+                let read = lease(Some(machines[holder]), i32::try_from(in_site).expect("small"));
+                let held = read.generation(site);
+                let listed = match turn {
+                    Turn::Hostile(Above::InSite(more)) => Generation::of_lease(
+                        site,
+                        Transitions::new(in_site + more).expect("below the most"),
+                    ),
+                    Turn::Hostile(Above::Sites(more)) => {
+                        Generation::of_lease(site + more, Transitions::NONE)
+                    }
+                    Turn::Hostile(Above::Most) => the_most(),
+                    _ => held,
+                };
+                let snapshots = [Snapshot::read(listed, sequence, sequence).expect("a snapshot")];
+                let source = Source::answered(machines[holder], listed, &snapshots, &read, site);
+                match (turn, plan(&source, &[], highest)) {
+                    (Turn::Genuine, Ok(Pull::Whole { to })) => {
+                        prop_assert_eq!(to, snapshots[0]);
+                        highest = highest.max(listed);
+                    }
+                    (Turn::Hostile(_), Err(Refusal::Ahead { listed: said, lease })) => {
+                        prop_assert_eq!((said, lease), (listed, held));
+                    }
+                    (turn, planned) => prop_assert!(false, "{turn:?}: {planned:?}"),
+                }
+                prop_assert!(highest <= held);
+            }
         }
 
         /// A holder's list numbered as its chain keeps its order and its

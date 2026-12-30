@@ -145,6 +145,68 @@ pub struct List {
     pub pointers: Vec<Pointer>,
     /// What its signature said.
     pub signature: Verified,
+    /// The signers its authority names, which it was verified against:
+    /// the pinned ones for the LOTL ([`lotl_signers`]), the LOTL's for a
+    /// territory's list ([`List::signers_of`]). The sequence numbers taken
+    /// before count only where taken under one of them ([`Locked`]).
+    pub named: Signers,
+}
+
+/// A sequence number a build took of a territory's list, with the
+/// territory and the signer whose list it was -- the SHA-256 of its
+/// certificate in DER: an entry of the lock list (roadmap M22.308), never
+/// a number alone (CONTRIBUTING §12, C-KEPT-1).
+///
+/// A list is held to the highest number locked of its territory under any
+/// signer its authority names now ([`List::current`]): TS 119 612 goes on
+/// counting across the signers of one territory (clause 5.3.2), and the
+/// LOTL names several at once, so an older list of any of them is refused.
+/// A lock taken under a signer the authority no longer names stops
+/// counting: whoever holds a copy of a signer's key and signs a list
+/// numbered `u64::MAX` -- TUF 1.0.37's fast-forward, its section 5.3.11 --
+/// locks the territory's later lists out only until the LOTL names another
+/// signer, or a release of atomos pins others for the LOTL. That re-base is
+/// atomos's: TS 119 612 states none (decision 0321, amended 2026-12-30).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Locked {
+    /// The territory of the list taken, as its scheme names it.
+    territory: String,
+    /// Its signer.
+    signer: [u8; 32],
+    /// Its sequence number.
+    sequence: u64,
+}
+
+impl Locked {
+    /// The lock of the sequence number `sequence` of `territory`'s list
+    /// `signer` signed, `signer` the SHA-256 of its certificate in DER: as
+    /// the lock list reads it back.
+    #[must_use]
+    pub fn new(territory: &str, signer: [u8; 32], sequence: u64) -> Locked {
+        Locked {
+            territory: territory.to_owned(),
+            signer,
+            sequence,
+        }
+    }
+
+    /// The territory, as its list's scheme names it.
+    #[must_use]
+    pub fn territory(&self) -> &str {
+        &self.territory
+    }
+
+    /// The signer, the SHA-256 of its certificate in DER.
+    #[must_use]
+    pub fn signer(&self) -> [u8; 32] {
+        self.signer
+    }
+
+    /// The sequence number.
+    #[must_use]
+    pub fn sequence(&self) -> u64 {
+        self.sequence
+    }
 }
 
 /// A list read and not yet verified: what it says, held back until its
@@ -244,12 +306,16 @@ pub enum Error {
         /// Its `notAfter`.
         until: Instant,
     },
-    /// A list older than the one the build took before.
-    #[error("the list's sequence number is {found}, lower than the {locked} taken before")]
+    /// A list older than one the build took before under a signer its
+    /// authority still names.
+    #[error(
+        "the list's sequence number is {found}, lower than the {locked} taken before under a \
+         signer still named for it"
+    )]
     Older {
         /// Its sequence number.
         found: u64,
-        /// The one taken before.
+        /// The highest one taken before under a signer still named.
         locked: u64,
     },
 }
@@ -337,6 +403,7 @@ impl Unverified {
             territory: self.territory,
             pointers: self.pointers,
             signature,
+            named: signers.clone(),
         })
     }
 
@@ -366,10 +433,11 @@ impl Unverified {
 
 impl List {
     /// Nothing, where this list is current for a build at `epoch` --
-    /// `SOURCE_DATE_EPOCH` -- that took the list of sequence number
-    /// `locked` before: a list whose next update lies before the build, or
-    /// one older than the one taken, is a genuine signature replayed, not
-    /// the territory's word now; and a list whose signer's certificate is
+    /// `SOURCE_DATE_EPOCH` -- that took the lists `locked` before: a list
+    /// whose next update lies before the build, or one older than the
+    /// highest of its territory taken under a signer its authority still
+    /// names ([`Locked`]), is a genuine signature replayed, not the
+    /// territory's word now; and a list whose signer's certificate is
     /// not valid at the build's instant, from its `notBefore` to its
     /// `notAfter` both included (RFC 5280, section 4.1.2.5), is a signature
     /// of a key nobody guards as a live one any more, or not yet (EN 319
@@ -381,7 +449,7 @@ impl List {
     /// [`Error::Unborn`], [`Error::Expired`], [`Error::Closed`],
     /// [`Error::Stale`] or [`Error::Older`]; [`Error::Signature`] where
     /// OpenSSL cannot count the signer's validity.
-    pub fn current(&self, epoch: Instant, locked: Option<u64>) -> Result<(), Error> {
+    pub fn current(&self, epoch: Instant, locked: &[Locked]) -> Result<(), Error> {
         let signer = &self.signature.signer;
         let refused = |error| Error::Signature(signature::Error::Refused(error));
         let named = || -> Result<String, Error> {
@@ -410,13 +478,40 @@ impl List {
         if next < epoch {
             return Err(Error::Stale(next));
         }
-        if let Some(locked) = locked.filter(|locked| issue.sequence < *locked) {
+        let highest = locked
+            .iter()
+            .filter(|lock| {
+                lock.territory == self.territory.code && self.named.0.contains(&lock.signer)
+            })
+            .map(|lock| lock.sequence)
+            .max();
+        if let Some(locked) = highest.filter(|highest| issue.sequence < *highest) {
             return Err(Error::Older {
                 found: issue.sequence,
                 locked,
             });
         }
         Ok(())
+    }
+
+    /// What taking this list locks: its sequence number under its
+    /// territory and its signer, for the lock list to keep ([`Locked`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Signature`] where OpenSSL cannot digest the signer's
+    /// certificate.
+    pub fn locked(&self) -> Result<Locked, Error> {
+        let signer = self
+            .signature
+            .signer
+            .fingerprint()
+            .map_err(signature::Error::Refused)?;
+        Ok(Locked::new(
+            &self.territory.code,
+            signer,
+            self.territory.issue.sequence,
+        ))
     }
 
     /// The signers this list, the LOTL, names for `territory`'s list in

@@ -626,6 +626,13 @@ fn a_refusal_is_said_by_the_message_of_its_cause() {
             Some(&update::UPDATE_MANIFEST_REFUSED),
         ),
         (
+            Error::Refused(Refusal::Overlong {
+                expires: "2099-12-31".parse().expect("a day"),
+                latest: "2027-01-16".parse().expect("a day"),
+            }),
+            Some(&update::UPDATE_MANIFEST_REFUSED),
+        ),
+        (
             Error::Refused(Refusal::Floor {
                 version: version(),
                 floor: "2026-12-17".parse().expect("a day"),

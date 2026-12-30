@@ -4,10 +4,10 @@
 //! signatures it takes for it (replication-review §3.2).
 //!
 //! **The hub pulls each volume from its holder only**, never from a copy:
-//! the source the Lease names, at the Lease's generation or above it, and
-//! at the highest generation the hub has received or above it -- the same
-//! check that admits a copy's pull ([`crate::copies::plan`]), one function
-//! for both. A copy received raw keeps its source's GUIDs, so after a
+//! the source the Lease names, at the Lease's generation and never above
+//! it, and at the highest generation the hub has received or above it --
+//! the same check that admits a copy's pull ([`crate::copies::plan`]), one
+//! function for both. A copy received raw keeps its source's GUIDs, so after a
 //! takeover the hub's newest snapshot, or the holder's bookmark of it, is on
 //! the new holder too, and the hub goes on from it without a new whole
 //! send.
@@ -65,8 +65,9 @@ pub enum Pull {
 /// # Errors
 ///
 /// [`Refusal`] where the source is not the Lease's holder, lists a
-/// generation below the Lease's or the hub's highest, or lists what cannot
-/// be -- the copy's own pull's refusals, by the same check.
+/// generation below the Lease's or the hub's highest or above the Lease's,
+/// or lists what cannot be -- the copy's own pull's refusals, by the same
+/// check.
 pub fn plan(
     source: &Source<'_>,
     bookmarks: &[u64],
@@ -262,6 +263,25 @@ mod tests {
             Err(Refusal::Stale {
                 listed: generation(2),
                 required: generation(3)
+            })
+        );
+    }
+
+    /// Verifies: REQ-REPLICATION-23. Technique: boundary -- the Lease's
+    /// generation and one more. Oracle: CONTRIBUTING §12 (C-KEPT-1): the
+    /// hub is admitted by the copies' one check, so it keeps no highest
+    /// above a Lease's either.
+    #[test]
+    fn the_hub_pulls_nothing_from_a_holder_listing_above_the_lease() {
+        let listed = listed();
+        let b_holds = lease("b", 2);
+        assert!(plan(&answer("b", &b_holds, &listed), &[], None, generation(0)).is_ok());
+        let ahead = Source::answered("b", generation(3), &listed, &b_holds, 0);
+        assert_eq!(
+            plan(&ahead, &[], None, generation(0)),
+            Err(Refusal::Ahead {
+                listed: generation(3),
+                lease: generation(2)
             })
         );
     }

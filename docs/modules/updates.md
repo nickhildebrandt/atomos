@@ -435,7 +435,8 @@ begins `signature ` and at most 4 KiB, are checked over the raw bytes of its
 lines before any line is read -- the reader of the lines takes only what a
 signature of an administrator the image lists held over -- and all before
 anything is written; a
-manifest past its day, a version built after tomorrow, a part larger than
+manifest past its day, one signed to last later than thirty days after
+tomorrow (CONTRIBUTING §12), a version built after tomorrow, a part larger than
 what holds it, a part that is not the manifest's as it is written, a UKI
 whose command line names another root hash, whose signed `.osrel` says
 another version than the manifest, or carries another digest of what its
