@@ -290,13 +290,17 @@ mod tests {
         caps
     }
 
+    /// A hold of a plan laid in time: the units out, from when to when,
+    /// and the group an exclusive pass stops.
+    type Hold = (Vec<Unit>, u64, u64, Option<atomos_migrate::contract::Group>);
+
     /// Each hold of `plan` laid as `timetable`: a hop of its own, or an
     /// exclusive pass's members from its stop's start to its start's end,
     /// with the group it stops.
     fn holds(
         plan: &atomos_migrate::planner::plan::Plan,
         timetable: &atomos_migrate::planner::schedule::Timetable,
-    ) -> Vec<(Vec<Unit>, u64, u64, Option<atomos_migrate::contract::Group>)> {
+    ) -> Vec<Hold> {
         use atomos_migrate::planner::plan::{Act, Subject};
         let instances = plan.instances();
         let spans = timetable.spans();
@@ -348,13 +352,100 @@ mod tests {
         holds
     }
 
+    /// Each unit of `holds` out from when to when.
+    fn windows(holds: &[Hold]) -> Vec<(Unit, u64, u64)> {
+        holds
+            .iter()
+            .flat_map(|(units, start, end, _)| units.iter().map(move |&unit| (unit, *start, *end)))
+            .collect()
+    }
+
+    /// What the simulation's invariants find of `holds` replayed, but a
+    /// group's breach of its budget that is the outage of its own
+    /// exclusive passes ([`own_passes`]) or one the administrators
+    /// accepted (`accepted`).
+    fn unspared(
+        scenario: &Scenario,
+        holds: &[Hold],
+        accepted: &std::collections::BTreeSet<atomos_migrate::contract::Group>,
+    ) -> Vec<Violation> {
+        use crate::invariants::Subject as Judged;
+
+        judged(scenario, &windows(holds))
+            .into_iter()
+            .filter(|violation| {
+                let Judged::Group(group) = violation.subject else {
+                    return true;
+                };
+                !(violation.rule == Rule::NoBudgetExceededForOneTick
+                    && (accepted.contains(&group)
+                        || own_passes(scenario, holds, group, violation.at.seconds())))
+            })
+            .collect()
+    }
+
+    /// Whether the breach of `group`'s budget the invariant reports at
+    /// `at` is the outage of its own exclusive passes in `holds`, whole: a
+    /// pass of the group runs at `at`, the group is over its budget at the
+    /// first moment from `at` on, and from then until it is back within
+    /// its budget every member out is one its running passes stop. The
+    /// invariant reports a group once, as it goes over, so a member the
+    /// passes do not stop, out beside them, is found whenever it leaves.
+    fn own_passes(
+        scenario: &Scenario,
+        holds: &[Hold],
+        group: atomos_migrate::contract::Group,
+        at: u64,
+    ) -> bool {
+        use std::collections::BTreeSet;
+
+        let windows = windows(holds);
+        let mut moments: Vec<u64> = windows
+            .iter()
+            .flat_map(|&(_, start, end)| [start, end])
+            .collect();
+        moments.sort_unstable();
+        moments.dedup();
+        let passing = |moment: u64| -> BTreeSet<Unit> {
+            holds
+                .iter()
+                .filter(|&&(_, start, end, stops)| {
+                    stops == Some(group) && start <= moment && moment < end
+                })
+                .flat_map(|(units, ..)| units.iter().copied())
+                .collect()
+        };
+        scenario.group(group).is_some_and(|shape| {
+            let budget = budget::of(shape);
+            let over = |out: &BTreeSet<Unit>| u32::try_from(out.len()).unwrap_or(u32::MAX) > budget;
+            let mut breach = moments
+                .iter()
+                .filter(|&&moment| moment >= at)
+                .map(|&moment| {
+                    let out: BTreeSet<Unit> = windows
+                        .iter()
+                        .filter(|&&(unit, start, end)| {
+                            start <= moment && moment < end && shape.members.contains(&unit)
+                        })
+                        .map(|&(unit, ..)| unit)
+                        .collect();
+                    (out, passing(moment))
+                })
+                .peekable();
+            !passing(at).is_empty()
+                && breach.peek().is_some_and(|(out, _)| over(out))
+                && breach
+                    .take_while(|(out, _)| over(out))
+                    .all(|(out, passing)| out.is_subset(&passing))
+        })
+    }
+
     /// A whole plan of `scenario` laid back from `deadline` and replayed:
     /// the fleet [`declared`], its sites capped by [`caps`], the outages
     /// the budgets refuse accepted -- each one a pass of another group
     /// takes beyond its budget. Answers what the simulation's invariants
-    /// find but a group's own pass and its accepted outage, the moments a
-    /// capped site had too many out, and how many passes and accepted
-    /// outages the plan had.
+    /// find but what [`unspared`] spares, the moments a capped site had too
+    /// many out, and how many passes and accepted outages the plan had.
     fn whole(
         scenario: &Scenario,
         deadline: Option<u64>,
@@ -365,8 +456,6 @@ mod tests {
         use atomos_migrate::planner::cost::Costs;
         use atomos_migrate::planner::schedule::{Conditions, Constraint, Unplannable, schedule};
         use atomos_migrate::planner::{Declared, Release, Target, compose};
-
-        use crate::invariants::Subject as Judged;
 
         let (observed, modules) = declared(scenario);
         let caps = caps(&observed);
@@ -400,24 +489,8 @@ mod tests {
             assert!(accepted.len() > before, "refused by {refused:?} alone");
         };
         let holds = holds(&plan, &timetable);
-        let windows: Vec<(Unit, u64, u64)> = holds
-            .iter()
-            .flat_map(|(units, start, end, _)| units.iter().map(move |&unit| (unit, *start, *end)))
-            .collect();
-        let found = judged(scenario, &windows)
-            .into_iter()
-            .filter(|violation| {
-                let Judged::Group(group) = violation.subject else {
-                    return true;
-                };
-                let at = violation.at.seconds();
-                let own_pass = holds.iter().any(|(_, start, end, stops)| {
-                    *stops == Some(group) && *start <= at && at < *end
-                });
-                !(violation.rule == Rule::NoBudgetExceededForOneTick
-                    && (own_pass || accepted.contains(&group)))
-            })
-            .collect();
+        let windows = windows(&holds);
+        let found = unspared(scenario, &holds, &accepted);
         // Every moment, no capped site has more out than its cap.
         let site = |unit: Unit| {
             observed
@@ -450,8 +523,8 @@ mod tests {
     #[test]
     fn a_whole_plan_of_exclusive_passes_caps_and_accepted_outages_keeps_the_simulation_s_budgets() {
         // §2.6, Q-607 and Q-385 judged by the simulation's own budgets: no
-        // moment has a group out beyond its budget but during its own
-        // exclusive pass, which the plan states, or an outage the
+        // moment has a group out beyond its budget but the members its own
+        // exclusive passes stop, which the plan states, or an outage the
         // administrators accepted; no capped site has more out than its
         // cap.
         let (mut passes, mut accepted) = (0, 0);
@@ -475,6 +548,100 @@ mod tests {
         assert!(
             passes > 0 && accepted > 0,
             "{passes} passes, {accepted} accepted"
+        );
+    }
+
+    /// Verifies: REQ-MIGRATIONS-64. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_group_s_own_pass_spares_only_the_members_it_stops_itself() {
+        // G {u0, u2, u3}, an etcd of three: one out at a time. Its
+        // exclusive pass stops u0 and u2, 0..100 -- the plan's own outage,
+        // which the simulation reports as it goes over and the harness
+        // spares. A planner that lets u3 hop alone meanwhile, 10..20, is
+        // caught, though the simulation reported the group only at 0.
+        use atomos_migrate::contract::{FleetGroup, Group};
+        use atomos_modulekit::migration::declaration::GroupKind;
+
+        use crate::invariants::Subject as Judged;
+
+        let mut scenario = Scenario::generate(0).without_faults();
+        let members = vec![Unit(0), Unit(2), Unit(3)];
+        scenario.units = members
+            .iter()
+            .map(|&unit| (unit, crate::scenario::SOURCE))
+            .collect();
+        scenario.fleet.units.clone_from(&members);
+        scenario.fleet.groups = vec![FleetGroup {
+            group: Group(0),
+            kind: GroupKind::Etcd,
+            members,
+            needed: 2,
+            migrations: Vec::new(),
+        }];
+        assert_eq!(budget::of(&scenario.fleet.groups[0]), 1);
+        let pass: Hold = (vec![Unit(0), Unit(2)], 0, 100, Some(Group(0)));
+        let alone = |start, end| -> Hold { (vec![Unit(3)], start, end, None) };
+        let none = std::collections::BTreeSet::new();
+        // The pass alone: reported, and spared.
+        let reported = judged(&scenario, &windows(std::slice::from_ref(&pass)));
+        assert_eq!(
+            reported
+                .iter()
+                .map(|violation| (violation.at.seconds(), violation.subject, violation.rule))
+                .collect::<Vec<_>>(),
+            [(0, Judged::Group(Group(0)), Rule::NoBudgetExceededForOneTick)]
+        );
+        assert_eq!(unspared(&scenario, std::slice::from_ref(&pass), &none), []);
+        // u3 after the pass: within the budget again.
+        assert_eq!(
+            unspared(&scenario, &[pass.clone(), alone(100, 110)], &none),
+            []
+        );
+        // The breaker: u3 beside the pass. The simulation reports the
+        // group once, at 0; the harness finds u3 at 10 in that breach.
+        let beside = [pass.clone(), alone(10, 20)];
+        assert_eq!(judged(&scenario, &windows(&beside)), reported);
+        let caught = unspared(&scenario, &beside, &none);
+        assert_eq!(caught, reported);
+        // u3 first, the pass beginning beside it: caught at the pass's
+        // start.
+        let caught = unspared(
+            &scenario,
+            &[alone(0, 50), (pass.0.clone(), 10, 100, pass.3)],
+            &none,
+        );
+        assert_eq!(
+            caught
+                .iter()
+                .map(|violation| violation.at.seconds())
+                .collect::<Vec<_>>(),
+            [10]
+        );
+        // A breach is the pass's only where a pass of the group runs at its
+        // moment and the group is over its budget then: not at 200, after
+        // everything, nor at 0 where a pass of u0 alone is within it.
+        assert!(own_passes(
+            &scenario,
+            std::slice::from_ref(&pass),
+            Group(0),
+            0
+        ));
+        assert!(!own_passes(
+            &scenario,
+            std::slice::from_ref(&pass),
+            Group(0),
+            200
+        ));
+        let lone: Hold = (vec![Unit(0)], 0, 100, Some(Group(0)));
+        assert!(!own_passes(&scenario, &[lone], Group(0), 0));
+        // The outage accepted: spared whole.
+        assert_eq!(
+            unspared(
+                &scenario,
+                &beside,
+                &std::collections::BTreeSet::from([Group(0)])
+            ),
+            []
         );
     }
 
