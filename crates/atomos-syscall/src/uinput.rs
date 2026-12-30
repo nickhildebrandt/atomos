@@ -63,8 +63,12 @@ pub const KEY_W: u16 = 17;
 pub const KEY_E: u16 = 18;
 /// `KEY_R`.
 pub const KEY_R: u16 = 19;
+/// `KEY_T`.
+pub const KEY_T: u16 = 20;
 /// `KEY_I`.
 pub const KEY_I: u16 = 23;
+/// `KEY_P`.
+pub const KEY_P: u16 = 25;
 /// `KEY_ENTER`: the Return key.
 pub const KEY_ENTER: u16 = 28;
 /// `KEY_LEFTCTRL`.

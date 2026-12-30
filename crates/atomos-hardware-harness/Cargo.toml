@@ -52,6 +52,16 @@ atomos-cryptography = { workspace = true }
 # network, as the configuration's expectations ask it (decision 0150's
 # synchronous client).
 atomos-dbus = { workspace = true }
+# The person's user directories, by their one reader (user-dirs.dirs):
+# where the Camera keeps its videos, from which `camera-record` takes back
+# the ones it made (roadmap M22.299).
+atomos-directories = { workspace = true }
+# The Camera's encoder of a video, read from its journal's line by the
+# one table that writes it (`recording::heard`), and the formats it writes
+# a video in, by which the videos it records are told among the folder's:
+# `camera-record` (roadmap M22.299); an edge from the test domain to the
+# desktop's libraries, named in atomos-conformance's domain table.
+atomos-encoding = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The kernel's frame trace recorded and input to latch judged from it

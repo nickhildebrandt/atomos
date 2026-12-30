@@ -92,6 +92,12 @@ pub enum Claim {
     Lid,
     /// The machine's camera is there and bound to its driver.
     Camera,
+    /// The Camera opened on the machine's camera: its first picture, its
+    /// frames shown and dropped, its modes switched.
+    CameraPath,
+    /// A video recorded by the Camera: its encoder, its processor time,
+    /// its frames, and its playing.
+    CameraRecord,
     /// The machine's sound card plays and records.
     Sound,
     /// The machine's Wi-Fi is associated by SAE.
@@ -139,7 +145,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 33] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -156,6 +162,8 @@ impl Claim {
         Self::FilesResizeReference,
         Self::Lid,
         Self::Camera,
+        Self::CameraPath,
+        Self::CameraRecord,
         Self::Sound,
         Self::Wifi,
         Self::IdleMemory,
@@ -193,6 +201,8 @@ impl Claim {
             Self::FilesResizeReference => "files-resize-reference",
             Self::Lid => "lid",
             Self::Camera => "camera",
+            Self::CameraPath => "camera-path",
+            Self::CameraRecord => "camera-record",
             Self::Sound => "sound",
             Self::Wifi => "wifi",
             Self::IdleMemory => "idle-memory",
@@ -235,6 +245,8 @@ impl Claim {
             | Self::FilesResizeReference => &["dropped"],
             Self::Lid => &["resume"],
             Self::Camera => &["capture-nodes"],
+            Self::CameraPath => &["first-picture", "dropped-frames"],
+            Self::CameraRecord => &["processor-use", "dropped-frames"],
             Self::Sound | Self::RollbackTrial => &[],
             Self::Wifi => &["associated-by-sae"],
             Self::IdleMemory => &["held"],
