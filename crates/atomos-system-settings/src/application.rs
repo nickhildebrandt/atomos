@@ -156,7 +156,7 @@ pub fn shown(window: Result<Window, settings::Error>, journal: &mut dyn atomos_j
             &SYSTEM_SETTINGS_NOT_SHOWN,
             format_args!(
                 "the Settings could not be shown: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         ),
     }

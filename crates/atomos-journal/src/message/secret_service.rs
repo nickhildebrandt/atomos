@@ -4,8 +4,10 @@
 //! its start and end, the connections its socket refuses, a change it
 //! could not keep, and its audit records -- every secret it handed out or
 //! kept, and every answer of the Secret portal's back end, by the item's
-//! label or the app and by the program that asked, never the secret --
-//! said whole however many there are (decision 0256 §3).
+//! number in its collection or the app and by the program that asked,
+//! never the item's label, a person's content (CONTRIBUTING §12d), and
+//! never the secret -- said whole however many there are (decision 0256
+//! §3).
 
 use super::Message;
 use super::declaration::messages;
@@ -123,10 +125,11 @@ messages! {
         explanation: "The provider handed a secret out of the person's store \
                       to the program the entry names, told by the unit its \
                       process runs in, on the connection it names. The entry \
-                      names the item by its collection and its label, never \
-                      the secret; a program that asks for several at once \
-                      has an entry for each. It is an audit record, said \
-                      however often a program asks.",
+                      names the item by its collection and its number there, \
+                      as its object's path does, never by its label -- the \
+                      person's words -- and never the secret; a program that \
+                      asks for several at once has an entry for each. It is \
+                      an audit record, said however often a program asks.",
         remedy: "Nothing, where the program is one the person keeps the \
                  secret for. Where it is not, it may read every secret of \
                  the person's: find it by its unit and take it away, then \
@@ -144,7 +147,9 @@ messages! {
                       the entry names, told by the unit its process runs in, \
                       on the connection it names, and kept it on disk before \
                       it answered. The entry names the item by its \
-                      collection and its label, never the secret. It is an \
+                      collection and its number there, as its object's path \
+                      does, never by its label -- the person's words -- and \
+                      never the secret. It is an \
                       audit record, said however often a program asks.",
         remedy: "Nothing, where the program is one the person keeps the \
                  secret for.",
@@ -229,9 +234,11 @@ pub const CONNECTION: FieldName = FieldName::new("ATOMOS_SECRET_SERVICE_CONNECTI
 pub const COLLECTION: FieldName = FieldName::new("ATOMOS_SECRET_SERVICE_COLLECTION");
 
 /// The field of [`SECRET_SERVICE_SECRET_GIVEN`] and
-/// [`SECRET_SERVICE_SECRET_KEPT`] that gives the item's label, as the
-/// person reads it -- never its secret.
-pub const LABEL: FieldName = FieldName::new("ATOMOS_SECRET_SERVICE_LABEL");
+/// [`SECRET_SERVICE_SECRET_KEPT`] that names the item by its number in its
+/// collection, as its object's path does (`.../collection/login/3`) --
+/// never by its label, which is the person's content (CONTRIBUTING §12d,
+/// decision 0242), and never its secret.
+pub const ITEM: FieldName = FieldName::new("ATOMOS_SECRET_SERVICE_ITEM");
 
 /// The field of the Secret portal's records that names the app whose
 /// secret it is, by its id.
@@ -239,7 +246,7 @@ pub const APP: FieldName = FieldName::new("ATOMOS_SECRET_SERVICE_APP");
 
 /// Every field of the provider's entries, each named once: what a reader
 /// of the journal asks for by name.
-pub const FIELDS: [FieldName; 5] = [PROGRAM, CONNECTION, COLLECTION, LABEL, APP];
+pub const FIELDS: [FieldName; 5] = [PROGRAM, CONNECTION, COLLECTION, ITEM, APP];
 
 #[cfg(test)]
 mod tests {

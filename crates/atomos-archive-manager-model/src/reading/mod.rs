@@ -145,17 +145,13 @@ pub fn open(
 ) -> Result<Archive, Error> {
     let (file, metadata) = opened(path)?;
     if !metadata.is_file() {
-        return Err(Error::Unsupported {
-            path: path.to_owned(),
-        });
+        return Err(Error::Unsupported);
     }
     let size = metadata.len();
     let modified = modified_of(&metadata);
     control.begin(size);
-    let mut session = Session::start(reader, &file).map_err(|failure| Error::Reader {
-        path: path.to_owned(),
-        source: failure,
-    })?;
+    let mut session =
+        Session::start(reader, &file).map_err(|failure| Error::Reader { source: failure })?;
     let (format, entries, refused) = listed(&mut session, path, modified, limits, control)?;
     let listing = Listing::new(entries, refused, limits, control)?;
     Ok(Archive {
@@ -312,7 +308,7 @@ pub fn test(archive: &Archive, control: &Control) -> Result<(), Error> {
                 match answer(session, archive, control)? {
                     Answer::Progress { bytes } => progress.advanced(bytes, control),
                     Answer::End { position: ended } if ended == as_u64(position) => break,
-                    _ => return Err(out_of_turn(&archive.path, "no end of a checked entry")),
+                    _ => return Err(out_of_turn("no end of a checked entry")),
                 }
             }
         }
@@ -347,7 +343,7 @@ pub(crate) fn records(
                 match answer(session, archive, control)? {
                     Answer::Progress { .. } => {}
                     Answer::Stored(record) if record.position == as_u64(position) => break record,
-                    _ => return Err(out_of_turn(&archive.path, "no record of a stored entry")),
+                    _ => return Err(out_of_turn("no record of a stored entry")),
                 }
             };
             let stored = &record.stored;
@@ -376,10 +372,7 @@ pub(crate) fn records(
                             && entry.packed == Some(stored.compressed)))
             });
             if !fits || !listed {
-                return Err(out_of_turn(
-                    &archive.path,
-                    "a record unlike its entry's listing",
-                ));
+                return Err(out_of_turn("a record unlike its entry's listing"));
             }
             records.push(record);
         }
@@ -444,12 +437,8 @@ impl Archive {
             .unwrap_or_else(PoisonError::into_inner);
         let mut session = match held.take() {
             Some(session) => session,
-            None => {
-                Session::start(&reading.reader, &reading.file).map_err(|failure| Error::Reader {
-                    path: self.path.clone(),
-                    source: failure,
-                })?
-            }
+            None => Session::start(&reading.reader, &reading.file)
+                .map_err(|failure| Error::Reader { source: failure })?,
         };
         match work(&mut session) {
             Ok(done) => {
@@ -478,40 +467,40 @@ fn listed(
         .and_then(|name| name.to_str())
         .and_then(format::by_name)
         .map(|(kind, _)| kind.format);
-    sent(session, path, &Request::List { entries, named }, control)?;
+    sent(session, &Request::List { entries, named }, control)?;
     // A reader identifying a stream that decodes little from much -- empty
     // members of gzip, padding between xz streams -- says its progress
     // before it knows the format.
     let mut progress = Progress::default();
     let format = loop {
-        match answered(session, path, control)? {
+        match answered(session, control)? {
             Answer::Format(format) => break format,
             Answer::Progress { bytes } => progress.advanced(bytes, control),
-            Answer::Failed(failure) => return Err(refused(path, failure)),
-            _ => return Err(out_of_turn(path, "no format first")),
+            Answer::Failed(failure) => return Err(refused(path, &failure)),
+            _ => return Err(out_of_turn("no format first")),
         }
     };
     let validated = |validation| match validation {
         Validation::Error(error) => error,
-        Validation::Unexpected(said) => out_of_turn(path, said),
+        Validation::Unexpected(said) => out_of_turn(said),
     };
     let mut validator = Validator::new(path, format, limits);
     loop {
-        match answered(session, path, control)? {
+        match answered(session, control)? {
             Answer::Member(member) => validator.take(member).map_err(validated)?,
             Answer::Progress { bytes } => progress.advanced(bytes, control),
             Answer::Listed { count } => {
                 if count < validator.next_place() {
-                    return Err(out_of_turn(path, "a count below the places listed"));
+                    return Err(out_of_turn("a count below the places listed"));
                 }
                 if !session.answered_all() {
-                    return Err(out_of_turn(path, "answers after the end"));
+                    return Err(out_of_turn("answers after the end"));
                 }
                 let (entries, refused) = validator.finished(modified).map_err(validated)?;
                 return Ok((format, entries, refused));
             }
-            Answer::Failed(failure) => return Err(refused(path, failure)),
-            _ => return Err(out_of_turn(path, "no member, progress or end of a listing")),
+            Answer::Failed(failure) => return Err(refused(path, &failure)),
+            _ => return Err(out_of_turn("no member, progress or end of a listing")),
         }
     }
 }
@@ -526,15 +515,9 @@ fn read(
 ) -> Result<(), Error> {
     control.checked()?;
     let positions = positions.iter().map(|&position| as_u64(position)).collect();
+    sent(session, &Request::Choose { positions }, control)?;
     sent(
         session,
-        &archive.path,
-        &Request::Choose { positions },
-        control,
-    )?;
-    sent(
-        session,
-        &archive.path,
         &Request::Read {
             mode,
             format: archive.format,
@@ -554,7 +537,7 @@ fn begun(
         match answer(session, archive, control)? {
             Answer::Progress { .. } => {}
             Answer::Begin { position: begun } if begun == as_u64(position) => return Ok(()),
-            _ => return Err(out_of_turn(&archive.path, "no beginning of a chosen entry")),
+            _ => return Err(out_of_turn("no beginning of a chosen entry")),
         }
     }
 }
@@ -565,12 +548,12 @@ fn done(session: &mut Session, archive: &Archive, control: &Control) -> Result<(
         match answer(session, archive, control)? {
             Answer::Progress { .. } => continue,
             Answer::Done => {}
-            _ => return Err(out_of_turn(&archive.path, "no end of a read")),
+            _ => return Err(out_of_turn("no end of a read")),
         }
         if session.answered_all() {
             return Ok(());
         }
-        return Err(out_of_turn(&archive.path, "answers after the end"));
+        return Err(out_of_turn("answers after the end"));
     }
 }
 
@@ -581,72 +564,58 @@ fn answer<'s>(
     archive: &Archive,
     control: &Control,
 ) -> Result<Answer<'s>, Error> {
-    match answered(session, &archive.path, control)? {
-        Answer::Failed(failure) => Err(refused(&archive.path, failure)),
+    match answered(session, control)? {
+        Answer::Failed(failure) => Err(refused(&archive.path, &failure)),
         answer => Ok(answer),
     }
 }
 
-/// The next answer of the reader of the archive at `path`.
-fn answered<'s>(
-    session: &'s mut Session,
-    path: &Path,
-    control: &Control,
-) -> Result<Answer<'s>, Error> {
-    session
-        .receive(control)
-        .map_err(|interrupted| interruption(path, interrupted))
+/// The next answer of the reader.
+fn answered<'s>(session: &'s mut Session, control: &Control) -> Result<Answer<'s>, Error> {
+    session.receive(control).map_err(interruption)
 }
 
-/// `request` sent to the reader of the archive at `path`, unless
-/// `control` is cancelled first.
-fn sent(
-    session: &mut Session,
-    path: &Path,
-    request: &Request,
-    control: &Control,
-) -> Result<(), Error> {
-    session
-        .send(request, control)
-        .map_err(|interrupted| interruption(path, interrupted))
+/// `request` sent to the reader, unless `control` is cancelled first.
+fn sent(session: &mut Session, request: &Request, control: &Control) -> Result<(), Error> {
+    session.send(request, control).map_err(interruption)
 }
 
 /// A wait that ended with no answer, as the engine's error.
-fn interruption(path: &Path, interrupted: Interrupted) -> Error {
+fn interruption(interrupted: Interrupted) -> Error {
     match interrupted {
         Interrupted::Cancelled => Error::Cancelled,
-        Interrupted::Failed(failure) => Error::Reader {
-            path: path.to_owned(),
-            source: failure,
-        },
+        Interrupted::Failed(failure) => Error::Reader { source: failure },
     }
 }
 
+/// What the engine says of an archive its reader found damaged, in place
+/// of the reader's own words: those name the entry it failed on (a ZIP
+/// archive's "entry `report.pdf` lies over another's bytes"), which no
+/// error's text holds (CONTRIBUTING §12d, REQ-SEC-250).
+const DAMAGED_UNSAID: &str =
+    "the archive reader found it damaged, in words withheld as they may name an entry";
+
 /// What the reader refused, as the engine says it of the archive at
 /// `path`.
-fn refused(path: &Path, failure: protocol::Failure) -> Error {
+fn refused(path: &Path, failure: &protocol::Failure) -> Error {
     match failure {
-        protocol::Failure::Unsupported => Error::Unsupported {
-            path: path.to_owned(),
-        },
-        protocol::Failure::Damaged { detail } => {
-            damaged(path, io::Error::new(io::ErrorKind::InvalidData, detail))
-        }
+        protocol::Failure::Unsupported => Error::Unsupported,
+        protocol::Failure::Damaged { .. } => damaged(
+            path,
+            io::Error::new(io::ErrorKind::InvalidData, DAMAGED_UNSAID),
+        ),
         protocol::Failure::TooManyEntries { limit } => Error::TooManyEntries {
-            limit: usize::try_from(limit).unwrap_or(usize::MAX),
+            limit: usize::try_from(*limit).unwrap_or(usize::MAX),
         },
         protocol::Failure::Changed => changed(path),
-        protocol::Failure::Encrypted => {
-            out_of_turn(path, "an encrypted entry it was not asked for")
-        }
-        protocol::Failure::Request => out_of_turn(path, "a request refused"),
+        protocol::Failure::Encrypted => out_of_turn("an encrypted entry it was not asked for"),
+        protocol::Failure::Request => out_of_turn("a request refused"),
     }
 }
 
 /// The error of a reader that answered out of turn: it is ended.
-fn out_of_turn(path: &Path, said: &'static str) -> Error {
+fn out_of_turn(said: &'static str) -> Error {
     Error::Reader {
-        path: path.to_owned(),
         source: Failure::OutOfTurn { said },
     }
 }
@@ -744,7 +713,7 @@ impl BufRead for EntryData<'_> {
                     let piece = piece.len();
                     self.given = self.given.saturating_add(as_u64(piece));
                     if self.size.is_some_and(|size| self.given > size) {
-                        let error = out_of_turn(&self.archive.path, "more data than its size");
+                        let error = out_of_turn("more data than its size");
                         return Err(self.failed(error));
                     }
                     self.piece = piece;
@@ -753,13 +722,13 @@ impl BufRead for EntryData<'_> {
                 Ok(Answer::Progress { .. }) => {}
                 Ok(Answer::End { position }) if position == as_u64(self.position) => {
                     if self.size.is_some_and(|size| self.given != size) {
-                        let error = out_of_turn(&self.archive.path, "less data than its size");
+                        let error = out_of_turn("less data than its size");
                         return Err(self.failed(error));
                     }
                     self.ended = true;
                 }
                 Ok(_) => {
-                    let error = out_of_turn(&self.archive.path, "no data or end of an entry");
+                    let error = out_of_turn("no data or end of an entry");
                     return Err(self.failed(error));
                 }
                 Err(error) => return Err(self.failed(error)),
@@ -923,10 +892,43 @@ impl<R: Seek> Seek for Stoppable<'_, R> {
 #[cfg(test)]
 mod tests {
     use std::io::{self, Cursor, Read, Seek as _, SeekFrom};
+    use std::path::Path;
 
-    use super::{Positioned, Progress, Stoppable, settled};
+    use super::{Positioned, Progress, Stoppable, refused, settled};
     use crate::control::Control;
     use crate::error::Error;
+    use crate::protocol;
+
+    /// Verifies: REQ-SEC-250. Technique: partition -- a damaged archive
+    /// the reader says in words that name an entry, and an archive of no
+    /// type it reads. Oracle: the journal's content rule (CONTRIBUTING
+    /// §12d): the engine's error, said whole with every cause under it, is
+    /// exactly the engine's own words, which name neither the archive nor
+    /// the entry.
+    #[test]
+    fn a_reader_s_words_of_a_damaged_archive_are_never_said_on() {
+        let archive = Path::new("/home/ada/letters.zip");
+        let damaged = refused(
+            archive,
+            &protocol::Failure::damaged(
+                "the ZIP archive's entry `to Lovelace.txt` lies over another's bytes",
+            ),
+        );
+        assert_eq!(
+            atomos_error::said(&damaged),
+            "the archive could not be read: the archive reader found it damaged, in words \
+             withheld as they may name an entry"
+        );
+        match &damaged {
+            Error::Damaged { path, .. } => assert_eq!(path, archive),
+            other => panic!("not damaged: {other:?}"),
+        }
+        let unsupported = refused(archive, &protocol::Failure::Unsupported);
+        assert_eq!(
+            atomos_error::said(&unsupported),
+            "the file is no archive of a type that can be read"
+        );
+    }
 
     #[test]
     fn a_stopped_read_fails_as_no_interruption() {

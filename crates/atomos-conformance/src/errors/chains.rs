@@ -965,21 +965,32 @@ impl Said {
     /// The finding it is in the file at `path`.
     fn finding(self, path: &str) -> Finding {
         let name = &self.name;
+        let on_glib = |name: &str| {
+            format!(
+                "; in a journal's entry of a crate that links GLib, by the GLib-aware \
+                 atomos_desktop_kit::journal::said(&{name}) on the desktop kit, else \
+                 atomos_gstreamer::said(&{name}), which withhold GLib's text (\u{a7}12d)"
+            )
+        };
         let message = match self.form {
             Form::Reported => format!(
                 "reports the error {name} without the causes under it: write it as \
                  atomos_error::said(&{name}) -- said({name}.as_ref()) for anyhow's; a String \
-                 reason is bound as why (\u{a7}5d rule 16)"
+                 reason is bound as why (\u{a7}5d rule 16){}",
+                on_glib(name)
             ),
             Form::Made => format!(
                 "makes the error {name} text without the causes under it: make it text with \
                  atomos_error::said(&{name}) -- said({name}.as_ref()) for anyhow's; a String \
-                 reason is bound as why (\u{a7}5d rule 16)"
+                 reason is bound as why (\u{a7}5d rule 16){}",
+                on_glib(name)
             ),
-            Form::Converted => "makes a Result's error text by ToString::to_string, without the \
-                                causes under it: hand it a closure that answers \
-                                atomos_error::said(&error) -- said(error.as_ref()) for anyhow's"
-                .to_owned(),
+            Form::Converted => format!(
+                "makes a Result's error text by ToString::to_string, without the causes under \
+                 it: hand it a closure that answers atomos_error::said(&error) -- \
+                 said(error.as_ref()) for anyhow's{}",
+                on_glib("error")
+            ),
         };
         Finding {
             path: path.to_owned(),
@@ -2353,13 +2364,22 @@ mod tests {
             [
                 "crates/atomos-a/src/lib.rs:2:12: reports the error error without the causes under \
                  it: write it as atomos_error::said(&error) -- said(error.as_ref()) for anyhow's; a \
-                 String reason is bound as why (\u{a7}5d rule 16)",
+                 String reason is bound as why (\u{a7}5d rule 16); in a journal's entry of a crate \
+                 that links GLib, by the GLib-aware atomos_desktop_kit::journal::said(&error) on \
+                 the desktop kit, else atomos_gstreamer::said(&error), which withhold GLib's text \
+                 (\u{a7}12d)",
                 "crates/atomos-a/src/lib.rs:3:21: makes the error error text without the causes under \
                  it: make it text with atomos_error::said(&error) -- said(error.as_ref()) for \
-                 anyhow's; a String reason is bound as why (\u{a7}5d rule 16)",
+                 anyhow's; a String reason is bound as why (\u{a7}5d rule 16); in a journal's entry \
+                 of a crate that links GLib, by the GLib-aware \
+                 atomos_desktop_kit::journal::said(&error) on the desktop kit, else \
+                 atomos_gstreamer::said(&error), which withhold GLib's text (\u{a7}12d)",
                 "crates/atomos-a/src/lib.rs:4:17: makes a Result's error text by ToString::to_string, \
                  without the causes under it: hand it a closure that answers \
-                 atomos_error::said(&error) -- said(error.as_ref()) for anyhow's",
+                 atomos_error::said(&error) -- said(error.as_ref()) for anyhow's; in a journal's \
+                 entry of a crate that links GLib, by the GLib-aware \
+                 atomos_desktop_kit::journal::said(&error) on the desktop kit, else \
+                 atomos_gstreamer::said(&error), which withhold GLib's text (\u{a7}12d)",
                 "crates/atomos-a/src/lib.rs:8:9: an error of a crate a secret passes through (it \
                  depends on atomos-secret) holds a cause of type base64::DecodeError, whose message \
                  may say the input it was handed: say the cause in the error's own message, a string \

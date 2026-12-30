@@ -860,7 +860,10 @@ impl Window {
         atomos_journal::say(
             Priority::Warning,
             &DOCUMENT_SCANNER_SCAN_REFUSED,
-            format_args!("the scan service refused: {}", atomos_error::said(error)),
+            format_args!(
+                "the scan service refused: {}",
+                atomos_desktop_kit::journal::said(error)
+            ),
         );
         match (error.refusal(), scanner) {
             (Some(Refusal::KeyUnconfirmed(key)), Some(scanner)) => {
@@ -1181,7 +1184,6 @@ impl Window {
         };
         let pages = self.pages();
         let version = self.imp().book.borrow().version();
-        let target = path.display().to_string();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -1193,8 +1195,8 @@ impl Window {
                             Priority::Warning,
                             &DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED,
                             format_args!(
-                                "the document could not be saved as {target}: {}",
-                                atomos_error::said(&error)
+                                "the document could not be saved: {}",
+                                atomos_desktop_kit::journal::said(&error)
                             ),
                         );
                         window.alert(&advice::of_saving(&error));
@@ -1234,7 +1236,7 @@ impl Window {
                             &DOCUMENT_SCANNER_DRAFT_NOT_RESTORED,
                             format_args!(
                                 "the draft could not be read back: {}",
-                                atomos_error::said(&error)
+                                atomos_desktop_kit::journal::said(&error)
                             ),
                         );
                     }

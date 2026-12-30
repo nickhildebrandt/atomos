@@ -48,7 +48,7 @@
 use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atomos_cryptography::seal;
 use atomos_secret::{Bytes, Key};
@@ -233,25 +233,23 @@ pub enum Error {
         /// How many.
         length: usize,
     },
-    /// The file is not a store's: its first line is not [`MAGIC`].
-    #[error("{} is no secret store of the provider's", path.display())]
-    Foreign {
-        /// The file.
-        path: PathBuf,
-    },
+    /// The file is not a store's: its first line is not [`MAGIC`]. Named,
+    /// as each of the file's errors, by its role, never by its path, which
+    /// is below the person's home and which the journal does not hold
+    /// (CONTRIBUTING §12d).
+    #[error("the secrets' store is not of the provider's format")]
+    Foreign,
     /// The file's seal did not open: another key, or bytes changed.
-    #[error("{} did not open under the session's key: another key sealed it, or it was changed", path.display())]
-    Shut {
-        /// The file.
-        path: PathBuf,
-    },
+    #[error(
+        "the secrets' store did not open under the session's key: another key sealed it, or it \
+         was changed"
+    )]
+    Shut,
     /// The file could not be read or written.
-    #[error("{} could not be {doing}", path.display())]
+    #[error("the secrets' store could not be {doing}")]
     File {
         /// What was being done: `read`, `written`.
         doing: &'static str,
-        /// The file.
-        path: PathBuf,
         /// Why.
         #[source]
         source: std::io::Error,
@@ -515,8 +513,7 @@ impl Store {
     /// [`Error`]: a file that cannot be read, is not a store's, does not
     /// open under `key` or does not read.
     pub fn open(directory: &Path, key: &Key, now: u64) -> Result<Self, Error> {
-        let path = directory.join(FILE);
-        let file = match std::fs::read(&path) {
+        let file = match std::fs::read(directory.join(FILE)) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(Self::first(now));
@@ -524,16 +521,15 @@ impl Store {
             Err(source) => {
                 return Err(Error::File {
                     doing: "read",
-                    path,
                     source,
                 });
             }
         };
         let Some(sealed) = file.strip_prefix(MAGIC) else {
-            return Err(Error::Foreign { path });
+            return Err(Error::Foreign);
         };
         // Ordinary memory: what it holds of a secret is sealed again.
-        let opened = seal::unseal_carrier(key, sealed, MAGIC).map_err(|_| Error::Shut { path })?;
+        let opened = seal::unseal_carrier(key, sealed, MAGIC).map_err(|_| Error::Shut)?;
         Self::read(&opened)
     }
 }
@@ -548,9 +544,8 @@ impl Store {
 /// file could not be written.
 pub fn keep(bytes: &[u8], directory: &Path, key: &Key) -> Result<(), Error> {
     let sealed = seal::seal(key, bytes, MAGIC).map_err(Error::Unsealed)?;
-    let path = directory.join(FILE);
     replace(
-        &path,
+        &directory.join(FILE),
         Attributes::mode(0o600),
         Existing::Replaced,
         |mut file| {
@@ -560,7 +555,6 @@ pub fn keep(bytes: &[u8], directory: &Path, key: &Key) -> Result<(), Error> {
     )
     .map_err(|source| Error::File {
         doing: "written",
-        path,
         source,
     })
 }
@@ -1127,11 +1121,10 @@ mod tests {
         let said = Store::open(&place, &key(2), 0)
             .expect_err("shut")
             .to_string();
-        assert!(
-            said.ends_with(
-                "did not open under the session's key: another key sealed it, or it was changed"
-            ),
-            "{said}"
+        assert_eq!(
+            said,
+            "the secrets' store did not open under the session's key: another key sealed it, or \
+             it was changed"
         );
         // Kept again, the file is replaced whole, and nothing is left beside it.
         keep(&Store::first(1).bytes(), &place, &key(1)).expect("kept");
@@ -1144,35 +1137,36 @@ mod tests {
         let said = Store::open(&place, &key(1), 0)
             .expect_err("foreign")
             .to_string();
-        assert!(
-            said.ends_with("is no secret store of the provider's"),
-            "{said}"
-        );
+        assert_eq!(said, "the secrets' store is not of the provider's format");
     }
 
+    /// Verifies: REQ-SEC-250. Technique: partition -- a store that cannot
+    /// be read, one whose directory is not there and one whose file cannot
+    /// be replaced; the foreign and the shut store in
+    /// `a_store_is_kept_sealed_and_opens_under_its_key_alone`. Oracle: the
+    /// journal's content rule (CONTRIBUTING §12d): each is said of "the
+    /// secrets' store" and the step that failed, never by the file's path
+    /// below the person's home.
     #[test]
-    fn a_store_that_cannot_be_read_or_written_says_where() {
+    fn a_store_that_cannot_be_read_or_written_is_said_by_its_role() {
         let dir = tempfile::tempdir().expect("a directory");
         // A directory where the file would be.
         std::fs::create_dir(dir.path().join(FILE)).expect("made");
         let said = Store::open(dir.path(), &key(1), 0)
             .expect_err("unread")
             .to_string();
-        assert!(said.ends_with("secrets could not be read"), "{said}");
+        assert_eq!(said, "the secrets' store could not be read");
         let missing = dir.path().join("missing");
         let said = keep(&full().bytes(), &missing, &key(1))
             .expect_err("unwritten")
             .to_string();
-        assert!(
-            said.ends_with("missing/secrets could not be written"),
-            "{said}"
-        );
+        assert_eq!(said, "the secrets' store could not be written");
         // The new file written, but the rename refused: a directory in the way.
         std::fs::create_dir(dir.path().join(FILE).join("x")).expect("made");
         let said = keep(&full().bytes(), dir.path(), &key(1))
             .expect_err("unwritten")
             .to_string();
-        assert!(said.ends_with("/secrets could not be written"), "{said}");
+        assert_eq!(said, "the secrets' store could not be written");
     }
 
     /// What the child of [`a_store_at_its_bounds_is_served_within_the_memory_lock_limit`]

@@ -75,35 +75,33 @@ pub const LARGEST_FILE: u64 = 64 << 20;
 /// widget tree the program builds as it starts.
 pub const MOST_TABS: usize = 256;
 
-/// A file of kept windows that could not be read or written.
+/// A file of kept windows that could not be read or written. No text
+/// names the file by its path, which is below the person's home, nor
+/// writes a line of it, which may be a calculation the person typed: the
+/// journal holds neither (CONTRIBUTING §12d, REQ-SEC-250).
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The file or its directory could not be read or written.
-    #[error("the file {path}")]
+    #[error("the worksheets' file")]
     File {
-        /// The file.
+        /// The file, kept for the program, never in the text.
         path: PathBuf,
         /// What went wrong.
         #[source]
         source: io::Error,
     },
     /// The file is a directory, a pipe or a device, which is not read.
-    #[error("the file {path} is not a regular file")]
-    Irregular {
-        /// The file.
-        path: PathBuf,
-    },
+    #[error("the worksheets' file is not a regular file")]
+    Irregular,
     /// The file is larger than one is read.
-    #[error("the file {path} is larger than {LARGEST_FILE} bytes")]
-    TooLarge {
-        /// The file.
-        path: PathBuf,
-    },
-    /// The file is of another kind.
-    #[error("the first line is {found:?}, not {WINDOWS_HEADER:?}")]
+    #[error("the worksheets' file is larger than {LARGEST_FILE} bytes")]
+    TooLarge,
+    /// The file is of another kind: its first line, said by its length
+    /// alone.
+    #[error("the first line, of {length} bytes, is not {WINDOWS_HEADER:?}")]
     Header {
-        /// The first line.
-        found: String,
+        /// The first line's length, in bytes.
+        length: usize,
     },
     /// A line is not an entry of the format, or not one where it stands.
     #[error("line {line} is no entry of the format here")]
@@ -428,7 +426,7 @@ pub fn read_windows_text(text: &str) -> Result<Vec<KeptWindow>, Error> {
     let first = lines.next().unwrap_or_default();
     if first != WINDOWS_HEADER {
         return Err(Error::Header {
-            found: first.to_owned(),
+            length: first.len(),
         });
     }
     let mut windows: Vec<KeptWindow> = Vec::new();
@@ -510,9 +508,7 @@ fn window_of(fields: &[String]) -> Option<KeptWindow> {
 pub fn write_windows(path: &Path, windows: &[KeptWindow]) -> Result<(), Error> {
     check_windows(windows)?;
     let largest = usize::try_from(LARGEST_FILE).unwrap_or(usize::MAX);
-    let text = windows_text_within(windows, largest).ok_or_else(|| Error::TooLarge {
-        path: path.to_owned(),
-    })?;
+    let text = windows_text_within(windows, largest).ok_or(Error::TooLarge)?;
     let failed = |source: io::Error| Error::File {
         path: path.to_owned(),
         source,
@@ -703,18 +699,14 @@ fn read_text(path: &Path) -> Result<Option<String>, Error> {
         Err(source) => return Err(failed(source)),
     };
     if !metadata.is_file() {
-        return Err(Error::Irregular {
-            path: path.to_owned(),
-        });
+        return Err(Error::Irregular);
     }
     let mut text = String::new();
     File::open(path)
         .and_then(|file| file.take(LARGEST_FILE + 1).read_to_string(&mut text))
         .map_err(failed)?;
     if u64::try_from(text.len()).unwrap_or(u64::MAX) > LARGEST_FILE {
-        return Err(Error::TooLarge {
-            path: path.to_owned(),
-        });
+        return Err(Error::TooLarge);
     }
     Ok(Some(text))
 }

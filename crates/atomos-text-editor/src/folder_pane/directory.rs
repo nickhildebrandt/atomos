@@ -324,7 +324,6 @@ impl Directory {
         let read = self.reads.get().wrapping_add(1);
         self.reads.set(read);
         let path = self.file.child(gitignore::FILE_NAME).path();
-        let uri = self.file.uri();
         let directory = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let text = match path {
@@ -340,7 +339,7 @@ impl Directory {
                 ),
                 None => Ok(None),
             };
-            let rules = rules_of(text, &uri, &mut atomos_journal::Process);
+            let rules = rules_of(text, &mut atomos_journal::Process);
             directory
                 .upgrade()
                 .filter(|directory| directory.reads.get() == read)
@@ -418,9 +417,8 @@ impl Directory {
                 Priority::Warning,
                 &TEXT_EDITOR_IGNORE_RULES_NOT_READ,
                 format_args!(
-                    "the .gitignore file of {} was not taken into the rules in force: {}",
-                    self.file.uri(),
-                    atomos_error::said(error)
+                    "the .gitignore file of a folder was not taken into the rules in force: {}",
+                    atomos_desktop_kit::journal::said(error)
                 ),
             );
         }
@@ -548,7 +546,6 @@ fn added(
 /// than hiding it all.
 fn rules_of(
     text: Result<Option<Vec<u8>>, std::io::Error>,
-    directory: &str,
     journal: &mut dyn Journal,
 ) -> Option<Rules> {
     match text.map(|text| text.map(|text| gitignore::read(&text))) {
@@ -559,8 +556,8 @@ fn rules_of(
                 Priority::Warning,
                 &TEXT_EDITOR_IGNORE_RULES_NOT_READ,
                 format_args!(
-                    "the .gitignore file of {directory} was not read as rules: {}",
-                    atomos_error::said(&error)
+                    "the .gitignore file of a folder was not read as rules: {}",
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             None
@@ -570,8 +567,8 @@ fn rules_of(
                 Priority::Warning,
                 &TEXT_EDITOR_IGNORE_RULES_NOT_READ,
                 format_args!(
-                    "the .gitignore file of {directory} could not be read: {}",
-                    atomos_error::said(&error)
+                    "the .gitignore file of a folder could not be read: {}",
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             None
@@ -620,9 +617,6 @@ mod tests {
 
     use super::{added, answered, decided, rules_of};
 
-    /// The folder a test's `.gitignore` is of, as its failure names it.
-    const FOLDER: &str = "file:///home/person/project";
-
     /// A `.gitignore` read is its rules, whatever its bytes; none where
     /// there is none, where it holds what is no rule within the matcher's
     /// bounds, or where it could not be read (requirement: ignoring follows
@@ -635,7 +629,6 @@ mod tests {
         let mut journal = Recording::default();
         let rules = rules_of(
             Ok(Some(b"# \xfcber Latin-1\n*.log\n".to_vec())),
-            FOLDER,
             &mut journal,
         )
         .unwrap_or_else(|| panic!("a rule read was not taken"));
@@ -643,25 +636,41 @@ mod tests {
         assert!(ignores.is_ignored("debug.log", false));
         assert!(!ignores.is_ignored("debug.txt", false));
         assert!(
-            rules_of(Ok(None), FOLDER, &mut journal).is_none(),
+            rules_of(Ok(None), &mut journal).is_none(),
             "no file is no rules"
         );
         assert_eq!(journal.said(), Vec::<&str>::new(), "rules or none, unsaid");
         let beyond = vec![b'x'; gitignore::MAXIMUM_PATTERN_LENGTH + 1];
         assert!(
-            rules_of(Ok(Some(beyond)), FOLDER, &mut journal).is_none(),
+            rules_of(Ok(Some(beyond)), &mut journal).is_none(),
             "a pattern beyond the bound is no rule"
         );
         let unread = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
         assert!(
-            rules_of(Err(unread), FOLDER, &mut journal).is_none(),
+            rules_of(Err(unread), &mut journal).is_none(),
             "an unread file is no rules"
         );
         let said = journal.of(&TEXT_EDITOR_IGNORE_RULES_NOT_READ);
         assert_eq!(said.len(), 2, "each failure said once");
+        // Said by what failed, never by the folder, which is the
+        // person's (CONTRIBUTING §12d).
+        assert!(
+            said[0]
+                .text
+                .starts_with("the .gitignore file of a folder was not read as rules: "),
+            "{}",
+            said[0].text
+        );
+        assert!(
+            said[1]
+                .text
+                .starts_with("the .gitignore file of a folder could not be read: "),
+            "{}",
+            said[1].text
+        );
         for entry in said {
             assert_eq!(entry.priority, Priority::Warning);
-            assert!(entry.text.contains(FOLDER), "{}", entry.text);
+            assert!(!entry.text.contains("file://"), "{}", entry.text);
         }
     }
 

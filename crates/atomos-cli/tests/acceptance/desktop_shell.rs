@@ -1325,10 +1325,11 @@ fn settings_not_hers_are_not_read(
                 .is_some_and(|options| options.split(',').any(|option| option == "ro")),
             "{place} is not read-only in the bar's namespace:\n{seen}"
         );
-        // One entry, naming the place and whose it found it.
+        // One entry, saying whose it found the settings, never where: the
+        // place lies below the person's home (CONTRIBUTING §12d).
         let said = entries::texts(&seen, &[&SHELL_SETTINGS_NOT_OWN]);
         assert!(
-            matches!(&said[..], [entry] if entry.contains(&place)
+            matches!(&said[..], [entry] if !entry.contains(&place)
                 && entry.contains(&format!("it is uid {owner}'s, not uid {uid}'s"))),
             "the bar did not say once whose settings it was handed:\n{seen}"
         );

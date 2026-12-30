@@ -817,10 +817,12 @@ messages! {
         subject: "The windows' state directory is not the person's own",
         explanation: "The compositor keeps each window's last layout in the \
                       person's state directory, which its unit hands it. The \
-                      directory the entry names is not one the person owns, \
-                      or no directory, for the reason it says: it is neither \
-                      read nor written, and no window's place is kept.",
-        remedy: "Look at the directory the entry names in the person's home: \
+                      directory is not one the person owns, or no directory, \
+                      for the reason the entry says -- it names no path, which \
+                      lies in the person's home: it is neither read nor \
+                      written, and no window's place is kept.",
+        remedy: "Look at the state directory the compositor's unit hands it in the \
+                 person's home: \
                  something that is not the person's own lies there, put by \
                  another account or a link. Remove it; the directory is made \
                  again at the next login.",

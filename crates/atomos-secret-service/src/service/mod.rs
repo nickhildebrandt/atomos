@@ -50,8 +50,8 @@ use atomos_error::said;
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::Message as JournalMessage;
 use atomos_journal::message::secret_service::{
-    COLLECTION as COLLECTION_FIELD, CONNECTION, LABEL, PROGRAM, SECRET_SERVICE_SECRET_GIVEN,
-    SECRET_SERVICE_SECRET_KEPT,
+    COLLECTION as COLLECTION_FIELD, CONNECTION, ITEM as ITEM_FIELD, PROGRAM,
+    SECRET_SERVICE_SECRET_GIVEN, SECRET_SERVICE_SECRET_KEPT,
 };
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
@@ -679,7 +679,7 @@ impl Service {
                 let carried = self.carried(id, number, session)?;
                 outcome
                     .said
-                    .extend(gave(&self.store, &[(id.to_owned(), number)], caller));
+                    .extend(gave(&[(id.to_owned(), number)], caller));
                 Ok(vec![carried])
             }
             "SetSecret" => {
@@ -932,7 +932,7 @@ impl Service {
             given.push((id, number));
         }
         if !given.is_empty() {
-            outcome.said.extend(gave(&self.store, &given, caller));
+            outcome.said.extend(gave(&given, caller));
         }
         let element = Type::Struct(vec![
             Type::ObjectPath,
@@ -1103,11 +1103,7 @@ impl Service {
             number,
         }
         .path();
-        outcome.said.push(kept(
-            id,
-            &self.store.collections[id].items[&number].label,
-            caller,
-        ));
+        outcome.said.push(kept(id, number, caller));
         let member = if replaced.is_some() {
             "ItemChanged"
         } else {
@@ -1201,7 +1197,7 @@ impl Service {
         item.secret = taken;
         item.content_type = content_type;
         item.modified = now;
-        outcome.said.push(kept(id, &item.label, caller));
+        outcome.said.push(kept(id, number, caller));
         self.item_changed(id, number, now, outcome);
         Ok(Vec::new())
     }
@@ -1594,37 +1590,39 @@ fn properties_changed(
 }
 
 /// What handing out the secrets of `items` to `caller` says: an audit
-/// record of each, by its label, never its secret.
-fn gave(store: &Store, items: &[(String, u32)], caller: &Caller) -> Vec<Audit> {
+/// record of each, by its number in its collection, as its object's path
+/// names it -- never its label, which an app writes for the person
+/// ("ada@example.org on the mail server") and is a person's content
+/// (CONTRIBUTING §12d, decision 0242) -- and never its secret.
+fn gave(items: &[(String, u32)], caller: &Caller) -> Vec<Audit> {
     items
         .iter()
         .map(|(id, number)| {
-            let label = &store.collections[id].items[number].label;
             Audit::new(
                 &SECRET_SERVICE_SECRET_GIVEN,
-                format!("gave the secret of {label:?} in {id} to {caller}"),
-                item_fields(id, label, caller),
+                format!("gave the secret of item {number} in {id} to {caller}"),
+                item_fields(id, *number, caller),
             )
         })
         .collect()
 }
 
-/// The audit record of the secret of the item `label` in the collection
-/// `id` kept for `caller`.
-fn kept(id: &str, label: &str, caller: &Caller) -> Audit {
+/// The audit record of the secret of the item `number` in the collection
+/// `id` kept for `caller`: by its number, never its label (as [`gave`]).
+fn kept(id: &str, number: u32, caller: &Caller) -> Audit {
     Audit::new(
         &SECRET_SERVICE_SECRET_KEPT,
-        format!("kept the secret of {label:?} in {id} for {caller}"),
-        item_fields(id, label, caller),
+        format!("kept the secret of item {number} in {id} for {caller}"),
+        item_fields(id, number, caller),
     )
 }
 
-/// The fields of a record of the item `label` in the collection `id`:
-/// the caller's, its collection and its label.
-fn item_fields(id: &str, label: &str, caller: &Caller) -> Vec<(FieldName, String)> {
+/// The fields of a record of the item `number` in the collection `id`:
+/// the caller's, its collection and its number.
+fn item_fields(id: &str, number: u32, caller: &Caller) -> Vec<(FieldName, String)> {
     let mut fields = caller.fields();
     fields.push((COLLECTION_FIELD, id.to_owned()));
-    fields.push((LABEL, label.to_owned()));
+    fields.push((ITEM_FIELD, number.to_string()));
     fields
 }
 

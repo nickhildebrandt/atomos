@@ -556,8 +556,8 @@ fn stored(profiles: &Profiles, writes: &[Stored], journal: &mut dyn atomos_journ
                 journal,
                 Priority::Warning,
                 format!(
-                    "{what} is held, but cannot be kept in its directory past the service's \
-                     end: {}",
+                    "{} is held, but cannot be kept in its directory past the service's end: {}",
+                    what.said(),
                     said(&error)
                 ),
             );
@@ -1330,15 +1330,15 @@ fn profiles_at(
                 Err(refusal) => say(
                     journal,
                     Priority::Warning,
-                    format!("{} is not taken: {}", profile.key(), said(&refusal)),
+                    format!("{} is not taken: {}", profile.key().said(), said(&refusal)),
                 ),
             },
             Err(error) => say(
                 journal,
                 Priority::Warning,
                 format!(
-                    "the profile's file {} is not taken: {}",
-                    file.file,
+                    "{} is not taken: {}",
+                    profile::file_said(std::path::Path::new(&file.file)),
                     said(&error)
                 ),
             ),

@@ -226,7 +226,7 @@ fn fault_said(journal: &mut dyn Journal, fault: &Fault) {
         Fault::Unwatched(_) | Fault::Zone(_) => (Priority::Warning, &ALARMS_ZONE_NOT_FOLLOWED),
         Fault::Panicked => (Priority::Error, &APP_WORK_PANICKED),
     };
-    journal.say(priority, message, atomos_error::said(fault));
+    journal.say(priority, message, atomos_gstreamer::said(fault));
 }
 
 /// Tells `listener` what fired, outside any borrow of it.

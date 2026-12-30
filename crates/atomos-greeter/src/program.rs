@@ -163,7 +163,7 @@ pub fn run() -> ExitCode {
                 &GREETER_NOT_CONNECTED,
                 format_args!(
                     "no connection to the login daemon: {}",
-                    atomos_error::said(error.as_ref())
+                    atomos_desktop_kit::journal::said(error.as_ref())
                 ),
             );
             ExitCode::from(UNAVAILABLE)
@@ -214,7 +214,7 @@ pub fn serve(
         atomos_journal::say(
             Priority::Critical,
             &APP_TOOLKIT_NOT_STARTED,
-            atomos_error::said(&error),
+            atomos_desktop_kit::journal::said(&error),
         );
         return ExitCode::from(SOFTWARE);
     }
@@ -256,7 +256,7 @@ pub fn serve(
                         &GREETER_POWER_MENU_NOT_OFFERED,
                         format_args!(
                             "the power menu offers nothing: the system bus cannot be reached: {}",
-                            atomos_error::said(&error)
+                            atomos_desktop_kit::journal::said(&error)
                         ),
                     );
                 }

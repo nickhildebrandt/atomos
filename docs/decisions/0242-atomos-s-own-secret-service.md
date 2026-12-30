@@ -6,7 +6,8 @@ R22.35, R22.58 · roadmap M12.4, M21.31, M22.2, M6.27 · desktop-quality
 SE-34 · decisions [0032](0032-networkmanager-asks-the-keyring.md),
 [0150](0150-atomos-dbus.md), [0216](0216-a-peer-s-identity-by-its-pidfd.md),
 [0228](0228-the-d-bus-broker-s-core.md) · **Amended by:** [0316](0316-a-person-s-credentials.md),
-[0156](0156-simplification-audit-first-measured-cuts.md) (2026-12-27)
+[0156](0156-simplification-audit-first-measured-cuts.md) (2026-12-27), the owner's
+decisions of 2026-12-25 (D-20261225-0413)
 
 > **Amended 2026-12-24** by [decision 0316](0316-a-person-s-credentials.md)
 > (accepted; the design of the study personalsecrets, following the
@@ -42,6 +43,18 @@ SE-34 · decisions [0032](0032-networkmanager-asks-the-keyring.md),
 >   by the Network Manager and never given to another program: a Wi-Fi
 >   passphrase or 802.1X credential a synchronised `network` item, a
 >   `WireGuard` key a bound `network key` item (roadmap M21.49).
+
+> **Amended 2026-12-30** (blocks journalnames and journalnames2, roadmap
+> M22.681; the owner's D-20261225-0413, as the coordinator reads it for
+> the journal: a document's content and its name never in a log): a
+> secret handed out or kept is said in the journal -- in the entry's text
+> and in its fields alike -- by its item's number in its collection
+> -- as its object's path names it -- and to which program, never by its
+> label: an app writes the label for the person (an account's name on the
+> mail server), and it is a person's content (CONTRIBUTING §12d, "No
+> entry holds a person's content"; REQ-SEC-250). Where the text below
+> says "by its label", that no longer holds; the reason, that the
+> journal tells which program read what, stands.
 
 ## Context
 

@@ -88,16 +88,30 @@ pub trait Sided: std::error::Error {
 /// out" -- that a message further up happens to contain is still said.
 #[must_use]
 pub fn said(error: &dyn std::error::Error) -> String {
-    let mut line = error.to_string();
+    said_by(error, ToString::to_string)
+}
+
+/// `error` with every cause under it, each said by `text` -- its message,
+/// or what a caller says in its place: `atomos_journal::foreign::said` says
+/// an error of GLib's by its code's name, never its message (CONTRIBUTING
+/// §12d) -- and
+/// joined as [`said`] joins them, each cause said once: the one walk down
+/// a chain, which [`said`] takes with each error's message.
+#[must_use]
+pub fn said_by<'e>(
+    error: &(dyn std::error::Error + 'e),
+    text: impl Fn(&(dyn std::error::Error + 'e)) -> String,
+) -> String {
+    let mut line = text(error);
     let mut above = line.clone();
     let mut cause = error.source();
     while let Some(next) = cause {
-        let text = next.to_string();
-        if !above.contains(&text) {
+        let said = text(next);
+        if !above.contains(&said) {
             line.push_str(": ");
-            line.push_str(&text);
+            line.push_str(&said);
         }
-        above = text;
+        above = said;
         cause = next.source();
     }
     line
@@ -107,7 +121,34 @@ pub fn said(error: &dyn std::error::Error) -> String {
 mod tests {
     use std::io::ErrorKind;
 
-    use super::{Side, said};
+    use super::{Side, said, said_by};
+
+    /// Verifies: REQ-SEC-250. Technique: partition -- a chain said by each
+    /// error's message, and by a word of the caller's in place of one
+    /// error's. Oracle: [`said`]'s rule, one walk: the caller's word stands
+    /// where the error stood, and a cause its parent's text holds is said
+    /// once.
+    #[test]
+    fn a_chain_is_said_by_the_caller_s_words_for_each_error() {
+        #[derive(Debug, thiserror::Error)]
+        #[error("the file could not be read")]
+        struct Unread(#[source] std::io::Error);
+        let error = Unread(std::io::Error::other("/home/ada/quillwort.txt is gone"));
+        let withheld = |cause: &(dyn std::error::Error + 'static)| {
+            if cause.is::<std::io::Error>() {
+                "an error of the system's".to_owned()
+            } else {
+                cause.to_string()
+            }
+        };
+        assert_eq!(
+            said_by(&error, withheld),
+            "the file could not be read: an error of the system's"
+        );
+        assert_eq!(said_by(&error, ToString::to_string), said(&error));
+        // The caller's word repeated beneath: said once, as a message is.
+        assert_eq!(said_by(&error, |_| "lost".to_owned()), "lost");
+    }
 
     #[test]
     fn a_stream_the_other_end_ended_or_left_silent_is_the_peer_s_fault() {

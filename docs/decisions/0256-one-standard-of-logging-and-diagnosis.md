@@ -854,3 +854,21 @@ holds it).
 Where the Context says the build side logs through `tracing`, and §1 that
 `tracing`'s subscribers are the build side's tool, the text stays as the
 record of 2026-12-22.
+
+## Amendment (2026-12-30, block journalnames2): a library's text withheld
+
+A library's message writes what the library was handed: GIO's and GTK's
+name a person's file, a window's title or a document's ("Error opening
+file /home/..."), which no entry holds at any level (CONTRIBUTING §12d,
+REQ-SEC-250; the coordinator's ruling of 2026-12-30). The one writer of
+GLib's messages, `atomos_desktop_kit::journal::library`, says each by its
+domain, its level and its place alone: its text is withheld at every
+level, debug too ("a message of Gtk's (its text withheld)"), and of the
+fields the library named only `GLIB_DOMAIN` is said. A message of GLib's
+older interface, which names no place, is placed at the function a failed
+check names at the head of its text (`gtk_widget_get_parent: assertion
+... failed`) where that head is a function's name and nothing else, so
+that each check keeps its own share of §3's limit; the head of any other
+form is not said, and such messages share their domain's line. A
+developer reads a library's text in a test, whose harness keeps it, or in
+the library's source at the place the entry names.

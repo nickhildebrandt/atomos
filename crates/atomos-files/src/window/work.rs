@@ -966,7 +966,7 @@ pub(crate) fn stars_moved(placed: &[Placed]) {
             &FILES_STARS_NOT_MOVED,
             format_args!(
                 "the stars could not follow the files moved: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         );
     }

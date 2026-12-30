@@ -117,7 +117,7 @@ pub fn started(registered: Result<(), glib::Error>) {
             &APP_RESOURCES_NOT_REGISTERED,
             format_args!(
                 "the status icons could not be registered: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         ),
     }

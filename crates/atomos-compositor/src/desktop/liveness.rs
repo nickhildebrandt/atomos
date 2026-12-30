@@ -82,7 +82,7 @@ use atomos_journal::message::compositor::{
 };
 use atomos_wayland::access::{self, Access, ClientAccess};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
-use atomos_wayland::naming::{ClientName, ForeignName};
+use atomos_wayland::naming::ClientName;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::{Client, Resource as _};
@@ -844,10 +844,10 @@ impl Desktop {
 }
 
 /// How a journal line names the client of `window`: by who named it
-/// ([`ClientName`]) and the number of its window, and, for an app that
-/// claims no application id, by its window's title too, quoted as any name
-/// another gave is ([`ForeignName`]): `claimed="" titled "Notes" (window
-/// 3)`.
+/// ([`ClientName`]) and the number of its window -- never by its title,
+/// which is a person's content (a document's name, a page's heading;
+/// CONTRIBUTING §12d), so an app that claims no application id is
+/// `claimed=""`: `claimed="" (window 3)`.
 fn named(window: &super::Window) -> String {
     let access = window
         .toplevel
@@ -860,14 +860,7 @@ fn named(window: &super::Window) -> String {
         .map(|app_id| app_id.as_str().to_owned())
         .filter(|app_id| !app_id.is_empty());
     let name = ClientName::of(&access, claimed.as_deref());
-    let number = window.number.0;
-    match (&name, window.toplevel.title()) {
-        (ClientName::Claimed(_), Some(title)) if claimed.is_none() => format!(
-            "{name} titled {} (window {number})",
-            ForeignName::new(title.as_str())
-        ),
-        _ => format!("{name} (window {number})"),
-    }
+    format!("{name} (window {})", window.number.0)
 }
 
 /// The colour a window of a client that does not answer is darkened with.

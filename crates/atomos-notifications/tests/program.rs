@@ -67,15 +67,13 @@ fn said_as(line: &str, priority: Priority, message: &atomos_journal::message::Me
 }
 
 /// Holds `line` the daemon's word that it serves `count` notifications
-/// from `record`.
+/// from its record, named by its role, never by its path below the
+/// person's home (REQ-SEC-250, CONTRIBUTING §12d).
 #[track_caller]
-fn serving(line: &str, count: usize, record: &Path) {
-    let said = said_as(line, Priority::Info, &NOTIFICATIONS_SERVING);
-    assert!(
-        said.split_whitespace()
-            .any(|word| word == count.to_string())
-            && said.contains(&record.display().to_string()),
-        "{line}"
+fn serving(line: &str, count: usize) {
+    assert_eq!(
+        said_as(line, Priority::Info, &NOTIFICATIONS_SERVING),
+        format!("serving {count} notification(s) from the notifications' record")
     );
 }
 
@@ -302,7 +300,7 @@ fn it_serves_and_keeps_what_it_holds_across_a_restart() {
     let record = state.path().join("atomos/notifications");
     let bus = Bus::start("notifications");
     let (daemon, line) = Daemon::start(&bus, state.path());
-    serving(&line, 0, &record);
+    serving(&line, 0);
     let mut client = bus.connect();
     let mut shell = the_shell(&bus);
     assert_eq!(notify(&mut client, "First"), 1);
@@ -318,7 +316,7 @@ fn it_serves_and_keeps_what_it_holds_across_a_restart() {
     bus_gone(&daemon.end(bus));
     let bus = Bus::start("notifications");
     let (daemon, line) = Daemon::start(&bus, state.path());
-    serving(&line, 2, &record);
+    serving(&line, 2);
     let mut client = bus.connect();
     let mut shell = the_shell(&bus);
     assert_eq!(summaries(&mut shell), ["First", "Second"]);
@@ -365,7 +363,7 @@ fn sigterm_right_after_a_burst_leaves_every_notification_on_disk() {
     stopping(&said, "SIGTERM");
     assert_eq!(recorded(&record), 20);
     let (daemon, line) = Daemon::start(&bus, state.path());
-    serving(&line, 20, &record);
+    serving(&line, 20);
     let mut shell = the_shell(&bus);
     assert_eq!(summaries(&mut shell).len(), 20);
     bus_gone(&daemon.end(bus));
@@ -609,9 +607,14 @@ fn a_record_it_cannot_read_is_said_and_it_starts_empty() {
     std::fs::write(&record, "not a record\n").expect("written");
     let bus = Bus::start("notifications");
     let (mut daemon, line) = Daemon::start(&bus, state.path());
-    let said = said_as(&line, Priority::Warning, &NOTIFICATIONS_RECORD_NOT_READ);
-    assert!(said.contains(&record.display().to_string()), "{line}");
-    serving(&daemon.line(), 0, &record);
+    // The record is named by its role, never by its path below the
+    // person's home.
+    assert_eq!(
+        said_as(&line, Priority::Warning, &NOTIFICATIONS_RECORD_NOT_READ),
+        "the notifications' record is not of its format: line 1: the first line is not \
+         \"atomos-notifications\"; starting with no notifications"
+    );
+    serving(&daemon.line(), 0);
     bus_gone(&daemon.end(bus));
 }
 
@@ -623,8 +626,16 @@ fn a_record_it_cannot_write_is_said_and_it_serves_on() {
     let bus = Bus::start("notifications");
     let (mut daemon, line) = Daemon::start(&bus, state.path());
     let record = state.path().join("atomos/notifications");
+    // Each line names the record by its role, never by its path below the
+    // person's home (REQ-SEC-250, CONTRIBUTING §12d).
+    let home = state.path().display().to_string();
     let said = said_as(&line, Priority::Warning, &NOTIFICATIONS_RECORD_NOT_READ);
-    assert!(said.contains(&record.display().to_string()), "{line}");
+    assert!(
+        said.starts_with("the notifications' record could not be opened: ")
+            && said.ends_with("; starting with no notifications")
+            && !said.contains(&home),
+        "{line}"
+    );
     let _serving = daemon.line();
     let mut client = bus.connect();
     let mut shell = the_shell(&bus);
@@ -634,7 +645,12 @@ fn a_record_it_cannot_write_is_said_and_it_serves_on() {
     // Said once, however often it is tried again.
     let refused = daemon.line();
     let said = said_as(&refused, Priority::Error, &NOTIFICATIONS_RECORD_NOT_WRITTEN);
-    assert!(said.contains(&record.display().to_string()), "{refused}");
+    assert!(
+        said.starts_with("the notifications' record could not be given its directory: ")
+            && said.ends_with("; tried again each second")
+            && !said.contains(&home),
+        "{refused}"
+    );
     assert_eq!(summaries(&mut shell).len(), 20);
     // A second try or more, each failing unsaid.
     #[expect(
@@ -645,8 +661,10 @@ fn a_record_it_cannot_write_is_said_and_it_serves_on() {
     // The disk is given back: the next try writes what waited.
     std::fs::remove_file(state.path().join("atomos")).expect("the file removed");
     let again = daemon.line();
-    let said = said_as(&again, Priority::Info, &NOTIFICATIONS_RECORD_WRITTEN_AGAIN);
-    assert!(said.contains(&record.display().to_string()), "{again}");
+    assert_eq!(
+        said_as(&again, Priority::Info, &NOTIFICATIONS_RECORD_WRITTEN_AGAIN),
+        "the notifications' record is written again"
+    );
     assert_eq!(recorded(&record), 20);
     // Nothing waits as the bus goes: the next line is its going.
     bus_gone(&daemon.end(bus));
@@ -812,11 +830,12 @@ fn a_relative_state_home_is_ignored_for_the_one_in_the_home() {
     let bus = Bus::start("notifications");
     let (daemon, line) =
         Daemon::start_at_home(&bus, Path::new("relative/state"), Some(home.path()));
-    serving(
-        &line,
-        0,
-        &home.path().join(".local/state/atomos/notifications"),
-    );
+    serving(&line, 0);
+    // The record is named by its role alone: where it is, its first
+    // notification shows.
+    let mut client = bus.connect();
+    assert_eq!(notify(&mut client, "First"), 1);
+    on_disk(&home.path().join(".local/state/atomos/notifications"), 1);
     bus_gone(&daemon.end(bus));
 }
 

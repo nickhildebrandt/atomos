@@ -26,7 +26,7 @@
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atomos_cryptography::random;
 use atomos_secret::{KEY, Key, SecretBox};
@@ -35,37 +35,30 @@ use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 /// The file the stand-in's key is kept in, in the provider's directory.
 pub const FILE: &str = "key";
 
-/// Why no key was had.
+/// Why no key was had. The key's file is named by its role, never by its
+/// path, which is below the person's home and which the journal does not
+/// hold (CONTRIBUTING §12d).
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The key's file could not be read or made.
-    #[error("the store's key {} could not be {doing}", path.display())]
+    #[error("the store's key could not be {doing}")]
     File {
         /// `read` or `made`.
         doing: &'static str,
-        /// The file.
-        path: PathBuf,
         /// Why.
         #[source]
         source: std::io::Error,
     },
     /// The file is not a key: another length than a key's.
-    #[error("the store's key {} is {length} bytes long, not a key's {KEY}", path.display())]
+    #[error("the store's key is {length} bytes long, not a key's {KEY}")]
     Length {
-        /// The file.
-        path: PathBuf,
         /// Its length.
         length: usize,
     },
     /// The file is readable or writable by others than the person: the
     /// key is no longer theirs alone, and is not used.
-    #[error(
-        "the store's key {} has the mode {mode:o}: others than the person may reach it",
-        path.display()
-    )]
+    #[error("the store's key has the mode {mode:o}: others than the person may reach it")]
     Exposed {
-        /// The file.
-        path: PathBuf,
         /// Its permissions.
         mode: u32,
     },
@@ -91,45 +84,36 @@ pub enum Error {
 pub fn kept(directory: &Path) -> Result<Key, Error> {
     let path = directory.join(FILE);
     match std::fs::File::open(&path) {
-        Ok(file) => read(file, path),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => made(path),
-        Err(source) => Err(Error::File {
-            doing: "read",
-            path,
-            source,
-        }),
+        Ok(file) => read(file),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => made(&path),
+        Err(source) => Err(failed("read")(source)),
     }
 }
 
-/// What `doing` to `path` failed with, as an [`Error::File`].
-fn failed(doing: &'static str, path: &Path) -> impl FnOnce(std::io::Error) -> Error {
-    let path = path.to_owned();
-    move |source| Error::File {
-        doing,
-        path,
-        source,
-    }
+/// What `doing` to the key's file failed with, as an [`Error::File`].
+fn failed(doing: &'static str) -> impl FnOnce(std::io::Error) -> Error {
+    move |source| Error::File { doing, source }
 }
 
-/// The key `file`, at `path`, read: a key's length, the person's alone.
-fn read(mut file: std::fs::File, path: PathBuf) -> Result<Key, Error> {
+/// The key `file` read: a key's length, the person's alone.
+fn read(mut file: std::fs::File) -> Result<Key, Error> {
     // One byte more than a key, to see a longer file for what it is; read
     // into secret memory that wipes it.
     let mut read = SecretBox::<[u8; KEY + 1]>::default();
     let length = file
         .read(read.expose_secret_mut())
-        .map_err(failed("read", &path))?;
+        .map_err(failed("read"))?;
     if length != KEY {
-        return Err(Error::Length { path, length });
+        return Err(Error::Length { length });
     }
     let mode = file
         .metadata()
-        .map_err(failed("read", &path))?
+        .map_err(failed("read"))?
         .permissions()
         .mode()
         & 0o777;
     if mode & 0o077 != 0 {
-        return Err(Error::Exposed { path, mode });
+        return Err(Error::Exposed { mode });
     }
     let mut key = Key::default();
     key.expose_secret_mut()
@@ -139,21 +123,21 @@ fn read(mut file: std::fs::File, path: PathBuf) -> Result<Key, Error> {
 
 /// A key made and laid at `path`, or the key another start laid there
 /// meanwhile.
-fn made(path: PathBuf) -> Result<Key, Error> {
+fn made(path: &Path) -> Result<Key, Error> {
     let mut key = Key::default();
     random::private(key.expose_secret_mut())?;
     match replace(
-        &path,
+        path,
         Attributes::mode(0o600),
         Existing::Refused,
         |mut file| file.write_all(key.expose_secret()),
     ) {
         Ok(()) => Ok(key),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            let file = std::fs::File::open(&path).map_err(failed("read", &path))?;
-            read(file, path)
+            let file = std::fs::File::open(path).map_err(failed("read"))?;
+            read(file)
         }
-        Err(source) => Err(failed("made", &path)(source)),
+        Err(source) => Err(failed("made")(source)),
     }
 }
 
@@ -282,7 +266,7 @@ mod tests {
         let sealed = Store::first(1).bytes();
         store::keep(&sealed, dir.path(), &first).expect("the store sealed");
         // The second start, its open behind it: its own key, linked second.
-        let second = made(file.clone()).expect("the first start's key taken");
+        let second = made(&file).expect("the first start's key taken");
         assert_eq!(second.expose_secret(), first.expose_secret());
         let after = std::fs::metadata(&file).expect("the key file");
         assert_eq!((after.dev(), after.ino()), (linked.dev(), linked.ino()));
@@ -300,7 +284,7 @@ mod tests {
         let file = dir.path().join(FILE);
         std::os::unix::fs::symlink("nowhere", &file).expect("a link");
         let said = kept(dir.path()).expect_err("unread").to_string();
-        assert!(said.ends_with("/key could not be read"), "{said}");
+        assert_eq!(said, "the store's key could not be read");
         assert_eq!(names(dir.path()), [FILE.to_owned()]);
         assert_eq!(
             std::fs::read_link(&file).expect("still the link"),
@@ -317,9 +301,12 @@ mod tests {
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))
                 .expect("the person's alone");
             let said = kept(dir.path()).expect_err("refused").to_string();
-            assert!(
-                said.ends_with(&format!("is {} bytes long, not a key's 32", length.min(33))),
-                "{said}"
+            assert_eq!(
+                said,
+                format!(
+                    "the store's key is {} bytes long, not a key's 32",
+                    length.min(33)
+                )
             );
             assert_eq!(std::fs::read(&file).expect("read").len(), length);
         }
@@ -334,11 +321,11 @@ mod tests {
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode))
                 .expect("exposed");
             let said = kept(dir.path()).expect_err("refused").to_string();
-            assert!(
-                said.ends_with(&format!(
-                    "has the mode {mode:o}: others than the person may reach it"
-                )),
-                "{said}"
+            assert_eq!(
+                said,
+                format!(
+                    "the store's key has the mode {mode:o}: others than the person may reach it"
+                )
             );
             assert_eq!(std::fs::read(&file).expect("read"), [7; 32]);
         }
@@ -347,21 +334,27 @@ mod tests {
         assert_eq!(kept(dir.path()).expect("taken").expose_secret(), &[7; 32]);
     }
 
+    /// Verifies: REQ-SEC-250. Technique: partition -- a key's file that is
+    /// a directory, one in a directory that is not there, one below a
+    /// file. Oracle: the journal's content rule (CONTRIBUTING §12d): each
+    /// is said of "the store's key" and the step that failed, never by the
+    /// file's path below the person's home (the lengths and modes refused
+    /// are said so in the tests above).
     #[test]
-    fn a_key_that_cannot_be_read_or_made_says_where() {
+    fn a_key_that_cannot_be_had_is_said_by_its_role_and_the_step() {
         let dir = tempfile::tempdir().expect("a directory");
         std::fs::create_dir(dir.path().join(FILE)).expect("made");
         let said = kept(dir.path()).expect_err("unread").to_string();
-        assert!(said.ends_with("/key could not be read"), "{said}");
+        assert_eq!(said, "the store's key could not be read");
         let said = kept(&dir.path().join("missing"))
             .expect_err("unmade")
             .to_string();
-        assert!(said.ends_with("missing/key could not be made"), "{said}");
+        assert_eq!(said, "the store's key could not be made");
         // A file where the directory would be: no directory to open in.
         std::fs::write(dir.path().join("a-file"), b"").expect("written");
         let said = kept(&dir.path().join("a-file"))
             .expect_err("unread")
             .to_string();
-        assert!(said.ends_with("a-file/key could not be read"), "{said}");
+        assert_eq!(said, "the store's key could not be read");
     }
 }

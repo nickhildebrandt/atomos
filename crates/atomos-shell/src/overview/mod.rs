@@ -267,7 +267,7 @@ impl Overview {
                         format_args!(
                             "the app {} could not be launched: {}",
                             item.id(),
-                            atomos_error::said(&error)
+                            atomos_desktop_kit::journal::said(&error)
                         ),
                     );
                     if let Some(overview) =

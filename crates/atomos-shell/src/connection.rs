@@ -366,7 +366,7 @@ impl Shell {
                         &SHELL_CAPTION_NOT_HANDED,
                         format_args!(
                             "the caption of window {window} could not be handed to the compositor: {}",
-                            atomos_error::said(&error)
+                            atomos_desktop_kit::journal::said(&error)
                         ),
                     );
                 }
@@ -690,7 +690,7 @@ fn dropped(app_id: &str, error: InteriorNul, journal: &mut dyn Journal) {
         &SHELL_REQUEST_NOT_SENT,
         format_args!(
             "the application {app_id:?} is not asked to be activated: {}",
-            atomos_error::said(&error)
+            atomos_desktop_kit::journal::said(&error)
         ),
     );
 }

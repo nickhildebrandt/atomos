@@ -266,7 +266,7 @@ impl Window {
         atomos_journal::say(
             error.priority(),
             &CAMERA_PORTAL_ABSENT,
-            atomos_error::said(error),
+            atomos_desktop_kit::journal::said(error),
         );
         self.happen(Event::Unserved);
         if !self.is_visible() {
@@ -303,7 +303,7 @@ impl Window {
         atomos_journal::say(
             error.priority(),
             &CAMERA_PORTAL_NOT_ASKED,
-            atomos_error::said(error),
+            atomos_desktop_kit::journal::said(error),
         );
         self.imp()
             .failed_page
@@ -323,11 +323,12 @@ impl Window {
             self,
             async move {
                 let started = gio::spawn_blocking(move || {
+                    // Said to the journal alone, GLib's text withheld.
                     let started = atomos_gstreamer::started()
-                        .map_err(|error| atomos_error::said(&error))
+                        .map_err(|error| atomos_desktop_kit::journal::said(&error))
                         .and_then(|()| {
                             devices::started(devices, &remote)
-                                .map_err(|error| atomos_error::said(&error))
+                                .map_err(|error| atomos_desktop_kit::journal::said(&error))
                         });
                     (started, remote)
                 })
@@ -383,7 +384,7 @@ impl Window {
                     &CAMERA_CAMERAS_NOT_LISTED,
                     format_args!(
                         "the cameras cannot be followed: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
                 provider.stop();
@@ -474,7 +475,7 @@ impl Window {
                 &CAMERA_FAILED,
                 format_args!(
                     "the camera could not be shown: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             imp.failed.replace(Some(listed.camera.key.clone()));
@@ -606,7 +607,7 @@ impl Window {
     /// it is played again, decoded by the processor, and the journal is
     /// told. The callers pass the decoder's failures alone; a camera that
     /// fails elsewhere is the camera's failure.
-    fn decoded_again(&self, error: &dyn std::error::Error) -> bool {
+    fn decoded_again(&self, error: &(dyn std::error::Error + 'static)) -> bool {
         let imp = self.imp();
         let listed = self
             .current()
@@ -620,7 +621,7 @@ impl Window {
             &CAMERA_DECODER_REPLACED,
             format_args!(
                 "the graphics processor's decoder of JPEG failed before the first frame; the processor decodes this camera: {}",
-                atomos_error::said(error)
+                atomos_desktop_kit::journal::said(error)
             ),
         );
         imp.decoded_by_processor

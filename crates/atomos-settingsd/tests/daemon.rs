@@ -536,10 +536,8 @@ fn a_subscription_ended_after_a_state_is_made_again_at_once() {
     power.order(Power::End);
     machine.journal.awaited(
         &SETTINGSD_POWER_SERVICE_ABSENT,
-        &format!(
-            "the power service at {} is not there (No such file or directory (os error 2)): the battery is not known, asked no more",
-            machine.directory.path().join("power").display()
-        ),
+        "the power service is not there (No such file or directory (os error 2)): the battery \
+         is not known, asked no more",
     );
     assert_eq!(battery(&mut machine), not_known());
     assert_eq!(
@@ -658,14 +656,10 @@ fn a_power_service_without_its_socket_is_said_once_and_asked_no_more() {
         ..Setup::laptop()
     });
     let place = machine.directory.path().join("power");
-    let said = format!(
-        "the power service at {} is not there (No such file or directory (os error 2)): the battery is not known, asked no more",
-        place.display()
-    );
+    let said = "the power service is not there (No such file or directory (os error 2)): the \
+                battery is not known, asked no more";
     assert_eq!(
-        machine
-            .journal
-            .count(&SETTINGSD_POWER_SERVICE_ABSENT, &said),
+        machine.journal.count(&SETTINGSD_POWER_SERVICE_ABSENT, said),
         1,
         "{}",
         machine.journal.text()
