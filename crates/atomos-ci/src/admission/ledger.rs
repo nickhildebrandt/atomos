@@ -26,10 +26,25 @@
 //! same host take memory this run's room was counted with. A machine
 //! granted is counted against it until it holds its memory -- what the run
 //! reserved and its machines have not yet touched is free only on paper:
-//! what a test reserved less what its machines' processes hold now, their
-//! QEMUs' and TPMs' resident memory, never below nought, is what they have
-//! not touched. Everything else a test holds -- its programs, its builds --
-//! the host's free memory already shows, and is counted once, there.
+//! what a test reserved less what its machines' processes held as the host
+//! was read, their QEMUs' and TPMs' resident memory, is what they have not
+//! touched. What they held counts only against what the test had reserved
+//! then (`Seen`): a reading shows nothing of a machine granted after it,
+//! and what machines hold past their reservations -- a QEMU past its own,
+//! one ending after its reservation was given back -- the host's free
+//! memory already shows, so that it never stands for memory a later grant
+//! has not touched. Everything else a test holds -- its programs, its
+//! builds -- the host's free memory already shows, and is counted once,
+//! there.
+//!
+//! The reading is of a test's machines together, not of each, and that
+//! leaves a limit: from the next reading on, what one machine holds past
+//! its reservation -- a QEMU past its own, or the whole of one still ending
+//! after its reservation was given back -- counts against a sibling's
+//! reservation granted before that reading and not yet touched, and a grant
+//! beside it can pass what the host has free by that much, the ending one's
+//! until it has ended (roadmap M0.650; its mend reads each machine by its
+//! ticket).
 //!
 //! Three rules make the waiting end:
 //!
@@ -93,6 +108,22 @@ pub struct Free {
     pub resident: BTreeMap<Account, u64>,
 }
 
+/// What a grant read ([`Ledger::granted`]): what may be given and what the
+/// run's own groups had left, and what each running test's machines held
+/// of what it had reserved as the host was read -- their resident memory,
+/// no more than that reservation. A grant of that reading, or a later one, is
+/// untouched by this reading whatever the test's machines held past their
+/// reservations then.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Seen {
+    /// What may be given, in mebibytes ([`Free::mebibytes`]).
+    free: u64,
+    /// What the run's own groups had left, in mebibytes ([`Free::own`]).
+    own: Option<u64>,
+    /// What each test's machines held of its reservations, in mebibytes.
+    touched: BTreeMap<Account, u64>,
+}
+
 /// Why a request is refused as it is asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
@@ -125,8 +156,8 @@ pub struct Ledger {
     granted: BTreeMap<Ticket, (Account, u64)>,
     /// The requests waiting, the oldest first.
     waiting: VecDeque<Request>,
-    /// What was free at the last grant ([`Ledger::granted`]).
-    seen: Option<Free>,
+    /// What the last grant read ([`Ledger::granted`]).
+    seen: Option<Seen>,
 }
 
 impl Ledger {
@@ -242,36 +273,53 @@ impl Ledger {
         Ok(())
     }
 
-    /// What the machines granted have not yet touched: what each test
-    /// reserved less what its machines hold by `free`'s reading, never
-    /// below nought -- counted against what the host has free, which does
-    /// not yet show it.
-    fn untouched(&self, free: &Free) -> u64 {
+    /// What is seen of `free`: what each running test's machines hold of
+    /// what it has reserved now, no more.
+    fn seen_in(&self, free: &Free) -> Seen {
+        Seen {
+            free: free.mebibytes,
+            own: free.own,
+            touched: self
+                .held
+                .iter()
+                .map(|(account, held)| {
+                    let resident = free.resident.get(account).copied().unwrap_or(0);
+                    (*account, resident.min(held.reserved))
+                })
+                .collect(),
+        }
+    }
+
+    /// What the machines granted have not yet touched by `seen`'s
+    /// reading: what each test reserved less what its machines held of its
+    /// reservations then -- a grant since counted whole -- counted against
+    /// what the host has free, which does not yet show it.
+    fn untouched(&self, seen: &Seen) -> u64 {
         self.held
             .iter()
             .map(|(account, held)| {
-                let touched = free.resident.get(account).copied().unwrap_or(0);
+                let touched = seen.touched.get(account).copied().unwrap_or(0);
                 held.reserved.saturating_sub(touched)
             })
             .fold(0, u64::saturating_add)
     }
 
     /// Whether `request` fits now: within the room ([`Ledger::fits_room`])
-    /// and in what the host has free, beside what the machines granted have
-    /// not yet touched.
-    fn fits(&self, request: Request, free: &Free) -> bool {
+    /// and in what the host has free by `seen`, beside what the machines
+    /// granted have not yet touched.
+    fn fits(&self, request: Request, seen: &Seen) -> bool {
         self.fits_room(request)
-            && self.untouched(free).saturating_add(request.mebibytes) <= free.mebibytes
+            && self.untouched(seen).saturating_add(request.mebibytes) <= seen.free
     }
 
-    /// Whether `request` fits the room and what the run's own groups have
-    /// left in `free`, beside what the machines granted have not yet
+    /// Whether `request` fits the room and what the run's own groups had
+    /// left by `seen`, beside what the machines granted have not yet
     /// touched: what nothing but the run's own machines' ends can free.
-    fn fits_own(&self, request: Request, free: &Free) -> bool {
+    fn fits_own(&self, request: Request, seen: &Seen) -> bool {
         self.fits_room(request)
-            && free
+            && seen
                 .own
-                .is_none_or(|own| self.untouched(free).saturating_add(request.mebibytes) <= own)
+                .is_none_or(|own| self.untouched(seen).saturating_add(request.mebibytes) <= own)
     }
 
     /// Whether `request` fits the room: its test, counted as though it were
@@ -297,20 +345,22 @@ impl Ledger {
     /// first, as many as fit in order: the first that does not fit holds
     /// every later one, but where every running test waits, when the oldest
     /// that fits is granted. Each granted is counted as untouched in `free`
-    /// until a later reading says its machines hold it.
+    /// until a later reading says its machines hold it: what they held as
+    /// `free` was read stands only for what they had reserved then.
     pub fn granted(&mut self, free: &Free) -> Vec<Ticket> {
-        self.seen = Some(free.clone());
+        let seen = self.seen_in(free);
         let mut granted = Vec::new();
         loop {
             let next = match self.waiting.front() {
-                Some(oldest) if self.fits(*oldest, free) => Some(0),
+                Some(oldest) if self.fits(*oldest, &seen) => Some(0),
                 Some(_) if self.all_wait() => self
                     .waiting
                     .iter()
-                    .position(|request| self.fits(*request, free)),
+                    .position(|request| self.fits(*request, &seen)),
                 _ => None,
             };
             let Some(request) = next.and_then(|next| self.waiting.remove(next)) else {
+                self.seen = Some(seen);
                 return granted;
             };
             let held = self.held.get(&request.account).copied().unwrap_or_default();
@@ -1007,8 +1057,13 @@ mod tests {
     /// grants it lets through, held to the ledger's invariants: no event
     /// but an admission or a grant raises what the run is counted at, and
     /// neither past the room; a machine larger than the room is refused;
-    /// every grant fits what the host had free beside what was untouched;
-    /// a test is counted at least at what it reserved.
+    /// every grant fits what the host had free beside what was untouched,
+    /// and the oldest request waiting is one that does not fit the room or
+    /// what the host had free beside what was untouched and granted -- one
+    /// that fits is granted at that reading; a test is counted at least at
+    /// what it reserved. What was untouched is the run's own model of its
+    /// machines, not the ledger's: all a test reserved where its machines
+    /// touched none of it, nothing where they touched all of it.
     fn ran(steps: Vec<Step>) -> Result<(), TestCaseError> {
         let room = 100;
         let mut ledger = Ledger::new(room);
@@ -1071,7 +1126,7 @@ mod tests {
                 .filter(|(account, _)| touched || *account % 3 != 2)
                 .map(|(account, held)| (*account, if touched { held.reserved + 1 } else { 0 }))
                 .collect();
-            let before = ledger.untouched(&free);
+            let before = if touched { 0 } else { reserved(&ledger) };
             let granted: u64 = ledger
                 .granted(&free)
                 .iter()
@@ -1084,6 +1139,17 @@ mod tests {
                 granted,
                 free.mebibytes
             );
+            if let Some(oldest) = ledger.waiting.front() {
+                prop_assert!(
+                    !ledger.fits_room(*oldest)
+                        || before + granted + oldest.mebibytes > free.mebibytes,
+                    "ticket {} of {} MiB fits the room and {} free beside {} untouched, and waits",
+                    oldest.ticket,
+                    oldest.mebibytes,
+                    free.mebibytes,
+                    before + granted
+                );
+            }
             prop_assert!(reserved(&ledger) <= room);
             prop_assert!(ledger.counted_all() <= room);
             for (account, held) in &ledger.held {
@@ -1121,14 +1187,70 @@ mod tests {
         ran(steps).expect("the run held to the ledger's invariants");
     }
 
+    /// Verifies: REQ-CI-641. Technique: scenario (the property's shrunk
+    /// case of 2026-12-29, cc 3e650be4, poolhardening's stage 2: a test
+    /// that had reserved nothing, its machines read holding a mebibyte, two
+    /// requests of 43 in 85 free -- the second was granted, the reading's
+    /// mebibyte standing for the first's untouched memory). Oracle:
+    /// specification: what one reading grants, beside what was untouched,
+    /// never exceeds what the host has free.
+    #[test]
+    fn one_reading_grants_no_more_than_the_host_has_free_where_machines_hold_past_their_reservation()
+     {
+        use Step::{Admit, Ask, Host};
+        let steps = vec![
+            Admit(1),
+            Host(0, false),
+            Ask(0, 43),
+            Ask(0, 43),
+            Host(85, true),
+        ];
+        ran(steps).expect("the run held to the ledger's invariants");
+    }
+
+    /// Verifies: REQ-CI-641. Technique: state transition (a test's machines
+    /// read holding past its reservations, two machines granted after the
+    /// reading; then read again). Oracle: specification: what the machines
+    /// held past their reservations touched none of a later grant, and the
+    /// request held back by it is granted at the first reading whose host has
+    /// it free -- it waits no longer than the host makes it.
+    #[test]
+    fn memory_held_past_a_reservation_touches_no_later_grant_and_its_request_waits_no_longer() {
+        let mut ledger = Ledger::new(100);
+        ledger.admit(0, 1);
+        assert_eq!(ledger.ask(0, 1, 16), Ok(()));
+        assert_eq!(ledger.granted(&host(100, &[])), vec![1]);
+        // Its machine holds its sixteen and one of QEMU's own past them; two
+        // more machines ask for ten each, and the host has nineteen free.
+        assert_eq!(ledger.ask(0, 2, 10), Ok(()));
+        assert_eq!(ledger.ask(0, 3, 10), Ok(()));
+        assert_eq!(
+            ledger.granted(&host(19, &[(0, 17)])),
+            vec![2],
+            "ten and ten untouched are more than nineteen free"
+        );
+        assert!(ledger.waits_on_others(), "only the host is short");
+        // The second machine holds its ten: nine free, short of the third.
+        assert_eq!(ledger.granted(&host(9, &[(0, 27)])), NONE);
+        // Another run gave back a mebibyte: ten free.
+        assert_eq!(
+            ledger.granted(&host(10, &[(0, 27)])),
+            vec![3],
+            "granted at the first reading that has it free"
+        );
+        assert_eq!(ledger.waiting(), NONE);
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-641. Technique: property over arbitrary runs.
         /// Oracle: invariant: no event but an admission or a grant raises
         /// what the run is counted at, and the run is within its room
         /// always; a machine larger than the room is refused; every grant
-        /// fits what the host had free beside what was untouched; a test is
-        /// counted at least at what it reserved.
+        /// fits what the host had free beside what was untouched, and the
+        /// oldest request that fits the room and what was free beside it is
+        /// granted at that reading; a test is counted at least at what it
+        /// reserved.
         #[test]
         fn a_run_never_counts_more_than_its_room(steps in prop::collection::vec(step(), 1..80)) {
             ran(steps)?;
