@@ -15,7 +15,9 @@
 //! taken at that length by [`Key::over`] (EX-5), and each such protocol is
 //! named in the policy's row ([`policy::Purpose::Mac`]): DNS's TSIG secret
 //! a provider gives, `SigV4`'s chain from a secret access key, TLS 1.3's
-//! finished key for a PSK binder, and TPM 2.0's credential keys.
+//! finished key for a PSK binder, and TPM 2.0's credential keys. A foreign
+//! length is not any length: a TSIG secret is held to [`FLOOR`] where it
+//! is read (REQ-CRYPTO-166).
 //!
 //! The one route of every HMAC a protocol names in atomos (the HMAC
 //! inside a key derivation function OpenSSL computes whole, such as HKDF,
@@ -39,11 +41,18 @@ use crate::secret;
 /// How long a MAC of the policy's profile is, in bytes ([`policy::MAC`]).
 pub const LENGTH: usize = policy::MAC.digest.length();
 
+/// The fewest bytes of an HMAC key, the policy's floor of 256 bits
+/// ([`policy::MAC`]): what a key of atomos's own is by its type
+/// ([`Key::new`]), and what a key whose length a provider chose -- a TSIG
+/// secret -- is held to where it is read, before it is keyed
+/// (REQ-CRYPTO-166).
+pub const FLOOR: usize = policy::MAC.floor / 8;
+
 /// A key of atomos's own is a secret of [`atomos_secret::KEY`] bytes by
-/// its type ([`Key::new`]): no fewer bits than the policy's floor, held
-/// here at build time.
+/// its type ([`Key::new`]): no fewer than the policy's floor, held here at
+/// build time.
 const _: () = assert!(
-    atomos_secret::KEY * 8 >= policy::MAC.floor,
+    atomos_secret::KEY >= FLOOR,
     "a key of atomos's own reaches the policy's floor"
 );
 
@@ -126,7 +135,10 @@ impl Key {
     /// [`policy::MAC_SHA512`]). For a key whose length is the protocol's
     /// or its peer's, never atomos's (EX-5), each such protocol named in
     /// the policy's row ([`policy::Purpose::Mac`]); a key atomos makes is
-    /// [`Key::new`]'s.
+    /// [`Key::new`]'s. That the length is foreign says nothing of whether
+    /// it is enough: where a person chooses whom to take a key from -- a
+    /// TSIG secret -- it is held to [`FLOOR`] where it is read, before it
+    /// reaches here (REQ-CRYPTO-166).
     ///
     /// # Errors
     ///
@@ -787,6 +799,7 @@ mod tests {
     fn a_key_of_our_own_is_256_bits_by_its_type_and_macs_as_its_bytes_do() {
         assert_eq!(policy::MAC.floor, 256);
         assert_eq!(atomos_secret::KEY * 8, policy::MAC.floor);
+        assert_eq!(super::FLOOR, atomos_secret::KEY);
         let secret: [u8; atomos_secret::KEY] =
             std::array::from_fn(|index| u8::try_from(index).expect("small"));
         let own = Key::new(&atomos_secret::SecretBox::new(Box::new(secret))).expect("a key");

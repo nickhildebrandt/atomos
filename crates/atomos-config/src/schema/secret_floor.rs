@@ -12,8 +12,12 @@
 //! standard of 2026-12-13, 5.2), so that a floor added is held wherever a
 //! secret is read.
 //!
-//! What a refusal says names the entry and the field, and never the secret
-//! nor its length: a length is a fact about a secret.
+//! What a refusal says names the entry and the field, and never the secret.
+//! A passphrase's length is not said either: it is a fact about a secret a
+//! person chose. A key's is, where a provider gave it ([`TSIG_SECRET`]):
+//! what the person asks the provider for is a key of the floor's length,
+//! and the length it gave is what they tell it (the coordinator's ruling
+//! of 2026-12-30 on REQ-CRYPTO-166).
 
 use std::fmt;
 
@@ -26,13 +30,19 @@ pub enum Measure {
     Characters,
     /// Bytes, for a key: what a cryptographic strength is.
     Bytes,
+    /// The bytes a key written in base64 decodes to, as `tsig-keygen`
+    /// prints a TSIG secret: the key's own length, never its text's -- 32
+    /// bytes are 44 characters of base64, and 32 characters of it are 24
+    /// bytes. Text that is no canonical base64 is no key, and reaches no
+    /// floor.
+    Base64Bytes,
 }
 
 impl fmt::Display for Measure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::Characters => "characters",
-            Self::Bytes => "bytes",
+            Self::Bytes | Self::Base64Bytes => "bytes",
         })
     }
 }
@@ -65,11 +75,26 @@ pub const SAE_PASSPHRASE: Floor = Floor {
               all the same (the cryptography standard of 2026-12-13, 5.2)",
 };
 
+/// The field a TSIG secret is written in: the key `dyndns` keeps its
+/// domain with by RFC 2136.
+pub const DYNDNS_KEY: &str = "dyndns.key";
+
+/// A TSIG secret: an HMAC-SHA-256 key the DNS provider gives, of the MAC's
+/// floor ([`atomos_cryptography::mac::FLOOR`]), measured decoded.
+pub const TSIG_SECRET: Floor = Floor {
+    field: DYNDNS_KEY,
+    least: atomos_cryptography::mac::FLOOR,
+    measure: Measure::Base64Bytes,
+    because: "a TSIG secret keys HMAC-SHA-256, whose key the cryptography standard of \
+              2026-12-13 holds to 256 bits at least, whoever made it (REQ-CRYPTO-166)",
+};
+
 /// Every floor a secret is held to.
-pub const FLOORS: &[Floor] = &[SAE_PASSPHRASE];
+pub const FLOORS: &[Floor] = &[SAE_PASSPHRASE, TSIG_SECRET];
 
 /// Why a secret falls short of its floor: named by the vault's entry and the
-/// place that refers to it, never by the secret, nor its length.
+/// place that refers to it, never by the secret; a key a provider gave by
+/// its length too ([`Error::ShortKey`]).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// Fewer characters or bytes than the floor.
@@ -89,6 +114,44 @@ pub enum Error {
         place: String,
         /// The floor it falls short of.
         floor: Floor,
+    },
+    /// Fewer bytes than the floor, decoded from base64: a key a provider
+    /// gave, said with its length, never its value, and with what makes a
+    /// key that reaches the floor.
+    #[error(
+        "the vault's entry {entry:?}, which {place} refers to, is a key of {length} bytes, \
+         decoded from its base64, and {} needs at least {}: {}. Ask the DNS provider for a \
+         secret of at least {} bytes -- `tsig-keygen -a hmac-sha256` makes one that long -- and \
+         put its base64 in with `atomos vault set {entry}` in the project's directory",
+        floor.field,
+        floor.least,
+        floor.because,
+        floor.least
+    )]
+    ShortKey {
+        /// The vault's entry.
+        entry: String,
+        /// Where its field refers to it.
+        place: String,
+        /// How many bytes it decodes to.
+        length: usize,
+        /// The floor it falls short of.
+        floor: Floor,
+    },
+    /// Not base64, where the floor counts the bytes a key in base64
+    /// decodes to.
+    #[error(
+        "the vault's entry {entry:?}, which {place} refers to, is no key in base64, as \
+         `tsig-keygen` prints a secret, and {field} is one: put the DNS provider's secret in \
+         again with `atomos vault set {entry}` in the project's directory"
+    )]
+    NotBase64 {
+        /// The vault's entry.
+        entry: String,
+        /// Where its field refers to it.
+        place: String,
+        /// The field.
+        field: &'static str,
     },
     /// Not text, where the floor counts characters or text is asked for.
     #[error(
@@ -122,6 +185,27 @@ impl Floor {
                 Err(_) => return Some(self.not_text(entry, place)),
             },
             Measure::Bytes => secret.len(),
+            Measure::Base64Bytes => {
+                // As the program that keys it reads it: the text without the
+                // white space around it, decoded into wiped memory.
+                let Some(decoded) = std::str::from_utf8(secret)
+                    .ok()
+                    .and_then(|text| atomos_cryptography::base64::decode_secret(text.trim()).ok())
+                else {
+                    return Some(Error::NotBase64 {
+                        entry: entry.to_owned(),
+                        place: place.to_owned(),
+                        field: self.field,
+                    });
+                };
+                let length = decoded.expose_secret().len();
+                return (length < self.least).then(|| Error::ShortKey {
+                    entry: entry.to_owned(),
+                    place: place.to_owned(),
+                    length,
+                    floor: *self,
+                });
+            }
         };
         (size < self.least).then(|| Error::Short {
             entry: entry.to_owned(),
@@ -154,7 +238,9 @@ impl Floor {
 
 #[cfg(test)]
 mod tests {
-    use super::{FLOORS, Floor, Measure, SAE_PASSPHRASE, WIFI_PASSPHRASE};
+    use super::{
+        DYNDNS_KEY, Error, FLOORS, Floor, Measure, SAE_PASSPHRASE, TSIG_SECRET, WIFI_PASSPHRASE,
+    };
 
     const AT: &str = "networks.wifi.passphrase, line 9";
 
@@ -208,6 +294,76 @@ mod tests {
             .to_string();
         assert!(said.contains("is not text"), "{said}");
         assert!(FLOORS.iter().all(|floor| floor.because.ends_with(')')));
+    }
+
+    /// Verifies: REQ-CRYPTO-166. Technique: boundary. Oracle: specification.
+    ///
+    /// A TSIG secret is held to the MAC's floor by the bytes its base64
+    /// decodes to, as `tsig-keygen` prints it and the program keys it: 31
+    /// refused and 32 taken, each 44 characters of base64; 24 bytes, whose
+    /// 32 characters alone would reach the floor, refused; text that is no
+    /// base64, or no text, refused as no key. A refusal says the length and
+    /// the act that makes a key that reaches the floor, and never the
+    /// secret.
+    #[test]
+    fn a_tsig_secret_is_held_to_the_mac_s_floor_decoded_and_said_by_its_length() {
+        let floor = Floor::of(DYNDNS_KEY).expect("the TSIG floor");
+        assert_eq!(*floor, TSIG_SECRET);
+        assert_eq!(
+            (floor.least, floor.measure),
+            (atomos_cryptography::mac::FLOOR, Measure::Base64Bytes)
+        );
+        assert_eq!(floor.least, 32, "REQ-CRYPTO-166's 32 bytes");
+        // As the vault holds a secret typed or read from a file: its line
+        // ended.
+        let text = |length: usize| {
+            format!(
+                "{}\n",
+                atomos_cryptography::base64::encode(&vec![0x5a; length])
+            )
+        };
+        let at = "dyndns.key, line 4";
+        assert_eq!(text(32).trim().len(), 44);
+        assert_eq!(floor.refused("tsig", at, text(32).as_bytes()), None);
+        let refused = floor
+            .refused("tsig", at, text(31).as_bytes())
+            .expect("31 bytes");
+        assert_eq!(
+            refused,
+            Error::ShortKey {
+                entry: "tsig".to_owned(),
+                place: at.to_owned(),
+                length: 31,
+                floor: TSIG_SECRET,
+            }
+        );
+        let said = refused.to_string();
+        for part in [
+            "\"tsig\", which dyndns.key, line 4 refers to, is a key of 31 bytes, decoded",
+            "dyndns.key needs at least 32",
+            "(REQ-CRYPTO-166)",
+            "Ask the DNS provider for a secret of at least 32 bytes",
+            "`tsig-keygen -a hmac-sha256`",
+            "`atomos vault set tsig` in the project's directory",
+        ] {
+            assert!(said.contains(part), "{part:?} in {said}");
+        }
+        assert!(!said.contains(text(31).trim()), "{said}");
+        // The text's length is not the key's.
+        let short = text(24);
+        assert_eq!(short.trim().len(), 32);
+        assert!(matches!(
+            floor.refused("tsig", at, short.as_bytes()),
+            Some(Error::ShortKey { length: 24, .. })
+        ));
+        for unread in [&b"not base64!"[..], &[0xff_u8; 44]] {
+            let refused = floor.refused("tsig", at, unread).expect("no key");
+            assert!(matches!(refused, Error::NotBase64 { .. }), "{refused}");
+            assert!(
+                refused.to_string().contains("is no key in base64"),
+                "{refused}"
+            );
+        }
     }
 
     #[test]
