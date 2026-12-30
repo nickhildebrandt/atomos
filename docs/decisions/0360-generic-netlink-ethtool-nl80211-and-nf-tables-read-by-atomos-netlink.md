@@ -2,10 +2,15 @@
 
 **Date:** 2026-12-25 · **Status:** proposed 2026-12-25 by the
 netlinkfamilies block (roadmap M21.2's remainder), for the coordinator's
-review · **Paragraphs:** §4, §5, §6, §7 · **Cites:**
+review · **Amended by:**
+[0450](0450-atomos-firewall-the-kernel-owner-of-the-packet-filter.md)
+(point 5: nf_tables' sets and elements read and written, its tables
+written owned and persistent) · **Paragraphs:** §4, §5, §6, §7 · **Cites:**
 [0121](0121-the-network-manager-speaks-route-netlink-itself.md),
 [0125](0125-atomos-syscall.md),
 [0312](0312-one-netlink-framing-atomos-netlink.md)
+
+**Amended 2026-12-30 by [0450](0450-atomos-firewall-the-kernel-owner-of-the-packet-filter.md) (block firewallowner, roadmap M21.19):** point 5's "the tables alone, read only" is widened: `atomos-netlink` reads and writes nf_tables' sets and elements and writes tables owned and persistent, each change one transaction (`nftables::sets`, `nftables::batch`), for the firewall's owner alone; chains and rules follow with the base ruleset (roadmap M21.57), here, never beside it.
 
 ## Context
 

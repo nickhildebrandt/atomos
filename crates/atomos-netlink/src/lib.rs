@@ -34,7 +34,9 @@
 //!   card's features, link modes, link state, channels and rings -- and
 //!   [`nl80211`]'s subset -- a radio's interface types, combinations and
 //!   protections, its interfaces and the regulatory domain.
-//! - [`nftables`]: the tables `nf_tables` holds, read only.
+//! - [`nftables`]: the tables `nf_tables` holds, their sets and elements,
+//!   read; and a transaction of them written as one batch, committed whole
+//!   or refused at the change that failed.
 //! - [`wireguard`]: a WireGuard device's keys, port and peers, its dump
 //!   made whole of its parts, and the settings that change it, split
 //!   into requests within netlink's bounds.
@@ -343,18 +345,22 @@ impl Requests {
     /// request's number, as it is the number of the kernel's announcements.
     #[must_use]
     pub fn framed<T: NetlinkSerializable>(&mut self, payload: T, flags: u16) -> Request {
-        self.last = self.last.checked_add(1).unwrap_or(1);
+        let sequence = self.next();
         let mut header = NetlinkHeader::default();
         header.flags = NLM_F_REQUEST | flags;
-        header.sequence_number = self.last;
+        header.sequence_number = sequence;
         let mut message = NetlinkMessage::new(header, NetlinkPayload::InnerMessage(payload));
         message.finalize();
         let mut bytes = vec![0; message.buffer_len()];
         message.serialize(&mut bytes);
-        Request {
-            sequence: self.last,
-            bytes,
-        }
+        Request { sequence, bytes }
+    }
+
+    /// The next sequence number, nought passed over: a request's, or a
+    /// message's of a batch of `nf_tables` ([`nftables::batch`]).
+    pub(crate) fn next(&mut self) -> u32 {
+        self.last = self.last.checked_add(1).unwrap_or(1);
+        self.last
     }
 }
 

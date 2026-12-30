@@ -1,0 +1,36 @@
+# The owner of the machine's packet filter, atomos-firewall (roadmap
+# M21.19): the one process whose socket nf_tables lets change the table of
+# atomos. A program the build allows -- by its user, set by set -- asks it
+# to add elements to a set the build declared, or to take them away; it
+# changes the set in one transaction and answers once the kernel holds the
+# change, read back. No caller writes to the kernel itself.
+interface de.ts13.atomos.Firewall
+
+# An element of a set: one text for each field of the set's key, in the
+# key's order -- an IPv4 or IPv6 address as written, a hardware address as
+# six pairs of hexadecimal digits joined by colons, a port as a decimal
+# number -- and how many seconds it stays, where the set lets its elements
+# time out; none for as long as the set keeps it.
+type Element (
+  values: []string,
+  timeout: ?int
+)
+
+# Takes `remove` from the set named `set` and then adds `add` to it, as
+# one transaction: an element already there is added again, one not there
+# is taken away as nothing, and one in both lists is there after. Between
+# 1 and 64 elements in all.
+method Change(set: string, add: []Element, remove: []Element) -> ()
+
+# The build declared no set of that name.
+error NoSuchSet (set: string)
+
+# The element at `element` -- counted through `add` and then `remove` --
+# says no value of the set's key: `value` is the place of the text that
+# is none, or its timeout where the set has no timeouts or it is out of
+# bounds.
+error ValueRefused (element: int, value: ?int)
+
+# The kernel did not take the change, or did not hold it when read back:
+# its errno where it said one.
+error NotApplied (errno: ?int)

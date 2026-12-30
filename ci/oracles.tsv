@@ -246,6 +246,7 @@ atomos-network-manager	pinned /usr/bin/wg ip unshare	filter: a_device_is_what_wg
 atomos-location	pinned /usr/bin/varlinkctl unshare	filter: systemd_s_varlinkctl_	The location service's interface description and socket, as systemd's own Varlink client reads them (decision 0201).
 atomos-search-feed-interface	pinned /usr/bin/varlinkctl unshare	filter: systemd_s_varlinkctl_	The central search's feed interface description, as systemd's own Varlink tooling reads it (decision 0205).
 atomos-forecasts-interface	pinned /usr/bin/varlinkctl unshare	filter: systemd_s_varlinkctl_	The forecast service's interface description, as systemd's own Varlink tooling reads it (decision 0206).
+atomos-firewall-interface	pinned /usr/bin/varlinkctl unshare	filter: systemd_s_varlinkctl_	The packet filter owner's interface description, as systemd's own Varlink tooling reads it (roadmap M21.19).
 atomos-portal	pinned /usr/bin/gsettings /usr/lib/x86_64-linux-gnu/gio/modules/libdconfsettings.so unshare	GSettings itself over GLib's dconf back end, which every key the portal reads from a person's dconf database is held to (decision 0227); Debian's, pinned (decision 0077).
 atomos-engine	sqv gpgv	filter: every_verdict_is_the_one_sqv_and_gpgv_give	The archive's signature, checked here and by the two verifiers that check it elsewhere: sqv, which apt runs, and gpgv (Q-083).
 atomos-engine	sqv gpgv	filter: every_verdict_on_a_detached_signature	And a detached signature, as Rust's manifests carry one (Q-212).

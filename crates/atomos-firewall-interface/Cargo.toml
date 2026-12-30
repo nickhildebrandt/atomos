@@ -1,0 +1,37 @@
+[package]
+name = "atomos-firewall-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the packet filter's owner and its callers speak (roadmap M21.19): de.ts13.atomos.Firewall's description, its call of elements added to and taken from a set the build declared, read bounded, and its refusals written and read"
+
+[package.metadata.atomos]
+domain = "network"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A call's parameters and a reply's, as JSON.
+atomos-json = { workspace = true }
+# Its interface's name, its socket's and its errors', built from atomos's
+# namespace (decision 0319).
+atomos-namespace = { workspace = true }
+# The protocol: the interface's description, a call and a reply (decision
+# 0136).
+atomos-varlink = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by; the pinned varlinkctl the
+# description is held to, and the bounded run of it.
+atomos-testkit = { workspace = true }
+# A call written and read back (§7: every parser boundary); the afl target
+# is fuzz/targets/read_firewall_requests.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

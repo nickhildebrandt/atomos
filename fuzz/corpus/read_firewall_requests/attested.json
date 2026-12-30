@@ -1,0 +1,1 @@
+{"method":"de.ts13.atomos.Firewall.Change","parameters":{"set":"attested","add":[{"values":["192.0.2.7","51820"],"timeout":120}],"remove":[{"values":["198.51.100.1","443"]}]}}
