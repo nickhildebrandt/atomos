@@ -7,11 +7,10 @@
 //! Segments (T.88 section 7.2): a header -- number, type, the segments
 //! it refers to, its page -- and its data.
 
-use atomos_budget::Budget;
+use atomos_budget::{Budget, HeldVec, bytes_of};
 
 use crate::error::Error;
-use crate::held::{self, Held};
-use crate::reader::Reader;
+use crate::segment_reader::SegmentReader;
 
 /// A segment's type (T.88 section 7.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +56,11 @@ pub(crate) enum RegionKind {
 }
 
 impl SegmentType {
+    /// Whether it is a region's.
+    pub(crate) fn is_region(self) -> bool {
+        matches!(self, Self::Region { .. })
+    }
+
     /// The type of the 6 bits of a header's flags.
     fn from_value(value: u8) -> Self {
         let kind = match value {
@@ -103,6 +107,9 @@ pub(crate) struct Segment<'a> {
     pub(crate) header: SegmentHeader,
     /// Its data.
     pub(crate) data: &'a [u8],
+    /// Whether the stream's data ended inside it: its data is then what
+    /// was there, short of the length its header states.
+    pub(crate) cut: bool,
 }
 
 /// The next segment header, the list of its referred-to segments held to
@@ -115,8 +122,8 @@ pub(crate) struct Segment<'a> {
 /// [`Error::ForwardReference`] for a reference to itself or a later
 /// segment, [`Error::Stopped`] when the budget refuses the list.
 pub(crate) fn read_header<T>(
-    reader: &mut Reader<'_>,
-    holder: &mut Held<T>,
+    reader: &mut SegmentReader<'_>,
+    holder: &mut HeldVec<T>,
 ) -> Result<SegmentHeader, Error> {
     let segment_number = reader.read_u32().ok_or(Error::Truncated)?;
     let flags = reader.read_byte().ok_or(Error::Truncated)?;
@@ -159,7 +166,8 @@ pub(crate) fn read_header<T>(
         .and_then(|len| reader.read_bytes(len))
         .ok_or(Error::Truncated)?;
 
-    holder.hold(held::bytes::<u32>(referred_to_count))?;
+    // The numbers were read, so their count's bytes fit.
+    holder.hold(bytes_of(referred_to_count, size_of::<u32>()).unwrap_or(u64::MAX))?;
     let mut referred_to_segments = Vec::with_capacity(referred_to_count);
     for bytes in numbers.chunks_exact(number_size) {
         let referred = bytes
@@ -194,11 +202,11 @@ pub(crate) fn read_header<T>(
 ///
 /// # Errors
 ///
-/// [`Error::Truncated`] when the data is shorter than the header says,
 /// [`Error::MissingEndMarker`] for an immediate generic region of unknown
-/// length without its end.
+/// length without its end. Data shorter than the header says is the
+/// segment's, cut.
 pub(crate) fn read_data<'a>(
-    reader: &mut Reader<'a>,
+    reader: &mut SegmentReader<'a>,
     header: SegmentHeader,
 ) -> Result<Segment<'a>, Error> {
     let len = match header.data_length {
@@ -206,44 +214,56 @@ pub(crate) fn read_data<'a>(
         Some(len) => len as usize,
         None => unknown_length(reader)?,
     };
-    let data = reader.read_bytes(len).ok_or(Error::Truncated)?;
+    let (data, cut) = if let Some(data) = reader.read_bytes(len) {
+        (data, false)
+    } else {
+        let rest = reader.tail().unwrap_or_default();
+        reader.skip_bytes(rest.len());
+        (rest, true)
+    };
 
-    Ok(Segment { header, data })
+    Ok(Segment { header, data, cut })
 }
 
 /// The segments of `data` one after another, as an embedded stream
 /// (T.88 Annex D.3) and a sequential file (Annex D.1) have them, up to
-/// the end of the file segment or the data's end; a segment cut short by
-/// the data's end is left out. Each segment spends a unit of work.
+/// the end of the file segment or the data's end, and whether the data
+/// ended inside a segment: a region whose data is cut keeps what was
+/// there, for the rows it holds; any other segment cut short, or a header,
+/// is left out. Each segment spends a unit of work.
 ///
 /// # Errors
 ///
 /// What a segment's header refuses but a cut, [`Error::Stopped`] when the
 /// budget refuses the list or the work.
 pub(crate) fn read_sequential<'a>(
-    reader: &mut Reader<'a>,
+    reader: &mut SegmentReader<'a>,
     budget: &Budget,
-) -> Result<Held<Segment<'a>>, Error> {
-    let mut segments = Held::new(budget);
+) -> Result<(HeldVec<Segment<'a>>, bool), Error> {
+    let mut segments = HeldVec::new(budget);
 
     while !reader.at_end() {
         budget.spend(1)?;
         let segment =
             match read_header(reader, &mut segments).and_then(|header| read_data(reader, header)) {
                 Ok(segment) => segment,
-                Err(Error::Truncated) => break,
+                Err(Error::Truncated) => return Ok((segments, true)),
                 Err(error) => return Err(error),
             };
 
-        let is_end = segment.header.segment_type == SegmentType::EndOfFile;
+        if segment.cut && !segment.header.segment_type.is_region() {
+            return Ok((segments, true));
+        }
+        let ends = segment.header.segment_type == SegmentType::EndOfFile || segment.cut;
+        let cut = segment.cut;
         segments.push(segment)?;
 
-        if is_end {
-            break;
+        if ends {
+            return Ok((segments, cut));
         }
     }
 
-    Ok(segments)
+    Ok((segments, false))
 }
 
 /// Sorts `segments` by their numbers, as T.88 requires them and lookups
@@ -257,7 +277,7 @@ pub(crate) fn sort(segments: &mut [Segment<'_>]) {
 /// The length of an immediate generic region's data whose header leaves
 /// it open (section 7.2.7): up to its end marker -- 0xFFAC after
 /// arithmetic coding, 0x0000 after MMR -- and the row count after it.
-fn unknown_length(reader: &Reader<'_>) -> Result<usize, Error> {
+fn unknown_length(reader: &SegmentReader<'_>) -> Result<usize, Error> {
     let mut scan = reader.clone();
     let start = scan.byte_position();
 
@@ -289,17 +309,19 @@ fn unknown_length(reader: &Reader<'_>) -> Result<usize, Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_budget::{Budget, Limits};
+    use atomos_budget::{Budget, HeldVec, Limits};
 
     use super::{RegionKind, SegmentType, read_header};
     use crate::error::Error;
-    use crate::held::Held;
-    use crate::reader::Reader;
+    use crate::segment_reader::SegmentReader;
 
     /// The header of `data`.
     fn header(data: &[u8]) -> Result<super::SegmentHeader, Error> {
         let budget = Budget::new(Limits::UNLIMITED);
-        read_header(&mut Reader::new(data), &mut Held::<u8>::new(&budget))
+        read_header(
+            &mut SegmentReader::new(data),
+            &mut HeldVec::<u8>::new(&budget),
+        )
     }
 
     /// Verifies: REQ-PDF-20. Technique: syntax. Oracle: specification.
@@ -422,12 +444,12 @@ mod tests {
             data.extend_from_slice(&marker);
             data.extend_from_slice(&[0, 0, 0, 1]);
             assert_eq!(
-                super::unknown_length(&Reader::new(&data)),
+                super::unknown_length(&SegmentReader::new(&data)),
                 Ok(data.len()),
                 "flags {flags:#04x}"
             );
             assert_eq!(
-                super::unknown_length(&Reader::new(&data[..data.len() - 1])),
+                super::unknown_length(&SegmentReader::new(&data[..data.len() - 1])),
                 Err(Error::MissingEndMarker),
                 "flags {flags:#04x}, its row count cut"
             );

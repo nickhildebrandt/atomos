@@ -32,7 +32,7 @@
 
 use core::fmt::{Display, Formatter};
 
-use crate::reader::Reader;
+use crate::reader::SyntaxReader;
 use crate::trivia::is_regular_character;
 
 /// An integer or a real.
@@ -105,7 +105,7 @@ impl Number {
     }
 
     /// The number at `reader`.
-    pub(crate) fn read(reader: &mut Reader<'_>) -> Option<Self> {
+    pub(crate) fn read(reader: &mut SyntaxReader<'_>) -> Option<Self> {
         reader.attempt(|reader| {
             let start = reader.offset();
             let negative = reader.peek_byte() == Some(b'-');

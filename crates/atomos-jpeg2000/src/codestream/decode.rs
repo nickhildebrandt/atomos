@@ -17,7 +17,7 @@ use atomos_budget::Budget;
 
 use super::bitplane::{BitPlaneDecoder, reconstruct_row};
 use super::header::{ComponentInfo, Header, QuantisationStyle, Wavelet};
-use super::packet::{MAX_BITPLANE_COUNT, read_packets};
+use super::packet::read_packets;
 use super::progression::progression;
 use super::rectangle::Rectangle;
 use super::structure::{Storage, SubBandType, build};
@@ -25,8 +25,8 @@ use super::tile::{ComponentTile, ResolutionTile, Tile, read_tiles};
 use super::wavelet::{self, WaveletBuffers};
 use super::{ComponentData, component_transform, power_of_two};
 use crate::Error;
-use crate::held::{spend, spend_rows, wide};
-use crate::reader::BitReader;
+use crate::reader::CodestreamReader;
+use crate::work::{spend, spend_rows, wide};
 
 /// The buffers a tile's decode works in, kept from tile to tile.
 #[derive(Debug)]
@@ -35,15 +35,21 @@ struct Work {
     bitplane: BitPlaneDecoder,
 }
 
+/// The planes a decode gave, and whether it read every packet the
+/// headers promise.
+#[derive(Debug)]
+pub(crate) struct Planes {
+    pub(crate) planes: Vec<ComponentData>,
+    /// False where the data end, or a packet cannot be read, before every
+    /// packet of every tile was read: the planes hold what was.
+    pub(crate) complete: bool,
+}
+
 /// Decodes the tile-parts in `data` into one plane for each component
 /// of `header`, the planes of the decoded image's size, allocated in the
 /// bytes the caller reserved for them.
-pub(crate) fn decode(
-    data: &[u8],
-    header: &Header,
-    budget: &Budget,
-) -> Result<Vec<ComponentData>, Error> {
-    let mut reader = BitReader::new(data);
+pub(crate) fn decode(data: &[u8], header: &Header, budget: &Budget) -> Result<Planes, Error> {
+    let mut reader = CodestreamReader::new(data);
     let tiles = read_tiles(&mut reader, header, budget)?;
     let samples = header.size.image_width() as usize * header.size.image_height() as usize;
     let mut planes = header
@@ -61,6 +67,7 @@ pub(crate) fn decode(
         wavelet: WaveletBuffers::new(budget),
         bitplane: BitPlaneDecoder::new(budget),
     };
+    let mut complete = true;
     for index in 0..header.size.tile_count()? {
         budget.spend(1)?;
         // A tile no tile-part names decodes as one with no packets.
@@ -71,7 +78,7 @@ pub(crate) fn decode(
             empty = Tile::new(index, header, budget)?;
             &empty
         };
-        decode_tile(tile, header, &mut work, &mut planes, &mut storage, budget)?;
+        complete &= decode_tile(tile, header, &mut work, &mut planes, &mut storage, budget)?;
         if tile.component_transform {
             component_transform::apply_inverse(&mut planes, tile, header, budget)?;
         }
@@ -84,7 +91,7 @@ pub(crate) fn decode(
         )?;
         plane.level_shift_and_clamp();
     }
-    Ok(planes)
+    Ok(Planes { planes, complete })
 }
 
 /// Where a component's tile lands in the image's planes, at the decoded
@@ -126,6 +133,8 @@ pub(crate) fn output_rectangle(
     Rectangle::from_edges(x0, y0, x(rectangle.x1), y(rectangle.y1))
 }
 
+/// Decodes `tile` into `planes`; whether every packet it promises was
+/// read.
 fn decode_tile<'a>(
     tile: &Tile<'a>,
     header: &Header,
@@ -133,10 +142,10 @@ fn decode_tile<'a>(
     planes: &mut [ComponentData],
     storage: &mut Storage<'a>,
     budget: &Budget,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     build(tile, storage, header.reduction, budget)?;
     let packets = progression(tile, header, budget)?;
-    read_packets(tile, packets, storage, budget)?;
+    let complete = read_packets(tile, packets, storage, budget)?;
     for (index, (info, plane)) in tile.components.iter().zip(planes.iter_mut()).enumerate() {
         if index > 0 {
             // The components share the coefficients' room, one at a time.
@@ -162,7 +171,7 @@ fn decode_tile<'a>(
         )?;
         store(tile, header, &work.wavelet, plane, info, budget)?;
     }
-    Ok(())
+    Ok(complete)
 }
 
 fn decode_component_bitplanes(
@@ -224,17 +233,14 @@ fn decode_sub_band(
         .unwrap_or_default();
     let irreversible = info.wavelet() == Wavelet::Irreversible97;
     let step = dequantisation_step(info, sub_band.kind, resolution)?;
-    // T.800 equation E-2, with the region's shift (H.1).
+    // T.800 equation E-2, with the region's shift (H.1); each code-block
+    // is held to the bit-planes it uses of them.
     let (exponent, _) = info.exponent_mantissa(sub_band.kind, resolution)?;
     let bitplanes = u16::from(info.quantisation.guard_bits)
         .checked_add(exponent)
         .and_then(|bitplanes| bitplanes.checked_sub(1))
         .and_then(|bitplanes| bitplanes.checked_add(u16::from(info.roi_shift)))
         .ok_or(Error::BitplaneCountInvalid)?;
-    let bitplanes = u8::try_from(bitplanes)
-        .ok()
-        .filter(|bitplanes| *bitplanes <= MAX_BITPLANE_COUNT)
-        .ok_or(Error::TooManyBitplanes)?;
     let style = info.code_block_style();
     let band_width = sub_band.rectangle.width() as usize;
 
@@ -262,8 +268,7 @@ fn decode_sub_band(
                 sub_band.kind,
                 bitplanes,
                 style,
-                (&storage.layers, &storage.segments),
-                budget,
+                &storage.segments,
             )?;
             // The code-block lies within its sub-band (T.800 B.7).
             let x = code_block
