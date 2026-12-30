@@ -388,9 +388,12 @@ mod tests {
     fn every_malformed_status_line_is_refused() {
         // Partition of the status line's faults; the fields are the
         // request's, read by the same lines.
-        let cases: [(&[u8], Error); 14] = [
+        let cases: [(&[u8], Error); 17] = [
             (b"HTTP/1.1\r\n\r\n", Error::StatusLine),
             (b"HTTP/1.1  200 OK\r\n\r\n", Error::Status),
+            (b"HTTP/1.1 \r\n\r\n", Error::Status),
+            (b" HTTP/1.1 200 OK\r\n\r\n", Error::StatusLine),
+            (b" 200 OK\r\n\r\n", Error::StatusLine),
             (b"HTTP/1.1 20\r\n\r\n", Error::Status),
             (b"HTTP/1.1 2000 OK\r\n\r\n", Error::Status),
             (b"HTTP/1.1 099 OK\r\n\r\n", Error::Status),

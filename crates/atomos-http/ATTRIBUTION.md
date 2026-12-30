@@ -846,6 +846,7 @@ not take `src/client/redirect.rs` and
 - own -> `src/observer/body.rs`
 - own -> `src/observer/head.rs`
 - own -> `src/observer/mod.rs`
+- own -> `src/observer/tests.proptest-regressions`
 - own -> `src/observer/tests.rs`
 - own -> `src/observer/uri.rs`
 - own -> `src/parameter.rs` -- written from RFC 9110 sections 5.6.4, 5.6.6, 8.3.1 and 11; ureq-proto reads no parameter, media type or challenge
