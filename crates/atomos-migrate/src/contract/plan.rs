@@ -12,7 +12,7 @@ use atomos_modulekit::limit::Limit;
 use atomos_modulekit::migration::declaration::{Migration, Phase};
 use atomos_modulekit::migration::names::Generation;
 
-use crate::contract::decision::{Consequence, Wait, Waiting};
+use crate::contract::decision::{Wait, Waiting};
 use crate::contract::identity::{Group, Incarnation, PlanDigest, Unit};
 use crate::contract::time::Moment;
 
@@ -50,17 +50,23 @@ impl Plan {
     /// lease: a lease not granted within its limit holds the rollout.
     #[must_use]
     pub fn lease_wait(&self, incarnation: Incarnation, since: Moment) -> Wait {
-        Wait::new(
-            Waiting::Lease(incarnation),
-            since,
-            self.limits.lease,
-            Consequence::Hold,
-        )
+        Wait::new(Waiting::Lease(incarnation), since, self.limits.lease)
+    }
+
+    /// The wait for `waiting`, begun at `since`, bounded by the plan's
+    /// limit for it and ending unmet with the consequence declared for it
+    /// (§2.7's table of waits). None for a migration the plan does not
+    /// declare, and for an admission, which ends where its grant recorded
+    /// ([`Wait::ending`]).
+    #[must_use]
+    pub fn wait(&self, waiting: Waiting, since: Moment) -> Option<Wait> {
+        Some(Wait::new(waiting, since, self.limit(waiting)?))
     }
 
     /// The limit the plan bounds a wait for `waiting` by: one per kind of
     /// wait, a migration's the sum of its steps'. None for a migration the
-    /// plan does not declare.
+    /// plan does not declare, and for an admission, whose end its grant
+    /// recorded.
     #[must_use]
     pub fn limit(&self, waiting: Waiting) -> Option<Limit> {
         let limits = self.limits;
@@ -68,6 +74,9 @@ impl Plan {
             Waiting::Lease(_) => Some(limits.lease),
             Waiting::Repair(_) => Some(limits.repair),
             Waiting::Isolation(_) => Some(limits.isolation),
+            // An admission ends where its grant recorded it, no limit of
+            // the plan's: `Wait::ending`.
+            Waiting::Admission(_) => None,
             Waiting::Hop(_) => Some(limits.hop),
             Waiting::Trial(_) => Some(limits.trial),
             Waiting::Rejoin(_) => Some(limits.rejoin),
@@ -321,11 +330,24 @@ mod tests {
             (Waiting::Window(Group(0)), Limit::minutes(10)),
             (Waiting::Migration(Group(0), 1), Limit::seconds(150)),
         ];
+        let since = Moment::from_seconds(40);
         for (waiting, limit) in limits {
             assert_eq!(plan.limit(waiting), Some(limit), "{waiting}");
+            // The wait for it: its limit after its beginning, with the
+            // consequence its kind declares.
+            let wait = plan.wait(waiting, since);
+            assert_eq!(wait.map(|wait| wait.until()), Some(since.after(limit)));
+            assert_eq!(
+                wait.map(|wait| wait.consequence()),
+                Some(waiting.consequence())
+            );
         }
         // A migration the plan does not declare, of a group it has or not.
         assert_eq!(plan.limit(Waiting::Migration(Group(1), 0)), None);
         assert_eq!(plan.limit(Waiting::Migration(Group(7), 0)), None);
+        assert_eq!(plan.wait(Waiting::Migration(Group(1), 0), since), None);
+        // An admission's end is its grant's, never a limit of the plan's.
+        assert_eq!(plan.limit(Waiting::Admission(unit)), None);
+        assert_eq!(plan.wait(Waiting::Admission(unit), since), None);
     }
 }

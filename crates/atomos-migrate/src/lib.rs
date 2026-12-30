@@ -25,6 +25,11 @@
 //! controller and the driver host it alike (§2.7, "one library, three
 //! hosts"), and so that a simulation can run it whole.
 //!
+//! The executor ([`executor`]) is that reconciler: every unit's stage of
+//! the per-unit state machine derived from the plan and one observation,
+//! its next step asked under the fence, every wait with its limit and the
+//! consequence its kind declares.
+//!
 //! A reconciler is written against [`Reconciler`](contract::Reconciler):
 //!
 //! ```
@@ -51,4 +56,5 @@
 #![forbid(unsafe_code)]
 
 pub mod contract;
+pub mod executor;
 pub mod planner;

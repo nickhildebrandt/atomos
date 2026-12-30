@@ -18,8 +18,8 @@
 //! not the world, judge the reconciler.
 
 use atomos_migrate::contract::{
-    Action, Admission, Admissions, Effect, Group, GroupState, Halt, Incarnation, Lease,
-    LeaseGeneration, Mark, Moment, Observation, PlanDigest, Precondition, Progress, Service,
+    Action, Admission, Admissions, Effect, Group, GroupState, Halt, Incarnation, Judged, Lease,
+    LeaseGeneration, Mark, Moment, Observation, PlanDigest, Progress, Service, Standing, Store,
     System, Unit, UnitState, Version,
 };
 use atomos_modulekit::migration::names::Generation;
@@ -175,7 +175,8 @@ impl World {
     /// `effect`, sent by `incarnation` from the world read at `basis`,
     /// taken at `now` or refused, as the world does -- the record of it
     /// first, then each change it makes; what the world will do of it by
-    /// itself is returned, each with its moment.
+    /// itself is returned, each with its moment. The world judges it as
+    /// every store does ([`write`](atomos_migrate::contract::write)).
     pub(crate) fn apply(
         &mut self,
         now: Moment,
@@ -184,108 +185,29 @@ impl World {
         entropy: &mut Entropy,
         trace: &mut Trace,
     ) -> Vec<(Moment, Pending)> {
-        let (incarnation, basis) = sent;
-        let refused = self.refusal(effect);
-        trace.record(
-            now,
-            Event::Applied {
-                incarnation,
-                basis,
-                effect,
-                refused,
+        let written = atomos_migrate::contract::write(
+            &mut Arrival {
+                world: self,
+                now,
+                sent,
+                entropy,
+                trace,
             },
+            effect,
         );
-        if refused.is_some() {
-            return Vec::new();
-        }
-        match effect.action {
-            Action::Admit { unit, until, .. } => self.admit(now, unit, until, trace),
-            Action::Release { unit } => self.release(now, unit, entropy, trace),
-            Action::Isolate { unit, .. } => self.isolate(now, unit, entropy, trace),
-            Action::Hop { unit, to, .. } => self.hop(now, unit, to, entropy, trace),
-            Action::Rejoin { unit, .. } => self.rejoin(now, unit, entropy, trace),
-            Action::Finalise { group, to, .. } => self.finalise(now, group, to, trace),
-            Action::Halt { cause } => {
-                self.halted = self.halted.or(Some(cause));
-                Vec::new()
-            }
-            Action::Run {
-                group, migration, ..
-            } => self.run(now, group, migration, entropy, trace),
-        }
-    }
-
-    /// Why the world refuses `effect`, where it does: another plan, a
-    /// fence that is not the lease as it stands, a unit that does not
-    /// answer, a version that moved on, a hop of a unit in service.
-    fn refusal(&self, effect: Effect) -> Option<Refusal> {
-        if effect.fence.plan != self.plan {
-            return Some(Refusal::OtherPlan);
-        }
-        // The lease fences by the fence alone, as an API server judges a
-        // write: the generation granted last and its holder. Who sent the
-        // effect, the world cannot know; what an older incarnation sent
-        // under the lease it held counts until a newer one takes it.
-        if self.lease.is_none_or(|lease| {
-            effect.fence.lease != lease.generation || effect.fence.holder != lease.holder
-        }) {
-            return Some(Refusal::StaleLease);
-        }
-        let unit = |subject: Unit| {
-            self.units
-                .iter()
-                .find(|truth| truth.state.unit == subject)
-                .map(|truth| truth.state)
-                .filter(|state| state.service != Service::Down)
-                .ok_or(Refusal::Unreachable)
-        };
-        let group = |subject: Group| {
-            self.groups
-                .iter()
-                .find(|state| state.group == subject)
-                .map(|state| state.version)
-                .ok_or(Refusal::Unreachable)
-        };
-        let checked = match effect.action {
-            Action::Release { .. } | Action::Halt { .. } => return None,
-            Action::Admit { precondition, .. } => Ok((self.admissions.version, precondition)),
-            Action::Isolate {
-                unit: subject,
-                precondition,
-            }
-            | Action::Rejoin {
-                unit: subject,
-                precondition,
-            } => unit(subject).map(|state| (state.version, precondition)),
-            Action::Hop {
-                unit: subject,
-                precondition,
-                ..
-            } => unit(subject).and_then(|state| {
-                let current = Self::holds(precondition, state.version);
-                if current && state.service != Service::Isolated {
-                    Err(Refusal::NotIsolated)
-                } else {
-                    Ok((state.version, precondition))
-                }
-            }),
-            Action::Finalise {
-                group: subject,
-                precondition,
-                ..
-            }
-            | Action::Run {
-                group: subject,
-                precondition,
-                ..
-            } => group(subject).map(|version| (version, precondition)),
-        };
-        match checked {
-            Err(refusal) => Some(refusal),
-            Ok((version, precondition)) => {
-                (!Self::holds(precondition, version)).then_some(Refusal::Precondition)
-            }
-        }
+        written.unwrap_or_else(|refused| {
+            let (incarnation, basis) = sent;
+            trace.record(
+                now,
+                Event::Applied {
+                    incarnation,
+                    basis,
+                    effect,
+                    refused: Some(refused),
+                },
+            );
+            Vec::new()
+        })
     }
 
     /// The truth of `unit`, a copy.
@@ -299,14 +221,6 @@ impl World {
     /// The truth of `unit`.
     fn truth(&mut self, unit: Unit) -> Option<&mut Truth> {
         self.units.iter_mut().find(|truth| truth.state.unit == unit)
-    }
-
-    /// Whether `precondition` holds of an object at `version`.
-    fn holds(precondition: Precondition, version: Version) -> bool {
-        match precondition {
-            Precondition::Version(expected) => expected == version,
-            Precondition::Unconditional => true,
-        }
     }
 
     /// A change of `unit`'s state by `change`, under a new version,
@@ -729,10 +643,121 @@ fn seconds(entropy: &mut Entropy, (low, high): (u64, u64)) -> std::time::Duratio
     std::time::Duration::from_secs(entropy.between(low, high))
 }
 
+/// An effect arriving at the world: the world as the store the simulated
+/// reconciler's effects are written to, judged as every store judges them.
+struct Arrival<'w> {
+    /// The world.
+    world: &'w mut World,
+    /// When the effect arrives.
+    now: Moment,
+    /// Who sent it, from the world read when.
+    sent: (Incarnation, Moment),
+    /// The run's chance.
+    entropy: &'w mut Entropy,
+    /// The run's record.
+    trace: &'w mut Trace,
+}
+
+impl Store for Arrival<'_> {
+    type Applied = Vec<(Moment, Pending)>;
+    type Error = Refusal;
+
+    fn standing(&self) -> Standing {
+        // The lease fences by the fence alone, as an API server judges a
+        // write: the generation granted last and its holder. Who sent the
+        // effect, the world cannot know; what an older incarnation sent
+        // under the lease it held counts until a newer one takes it.
+        Standing {
+            plan: self.world.plan,
+            lease: self.world.lease,
+        }
+    }
+
+    /// The version of the object `action` names: a unit that does not
+    /// answer, or a group the world lacks, refuses it; a hop of a unit in
+    /// service at the version it names is refused as one not isolated.
+    fn version(&self, action: Action) -> Result<Option<Version>, Refusal> {
+        let world = &*self.world;
+        let unit = |subject: Unit| {
+            world
+                .units
+                .iter()
+                .find(|truth| truth.state.unit == subject)
+                .map(|truth| truth.state)
+                .filter(|state| state.service != Service::Down)
+                .ok_or(Refusal::Unreachable)
+        };
+        let group = |subject: Group| {
+            world
+                .groups
+                .iter()
+                .find(|state| state.group == subject)
+                .map(|state| Some(state.version))
+                .ok_or(Refusal::Unreachable)
+        };
+        match action {
+            Action::Release { .. } | Action::Halt { .. } => Ok(None),
+            Action::Admit { .. } => Ok(Some(world.admissions.version)),
+            Action::Isolate { unit: subject, .. } | Action::Rejoin { unit: subject, .. } => {
+                unit(subject).map(|state| Some(state.version))
+            }
+            Action::Hop {
+                unit: subject,
+                precondition,
+                ..
+            } => unit(subject).and_then(|state| {
+                if precondition.holds(state.version) && state.service != Service::Isolated {
+                    Err(Refusal::NotIsolated)
+                } else {
+                    Ok(Some(state.version))
+                }
+            }),
+            Action::Finalise { group: subject, .. } | Action::Run { group: subject, .. } => {
+                group(subject)
+            }
+        }
+    }
+
+    fn apply(&mut self, judged: Judged) -> Result<Self::Applied, Refusal> {
+        let effect = judged.effect();
+        let (incarnation, basis) = self.sent;
+        let (now, world, entropy, trace) = (
+            self.now,
+            &mut *self.world,
+            &mut *self.entropy,
+            &mut *self.trace,
+        );
+        trace.record(
+            now,
+            Event::Applied {
+                incarnation,
+                basis,
+                effect,
+                refused: None,
+            },
+        );
+        Ok(match effect.action {
+            Action::Admit { unit, until, .. } => world.admit(now, unit, until, trace),
+            Action::Release { unit } => world.release(now, unit, entropy, trace),
+            Action::Isolate { unit, .. } => world.isolate(now, unit, entropy, trace),
+            Action::Hop { unit, to, .. } => world.hop(now, unit, to, entropy, trace),
+            Action::Rejoin { unit, .. } => world.rejoin(now, unit, entropy, trace),
+            Action::Finalise { group, to, .. } => world.finalise(now, group, to, trace),
+            Action::Halt { cause } => {
+                world.halted = world.halted.or(Some(cause));
+                Vec::new()
+            }
+            Action::Run {
+                group, migration, ..
+            } => world.run(now, group, migration, entropy, trace),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_migrate::contract::{
-        Action, Effect, Fence, Group, Halt, Incarnation, LeaseGeneration, Moment, PlanDigest,
+        self, Action, Effect, Fence, Group, Halt, Incarnation, LeaseGeneration, Moment, PlanDigest,
         Planner, Precondition, Service, System, Unit, Version,
     };
 
@@ -814,7 +839,7 @@ mod tests {
         };
         assert_eq!(
             apply(&mut world, other, &mut trace),
-            Some(Refusal::OtherPlan)
+            Some(Refusal::Judged(contract::Refusal::OtherPlan))
         );
         // A unit or group the world does not know.
         for action in [
@@ -877,7 +902,7 @@ mod tests {
         let effect = fenced(&scenario, 1, hop(Precondition::Version(Version(9999))));
         assert_eq!(
             apply(&mut world, effect, &mut trace),
-            Some(Refusal::Precondition)
+            Some(Refusal::Judged(contract::Refusal::Precondition))
         );
         // An admission against a table that moved on.
         let admit = Action::Admit {
@@ -887,7 +912,7 @@ mod tests {
         };
         assert_eq!(
             apply(&mut world, fenced(&scenario, 1, admit), &mut trace),
-            Some(Refusal::Precondition)
+            Some(Refusal::Judged(contract::Refusal::Precondition))
         );
         // A release and a halt are never refused under the newest lease.
         let release = fenced(&scenario, 1, Action::Release { unit });
@@ -930,11 +955,11 @@ mod tests {
         // generation, and another holder with its generation, are refused.
         assert_eq!(
             sent(&mut world, release(1, 2), &mut trace),
-            Some(Refusal::StaleLease)
+            Some(Refusal::Judged(contract::Refusal::StaleLease))
         );
         assert_eq!(
             sent(&mut world, release(2, 1), &mut trace),
-            Some(Refusal::StaleLease)
+            Some(Refusal::Judged(contract::Refusal::StaleLease))
         );
         assert_eq!(sent(&mut world, release(1, 1), &mut trace), None);
         // The second takes the lease; its holder asking again changes
@@ -948,15 +973,15 @@ mod tests {
         // is taken.
         assert_eq!(
             sent(&mut world, release(1, 1), &mut trace),
-            Some(Refusal::StaleLease)
+            Some(Refusal::Judged(contract::Refusal::StaleLease))
         );
         assert_eq!(
             sent(&mut world, release(1, 2), &mut trace),
-            Some(Refusal::StaleLease)
+            Some(Refusal::Judged(contract::Refusal::StaleLease))
         );
         assert_eq!(
             sent(&mut world, release(2, 1), &mut trace),
-            Some(Refusal::StaleLease)
+            Some(Refusal::Judged(contract::Refusal::StaleLease))
         );
         assert_eq!(sent(&mut world, release(2, 2), &mut trace), None);
     }
@@ -975,7 +1000,10 @@ mod tests {
             &mut Entropy::new(1),
             &mut trace,
         );
-        assert_eq!(taken(&trace), Some(Refusal::StaleLease));
+        assert_eq!(
+            taken(&trace),
+            Some(Refusal::Judged(contract::Refusal::StaleLease))
+        );
     }
 
     /// A world with its trace and its chance, for steps that must change

@@ -605,6 +605,108 @@ signs the ledger on the device is open: decision 0307 lets the TPM's signer
 of roadmap M18.4 sign behind the engine's `Signer`, and a software key only
 as the composite; no decision chooses between them for this log yet.
 
+## The executor
+
+The executor (roadmap M16.7; `atomos_migrate::executor`) is the reconciler
+the simulation's contract describes: handed the signed plan, one
+observation and a context, it decides the next admissible step and keeps
+nothing it cannot derive again, as the device's updater goes on "where the
+machine is" (decision 0098). So that a restart, a second incarnation or a
+late observation cannot confuse it, every fact it decides by is one the
+world shows.
+
+**The per-unit state machine.** A unit goes along one line -- planned,
+prepared, admitted, isolating, isolated, migrating, verifying, rejoining,
+observed, done -- and leaves it by one of three exits (§2.7):
+
+| Exit | From | Meaning |
+| --- | --- | --- |
+| released | admitted, isolating, isolated | given back before it migrated: nothing changed, it rejoins as it was |
+| fallen back | migrating, verifying | its own boot assessment failed the trial before bless: it runs its previous generation and rejoins on it (Q-383, decision 0078) |
+| held | migrating, verifying, rejoining | its wait ran out once it migrated: it stays out, its budget consumed, fixed forward by a new version |
+
+`Machine::after` is the one function that moves a unit, and a `Machine` is
+made by nothing else: every (stage, event) pair the diagram does not draw
+is refused, so that a unit is never in a stage the diagram does not reach,
+and no event moves a blessed unit back -- not to a release, not to a
+fallback, not to an earlier stage. A step declared `compatible` or
+`checkpointed` is undone inside the window only by the device's own
+fallback; nothing undoes a blessed version.
+
+**A unit's course, derived again each time.** What the world shows of a
+unit -- its admission for this plan, whether it serves, the generation it
+blessed or tries, its groups' marks and effective generation -- implies the
+events it went through; `Course::of` reads them in the diagram's order
+through `Machine::after`; an admission the world does not show was never
+granted, unless the unit gave it back by an exit or by rejoining once
+blessed. A unit out of service, writing or on trial without an admission
+is on no path of the diagram, one that writes or tries another
+generation than the plan's target is no step of it, and one that rejoins
+on its old generation while it holds its admission skipped the hop and
+the bless the diagram puts between them: each is a
+`Deviation`, and the executor asks nothing of it -- its second part halts
+on it, as the row's note of 2026-12-25 says a deviation the plan did not
+intend is warned of and halts, never reconciled. The stage
+reached says the one step asked of the world -- an isolation once
+admitted, a hop once isolated, a rejoin once blessed -- written against the
+version observed and fenced by the plan's digest and the lease this
+incarnation holds.
+
+**Every wait has a deadline and a declared consequence.** A wait is made
+by the plan (`Plan::wait`): its limit is the plan's for its kind (decision
+0051), and its beginning a moment the world shows -- the admission's grant
+for an isolation, the hop's own beginning (its system writing the target)
+for the hop, its trial's start, its bless for its rejoin, its failure for
+its repair once it migrated. The one wait the plan has no limit for is
+the hop's beginning: it ends where the admission's grant recorded its end
+(`Admission::until`, `Wait::ending`) -- one deadline in one place, as a
+schedule's window may end an admission earlier than any limit would (the
+coordinator's ruling of 2026-12-30). Its consequence is not
+the caller's to choose: `Waiting::consequence` is §2.7's table, said once.
+
+| Wait | §2.7's row | On expiry |
+| --- | --- | --- |
+| the lease | -- | hold |
+| a repair | -- | hold; nothing is admitted in its groups meanwhile |
+| an isolation | drain, `CloudNativePG` switchover | release the admission, undo the primitive, hold |
+| an admission, the hop not begun within it | -- | release the admission: nothing changed; hold |
+| a hop | image hop | hold; the device falls back by itself within 0098's hour, and its unit rejoins on its previous slot |
+| a trial | verification | hold; what undoes the trial's `compatible` or `checkpointed` steps is open, for part 2 (`migrateexec2`) |
+| a rejoin | catch-up before rejoin | hold isolated |
+| a window | -- | proceed |
+| a migration | -- | hold; the migration's failure policy (`on_failure`: revert or restore) is open, for part 2 (`migrateexec2`) |
+
+A role's own primitive (a node's drain, a switchover) is waited for as its
+unit's isolation, whose limit the planner derives; the per-role limits come
+with the isolation primitives (M16.9), and the background batch's wait with
+background migrations (M16.11).
+
+**The halt.** A wait that ran out, or a unit fallen back while it holds its
+admission, makes the halt alone the decision, recorded in the world; once
+the world shows the rollout halted, the admission of every unit released
+or fallen back is given back, and nothing else moves until an act of the
+`rollout` right resumes it (decision 0096).
+
+**Fenced effects, judged by one function.** A store of a rollout's effects
+-- the Kubernetes API server by the `resourceVersion` (the cluster
+controller, M16.8), a PostgreSQL table by a conditional update, a device by its one
+writer connection, and the simulation's world -- implements
+`contract::Store`: it says the plan and the lease as they stand and the
+version of the object an action names, and `contract::write` judges the
+effect -- the fence first, the plan's digest and the generation granted
+last to the incarnation it names, then the precondition -- and hands the
+store's `apply` only a `Judged` effect, which nothing outside the crate
+makes. A stale generation, another plan or a moved object is refused
+unchanged.
+
+**What is left.** The executor's part 1 is the unit's course. Part 2
+(`migrateexec2`) admits units against every budget they count in, runs the
+groups' migrations, halts on the fleet's signals and resumes by the
+`rollout` right, holds a worse re-plan for approval and starts by the
+schedule (Q-607); finalisation is M16.10's. Until then it admits nothing
+and never says a plan complete. Its retries and reconnections wait by the
+one jittered backoff once that has its home (`atomos-monotonic`).
+
 ## The canonical form
 
 `atomos_modulekit::migration::canonical::text` writes a module's

@@ -12,8 +12,8 @@
 use std::fmt::{self, Write as _};
 
 use atomos_migrate::contract::{
-    Admissions, Decision, Effect, Group, GroupState, Incarnation, Lease, Moment, Progress, Service,
-    System, Unit, UnitState,
+    self, Admissions, Decision, Effect, Group, GroupState, Incarnation, Lease, Moment, Progress,
+    Service, System, Unit, UnitState,
 };
 
 /// What the adversary did.
@@ -114,28 +114,28 @@ impl FaultKind {
 /// Why the world refused an effect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
-    /// It was fenced by another plan.
-    OtherPlan,
-    /// Its fence is not the lease as it stands: another generation, or
-    /// another holder.
-    StaleLease,
-    /// The object moved on since the version it was written against.
-    Precondition,
+    /// Its fence or its precondition, judged as every store judges an
+    /// effect ([`write`](atomos_migrate::contract::write)).
+    Judged(contract::Refusal),
     /// The unit does not answer.
     Unreachable,
     /// A unit that is not isolated was to hop.
     NotIsolated,
 }
 
+impl From<contract::Refusal> for Refusal {
+    fn from(refusal: contract::Refusal) -> Self {
+        Self::Judged(refusal)
+    }
+}
+
 impl fmt::Display for Refusal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::OtherPlan => "other-plan",
-            Self::StaleLease => "stale-lease",
-            Self::Precondition => "precondition",
-            Self::Unreachable => "unreachable",
-            Self::NotIsolated => "not-isolated",
-        })
+        match self {
+            Self::Judged(refusal) => refusal.fmt(formatter),
+            Self::Unreachable => formatter.write_str("unreachable"),
+            Self::NotIsolated => formatter.write_str("not-isolated"),
+        }
     }
 }
 
@@ -378,7 +378,7 @@ fn unit(state: &UnitState) -> String {
 
 #[cfg(test)]
 mod tests {
-    use atomos_migrate::contract::{Group, Incarnation, Moment, Unit};
+    use atomos_migrate::contract::{self, Group, Incarnation, Moment, Unit};
 
     use super::{Ending, Event, Fault, FaultKind, Refusal, Trace};
 
@@ -421,9 +421,9 @@ mod tests {
         assert_eq!(trace.fault_kinds(), FaultKind::ALL);
         assert_eq!(
             [
-                Refusal::OtherPlan,
-                Refusal::StaleLease,
-                Refusal::Precondition,
+                Refusal::Judged(contract::Refusal::OtherPlan),
+                Refusal::Judged(contract::Refusal::StaleLease),
+                Refusal::Judged(contract::Refusal::Precondition),
                 Refusal::Unreachable,
                 Refusal::NotIsolated,
             ]
