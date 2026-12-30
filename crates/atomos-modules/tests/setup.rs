@@ -275,7 +275,7 @@ fn every_image_carries_setup_s_install_program_s_service_wanted_by_its_target() 
         "\nAfter=sysinit.target\n",
         "\nType=exec\n",
         "\nExecStart=/usr/lib/atomos/atomos-setup\n",
-        "\nRuntimeMaxSec=2h\n",
+        "\nRuntimeMaxSec=151min\n",
         "\nDeviceAllow=block-sd rw\n",
         "\nDeviceAllow=block-device-mapper r\n",
         "\nReadWritePaths=/sys/firmware/efi/efivars\n",

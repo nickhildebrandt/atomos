@@ -5,19 +5,22 @@
 //! or GUID, and an ESP's FAT volume, the machine's ID and the settings on
 //! it -- a disk anybody may have written anything onto (§7: every parser
 //! boundary). Whatever the bytes, the reading ends in what the disk holds
-//! or in the disk's own error -- never a panic -- and a disk is another
-//! machine's exactly where it holds an atomos installation whose table's
-//! GUID is not the one atomos draws for the machine installed and the
-//! disk's serial (`atomos_installer::layout::disk_guid`), whatever its
-//! settings name.
+//! or in the disk's own error -- never a panic -- and, with no certificates
+//! to vouch for a UKI, no version is read and no disk is this machine's
+//! installation, whatever its table's GUID or its settings say
+//! (`atomos_installer::contents::Holds::of_this`; realuse-r4-1, the
+//! independent review's finding 1).
 //!
-//! An input is read two ways: as the front of a disk of 512-byte sectors,
-//! as it is, which fuzzes the table's own checks; and sealed into a GUID
-//! table its first 24 bytes shape -- the sectors the table says the disk
-//! has, its ESP's first sector and its length, three numbers of eight bytes
-//! each, least significant first -- the rest of it that ESP's first bytes,
+//! An input is read three ways: as the front of a disk of 512-byte
+//! sectors, as it is, which fuzzes the table's own checks; and sealed into
+//! a GUID table its first 24 bytes shape -- the sectors the table says the
+//! disk has, its one partition's first sector and its length, three numbers
+//! of eight bytes each, least significant first -- the rest of it that
+//! partition's first bytes, the partition an ESP and then a pool's member,
 //! so that the fuzzer reaches every extent a whole table can name, the
-//! disk's real end among them, and the FAT reader behind it.
+//! disk's real end among them, the FAT reader behind an ESP -- the machine's
+//! ID, its settings and the UKIs its directory names -- and the reader
+//! of ZFS's labels behind a member.
 //!
 //! Checksums: the CRC32 of the GUID table's header and of its entry array,
 //! recomputed by `sealed`, which has the image crate's own writer of tables
@@ -75,38 +78,38 @@ impl Medium for Laid {
 
 /// What the disk `laid` holds, held to what a reading may say.
 fn held(laid: &Laid) {
-    let Ok(holds) = contents::read(laid, Size::Bytes512, DISK) else {
+    // No certificates vouch for anything here: no version is read, and so
+    // no disk is this machine's installation, whatever its table says.
+    let Ok(holds) = contents::read(laid, Size::Bytes512, DISK, None) else {
         return;
     };
+    if let Holds::Atomos { versions, .. } = &holds {
+        assert!(versions.is_empty());
+    }
     for machine in ["box", "gw"] {
-        let own = atomos_installer::layout::disk_guid(machine, SERIAL);
-        match &holds {
-            Holds::Atomos { disk, .. } => {
-                assert_eq!(holds.of_another(machine, SERIAL), *disk != own);
-            }
-            Holds::Nothing | Holds::Partitions => {
-                assert!(!holds.of_another(machine, SERIAL));
-            }
-        }
+        assert!(!holds.of_this(machine, SERIAL));
     }
     assert!(!holds.to_string().is_empty());
 }
 
-/// One run: the input as a disk's front, then as its ESP's.
+/// One run: the input as a disk's front, then as its ESP's, then as a
+/// pool member's.
 fn exercise(data: &[u8]) {
     held(&Laid {
         stretches: RefCell::new(vec![(0, data.to_vec())]),
     });
-    if let Some(laid) = sealed(data) {
-        held(&laid);
+    for kind in [Kind::EfiSystem, Kind::PoolMember] {
+        if let Some(laid) = sealed(data, kind) {
+            held(&laid);
+        }
     }
 }
 
 /// A disk whose GUID table, shaped by the input's first [`SHAPE`] bytes
-/// and sealed by the image crate's writer, names one ESP, the rest of the
-/// input its first bytes. None where the writer refuses the table, or the
-/// ESP lies where no byte of a disk can.
-fn sealed(data: &[u8]) -> Option<Laid> {
+/// and sealed by the image crate's writer, names one partition of `kind`,
+/// the rest of the input its first bytes. None where the writer refuses
+/// the table, or the partition lies where no byte of a disk can.
+fn sealed(data: &[u8], kind: Kind) -> Option<Laid> {
     let mut shape = [0; SHAPE];
     let taken = data.len().min(SHAPE);
     shape[..taken].copy_from_slice(&data[..taken]);
@@ -122,11 +125,11 @@ fn sealed(data: &[u8]) -> Option<Laid> {
         sector: Size::Bytes512,
         sectors,
         partitions: vec![Partition {
-            kind: Kind::EfiSystem,
+            kind,
             guid: Guid::from_bytes([1; 16]),
             first,
             sectors: length,
-            name: "EFI System".to_owned(),
+            name: "the input's".to_owned(),
         }],
     })
     .ok()?;
