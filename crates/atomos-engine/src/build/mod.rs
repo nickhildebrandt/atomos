@@ -363,8 +363,9 @@ pub enum Error {
     )]
     Misversioned(String),
 
-    /// The image's `os-release` could not be stated in.
-    #[error("stating the version in the image's os-release")]
+    /// The image's `os-release`, or the greeting of a login, could not be
+    /// stated in.
+    #[error("stating the version in the image's os-release and its greeting")]
     Stated(#[source] Box<rootfs::Error>),
 
     /// The certificate of the key the build signs with could not be laid
@@ -767,7 +768,8 @@ fn signers_laid(rootfs: &mut Rootfs, signer: &crate::secure_boot::Signer) -> Res
 /// `asked` -- and the digest of what the image declares of whom its machine
 /// trusts and how it brakes, stated in the root's `os-release`, and so in
 /// its UKI's signed `.osrel`, before anything reads it (Q-325 and decision
-/// 0078, amended 2026-12-23).
+/// 0078, amended 2026-12-23) -- and the version said again in the last
+/// line of a login's greeting, where atomos greets (roadmap M18.55).
 ///
 /// # Errors
 ///
@@ -780,6 +782,13 @@ fn stamped(
     let version = versioned(asked, upstream)?;
     let declaration = config.declaration().map(|declared| declared.release_line());
     deliver::stated(rootfs, &version, declaration.as_deref())
+        .and_then(|()| {
+            deliver::greeted(
+                rootfs,
+                &version,
+                atomos_config::expectations::greets_with_its_own(config),
+            )
+        })
         .map_err(|error| Error::Stated(Box::new(error)))?;
     Ok(version)
 }

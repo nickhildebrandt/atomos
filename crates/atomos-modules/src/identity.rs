@@ -42,16 +42,17 @@
 //!
 //! An SSH login, the one way in by a terminal (D-20261226-1715), is greeted
 //! with `/etc/motd`, which this module writes ([`os_release::greeting`]) from
-//! what it already knows -- the machine's name, its description where it
-//! has one, and the system's name and release as `PRETTY_NAME` says them --
-//! static, at build, so that nothing runs at a login to say it
-//! (D-20261223-0745).
-//! The image's version is not in it: the build stamps that into
-//! `os-release` after every module, and a second writer of it would be a
-//! second place it could differ; the machine says it where it says how it
-//! is (roadmap M18.55). A project that greets with its own text copies it
-//! there with `replaces_atomos: true` ([the files module](crate::files)),
-//! and the claim of the greeting is then not made.
+//! what it already knows -- the machine's name and its description where
+//! it has one -- static, at build, so that nothing runs at a login to say
+//! it (D-20261223-0745). Its last line, the system and the image's version
+//! (`IMAGE_VERSION`, the version the management names an image by), is
+//! not this module's: the build stamps the version into `os-release` after
+//! every module, and writes that line below these then
+//! (`atomos_engine::deliver::greeted`), so that the version has one writer
+//! and the greeting cannot say another than `os-release`. A project that
+//! greets with its own text copies it there with `replaces_atomos: true`
+//! ([the files module](crate::files)); the build then adds nothing to it,
+//! and the claims of the greeting are not made.
 //!
 //! No console has a login (D-20261226-1715), so nothing shows `/etc/issue`
 //! any more, and no image is told to show `/etc/issue.net`: base-files'
@@ -368,7 +369,7 @@ impl Legacy for Identity {
             build.image,
             &SystemFile {
                 path: MOTD.to_owned(),
-                contents: os_release::greeting(name, description.map(String::as_str), version),
+                contents: os_release::greeting(name, description.map(String::as_str)),
                 because: "what an SSH login is greeted with: the machine, and the system it runs"
                     .to_owned(),
             },

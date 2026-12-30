@@ -37,36 +37,36 @@ pub fn bug_report_url() -> String {
 }
 
 /// The system's name for a person, `PRETTY_NAME=`: [`NAME`] and the
-/// release, `version` (`atomos 0.1.0`). What `hostnamectl`, a boot menu and
-/// an SSH login's greeting show.
+/// release, `version` (`atomos 0.1.0`). What `hostnamectl` and a boot menu
+/// show.
 #[must_use]
 pub fn pretty_name(version: &str) -> String {
     format!("{NAME} {version}")
 }
 
+/// The label of the greeting's line that says the system ([`system_line`]).
+pub const SYSTEM: &str = "System";
+
 /// What an SSH login is greeted with, `/etc/motd` (`motd(5)`; roadmap
-/// M18.55): the machine's name, `machine`, its `description` where it has
-/// one -- the machine's name for a person -- and the system's,
-/// [`pretty_name`] of `version`, a line each. Each line is labelled, the
-/// labels aligned on their colon as `hostnamectl` aligns its fields, so
-/// that a description reads as one whatever it says. The `identity`
-/// module writes it, and the claim `identity:greeting` holds a login to it.
+/// M18.55), as far as the machine's own facts say it: the machine's name,
+/// `machine`, and its `description` where it has one -- the machine's name
+/// for a person -- a line each. Each line is labelled, the labels aligned
+/// on their colon as `hostnamectl` aligns its fields, so that a description
+/// reads as one whatever it says -- and aligned with the system's line,
+/// which the build adds below them ([`system_line`]). The `identity` module
+/// writes them, and the claim `identity:greeting` holds a login to them.
 #[must_use]
-pub fn greeting(machine: &str, description: Option<&str>, version: &str) -> String {
+pub fn greeting(machine: &str, description: Option<&str>) -> String {
     use std::fmt::Write as _;
 
-    let system = pretty_name(version);
-    let lines: Vec<(&str, &str)> = [
-        ("Machine", Some(machine)),
-        ("Description", description),
-        ("System", Some(system.as_str())),
-    ]
-    .into_iter()
-    .filter_map(|(label, value)| value.map(|value| (label, value)))
-    .collect();
+    let lines: Vec<(&str, &str)> = [("Machine", Some(machine)), ("Description", description)]
+        .into_iter()
+        .filter_map(|(label, value)| value.map(|value| (label, value)))
+        .collect();
     let width = lines
         .iter()
         .map(|(label, _)| label.len())
+        .chain([SYSTEM.len()])
         .max()
         .unwrap_or_default();
     lines
@@ -77,9 +77,29 @@ pub fn greeting(machine: &str, description: Option<&str>, version: &str) -> Stri
         })
 }
 
+/// The last line of the greeting `greeting` ([`greeting`]): the system,
+/// [`NAME`] and the image's version, `image_version` -- `IMAGE_VERSION` of
+/// `os-release`, the version the management names an image by (decision
+/// 0078), and not the release, which stays the same under the rolling
+/// release -- its label aligned on the colon of the lines above it. The
+/// build writes it once it has stamped the version into `os-release`, so
+/// that one writer says the version and the greeting cannot name another
+/// than the file; the claim `identity:greeting_version` holds the two to
+/// each other on a running machine.
+#[must_use]
+pub fn system_line(greeting: &str, image_version: &str) -> String {
+    let width = greeting
+        .lines()
+        .next()
+        .and_then(|line| line.find(':'))
+        .unwrap_or_default()
+        .max(SYSTEM.len());
+    format!("{SYSTEM:>width$}: {NAME} {image_version}\n")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{HOMEPAGE, NAME, VERSION, bug_report_url, greeting, pretty_name};
+    use super::{HOMEPAGE, NAME, VERSION, bug_report_url, greeting, pretty_name, system_line};
 
     /// Whether `text` is of os-release(5)'s `ID`/`VERSION_ID` characters.
     fn of_an_id(text: &str) -> bool {
@@ -117,20 +137,36 @@ mod tests {
 
     /// Requirement: roadmap M18.55, a login is greeted by the machine's
     /// name, its description where it has one, and the system's name and
-    /// release. Technique: equivalence partitioning, with a description and
+    /// the image's version (the coordinator's ruling of 2026-12-29 19:08,
+    /// item 6). Technique: equivalence partitioning, with a description and
     /// without. Oracle: the text by hand, the labels right-aligned on their
     /// colon to the longest present, as `hostnamectl` aligns its own.
     #[test]
     fn a_login_is_greeted_by_the_machine_s_name_its_description_and_the_system() {
+        let described = greeting("gw01", Some("Gateway for the Berlin office"));
         assert_eq!(
-            greeting("gw01", Some("Gateway for the Berlin office"), "0.1.0"),
+            format!("{described}{}", system_line(&described, "20261230t1200z")),
             "    Machine: gw01\n\
-             Description: Gateway for the Berlin office\n     System: atomos 0.1.0\n"
+             Description: Gateway for the Berlin office\n     System: atomos 20261230t1200z\n"
         );
+        let undescribed = greeting("files", None);
         assert_eq!(
-            greeting("files", None, "2.0.0-rc.1"),
-            "Machine: files\n System: atomos 2.0.0-rc.1\n"
+            format!(
+                "{undescribed}{}",
+                system_line(&undescribed, "20270101t0000z")
+            ),
+            "Machine: files\n System: atomos 20270101t0000z\n"
         );
+    }
+
+    /// Requirement: roadmap M18.55, the system's line aligned with the
+    /// lines above it whatever they are. Technique: boundary value analysis
+    /// -- no line above, and a first line whose label is no longer than
+    /// the system's. Oracle: the label at its own width, by hand.
+    #[test]
+    fn the_system_s_line_stands_alone_at_its_own_width() {
+        assert_eq!(system_line("", "1"), "System: atomos 1\n");
+        assert_eq!(system_line("Name: x\n", "1"), "System: atomos 1\n");
     }
 
     /// Requirement: os-release(5) on `HOME_URL=`, an address a person opens
