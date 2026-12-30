@@ -11351,7 +11351,9 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     classify it -- never retried until it passes -- and a job whose every
     failure is a test in quarantine failing sometimes comes out
     quarantined, counted apart from a skip, the run exiting 2
-    (`cargo xtask rerun` runs a test a run's logs name again). A test
+    (`cargo xtask rerun` runs a test a run's logs name again, and the
+    verdict prints beside every failed test the one command that does so
+    from the shell that started the run). A test
     broken or flaky so is run five times more on the base's own build
     (`verdict::base`): where the base fails it of the same cause, and that
     accounts for the change's failure -- every run there, or some there
@@ -13825,6 +13827,9 @@ develop on 0 or 2 alone.
   class. No other list of known reds is honoured by a gate. Until 1.0 a
   long red lands too, known, as a landed row of the same list (§9,
   decision 0438): no gate honours it.
+- **A red is repeated where it ran, first,** by the command its verdict
+  prints beside it ([`docs/ci.md`](docs/ci.md#from-a-request-to-a-run),
+  "Repeating a red").
 
 ### A test that passes now and then is found before it costs a gate
 

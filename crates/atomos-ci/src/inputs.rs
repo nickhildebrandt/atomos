@@ -153,7 +153,8 @@ pub const INPUTS: &[Input] = &[
 
 /// The variables of the project's own the driver reads itself, and no job
 /// is handed: their effect is the plan's, which says the cores it is made
-/// for, and the run's, which keeps its times where they say.
+/// for, and the run's, which keeps its times where they say and says how
+/// each failed test is repeated.
 pub const DRIVER_INPUTS: &[Input] = &[
     Input {
         name: "ATOMOS_CI_CORES",
@@ -181,11 +182,30 @@ pub const DRIVER_INPUTS: &[Input] = &[
                  wrote at the unit's key, and writes each verdict that caught every mutant to \
                  (default: none, every unit run)",
     },
+    Input {
+        name: REPEAT_VIA,
+        reason: "a run started from another machine's shell, as a build VM's gate is",
+        effect: "the command words that run a command in the run's tree from the shell that \
+                 started the run, which the command repeating each failed test begins with \
+                 (default: none, the shell is the tree's)",
+    },
 ];
 
 /// How many minutes the driver waits for a loaded machine to be quiet
 /// ([`crate::times::again_quiet`]), which it reads itself.
 pub const QUIET_WITHIN: &str = "ATOMOS_CI_QUIET_WITHIN";
+
+/// What reaches a run's tree from the shell that started it, which the
+/// driver reads itself and hands the judging of a test job's tests alone
+/// ([`crate::verdict::rerun::Repeater::repeated`]): no test of a job sees it.
+pub const REPEAT_VIA: &str = "ATOMOS_CI_REPEAT_VIA";
+
+/// [`REPEAT_VIA`] as its value `value` says it: none where it is not set or
+/// empty, as a shell's `VAR=` names nothing.
+#[must_use]
+pub fn repeat_via(value: Option<String>) -> Option<String> {
+    value.filter(|via| !via.is_empty())
+}
 
 /// The tier a run behaves as, which the driver hands every job.
 pub const TIER: &str = "ATOMOS_CI_TIER";
@@ -250,11 +270,12 @@ pub const REVISION: [&str; 2] = ["ATOMOS_COMMIT", "ATOMOS_COMMIT_DATE"];
 /// tests' image steps ([`crate::steps::SHARED`]). A
 /// driver a job started finds them set by the one that started it, so
 /// that a plan does not say them as the caller's.
-pub const OF_THE_DRIVER: [&str; 22] = [
+pub const OF_THE_DRIVER: [&str; 23] = [
     "ATOMOS_CI_CORES",
     "ATOMOS_CI_HISTORY",
     QUIET_WITHIN,
     crate::mutation::recorded::RECORD,
+    REPEAT_VIA,
     TIER,
     KEPT,
     STRICT,
@@ -397,7 +418,8 @@ mod tests {
     use std::ffi::{OsStr, OsString};
 
     use super::{
-        DRIVER_INPUTS, INPUTS, Inputs, PREFIX, handed, input, listed, of_the_driver, withheld,
+        DRIVER_INPUTS, INPUTS, Inputs, PREFIX, REPEAT_VIA, handed, input, listed, of_the_driver,
+        withheld,
     };
 
     fn variables(pairs: &[(&str, &str)]) -> Vec<(OsString, OsString)> {
@@ -423,11 +445,14 @@ mod tests {
         assert_eq!(names, sorted);
     }
 
-    /// Verifies: REQ-CI-601. Technique: partition (an input, a writer's
-    /// mode, another variable of the project's own, a variable of anyone
-    /// else's). Oracle: specification ([`INPUTS`]).
+    /// Verifies: REQ-CI-601, REQ-CI-6133. Technique: partition (an input,
+    /// a writer's mode, another variable of the project's own, one the
+    /// driver reads itself, a variable of anyone else's). Oracle:
+    /// specification ([`INPUTS`]; the words that reach a run's tree are
+    /// handed to the judging alone, never to a job's programs).
     #[test]
     fn a_variable_of_the_project_s_own_is_handed_on_only_where_it_is_an_input() {
+        assert!(withheld(OsStr::new(REPEAT_VIA)));
         assert!(!withheld(OsStr::new("ATOMOS_AFFECTED_BASE")));
         assert!(!withheld(OsStr::new("ATOMOS_PROPTEST_CASES")));
         assert!(withheld(OsStr::new("ATOMOS_BLESS")));
@@ -507,6 +532,19 @@ mod tests {
         for input in INPUTS {
             assert!(!of_the_driver(OsStr::new(input.name)), "{}", input.name);
         }
+    }
+
+    /// Verifies: REQ-CI-6133. Technique: equivalence partitioning of the
+    /// variable's value -- unset, empty, words. Oracle: the shell's `VAR=`
+    /// names nothing.
+    #[test]
+    fn what_reaches_the_run_s_tree_is_the_words_the_caller_set() {
+        assert_eq!(super::repeat_via(None), None);
+        assert_eq!(super::repeat_via(Some(String::new())), None);
+        assert_eq!(
+            super::repeat_via(Some("vm-run.sh --gate h /t --".to_owned())),
+            Some("vm-run.sh --gate h /t --".to_owned())
+        );
     }
 
     /// Verifies: REQ-CI-601. Technique: partition (a name of the driver's

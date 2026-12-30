@@ -158,6 +158,7 @@ fn part_ran(
             opening: &opening,
             record: None,
             sysroot: None,
+            repeat_via: None,
         },
     )
     .expect("the run");
