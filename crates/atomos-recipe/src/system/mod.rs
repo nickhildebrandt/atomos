@@ -49,25 +49,10 @@
 //!   project leaves to the builder (glibc's `libc_cv_slibdir`, where x86-64
 //!   would otherwise put the C library in `/lib64`);
 //! - **`apart`**: that it is configured and built in a directory apart from
-//!   its source, where its project demands it (glibc's `INSTALL`, GCC's
-//!   installation manual), with where it says so;
-//! - **its `baseline`**: the option by which the build takes the line's
-//!   processor level as its own default (GCC's `--with-arch`), so that what
-//!   a compiler of the toolchain makes is for the line's level without any
-//!   recipe naming it -- the value is the line's, never the recipe's;
-//! - **releases `beside` it**: a further release unpacked into a directory
-//!   of the source tree, where the project's own documentation builds it as
-//!   part of its own (GCC's GMP, MPFR and MPC), each pinned and
-//!   authenticated as a source is;
+//!   its source, where its project demands it (glibc's `INSTALL`), with
+//!   where it says so;
 //! - **the autoconf** its `configure` was made by, where it is older than
-//!   2.70, which added `--runstatedir` (binutils', GCC's, GMP's);
-//! - **`unread`**: why its configuration's record is not read and held,
-//!   where it is no one `config.log` -- GCC's and binutils' configure write
-//!   one per directory and target library, and their valued switches decide
-//!   no conditional, definition or summary line
-//!   ([`super::effective::Unheld`]). Such a build's switches name no symbol
-//!   and are held by nothing; the field says so in the recipe, and the
-//!   golden of its plans shows it;
+//!   2.70, which added `--runstatedir` (GMP's);
 //! - **`dickey`**: that its `configure` is made by Thomas Dickey's autoconf
 //!   (ncurses's), which refuses no unknown option and logs no output
 //!   variables: the plan holds the script to taking every switch before it
@@ -118,7 +103,6 @@ use super::profile::{
     CMAKE_RELEASE, GN_EXECUTOR, GN_RELEASE, GN_REPEATABLE, Language, MESON_RELEASE, Release,
 };
 use super::reason::Reason;
-use super::source::Source;
 use super::value::{Citations, GitObject, Moment, Sha256, Word};
 use gn::RawGn;
 use go::RawGo;
@@ -749,16 +733,6 @@ pub enum Unbuildable {
          is said by naming none"
     )]
     CurrentAutoconf(String),
-    /// An unread build's switch that names a symbol of a record nothing
-    /// reads.
-    #[error(
-        "{0}: the build's record is unread, so a switch of it names no symbol: the build says \
-         why it is unread, or every switch names its symbol"
-    )]
-    UnreadSymbol(String),
-    /// An unread build that does not say why.
-    #[error("an autotools build whose record is unread says why")]
-    UnreadUnexplained,
     /// A value given to a switch that takes none.
     #[error("{kind}: {name} takes no value")]
     TakesNoValue {
@@ -1476,10 +1450,7 @@ pub enum Build {
 pub struct Autotools {
     switches: Vec<Switch>,
     apart: Option<Citations>,
-    baseline: Option<LevelOption>,
-    beside: Vec<Beside>,
     autoconf: Option<Autoconf>,
-    unread: Option<String>,
     dickey: Option<Citations>,
     builddir: Option<Citations>,
     bootstrap: Option<Bootstrap>,
@@ -1494,24 +1465,11 @@ impl Autotools {
         self.apart.as_ref()
     }
 
-    /// The option by which it takes the line's processor level as its own
-    /// default, if it has one.
-    #[must_use]
-    pub fn baseline(&self) -> Option<&LevelOption> {
-        self.baseline.as_ref()
-    }
-
     /// Whether its `configure` takes `--runstatedir`, which autoconf 2.70
-    /// added: a `configure` of 2.69 refuses it (binutils', GCC's, GMP's).
+    /// added: a `configure` of 2.69 refuses it (GMP's).
     #[must_use]
     pub fn takes_runstatedir(&self) -> bool {
         self.autoconf.is_none()
-    }
-
-    /// Why its configuration's record is not read, where it is not.
-    #[must_use]
-    pub fn unread(&self) -> Option<&str> {
-        self.unread.as_deref()
     }
 
     /// Where the release says its `configure` is made by Thomas Dickey's
@@ -1557,13 +1515,7 @@ struct RawAutotools {
     #[serde(default)]
     apart: Option<Said>,
     #[serde(default)]
-    baseline: Option<LevelOption>,
-    #[serde(default)]
-    beside: Vec<Beside>,
-    #[serde(default)]
     autoconf: Option<Autoconf>,
-    #[serde(default)]
-    unread: Option<String>,
     #[serde(default)]
     dickey: Option<Said>,
     #[serde(default)]
@@ -1623,32 +1575,6 @@ impl TryFrom<RawAutoconf> for Autoconf {
             Err(Unbuildable::CurrentAutoconf(raw.version.to_string()))
         }
     }
-}
-
-/// The option a build takes the line's processor level by.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LevelOption {
-    /// The `--with-` option's name.
-    pub with: Word,
-    /// Where the release's build files say it.
-    pub verified_in: Citations,
-}
-
-/// A further release unpacked into a directory of the source tree, where
-/// the project's documentation says it builds it as part of its own.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Beside {
-    /// The directory, in the source tree.
-    pub directory: Word,
-    /// Its release's own licence, and where its files say it: what is
-    /// built from it into the recipe's programs is under it too.
-    pub licence: super::Licensed,
-    /// Its release, pinned and authenticated.
-    pub source: Source,
-    /// Where the project's documentation says so.
-    pub verified_in: Citations,
 }
 
 /// The kernel's build: the configuration it starts from, which the line
@@ -2218,10 +2144,7 @@ impl TryFrom<RawBuild> for Build {
                 let autotools = Autotools {
                     switches: Vec::new(),
                     apart: raw.apart.map(|said| said.verified_in),
-                    baseline: raw.baseline,
-                    beside: raw.beside,
                     autoconf: raw.autoconf,
-                    unread: raw.unread,
                     dickey: raw.dickey.map(|said| said.verified_in),
                     builddir: raw.builddir.map(|said| said.verified_in),
                     bootstrap: raw.bootstrap,
@@ -2292,11 +2215,6 @@ impl TryFrom<RawBuild> for Build {
         .collect();
         let [(mut build, written)] =
             <[(Self, Vec<Written>); 1]>::try_from(kinds).map_err(|_| Unbuildable::NotOneKind)?;
-        if let Self::Autotools(autotools) = &build
-            && autotools.unread().is_some_and(|why| why.trim().is_empty())
-        {
-            return Err(Unbuildable::UnreadUnexplained);
-        }
         build.names()?;
         let mut switches = Vec::with_capacity(written.len());
         for switch in written {
@@ -2353,25 +2271,11 @@ impl Build {
         self.kernel_s_own() || matches!(self, Self::Gn(_))
     }
 
-    /// The releases unpacked beside its own.
-    #[must_use]
-    pub fn beside(&self) -> &[Beside] {
-        match self {
-            Self::Autotools(autotools) => &autotools.beside,
-            _ => &[],
-        }
-    }
-
     /// Whether the plan reads and holds its configuration's record: every
-    /// kind but the kernel's headers, which take no switch, and an
-    /// autotools build that says why its record is unread.
+    /// kind but the kernel's headers, which take no switch.
     #[must_use]
     pub fn read(&self) -> bool {
-        match self {
-            Self::Headers(_) => false,
-            Self::Autotools(autotools) => autotools.unread.is_none(),
-            _ => true,
-        }
+        !matches!(self, Self::Headers(_))
     }
 
     /// How it asks for its project's own release configuration.
@@ -2468,25 +2372,6 @@ impl Build {
         let (grammar, what) = self.grammar(&written.toggle);
         grammar.held(written.toggle.name().as_str(), what)?;
         let named = match self {
-            Self::Autotools(autotools) if autotools.unread.is_some() => {
-                // A record nothing reads: no switch of it names a symbol,
-                // and each says why it is held by nothing.
-                if written.symbol.is_some() {
-                    return Err(Unbuildable::UnreadSymbol(name()));
-                }
-                if written.module.is_some() {
-                    return Err(Unbuildable::Module(name()));
-                }
-                return Ok(Switch {
-                    toggle: written.toggle,
-                    verified_in: written.verified_in,
-                    reason: written.reason,
-                    spelled,
-                    held: Err(Unheld::Unread),
-                    derived: written.derived,
-                    module: None,
-                });
-            }
             Self::Autotools(_) | Self::Headers(_) => None,
             Self::Meson(_) => Some(Named::Meson),
             Self::Cmake(_) => Some(Named::Cmake),

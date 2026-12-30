@@ -28,6 +28,7 @@ fn answers(binary: &[u8]) -> Vec<(&'static str, Result<(), Error>)> {
             "section",
             atomos_elf::section(binary, b".comment").map(drop),
         ),
+        ("sections", atomos_elf::sections(binary).map(drop)),
     ]
 }
 
@@ -41,8 +42,8 @@ fn read(binary: &[u8]) -> Result<(), Error> {
 /// to (`read`'s answer): where `read` refuses it, every reader refuses it
 /// for its reason -- but an object file, as its bytes say (`ET_REL`,
 /// never as `read` said), which no reader of a program or a library reads
-/// and [`atomos_elf::comments`] and [`atomos_elf::section`] read by its
-/// sections; and `read` itself where it says no program of a file whose
+/// and [`atomos_elf::comments`], [`atomos_elf::section`] and
+/// [`atomos_elf::sections`] read by its sections; and `read` itself where it says no program of a file whose
 /// bytes say no object file.
 fn apart(
     binary: &[u8],
@@ -61,7 +62,7 @@ fn apart(
         answers
             .iter()
             .filter(|(name, answer)| {
-                let by_sections = matches!(*name, "comments" | "section");
+                let by_sections = matches!(*name, "comments" | "section" | "sections");
                 !(judged == Error::NotProgram && object_file && by_sections)
                     && *answer != Err(judged)
             })
@@ -228,7 +229,8 @@ fn a_read_that_judges_the_file_type_itself_is_told_apart() {
             "library",
             "interface",
             "comments",
-            "section"
+            "section",
+            "sections"
         ]
     );
     let mut runner = TestRunner::new(Config {
