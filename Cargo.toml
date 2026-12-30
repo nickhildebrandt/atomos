@@ -57,6 +57,8 @@ members = [
     "crates/atomos-yaml",
     "crates/atomos-yaml-edit",
     "crates/atomos-test-world",
+    "crates/atomos-test-handed",
+    "crates/atomos-claims",
     "crates/atomos-test-image",
     "crates/atomos-removal",
     "crates/atomos-kiosk-options",
@@ -844,6 +846,7 @@ atomos-system-monitor-model = { path = "crates/atomos-system-monitor-model", ver
 atomos-syscall-process = { path = "crates/atomos-syscall-process", version = "0.1.0" }
 atomos-system-clock = { path = "crates/atomos-system-clock", version = "0.1.0" }
 atomos-template = { path = "crates/atomos-template", version = "0.1.0" }
+atomos-test-handed = { path = "crates/atomos-test-handed", version = "0.1.0" }
 atomos-test-harness = { path = "crates/atomos-test-harness", version = "0.1.0" }
 atomos-test-image = { path = "crates/atomos-test-image", version = "0.1.0" }
 atomos-test-world = { path = "crates/atomos-test-world", version = "0.1.0" }

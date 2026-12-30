@@ -63,6 +63,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cargo-workspace | yes | yes | yes | yes |
 | atomos-catalogue | yes | yes | yes | no -- reads nothing |
 | atomos-ci | yes | yes | yes | yes |
+| atomos-claims | yes | no -- a program the driver starts, held by its unit tests over records of the tests' own | no -- one count over records, each case a record of the unit tests | no -- it reads the records the test kit writes, never another's bytes; the transcript within them is read by atomos-test-world's fuzzed reader |
 | atomos-clipboard-history | yes | yes | yes | no -- it reads the compositor's events, which wayland-client reads and the compositor's side of which `drive_clipboard_history` and `drive_data_control` fuzz, and a copy's bytes, which it only counts against its bound and asks std whether they are UTF-8; any order of those events, and any bytes of a copy, are held by its property tests, and the bound by its unit tests |
 | atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-clocks-model |
 | atomos-clocks-model | yes | yes | yes | yes |
@@ -217,6 +218,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-syscall | yes | yes | yes | yes |
 | atomos-syscall-process | yes | yes | yes | yes |
 | atomos-template | yes | yes | yes | yes |
+| atomos-test-handed | yes | no -- one bounded unpacking, held by its unit tests and by its readers' tests of what the host packs | no -- a round trip and each refusal, by its unit tests | no -- the bytes are the decoder's to read, fuzzed in atomos-archive-decoder |
 | atomos-test-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-image-names | yes | no -- seven constants, held by its unit tests and by the tests of each side that writes or reads them: the test fitting's, the identity module's, atomos-init's and the daemon's | no -- reads nothing | no -- reads nothing |
 | atomos-lexical-path | yes | no -- one pure function on a path's text, held by its unit and property tests and by its callers' | yes | no -- it parses no format: a path's words split at `/` |

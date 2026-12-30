@@ -1,0 +1,52 @@
+[package]
+name = "atomos-claims"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The claims a run's machine tests judged, read back from their records -- each test daemon's answers in its gzip-compressed transcript, counted by kind and verdict and held to what each record kept: `cargo xtask claims`, started by the build program as a program of its own, so that the build program links no C library but OpenSSL; never shipped"
+
+[package.metadata.atomos]
+domain = "tools"
+# What this crate's program is to atomos's one table of programs
+# (crates/atomos-programs): a program of the build host, in no image.
+host = "tool"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[[bin]]
+name = "atomos-claims"
+path = "src/main.rs"
+
+[dependencies]
+# Each transcript, kept gzip-compressed, read back within its bounds by the
+# workspace's one bounded decoder (decision 0114): Debian's zlib, which the
+# build program does not link.
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
+# A failure said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# What the program says, in the build program's one voice.
+atomos-output = { workspace = true }
+# The answer line every test daemon says of a claim, read by its one
+# definition.
+atomos-test-world = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A record's transcript packed as the test kit packs it, by the workspace's
+# one encoder.
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# The names a record keeps its claims, transcripts and what it left out
+# under, held equal to the test kit's.
+atomos-testkit = { workspace = true }
+# A run's records written in a directory of the test's own.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
