@@ -325,8 +325,9 @@ runtime's four passes take about a minute and a half where GCC's took six
 ([measurement 0480](../measurements/0480-the-line-s-runtime-from-llvm-s-source.md)). Every pass runs in a
 sandbox over the Debian environment with the fixed places `/source`,
 `/build`, `/tools`, `/sysroot`, `/destination` and `/opt/llvm`, a clean
-environment, `PATH=/tools/bin:/opt/llvm/bin:/usr/bin` and
-`SOURCE_DATE_EPOCH`. The programs a build runs on the build machine
+environment, `PATH=/tools/bin:/opt/llvm/bin:/usr/bin`,
+`SOURCE_DATE_EPOCH` and glibc's heap step, as every recipe's build but a
+cargo build's (`GLIBC_TUNABLES`, [the recipes](recipes.md)). The programs a build runs on the build machine
 while it builds -- glibc's and GCC's generators -- are compiled by the
 official Clang too: the passes say `BUILD_CC=clang` and
 `CC_FOR_BUILD=clang`, `CXX_FOR_BUILD=clang++`, which configure would
