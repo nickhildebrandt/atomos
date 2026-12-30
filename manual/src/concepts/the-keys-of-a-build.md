@@ -83,10 +83,10 @@ tools of the development host's list, here from `office-gw.efi`, the
 unified kernel image a build of the machine wrote:
 
 ```text
-$ sbattach --detach signature.p7 office-gw.efi
-$ openssl pkcs7 -inform DER -in signature.p7 -print_certs | openssl x509 -out atomos.project.keys/secure-boot-db.crt
-$ openssl x509 -noout -pubkey -in atomos.project.keys/secure-boot-db.crt
-$ openssl pkey -pubout -in atomos.project.keys/secure-boot-db.key
+sbattach --detach signature.p7 office-gw.efi
+openssl pkcs7 -inform DER -in signature.p7 -print_certs | openssl x509 -out atomos.project.keys/secure-boot-db.crt
+openssl x509 -noout -pubkey -in atomos.project.keys/secure-boot-db.crt
+openssl pkey -pubout -in atomos.project.keys/secure-boot-db.key
 ```
 
 The last two commands must print the same public key. If they do not, the
