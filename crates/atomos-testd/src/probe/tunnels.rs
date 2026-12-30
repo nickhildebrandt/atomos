@@ -252,7 +252,7 @@ fn tunnelled(
 /// machine's firewall answers no more than any ICMP -- and the time of the
 /// last handshake asked of the interface for a few seconds, which is none
 /// until the machine took the device's key and the device the machine's.
-fn handshaken(joined: &Joined) -> Answer {
+pub(super) fn handshaken(joined: &Joined) -> Answer {
     let within = |argv: &[&str]| {
         let mut command = vec!["ip", "netns", "exec", &joined.namespace];
         command.extend_from_slice(argv);

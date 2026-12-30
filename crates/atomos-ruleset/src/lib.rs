@@ -22,11 +22,12 @@
 //! - [`evaluation`]: a class run through the chains its packets meet, in the
 //!   kernel's order, with first-match semantics, every rule splitting the
 //!   class into what it matches and what it does not. What the build cannot
-//!   know -- what a threat feed lists, how fast a client sends -- is never
-//!   guessed: a set filled at run time may hold anything -- or, where the
-//!   caller bounds it, what the ruleset gives it and its one writer may
-//!   add -- a limit may be over or not, and each path records what it
-//!   assumed.
+//!   know -- what a threat feed lists, how fast a client sends, what earlier
+//!   packets left in a connection's mark -- is never guessed: a set filled
+//!   at run time may hold anything -- or, where the caller bounds it, what
+//!   the ruleset gives it and its one writer may add -- a limit may be over
+//!   or not, a bit of the mark some rule sets may be set or not, and each
+//!   path records what it assumed.
 //! - [`proof`]: the properties a version's ruleset must hold against the
 //!   plan's intent -- V1, the isolation matrix, V2, the administrators'
 //!   way in, which no run-time set can cut, and V6, the IPv6 boundary --
