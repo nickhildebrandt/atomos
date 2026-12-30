@@ -233,6 +233,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-fat | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
+| atomos-firewall | yes | yes | yes | yes |
+| atomos-firewall-interface | yes | yes | yes | yes |
 | atomos-forecasts-interface | yes | yes | yes | yes |
 | atomos-forecasts | yes | yes | yes | yes |
 | atomos-exchange-rates | yes | yes | yes | yes |

@@ -385,7 +385,9 @@ atomos-network-plan = { path = "../crates/atomos-network-plan" }
 # `read_interface_addresses`; decision 0312); the generic families'
 # controller, ethtool's and nl80211's messages and nf_tables' tables
 # (`read_generic_netlink`, `read_ethtool_message`, `read_nl80211_message`,
-# `read_nftables_table`; decision 0360); a WireGuard device's dump
+# `read_nftables_table`; decision 0360), a table's sets and elements and
+# the answer to a transaction of them (`read_nftables_sets`,
+# `read_nftables_commit`; roadmap M21.19); a WireGuard device's dump
 # (`read_wireguard_device`; roadmap M21.10).
 atomos-netlink = { path = "../crates/atomos-netlink" }
 # A power supply's uevent file (`read_power_supply`) and the calls on the
@@ -587,6 +589,11 @@ atomos-testkit = { path = "../crates/atomos-testkit" }
 # `read_networks`, `read_country_table`, `read_threat_collection`), and
 # Mozilla's Remote Settings changesets (`read_remote_settings_changeset`).
 atomos-feeds = { path = "../crates/atomos-feeds" }
+# A request of the packet filter's owner, read as the interface types it
+# and admitted against a declaration by the caller's user
+# (`read_firewall_requests`, roadmap M21.19).
+atomos-firewall = { path = "../crates/atomos-firewall" }
+atomos-firewall-interface = { path = "../crates/atomos-firewall-interface" }
 # Unbound's answer over its control socket, as the threat feeds' loader
 # reads it (`read_unbound_control_reply`, decision 0313).
 atomos-unbound-control = { path = "../crates/atomos-unbound-control" }
@@ -3431,6 +3438,14 @@ name = "read_nftables_table"
 path = "targets/read_nftables_table.rs"
 
 [[bin]]
+name = "read_nftables_sets"
+path = "targets/read_nftables_sets.rs"
+
+[[bin]]
+name = "read_nftables_commit"
+path = "targets/read_nftables_commit.rs"
+
+[[bin]]
 name = "read_wireguard_device"
 path = "targets/read_wireguard_device.rs"
 
@@ -3633,3 +3648,7 @@ path = "targets/read_printer_raster.rs"
 [[bin]]
 name = "judge_parts_evidence"
 path = "targets/judge_parts_evidence.rs"
+
+[[bin]]
+name = "read_firewall_requests"
+path = "targets/read_firewall_requests.rs"

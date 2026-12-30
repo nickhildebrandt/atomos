@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos-firewall`, the kernel owner of the packet filter (roadmap
+//! M21.19; the owner's A-9 of 2026-12-18: "atomos-firewall alone owns the
+//! tables"): the one process whose socket `nf_tables` lets change the
+//! table of atomos. The table is declared owned (`NFT_TABLE_F_OWNER`), so
+//! the kernel refuses every change of it from any other socket -- root's
+//! `nft` among them -- and persistent (`NFT_TABLE_F_PERSIST`), so that it
+//! outlives the process and the next owner adopts it with its elements.
+//! Between the two the table is orphaned, and the kernel guards an orphan
+//! no more: any socket with `CAP_NET_ADMIN` may change or adopt it, which
+//! the socket kept in the file-descriptor store across a restart prevents
+//! (M21.59; decision 0450).
+//!
+//! - [`declaration`]: what the build declares of the table -- each set,
+//!   and the users whose programs may ask for its elements.
+//! - [`admission`]: a request of `de.ts13.atomos.Firewall`, read by
+//!   `atomos-firewall-interface`, judged against the declaration and the
+//!   caller's user, and made the kernel's elements.
+//! - [`owner`]: the table taken -- created or adopted, its sets declared
+//!   in the same transaction -- and each admitted change applied as one
+//!   transaction, both read back from the kernel.
+//!
+//! The ruleset's chains and rules (M21.57), the feeds' sets and the
+//! connection tracker's settle (M21.58), the program that serves the
+//! interface and its unit (M21.59) and the counters (M21.60) come in the
+//! rows M21.19 was split into; this crate is where they are built, on these
+//! parts.
+//!
+//! A request judged before the owner applies it: the build declares
+//! `steer`, which the link agent's user may ask for; the agent's change is
+//! admitted as the kernel's element, another user's refused.
+//!
+//! ```
+//! use std::collections::BTreeSet;
+//!
+//! use atomos_firewall::admission::{Denied, admitted};
+//! use atomos_firewall::declaration::{Declaration, Declared};
+//! use atomos_firewall_interface::call::{Change, Element};
+//! use atomos_netlink::nftables::sets::{Field, Flags, Key, Set};
+//! use atomos_netlink::nftables::{TableFamily, TableName};
+//!
+//! let agent = 990;
+//! let declaration = Declaration::new(
+//!     TableName {
+//!         family: TableFamily::Inet,
+//!         name: "atomos".to_owned(),
+//!     },
+//!     vec![Declared {
+//!         set: Set {
+//!             name: "steer".to_owned(),
+//!             key: Key::of(Field::Ipv4),
+//!             flags: Flags::default(),
+//!             timeout: None,
+//!             size: Some(64),
+//!         },
+//!         writers: BTreeSet::from([agent]),
+//!     }],
+//! )?;
+//! let change = Change {
+//!     set: "steer".to_owned(),
+//!     add: vec![Element {
+//!         values: vec!["192.0.2.7".to_owned()],
+//!         timeout: None,
+//!     }],
+//!     remove: Vec::new(),
+//! };
+//! let asked = admitted(&change, agent, &declaration)?;
+//! assert_eq!(asked.add()[0].key, [192, 0, 2, 7]);
+//! assert_eq!(admitted(&change, 1000, &declaration), Err(Denied::NotAllowed));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+
+#![forbid(unsafe_code)]
+
+pub mod admission;
+pub mod declaration;
+pub mod owner;

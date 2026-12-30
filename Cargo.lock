@@ -1989,6 +1989,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-firewall"
+version = "0.1.0"
+dependencies = [
+ "atomos-firewall-interface",
+ "atomos-netlink",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-varlink",
+ "libc",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-firewall-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-json",
+ "atomos-namespace",
+ "atomos-testkit",
+ "atomos-varlink",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-font"
 version = "0.1.0"
 dependencies = [

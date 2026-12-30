@@ -565,6 +565,19 @@ fn router() -> Case {
     )
 }
 
+/// `case`, a router, its networks named at the bounds of the name rule
+/// (archreview-r39 R39-8): `private` as fifteen characters with hyphens
+/// and digits, which nftables reads unquoted inside its identifiers --
+/// the named limits and sets of a network -- and `external` with a digit.
+fn longest_names(case: Case) -> Case {
+    case.project_with("- name: private\n", "- name: lan-2nd-floor42\n")
+        .project_with("- name: external\n", "- name: wan-1\n")
+        .machine_with("network: private\n", "network: lan-2nd-floor42\n")
+        .machine_with("network: external\n", "network: wan-1\n")
+        .machine_with("from: private\n", "from: lan-2nd-floor42\n")
+        .machine_with("to: external\n", "to: wan-1\n")
+}
+
 /// The router, its private network joined by a `WireGuard` access (Q-132):
 /// a branch office's router beside the wire, at an address of the network's.
 fn joined_router() -> Case {
@@ -1882,6 +1895,14 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
                 "    vlan: 20\n",
                 "    vlan: 20\n    rate: 1000/s\n    connections:\n      concurrent: 64\n",
             ),
+        ),
+        (
+            "network names of a hyphen, a digit and fifteen characters",
+            longest_names(router()),
+        ),
+        (
+            "a WireGuard interface beside a wire of such a name, its own cut to fifteen",
+            longest_names(joined_router()),
         ),
     ] {
         nftables_accepts(what, &case.rules());

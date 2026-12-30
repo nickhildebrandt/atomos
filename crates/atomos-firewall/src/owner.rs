@@ -1,0 +1,847 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The owner's socket: the table taken -- created owned and persistent, or
+//! adopted where an earlier owner left it --, every declared set declared
+//! in the same transaction, and both read back against the declaration;
+//! then each admitted change applied as one transaction and read back.
+//!
+//! **What the kernel holds is what is read back, never what was sent.**
+//! A change is answered held only where the set's dump, asked after the
+//! commit, holds every element added and none taken away; the table is
+//! taken only where a dump says it is owned by this socket's port and
+//! persistent, and holds every declared set as declared ([`Drift`]).
+//!
+//! The socket never waits: `nf_tables` answers a batch within the
+//! `sendmsg` that carries it and each part of a dump within the receive
+//! before it, so an answer missing when it is read is a fault said at once
+//! ([`Failed::Unanswered`]), never waited for. Its buffers are made as
+//! large as each transaction and its answers need before it is sent
+//! ([`Room`]): within the system's ceilings by any process, beyond them
+//! forced by the owner's `CAP_NET_ADMIN` ([`Failed::Room`]). A dump the
+//! kernel says it changed meanwhile is asked again
+//! ([`atomos_netlink::redumped`]).
+//!
+//! **The orphan's window.** Between the owner's exit and its adoption the
+//! kernel guards the table no more: another socket may change it or adopt
+//! it first. A take that finds the table owned by another socket says so,
+//! with that socket's port ([`Failed::Adopted`]); the socket kept across a
+//! restart closes the window (M21.59).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::os::fd::OwnedFd;
+use std::time::Duration;
+
+use atomos_netlink::nftables::batch::{Batch, Ownership, Refused, Room, Transaction, Unwritable};
+use atomos_netlink::nftables::sets::{Elements, Held, Read, SetElements, Sets};
+use atomos_netlink::nftables::{NfTables, Table, Tables};
+use atomos_netlink::{
+    Answer, Heard, Interrupted, NLM_F_DUMP, NetlinkDeserializable, NetlinkSerializable, Requests,
+};
+use atomos_syscall::net::netlink::{NETFILTER, SocketAddrNetlink, Switch};
+use atomos_syscall::net::sockopt;
+use atomos_syscall::net::{RecvFlags, Waiting};
+use atomos_syscall_process::Errno;
+
+use crate::admission::Admitted;
+use crate::declaration::Declaration;
+
+/// The most bytes one datagram of an answer holds: a dump's part, as the
+/// kernel fills one (`NLMSG_GOODSIZE` of a large page), or a refusal that
+/// echoes its request's header alone.
+const DATAGRAM: usize = 64 * 1024;
+
+/// How the kernel's table differs from the declaration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Drift {
+    /// The table is not there.
+    NoTable,
+    /// The table is not owned by this socket, or not persistent.
+    NotOwned,
+    /// The table is dormant: its chains see no packet.
+    Dormant,
+    /// A declared set is not there.
+    Missing(String),
+    /// A declared set is there declared otherwise.
+    Otherwise(String),
+    /// A set is there that the build did not declare.
+    Undeclared(String),
+}
+
+/// Why the owner could not do what it was asked.
+#[derive(Debug, thiserror::Error)]
+pub enum Failed {
+    /// The socket could not be made, bound or used.
+    #[error("the owner's socket failed")]
+    Socket(#[source] Errno),
+    /// The socket's buffers could not be made to hold a transaction and
+    /// its answers: beyond the system's ceilings, without `CAP_NET_ADMIN`
+    /// of the machine.
+    #[error("the owner's socket cannot hold the transaction")]
+    Room(#[source] Errno),
+    /// A change could not be written: a name `nf_tables` does not hold, a
+    /// value too long.
+    #[error("a change could not be written")]
+    Unwritable(#[from] Unwritable),
+    /// The kernel refused the transaction.
+    #[error(transparent)]
+    Refused(#[from] Refused),
+    /// The table is owned by another socket, which adopted it while it
+    /// was orphaned.
+    #[error("the table is owned by the socket of port {port}")]
+    Adopted {
+        /// The owning socket's netlink port.
+        port: u32,
+    },
+    /// The kernel's answer to a dump could not be read, or ended in a
+    /// refusal.
+    #[error("the kernel's dump could not be read")]
+    Dump(#[source] atomos_netlink::Error),
+    /// The kernel changed what it dumped during every dump asked.
+    #[error(transparent)]
+    Interrupted(#[from] Interrupted),
+    /// An answer had not come when it was read.
+    #[error("the kernel's answer had not come when it was read")]
+    Unanswered,
+    /// An admitted change of a set the owner's declaration does not hold
+    /// as it was admitted: no such set, no writers, or elements not of its
+    /// key.
+    #[error("set {0:?} is not declared as the change was admitted")]
+    Undeclared(String),
+    /// What the kernel holds after the take is not the declaration.
+    #[error("the kernel's table is not the declaration: {0:?}")]
+    NotHeld(Vec<Drift>),
+    /// What the set holds after a change is not what it was to hold.
+    #[error("set {0:?} does not hold what was committed")]
+    NotApplied(String),
+}
+
+/// The owner: its socket, its requests' numbers and the declaration.
+#[derive(Debug)]
+pub struct Owner {
+    socket: OwnedFd,
+    requests: Requests,
+    declaration: Declaration,
+}
+
+impl Owner {
+    /// The table of `declaration` taken on a new socket: created owned and
+    /// persistent, or adopted from an earlier owner, its sets declared in
+    /// the same transaction -- an adopted set declared as it is keeps its
+    /// elements -- and read back.
+    ///
+    /// # Errors
+    ///
+    /// [`Failed`]: the socket; [`Failed::Adopted`] where another socket
+    /// owns the table; the kernel's refusal -- `EOPNOTSUPP` where the table
+    /// was declared without an owner, `EEXIST` where a set is there
+    /// declared otherwise --; and [`Failed::NotHeld`] where the read-back
+    /// differs from the declaration.
+    pub fn take(declaration: Declaration) -> Result<Self, Failed> {
+        let socket = atomos_syscall::net::netlink::socket(NETFILTER, Waiting::Returns)
+            .map_err(Failed::Socket)?;
+        atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0))
+            .map_err(Failed::Socket)?;
+        for switch in [
+            Switch::ExtendedAcknowledgement,
+            Switch::CappedAcknowledgement,
+        ] {
+            atomos_syscall::net::netlink::set_switch(&socket, switch, true)
+                .map_err(Failed::Socket)?;
+        }
+        let mut owner = Self {
+            socket,
+            requests: Requests::default(),
+            declaration,
+        };
+        let table = owner.declaration.table().clone();
+        let sets = owner
+            .declaration
+            .sets()
+            .map(|declared| declared.set.clone())
+            .collect::<Vec<_>>();
+        let mut batch = Batch::new(&mut owner.requests);
+        batch.table(&table, Ownership::OwnedPersistent)?;
+        for set in &sets {
+            batch.declare(&table, set)?;
+        }
+        let transaction = batch.ended();
+        match owner.commit(&transaction) {
+            Err(Failed::Refused(refused))
+                if refused.error().errno() == Some(Errno::PERM.raw_os_error()) =>
+            {
+                // The adopter's port, where the table can be read; the
+                // refusal as the kernel said it where it cannot.
+                let owner = owner.table().ok().flatten().and_then(|held| held.owner);
+                return Err(owner.map_or(Failed::Refused(refused), |port| Failed::Adopted { port }));
+            }
+            answered => answered?,
+        }
+        let drift = owner.drift()?;
+        if drift.is_empty() {
+            Ok(owner)
+        } else {
+            Err(Failed::NotHeld(drift))
+        }
+    }
+
+    /// The netlink port of the owner's socket: the table's owner as the
+    /// kernel names it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failed::Socket`] where the socket's address cannot be read.
+    pub fn port(&self) -> Result<u32, Failed> {
+        let address = atomos_syscall::net::getsockname(&self.socket).map_err(Failed::Socket)?;
+        SocketAddrNetlink::try_from(address)
+            .map(|address| address.port())
+            .map_err(Failed::Socket)
+    }
+
+    /// How the kernel's table differs from the declaration ([`drift`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Failed`] where the socket or the kernel's dumps fail.
+    pub fn drift(&mut self) -> Result<Vec<Drift>, Failed> {
+        let port = self.port()?;
+        let held = self.table()?;
+        // A table that is not there has no sets to ask for.
+        let request = Sets::of(self.declaration.table()).map_err(Unwritable::from)?;
+        let dumped = held.is_some().then(|| self.dumped(&request));
+        let sets: Vec<Read> = dumped.transpose()?.unwrap_or_default();
+        Ok(drift(&self.declaration, port, held.as_ref(), sets))
+    }
+
+    /// `admitted` applied as one transaction -- its elements taken away,
+    /// then those added -- and read back: every element added held, every
+    /// element taken away and not added again gone.
+    ///
+    /// # Errors
+    ///
+    /// [`Failed::Undeclared`] for a change of a set the declaration does
+    /// not hold as admitted; the kernel's refusal -- `ENFILE` where the set
+    /// is full --; and [`Failed::NotApplied`] where the read-back differs.
+    pub fn apply(&mut self, admitted: &Admitted) -> Result<(), Failed> {
+        let set = admitted.set();
+        let declared = self
+            .declaration
+            .set(set)
+            .filter(|declared| !declared.writers.is_empty())
+            .ok_or_else(|| Failed::Undeclared(set.to_owned()))?;
+        let length = declared.set.key.length();
+        let default = declared.set.timeout;
+        if admitted
+            .add()
+            .iter()
+            .chain(admitted.remove())
+            .any(|element| element.key.len() != length || element.ends)
+        {
+            return Err(Failed::Undeclared(set.to_owned()));
+        }
+        let table = self.declaration.table().clone();
+        let mut batch = Batch::new(&mut self.requests);
+        batch
+            .remove(&table, set, admitted.remove())?
+            .add(&table, set, admitted.add())?;
+        let transaction = batch.ended();
+        self.commit(&transaction)?;
+        let held = self.held(set)?;
+        answered(applied(admitted, default, &held), set)
+    }
+
+    /// The keys of the elements `set` holds.
+    ///
+    /// # Errors
+    ///
+    /// [`Failed`] where the socket or the kernel's dump fails.
+    pub fn elements(&mut self, set: &str) -> Result<Vec<Vec<u8>>, Failed> {
+        Ok(self
+            .held(set)?
+            .into_iter()
+            .map(|held| held.element.key)
+            .collect())
+    }
+
+    /// The elements `set` holds, each with its timeout and what it has
+    /// left, as the kernel's dump says them.
+    fn held(&mut self, set: &str) -> Result<Vec<Held>, Failed> {
+        let lists: Vec<Elements> = self
+            .dumped(&SetElements::of(self.declaration.table(), set).map_err(Unwritable::from)?)?;
+        Ok(lists.into_iter().flat_map(|list| list.elements).collect())
+    }
+
+    /// The declared table as the kernel's dump says it, where it is there.
+    fn table(&mut self) -> Result<Option<Table>, Failed> {
+        let table = self.declaration.table().clone();
+        let tables: Vec<NfTables> = self.dumped(&Tables)?;
+        Ok(tables
+            .into_iter()
+            .map(|NfTables::Table(held)| held)
+            .find(|held| held.family == table.family && held.name == table.name))
+    }
+
+    /// `transaction` sent in one datagram, on buffers made to hold it and
+    /// its answers, and its answer read to its end.
+    fn commit(&mut self, transaction: &Transaction) -> Result<(), Failed> {
+        self.make_room(transaction.room())?;
+        atomos_syscall::net::sendto(
+            &self.socket,
+            transaction.bytes(),
+            &SocketAddrNetlink::new(0, 0),
+        )
+        .map_err(Failed::Socket)?;
+        let mut answer = transaction.answer();
+        let mut buffer = vec![0; DATAGRAM];
+        loop {
+            let size = self.received(&mut buffer)?;
+            if answer.read(&buffer[..size])? == Heard::Acknowledged {
+                return Ok(());
+            }
+        }
+    }
+
+    /// The socket's buffers made to hold `room`: kept as they are where
+    /// they do, asked within the system's ceilings, forced beyond them.
+    fn make_room(&self, room: Room) -> Result<(), Failed> {
+        let socket = &self.socket;
+        widened(
+            room.send,
+            || sockopt::socket_send_buffer_size(socket),
+            |size| sockopt::set_socket_send_buffer_size(socket, size),
+            |size| sockopt::set_socket_send_buffer_size_forced(socket, size),
+        )
+        .and_then(|()| {
+            widened(
+                room.receive,
+                || sockopt::socket_recv_buffer_size(socket),
+                |size| sockopt::set_socket_recv_buffer_size(socket, size),
+                |size| sockopt::set_socket_recv_buffer_size_forced(socket, size),
+            )
+        })
+        .map_err(Failed::Room)
+    }
+
+    /// Every message of the dump `request` asks, asked again where the
+    /// kernel changed what it dumped meanwhile.
+    fn dumped<Q: NetlinkSerializable + Clone, T: NetlinkDeserializable>(
+        &mut self,
+        request: &Q,
+    ) -> Result<Vec<T>, Failed> {
+        atomos_netlink::redumped(|| self.dumped_once(request.clone()))
+    }
+
+    /// Every message of one dump `request` asks, and the answer that read
+    /// them.
+    fn dumped_once<Q: NetlinkSerializable, T: NetlinkDeserializable>(
+        &mut self,
+        request: Q,
+    ) -> Result<(Vec<T>, Answer), Failed> {
+        let request = self.requests.framed(request, NLM_F_DUMP);
+        atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
+            .map_err(Failed::Socket)?;
+        let mut answer = request.answer();
+        let mut buffer = vec![0; DATAGRAM];
+        let mut read = Vec::new();
+        loop {
+            let size = self.received(&mut buffer)?;
+            if answer
+                .read(&buffer[..size], |message| read.push(message))
+                .map_err(Failed::Dump)?
+                == Heard::Dumped
+            {
+                return Ok((read, answer));
+            }
+        }
+    }
+
+    /// One datagram of an answer, which the kernel queued before it is
+    /// read.
+    fn received(&self, buffer: &mut [u8]) -> Result<usize, Failed> {
+        atomos_syscall::net::recv(&self.socket, buffer, RecvFlags::empty())
+            .map(|(size, _)| size)
+            .map_err(unread)
+    }
+}
+
+/// The answer to a change of `set` whose read-back was `held` or not.
+///
+/// # Errors
+///
+/// [`Failed::NotApplied`] where it was not.
+fn answered(held: bool, set: &str) -> Result<(), Failed> {
+    if held {
+        Ok(())
+    } else {
+        Err(Failed::NotApplied(set.to_owned()))
+    }
+}
+
+/// What a receive's `errno` says: an answer that had not come where the
+/// socket would have waited (`EAGAIN`), else the socket's fault.
+fn unread(errno: Errno) -> Failed {
+    if errno == Errno::AGAIN {
+        Failed::Unanswered
+    } else {
+        Failed::Socket(errno)
+    }
+}
+
+/// A buffer of `needed` bytes as the kernel keeps it: `kept` where it
+/// holds them; else asked of half -- the kernel keeps twice --, within the
+/// system's ceiling; else forced.
+///
+/// # Errors
+///
+/// The errno of the force refused, or of the buffer not read or not set.
+fn widened(
+    needed: usize,
+    kept: impl Fn() -> Result<usize, Errno>,
+    asked: impl Fn(usize) -> Result<(), Errno>,
+    forced: impl Fn(usize) -> Result<(), Errno>,
+) -> Result<(), Errno> {
+    if kept()? >= needed {
+        return Ok(());
+    }
+    let size = needed.div_ceil(2);
+    asked(size)?;
+    if kept()? >= needed {
+        return Ok(());
+    }
+    forced(size)
+}
+
+/// How `held` -- the declared table as the kernel's dump says it, none
+/// where it is not there -- and its `sets` differ from `declaration` for
+/// the owner of `port`: whether the table is there, owned by `port` and
+/// persistent, and not dormant; each
+/// declared set there as declared; no set there the build did not
+/// declare, but for a rule's anonymous sets, which go with their rules.
+#[must_use]
+pub fn drift(
+    declaration: &Declaration,
+    port: u32,
+    held: Option<&Table>,
+    sets: Vec<Read>,
+) -> Vec<Drift> {
+    let Some(held) = held else {
+        return vec![Drift::NoTable];
+    };
+    let mut drift = Vec::new();
+    if !(held.owned && held.persist && held.owner == Some(port)) {
+        drift.push(Drift::NotOwned);
+    }
+    if held.dormant {
+        drift.push(Drift::Dormant);
+    }
+    let mut seen = BTreeSet::new();
+    for set in sets {
+        let (name, kernel) = match set {
+            Read::Set { set, .. } => (set.name.clone(), Some(set)),
+            Read::Foreign { name, .. } => (name, None),
+            Read::Anonymous { .. } => continue,
+        };
+        match declaration.set(&name) {
+            None => drift.push(Drift::Undeclared(name.clone())),
+            Some(declared) if kernel.as_ref() != Some(&declared.set) => {
+                drift.push(Drift::Otherwise(name.clone()));
+            }
+            Some(_) => {}
+        }
+        seen.insert(name);
+    }
+    drift.extend(
+        declaration
+            .sets()
+            .filter(|declared| !seen.contains(&declared.set.name))
+            .map(|declared| Drift::Missing(declared.set.name.clone())),
+    );
+    drift
+}
+
+/// Whether `held`, the elements a set holds after `admitted` was
+/// committed, is what it was to hold: every key added there, with the
+/// timeout it was added with -- the last asked for a key added twice --,
+/// every key taken away and not added again gone. The kernel says an
+/// element's timeout, or leaves it unsaid where it is the set's `default`;
+/// a key added with no timeout of its own may keep whatever it had.
+#[must_use]
+pub fn applied(admitted: &Admitted, default: Option<Duration>, held: &[Held]) -> bool {
+    let kept = held
+        .iter()
+        .map(|held| (held.element.key.as_slice(), held.element.timeout))
+        .collect::<BTreeMap<_, _>>();
+    let added = admitted
+        .add()
+        .iter()
+        .map(|element| (element.key.as_slice(), element.timeout))
+        .collect::<BTreeMap<_, _>>();
+    added.iter().all(|(key, asked)| {
+        kept.get(key).is_some_and(|timeout| match asked {
+            None => true,
+            Some(asked) => {
+                *timeout == Some(*asked) || (timeout.is_none() && default == Some(*asked))
+            }
+        })
+    }) && admitted.remove().iter().all(|element| {
+        added.contains_key(element.key.as_slice()) || !kept.contains_key(element.key.as_slice())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::collections::BTreeSet;
+    use std::time::Duration;
+
+    use atomos_firewall_interface::call::{Change, Element};
+    use atomos_netlink::nftables::sets::{Field, Flags, Held, Key, Read, Set};
+    use atomos_netlink::nftables::{Table, TableFamily, TableName};
+    use atomos_syscall_process::Errno;
+
+    use super::{Drift, Failed, answered, applied, drift, unread, widened};
+    use crate::admission::admitted;
+    use crate::declaration::{Declaration, Declared};
+
+    const AGENT: u32 = 990;
+
+    fn set(name: &str) -> Set {
+        Set {
+            name: name.to_owned(),
+            key: Key::of(Field::Ipv4),
+            flags: Flags::default(),
+            timeout: None,
+            size: Some(8),
+        }
+    }
+
+    fn declaration() -> Declaration {
+        Declaration::new(
+            TableName {
+                family: TableFamily::Inet,
+                name: "atomos".to_owned(),
+            },
+            ["steer", "admin"]
+                .into_iter()
+                .map(|name| Declared {
+                    set: set(name),
+                    writers: if name == "steer" {
+                        BTreeSet::from([AGENT])
+                    } else {
+                        BTreeSet::new()
+                    },
+                })
+                .collect(),
+        )
+        .expect("a declaration")
+    }
+
+    fn held(port: u32) -> Table {
+        Table {
+            family: TableFamily::Inet,
+            name: "atomos".to_owned(),
+            dormant: false,
+            owned: true,
+            persist: true,
+            chains: 0,
+            handle: 1,
+            owner: Some(port),
+        }
+    }
+
+    fn read(set: Set) -> Read {
+        Read::Set {
+            table: "atomos".to_owned(),
+            set,
+        }
+    }
+
+    /// Verifies: REQ-FIREWALL-231. Technique: partition. Oracle:
+    /// specification, each way the kernel's table differs.
+    /// The table as declared has no drift; one owned by another port, not
+    /// owned, not persistent or dormant, a declared set missing or there
+    /// otherwise, a set no one declared -- of a key atomos writes or not --
+    /// are each said; a rule's anonymous set is no drift.
+    #[test]
+    fn each_way_the_kernel_s_table_differs_is_said() {
+        let declaration = declaration();
+        let both = || vec![read(set("steer")), read(set("admin"))];
+        assert_eq!(
+            drift(&declaration, 7, Some(&held(7)), both()),
+            Vec::<Drift>::new()
+        );
+        assert_eq!(drift(&declaration, 7, None, both()), [Drift::NoTable]);
+        let mut anonymous = both();
+        anonymous.push(Read::Anonymous {
+            table: "atomos".to_owned(),
+            name: "__set0".to_owned(),
+        });
+        assert_eq!(
+            drift(&declaration, 7, Some(&held(7)), anonymous),
+            Vec::<Drift>::new()
+        );
+        for table in [
+            held(8),
+            Table {
+                owner: None,
+                owned: false,
+                ..held(7)
+            },
+            Table {
+                persist: false,
+                ..held(7)
+            },
+        ] {
+            assert_eq!(
+                drift(&declaration, 7, Some(&table), both()),
+                [Drift::NotOwned]
+            );
+        }
+        let dormant = Table {
+            dormant: true,
+            ..held(7)
+        };
+        assert_eq!(
+            drift(&declaration, 7, Some(&dormant), both()),
+            [Drift::Dormant]
+        );
+        assert_eq!(
+            drift(&declaration, 7, Some(&held(7)), vec![read(set("steer"))]),
+            [Drift::Missing("admin".to_owned())]
+        );
+        let mut otherwise = set("admin");
+        otherwise.size = Some(9);
+        assert_eq!(
+            drift(
+                &declaration,
+                7,
+                Some(&held(7)),
+                vec![read(set("steer")), read(otherwise)]
+            ),
+            [Drift::Otherwise("admin".to_owned())]
+        );
+        let foreign = Read::Foreign {
+            table: "atomos".to_owned(),
+            name: "admin".to_owned(),
+        };
+        assert_eq!(
+            drift(
+                &declaration,
+                7,
+                Some(&held(7)),
+                vec![read(set("steer")), foreign]
+            ),
+            [Drift::Otherwise("admin".to_owned())]
+        );
+        let mut more = both();
+        more.push(read(set("seen")));
+        more.push(Read::Foreign {
+            table: "atomos".to_owned(),
+            name: "map".to_owned(),
+        });
+        assert_eq!(
+            drift(&declaration, 7, Some(&held(7)), more),
+            [
+                Drift::Undeclared("seen".to_owned()),
+                Drift::Undeclared("map".to_owned())
+            ]
+        );
+    }
+
+    /// The elements of the keys `held`, each with the timeout beside it,
+    /// as a set's dump says them.
+    fn dumped(held: &[(u8, Option<u64>)]) -> Vec<Held> {
+        held.iter()
+            .map(|(last, seconds)| Held {
+                element: atomos_netlink::nftables::sets::Element {
+                    key: vec![192, 0, 2, *last],
+                    ends: false,
+                    timeout: seconds.map(Duration::from_secs),
+                },
+                left: None,
+            })
+            .collect()
+    }
+
+    /// Verifies: REQ-FIREWALL-231. Technique: decision-table. Oracle:
+    /// specification, the change answered held.
+    /// A change is held where every key added is there and every key taken
+    /// away and not added again is gone; a key added missing, or one taken
+    /// away left, is not.
+    #[test]
+    fn a_change_is_held_only_where_the_set_holds_what_it_was_to() {
+        let text = |last: u8| Element {
+            values: vec![format!("192.0.2.{last}")],
+            timeout: None,
+        };
+        let change = Change {
+            set: "steer".to_owned(),
+            add: vec![text(1), text(3)],
+            remove: vec![text(2), text(3)],
+        };
+        let admitted = admitted(&change, AGENT, &declaration()).expect("admitted");
+        for (held, answered) in [
+            (dumped(&[(1, None), (3, None)]), true),
+            (dumped(&[(1, None), (3, None), (4, None)]), true),
+            (dumped(&[(3, None)]), false),
+            (dumped(&[(1, None), (2, None), (3, None)]), false),
+            (dumped(&[(1, None)]), false),
+        ] {
+            assert_eq!(applied(&admitted, None, &held), answered, "{held:?}");
+        }
+    }
+
+    /// Verifies: REQ-FIREWALL-231. Technique: decision-table. Oracle:
+    /// specification, the change answered held.
+    /// An element added with a timeout is held only with that timeout --
+    /// the last asked of a key added twice --, or unsaid where it is the
+    /// set's default; one added with none is held whatever its timeout.
+    #[test]
+    fn an_element_s_timeout_is_held_as_it_was_asked() {
+        const ASKED: u32 = 120;
+        const DEFAULT: u32 = 600;
+        let declaration = Declaration::new(
+            TableName {
+                family: TableFamily::Inet,
+                name: "atomos".to_owned(),
+            },
+            vec![Declared {
+                set: Set {
+                    flags: Flags {
+                        timeout: true,
+                        ..Flags::default()
+                    },
+                    ..set("timed")
+                },
+                writers: BTreeSet::from([AGENT]),
+            }],
+        )
+        .expect("a declaration");
+        let default = Some(Duration::from_secs(u64::from(DEFAULT)));
+        let asking = |elements: &[(u8, Option<u32>)]| {
+            let change = Change {
+                set: "timed".to_owned(),
+                add: elements
+                    .iter()
+                    .map(|(last, timeout)| Element {
+                        values: vec![format!("192.0.2.{last}")],
+                        timeout: *timeout,
+                    })
+                    .collect(),
+                remove: Vec::new(),
+            };
+            admitted(&change, AGENT, &declaration).expect("admitted")
+        };
+        let (asked, other, unsaid) = (u64::from(ASKED), u64::from(ASKED) / 2, None);
+        for (change, held, answered) in [
+            (
+                asking(&[(1, Some(ASKED))]),
+                dumped(&[(1, Some(asked))]),
+                true,
+            ),
+            (
+                asking(&[(1, Some(ASKED))]),
+                dumped(&[(1, Some(other))]),
+                false,
+            ),
+            (asking(&[(1, Some(ASKED))]), dumped(&[(1, unsaid)]), false),
+            (asking(&[(1, Some(DEFAULT))]), dumped(&[(1, unsaid)]), true),
+            (asking(&[(1, None)]), dumped(&[(1, Some(other))]), true),
+            (
+                asking(&[(1, Some(ASKED / 2)), (1, Some(ASKED))]),
+                dumped(&[(1, Some(asked))]),
+                true,
+            ),
+            (
+                asking(&[(1, Some(ASKED)), (1, Some(ASKED / 2))]),
+                dumped(&[(1, Some(asked))]),
+                false,
+            ),
+        ] {
+            assert_eq!(
+                applied(&change, default, &held),
+                answered,
+                "{change:?} {held:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-FIREWALL-231. Technique: fault-injection. Oracle:
+    /// specification, socket(7).
+    /// A buffer that holds what is needed is left; one that does not is
+    /// asked half -- the kernel keeps twice -- and forced only where the
+    /// system's ceiling kept it short; a force refused, an ask refused or
+    /// a buffer that cannot be read fails the room, the kernel's errno
+    /// kept.
+    #[test]
+    fn a_buffer_is_widened_within_the_ceiling_and_forced_beyond_it() {
+        let run = |kept: [Result<usize, Errno>; 2],
+                   asked: Result<(), Errno>,
+                   forced: Result<(), Errno>| {
+            let reads = Cell::new(0);
+            let asks = Cell::new(Vec::new());
+            let result = widened(
+                1000,
+                || {
+                    let read = kept[reads.get()];
+                    reads.set(1);
+                    read
+                },
+                |size| {
+                    let mut said = asks.take();
+                    said.push(("asked", size));
+                    asks.set(said);
+                    asked
+                },
+                |size| {
+                    let mut said = asks.take();
+                    said.push(("forced", size));
+                    asks.set(said);
+                    forced
+                },
+            );
+            (result, asks.take())
+        };
+        assert_eq!(run([Ok(1000), Ok(0)], Ok(()), Ok(())), (Ok(()), vec![]));
+        assert_eq!(
+            run([Ok(10), Ok(1000)], Ok(()), Ok(())),
+            (Ok(()), vec![("asked", 500)])
+        );
+        assert_eq!(
+            run([Ok(10), Ok(400)], Ok(()), Ok(())),
+            (Ok(()), vec![("asked", 500), ("forced", 500)])
+        );
+        assert_eq!(
+            run([Ok(10), Ok(400)], Ok(()), Err(Errno::PERM)),
+            (Err(Errno::PERM), vec![("asked", 500), ("forced", 500)])
+        );
+        assert_eq!(
+            run([Ok(10), Ok(400)], Err(Errno::INVAL), Ok(())),
+            (Err(Errno::INVAL), vec![("asked", 500)])
+        );
+        assert_eq!(
+            run([Err(Errno::BADF), Ok(0)], Ok(()), Ok(())),
+            (Err(Errno::BADF), vec![])
+        );
+        // A change answered held only where its read-back held it.
+        assert!(answered(true, "steer").is_ok());
+        assert!(matches!(
+            answered(false, "steer"),
+            Err(Failed::NotApplied(set)) if set == "steer"
+        ));
+        // A receive's errno: an answer not yet come, else the socket's.
+        assert!(matches!(unread(Errno::AGAIN), Failed::Unanswered));
+        assert!(matches!(
+            unread(Errno::NOBUFS),
+            Failed::Socket(Errno::NOBUFS)
+        ));
+        for failed in [
+            Failed::Room(Errno::PERM),
+            Failed::Adopted { port: 7 },
+            Failed::Undeclared("steer".to_owned()),
+            Failed::NotApplied("steer".to_owned()),
+            Failed::NotHeld(vec![Drift::NoTable]),
+        ] {
+            assert_ne!(failed.to_string(), "");
+        }
+    }
+}

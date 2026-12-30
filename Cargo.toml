@@ -84,6 +84,8 @@ members = [
     "crates/atomos-update",
     "crates/atomos-update-interface",
     "crates/atomos-feeds",
+    "crates/atomos-firewall",
+    "crates/atomos-firewall-interface",
     "crates/atomos-ingress",
     "crates/atomos-ingress-definition",
     "crates/atomos-node",
@@ -713,6 +715,7 @@ atomos-unbound-control = { path = "crates/atomos-unbound-control", version = "0.
 atomos-dhcp = { path = "crates/atomos-dhcp", version = "0.1.0" }
 atomos-publicsuffix = { path = "crates/atomos-publicsuffix", version = "0.1.0" }
 atomos-feeds = { path = "crates/atomos-feeds", version = "0.1.0" }
+atomos-firewall-interface = { path = "crates/atomos-firewall-interface", version = "0.1.0" }
 atomos-frametrace = { path = "crates/atomos-frametrace", version = "0.1.0" }
 atomos-synthetic = { path = "crates/atomos-synthetic", version = "0.1.0" }
 atomos-gettext = { path = "crates/atomos-gettext", version = "0.1.0" }

@@ -1085,6 +1085,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-firewall"
+version = "0.1.0"
+dependencies = [
+ "atomos-firewall-interface",
+ "atomos-netlink",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-firewall-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-json",
+ "atomos-namespace",
+ "atomos-varlink",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-font"
 version = "0.1.0"
 dependencies = [
@@ -1220,6 +1241,8 @@ dependencies = [
  "atomos-feeds",
  "atomos-files-model",
  "atomos-files-thumbnailer",
+ "atomos-firewall",
+ "atomos-firewall-interface",
  "atomos-font",
  "atomos-forecasts",
  "atomos-forecasts-interface",
