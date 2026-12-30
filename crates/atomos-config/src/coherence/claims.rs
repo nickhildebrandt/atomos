@@ -25,7 +25,8 @@
 //! | a filesystem the kernel mounts fresh (`/proc`, `/sys`, `/dev`, `/run`, `/tmp`) | atomos | everything at and below it | at every boot |
 //! | a service's port | the person | the port on every address of both families | running |
 //! | a `WireGuard` access's port | the person | its UDP port, likewise | running |
-//! | an opening of atomos's own program | atomos | its port, likewise | running |
+//! | a link's port the project file writes (`links.port`) | the person | its UDP port, likewise | running |
+//! | an opening of atomos's own program, a link's port its name leads to among them | atomos | its port, likewise | running |
 //!
 //! A port is claimed as bound on every address of both families, on no
 //! device and sharing nothing (REQ-RESOURCE-22), since a service, an
@@ -389,7 +390,7 @@ fn ports<'a>(config: &'a Config, openings: &[Opening]) -> Vec<Claimed<Holder<'a>
             .filter_map(|opening| {
                 listen(
                     Holder::Opening(program(opening.of())),
-                    Party::Atomos,
+                    whose_port(config, opening.of()),
                     Port {
                         protocol: opening.protocol(),
                         number: opening.port(),
@@ -398,6 +399,24 @@ fn ports<'a>(config: &'a Config, openings: &[Opening]) -> Vec<Claimed<Holder<'a>
             }),
     );
     claims
+}
+
+/// Whose the port of atomos's program behind an opening is: the person's
+/// where the project file writes it -- a link's `port:` -- so that a clash
+/// is theirs to part, with the way out; atomos's where atomos chose it, a
+/// link's led to by its name among them ([`crate::project::Link::led`]).
+fn whose_port(config: &Config, of: &Of) -> Party {
+    match of {
+        Of::Link(name)
+            if config
+                .links
+                .iter()
+                .any(|link| link.name == *name && link.port_at.is_some()) =>
+        {
+            Party::Person
+        }
+        _ => Party::Atomos,
+    }
 }
 
 #[cfg(test)]
@@ -447,5 +466,93 @@ mod tests {
             .map(|finding| (finding.outcome, finding.objects.clone()))
             .collect();
         assert_eq!(defects, Vec::new());
+    }
+
+    /// A gateway at the end of the links `ber-ham` and `ber-muc`, both on
+    /// udp/64505, the second's `port:` written where `written`: told as
+    /// the project tells a machine its links, past the project's own check,
+    /// which refuses two links of one machine on one port before.
+    fn two_links_on_one_port(written: bool) -> crate::schema::Config {
+        use crate::error::Location;
+        use crate::project::{LinkEnd, LinkPeer};
+        let mut config = crate::recommended::on(
+            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 10.0.0.0/24\n    vlan: 10\n  \
+             - name: uplink\n    internet: exposed\n",
+            "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: provider\n  - \
+             network: uplink\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let at = |line| Location { line, column: 11 };
+        config.links = [("ber-ham", 0_u64), ("ber-muc", 1)]
+            .into_iter()
+            .map(|(name, index)| LinkEnd {
+                name: name.to_owned(),
+                entered: at(31 + 3 * index),
+                entry: format!("wireguard_{name}_gw"),
+                address: "10.0.0.1/32".to_owned(),
+                port: 64_505,
+                port_at: (written && index == 1).then(|| at(33 + 3 * index)),
+                sends: vec!["lan".to_owned()],
+                keepalive: false,
+                peer: LinkPeer {
+                    name: format!("gw-{index}"),
+                    named: at(32 + 3 * index),
+                    address: format!("10.1.{index}.1"),
+                    endpoint: None,
+                    carries: vec![format!("10.1.{index}.0/24")],
+                    key: None,
+                },
+            })
+            .collect();
+        config
+    }
+
+    /// Verifies: REQ-RESOURCE-49, REQ-NET-844. Technique: partition -- two
+    /// links of one machine on one port, both ports atomos's, and one the
+    /// person's. Oracle: specification (the coordinator's ruling on the
+    /// review of block conflictalgebra, finding 7: two of atomos's own
+    /// programs on one port are atomos's defect, with no way out; the
+    /// brief of block tunnelports, item 3: a port the person writes is the
+    /// person's conflict, with the way out) -- the first said as atomos's
+    /// defect, the second as the person's, at the written `port:`.
+    #[test]
+    fn two_links_on_one_port_are_atomos_s_defect_unless_the_person_wrote_one() {
+        use crate::error::Error;
+        let led = two_links_on_one_port(false);
+        let Err(Error::Contradiction(defect)) = super::super::validate("gw.atomos.yaml", &led)
+        else {
+            panic!("two links atomos put on one port are not refused");
+        };
+        assert!(
+            defect.problem.ends_with(
+                "both answer on udp/64505: two of atomos's own programs on one port, a defect \
+                 of atomos"
+            ),
+            "{defect}"
+        );
+        assert!(defect.remedy.contains("atomos is to mend that"), "{defect}");
+        let written = two_links_on_one_port(true);
+        let Err(Error::Contradiction(theirs)) = super::super::validate("gw.atomos.yaml", &written)
+        else {
+            panic!("a link written on another's port is not refused");
+        };
+        assert!(
+            theirs
+                .problem
+                .starts_with("the link ber-muc answers on udp/64505, which WireGuard link ber-ham"),
+            "{theirs}"
+        );
+        assert_eq!(
+            (theirs.primary.field.as_str(), theirs.primary.location.line),
+            ("links.port", 36),
+            "{theirs}"
+        );
+        assert!(
+            theirs
+                .remedy
+                .starts_with("write another `port:` on the link ber-muc in the project file")
+                && !theirs.remedy.contains("atomos is to mend"),
+            "{theirs}"
+        );
     }
 }

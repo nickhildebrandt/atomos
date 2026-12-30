@@ -80,6 +80,7 @@ fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_car
                     "atomos.project.yaml",
                     "gw-berlin.atomos.yaml",
                     "gw-hamburg.atomos.yaml",
+                    "gw-munich.atomos.yaml",
                 ] {
                     std::fs::copy(Path::new(LINKED).join(file), project.join(file))
                         .expect("the fixture");

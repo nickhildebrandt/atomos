@@ -59,7 +59,22 @@ the other end's build reads them. Each end's profile is its tunnel,
 its one peer is the other end, let in from every network that end provides
 (`allowed-ips`), dialled at its `endpoint` -- its fixed public address, or the
 domain it keeps pointing at itself -- where it has one, and kept open every
-25 seconds by the end that has none. This module adds the tunnel's loose
+25 seconds by the end that has none. Both ends answer on one UDP port: the
+link's `port:` where the project writes one, else the one its name leads
+to, 62000 to 65535 -- a digest of the name, as an account's id is
+([Q-125](../QUESTIONS.md)), so that no other link added, removed or renamed
+moves it. Two links of one machine on one port are refused, naming both and
+a port free at their ends to write on the one that is new; where both write
+theirs, the person parts them. The range lies above Linux's ephemeral ports,
+so that no socket of the machine holds one when the tunnel starts, and clear
+of 51820, `WireGuard`'s own, which an access takes where it writes none and
+the cluster's pods' tunnel takes: a router with any number of links, a
+member of its site's cluster as well, answers each on a port of its own. A
+router somebody else runs in front of the end that is dialled -- the one
+with a fixed address, or the domain it keeps pointing at itself -- forwards
+each of its links' ports to it, the number `atomos validate` says; in front
+of the end that dials, nothing is opened, as its keepalive holds the way
+back open. This module adds the tunnel's loose
 filtering, and `ping` from `iputils-ping`, which the claim that the link
 carries asks with; the firewall opens the link's port on the exposed network,
 lets the end's networks and the other site's cross both ways, and lets the

@@ -87,12 +87,12 @@ C12 lan-ber: its announcers (discovery, mDNS and SSDP)
   ISO  run M5.74  known only at run time, judged there by M5.74
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/lan-ber`
   RL   design     absent by design: nothing is reflected into or out of it, so no reflector's budget applies; discovery among its clients is their isolation's
-C7 uplink-ber: udp/51820 (the internet to an exposed service)
+C7 uplink-ber: udp/64505 (the internet to an exposed service)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/uplink-ber`
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/uplink-ber`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/uplink-ber/udp/51820`
+  RL   held       the opening's limit per source, held by `firewall:limit/uplink-ber/udp/64505`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C8 uplink-ber: anything not opened (the internet to anything else)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/uplink-ber`
@@ -194,12 +194,12 @@ C12 lan-ham: its announcers (discovery, mDNS and SSDP)
   ISO  run M5.74  known only at run time, judged there by M5.74
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/lan-ham`
   RL   design     absent by design: nothing is reflected into or out of it, so no reflector's budget applies; discovery among its clients is their isolation's
-C7 uplink-ham: udp/51820 (the internet to an exposed service)
+C7 uplink-ham: udp/64505 (the internet to an exposed service)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/uplink-ham`
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/uplink-ham`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/uplink-ham/udp/51820`
+  RL   held       the opening's limit per source, held by `firewall:limit/uplink-ham/udp/64505`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C8 uplink-ham: anything not opened (the internet to anything else)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/uplink-ham`

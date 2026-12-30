@@ -88,19 +88,19 @@ C12 berlin-office: its announcers (discovery, mDNS and SSDP)
   ISO  run M5.74  known only at run time, judged there by M5.74
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/berlin-office`
   RL   design     absent by design: nothing is reflected into or out of it, so no reflector's budget applies; discovery among its clients is their isolation's
-C7 berlin-line: udp/51820 (the internet to an exposed service)
+C7 berlin-line: udp/62485 (the internet to an exposed service)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/berlin-line`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/berlin-line`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/berlin-line/udp/51820`
+  RL   held       the opening's limit per source, held by `firewall:limit/berlin-line/udp/62485`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
-C7 berlin-line: udp/51821 (the internet to an exposed service)
+C7 berlin-line: udp/63957 (the internet to an exposed service)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/berlin-line`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/berlin-line`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/berlin-line/udp/51821`
+  RL   held       the opening's limit per source, held by `firewall:limit/berlin-line/udp/63957`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C8 berlin-line: anything not opened (the internet to anything else)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/berlin-line`
@@ -204,12 +204,12 @@ C12 vienna-office: its announcers (discovery, mDNS and SSDP)
   ISO  run M5.74  known only at run time, judged there by M5.74
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/vienna-office`
   RL   design     absent by design: nothing is reflected into or out of it, so no reflector's budget applies; discovery among its clients is their isolation's
-C7 vienna-line: udp/51820 (the internet to an exposed service)
+C7 vienna-line: udp/62485 (the internet to an exposed service)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/vienna-line`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/vienna-line`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/vienna-line/udp/51820`
+  RL   held       the opening's limit per source, held by `firewall:limit/vienna-line/udp/62485`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C8 vienna-line: anything not opened (the internet to anything else)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/vienna-line`
@@ -306,12 +306,12 @@ C12 zurich-office: its announcers (discovery, mDNS and SSDP)
   ISO  run M5.74  known only at run time, judged there by M5.74
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/zurich-office`
   RL   design     absent by design: nothing is reflected into or out of it, so no reflector's budget applies; discovery among its clients is their isolation's
-C7 zurich-line: udp/51821 (the internet to an exposed service)
+C7 zurich-line: udp/63957 (the internet to an exposed service)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/zurich-line`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/zurich-line`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/zurich-line/udp/51821`
+  RL   held       the opening's limit per source, held by `firewall:limit/zurich-line/udp/63957`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C8 zurich-line: anything not opened (the internet to anything else)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/zurich-line`

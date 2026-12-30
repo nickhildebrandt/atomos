@@ -547,12 +547,14 @@ pub fn range_of(user: &User) -> Range<u32> {
     }
 }
 
-/// The id a name leads to in a range (Q-125): the first eight bytes of its
-/// SHA-256, as a number, taken modulo the range's length.
+/// The number a name leads to in a range (Q-125): the first eight bytes of
+/// its SHA-256, as a number, taken modulo the range's length. atomos's one
+/// numbering by name: an account's id, a machine's host on a network of the
+/// plan, a link's port ([`crate::project::Link::led`]).
 ///
-/// A digest rather than a count, so that nothing about any other account goes
-/// into it; this one, because a later change of it would renumber every
-/// account on every machine.
+/// A digest rather than a count, so that nothing about any other account,
+/// machine or link goes into it; this one, because a later change of it
+/// would renumber every account, host and link on every machine.
 #[must_use]
 pub fn derived(name: &str, range: Range<u32>) -> u32 {
     let digest = atomos_cryptography::digest::content(name.as_bytes());

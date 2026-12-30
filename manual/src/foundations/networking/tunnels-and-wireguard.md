@@ -178,7 +178,14 @@ an Ethernet link of 1500.
   whose key is `generate`, a file the device joins with.
 - Two sites are joined by a link, a tunnel of its own between their
   routers, whose keys the build makes for both ends. The end that has no
-  fixed public address keeps the tunnel open every 25 seconds.
+  fixed public address keeps the tunnel open every 25 seconds. Both ends
+  answer on a port of the link's own: the one its `port:` writes, else the
+  one its name leads to, from 62000 to 65535, which no other link added or
+  removed moves. A router with several links answers each on its own port,
+  and a router somebody else runs in front of the end that is dialled
+  forwards each of them to it; `atomos validate` names the numbers. In
+  front of the end that dials, nothing is opened: its keepalive holds the
+  way back open.
 - The firewall checks a packet's source loosely on a WireGuard tunnel,
   where cryptokey routing holds each inner source to its peer's key, and
   keeps forged datagrams to the

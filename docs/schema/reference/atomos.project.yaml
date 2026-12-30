@@ -367,7 +367,8 @@ links:
   - name: berlin-vaduz
     # The two single machines it joins. Required.
     between: [gateway, branch]
-    # The UDP port its ends answer on. Default: 51820.
+    # The UDP port its ends answer on. Default: the one its name leads to,
+    # 62000 to 65535.
     port: 51822
 
 # How the machines are backed up: each site's hub, the machine whose pool

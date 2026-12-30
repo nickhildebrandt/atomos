@@ -1906,8 +1906,9 @@ fn a_link_s_networks_cross_it_both_ways_and_its_other_end_asks_whether_it_carrie
     // runs 192.168.20.0/24 at 192.168.20.1.
     let written = rules(&common::built_assembled(common::linked_router()).image);
     for line in [
-        // Its port, from its public network, counted as an access's is.
-        "iifname \"uplink-ber\" udp dport 51820 accept\t# WireGuard link ber-ham to \
+        // Its port, the one `ber-ham` leads to, from its public network,
+        // counted as an access's is.
+        "iifname \"uplink-ber\" udp dport 64505 accept\t# WireGuard link ber-ham to \
          gw-hamburg",
         // Its network and the other site's, both ways, by address.
         "iifname \"lan-ber\" oifname \"ber-ham\" ip daddr { 192.168.20.0/24 } accept",

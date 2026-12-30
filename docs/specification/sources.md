@@ -410,7 +410,7 @@ entered by the block that adds it.
 | Q-122 | - | in force | REQ-BUILD-351, REQ-BUILD-352, REQ-CONFIG-12, REQ-CONFIG-13, REQ-VAULT-33, REQ-VAULT-248 |
 | Q-123 | - | superseded by Q-405 | REQ-CONFIG-307, REQ-VAULT-87, REQ-VAULT-88, REQ-VAULT-89, REQ-VAULT-263, REQ-VM-18 |
 | Q-124 | amended 2026-12-16 | in force in part; superseded in part by M5.64 | REQ-FIREWALL-49, REQ-FIREWALL-66, REQ-NET-614 |
-| Q-125 | amended 2026-12-24 | in force | REQ-PERM-9, REQ-PERM-181, REQ-PERM-184, REQ-PERM-185 |
+| Q-125 | amended 2026-12-24 | in force | REQ-NET-844, REQ-PERM-9, REQ-PERM-181, REQ-PERM-184, REQ-PERM-185 |
 | Q-126 | - | in force | REQ-CONFIG-67, REQ-CONFIG-68 |
 | Q-127 | - | in force | REQ-CONFIG-67, REQ-CONFIG-69 |
 | Q-128 | amended 2026-12-24 | in force | REQ-BOOT-73, REQ-LOGIN-101, REQ-LOGIN-102, REQ-LOGIN-103, REQ-STORAGE-96, REQ-VAULT-51, REQ-VAULT-52, REQ-VAULT-55, REQ-VAULT-59, REQ-VAULT-73, REQ-VAULT-253, REQ-VAULT-283 |
@@ -559,7 +559,7 @@ entered by the block that adds it.
 | Q-271 | - | in force in part; superseded in part by Q-491 | REQ-CLI-106, REQ-CLI-107, REQ-CLI-185, REQ-CLI-210, REQ-CONFIG-324, REQ-CONFIG-534 |
 | Q-272 | - | in force | REQ-CLUSTER-54, REQ-FIREWALL-63, REQ-FIREWALL-92, REQ-NET-470, REQ-NET-471, REQ-NET-572, REQ-NET-573 |
 | Q-273 | amended 2026-12-12 | in force in part; superseded in part by Q-380 | REQ-BOOT-78, REQ-CONFIG-340, REQ-CONFIG-526, REQ-CONFIG-712, REQ-NET-472 |
-| Q-274 | - | in force | REQ-CLUSTER-55, REQ-FIREWALL-3, REQ-NET-473, REQ-NET-575, REQ-NET-576, REQ-NET-577 |
+| Q-274 | - | in force | REQ-CLUSTER-55, REQ-FIREWALL-3, REQ-NET-473, REQ-NET-575, REQ-NET-576, REQ-NET-577, REQ-NET-844 |
 | Q-275 | - | in force | REQ-CONFIG-341, REQ-CONFIG-342, REQ-NET-474 |
 | Q-276 | amended 2026-12-16 | in force | none: moot since Q-314 removed the component it names |
 | Q-277 | amended by [0300](../decisions/0300-the-exit-from-debian.md) | in force in part; superseded in part by Q-372 | REQ-BUILD-361, REQ-BUILD-363, REQ-BUILD-364, REQ-BUILD-365, REQ-BUILD-366, REQ-BUILD-435, REQ-BUILD-436, REQ-IMAGE-202, REQ-TIME-70 |
@@ -1606,6 +1606,7 @@ entered by the block that adds it.
 | M5.266 | - | in force | none: no requirement of the IDS page names it yet |
 | M5.269 | - | in force | none: no requirement of the NET or IDS pages names it yet |
 | M5.272 | 2026-12-28 | in force | REQ-CLUSTER-320 |
+| M5.281 | - | in force | REQ-NET-844 |
 | M6.1 | amended 2026-12-23 | superseded by M6.5 | REQ-BUILD-437, REQ-IDENTITY-180 |
 | M6.2 | amended 2026-12-23 | superseded by M6.9 | REQ-CLUSTER-207, REQ-IDENTITY-180 |
 | M6.3 | amended 2026-12-23 | superseded by M6.14 | REQ-IDENTITY-180, REQ-IDENTITY-181 |
