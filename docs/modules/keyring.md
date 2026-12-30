@@ -92,12 +92,15 @@ None of its own. It acts on the `vault` block: with one, the libraries'
 step runs, and where the vault opens at boot, the step "Write the units that
 run atomos-keyring", carrying the inputs `unlock` (the way), `device vault`
 (`kept` or `none`) and, where the first pool is encrypted, `early key of`
-(that pool); without one there is no keyring, and nothing of it. Every way
-plans these two steps and no other. Where the TPM opens the vault, the
-libraries' step also lays decision 0065's barrier on
-`systemd-pcrphase-sysinit.service` (input `barrier`) -- unless the SSH
-module lays it, as it does where the host key is sealed to the TPM too: one
-file, one writer.
+(that pool), with `where a halt says why` -- the early key's unit halts
+the machine where it does not open, and on a desktop puts the consoles back
+on the screen first ([decision 0269](../decisions/0269-the-start-flow-a-compositor-per-session-joined-by-one-handover-frame.md) point 3; the
+[unit module](systemd-unit.md)'s `Halted`); without one there is no keyring,
+and nothing of it. Every way plans these two steps and no other. Where the
+TPM opens the vault, the libraries' step also lays decision 0065's barrier
+on `systemd-pcrphase-sysinit.service` (input `barrier`), and carries where a
+halt says why with it -- unless the SSH module lays it, as it does where the
+host key is sealed to the TPM too: one file, one writer.
 
 ## Prerequisites
 
