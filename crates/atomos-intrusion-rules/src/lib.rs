@@ -101,7 +101,10 @@ mod state;
 mod transform;
 
 pub use buffer::{Buffer, Side};
-pub use bytes::{Asn1, Base64Decode, ByteExtract, ByteJump, ByteMath, ByteTest, DataAt, Operand};
+pub use bytes::{
+    Asn1, Base, Base64Decode, ByteExtract, ByteJump, ByteMath, ByteOrder, ByteTest, DataAt,
+    JumpStart, Operand, Operator,
+};
 pub use config::{Classification, Classifications, References};
 pub use content::{Chosen, Content};
 pub use fast_pattern::FastPattern;
@@ -112,8 +115,9 @@ pub use pcre::{Flags, Pcre};
 pub use refusal::{Reason, Refusal, Subject};
 pub use rule::{Condition, Context, Inspection, Match, Reference, Rule};
 pub use state::{
-    AppLayerEvent, AppLayerProtocol, DetectionFilter, Flow, Flowbits, Flowint, IpProtocol,
-    StreamSize, Tag, Target, TcpFlags, Threshold, Xbits,
+    AppLayerEvent, AppLayerProtocol, BitCommand, DetectionFilter, Establishment, Flow,
+    FlowDirection, Flowbits, Flowint, FragmentReassembly, IpProtocol, StreamReassembly, StreamSize,
+    Tag, Target, TcpFlags, Threshold, ThresholdMode, Xbits,
 };
 pub use transform::Transform;
 
