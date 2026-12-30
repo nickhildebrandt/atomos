@@ -38,7 +38,7 @@
 //! The marks follow what is written, never lead it; they are there for
 //! Debian's `sshd-keygen.service` alone, and go with it.
 
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use atomos_journal::message::Message;
@@ -49,6 +49,7 @@ use atomos_journal::message::keyring::{
 };
 use atomos_journal::{Priority, Said};
 use atomos_secret::Buffer;
+use atomos_syscall_process::file::regular;
 use atomos_syscall_process::replacement::{Attributes, Existing, Unflushed, replace};
 use atomos_vault::{DeviceVault, DeviceVaultKey, Vault};
 
@@ -326,7 +327,7 @@ impl Kept {
                 path: PathBuf::from("memory"),
                 source,
             })?,
-            Place::File(path) => match std::fs::read_to_string(path) {
+            Place::File(path) => match written(path) {
                 Ok(written) => {
                     DeviceVault::open(&written, key).map_err(|source| Failure::Vault {
                         path: path.clone(),
@@ -711,6 +712,16 @@ fn replaced(path: &Path, device_vault: &DeviceVault, existing: Existing) -> Resu
         file.write_all(written.as_bytes())
     })
     .map_err(|source| failed(path, source))
+}
+
+/// The device vault's file at `path`, read whole: opened as a vault's file
+/// is, through no link at its name and without waiting, and held to being a
+/// regular file ([`regular`]) -- a named pipe in its place is refused, never
+/// waited on with the start.
+fn written(path: &Path) -> Result<String, std::io::Error> {
+    let mut written = String::new();
+    regular(path)?.read_to_string(&mut written)?;
+    Ok(written)
 }
 
 /// What the writer's `source` says of the device vault at `path`: written,

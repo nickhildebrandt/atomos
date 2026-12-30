@@ -266,10 +266,12 @@ fn master_beside(seal: &Path, unlock: &UnlockKey) -> Result<MasterWrap, Unwrappe
 
 /// The text of a wrap a device keeps at `place`, read no further than one
 /// byte past `largest`, so that a file longer than any wrap is read as
-/// none: the ESP is not signed, and whoever held the disk wrote it.
+/// none: the ESP is not signed, and whoever held the disk wrote it. Opened
+/// as a vault's file is, and held to being a regular file
+/// ([`atomos_syscall_process::file::regular`]).
 pub(crate) fn text(place: &Path, largest: usize) -> Result<String, Unwrapped> {
     use std::io::Read as _;
-    let file = std::fs::File::open(place).map_err(Unwrapped::Unread)?;
+    let file = atomos_syscall_process::file::regular(place).map_err(Unwrapped::Unread)?;
     let mut bytes = Vec::new();
     file.take(largest as u64 + 1)
         .read_to_end(&mut bytes)
