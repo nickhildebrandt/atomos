@@ -1887,3 +1887,246 @@ fn a_disk_around_a_uki_holds_the_system_its_build_wrote_beside_it_in_slot_a() {
     carried.system = Some(slot);
     assert_eq!(carried.loader(), Some(b"MZ, systemd-boot".as_slice()));
 }
+
+/// The machine `gw` of the project `office` in `at`, written there: one
+/// machine, providing no network, nothing published to it yet.
+fn the_office_s_gw(at: &Path) -> crate::reading::Place {
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        "name: office\norganisation: Example office\ntitle: The office's machines\nlanguage: \
+         en\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    people: 1\nmachines:\n  - \
+         name: gw\n    instances: one\nproprietary: true\nretention:\n  security_evidence: 90d\n",
+    )
+    .expect("written");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "target: installation\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\ndescription: gw\n",
+    )
+    .expect("written");
+    let [place] = <[crate::reading::Place; 1]>::try_from(
+        crate::reading::places(Some(&at.join("gw.atomos.yaml"))).expect("read"),
+    )
+    .expect("one machine");
+    place
+}
+
+/// Verifies: REQ-UPDATE-265, REQ-UPDATE-266. Technique: partition -- an
+/// image's file, a machine nothing was published to, one a version was
+/// pushed to and not read settled since, one whose kept report and version
+/// hold together, one that runs a version not kept, one whose kept image is
+/// another, a store that cannot be taken, and a store that does not hold
+/// together; by the keys named and by the machine's own. Oracle:
+/// specification -- roadmap M16.3 (the fleet at its field versions; not
+/// asked, with the reason) and decision 0154 (a finding by its entry).
+#[test]
+fn a_project_s_test_says_what_each_machine_runs_in_the_field_and_nothing_where_nothing_was_published()
+ {
+    use super::Fielded;
+    use crate::publish::field::tests::{kept, reported};
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let at = directory.path();
+    let place = the_office_s_gw(at);
+    let keys = at.join("keys");
+    let said = || super::in_the_field(&place, Some(&keys));
+    let finding = || match said() {
+        Some(Fielded::Finding(finding)) => {
+            assert_eq!(finding.id(), "field-version-not-kept");
+            finding.text
+        }
+        other => panic!("no finding: {other:?}"),
+    };
+    // An image's file is no machine of a project; nothing published, nothing said.
+    let image = crate::reading::Place::File(at.join("gw.efi"));
+    assert_eq!(super::in_the_field(&image, Some(&keys)), None);
+    assert_eq!(said(), None);
+    // A version kept, no report: why none is asked.
+    let root_hash = kept(&keys, "20240101t0000z", 1);
+    assert_eq!(
+        said(),
+        Some(Fielded::Note(
+            "gw: no version of it in the field is asked: it was pushed a version and not read \
+             settled since -- a publication cut off, refused or fallen back: what it runs is \
+             known again once a publication reads it"
+                .to_owned()
+        ))
+    );
+    // Its report and its version: the version, and where it is kept.
+    reported(&keys, ("office", "gw"), "20240101t0000z", root_hash);
+    let uki = keys.join("published/20240101t0000z/20240101t0000z.efi");
+    assert_eq!(
+        said(),
+        Some(Fielded::Note(format!(
+            "gw runs 20240101t0000z in the field, as a publication from here last read it: its \
+             finished build is kept whole at {}, held to its build's record and to the root hash \
+             {} it said",
+            uki.display(),
+            hex::encode(root_hash)
+        )))
+    );
+    // The machine's own keys, where none are named: beside the project.
+    let own = place.keys();
+    assert_eq!(super::in_the_field(&place, None), None);
+    reported(&own, ("office", "gw"), "20240101t0000z", root_hash);
+    let Some(Fielded::Note(unkept)) = super::in_the_field(&place, None) else {
+        panic!("the machine's own store not asked");
+    };
+    assert!(
+        unkept.starts_with(
+            "gw: no version of it in the field is asked: it said it runs 20240101t0000z, which \
+             its store does not keep: a machine's version becomes known here with the first \
+             publication from here"
+        ),
+        "{unkept}"
+    );
+    // The image kept under the version it runs is another: a finding, never
+    // a failed test.
+    reported(&keys, ("office", "gw"), "20240101t0000z", [9; 32]);
+    let another = finding();
+    assert!(
+        another.starts_with("gw: it runs 20240101t0000z verified against the root hash 0909"),
+        "{another}"
+    );
+    // A store that cannot be taken: a finding.
+    let lock = keys.join("published/lock");
+    std::fs::remove_file(&lock).expect("taken away");
+    std::fs::create_dir(&lock).expect("made");
+    let unread = finding();
+    assert!(
+        unread.starts_with("gw: its store of versions could not be taken: opening "),
+        "{unread}"
+    );
+    std::fs::remove_dir(&lock).expect("taken away");
+    // A store that does not hold together: a finding too.
+    std::fs::write(keys.join("published/report"), "no report").expect("written");
+    let said = finding();
+    assert!(
+        said.starts_with("gw: its store of versions does not hold together: reading "),
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-UPDATE-265, REQ-UPDATE-266. Technique: partition -- a
+/// machine nothing was published to, one running the version kept, one
+/// whose kept image is another, through what a project's test says before
+/// it builds. Oracle: specification -- decision 0154: a note is said as one,
+/// a finding by its entry's label.
+#[test]
+fn a_project_s_test_says_each_machine_s_field_version_as_a_note_and_a_store_s_fault_as_a_finding() {
+    use crate::publish::field::tests::{kept, reported};
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let place = the_office_s_gw(directory.path());
+    let keys = directory.path().join("keys");
+    let said = || {
+        let (output, kept) = atomos_output::Output::kept(false);
+        super::said_in_the_field(std::iter::once(&place), Some(&keys), &output);
+        kept.status()
+    };
+    assert_eq!(said(), "");
+    let root_hash = kept(&keys, "20240101t0000z", 1);
+    reported(&keys, ("office", "gw"), "20240101t0000z", root_hash);
+    let note = said();
+    assert!(
+        note.contains("gw runs 20240101t0000z in the field"),
+        "{note}"
+    );
+    assert!(!note.contains("warning["), "{note}");
+    reported(&keys, ("office", "gw"), "20240101t0000z", [9; 32]);
+    let warned = said();
+    assert!(
+        warned.contains("warning[field-version-not-kept]")
+            && warned.contains("gw: it runs 20240101t0000z verified against the root hash 0909"),
+        "{warned}"
+    );
+    assert!(
+        !warned.contains("in the field, as a publication"),
+        "{warned}"
+    );
+}
+
+/// Verifies: REQ-UPDATE-265, REQ-UPDATE-279. Technique: partition -- an
+/// image, a machine nothing was published to, one running the version kept
+/// by its own keys and by the keys named, and `--vault` or `--coverage`
+/// asked beside it. Oracle: specification -- roadmap M16.3 item 5: a test
+/// world's machine at its former version is that version's finished build
+/// under the machine's keys, or why it cannot be.
+#[test]
+fn a_machine_is_started_at_its_field_version_from_the_build_kept_under_its_own_keys() {
+    use crate::publish::field::tests::{kept, reported};
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let at = directory.path();
+    let place = the_office_s_gw(at);
+    let refused = |place: &crate::reading::Place, keys: Option<&std::path::PathBuf>| {
+        atomos_error::said(
+            super::at_its_version(place, keys)
+                .expect_err("refused")
+                .as_ref(),
+        )
+    };
+    let image = crate::reading::Place::File(at.join("gw.efi"));
+    assert_eq!(
+        refused(&image, None),
+        format!(
+            "{} is an image, at its own version: a machine's configuration is what is started at \
+             the version it runs in the field",
+            at.join("gw.efi").display()
+        )
+    );
+    assert_eq!(
+        refused(&place, None),
+        "gw: no version of it in the field is asked, to start it at: nothing was published to \
+         it from here, so what it runs is not known here"
+    );
+    // By its own keys: the version kept, its keys those its db certificate
+    // is in, and its root where its configuration places it.
+    let own = place.keys();
+    let root_hash = kept(&own, "20240101t0000z", 1);
+    reported(&own, ("office", "gw"), "20240101t0000z", root_hash);
+    let started = super::at_its_version(&place, None).expect("its version");
+    assert_eq!(
+        started,
+        super::AtItsVersion {
+            former: crate::publish::field::Former {
+                version: "20240101t0000z".to_owned(),
+                root_hash,
+                uki: own.join("published/20240101t0000z/20240101t0000z.efi"),
+            },
+            keys: own.clone(),
+            root: place.root_in(None),
+        }
+    );
+    // By the keys named: theirs.
+    let named = at.join("named");
+    let other = kept(&named, "20240201t0000z", 2);
+    reported(&named, ("office", "gw"), "20240201t0000z", other);
+    let started = super::at_its_version(&place, Some(&named)).expect("its version");
+    assert_eq!(
+        (started.former.version.as_str(), started.keys),
+        ("20240201t0000z", named.clone())
+    );
+    // A store that does not hold together: said, naming the machine.
+    std::fs::write(named.join("published/report"), "no report").expect("written");
+    assert!(
+        refused(&place, Some(&named))
+            .starts_with("gw: its store of versions does not hold together: reading "),
+        "{}",
+        refused(&place, Some(&named))
+    );
+    // What a field version does not take.
+    let asked = |vault, coverage| {
+        super::field_version_asked(&place, (vault, coverage))
+            .map_err(|error| atomos_error::said(error.as_ref()))
+    };
+    assert_eq!(asked(false, false), Ok(()));
+    assert!(
+        asked(true, false)
+            .is_err_and(|said| said.starts_with("--vault names the vault of an image")),
+    );
+    assert_eq!(
+        asked(false, true),
+        Err(
+            "--coverage measures a machine the test builds from its configuration, and \
+             --field-version builds none: it starts gw at the finished build its store keeps"
+                .to_owned()
+        )
+    );
+}

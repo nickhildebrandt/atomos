@@ -637,6 +637,7 @@ fn tested(
         peer,
         coverage,
         parallel,
+        field_version,
         ..
     } = arguments;
     let breaking = !leave_out.contains(&crate::command_line::arguments::LeftOut::Breaking);
@@ -675,8 +676,36 @@ fn tested(
         coverage: *coverage,
         measured: None,
     };
-    let tested = tested_as_asked(places, (&asked, settings, *parallel), asking, output);
+    let tested = if *field_version {
+        at_their_field_versions(places, (&asked, settings), output)
+    } else {
+        tested_as_asked(places, (&asked, settings, *parallel), asking, output)
+    };
     testing::recorded(recording.as_ref(), (tested, places))
+}
+
+/// [`tested()`] of the machines `places` are at the versions they run in the
+/// field (`--field-version`): each alone, in turn, as `asked`, bound by the
+/// settings file of `settings` that names it -- the first refusal or failure
+/// said.
+fn at_their_field_versions(
+    places: &[reading::Place],
+    (asked, settings): (&testing::Asked<'_>, &[PathBuf]),
+    output: &Output,
+) -> Result<(), Error> {
+    let assignment = assignment::assigned(places, settings)?;
+    for machine in assignment.each() {
+        let named = match machine.place() {
+            reading::Place::Machine { name, .. } => Some(name.as_str()),
+            reading::Place::File(_) => None,
+        };
+        let found = testing::Found {
+            named,
+            class: false,
+        };
+        testing::at_its_field_version(machine, &testing::Asked { found, ..*asked }, output)?;
+    }
+    Ok(())
 }
 
 /// [`tested()`] of the machines `places` are, as `asked`, each bound by the

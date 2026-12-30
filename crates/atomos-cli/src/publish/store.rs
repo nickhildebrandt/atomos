@@ -21,8 +21,14 @@
 //! leaves Debian, the record names atomos's own release and only that
 //! carrier changes; the rule and the chain stay as they are.
 //!
-//! Each version is kept in a directory of its name: its three files under
-//! the names a machine asks for and its build's record. What a version
+//! Each version is kept in a directory of its name as the finished build
+//! it is, under the version's name as `atomos build` names its files: the
+//! three a machine asks for, the boot loader beside them and the build's
+//! record -- so that whatever takes a finished build takes a kept version as
+//! it is, `atomos test` starting it among them (roadmap M16.3, block
+//! fieldversions). Beside the versions, the machine's report as the last
+//! publication read it, marked good ([`REPORT`]): what the store says the
+//! machine runs in the field ([`super::field`]). What a version
 //! declares of whom its machine trusts and how it brakes (decision 0097) is
 //! the project's, as its file says it now, held to the digest the kept
 //! UKI's signed `.osrel` carries, and its version to the version that
@@ -55,8 +61,19 @@ use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, rep
 use atomos_update::manifest::{Held, Manifest, Part};
 use atomos_vault::administrator::Day;
 
-/// The record of a kept version's build, in its directory.
-const RECORD: &str = "record.json";
+/// What the record of a kept version's build is named after, beside its
+/// UKI: `<version>.manifest.json`, as a build names it.
+const RECORD: &str = "manifest.json";
+
+/// What the boot loader a kept version's build wrote is named after, beside
+/// its UKI: `<version>.loader.efi`, as a build names it.
+const LOADER: &str = "loader.efi";
+
+/// The report the machine said when a publication last read it settled on
+/// a version -- marked good, as it is before anything is pushed and after
+/// each hop -- kept as it said it: taken away before each push, so that a
+/// report kept is never older than what the machine was last pushed.
+pub(crate) const REPORT: &str = "report";
 
 /// Where the versions of a machine are kept, in its keys directory.
 pub(crate) const DIRECTORY: &str = "published";
@@ -78,7 +95,7 @@ const STAGED: &str = ".new";
 
 /// The lock a command holds on the store for as long as it uses it, in its
 /// directory: no version's name, and none a prune takes away.
-const LOCK: &str = "lock";
+pub(crate) const LOCK: &str = "lock";
 
 /// How long a publication waits for another command to let the store go:
 /// one that holds it briefly is waited out, and one publishing to the
@@ -168,6 +185,70 @@ impl Store {
         self.at.join(version).join(part.file(version))
     }
 
+    /// The files `version` is kept as, the finished build it is
+    /// ([`finished`]): its system, its verity partition, its UKI, its boot
+    /// loader and its build's record.
+    pub(crate) fn finished(&self, version: &str) -> [PathBuf; 5] {
+        finished(&self.part(version, Part::Uki))
+    }
+
+    /// Where the record of the build of `version` is kept, beside its UKI.
+    pub(crate) fn record(&self, version: &str) -> PathBuf {
+        beside_its_uki(&self.at, version, RECORD)
+    }
+
+    /// `report`, read of the machine settled on the version it runs, kept
+    /// as [`REPORT`] as the machine said it -- a report has one way of being
+    /// written -- replaced whole and durable ([`replace`]).
+    ///
+    /// # Errors
+    ///
+    /// What the file system said.
+    pub(crate) fn reported(&self, report: &atomos_update::report::Report) -> Result<(), Error> {
+        let at = self.at.join(REPORT);
+        replace(
+            &at,
+            Attributes::mode(0o600),
+            Existing::Replaced,
+            |mut file| file.write_all(report.text().as_bytes()),
+        )
+        .with_context(|| format!("keeping the machine's report as {}", at.display()))
+    }
+
+    /// The report kept taken away, before a version is pushed: what the
+    /// machine runs is not known here again until a publication reads it
+    /// settled.
+    ///
+    /// # Errors
+    ///
+    /// What the file system said, but that there was none.
+    pub(crate) fn unreported(&self) -> Result<(), Error> {
+        let at = self.at.join(REPORT);
+        match std::fs::remove_file(&at) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            removed => removed
+                .map_err(Error::from)
+                .and_then(|()| crate::material::synced(&self.at))
+                .with_context(|| format!("taking {} away before the push", at.display())),
+        }
+    }
+
+    /// The report kept ([`Store::reported`]), where there is one.
+    ///
+    /// # Errors
+    ///
+    /// A report that cannot be read, or is none.
+    pub(crate) fn report(&self) -> Result<Option<atomos_update::report::Report>, Error> {
+        let at = self.at.join(REPORT);
+        let said = match std::fs::read(&at) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            said => said.with_context(|| format!("reading {}", at.display()))?,
+        };
+        atomos_update::report::read(&said)
+            .map(Some)
+            .with_context(|| format!("reading {}", at.display()))
+    }
+
     /// The directory's entries by name, sorted out
     /// ([`atomos_removal::sorted_out`]): what earlier prunes left aside, and
     /// the rest -- each in order, whatever order the file system lists them
@@ -192,7 +273,7 @@ impl Store {
     /// said of it, naming its directory.
     fn recorded(&self, name: &str) -> Option<Result<Kept, Error>> {
         let at = self.at.join(name);
-        let record = std::fs::read_to_string(at.join(RECORD)).ok()?;
+        let record = std::fs::read_to_string(beside_its_uki(&self.at, name, RECORD)).ok()?;
         let version = atomos_engine::manifest::version(&record)?;
         (version == name).then(|| {
             let generation = generation(&record).with_context(|| {
@@ -230,9 +311,10 @@ impl Store {
         Ok((kept, passed))
     }
 
-    /// The finished build at `uki` kept: its three files and its record,
-    /// copied, synced and put in place whole. Answers what is kept; a
-    /// version kept already is kept as it is, where its UKI is this build's.
+    /// The finished build at `uki` kept: its three files, its boot loader
+    /// and its record, under the version's name, copied, synced and put in
+    /// place whole. Answers what is kept; a version kept already is kept as
+    /// it is, where its UKI is this build's.
     ///
     /// # Errors
     ///
@@ -240,8 +322,9 @@ impl Store {
     /// kept already whose UKI is another; or a file cannot be read, copied
     /// or put in place.
     pub(crate) fn keep(&self, uki: &Path) -> Result<Kept, Error> {
-        let record_at = uki.with_extension("manifest.json");
-        let record = std::fs::read_to_string(&record_at)
+        let from = finished(uki);
+        let record_at = &from[4];
+        let record = std::fs::read_to_string(record_at)
             .with_context(|| format!("reading {}", record_at.display()))?;
         let version = atomos_engine::manifest::version(&record)
             .with_context(|| format!("{} names no version", record_at.display()))?;
@@ -252,7 +335,7 @@ impl Store {
             generation,
         };
         let at = self.at.join(&kept.version);
-        if at.join(RECORD).is_file() {
+        if self.record(&kept.version).is_file() {
             let kept_uki = self.part(&kept.version, Part::Uki);
             let [new, before] = [uki, kept_uki.as_path()].map(|path| {
                 std::fs::read(path).with_context(|| format!("reading {}", path.display()))
@@ -273,19 +356,10 @@ impl Store {
         let staged = self.at.join(format!("{}{STAGED}", kept.version));
         atomos_removal::absent(&staged)?;
         std::fs::create_dir(&staged).with_context(|| format!("making {}", staged.display()))?;
-        let from = [
-            uki.with_extension("root.raw"),
-            uki.with_extension("root-verity.raw"),
-            uki.to_path_buf(),
-        ];
-        let to = Part::ALL.map(|part| staged.join(part.file(&kept.version)));
-        for (from, to) in from
-            .iter()
-            .zip(&to)
-            .chain([(&record_at, &staged.join(RECORD))])
-        {
-            std::fs::copy(from, to)
-                .and_then(|_| std::fs::File::open(to)?.sync_all())
+        let to = finished(&staged.join(Part::Uki.file(&kept.version)));
+        for (from, to) in from.iter().zip(to) {
+            std::fs::copy(from, &to)
+                .and_then(|_| std::fs::File::open(&to)?.sync_all())
                 .with_context(|| format!("copying {} to {}", from.display(), to.display()))?;
         }
         crate::material::synced(&staged)?;
@@ -439,7 +513,7 @@ impl Store {
     /// A record that cannot be read, declares nothing -- a build of a
     /// machine that takes no updates -- or what does not read.
     fn declared(&self, version: &str) -> Result<atomos_update::manifest::Declared, Error> {
-        let at = self.at.join(version).join(RECORD);
+        let at = self.record(version);
         let record =
             std::fs::read_to_string(&at).with_context(|| format!("reading {}", at.display()))?;
         let declaration = atomos_engine::manifest::declaration(&record).with_context(|| {
@@ -462,7 +536,7 @@ impl Store {
     ///
     /// A record that cannot be read, or says nothing of the requirements.
     fn required(&self, version: &str) -> Result<Requirements, Error> {
-        let at = self.at.join(version).join(RECORD);
+        let at = self.record(version);
         let record =
             std::fs::read_to_string(&at).with_context(|| format!("reading {}", at.display()))?;
         atomos_engine::manifest::requirements(&record).with_context(|| {
@@ -523,6 +597,24 @@ fn stated(
         kept.display()
     );
     Ok(())
+}
+
+/// The files of the finished build whose UKI is at `uki`, each named beside
+/// it as a build names it: its system, its verity partition and the UKI
+/// ([`Part::ALL`]), its boot loader and its record -- what a build writes,
+/// and what a version is kept as.
+pub(crate) fn finished(uki: &Path) -> [PathBuf; 5] {
+    let ending = |name: String| name.trim_start_matches('.').to_owned();
+    let [system, verity, own] = Part::ALL.map(|part| uki.with_extension(ending(part.file(""))));
+    let [loader, record] = [LOADER, RECORD].map(|named| uki.with_extension(named));
+    [system, verity, own, loader, record]
+}
+
+/// Where the file of the version `version` kept in the store at `store`
+/// whose name ends in `ending` is: beside its UKI, named as a build names it
+/// (`<version>.<ending>`).
+fn beside_its_uki(store: &Path, version: &str, ending: &str) -> PathBuf {
+    store.join(version).join(format!("{version}.{ending}"))
 }
 
 /// The warning of what a prune could not do, `refused`, after `machine`
@@ -782,7 +874,7 @@ mod tests {
             atomos_hardware::requirements::Requirements::new(&level(1), &level(cores));
         std::fs::create_dir_all(at).expect("made");
         std::fs::write(
-            at.join(super::RECORD),
+            recorded_in(at),
             atomos_engine::manifest::Manifest {
                 requirements,
                 declaration: declared.declaration().lines(),
@@ -791,6 +883,16 @@ mod tests {
             .json(),
         )
         .expect("written");
+    }
+
+    /// Where the record of the version kept in its directory `version` is:
+    /// beside its UKI, named as a build names it.
+    fn recorded_in(version: &std::path::Path) -> std::path::PathBuf {
+        let name = version
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("a version's directory");
+        version.join(format!("{name}.{}", super::RECORD))
     }
 
     /// What a version declares where it admits an administrator alone, of a
@@ -1060,7 +1162,7 @@ mod tests {
             &hop.version,
             (&released(Some(&hop.version), Some(&declared)), &declared),
         );
-        let record = at.join(&hop.version).join(super::RECORD);
+        let record = super::beside_its_uki(&at, &hop.version, super::RECORD);
         let described = || {
             store
                 .described(("office", "gw"), &hop, today)
@@ -1135,10 +1237,10 @@ mod tests {
             ),
         )
         .expect("written");
-        let record = version.join(super::RECORD);
+        let record = super::beside_its_uki(&at, &hop.version, super::RECORD);
         let why = described().expect_err("no record");
         assert!(
-            why.starts_with("reading ") && why.contains("record.json"),
+            why.starts_with("reading ") && why.contains("20240101t0000z.manifest.json"),
             "{why}"
         );
         // A record that declares alone, of no requirements.
@@ -1208,7 +1310,8 @@ mod tests {
             ("20240501t0000z", record("20240501t0000z", Some("13.8"))),
         ] {
             std::fs::create_dir(at.join(name)).expect("made");
-            std::fs::write(at.join(name).join(super::RECORD), written).expect("written");
+            std::fs::write(super::beside_its_uki(&at, name, super::RECORD), written)
+                .expect("written");
         }
         let (kept, passed) = store.kept().expect("listed");
         assert_eq!(
@@ -1272,7 +1375,7 @@ mod tests {
             let version = at.join("published").join(name);
             std::fs::create_dir(&version).expect("made");
             if let Some(written) = written {
-                std::fs::write(version.join(super::RECORD), written).expect("written");
+                std::fs::write(recorded_in(&version), written).expect("written");
             }
         }
         assert_eq!(
@@ -1309,7 +1412,8 @@ mod tests {
         .expect("written");
         refused("copying ");
         assert!(at.join("published/20240601t0000z.new").is_dir());
-        for ending in ["root.raw", "root-verity.raw", "efi"] {
+        // Its boot loader too: a version is kept as the finished build it is.
+        for ending in ["root.raw", "root-verity.raw", "efi", "loader.efi"] {
             std::fs::write(uki.with_extension(ending), ending).expect("written");
         }
         // Where the version's own name is taken by something else, it is
@@ -1405,7 +1509,7 @@ mod tests {
         let recorded = |version: &str| {
             std::fs::create_dir(at.join(version)).expect("made");
             std::fs::write(
-                at.join(version).join(super::RECORD),
+                super::beside_its_uki(&at, version, super::RECORD),
                 record(version, Some("12.12")),
             )
             .expect("written");
@@ -1674,6 +1778,45 @@ mod tests {
                  20270101t0000z, kept before it: a release never goes back"
             ),
             "{said}"
+        );
+    }
+
+    /// Verifies: REQ-UPDATE-267. Technique: partition -- a build's UKI under
+    /// its build's name, and a version's kept. Oracle: specification -- a
+    /// finished build's files beside its UKI, as `atomos build` names them.
+    #[test]
+    fn a_finished_build_is_its_five_files_named_beside_its_uki() {
+        let named = |uki: &str| {
+            super::finished(std::path::Path::new(uki)).map(|path| path.display().to_string())
+        };
+        assert_eq!(
+            named("out/gw.efi"),
+            [
+                "out/gw.root.raw",
+                "out/gw.root-verity.raw",
+                "out/gw.efi",
+                "out/gw.loader.efi",
+                "out/gw.manifest.json"
+            ]
+        );
+        let directory = tempfile::tempdir().expect("a directory");
+        let store = super::Store::at(
+            directory.path().join("published"),
+            super::LOCK_WAIT,
+            &Moved::new(),
+        )
+        .expect("the store");
+        assert_eq!(
+            store.finished("20240101t0000z"),
+            super::finished(
+                &directory
+                    .path()
+                    .join("published/20240101t0000z/20240101t0000z.efi")
+            )
+        );
+        assert_eq!(
+            store.finished("20240101t0000z")[4],
+            store.record("20240101t0000z")
         );
     }
 

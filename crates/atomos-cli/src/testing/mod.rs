@@ -991,6 +991,11 @@ fn built_and_tested(
         names.push(name.as_str());
         machines.push(machine);
     }
+    said_in_the_field(
+        machines.iter().map(|machine| machine.place()),
+        asked.building.keys,
+        output,
+    );
     // Every machine built first, at once, each by its own settings.
     let building = Building::of(asked);
     let built = paired(
@@ -1027,6 +1032,219 @@ fn built_and_tested(
         building::passed(&done.run)?;
     }
     Ok(())
+}
+
+/// What a test of its project says of a machine before anything is built
+/// ([`in_the_field`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Fielded {
+    /// The version it runs in the field and where its finished build is
+    /// kept, or why none is asked: how far its publications came.
+    Note(String),
+    /// The version it runs is not kept whole here: a finding about its store
+    /// of versions.
+    Finding(Warning),
+}
+
+/// What a test of its project says of the machine `place` describes before
+/// anything is built: the version it runs in the field and the finished
+/// build of it kept -- the version an update of it would start from
+/// (roadmap M16.3) -- or why none is asked, or, as a finding, that the
+/// version it runs is not kept whole here; nothing where nothing was
+/// published to it from here. Its keys are `keys` where named, its own
+/// otherwise.
+fn in_the_field(place: &crate::reading::Place, keys: Option<&PathBuf>) -> Option<Fielded> {
+    use crate::publish::field::{self, Field, Unasked};
+    let crate::reading::Place::Machine { project, name, .. } = place else {
+        return None;
+    };
+    let keys = keys.cloned().unwrap_or_else(|| place.keys());
+    let not_kept = |why: String| {
+        Some(Fielded::Finding(Warning::new(
+            &warnings::FIELD_VERSION_NOT_KEPT,
+            format!("{name}: {why}"),
+        )))
+    };
+    match field::of(&project.project().name.value, name, &keys) {
+        Ok(Field::Kept(former)) => Some(Fielded::Note(format!("{name} {former}"))),
+        Ok(Field::NotAsked(Unasked::Unpublished)) => None,
+        Ok(Field::NotAsked(why)) if why.is_finding() => not_kept(why.to_string()),
+        Ok(Field::NotAsked(why)) => Some(Fielded::Note(format!(
+            "{name}: no version of it in the field is asked: {why}"
+        ))),
+        Err(error) => not_kept(format!(
+            "its store of versions does not hold together: {}",
+            atomos_error::said(error.as_ref())
+        )),
+    }
+}
+
+/// What a test of a project says of each of its machines at `places`
+/// before anything is built ([`in_the_field`]): a note, or a finding by its
+/// entry; nothing of a machine nothing was published to. Their keys are
+/// `keys` where named, each its own otherwise.
+fn said_in_the_field<'a>(
+    places: impl Iterator<Item = &'a crate::reading::Place>,
+    keys: Option<&PathBuf>,
+    output: &Output,
+) {
+    for place in places {
+        match in_the_field(place, keys) {
+            Some(Fielded::Note(said)) => output.note(&said),
+            Some(Fielded::Finding(finding)) => crate::reading::warn(output, &finding),
+            None => {}
+        }
+    }
+}
+
+/// A machine of a project as a test world starts it at the version it runs
+/// in the field (roadmap M16.3, item 1): that version, kept whole, and the
+/// machine's keys -- its db certificate enrolled -- and its instance's root,
+/// where its keys keep them. Its own vault, where the version carries one,
+/// is its project's vault's, in the machine's compartment
+/// ([`crate::vault::machine_own`]), as a build hands its test the vault it
+/// had.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AtItsVersion {
+    /// The version, its finished build kept.
+    pub(crate) former: crate::publish::field::Former,
+    /// The machine's keys: `--keys` where named, its own otherwise.
+    pub(crate) keys: PathBuf,
+    /// Where its instance's root is kept.
+    pub(crate) root: PathBuf,
+}
+
+/// The machine at `place` at the version it runs in the field, its keys
+/// `keys` where named, its own otherwise ([`crate::publish::field::of`]):
+/// the one way a test world starts a machine at its former version.
+///
+/// # Errors
+///
+/// An image, which is its own version; a machine no version of which in the
+/// field is asked, naming why; a store of versions that does not hold
+/// together.
+pub(crate) fn at_its_version(
+    place: &crate::reading::Place,
+    keys: Option<&PathBuf>,
+) -> Result<AtItsVersion, Error> {
+    use crate::publish::field::{self, Field};
+    let crate::reading::Place::Machine { project, name, .. } = place else {
+        bail!(
+            "{} is an image, at its own version: a machine's configuration is what is started \
+             at the version it runs in the field",
+            place.file().display()
+        );
+    };
+    let own = keys.cloned().unwrap_or_else(|| place.keys());
+    match field::of(&project.project().name.value, name, &own)
+        .with_context(|| format!("{name}: its store of versions does not hold together"))?
+    {
+        Field::Kept(former) => Ok(AtItsVersion {
+            former,
+            keys: own,
+            root: place.root_in(keys),
+        }),
+        Field::NotAsked(why) => {
+            bail!("{name}: no version of it in the field is asked, to start it at: {why}")
+        }
+    }
+}
+
+/// That `atomos test --field-version` of the machine at `place` was asked
+/// neither with `--vault` nor `--coverage`, as `(vault, coverage)` say: its
+/// vault is the one beside its configuration, and a coverage run measures a
+/// machine it builds.
+///
+/// # Errors
+///
+/// Either named.
+fn field_version_asked(
+    place: &crate::reading::Place,
+    (vault, coverage): (bool, bool),
+) -> Result<(), Error> {
+    if vault {
+        bail!(
+            "--vault names the vault of an image; {} is a configuration, whose vault is the one \
+             beside it, {}",
+            place.file().display(),
+            crate::vault::beside(place.home()).display()
+        );
+    }
+    if coverage {
+        bail!(
+            "--coverage measures a machine the test builds from its configuration, and \
+             --field-version builds none: it starts {} at the finished build its store keeps",
+            named(place)
+        );
+    }
+    Ok(())
+}
+
+/// `atomos test --field-version`: the machine `machine` tested at the version
+/// it runs in the field ([`at_its_version`]), alone, from the finished build
+/// its store keeps -- nothing built -- under its keys, as an image built
+/// already is tested.
+///
+/// # Errors
+///
+/// As [`at_its_version`]; `--vault` or `--coverage` named, which a machine's
+/// field version does not take; and as [`test()`].
+pub(crate) fn at_its_field_version(
+    machine: Assigned<'_>,
+    asked: &Asked<'_>,
+    output: &Output,
+) -> Result<(), Error> {
+    let place = machine.place();
+    field_version_asked(place, (asked.vault.is_some(), asked.coverage))?;
+    let at = at_its_version(place, asked.building.keys)?;
+    let missing = needed::missing();
+    if !missing.is_empty() {
+        bail!(
+            "this machine cannot start the machines a test needs:\n  {}",
+            missing.join("\n  ")
+        );
+    }
+    let uki = &at.former.uki;
+    output.note(&format!(
+        "{} {}: started at that version, nothing built",
+        named(place),
+        at.former
+    ));
+    let carried = carried(uki)?;
+    // Its own vault, where the version carries one: as its project's vault
+    // keeps it, with the passphrase it opens with, as its build had them;
+    // the vault beside its configuration otherwise.
+    let own = match (place, carried.vault.is_some()) {
+        (crate::reading::Place::Machine { project, name, .. }, true) => Some(
+            crate::vault::machine_own(project, asked.asking, name).with_context(|| {
+                format!("{name}: its own vault, which {} carries", uki.display())
+            })?,
+        ),
+        _ => None,
+    };
+    let beside = crate::vault::beside(place.home());
+    let (vault, opened) = crate::vault::BuiltWith::after_a_build(own.as_ref(), &beside);
+    let run = workspace(&cache_root(asked.building.cache)?, uki)?;
+    let asked = &Asked {
+        vault: Some(vault),
+        opened,
+        root: Some(&at.root),
+        building: Where {
+            keys: Some(&at.keys),
+            ..asked.building
+        },
+        declared: Declared::at(place),
+        sources: None,
+        measured: None,
+        ..*asked
+    };
+    tested(
+        (uki, &place.file().display().to_string()),
+        &carried,
+        &run,
+        asked,
+        output,
+    )
 }
 
 /// What the test of the image that carries `carried` needs of the host

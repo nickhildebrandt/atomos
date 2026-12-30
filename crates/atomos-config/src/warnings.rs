@@ -852,6 +852,10 @@ entries! {
     /// `build --test` built the image and could not test it (Q-185).
     NOT_TESTED = "not-tested", Test, Operational, Operation, None,
         "The image was built and not tested";
+    /// The version a machine runs in the field, by its report, is not kept
+    /// whole in its store of versions (roadmap M16.3).
+    FIELD_VERSION_NOT_KEPT = "field-version-not-kept", Test, Operational, Operation, None,
+        "The version a machine runs in the field is not kept whole here";
     /// The prober's claims about itself did not all hold.
     PROBER_DOUBTS_ITSELF = "prober-doubts-itself", Test, Operational, Operation, None,
         "The prober's claims about itself did not all hold";
