@@ -28,6 +28,16 @@ pub enum Fitting {
     /// The daemon breaks what it asked, once it has, and asks again
     /// (Q-230): [`atomos_image_names::BREAK`].
     Breaking,
+    /// `SELinux` started in `AppArmor`'s place, the exclusive security module
+    /// the kernel starts: [`atomos_image_names::SELINUX_FIRST`], the line
+    /// kernel's order with `selinux` where `apparmor` stands, for the `SELinux`
+    /// blocks' guests, which develop the policy before it enforces on every
+    /// image (D-20261229-2247). A development switch of the test image's own
+    /// signed line, which no image that ships names. Such a machine runs
+    /// without `AppArmor`, so a test that asks for it asks no claim that
+    /// reads `AppArmor`. It ends where `SELinux` takes `AppArmor`'s place in
+    /// the line kernel's order (brief selinuxenforce).
+    SelinuxFirst,
     /// The kernel's console on a serial line the harness reads with a pipe
     /// and nothing else (Q-184: "a console on the serial line"), every
     /// console the image names kept one, so that what reads the consoles
@@ -146,8 +156,9 @@ pub enum Fitting {
 
 impl Fitting {
     /// Every fitting, in the order a test image applies them.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Breaking,
+        Self::SelinuxFirst,
         Self::Console,
         Self::KernelLogUnlimited,
         Self::JournalOnTheConsole,
@@ -173,6 +184,7 @@ impl Fitting {
     pub const fn decision(self) -> &'static str {
         match self {
             Self::Breaking => "Q-230",
+            Self::SelinuxFirst => "roadmap M24.103",
             Self::ShortPeriods => "Q-266",
             Self::Console => "Q-184, decision 0031",
             Self::Daemon => "Q-184",
@@ -200,6 +212,7 @@ impl Fitting {
     pub const fn parameter(self) -> Option<&'static str> {
         match self {
             Self::Breaking => Some(atomos_image_names::BREAK),
+            Self::SelinuxFirst => Some(atomos_image_names::SELINUX_FIRST),
             Self::Console => Some(atomos_image_names::HARNESS_CONSOLE),
             Self::KernelLogUnlimited => Some(atomos_image_names::KERNEL_LOG_UNLIMITED),
             Self::JournalOnTheConsole
@@ -228,6 +241,7 @@ impl Fitting {
         match self {
             Self::Policy => &[Section::PcrPublicKey, Section::PcrSignature],
             Self::Breaking
+            | Self::SelinuxFirst
             | Self::ShortPeriods
             | Self::Console
             | Self::JournalOnTheConsole
@@ -267,6 +281,18 @@ pub const ALWAYS: [Fitting; 8] = [
     Fitting::Policy,
 ];
 
+/// The exclusive security module the kernel of a test image starts, of
+/// those its order names one alone (`security/Kconfig:268@v7.3.10`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExclusiveModule {
+    /// The one the image's own line starts, as it ships: its kernel's
+    /// order, `AppArmor` first.
+    AsShipped,
+    /// `SELinux` in `AppArmor`'s place ([`Fitting::SelinuxFirst`]), for the
+    /// guests that develop its policy until it enforces on every image.
+    Selinux,
+}
+
 /// The test fitting: what a test image is made with beyond the image it is
 /// made from -- each field a [`Fitting`] or the value one is laid with.
 /// Shown for debugging without what it lays: the vault's copy and the
@@ -279,6 +305,9 @@ pub struct TestFitting<'a> {
     pub fixtures: Vec<Fixture<'a>>,
     /// Whether the daemon breaks what it asked ([`Fitting::Breaking`]).
     pub breaking: bool,
+    /// The exclusive security module the kernel starts: the image's own,
+    /// or `SELinux` in `AppArmor`'s place ([`Fitting::SelinuxFirst`]).
+    pub exclusive_module: ExclusiveModule,
     /// Whether the machine's periods are short ([`Fitting::ShortPeriods`]).
     pub short_periods: bool,
     /// For an image whose vault opens at boot, the vault the test opens
@@ -335,6 +364,7 @@ impl std::fmt::Debug for TestFitting<'_> {
             .field("daemon", &format_args!("{} bytes", self.daemon.len()))
             .field("fixtures", &self.fixtures)
             .field("breaking", &self.breaking)
+            .field("exclusive_module", &self.exclusive_module)
             .field("short_periods", &self.short_periods)
             .field("vault", &self.vault.map(|_| "the test's copy"))
             .field("signers", &self.signers.map(str::len))
@@ -363,6 +393,7 @@ impl<'a> TestFitting<'a> {
             daemon,
             fixtures: Vec::new(),
             breaking: false,
+            exclusive_module: ExclusiveModule::AsShipped,
             short_periods: false,
             vault: None,
             signers: None,
@@ -396,6 +427,7 @@ impl<'a> TestFitting<'a> {
             .filter(|fitting| fitting.parameter().is_some())
             .filter(|fitting| match fitting {
                 Fitting::Breaking => self.breaking,
+                Fitting::SelinuxFirst => self.exclusive_module == ExclusiveModule::Selinux,
                 _ => ALWAYS.contains(fitting),
             })
             .collect()
@@ -666,7 +698,9 @@ pub const SETUP_PROGRAM: &str = atomos_test_world::SETUP_PROGRAM;
 
 #[cfg(test)]
 mod tests {
-    use super::{ALWAYS, Aired, Fitting, TestFitting, setup_installed, stands_in_for_setup};
+    use super::{
+        ALWAYS, Aired, ExclusiveModule, Fitting, TestFitting, setup_installed, stands_in_for_setup,
+    };
 
     /// Verifies: REQ-TESTIMAGE-8. Technique: partition -- the stand-in's
     /// line that the vault is installed, and its line of another message.
@@ -691,14 +725,16 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-TESTIMAGE-12. Technique: decision-table. Oracle: specification.
+    /// Verifies: REQ-TESTIMAGE-12, REQ-TESTIMAGE-15. Technique: decision-table. Oracle: specification.
     ///
-    /// Every rule of the two switches a test asks for, on an image that
+    /// Every rule of the three switches a test asks for, all eight, on an image that
     /// names no console -- hardware's --, on one that names a virtual
     /// machine's two, on one that names the screen's alone and on one that
     /// names the first serial line with its speed; the parameters are the
-    /// ones Q-184, Q-230 and roadmap M4.97 name, in the order the line has
-    /// always had them, and every console the image has stays one: the
+    /// ones Q-184, Q-230, roadmap M24.103 and roadmap M4.97 name, in the
+    /// order the line has always had them -- `SELinux` first's after the
+    /// breaking run's, the harness's last -- and every console the image
+    /// has stays one: the
     /// harness's second line named before the console the machine shows,
     /// which the kernel takes, named last, for `/dev/console`
     /// (archreview-r9 §8, the coordinator's ruling of 2026-12-28), where the
@@ -713,14 +749,21 @@ mod tests {
         let vm = format!("{hardware} console=tty0 console=ttyS0");
         let screen = format!("{hardware} console=tty0");
         let fast = format!("{hardware} console=ttyS0,115200n8");
-        for (breaking, short_periods, said) in [
-            (false, false, ""),
-            (true, false, " atomos.break"),
-            (false, true, ""),
-            (true, true, " atomos.break"),
+        let selinux = " lsm=landlock,lockdown,yama,selinux,bpf";
+        let (shipped, first) = (ExclusiveModule::AsShipped, ExclusiveModule::Selinux);
+        for (breaking, exclusive_module, short_periods, said) in [
+            (false, shipped, false, String::new()),
+            (true, shipped, false, " atomos.break".to_owned()),
+            (false, shipped, true, String::new()),
+            (true, shipped, true, " atomos.break".to_owned()),
+            (false, first, false, selinux.to_owned()),
+            (true, first, false, format!(" atomos.break{selinux}")),
+            (false, first, true, selinux.to_owned()),
+            (true, first, true, format!(" atomos.break{selinux}")),
         ] {
             let fitting = TestFitting {
                 breaking,
+                exclusive_module,
                 short_periods,
                 ..TestFitting::alone(b"a daemon")
             };
@@ -784,24 +827,25 @@ mod tests {
     const fn place_of(fitting: Fitting) -> usize {
         match fitting {
             Fitting::Breaking => 0,
-            Fitting::Console => 1,
-            Fitting::KernelLogUnlimited => 2,
-            Fitting::JournalOnTheConsole => 3,
-            Fitting::Daemon => 4,
-            Fitting::Devices => 5,
-            Fitting::WorldTrust => 6,
-            Fitting::ShortPeriods => 7,
-            Fitting::UpdatesSaid => 8,
-            Fitting::VaultOpenedLate => 9,
-            Fitting::Vault => 10,
-            Fitting::Signers => 11,
-            Fitting::Radios => 12,
-            Fitting::SetupStandIn => 13,
-            Fitting::Laid => 14,
-            Fitting::Fixtures => 15,
-            Fitting::Measured => 16,
-            Fitting::CommandLine => 17,
-            Fitting::Policy => 18,
+            Fitting::SelinuxFirst => 1,
+            Fitting::Console => 2,
+            Fitting::KernelLogUnlimited => 3,
+            Fitting::JournalOnTheConsole => 4,
+            Fitting::Daemon => 5,
+            Fitting::Devices => 6,
+            Fitting::WorldTrust => 7,
+            Fitting::ShortPeriods => 8,
+            Fitting::UpdatesSaid => 9,
+            Fitting::VaultOpenedLate => 10,
+            Fitting::Vault => 11,
+            Fitting::Signers => 12,
+            Fitting::Radios => 13,
+            Fitting::SetupStandIn => 14,
+            Fitting::Laid => 15,
+            Fitting::Fixtures => 16,
+            Fitting::Measured => 17,
+            Fitting::CommandLine => 18,
+            Fitting::Policy => 19,
         }
     }
 
@@ -874,6 +918,7 @@ mod tests {
             on_the_line,
             [
                 Fitting::Breaking,
+                Fitting::SelinuxFirst,
                 Fitting::Console,
                 Fitting::KernelLogUnlimited
             ]
@@ -907,9 +952,9 @@ mod tests {
         assert_eq!(
             shown,
             "TestFitting { daemon: 8 bytes, fixtures: [Fixture { to: \"/srv/import/key.pem\", \
-             mode: 600, content: 25 bytes }], breaking: false, short_periods: false, vault: \
-             Some(\"the test's copy\"), signers: None, aired: [], setup: false, provisioning: \
-             None, updates_said: false, laid: [], measured: [] }"
+             mode: 600, content: 25 bytes }], breaking: false, exclusive_module: AsShipped, \
+             short_periods: false, vault: Some(\"the test's copy\"), signers: None, aired: [], \
+             setup: false, provisioning: None, updates_said: false, laid: [], measured: [] }"
         );
         let entries = [
             crate::layer::Entry {

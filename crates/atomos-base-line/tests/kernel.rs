@@ -15,13 +15,13 @@ const HERE: &str = env!("CARGO_MANIFEST_DIR");
 /// The checks kernel-hardening-checker 0.6.17.1 passes on the line's
 /// kernel, at least: Debian's configuration of 6.12.122, from which the
 /// line's starts, passes 141 of the same 250.
-const PASSED_AT_LEAST: usize = 196;
+const PASSED_AT_LEAST: usize = 197;
 
 /// Every check the line's kernel fails, by its option, with why: what a
 /// decision keeps, what one build for every machine needs, what the
 /// release keeps under another name, and what waits for a measurement or a
 /// later row.
-const DEPARTURES: [(&str, &str); 54] = [
+const DEPARTURES: [(&str, &str); 53] = [
     // What 7.3 keeps only as a transitional name of another symbol, which
     // the line sets, or keeps off for the reason given there.
     (
@@ -34,10 +34,6 @@ const DEPARTURES: [(&str, &str); 54] = [
     ),
     ("CONFIG_CFI_PERMISSIVE", "asked of CFI_CLANG, as above"),
     ("CONFIG_CFI_AUTO_DEFAULT", "asked of CFI_CLANG, as above"),
-    (
-        "CONFIG_LSM_MMAP_MIN_ADDR",
-        "SELinux's alone (security/Kconfig:171@v7.3.10); DEFAULT_MMAP_MIN_ADDR is 65536",
-    ),
     // A compiler the line does not build the kernel with (D-20261224-0014:
     // Clang).
     (
@@ -210,7 +206,9 @@ struct Check {
 /// named, a departure mended fails here until it is struck (brief
 /// kernelline: "kernel-hardening-checker as a budget"; the prototype's
 /// 206/54 the target). Technique: budget over the checker's report of the
-/// line's configuration golden, made on a build VM (2026-12-26) from
+/// line's configuration golden, made on a build VM (2026-12-26; again
+/// 2026-12-30, `SELinux` built, which made `LSM_MMAP_MIN_ADDR` the
+/// configuration's again, roadmap M24.103) from
 /// `effective/linux-7.3.10.config` by kernel-hardening-checker 0.6.17.1
 /// (its release tarball, SHA-256
 /// 2383e851b44fe74c9a5db32919b897af05f022e676e8d1184cc53594bb9b344c).
@@ -257,7 +255,7 @@ fn the_line_s_kernel_meets_its_hardening_budget_and_names_each_departure() {
             agreed += 1;
         }
     }
-    assert_eq!(agreed, 231, "the report's checks of one option, read again");
+    assert_eq!(agreed, 232, "the report's checks of one option, read again");
     let passed = checks.iter().filter(|check| check.passed).count();
     assert!(
         passed >= PASSED_AT_LEAST,

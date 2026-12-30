@@ -98,6 +98,12 @@ mod blocked;
 #[path = "qemu/dma.rs"]
 mod dma;
 
+// The security module Debian's kernel starts in a busybox guest, `SELinux`
+// by the word a test image asks it with and AppArmor by an image's own
+// words: a seam of its own.
+#[path = "qemu/security_modules.rs"]
+mod security_modules;
+
 // The control group hierarchy favouring dynamic modifications where the
 // desktop's line asks it, and not where the line leaves the word out
 // (rule R22.51): a seam of its own.
@@ -1822,6 +1828,57 @@ fn disk_guest(parts: &Parts, script: &str) -> Initramfs {
         fs.add(directory, 0o755, Entry::Directory).unwrap();
     }
     fs
+}
+
+/// What a guest of `script`, run by the static `busybox` with `files` beside
+/// it, said on its serial console, booted with `words` after the serial
+/// console's, the kernel's notices told too -- the level its audit records
+/// are printed at, so that the serial line judges the boot (roadmap M4.97),
+/// and what the guest reads back of the kernel's log -- in a workspace of
+/// its own, `at`. The guest's lines are read as whole lines; it ends with
+/// `PROBE done`.
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn busybox_guest_said(
+    parts: &Parts,
+    at: &Path,
+    script: &str,
+    files: Vec<(String, Vec<u8>)>,
+    words: &[&str],
+) -> String {
+    let mut fs = disk_guest(parts, script);
+    fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
+        .unwrap();
+    for (path, bytes) in files {
+        fs.add(&path, 0o644, Entry::File(bytes)).unwrap();
+    }
+    let line = format!(
+        "console=ttyS0 panic=1 {} loglevel=6 {}",
+        atomos_testkit::qemu::FITTING,
+        words.join(" ")
+    );
+    let uki = uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes());
+    std::fs::create_dir_all(at).expect("a directory for the boot");
+    let disk = vm_disk(at, &uki, Vec::new());
+    let mut machine = Machine::start(
+        &firmware(at),
+        at,
+        &machine::Machine {
+            memory: machine::mebibytes(1024),
+            disks: vec![booted_from(&disk)],
+            ..described(at)
+        },
+    );
+    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    // The whole console, kept in the run's log as its evidence.
+    eprintln!("the guest booted with {line}:\n{said}");
+    assert!(
+        said.contains("PROBE done"),
+        "the guest did not reach the end of its script:\n{said}"
+    );
+    said
 }
 
 /// A partition's or a disk's identifier, the same on every run.
