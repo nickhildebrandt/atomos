@@ -125,6 +125,7 @@ mod search;
 mod secrets;
 mod settings;
 mod shipped;
+pub mod spdx;
 pub mod specification;
 mod starters;
 pub mod surfaces;

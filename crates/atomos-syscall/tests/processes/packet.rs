@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `atomos_syscall::net::packet` in a process of its own, on a wire of a
 //! network of the child's: a group of packet sockets on one card sharing

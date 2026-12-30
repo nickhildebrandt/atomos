@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/process/types.rs`,
 //! `src/process/rlimit.rs`; one `prlimit64` call beneath all three, a read

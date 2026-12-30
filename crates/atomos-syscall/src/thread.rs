@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/thread/id.rs`, `src/thread/libcap.rs`,
 //! `src/thread/prctl.rs`, `src/thread/sched.rs`; changed by atomos as the

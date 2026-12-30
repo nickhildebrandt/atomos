@@ -1346,16 +1346,130 @@ fn the_fix_writes_again_only_what_is_out_of_order() {
     assert!(fixed(&root.join("nowhere"), &every()).is_err());
 }
 
+/// A workspace's manifest under Apache-2.0, its members written for
+/// `MEMBERS`.
+const WORKSPACE_MANIFEST: &str =
+    "[workspace]\nmembers = [MEMBERS]\n\n[workspace.package]\nlicense = \"Apache-2.0\"\n";
+
+/// The workspace's manifest of [`WORKSPACE_MANIFEST`] with no member
+/// written at `root`: a table no member holds carries its licence.
+fn memberless_workspace(root: &std::path::Path) {
+    std::fs::write(
+        root.join("Cargo.toml"),
+        WORKSPACE_MANIFEST.replace("MEMBERS", ""),
+    )
+    .expect("written");
+}
+
+/// Verifies: REQ-OUT-4 and REQ-CI-41. Technique: partition (the table's
+/// crate a member under a licence of its own, the workspace's licence
+/// alone, no manifest but the table's own header, nothing that says one,
+/// a manifest that does not read). Oracle: specification (C-LICENCE-2: the
+/// table carries its crate's licence as the manifests publish it) -- the
+/// table written says it, and what keeps the fix from knowing it is its
+/// error, naming the file.
+#[test]
+fn the_fix_writes_the_width_table_under_the_licence_its_manifests_say() {
+    use atomos_conformance::character_database::{
+        DIRECTORY, Error as Table, FILES, MANIFEST, TABLE, generated_under,
+    };
+    let laid = || {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        std::fs::create_dir_all(root.join(DIRECTORY)).expect("made");
+        std::fs::create_dir_all(root.join(TABLE).parent().expect("a directory")).expect("made");
+        let texts = FILES.map(|file| {
+            let text = if file == "emoji-data.txt" {
+                "# emoji-data.txt\n# Version: 18.0\n".to_owned()
+            } else {
+                format!("# {}-18.0.0.txt\n", file.trim_end_matches(".txt"))
+            };
+            std::fs::write(root.join(DIRECTORY).join(file), &text).expect("written");
+            text
+        });
+        (directory, texts)
+    };
+    let table = |texts: &[String; 5], licence: &str| {
+        generated_under(texts.each_ref().map(String::as_str), licence).expect("a table")
+    };
+    let member = WORKSPACE_MANIFEST.replace("MEMBERS", "\"crates/atomos-terminal-text\"");
+    for (case, workspace, own, said) in [
+        (
+            "the crate's own",
+            Some(member.as_str()),
+            Some("[package]\nname = \"atomos-terminal-text\"\nlicense = \"MIT OR Apache-2.0\"\n"),
+            "MIT OR Apache-2.0",
+        ),
+        (
+            "the workspace's, the crate taking it",
+            Some(member.as_str()),
+            Some("[package]\nname = \"atomos-terminal-text\"\nlicense.workspace = true\n"),
+            "Apache-2.0",
+        ),
+        (
+            "the workspace's, in no member",
+            Some(WORKSPACE_MANIFEST),
+            None,
+            "Apache-2.0",
+        ),
+    ] {
+        let (directory, texts) = laid();
+        let root = directory.path();
+        if let Some(workspace) = workspace {
+            std::fs::write(root.join("Cargo.toml"), workspace.replace("MEMBERS", ""))
+                .expect("written");
+        }
+        if let Some(own) = own {
+            std::fs::write(root.join(MANIFEST), own).expect("written");
+        }
+        assert_eq!(
+            crate::fix::tabled(root).expect("made"),
+            vec![TABLE.to_owned()],
+            "{case}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join(TABLE)).expect("read"),
+            table(&texts, said),
+            "{case}"
+        );
+    }
+    // No manifest: the licence the table there names, kept.
+    let (directory, texts) = laid();
+    let root = directory.path();
+    std::fs::write(root.join(TABLE), "// SPDX-License-Identifier: MPL-2.0\n").expect("written");
+    assert_eq!(
+        crate::fix::tabled(root).expect("made"),
+        vec![TABLE.to_owned()]
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join(TABLE)).expect("read"),
+        table(&texts, "MPL-2.0")
+    );
+    // Nothing that says one.
+    std::fs::remove_file(root.join(TABLE)).expect("removed");
+    assert!(matches!(
+        crate::fix::tabled(root),
+        Err(Error::Table(Table::Unlicensed))
+    ));
+    // A manifest that does not read: a directory where it is to be.
+    std::fs::create_dir_all(root.join(MANIFEST)).expect("made");
+    assert!(matches!(
+        crate::fix::tabled(root),
+        Err(Error::Unread { path, .. }) if path == root.join(MANIFEST)
+    ));
+}
+
 /// Verifies: REQ-OUT-4. Technique: state-transition (no table, the
 /// table made, nothing left to make, a file that does not read, a file
 /// missing). Oracle: specification -- the fix writes what the files
 /// make, once, and fails naming what keeps it from making it.
 #[test]
 fn the_fix_writes_the_width_table_the_character_database_makes() {
-    use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated};
+    use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated_under};
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path();
     atomos_testkit::repository::made(root, &[]);
+    memberless_workspace(root);
     std::fs::create_dir_all(root.join(DIRECTORY)).expect("made");
     std::fs::create_dir_all(root.join(TABLE).parent().expect("a directory")).expect("made");
     let texts = FILES.map(|file| {
@@ -1371,7 +1485,7 @@ fn the_fix_writes_the_width_table_the_character_database_makes() {
     assert_eq!((written, unmended), (vec![TABLE.to_owned()], Vec::new()));
     assert_eq!(
         std::fs::read_to_string(root.join(TABLE)).expect("read"),
-        generated(texts.each_ref().map(String::as_str)).expect("a table")
+        generated_under(texts.each_ref().map(String::as_str), "Apache-2.0").expect("a table")
     );
     assert_eq!(
         fixed(root, &every()).expect("fixed"),
@@ -1394,6 +1508,7 @@ fn the_fix_writes_the_properties_table_where_the_tree_holds_its_files() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path();
     git(root, &["init", "-q"]);
+    memberless_workspace(root);
     for place in [DIRECTORY, TABLE, properties::TABLE] {
         let place = root.join(place);
         let made = if place.extension().is_some() {

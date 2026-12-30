@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The lab's wires: virtual cards made in the child's network namespace,
 //! by the test harness's one way, for the tests of `net` and

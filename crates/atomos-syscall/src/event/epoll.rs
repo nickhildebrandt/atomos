@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/event/epoll.rs`, `src/event/epoll.rs`;
 //! the instance always close-on-exec and the wait by `epoll_pwait2(2)` are

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `atomos_syscall::seccomp` in a process of its own: a filter that ends
 //! the process for a call, installed in a child, which the call then ends.

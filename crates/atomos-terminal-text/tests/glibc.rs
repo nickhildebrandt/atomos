@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The columns against glibc's, over every Unicode scalar value: each
 //! character glibc's UTF-8 character map lists, measured by this crate and

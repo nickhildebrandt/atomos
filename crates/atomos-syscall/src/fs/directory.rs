@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/linux_raw/fs/dir.rs`; the entries are taken
 //! apart from the bytes by safe code.

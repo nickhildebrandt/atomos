@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/fs/types.rs`, `src/fs/constants.rs`,
 //! `src/fs/seek_from.rs`, `src/fs/statx.rs`; changed by atomos as the crate's

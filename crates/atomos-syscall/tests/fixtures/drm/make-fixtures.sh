@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: MIT OR Apache-2.0
 #
 # The IN_FORMATS blobs src/drm/formats.rs's tests read, and the fuzz target
 # read_format_modifiers's seeds of the same bytes, taken from a `kms`

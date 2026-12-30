@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! What a process does to itself -- its descriptor table and environment,
 //! its signals, namespaces and capabilities, its end -- each test with a

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The reader's invariants over any words: drawn from pieces that reach
 //! every partition of the tree of every kind -- each command's word and a

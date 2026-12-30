@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `atomos_syscall::net` -- its sockets, `netdevice` and `sockopt` -- in a
 //! process of its own: sockets refused without a capability, a network

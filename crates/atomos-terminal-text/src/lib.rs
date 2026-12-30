@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Text as a terminal shows it (archreview R26-9): what others wrote, and how
 //! many columns a text takes.

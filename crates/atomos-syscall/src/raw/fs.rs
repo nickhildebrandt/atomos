@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/fs/syscalls.rs`,
 //! `src/backend/libc/process/syscalls.rs`; `fanotify_init`, `fanotify_mark`,

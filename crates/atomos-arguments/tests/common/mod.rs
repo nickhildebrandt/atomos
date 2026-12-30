@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A tree of every kind of command, flag and operand the model declares,
 //! each once: the tree the goldens, the shells' scripts, the properties and

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The reader's budget: a command line as long as a person writes one is
 //! read in a few microseconds, so that a program that reads its words

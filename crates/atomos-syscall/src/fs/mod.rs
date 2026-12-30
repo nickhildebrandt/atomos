@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/fs/abs.rs`, `src/fs/at.rs`, `src/fs/fd.rs`,
 //! `src/fs/makedev.rs`, `src/fs/openat2.rs`; `CWD` and the sealed `Directory`

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The exact atomos a program is: the workspace's version and the commit it
 //! was built from, said one way by every program

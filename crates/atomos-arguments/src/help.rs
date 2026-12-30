@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `--help`, written from the tree in the GNU Coding Standards' layout
 //! ("--help", 4.8.2, and coreutils' own): the usage line, the summary, the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/system.rs`; the names read into one structure, the
 //! memory, the swap, the clock's state and the question of `io_uring` are

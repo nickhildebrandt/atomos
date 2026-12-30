@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/process/chdir.rs`, `src/process/chroot.rs`,
 //! `src/process/id.rs`, `src/process/pidfd.rs`, `src/process/pidfd_getfd.rs`,

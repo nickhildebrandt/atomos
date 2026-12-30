@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The grammar as data: every command, flag and operand a program takes,
 //! declared once as `static` items, which the reader, the help, the

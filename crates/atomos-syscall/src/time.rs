@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/time/types.rs`, `src/clockid.rs`,
 //! `src/time/clock.rs`, `src/time/timerfd.rs`, `src/timespec.rs`; the wall

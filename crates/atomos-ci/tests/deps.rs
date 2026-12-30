@@ -1544,6 +1544,88 @@ fn a_ported_crate_attributed_and_licensed_passes_the_rule() {
     );
 }
 
+/// A shared part's manifest: `atomos-alpha` offered under MIT beside
+/// Apache-2.0, adopted from rustix's release under `licence`.
+fn shared(licence: &str) -> String {
+    format!(
+        "[package]\nname = \"atomos-alpha\"\nedition.workspace = true\nlicense = \"MIT OR Apache-2.0\"\npublish.workspace = true\nversion.workspace = true\n\n[package.metadata.atomos.origin]\nkind = \"adopted\"\n\n[[package.metadata.atomos.origin.upstream]]\nchecksum = \"78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51\"\nfollows = \"1.1.7\"\nlicence = \"{licence}\"\nname = \"rustix\"\nsource = \"crates.io\"\nversion = \"1.1.6\"\n"
+    )
+}
+
+/// Verifies: REQ-DEP-286. Technique: scenario -- a shared part adopted
+/// from code whose licence offers MIT, attributed, with its two licences'
+/// texts; then without the MIT licence's text; then adopted from code whose
+/// licence does not offer MIT; then having only studied code of that
+/// licence, whose behaviour it follows and none of whose code it holds.
+/// Oracle: specification (D-20261230-0011-3, D-20261230-0011-4) -- the
+/// graph passes and names the shared part, each breaker is its one
+/// finding, read from the index's manifest, and studied code is none.
+#[test]
+fn a_shared_part_passes_with_its_texts_and_an_origin_that_offers_mit() {
+    let repository = Repository::new();
+    repository.write(
+        "crates/atomos-alpha/Cargo.toml",
+        &shared("Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"),
+    );
+    repository.write("crates/atomos-alpha/ATTRIBUTION.md", "# Its origin\n");
+    repository.write("LICENSES/Apache-2.0.txt", "the licence\n");
+    repository.write("LICENSES/MIT.txt", "the licence\n");
+    repository.git(&["add", "."]);
+    let cargo = repository.cargo(&[]);
+    let graph = || {
+        judged(&repository, |root, log| {
+            deps::graph(root, &Program::new(&cargo), log)
+        })
+    };
+    let passed = graph();
+    assert_eq!(passed.outcome, Outcome::Passed, "{}", passed.log);
+    assert!(
+        passed.log.contains(
+            "1 shared part(s) offered under MIT OR Apache-2.0, permissive in their whole graph (atomos-alpha)"
+        ),
+        "{}",
+        passed.log
+    );
+    repository.git(&["rm", "-q", "--cached", "LICENSES/MIT.txt"]);
+    let untexted = graph();
+    assert!(
+        matches!(untexted.outcome, Outcome::Failed(_)),
+        "{}",
+        untexted.log
+    );
+    assert_eq!(
+        untexted.failed,
+        [
+            "LICENSES/MIT.txt is missing, and 1 crate(s) or program(s) are under it: atomos-alpha (§11)"
+        ],
+        "{}",
+        untexted.log
+    );
+    repository.write("crates/atomos-alpha/Cargo.toml", &shared("BSD-3-Clause"));
+    repository.git(&["add", "."]);
+    let foreign = graph();
+    assert!(
+        matches!(foreign.outcome, Outcome::Failed(_)),
+        "{}",
+        foreign.log
+    );
+    assert_eq!(
+        foreign.failed,
+        [
+            "workspace: atomos-alpha, a shared part offered under MIT OR Apache-2.0, holds code of rustix, licensed \"BSD-3-Clause\", which does not offer MIT: an origin whose terms do not offer it is the coordinator's to judge before the part is offered, and until then the part stays Apache-2.0 (D-20261230-0011-3)"
+        ],
+        "{}",
+        foreign.log
+    );
+    repository.write(
+        "crates/atomos-alpha/Cargo.toml",
+        "[package]\nname = \"atomos-alpha\"\nedition.workspace = true\nlicense = \"MIT OR Apache-2.0\"\npublish.workspace = true\nversion.workspace = true\n\n[package.metadata.atomos.origin]\nkind = \"studied\"\n\n[[package.metadata.atomos.origin.upstream]]\nlicence = \"LGPL-2.1-or-later\"\nname = \"glibc\"\nsource = \"git+https://sourceware.org/git/glibc.git\"\nversion = \"2.41\"\n",
+    );
+    repository.git(&["add", "."]);
+    let studied = graph();
+    assert_eq!(studied.outcome, Outcome::Passed, "{}", studied.log);
+}
+
 /// Verifies: REQ-DEP-24. Technique: scenario, the Apache-2.0 program
 /// linking a GPL crate, first with its licence undeclared, then declared.
 /// Oracle: specification (D-20261224-1329-2) -- the finding names the

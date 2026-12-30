@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/event/poll_fd.rs`,
 //! `src/backend/libc/event/types.rs`, `src/event/eventfd.rs`,

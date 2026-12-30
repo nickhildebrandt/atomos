@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The Unicode Character Database's files the width table and the
 //! properties' table are generated from are Unicode's: every file of the directory recorded in

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `rustix`: `src/backend/libc/fs/types.rs`, `src/fs/abs.rs`,
 //! `src/fs/at.rs`, `src/fs/fd.rs`, `src/fs/statx.rs`; each structure holds only

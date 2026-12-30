@@ -380,12 +380,17 @@ fn listed(root: &Path, chosen: &Chosen) -> Result<BTreeSet<String>, Error> {
 }
 
 /// The tables generated from the files of the Unicode Character Database in
-/// the working tree of the repository at `root` -- the width table, and the
+/// the working tree of the repository at `root` -- the width table, under
+/// the licence its crate's manifest and the workspace's publish it under
+/// (where neither says one, the licence the table there names), and the
 /// properties' table where the tree holds a file only it is made from or
 /// the table itself -- each written where it differs from what is there:
-/// the paths written. A tree without the database has no table to make.
+/// the paths written. A tree without the database has no table to make; a
+/// manifest that cannot be read, or no licence said at all, is an error.
 pub(crate) fn tabled(root: &Path) -> Result<Vec<String>, Error> {
-    use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated, properties};
+    use atomos_conformance::character_database::{
+        DIRECTORY, FILES, MANIFEST, TABLE, generated_under, licence, properties,
+    };
     let directory = root.join(DIRECTORY);
     if !directory.is_dir() {
         return Ok(Vec::new());
@@ -406,7 +411,20 @@ pub(crate) fn tabled(root: &Path) -> Result<Vec<String>, Error> {
     for (text, file) in texts.iter_mut().zip(FILES) {
         *text = read(file)?;
     }
-    let table = generated(texts.each_ref().map(String::as_str)).map_err(Error::Table)?;
+    // What says the table's licence: the workspace's manifest and its
+    // crate's, and the table as it stands.
+    let mut saying = Tree::new();
+    for file in ["Cargo.toml", MANIFEST, TABLE] {
+        let path = root.join(file);
+        match std::fs::read(&path) {
+            Ok(bytes) => saying.insert(file, bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(source) => return Err(Error::Unread { path, source }),
+        }
+    }
+    let licence = licence(&saying).map_err(Error::Table)?;
+    let table =
+        generated_under(texts.each_ref().map(String::as_str), &licence).map_err(Error::Table)?;
     let mut written: Vec<String> = write(TABLE, table)?.into_iter().collect();
     if properties::held(|path| root.join(path).is_file()) {
         let mut texts = [const { String::new() }; properties::FILES.len()];
