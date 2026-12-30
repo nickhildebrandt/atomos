@@ -1,0 +1,9 @@
+# The fixture library's symbols: one of each mark a line can carry.
+FX_LIMIT
+FX_POINT_SIZE fallback
+fx_add safe FX-2
+fx_free
+fx_id newtype
+fx_open
+fx_point
+fx_vprint

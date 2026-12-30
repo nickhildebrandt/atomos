@@ -1,0 +1,30 @@
+[package]
+name = "atomos-foreign"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What every binding of a C library shares, in safe Rust alone (decision 0422 section 5): a callback's body contained, its panic kept and resumed once the foreign call has returned, a foreign call's failure named by its call, the library's code and its text, and a text handed to C or read from it, refused where C's string and Rust's cannot be one"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The errors, derived (CONTRIBUTING §5d rule 22): a foreign call's failure
+# and the refusals of a text.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The testkit's one configuration of a property test, which keeps its
+# failing cases beside it (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any body that returns and any that panics, any text (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

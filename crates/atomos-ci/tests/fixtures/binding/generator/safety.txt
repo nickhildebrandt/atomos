@@ -1,0 +1,1 @@
+// SAFETY: FX-1: the fixture library is the sysroot's, linked by its build script.
