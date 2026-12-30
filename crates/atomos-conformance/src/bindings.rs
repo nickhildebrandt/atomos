@@ -235,6 +235,20 @@ pub const ZFS: BindingCrate = BindingCrate {
     },
 };
 
+/// tpm2-tss's ESAPI, TCTI loader, marshalling and response codes, the
+/// TPM's one way in, under `atomos-cryptography`'s module `tpm` (decisions
+/// 0074 and 0422).
+pub const TSS2: BindingCrate = BindingCrate {
+    path: "crates/atomos-tss2",
+    library: "tpm2-tss: libtss2-esys, -mu, -rc, -tctildr",
+    prefix: "TS",
+    raw: Raw::Directory,
+    declarations: Declarations::Generated,
+    c_side: CSide::Uninstrumented {
+        why: UNTIL_THE_SYSROOT,
+    },
+};
+
 /// Every binding crate of the workspace: the table CONTRIBUTING §3 shows.
 pub const CRATES: &[BindingCrate] = &[
     SYSCALL,
@@ -246,6 +260,7 @@ pub const CRATES: &[BindingCrate] = &[
     GIAC,
     OPENSSL,
     ZFS,
+    TSS2,
 ];
 
 #[cfg(test)]
