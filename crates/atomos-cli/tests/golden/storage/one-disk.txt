@@ -11,6 +11,12 @@ exit: 0
 │ Decision     Decided                          Why                                                │
 │ host name    box                              its name in the project, line 12                   │
 │ timezone     UTC                              its site's `timezone`, line 4 of the project file  │
+│ plane        none: an image project           no machine of the project serves a VPN access,     │
+│                                               offers a service of its own or holds its site's    │
+│                                               backups, no site link joins two of its machines,   │
+│                                               and no `plane` is written (Q-511, Q-621); any one  │
+│                                               of these makes the project managed, and `atomos    │
+│                                               validate` then asks where its plane runs           │
 │ resolver     none: it asks nothing beyond     it is on no network of its own making              │
 │              itself                                                                              │
 │ forwarding   off                              it is on no network of its own making              │

@@ -36,8 +36,7 @@ pub struct Decision {
 /// Every decision this configuration implies, in a settled order.
 #[must_use]
 pub fn derive(config: &Config) -> Vec<Decision> {
-    let mut out = vec![host_name(config), timezone(config)];
-    out.extend(plane(config));
+    let mut out = vec![host_name(config), timezone(config), plane(config)];
     out.extend(resolver_and_forwarding(config));
     out.extend(upstream(config));
     out.extend(threats(config));
@@ -275,24 +274,59 @@ fn velocity_brake(config: &Config) -> Option<Decision> {
 }
 
 /// Where the project's atomos Management Plane runs, as this machine is to
-/// it (Q-511, roadmap M9.56): said on every machine of a managed project,
-/// and on none of an image project's, which has no plane.
-fn plane(config: &Config) -> Option<Decision> {
-    use crate::project::plane::Management;
+/// it (Q-511, roadmap M9.56), said on every machine: of a managed project,
+/// where; of an image project's, why it has none and what would ask one
+/// (D-20261229-2348-3) -- the networks this machine serves named, as they
+/// are the reason a reader expects.
+fn plane(config: &Config) -> Decision {
+    use crate::project::plane::{Management, Unmanaged};
     let because =
         "the project's `plane`, the one place a managed project writes (Q-511, Q-621)".to_owned();
     match &config.management {
-        Management::Image => None,
-        Management::Plane { .. } => Some(Decision {
+        Management::Image(Unmanaged::Alone) => Decision {
+            about: "plane",
+            decided: "none: a machine of no project".to_owned(),
+            because: "its file is read with no project beside it, and a plane is written in a \
+                      project's file (Q-511), whatever the machine provides; written into a \
+                      project, that project's files decide"
+                .to_owned(),
+        },
+        Management::Image(Unmanaged::Untriggered) => {
+            let served: Vec<&str> = config
+                .networks
+                .iter()
+                .filter(|network| network.role.value == Role::Provider)
+                .map(|network| network.name.value.as_str())
+                .collect();
+            let serving = if served.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "; serving {}, as this machine does, is none (D-20261229-2348-3)",
+                    served.join(", ")
+                )
+            };
+            Decision {
+                about: "plane",
+                decided: "none: an image project".to_owned(),
+                because: format!(
+                    "no machine of the project serves a VPN access, offers a service of its own \
+                     or holds its site's backups, no site link joins two of its machines, and \
+                     no `plane` is written (Q-511, Q-621){serving}; any one of these makes \
+                     the project managed, and `atomos validate` then asks where its plane runs"
+                ),
+            }
+        }
+        Management::Plane { .. } => Decision {
             about: "plane",
             decided: "the project's Management Plane runs here, whole".to_owned(),
             because,
-        }),
-        Management::Consumer { plane } => Some(Decision {
+        },
+        Management::Consumer { plane } => Decision {
             about: "plane",
             decided: format!("the project's Management Plane runs on {plane}"),
             because,
-        }),
+        },
     }
 }
 

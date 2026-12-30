@@ -4,13 +4,14 @@ type: explanation
 
 # Image projects and the atomos Management Plane
 
-A project is one of two kinds. An *image project* is laptops, desktops,
-kiosks or devices in the field, looked after by its administrators, who
-build each version and push it to the machines or carry it to them on a
-stick. A *managed project* has machines that provide something to the
-others, and it runs one atomos Management Plane: the part of atomos that rolls versions out, keeps the project's
-directory of persons and devices, issues its certificates and collects
-what its machines report. This page explains how atomos tells the two
+A project is one of two kinds. An *image project* is looked after by its
+administrators, who build each version and push it to the machines or
+carry it to them on a stick: a laptop alone, or a home's router and the
+laptops it serves. A *managed project* has a machine that offers a
+service, a VPN access, a site link or its site's backups, and it runs one
+atomos Management Plane: the part of atomos that rolls versions out, keeps the
+project's directory of persons and devices, issues its certificates and
+collects what its machines report. This page explains how atomos tells the two
 kinds apart, what the plane is, how a project writes where it runs, and
 what its machine is held to.
 
@@ -19,23 +20,31 @@ what its machine is held to.
 atomos derives a project's kind from its files; nobody writes it. A
 project is managed as soon as one of these holds (Q-511, Q-621):
 
-- **A machine serves a network to others.** A WireGuard access that
-  devices reach the project through is a network served too.
-- **A machine offers a service.**
+- **A machine serves a VPN access**: a network the project gives a
+  `wireguard` block, which devices reach the project through.
+- **A machine offers a service** of its own, under `services`.
 - **A site link joins two of its machines.**
 - **A pool of a machine holds its site's backups.**
 
-Otherwise the project is an image project. How many administrators it has
-is no reason: who is an administrator follows the project's groups, from
-atomos Identity where the plane runs it and from the project's file
-without it, several either way (the owner, 2026-12-27,
-D-20261227-1526-31). A team of administrators whose machines provide
-nothing to others is an image project, each person with an entry and a
-key of their own ([administrators and their
-rights](administrators-and-rights.md)). The decisions name one more
-reason, a cluster: "a cluster always has a plane" (Q-621). The
-configuration cannot write a cluster yet; the reason joins the list when
-the language can write one.
+Otherwise the project is an image project. A network a machine serves is
+no reason (D-20261229-2348-3). The machine that serves it routes it,
+filters it, hands out its addresses and answers its names from its own
+image, and asks no plane for any of it. So a router alone, a router pair,
+or either with the laptops and printers it serves, is an image project:
+`atomos validate` asks no plane of it, and says on each machine why it
+has none and what would ask one. The plane, and atomos Identity with it,
+comes when one of the preceding reasons does.
+
+Administrators are no reason for a plane either. A project without a
+plane has one administrator, with an entry and a key of their own in the
+project's file (the owner, D-20261229-2152-16; [administrators and their
+rights](administrators-and-rights.md)). Where the plane runs atomos
+Identity, who is an administrator follows the project's groups there
+(D-20261227-1526-31).
+
+The decisions name one more reason, a cluster: "a cluster always has a
+plane" (Q-621). A site's `cluster` writes one, and atomos does not count
+it among the reasons yet (roadmap M9.56).
 
 A machine's file read with no project beside it -- `atomos validate` given
 one file, atomos's own prober among them -- is always an image project's
@@ -401,6 +410,9 @@ its section *What a machine is held to at least*.
   users and its key (roadmap M9.23, M9.36), and the scheduler that hands
   out the jobs (roadmap M9.24) come later. Until then the words place
   the work that comes, and nothing builds or tests there yet.
+- **Built** (roadmap M9.56, amended 2026-12-30): a network served is no
+  reason for the plane, and every machine of a project without one says
+  why among its decisions.
 - **Not built**: the guided move from an image project to a managed one
   (roadmap M9.59), and the measurement that replaces the floor (roadmap
   M9.57).

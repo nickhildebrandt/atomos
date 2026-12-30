@@ -5,14 +5,15 @@
 // machines -- a router on the perimeter, the machine behind it that runs
 // the plane, and the machines that consume it -- with the plane as one
 // module and its parts inside it, each decided and not built yet (dashed);
-// and an image project beside it, with one administrator and no plane.
+// and an image project beside it -- a router and the laptops it serves --
+// with one administrator and no plane (D-20261229-2348-3).
 
 digraph "A managed project with its one Management Plane, and an image project with none" {
 
     internet [label="The internet", class="external"];
 
     subgraph cluster_managed {
-        label="A managed project\nmachines provide to others";
+        label="A managed project\na service, a VPN access, a site link or a backup hub";
 
         router [label="Router\non the perimeter: the internet\nreaches it, it serves networks", class="atomos"];
 
@@ -35,7 +36,7 @@ digraph "A managed project with its one Management Plane, and an image project w
         }
 
         devices [label="Devices\nlaptops, desktops, kiosks", class="atomos"];
-        service [label="A service machine\noffers a service", class="atomos"];
+        service [label="A service machine\noffers a service of its own", class="atomos"];
     }
 
     subgraph cluster_image {
@@ -44,7 +45,8 @@ digraph "A managed project with its one Management Plane, and an image project w
         administrator [label="One administrator\nbuilds and signs every version"];
         pushed [label="Pushed\nthe version sent to each laptop"];
         stick [label="A stick\ncarries the version", class="store"];
-        laptops [label="Laptops\nprovide nothing to others", class="atomos"];
+        home [label="Router\nserves the laptops' network", class="atomos"];
+        laptops [label="Laptops\non the router's network", class="atomos"];
     }
 
     internet -> router [label="reaches"];
@@ -55,6 +57,8 @@ digraph "A managed project with its one Management Plane, and an image project w
     administrator -> pushed [label="sends"];
     administrator -> stick [label="writes"];
     pushed -> laptops [label="updates"];
+    pushed -> home [label="updates"];
+    home -> laptops [label="serves their network"];
     stick -> laptops [label="installs"];
 
     {rank=same; server; build;}

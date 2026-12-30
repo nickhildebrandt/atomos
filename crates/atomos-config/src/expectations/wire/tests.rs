@@ -999,7 +999,7 @@ fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
             mounts: Vec::new(),
             pools: Vec::new(),
             partitions: Vec::new(),
-            floor: Some(plane_s()),
+            floor: None,
             radios: Vec::new(),
             gateways: Vec::new(),
             feeds: vec![super::Fed {

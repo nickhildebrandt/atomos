@@ -758,11 +758,11 @@
 # The concepts: The model.
 
 - term: image project
-  definition: A project none of whose machines provides anything to others, so that it has no atomos Management Plane, however many administrators it has.
+  definition: A project none of whose machines serves a VPN access, offers a service, ends a site link or holds its site's backups, and that writes no plane, so that it has no atomos Management Plane and one administrator, whatever networks its machines serve.
   explained: concepts/the-management-plane.md
 
 - term: managed project
-  definition: A project a machine of which provides something to others, and that therefore has one atomos Management Plane.
+  definition: A project a machine of which serves a VPN access, offers a service, ends a site link or holds its site's backups, or that writes its plane, and that therefore has one atomos Management Plane.
   explained: concepts/the-management-plane.md
 
 - term: atomos Management Plane

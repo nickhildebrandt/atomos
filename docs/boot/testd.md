@@ -512,7 +512,6 @@ clock	sth2.nts.netnod.se
 clock	ntppool3.time.nl
 clock	ntppool4.time.nl
 feed	feodo	-	-
-floor	17179869184	256000000000
 vault	hypervisor
 ```
 
