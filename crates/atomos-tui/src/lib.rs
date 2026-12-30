@@ -28,6 +28,7 @@
 
 use std::io::{IsTerminal as _, Write as _};
 use std::os::fd::{AsFd as _, BorrowedFd};
+use std::time::Duration;
 
 use atomos_secret::{Buffer, SecretBox};
 use atomos_syscall_process::Errno;
@@ -68,6 +69,15 @@ pub enum Error {
         words: Vec<String>,
     },
 
+    /// Nobody answered within the time the question waits.
+    #[error("{what} was not answered within {}", minutes(*.within))]
+    Unanswered {
+        /// What was asked.
+        what: String,
+        /// How long it waited.
+        within: Duration,
+    },
+
     /// A line longer than any answer here.
     #[error("{what} is longer than {LONGEST} bytes, which no passphrase or secret here is")]
     TooLong {
@@ -78,6 +88,15 @@ pub enum Error {
 
 /// The longest line an answer is.
 const LONGEST: usize = 64 * 1024;
+
+/// `within` as a person reads it: `a minute`, `30 minutes` -- a part of a
+/// minute counted as one.
+fn minutes(within: Duration) -> String {
+    match within.as_secs().div_ceil(60).max(1) {
+        1 => "a minute".to_owned(),
+        many => format!("{many} minutes"),
+    }
+}
 
 /// Whether a person is there to ask: standard input and standard error are
 /// both a terminal.
@@ -135,7 +154,10 @@ pub fn confirm(question: &str, word: &str) -> Result<bool, Error> {
     if !attended() {
         return Err(Error::Unattended(question.to_owned()));
     }
-    confirm_from(question, word, std::io::stdin().as_fd())
+    let terminal = std::io::stdin();
+    // What was typed before the question was asked answers nothing.
+    flushed(terminal.as_fd())?;
+    confirm_from(question, word, terminal.as_fd())
 }
 
 /// [`confirm`], answered by the line read from `input` -- the terminal's,
@@ -150,6 +172,88 @@ pub fn confirm_from(question: &str, word: &str, input: BorrowedFd<'_>) -> Result
     prompt(&format!("{question} Type {word} to go on: "))?;
     let typed = a_line(question, input)?;
     Ok(typed.expose_secret().trim() == word)
+}
+
+/// [`confirm`] where standard error is a log that a console shows: atomos
+/// Setup's, the journal's stream (`journal+console`), which takes a line
+/// only once it is ended -- a prompt left open would be shown only after
+/// its answer. What was typed before it is thrown away; the question is
+/// said as a line of its own, ended, and the word read from standard
+/// input, the console's terminal, where the person types on the line after
+/// it, for `within` at most: the word typed in full is yes, and anything
+/// else -- another word, an empty line, the end of input -- is no, as is
+/// every answer where the word is empty.
+///
+/// # Errors
+///
+/// [`Error::Unattended`] where standard input is no terminal: nobody is
+/// there to confirm it. [`Error::Unanswered`] where no line was typed
+/// within `within`. And [`Error`] when the terminal cannot be read.
+pub fn confirm_beside_a_log(question: &str, word: &str, within: Duration) -> Result<bool, Error> {
+    confirm_beside_a_log_on(question, word, within, std::io::stdin().as_fd())
+}
+
+/// [`confirm_beside_a_log`], answered on `terminal`.
+fn confirm_beside_a_log_on(
+    question: &str,
+    word: &str,
+    within: Duration,
+    terminal: BorrowedFd<'_>,
+) -> Result<bool, Error> {
+    if !terminal.is_terminal() {
+        return Err(Error::Unattended(question.to_owned()));
+    }
+    flushed(terminal)?;
+    prompt(&format!("{question} Type {word} to go on:\n"))?;
+    answered_within(question, word, within, terminal)
+}
+
+/// What was typed on `terminal` and not read yet, thrown away: the
+/// terminal set as it is, its input flushed (`TCSAFLUSH`), so that a key
+/// pressed before a question was asked never answers it.
+fn flushed(terminal: BorrowedFd<'_>) -> Result<(), Error> {
+    let now = tcgetattr(terminal).map_err(refused("asking the terminal how it is set"))?;
+    tcsetattr(terminal, OptionalActions::Flush, &now)
+        .map_err(refused("throwing away what was typed before the question"))
+}
+
+/// What the terminal answered while `what` was done, as [`Error::Terminal`]
+/// says it.
+fn refused(what: impl Into<String>) -> impl FnOnce(Errno) -> Error {
+    let what = what.into();
+    move |source| Error::Terminal {
+        what,
+        source: source.into(),
+    }
+}
+
+/// Whether the line typed on `terminal` within `within` is `word`, in
+/// full: a terminal hands a line over once it is ended, so that a line
+/// begun and never ended is none.
+fn answered_within(
+    question: &str,
+    word: &str,
+    within: Duration,
+    terminal: BorrowedFd<'_>,
+) -> Result<bool, Error> {
+    let mut waited = [atomos_syscall::event::PollFd::new(
+        &terminal,
+        atomos_syscall::event::PollFlags::IN,
+    )];
+    let ready = atomos_syscall::event::poll(
+        &mut waited,
+        Some(&atomos_syscall::time::Timespec::from(within)),
+    )
+    .map_err(refused(format!("waiting for {question}")))?;
+    if ready == 0 {
+        return Err(Error::Unanswered {
+            what: question.to_owned(),
+            within,
+        });
+    }
+    let typed = a_line(question, terminal)?;
+    // An empty word is none: Enter alone never confirms.
+    Ok(!word.is_empty() && typed.expose_secret().trim() == word)
 }
 
 /// Ask a question one of `words` answers -- `true` or `false`, say -- and
@@ -264,7 +368,10 @@ mod tests {
     use std::io::Write as _;
     use std::os::fd::AsFd as _;
 
-    use super::{Error, answer_from, one_line, secret_from};
+    use super::{
+        Error, answer_from, answered_within, confirm_beside_a_log_on, flushed, one_line,
+        secret_from,
+    };
 
     /// What [`secret_from`] reads of `written`, sent down a pipe -- no
     /// terminal, so no echo to turn off -- by a writer of its own, as a
@@ -332,6 +439,138 @@ mod tests {
         assert!(matches!(
             answered(&[0xff, b'\n']),
             Err(Error::NotText(what)) if what == "the consent"
+        ));
+    }
+
+    /// A pseudo-terminal: its controller, where a test types, and its
+    /// terminal side, which is asked.
+    fn pseudo_terminal() -> (std::fs::File, std::fs::File) {
+        let terminal = atomos_syscall::pseudo_terminal::open().expect("a pseudo-terminal");
+        let side = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(terminal.path())
+            .expect("its terminal side");
+        (std::fs::File::from(terminal.controller), side)
+    }
+
+    /// Waits until a line written on the controller is one the terminal
+    /// side hands over: a pseudo-terminal passes what is typed on in its
+    /// own time, and a test that flushes or asks before then races it.
+    fn arrived(side: &std::fs::File) {
+        let fd = side.as_fd();
+        let mut waited = [atomos_syscall::event::PollFd::new(
+            &fd,
+            atomos_syscall::event::PollFlags::IN,
+        )];
+        let ready = atomos_syscall::event::poll(
+            &mut waited,
+            Some(&atomos_syscall::time::Timespec::from(
+                atomos_testkit::timeout::Timeout::Answer.duration(),
+            )),
+        )
+        .expect("waited for the line");
+        assert_eq!(ready, 1, "the line typed arrived");
+    }
+
+    #[test]
+    fn a_confirmation_beside_a_log_is_the_word_typed_in_full_on_a_terminal_alone() {
+        // Requirement: realuse-r4-1, an erasure confirmed by the machine's
+        // name typed out on the console, and nothing else confirming it.
+        // Technique: partition of what is typed on a pseudo-terminal -- the
+        // word, the word among spaces, another word, Enter alone, the end
+        // of input -- and of what answers: no terminal at all. Oracle: the
+        // word asked for.
+        let within = atomos_testkit::timeout::Timeout::Answer.duration();
+        for (typed, word, confirmed) in [
+            (&b"box\n"[..], "box", true),
+            (b"  box \n", "box", true),
+            (b"bo\n", "box", false),
+            (b"yes\n", "box", false),
+            (b"\n", "box", false),
+            // An empty word: Enter alone confirms nothing.
+            (b"\n", "", false),
+        ] {
+            let (mut controller, side) = pseudo_terminal();
+            controller.write_all(typed).expect("typed");
+            assert_eq!(
+                answered_within("Erase box?", word, within, side.as_fd()).expect("answered"),
+                confirmed,
+                "{typed:?}"
+            );
+        }
+        let (reader, writer) = std::io::pipe().expect("a pipe");
+        drop(writer);
+        assert!(matches!(
+            confirm_beside_a_log_on("Erase box?", "box", within, reader.as_fd()),
+            Err(Error::Unattended(question)) if question == "Erase box?"
+        ));
+        // Asked of this test's own standard input: never a terminal under
+        // the test runner.
+        if !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+            assert!(matches!(
+                super::confirm_beside_a_log("Erase box?", "box", within),
+                Err(Error::Unattended(_))
+            ));
+            assert!(matches!(
+                super::confirm("Erase box?", "box"),
+                Err(Error::Unattended(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn a_confirmation_beside_a_log_waits_its_time_and_takes_nothing_typed_before_it() {
+        // Requirement: the coordinator's ruling of 2026-12-30 on the
+        // independent review of realuse-r4-1, decision 2 -- the question
+        // ends unanswered after its time, nothing confirmed, and what lay
+        // typed before it was asked is thrown away. Technique: example on a
+        // pseudo-terminal -- the word typed before the question, then
+        // nothing; a line begun and never ended; the word typed after the
+        // flush. Oracle: the time given, and the word typed after it alone.
+        let within = std::time::Duration::from_millis(50);
+        let (mut controller, side) = pseudo_terminal();
+        controller.write_all(b"box\n").expect("typed ahead");
+        arrived(&side);
+        flushed(side.as_fd()).expect("flushed");
+        let unanswered = answered_within("Erase box?", "box", within, side.as_fd())
+            .expect_err("nothing typed since");
+        assert!(
+            matches!(&unanswered, Error::Unanswered { what, within: waited } if what == "Erase box?" && *waited == within),
+            "{unanswered:?}"
+        );
+        assert_eq!(
+            unanswered.to_string(),
+            "Erase box? was not answered within a minute"
+        );
+        controller.write_all(b"bo").expect("begun");
+        assert!(matches!(
+            answered_within("Erase box?", "box", within, side.as_fd()),
+            Err(Error::Unanswered { .. })
+        ));
+        controller.write_all(b"x\n").expect("ended");
+        arrived(&side);
+        assert!(answered_within("Erase box?", "box", within, side.as_fd()).expect("answered"));
+        // The whole question: flushed, asked, then answered within its time.
+        controller.write_all(b"typed ahead\n").expect("typed ahead");
+        arrived(&side);
+        assert!(matches!(
+            confirm_beside_a_log_on("Erase box?", "box", within, side.as_fd()),
+            Err(Error::Unanswered { .. })
+        ));
+        assert_eq!(
+            super::minutes(std::time::Duration::from_mins(30)),
+            "30 minutes"
+        );
+        assert_eq!(
+            super::minutes(std::time::Duration::from_secs(61)),
+            "2 minutes"
+        );
+        // What is no terminal has nothing to throw away, and says so.
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        assert!(matches!(
+            flushed(reader.as_fd()),
+            Err(Error::Terminal { what, .. }) if what == "asking the terminal how it is set"
         ));
     }
 

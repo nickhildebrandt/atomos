@@ -14,7 +14,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use atomos_ip_address::Prefix;
 use atomos_program_manifest::{
     AddressFamily, BASELINE, Capability, ClockAccess, Command, Device, Exception, Group,
-    GroupAccess, Helpers, Kind, Mounting, Network, PersonBus, ProgramManifest, RENDER_NODES,
+    GroupAccess, Helpers, Input, Kind, Mounting, Network, PersonBus, ProgramManifest, RENDER_NODES,
     Restart, Root, Screen, Session, SystemCalls, User, facts,
 };
 
@@ -439,6 +439,34 @@ fn devices_are_allowed_one_line_each_and_a_slot_by_its_links() {
         ]
     );
     assert_eq!(values(&reach, "PrivateDevices"), ["yes"]);
+}
+
+#[test]
+fn a_program_a_person_answers_at_the_console_is_granted_the_console_alone() {
+    // Requirement: realuse-r4-1 (the independent review's finding 7) -- the
+    // console a person answers on is granted within the unit's closed
+    // device policy, once, beside the devices the program names, and only
+    // where it reads it. Technique: partition -- the console with a device
+    // beside it, and nothing, the default. Oracle: systemd.resource-control(5)'s
+    // `DeviceAllow=`, which systemd opens the console's terminal within.
+    let console = ProgramManifest {
+        standard_input: Input::Console,
+        devices: vec![Device::Tpm],
+        ..plain()
+    };
+    let reach = console.walls().reach();
+    assert_eq!(
+        values(&reach, "DeviceAllow"),
+        ["/dev/tpmrm0 rw", "/dev/console rw"]
+    );
+    let nothing = ProgramManifest {
+        devices: vec![Device::Tpm],
+        ..plain()
+    };
+    assert_eq!(
+        values(&nothing.walls().reach(), "DeviceAllow"),
+        ["/dev/tpmrm0 rw"]
+    );
 }
 
 /// Requirement decision 0323, one definition of each device: every device

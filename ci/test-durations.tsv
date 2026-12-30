@@ -1116,3 +1116,7 @@ crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_secs(8)	how long
 crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_millis(400)	how long a client owed its answer before it went, as the entry the test expects says it (R16.4)
 crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_secs(12)	how long a client owed its answer from its first ping, the person's Wait between, before it went, as the entry the test expects says it (R16.4)
 crates/atomos-desktop-kit/tests/kit.rs	Duration::from_secs(10)	the span the watchdog's thread is measured at rest over, by the main loop's own timer: what the measurement counts in, never a bound that fails it
+crates/atomos-tui/src/lib.rs	Duration::from_millis(50)	how long a question waits, the test's subject: it runs out with nothing typed since the flush, or a line begun and never ended, which no wait would answer
+crates/atomos-tui/src/lib.rs	Duration::from_mins(30)	a question's time, which its words say in minutes
+crates/atomos-tui/src/lib.rs	Duration::from_secs(61)	a question's time a second past a minute, which its words say rounded up
+crates/atomos-setup/src/main.rs	Duration::from_hours(2)	a clock set before 1970, which the time a question waits until is not read from

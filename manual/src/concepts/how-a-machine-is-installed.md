@@ -228,9 +228,21 @@ is said only where the disk names it in words. Whether a disk can be taken
 out is not said yet: that waits for the word for how a disk is attached.
 
 `atomos installer write` asks you to type the disk's name in full.
-`atomos install` asks for the machine's name, and shows every disk by its
-path, its serial and what it is: a device by its name, maker, model, size
-and serial, a file by its size.
+`atomos install` shows every disk by its path, its serial and what it is:
+a device by its name, maker, model, size and serial, a file by its size.
+It reads what each device holds and asks the same questions as atomos
+Setup, through the same code, as [The installer
+medium](#the-installer-medium) describes them. A blank device is written
+without a question. Each device that holds anything is confirmed by its
+own word typed out: the name of the machine found on it, or the device's
+serial where no name can be read. So nobody erases another machine by the
+habit of typing the one they install, and one act has one confirmation:
+the command no longer asks for the installed machine's name whatever the
+disks hold. A file standing for a disk is not asked for, as before. A disk
+reads as the machine's own installation only where a unified kernel image
+on it is signed by the key of the project's db certificate,
+`secure-boot-db.crt` in the keys directory; where that certificate cannot
+be read, no disk reads as the machine installed.
 Without a person, `--yes` confirms: for `installer write`, its value is the
 disk's name, `--yes=sdb`, and given for another disk, or without a name,
 nothing is written. `--yes` with a name is refused where a file is
@@ -313,20 +325,61 @@ versions a machine keeps are an installed machine's.
 The medium installs the machine chosen, and nothing by itself. systemd-boot
 shows its menu and waits for a choice however long it is left (`timeout
 menu-force`): a medium left in a machine that starts from it writes no
-disk, and choosing a machine there is the consent to write over the disks
-its settings name. The entry chosen starts the machine's unified kernel
+disk, and choosing a machine there chooses what is installed. The entry
+chosen starts the machine's unified kernel
 image in atomos Setup's profile, never its system. Setup installs the
 machine onto the disks its settings name, refuses the disk it started from
 as in use, writes a boot entry for those disks first in the firmware's boot
 order and starts the machine again from them. A machine chosen in another
 machine, whose disks its settings do not name, installs nothing. Setup
 waits a minute for them and stops, saying which disks it waited for.
-Before it writes, Setup names each disk it writes over and what the disk
-holds, and refuses a disk that holds the atomos installation of another
-machine, writing nothing; the chosen machine's own disk is installed again.
+Before it writes or zeroes anything, Setup reads what each disk holds -- its
+partition table, the machine on its EFI System Partition and the versions
+there, each pool member's labels as ZFS writes them -- and names each disk
+by its maker, model, size and serial. A version is read from inside a
+unified kernel image the project's Secure Boot db key signed, as its
+signed version says, never from the name of its file. A disk is blank only where nothing is found on it: no
+partition table, no signature of a file system, an encrypted volume, a
+RAID member, an LVM volume or a swap area where the format keeps it, and
+its first and last mebibyte blank. Blank disks are installed; anything
+else on a disk without a table is asked for by the disk's serial, as
+below.
+
+Setup takes a disk for the chosen machine's own installation only where
+everything an installation leaves is found on it: the partition table
+atomos writes for this machine and this disk, the machine's ID on the EFI
+System Partition, settings there that name this machine where they name
+one, a unified kernel image there that the project's db key signed -- the
+image that runs checks it with the certificate it carries -- and a pool
+member whose labels read as atomos leaves them -- a pool, none made yet,
+or a creation cut short. On a machine installed already
+Setup says the machine, the version installed and its pools, and offers
+first the update that keeps the data; it does not make that update yet, so
+it says to take the medium out to keep the data -- `atomos publish` brings
+the version where the machine runs a receiver of versions -- and writes
+nothing. Installing anew is a second choice, for which Setup says what
+it erases and asks for a word typed out at the console -- the name of the
+machine found on the disk, the chosen machine's on its own installation and
+another machine's on that one's, or the disk's serial where the disk names
+no machine, so that nobody erases another machine by the habit of typing
+the one they install. A disk that lacks any mark of the chosen machine's
+installation is asked for the same way, by the name found on it or its
+serial. Any other answer, Enter alone, or no console to ask
+on, writes nothing (`erasure-unconfirmed`).
+
+Setup asks only at its console, and waits 30 minutes for an answer. The
+question says what Setup waits for and until when, as a time of day in UTC
+by the machine's clock, and anything typed before it appeared is thrown
+away, so that no key pressed earlier answers it. Unanswered, the question
+ends after its 30 minutes and Setup says so, nothing written. An
+unattended Setup erases nothing, and where it finds something on a disk
+it says at once what it waits for and until when. An answer given late
+never shortens the write, as the two hours for writing are counted apart
+from the wait.
+
 Whenever Setup stops short, its last line says what is left to do: hold
 the power button until the machine turns off. Stopped while it writes -- the machine
-restarted, or Setup's two hours over -- Setup ends at once, as a power cut
+restarted, or Setup's time over -- Setup ends at once, as a power cut
 would, and says how far it came. Either way the machine is not taken as
 installed, and chosen in the medium's menu again, Setup installs it anew.
 

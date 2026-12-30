@@ -32,12 +32,14 @@ atomos Setup's install program, `/usr/lib/atomos/atomos-setup`, which every
 image carries (roadmap M8.29). It installs the image the machine started
 onto the disks the settings on its ESP name, by the installer's two entry
 points (`atomos_installer::installation::admitted`, then `installed`), the
-very sequence `atomos install` runs. **The consent is the choice of a
-machine in the medium's menu** -- the menu waits for one and starts
-nothing by itself (`timeout menu-force`, decision 0133 as amended
-2026-12-27) -- and, once chosen, Setup says before anything is written
-each disk it writes over and what it holds, and refuses one that holds
-another machine's installation (step 7 below, roadmap M8.50). It is started
+very sequence `atomos install` runs. **The choice of a machine in the
+medium's menu is the consent onto blank disks** -- the menu waits for one
+and starts nothing by itself (`timeout menu-force`, decision 0133 as
+amended 2026-12-27 and 2026-12-30) -- and, once chosen, Setup says before
+anything is written each disk it writes over and what it holds, and erases
+a disk that holds anything only once its word is typed out at the console:
+on an installed machine the update that keeps its data comes first (step 7
+below, roadmap M8.50 as amended 2026-12-29 and 2026-12-30). It is started
 from the project's installer medium -- each machine's entry there starts
 its UKI in this profile ([decision
 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md),
@@ -128,24 +130,70 @@ them. Any other entry is refused, nothing written:
    what it holds read through what was admitted
    (`atomos_installer::contents`): its partition table by the one reader of
    tables -- its own GUID among it -- and, where its ESP holds an atomos
-   machine's ID, the machine its settings there name;
-7. the consent's second half (roadmap M8.50, the installation's
-   `FrontEnd::confirmed`, which every front end has to say): each disk
-   written over said on the console by the one description of a disk --
-   its maker and model, its size and its serial, as the machine's
-   hardware record reads them (`atomos_installer::device::said`) --
-   and what it holds: `which holds no partition table`, `which holds
-   partitions` (any other system's; what they are is the storage
-   dialogue's, 05-setupfindings), `which holds the atomos installation of
-   box`. A disk that holds the atomos installation of another machine than
-   the one chosen -- its partition table's own GUID none atomos draws for
-   the chosen machine and the disk's serial
-   (`atomos_installer::layout::disk_guid`), whatever its settings name, a
-   name or none -- is refused before any disk is said to be written over,
-   naming what it holds, nothing written
-   ([`disk-of-another-machine`](../warnings/disk-of-another-machine.md));
-   the chosen machine's own disk, whose table bears that GUID, is installed
-   again;
+   machine's ID, the machine its settings there name and each UKI there
+   held to the signers of the image that runs (roadmap M8.51);
+7. the consent's second half (roadmap M8.50 as amended 2026-12-29 and
+   2026-12-30, realuse-r4-1; the installation's `FrontEnd::confirmed`, which every
+   front end has to say): what the disks hold decided once for all of
+   them (`atomos_installer::erasure::Found`) and each disk said on the
+   console by the one description of a disk -- its maker and model, its
+   size and its serial, as the machine's hardware record reads them
+   (`atomos_installer::device::said`) -- and what it holds: `which holds
+   no partition table`, `which holds partitions` (any other system's; what
+   they are is the storage dialogue's, 05-setupfindings), `which holds the
+   atomos installation of box (version 20261229t1000z; the pool data,
+   23.7 GiB)` -- the versions by the signed `.osrel` of each UKI on its
+   ESP that the running image's signers admit, never by a file's name
+   (roadmap M8.51), each pool member by ZFS's own labels at their four
+   places (`atomos_pools_model::content`), by its label's pool name and
+   the member's size. A pool's datasets lie in the pool's own objects,
+   which only ZFS reads once the pool is imported, and Setup imports
+   nothing; the datasets and their used space are the storage dialogue's
+   (06-setupdialogue). Blank disks are installed as they are, and nobody
+   is asked. A disk holds this machine's installation only where all of
+   it is found there (`Found::Installed`): its partition table's own GUID
+   the one atomos draws for the chosen machine and the disk's serial
+   (`atomos_installer::layout::disk_guid`); an atomos machine's ID on its
+   ESP, the machine's record; the chosen machine named by the settings
+   there, where they name one; at least one UKI on that ESP admitted by
+   the running image's signers -- signed by the project's db key, whose
+   certificate every image carries in `/usr/lib/atomos/secure-boot-db.pem`
+   (roadmap M8.51), so that the project's identity is on the disk in
+   those signed UKIs; and a pool member whose ZFS labels read as atomos
+   leaves them -- a pool, none made yet, or a creation cut short.
+   There Setup says it found the machine installed and offers first the
+   update that keeps its data (Q-471); it does not make that update yet,
+   so it says to take the medium out to keep the data -- `atomos publish`
+   brings the version where the machine runs a receiver of versions, which
+   a machine Setup installs today does not -- and goes no further unless
+   the second choice, installing anew, is confirmed. Anything else a disk
+   holds is recognised (`Found::Recognised`), another machine's
+   installation and one of this machine's that lacks any of those marks
+   among it. Any disk that holds anything is erased only once
+   its word is typed out at the console, one question per word
+   (`Erasure::questions`): the machine's own name on its own installation,
+   the name of the machine found on another's -- never the one installed,
+   which a habit would type (the coordinator's ruling of 2026-12-29
+   evening) -- and the disk's serial where it names no machine that can
+   be typed. Whatever was typed before the question appeared, waiting in
+   the console's buffer, is thrown away before it is asked, so that no key
+   pressed earlier answers it. The question is said as an ended line, on
+   the console and in the journal at once
+   (`atomos_tui::confirm_beside_a_log`), and says what Setup waits for and
+   until when -- a time of day in UTC by the machine's clock, and that it
+   is 30 minutes; the answer is read from the console the unit is granted
+   (`StandardInput=tty`, `TTYPath=/dev/console`,
+   `DeviceAllow=/dev/console rw`; the program manifest's
+   `standard_input: Console`). Another word, Enter alone, or no console to
+   ask on, and nothing is written
+   ([`erasure-unconfirmed`](../warnings/erasure-unconfirmed.md)); nobody
+   answering, the question ends unanswered after its 30 minutes and says
+   so, nothing written. An unattended Setup that finds something on a
+   disk says at once what it waits for and until when. The wait does
+   not shorten the write: the unit's limit is two hours for writing, the
+   30 minutes the question may wait and the minute the disks are waited
+   for (`RuntimeMaxSec=151min`), so that the write has its whole two
+   hours whenever the answer comes;
 8. each disk written by the one writer, read back, with the machine's
    fresh ID, its settings and the members' list on every ESP;
 9. last, a boot entry for each disk, first in the firmware's boot order,
@@ -178,8 +226,8 @@ it ended. Another unit of Setup's target still starting -- a network's
 protection, `atomos-ingress@<interface>.service` -- may say its own status
 line after it, where Setup refused within the moments of its start.
 
-**Stopped -- a halt, a restart, the unit's two hours' limit -- Setup ends
-at once, as a power cut would** (roadmap M8.50; the setupconsent review,
+**Stopped -- a halt, a restart, the unit's limit of two hours and 31
+minutes -- Setup ends at once, as a power cut would** (roadmap M8.50; the setupconsent review,
 finding 2). The stop is `SIGTERM`, which the program blocks first of all
 and waits for on its main thread, by a signal descriptor of its own
 (atomos-event-loop's `Signals`), while the installation runs on a thread
@@ -198,9 +246,12 @@ restart starts on nor a boot entry is written, as both come last. Its next
 start treats a disk half written by the rule it has for every disk: it is
 read by the partition table at its front (step 6), which the writer writes
 first, front to back -- so the disk is as Setup found it before, or holds
-the table written for this machine and this serial, this machine's own,
-written again, and another machine's to any other. A disk the power cut
-tore within that table reads as partitions, never as another machine's.
+the table written for this machine and this serial, which reads as this
+machine installed only where every mark step 7 names is there and
+otherwise as recognised, erased once the name of the machine its ESP
+names, or where none can be read its serial, is typed out; to any other
+machine chosen it is another machine's. A disk the power cut tore within that table reads as partitions, erased once its
+serial is typed out.
 
 ### On a machine with a screen
 
@@ -269,8 +320,10 @@ as the updater's unit that records the hardware does, and no socket of any
 family (`RestrictAddressFamilies=none`) -- a disk is waited for in udev's
 database, never on its netlink group, which root may not open (§12b); what it says on the console as well as in the journal
 (`StandardOutput=journal+console`), as the person at the machine reads it
-there; two hours at most (`RuntimeMaxSec=2h`), whose end is a stop like
-any other; stopped by `SIGTERM` in its own PID namespace, which the program
+there; two hours for writing, plus the 30 minutes its question may wait
+and the minute its disks are waited for (`RuntimeMaxSec=151min`), so
+that an answer given late never shortens the write, and whose end is a
+stop like any other; stopped by `SIGTERM` in its own PID namespace, which the program
 answers by ending at once (`X-AtomosStopAnswered=`).
 
 ## Tests
@@ -283,16 +336,19 @@ answers by ending at once (`X-AtomosStopAnswered=`).
 | `systemd::targets::tests::*` | L1 | The unit module's writer: the directives, and every refusal (a name that is not a target's, a target that requires nothing, a unit that is not a unit's name, a line that is two) |
 | `setup::tests::a_unit_is_kept_out_of_setup_by_the_parameter_atomos_init_admits` | L1 | The condition is the parameter `atomos-init` admits, and the firmware's variables are where it mounts them |
 | `setup::tests::a_member_is_named_as_the_claim_of_its_partition_finds_it` | L1 | A pool's member is one name in the image crate, `atomos-pools` and the configuration |
-| `tests/setup.rs` | L2 | What an image declares is its configuration's machine and pools, as the build writes the file; the install program's service in every image, wanted by the target, started as its program runs (`Type=exec`, `RuntimeMaxSec=2h`) and stopped by `SIGTERM`, said (`X-AtomosStopAnswered=`); every unit of a pool's and every mount of its datasets kept out of Setup |
+| `tests/setup.rs` | L2 | What an image declares is its configuration's machine and pools, as the build writes the file; the install program's service in every image, wanted by the target, started as its program runs (`Type=exec`, `RuntimeMaxSec=151min`) and stopped by `SIGTERM`, said (`X-AtomosStopAnswered=`); every unit of a pool's and every mount of its datasets kept out of Setup |
 | `atomos_installer::*` and `atomos-setup`'s own | L1 | The library's steps and the program's reading of what the machine started; property and fuzz (`read_installation`, `read_disk_holding`) of what it reads |
 | `installed_by_setup::atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name` | QEMU | The medium `atomos installer write` wrote of the machine's build and settings starts Setup by the machine's entry; Setup installs onto the blank disk its settings name, reaches nothing past the system's initialisation, writes a boot entry first, and the disk it wrote starts alone, the version built, every claim holding -- among them `updates:slot` (its `IMAGE_VERSION` the started UKI's) and `identity:image_id` (the machine it is) |
 | `installed_by_setup::atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written` | QEMU | The breaker: settings that name the disk Setup runs from are refused as in use, the disk's table as it was, and once systemd took the failure nothing of Setup's after the way out -- neither a line of the program's nor a status line of systemd's naming its unit |
 | `installed_by_setup::a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen` | QEMU | The medium started with nothing chosen: its menu shows every machine and no countdown, and the disk its settings name stays blank |
-| `installed_by_setup::atomos_setup_refuses_a_disk_installed_for_another_machine_before_anything_is_written` | QEMU | Roadmap M8.50: the medium chosen for `box` beside a disk holding `other`'s installation names the disk (`sda: QEMU HARDDISK, 24.0 GiB, serial TEST-DISK-1`) and what it holds, refuses it with `disk-of-another-machine`, nothing of Setup's after the way out -- neither a line of the program's nor a status line of systemd's naming its unit -- the disk's table and ESP as they were |
-| `installed_by_setup::atomos_setup_installs_the_chosen_machine_s_own_disk_again` | QEMU | A disk holding `box`'s own installation, named as such, installed again: a machine's ID drawn anew, the operator's settings on its ESP |
-| `atomos-setup`'s `a_disk_of_another_machine_s_installation_is_refused_and_the_machine_s_own_installed_again`, `each_disk_is_named_with_what_it_holds_before_one_of_another_machine_is_refused`, `what_stops_setup_is_said_with_the_way_out_last`, `setup_writes_exactly_where_no_disk_is_another_machine_s` | L1, property | The refusal end to end over a disk image (the ESP read back unchanged), its words, the way out last, and for any machine and any disks Setup goes on exactly where none is another machine's |
+| `installed_by_setup::atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfirmed` | QEMU | Roadmap M8.50 as amended 2026-12-29: the medium chosen for `box` beside a disk holding `other`'s installation, and beside one of a DOS table, names the disk (`sda: QEMU HARDDISK, 24.0 GiB, serial TEST-DISK-1`) and what it holds and asks for the name found on it, `other`, or its serial, `TEST-DISK-1`; `box` typed by habit, or Enter alone, writes nothing (`erasure-unconfirmed`), nothing of Setup's after the way out, the whole disk's digest as it was |
+| `installed_by_setup::atomos_setup_erases_the_chosen_machine_s_own_disk_once_its_name_is_typed_out` | QEMU | A disk holding `box`'s own installation is said as `box` installed, the update that keeps its data offered first; `box` typed on the keyboard installs it anew, saying what it erased: a machine's ID drawn anew, the operator's settings on its ESP -- the breaker of the next row |
+| `installed_by_setup::atomos_setup_keeps_an_installed_machine_s_data_on_enter` | QEMU | Realuse-r4-1: Setup installs `box`; started from its disk, `box` keeps a file in its home dataset (an operator's test, `cp`); the medium started again, Enter pressed: Setup says `box`, its version and its pool, offers the update first and writes nothing -- the whole disk's digest as it was -- and `box` started from its disk again reads its file of the same digest |
+| `installed_by_setup::the_keep_scenario_s_oracles_turn_red_once_the_name_is_typed` | QEMU | The breaker of the keep test (the independent review, finding 6): the same scenario with `box` typed at the question turns both of its oracles red -- the whole disk's digest changes, and `box` started from its disk no longer finds its file |
+| `atomos_installer::erasure::tests::every_disk_that_holds_anything_is_said_and_erased_only_by_each_word_typed`, `atomos_installer::contents::tests::this_machine_s_installation_is_every_part_of_it_read_never_its_table_alone`, `atomos-setup`'s `a_question_says_how_long_it_waits_and_until_when_and_unanswered_writes_nothing`, `atomos-tui`'s `a_confirmation_beside_a_log_waits_its_time_and_takes_nothing_typed_before_it`, `atomos-cli`'s `atomos_install_asks_the_one_erasure_s_questions_and_its_old_question_is_gone`, `atomos-modules`' `setup_s_limit_is_its_writing_s_two_hours_after_its_longest_waits` and `a_service_that_reads_the_console_and_is_handed_a_socket_is_refused` | L1 | The independent review's findings: this machine installed only where every part of it is read; one confirmation for Setup and `atomos install`; the question bounded at 30 minutes, type-ahead thrown away, the write keeping its two hours; the console never beside a socket |
+| `atomos-setup`'s `nothing_a_disk_holds_is_written_over_until_its_word_is_typed_out`, `a_machine_installed_already_is_offered_the_update_that_keeps_its_data_first`, `anything_else_a_disk_holds_is_named_and_erased_only_by_the_name_found_or_its_serial`, `what_stops_setup_is_said_with_the_way_out_last`, `setup_writes_over_what_a_disk_holds_exactly_where_each_disk_s_word_was_typed`; `atomos_installer::erasure::tests::*` | L1, property | The case decided once over a disk image (its ESP read back unchanged until the word is typed), the update offered first, each disk's word -- the name found, the serial where none -- and the words said; for any disk the installer's own writer laid out, the case it was laid out for |
 | `atomos_installer::contents::tests::*` | L1, property | What a disk holds, read over tables laid out as files -- none, DOS, another system's, atomos of a machine its ESP names, by settings of another form too, of none, a member alone, damaged, an ESP past the disk's end, in 512- and 4096-byte sectors, through whole blocks as a device is -- and for any disk laid out, read back as laid |
-| `atomos-setup`'s `a_stop_before_the_first_write_says_nothing_was_written_and_one_after_how_far_it_came`, `a_disk_a_stop_cut_short_is_not_taken_as_installed_and_its_next_start_installs_it_again` | L1 | Stopped before its first write, Setup says nothing was written, and while it waited that its next start is Setup's; stopped from the first write on, which disks it wrote over and that the machine is not taken as installed; a disk written past its table and into its ESP is this machine's own, another machine's to any other, no installed mark, and installed again whole by the next start |
+| `atomos-setup`'s `a_stop_before_the_first_write_says_nothing_was_written_and_one_after_how_far_it_came`, `a_disk_a_stop_cut_short_is_not_taken_as_installed_and_its_next_start_asks_to_erase_it` | L1 | Stopped before its first write, Setup says nothing was written, and while it waited that its next start is Setup's; stopped from the first write on, which disks it wrote over and that the machine is not taken as installed; a disk written past its table and into its ESP is this machine's own, another machine's to any other, no installed mark, and installed again whole by the next start once its name is typed out |
 | `atomos_installer::installation::stop`'s tests, and `a_stop_ends_the_installation_at_once_and_says_how_far_it_came` (`tests/stop.rs`, its own program on its one thread, run again as a child) | L1 | `SIGTERM` sent to the process ends it at once from the stop's own thread while the main thread waits, with status 1 and what the front end said last as its last line; a descriptor that reads no stop is said and ends nothing |
 | `systemd_runs::a_stop_reaches_the_first_process_of_a_pid_namespace_by_the_signal_it_takes` (atomos-modules) | L1 | Root's install case, the first of its own PID namespace, is stopped by `SIGTERM` and says why (`X-AtomosStopAnswered=`), never `KillSignal=SIGKILL` |
 | `atomos_installer::installation::tests::a_front_end_is_refused_by_the_compiler_only_for_saying_nothing_of_how_it_confirms` | L1 | `FrontEnd::confirmed` has no default: the documentation's `compile_fail` front end and its compiling twin differ by that method alone |
@@ -301,17 +357,37 @@ answers by ending at once (`X-AtomosStopAnswered=`).
 
 ## Pitfalls
 
-- **Setup installs onto the disks its settings name, and asks nothing
-  once a machine is chosen**: the medium's menu waits for the choice and
-  starts nothing by itself (`timeout menu-force`, decision 0133 as amended
-  2026-12-27), the choice the consent; once chosen, the settings are the
-  operator's word -- the disk Setup runs from is refused, one that holds
-  another machine's atomos installation is refused, and every other is
-  written, each named with what it holds first. A blank disk, or one that
-  holds another system's partitions, is written over: the console names
-  it, and nobody is asked. Whose installation a disk holds is its table's
-  GUID, never its settings' name: a class's device's names none, and
-  settings may be damaged or gone.
+- **Setup installs onto the disks its settings name, and asks only
+  before it erases what a disk holds** (roadmap M8.50 as amended
+  2026-12-29 and 2026-12-30, realuse-r4-1): the medium's menu waits for
+  the choice and starts nothing by itself (`timeout menu-force`, decision
+  0133 as amended 2026-12-27 and 2026-12-30); once chosen, the settings
+  are the operator's word -- the
+  disk Setup runs from is refused, a blank disk -- no table, no format's
+  signature where it keeps one (`atomos_pools_model::signatures`, the one
+  table of them), its first and last mebibyte noughts: a positive finding,
+  `Holds::Nothing` -- is written, named first,
+  and nobody is asked. A disk that holds anything is erased only by its
+  word typed out at the console: the machine's own name on its own
+  installation, after the update that keeps its data is offered first;
+  the name found on another machine's, never the one installed, which a
+  habit would type; the disk's serial where it names no machine. With
+  nobody at the console, nothing is written: the question waits 30
+  minutes, said with the time it ends, and ends unanswered; a bundle that
+  names a disk to erase is 05-setupbundle's. That a disk holds this
+  machine's installation is read from all its marks together -- its
+  table's GUID, the machine's ID on its ESP, a UKI there the running
+  image's signers admit, a pool member's labels, and the settings there
+  where they name a machine -- never from its settings' name alone: a
+  class's device's names none, and settings may be damaged or gone. Any
+  mark missing, the disk is recognised and asked for as another's is; the
+  machine found on another's is the name its ESP's settings give, where it
+  can be typed. `atomos install` asks the same questions through the same
+  code (`atomos_installer::erasure`), its own question of the installed
+  machine's name gone. Before 2026-12-29 another machine's installation
+  was refused outright and the machine's own installed again unasked: the
+  coordinator's ruling 3 of realuse-r4-1 put every disk that holds
+  anything under one question.
 - **The writer lays each disk out in memory first**: the program's
   directory of `/run`, on a tmpfs of a fifth of the RAM, holds a disk's
   image before it is written, and the system is held whole in memory. A

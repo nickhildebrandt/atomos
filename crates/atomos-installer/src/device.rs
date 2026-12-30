@@ -821,19 +821,26 @@ impl Device {
 impl Admitted<Device> {
     /// What the disk holds before it is written over ([`crate::contents`]):
     /// read through what was admitted -- a device past the page cache, as
-    /// it was opened, a file as it is -- never through its name again.
+    /// it was opened, a file as it is -- never through its name again; the
+    /// versions on it those of the UKIs `signers` vouch for.
     ///
     /// # Errors
     ///
     /// What the disk said where it could not be read.
-    pub fn holds(&self) -> Result<crate::contents::Holds, Error> {
+    pub fn holds(
+        &self,
+        signers: Option<&atomos_image::signed_data::Vouching>,
+    ) -> Result<crate::contents::Holds, Error> {
         match &self.disk {
             Disk::Device(device) => crate::contents::read(
                 &direct::Direct::new(&device.out.file, device.out.alignment),
                 self.sector,
                 self.bytes,
+                signers,
             ),
-            Disk::FileStandIn(file) => crate::contents::read(file, self.sector, self.bytes),
+            Disk::FileStandIn(file) => {
+                crate::contents::read(file, self.sector, self.bytes, signers)
+            }
         }
         .said("reading what the disk holds before it is written over")
     }

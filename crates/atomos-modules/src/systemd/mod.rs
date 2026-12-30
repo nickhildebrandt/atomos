@@ -68,8 +68,8 @@ use atomos_modulekit::rootfs::{Entry, Rootfs, UnitGrant};
 // its walls: one manifest per program's (decision 0323). Callers name
 // them by the crate that owns them (§5d rule 11).
 use atomos_program_manifest::{
-    AddressFamily, BUS_DIRECTORY, Command, DevSeen, Exception, Failing, GroupAccess, Kind, Limits,
-    NOTIFY_SOCKET, Output, Patience, Pids, Preserved, ProgramManifest, Restart, Root,
+    AddressFamily, BUS_DIRECTORY, Command, DevSeen, Exception, Failing, GroupAccess, Input, Kind,
+    Limits, NOTIFY_SOCKET, Output, Patience, Pids, Preserved, ProgramManifest, Restart, Root,
     SESSION_UNSET, Screen, Session, Shown, Slice, Stopped, Succeeding, User, facts,
 };
 use atomos_secret::credential::NOT_GIVEN;
@@ -693,6 +693,11 @@ fn streams(part: &mut Part, service: &Service) {
     if service.program.standard_output == Output::JournalAndConsole {
         // The result, where somebody at the machine reads it.
         part.directive("StandardOutput", "journal+console");
+    }
+    if service.program.standard_input == Input::Console {
+        // What a person at the machine answers, on the console it reads.
+        part.directive("TTYPath", "/dev/console");
+        part.directive("StandardInput", "tty");
     }
     if service.listening.is_some() {
         part.directive("StandardInput", "socket");

@@ -489,6 +489,19 @@ fn unsayable_reach(network: Network) -> Option<String> {
 /// limit no socket keeps, an owner that is root -- whose a socket is where
 /// none is named -- or no account's name.
 fn unsayable_listening(service: &Service) -> Option<String> {
+    // One standard input: the console a person answers on, or the socket
+    // its unit hands it -- systemd takes the last `StandardInput=` it reads,
+    // and would read the other without a word (the independent review of
+    // realuse-r4-1, finding 8).
+    if service.program.standard_input == atomos_program_manifest::Input::Console
+        && (service.listening.is_some() || service.accepting.is_some())
+    {
+        return Some(
+            "it reads the console a person answers on and is handed a socket as its standard \
+             input: one standard input, one way"
+                .to_owned(),
+        );
+    }
     if let Some(accepting) = &service.accepting {
         if service.listening.is_some() {
             return Some(
