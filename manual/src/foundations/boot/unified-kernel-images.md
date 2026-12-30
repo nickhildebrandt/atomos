@@ -183,11 +183,16 @@ seal its secrets to an empty PCR 12.
   [Troubleshoot a boot](../../guides/installing/troubleshoot-a-boot.md)
   describes.
 - systemd-boot sorts its entries by a *sort key*, the `IMAGE_ID=` (else
-  `ID=`) of each entry's `.osrel`, and an entry without one after every
-  entry with one. Setup's profile carries its own `.osrel`, the image's
-  without those two fields, so the system of every version comes first and
-  is the entry started by default. This matters most while an update is on
-  trial: systemd-boot 257 takes the boot counts out of the counted file's
+  `ID=`) of each entry's `.osrel`, before their versions, and an entry
+  without one after every entry with one. The system's `.osrel` says one
+  sort key for every machine and version, `ID=atomos`, and no `IMAGE_ID=`
+  -- the image's own `os-release` keeps the machine's name there -- so that
+  the newest version starts first and the one before it next, however the
+  machine was named when each was built. Setup's profile carries its own
+  `.osrel`, the image's without those two fields, so the system of every
+  version comes first and is the entry started by default. This matters
+  most while an update is on trial: systemd-boot 257 takes the boot counts
+  out of the counted file's
   entry names, and with them `@setup`, and by name alone would put Setup
   first.
 

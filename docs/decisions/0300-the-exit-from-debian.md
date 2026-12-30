@@ -9,7 +9,8 @@ points 7 and 12); amended 2026-12-27 by the owner (D-20261227-1045-3;
 point 4: util-linux's programs come from util-linux); amended 2026-12-28
 by the owner (2026-12-27 09:45, D-20261227-0946; point 2, the runtime); amended
 2026-12-28 by the owner (D-20261227-2310; point 4: util-linux as its maker
-builds it, fdisk included); accepted
+builds it, fdisk included); amended 2026-12-30 by the coordinator's brief
+fixedsortkey (point 11: the boot menu's one sort key, M9.105); accepted
 2026-12-23 -- decided by the owner (voice, 2026-12-23: 02:06, 02:29, 02:37, 02:41, 02:43, 02:51, 02:54,
 03:53, 03:55, 04:01, 04:09, 04:13, 04:17, 04:22, 04:26, 04:39, 06:52; his direction of ~04:12: the
 exit starts now, second after CI in Rust); the plan's details
@@ -567,6 +568,14 @@ commands (0299) are estimated in their own record.
     and the user agents that read them say atomos with atomos's version
     (M24.56). This replaces the earlier choice to keep the distribution's
     names in os-release.
+    *Amended 2026-12-30* (roadmap M9.105, the block fixedsortkey; the
+    escape ledger's ESC-21): **the boot menu sorts every image by atomos's
+    ID.** `IMAGE_ID`, the machine's name, stays in the image's own
+    `os-release` for whoever on the running system asks which machine it
+    is; the system's `.osrel` in its UKI says `ID=atomos` and no
+    `IMAGE_ID`, so that systemd-boot's sort key is one word for every
+    machine and version and a renamed machine starts its newest version
+    (REQ-BOOT-257).
 12. **Debian remains only in the dev environments** (and, since
     2026-12-24, as the build environment that gives tools, point 2). **(owner, 02:29,
     04:09)** A command makes, lists and enters environments of the current

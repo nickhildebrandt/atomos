@@ -442,13 +442,49 @@ impl Esp {
             .any(|(of, path)| of == version && count_of(path).is_some_and(Count::on_trial)))
     }
 
-    /// Where the UKI of `version` is with `count` -- `+3-0`, or none -- in
-    /// its name.
-    fn counted_as(&self, version: &str, count: Option<Count>) -> PathBuf {
-        let name = disk::boot_image(version);
-        let count = count.map_or_else(String::new, |count| count.to_string());
-        self.at
-            .join(format!("{}{count}.efi", name.trim_end_matches(".efi")))
+    /// The name [`Self::put_in_place`] gives the UKI of `version`,
+    /// `atomos_<version>+3-0.efi`, on trial with three tries to count: what
+    /// systemd-boot's entries of it are read by.
+    #[must_use]
+    pub fn placed(version: &str) -> String {
+        format!(
+            "{}{}.efi",
+            disk::version_name(version),
+            Count::new_version()
+        )
+    }
+
+    /// The entries systemd-boot makes of the UKIs of `version` here, each
+    /// read by the one model of its menu
+    /// ([`atomos_image::boot_entries::of_uki`]) only as far as the menu
+    /// reads it ([`atomos_image::uki::menu_part`]): its headers, `.osrel`
+    /// and `.profile` sections, never the tens of megabytes beside them.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the UKIs' directory does not list or a UKI does
+    /// not read.
+    pub fn entries_of(
+        &self,
+        version: &str,
+    ) -> Result<Vec<atomos_image::boot_entries::Entry>, Error> {
+        use std::os::unix::fs::FileExt as _;
+        let mut entries = Vec::new();
+        for (_, path) in self
+            .images_of_versions()?
+            .into_iter()
+            .filter(|(of, _)| of == version)
+        {
+            let part = std::fs::File::open(&path)
+                .and_then(|file| file.metadata().map(|meta| (file, meta.len())))
+                .and_then(|(file, length)| {
+                    atomos_image::uki::menu_part(length, |at, into| file.read_exact_at(into, at))
+                })
+                .map_err(io("reading", &path))?;
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            entries.extend(atomos_image::boot_entries::of_uki(&name, &part));
+        }
+        Ok(entries)
     }
 
     /// The state of the boot that runs as a version on trial, counted in the
@@ -737,7 +773,7 @@ impl Esp {
     /// left as it is, the staged file taken away.
     pub fn put_in_place(&self, version: &str) -> Result<PathBuf, Error> {
         let staged = self.staged(version);
-        let path = self.counted_as(version, Some(Count::new_version()));
+        let path = self.images().join(Self::placed(version));
         let renamed = moved_durably(Name::path(&staged), Name::path(&path), Existing::Refused);
         let taken = renamed
             .as_ref()

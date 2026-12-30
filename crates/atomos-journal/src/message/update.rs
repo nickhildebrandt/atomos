@@ -748,6 +748,26 @@ messages! {
         finding: None,
     };
 
+    /// A version pushed is refused as the boot loader would not start it
+    /// first (decision 0067, amended 2026-12-30).
+    UPDATE_RANKED_BEHIND = Message {
+        id: 0x93c9_3bd9_0cb1_44e9_816b_3795_039a_1a75,
+        name: "update-ranked-behind",
+        subject: "An update is refused as the boot loader would not start it first",
+        explanation: "systemd-boot ranks its entries by their sort key before their \
+                      version, and would rank the system of the version pushed after an \
+                      entry already on the machine -- the version that runs, or the \
+                      pushed image's own atomos Setup -- or would make no entry of it at \
+                      all: put in place, it would never start by itself. Nothing is \
+                      written, and the version that runs stays. The entry names the entry \
+                      ranked before it and both sort keys.",
+        remedy: "Where the version that runs is sorted by another key than `atomos`, \
+                 install the machine anew with atomos Setup from a medium of the version \
+                 pushed; otherwise push an image built by atomos, whose system is sorted \
+                 by `atomos`.",
+        finding: None,
+    };
+
     /// A push is not taken: nothing is written now, and nothing is wrong.
     UPDATE_NOT_TAKEN = Message {
         id: 0x5167_f9a1_c00e_476e_9065_3939_72f5_8e67,

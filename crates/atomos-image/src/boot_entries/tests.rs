@@ -12,8 +12,8 @@ use std::cmp::Ordering;
 use atomos_testkit::uki::{of_version, profiled, release_of, said, with_release};
 
 use super::{
-    Entry, Error, Kind, Tries, assignments, compare, described, of_conf, of_uki, ranked, sort_key,
-    started, titles, unified,
+    Entry, Error, Kind, Picked, Tries, assignments, compare, described, of_conf, of_uki, ranked,
+    started, titles, unified, unkeyed,
 };
 
 /// A moment of a build: the version of the UKI that runs.
@@ -480,9 +480,9 @@ fn a_uki_s_entries_are_read_from_its_osrel_and_its_profiles_as_systemd_boot_read
     );
 }
 
-/// Verifies: REQ-BOOT-216. Technique: partition. Oracle: relation.
+/// Verifies: REQ-BOOT-216. Technique: partition. Oracle: specification.
 #[test]
-fn the_sort_key_another_entry_is_given_is_the_one_the_uki_s_entry_ranks_by() {
+fn a_uki_s_entry_is_sorted_by_its_last_image_id_else_its_last_id() {
     // `bootspec_pick_name_version_sort_key`: the last assignment, an empty
     // `IMAGE_ID` kept, and none where the system is named nowhere.
     let cases: [(&str, Option<&str>); 6] = [
@@ -500,7 +500,6 @@ fn the_sort_key_another_entry_is_given_is_the_one_the_uki_s_entry_ranks_by() {
         let entry = of_uki("atomos_1.efi", &with_release(release, ""))
             .into_iter()
             .next();
-        assert_eq!(sort_key(release.as_bytes()).as_deref(), key, "{release}");
         assert_eq!(
             entry.and_then(|entry| entry.sort_key).as_deref(),
             key,
@@ -969,4 +968,73 @@ fn every_state_a_cut_in_an_update_leaves_starts_the_version_that_ran_or_the_new_
         .expect("no tie")
         .expect("an entry");
     assert_eq!((first.file.as_str(), first.tries), ("ATOMOS~1.EFI", None));
+}
+
+/// The sort key systemd-boot gives an entry whose `.osrel` says `release`.
+fn keyed_by(release: &[u8]) -> Option<String> {
+    Picked::of(&assignments(release, b"="))?.sort_key
+}
+
+/// Verifies: REQ-BOOT-257, REQ-BOOT-18. Technique: partition. Oracle: specification.
+#[test]
+fn an_unkeyed_release_says_no_sort_key_and_keeps_every_other_line_systemd_boot_reads() {
+    // Every line systemd-boot takes a sort key from left out -- either
+    // key, assigned once or more, quoted, empty, after a carriage return
+    // -- and every other it reads kept, a blank line and what follows a
+    // NUL being nothing to it; a line whose key it reads as another,
+    // `IMAGE_ID =x`, left out too, as `bootctl` takes the blanks off a
+    // key and reads it as the sort key; `IMAGE_IDS=` and a comment kept.
+    let release = b"# a comment\n  PRETTY_NAME=\"atomos 0.1.0\"  \nIMAGE_ID=laptop\r\
+                    ID='atomos'\n\nIMAGE_ID=\nIMAGE_ID =x\n\tID\t=y\nIMAGE_IDS=z\nIMAGE_VERSION=1\0ID=after\n";
+    let kept = unkeyed(release);
+    assert_eq!(
+        String::from_utf8(kept.clone()).expect("text"),
+        "# a comment\nPRETTY_NAME=\"atomos 0.1.0\"\nIMAGE_IDS=z\nIMAGE_VERSION=1\n"
+    );
+    assert_eq!(keyed_by(&kept), None);
+    assert_eq!(keyed_by(&[kept.as_slice(), b"NAME=n\n"].concat()), None);
+    assert_eq!(
+        keyed_by(&[kept.as_slice(), b"ID=atomos\n"].concat()).as_deref(),
+        Some("atomos")
+    );
+    assert_eq!(unkeyed(&kept), kept, "unkeyed again, the same");
+    assert_eq!(unkeyed(b""), b"");
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-BOOT-257, REQ-BOOT-18. Technique: property. Oracle: invariant.
+    #[test]
+    fn whatever_a_release_says_unkeyed_it_ranks_by_the_key_written_after_it(
+        lines in proptest::collection::vec(
+            "(IMAGE_ID|ID|NAME|PRETTY_NAME|IMAGE_VERSION| ID|#ID|IMAGE_ID )(=| =|==)?[ a-z\"']{0,6}[ \t]*",
+            0..8,
+        ),
+        breaks in proptest::collection::vec("\n|\r|\r\n|\0", 8),
+        key in "[a-z]{1,8}",
+    ) {
+        let release = lines
+            .iter()
+            .zip(&breaks)
+            .fold(String::new(), |mut release, (line, end)| {
+                release.push_str(line);
+                release.push_str(end);
+                release
+            });
+        let kept = unkeyed(release.as_bytes());
+        proptest::prop_assert_eq!(keyed_by(&kept), None, "{:?}", release);
+        let written = [kept.as_slice(), format!("ID={key}\n").as_bytes()].concat();
+        proptest::prop_assert_eq!(keyed_by(&written), Some(key), "{:?}", release);
+        // What else systemd-boot reads of it, the same: every line but one
+        // whose key, as `bootctl` reads it without its blanks, is a sort
+        // key's.
+        let rest = |text: &[u8]| -> Vec<(String, String)> {
+            assignments(text, b"=")
+                .into_iter()
+                .filter(|(key, _)| !matches!(key.trim_matches([' ', '\t']), "IMAGE_ID" | "ID"))
+                .collect()
+        };
+        proptest::prop_assert_eq!(rest(&kept), rest(release.as_bytes()));
+    }
 }

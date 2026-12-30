@@ -154,9 +154,9 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
 /// The test image ([`signed_test_image`]), built into `at`, on a disk
 /// around it in `at` with the trial armed on its ESP: the disk, and the
 /// entry, its placeholders filled as the harness fills them -- the sort key
-/// systemd-boot gives the UKI, its os-release's `IMAGE_ID`, else its `ID`;
-/// the UKI's path on the ESP as systemd-boot names it; and the image's own
-/// command line.
+/// systemd-boot gives the UKI's system, read out of the UKI by the one
+/// model of its menu (`atomos_image::boot_entries`); the UKI's path on the
+/// ESP as systemd-boot names it; and the image's own command line.
 fn armed(at: &Path) -> (PathBuf, String) {
     let fitted = signed_test_image(at);
     let carried = |section: atomos_image::uki::Section| {
@@ -167,19 +167,20 @@ fn armed(at: &Path) -> (PathBuf, String) {
         .trim()
         .to_owned()
     };
-    let released = carried(atomos_image::uki::Section::OsRelease);
-    let sort_key = released_as(&released, "IMAGE_ID")
-        .or_else(|| released_as(&released, "ID"))
-        .unwrap_or_else(|| panic!("an os-release that names the image:\n{released}"));
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
     let version = atomos_engine::manifest::version(&record)
         .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    let uki = atomos_image::disk::boot_image(&version);
+    let sort_key =
+        atomos_image::boot_entries::of_uki(uki.rsplit('/').next().unwrap_or_default(), &fitted)
+            .into_iter()
+            .find(|entry| entry.profile == 0)
+            .and_then(|entry| entry.sort_key)
+            .unwrap_or_else(|| panic!("a system whose .osrel says a sort key"));
+    assert_eq!(sort_key, atomos_engine::deliver::SORT_KEY);
     let entry = TRIAL
-        .replace("@SORT_KEY@", sort_key)
-        .replace(
-            "@UKI@",
-            &format!("/{}", atomos_image::disk::boot_image(&version)),
-        )
+        .replace("@SORT_KEY@", &sort_key)
+        .replace("@UKI@", &format!("/{uki}"))
         .replace("@OPTIONS@", &carried(atomos_image::uki::Section::Cmdline));
     assert!(
         !entry.contains('@'),
@@ -196,19 +197,6 @@ fn armed(at: &Path) -> (PathBuf, String) {
         }],
     );
     (disk, entry)
-}
-
-/// The value of `key` in the os-release `released`, as systemd-boot reads
-/// it: unquoted, and nothing where it is empty.
-fn released_as<'a>(released: &'a str, key: &str) -> Option<&'a str> {
-    released.lines().find_map(|line| {
-        let value = line.trim().strip_prefix(key)?.strip_prefix('=')?;
-        let unquoted = ['"', '\'']
-            .into_iter()
-            .find_map(|quote| value.strip_prefix(quote)?.strip_suffix(quote))
-            .unwrap_or(value);
-        Some(unquoted).filter(|value| !value.is_empty())
-    })
 }
 
 /// That `said` -- up to the machine starting again, its console and its
