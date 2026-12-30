@@ -13,7 +13,7 @@
 //! ([`atomos_camera_model::capture`]), and what the window shows -- its
 //! page, the shutter's look and which actions are enabled -- follows from
 //! the state alone; each state it comes to it says in the journal
-//! ([`said_state`]).
+//! ([`State::said`]).
 //!
 //! The window is split by concern: this module follows the cameras and
 //! shows the state; `capture` takes pictures and videos, after a
@@ -48,7 +48,8 @@ use atomos_encoding::unit::Unit;
 use atomos_journal::Priority;
 use atomos_journal::message::camera::{
     CAMERA_CAMERAS_NOT_LISTED, CAMERA_DECODER_REPLACED, CAMERA_FAILED, CAMERA_FRAME_PATH,
-    CAMERA_PORTAL_ABSENT, CAMERA_PORTAL_APPEARED, CAMERA_PORTAL_NOT_ASKED, CAMERA_WINDOW_STATE,
+    CAMERA_FRAMES_COUNTED, CAMERA_PORTAL_ABSENT, CAMERA_PORTAL_APPEARED, CAMERA_PORTAL_NOT_ASKED,
+    CAMERA_WINDOW_STATE, Counted, said_frames,
 };
 use atomos_microphones::Microphones;
 use gstreamer::prelude::DeviceExt as _;
@@ -221,7 +222,12 @@ impl Window {
     }
 
     /// Asks the portal for the camera, and starts following the
-    /// microphones, after the window's first frame.
+    /// microphones, after the window's first frame. The window's first
+    /// state, asking, is said in the journal as the asking begins -- it is
+    /// no state the window comes to, so no change says it --, so that
+    /// whoever reads the journal (the hardware harness answering the
+    /// portal's dialog as the machine's person, `camera-path`) knows the
+    /// asking from its start, not only once it is answered.
     pub fn open(&self) {
         self.imp().microphones.start(self.devices().microphones);
         let Some(connection) = self
@@ -231,6 +237,7 @@ impl Window {
             self.unreachable(&portal::Error::Disconnected);
             return;
         };
+        atomos_journal::say(Priority::Info, &CAMERA_WINDOW_STATE, self.state().said());
         self.ask(&connection);
     }
 
@@ -714,8 +721,21 @@ impl Window {
     }
 
     /// The mode changed: codes are read in the code mode alone, and the
-    /// controls follow.
+    /// controls follow. The frames the camera sent the viewfinder so far
+    /// are said ([`CAMERA_FRAMES_COUNTED`]), so that a reader of the
+    /// journal -- the hardware harness's `camera-path`, which changes the
+    /// mode as a person does -- holds them against the frames the screen
+    /// showed.
     fn mode_changed(&self) {
+        if let Some(pipeline) = self.pipeline() {
+            atomos_journal::say(
+                Priority::Info,
+                &CAMERA_FRAMES_COUNTED,
+                said_frames(Counted::Viewed {
+                    sent: pipeline.received(),
+                }),
+            );
+        }
         self.read_codes();
         self.shown();
     }
@@ -728,7 +748,7 @@ impl Window {
         let state = states::after(before, self.mode(), event);
         imp.state.set(state);
         if state != before {
-            atomos_journal::say(Priority::Info, &CAMERA_WINDOW_STATE, said_state(state));
+            atomos_journal::say(Priority::Info, &CAMERA_WINDOW_STATE, state.said());
         }
         self.rested();
         self.shown();
@@ -878,16 +898,4 @@ impl Window {
         }
         glib::Propagation::Stop
     }
-}
-
-/// What the window says in the journal, as
-/// [`CAMERA_WINDOW_STATE`], as it comes to `state`: `the window's state:
-/// <word>` ([`State::word`]). The page each state shows follows from it
-/// alone, so a reader of the journal knows the window's screen without
-/// looking at it -- the first screen of a camera answered or refused,
-/// absent or failed, which a test of the whole machine waits for by this
-/// entry before it looks.
-#[must_use]
-pub fn said_state(state: State) -> String {
-    format!("the window's state: {}", state.word())
 }
