@@ -78,7 +78,7 @@ pub(crate) fn asked(arguments: &[String]) -> Result<(), String> {
                 capabilities(),
                 std::fs::read_to_string(STATUS),
                 io_uring_creatable(),
-                std::io::stdout().lock(),
+                std::io::Stdout::lock(&std::io::stdout()),
             )
         })
         .map_err(|error| atomos_error::said(&error))

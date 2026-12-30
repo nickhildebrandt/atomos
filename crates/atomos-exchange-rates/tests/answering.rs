@@ -407,7 +407,7 @@ fn systemd_s_varlinkctl_speaks_with_the_answerer() {
     let answering = {
         let cache = cache.clone();
         std::thread::spawn(move || {
-            for stream in listener.incoming().take(questions) {
+            for stream in std::os::unix::net::UnixListener::incoming(&listener).take(questions) {
                 let stream = stream.expect("a connection");
                 answer(
                     stream,

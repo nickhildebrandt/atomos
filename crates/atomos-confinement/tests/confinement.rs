@@ -316,7 +316,10 @@ fn parent(layers: &[String]) -> ! {
         .recv_timeout(Timeout::Answer.duration())
         .unwrap_or_default();
     let process = process_of(&helper);
-    let _ = write!(std::io::stdout().lock(), "{process} {said}");
+    let _ = write!(
+        std::io::Stdout::lock(&std::io::stdout()),
+        "{process} {said}"
+    );
     std::process::exit(0)
 }
 

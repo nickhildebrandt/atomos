@@ -237,7 +237,7 @@ pub fn append_entry(
         clippy::disallowed_methods,
         reason = "the kit's one way to add a menu's entry, from a Label (R23.6)"
     )]
-    menu.append(Some(&translate(label.message())), Some(action));
+    gio::Menu::append(menu, Some(&translate(label.message())), Some(action));
 }
 
 /// Appends to `menu` the submenu `submenu`, its entry labelled `label`,

@@ -88,10 +88,10 @@ pub(super) fn a_recipe_is_built_behind_the_trait(work: &Path) {
         object: "object.o",
     };
     let log = atomos_testkit::heard::listen();
-    let built = recipe
-        .build(facility, &over)
+    let built = atomos_modulekit::recipes::XdpIngress::build(&recipe, facility, &over)
         .unwrap_or_else(|refusal| panic!("{}", refusal.0));
-    let heard = log.of(&atomos_journal::message::build::RECIPE_SAID);
+    let heard =
+        atomos_testkit::heard::Heard::of(&log, &atomos_journal::message::build::RECIPE_SAID);
     drop(log);
     assert_eq!(built.read("/object.o"), Some(&b"int program;\n"[..]));
     assert_eq!(built.read("/locale"), Some(&b"C.UTF-8\n"[..]));

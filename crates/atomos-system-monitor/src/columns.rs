@@ -229,7 +229,8 @@ impl Kept {
                 clippy::disallowed_methods,
                 reason = "the entry that shows or hides a column names the column (ci/owners.tsv)"
             )]
-            inner.menu.append(
+            gio::Menu::append(
+                &inner.menu,
                 Some(&column.title().unwrap_or_default()),
                 Some(&format!("{}.column-{word}", inner.prefix)),
             );

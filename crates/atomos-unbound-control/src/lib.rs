@@ -114,7 +114,7 @@ pub fn tell(socket: &Path, command: &Command, within: Duration) -> Result<Reply,
     let mut written = 0;
     while let Some(rest) = request.get(written..).filter(|rest| !rest.is_empty()) {
         written += bounded(deadline, within, |left| {
-            stream.set_write_timeout(Some(left))?;
+            UnixStream::set_write_timeout(&stream, Some(left))?;
             stream.write(rest)
         })?;
     }
@@ -122,7 +122,7 @@ pub fn tell(socket: &Path, command: &Command, within: Duration) -> Result<Reply,
     let mut chunk = [0; 4096];
     loop {
         let read = bounded(deadline, within, |left| {
-            stream.set_read_timeout(Some(left))?;
+            UnixStream::set_read_timeout(&stream, Some(left))?;
             stream.read(&mut chunk)
         })?;
         let Some(read) = chunk.get(..read).filter(|read| !read.is_empty()) else {

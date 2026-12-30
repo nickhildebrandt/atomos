@@ -365,7 +365,10 @@ fn the_public_display_is_never_asked_for_the_idle_notifier() {
             "serving de.ts13.atomos.SettingsDaemon",
         ),
     );
-    assert!(listener.accept().is_err(), "the public display asked");
+    assert!(
+        UnixListener::accept(&listener).is_err(),
+        "the public display asked"
+    );
     system.stop();
     seen(
         &said,
