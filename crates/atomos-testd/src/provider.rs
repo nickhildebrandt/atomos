@@ -1186,14 +1186,18 @@ pub(crate) mod tests {
         assert!(back.is_empty() || back.first() == Some(&21), "{back:?}");
     }
 
+    /// Requirement: the world's HTTPS takes dyndns2's update and says the
+    /// address asked from to a client of another's that offers one hybrid
+    /// key exchange alone -- the highest level's, and the middle level's --
+    /// and refuses one that offers a classical key alone, keeping nothing
+    /// it sent (D-20261227-1555-8). Technique: equivalence partitioning,
+    /// one group offered each time. Oracle: OpenSSL's own client, Debian's
+    /// pinned (decision 0077) -- the group it says it agreed, the alert it
+    /// was refused with (`handshake_failure`, RFC 8446 section 6.2) -- and
+    /// the provider's answer and record.
     #[test]
-    fn a_foreign_client_of_the_hybrid_is_served_and_one_of_a_classical_key_is_not() {
-        // Requirement: the world's HTTPS, which no longer stands behind
-        // socat's foreign TLS, is reached by a foreign client that offers the
-        // middle level's hybrid alone, and refuses one that offers a
-        // classical key alone (D-20261227-1555-8). Technique: OpenSSL's own
-        // client, one group offered each time; oracle: the group it says it
-        // agreed, and the provider's answer.
+    #[ignore = "an oracle: needs the pinned openssl, and unshare, and the mechanism stage runs it"]
+    fn the_provider_serves_openssl_s_client_over_either_hybrid_and_refuses_a_classical_key() {
         let temporary = workspace("foreign");
         let at = temporary.path();
         let _ = handed(
@@ -1204,7 +1208,7 @@ pub(crate) mod tests {
         );
         let authority = at.join("authority.pem");
         std::fs::write(&authority, certified(at, "dyndns.example.net")).expect("written");
-        let asked = |group: &str| {
+        let asked = |group: &str, request: &str| {
             let server = serving(&[
                 "127.0.0.1:0".to_owned(),
                 at.display().to_string(),
@@ -1216,13 +1220,17 @@ pub(crate) mod tests {
             // The request is typed by the run's own thread: a client the
             // server refused may end before it reads its input, and the
             // write of a request nobody reads any more is no failure -- the
-            // client's output says what it did.
-            let ran = atomos_testkit::run::Run::new("openssl")
+            // client's output says what it did. The client is the pinned
+            // environment's, an oracle's, never the machine's.
+            let words = atomos_testkit::oracle::words("openssl");
+            let (program, first) = words.split_first().expect("a program");
+            let ran = atomos_testkit::run::Run::new(program)
+                .args(first)
                 .args(["s_client", "-connect", &to.to_string()])
                 .args(["-servername", "dyndns.example.net", "-groups", group])
                 .args(["-tls1_3", "-verify_return_error", "-ign_eof", "-CAfile"])
                 .args([&authority])
-                .stdin(b"GET / HTTP/1.1\r\nHost: dyndns.example.net\r\n\r\n".to_vec())
+                .stdin(request.as_bytes().to_vec())
                 .output()
                 .expect("it ends");
             format!(
@@ -1231,11 +1239,32 @@ pub(crate) mod tests {
                 String::from_utf8_lossy(&ran.stderr)
             )
         };
-        let hybrid = asked("X25519MLKEM768");
-        assert!(hybrid.contains("X25519MLKEM768"), "{hybrid}");
-        assert!(hybrid.contains("HTTP/1.1 200 OK\r\n"), "{hybrid}");
-        let classical = asked("X25519");
-        assert!(!classical.contains("HTTP/1.1 200 OK"), "{classical}");
+        // office:pass:word, as Basic authentication writes it.
+        let update = |address: Ipv4Addr| {
+            format!(
+                "GET /nic/update?hostname=office.example.com&myip={address} HTTP/1.1\r\n\
+                 Host: dyndns.example.net\r\nAuthorization: Basic b2ZmaWNlOnBhc3M6d29yZA==\r\n\r\n"
+            )
+        };
+        for (group, address) in [
+            ("SecP384r1MLKEM1024", Ipv4Addr::new(203, 0, 113, 7)),
+            ("X25519MLKEM768", Ipv4Addr::new(203, 0, 113, 8)),
+        ] {
+            let kept = asked(group, &update(address));
+            assert!(
+                kept.contains(&format!("Negotiated TLS1.3 group: {group}\n")),
+                "{kept}"
+            );
+            assert!(kept.contains("HTTP/1.1 200 OK\r\n"), "{kept}");
+            assert!(kept.contains(&format!("\r\n\r\ngood {address}")), "{kept}");
+            assert_eq!(record(at), [address]);
+            let said = asked(group, "GET / HTTP/1.1\r\nHost: dyndns.example.net\r\n\r\n");
+            assert!(said.contains("\r\n\r\n127.0.0.1"), "{said}");
+        }
+        // A classical key alone: refused at the handshake, the update unread.
+        let refused = asked("X25519", &update(Ipv4Addr::new(192, 0, 2, 9)));
+        assert!(refused.contains("SSL alert number 40"), "{refused}");
+        assert_eq!(record(at), [Ipv4Addr::new(203, 0, 113, 8)]);
     }
 
     #[test]
