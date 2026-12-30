@@ -82,7 +82,14 @@
 //!   seen on is in the base's history and the run it failed in there shows
 //!   it, its evidence read by the driver ([`cited`],
 //!   [`crate::History::based`]) -- a security property the change itself
-//!   breaks never lands, and a row's word alone shows nothing.
+//!   breaks never lands, and a row's word alone shows nothing. Nor does a
+//!   change make a landed row of security of the base's one of no
+//!   security, read in its own tree alone as a release of it reads it: its
+//!   test traced away from security, its `verifies:` or its class changed,
+//!   or its requirement made another class's while its row stays, or its
+//!   test renamed, moved or removed while the base's list holds the row. A
+//!   security test that rightly ceases to be one changes its requirement
+//!   first, in the open, and its row goes with it.
 
 mod cases;
 mod trace;
@@ -1345,7 +1352,11 @@ pub(crate) const SECURITY: ChangeRule = ChangeRule {
             be read, of no trace by its kind and naming no requirement of the base's outside \
             security, sorted security, or not sorted -- stands but where the base's list holds \
             it already or the commit it was first seen on is in the base's history and its run \
-            there, read by the driver, shows it",
+            there, read by the driver, shows it; nor does a change make a landed row of security \
+            of the base's one of no security, its test traced away from security, its verifies: \
+            or its class changed, or its requirement made another class's while its row stays, \
+            or its test renamed, moved or removed -- a security test that rightly ceases to be \
+            one changes its requirement first, in the open, and its row goes with it",
     class: Class::Security,
     places: SECURITY_PLACES,
     compared: None,
@@ -1953,18 +1964,20 @@ pub enum Refused {
 }
 
 /// Every place of the change's last tree that breaks [`SECURITY`], on any
-/// day: a flaky row whose test may be one of security, and a landed row of
+/// day: a flaky row whose test may be one of security, a landed row of
 /// security ([`of_security`]) the change brings -- one the base's list does
 /// not hold already, and the driver did not find first seen on a commit of
 /// the base's history by the evidence of the run it names
-/// ([`crate::History::based`]).
+/// ([`crate::History::based`]) -- and a landed row of security of the
+/// base's the change makes one of no security ([`declassified`]).
 fn unguarded(end: &LastTree<'_>) -> Vec<Finding> {
     let tree = end.tree;
-    let Some(list) = text(tree, LIST) else {
-        return Vec::new();
-    };
+    let listed = text(tree, LIST).map_or_default(|text| read_each(&text).0);
+    let declassified = declassified(end, &listed);
+    if listed.flaky.is_empty() && listed.landed.is_empty() {
+        return declassified;
+    }
     let (change, before) = (trace::Reading::of(tree), trace::Reading::of(end.base));
-    let listed = read_each(&list).0;
     let mut found: Vec<Finding> = listed
         .flaky
         .iter()
@@ -2011,7 +2024,110 @@ fn unguarded(end: &LastTree<'_>) -> Vec<Finding> {
             ));
         }
     }
+    found.extend(declassified);
     found
+}
+
+/// The way a landed row of security leaves security, which every finding
+/// of [`declassified`] says (the coordinator's ruling of 2026-12-30).
+const IN_THE_OPEN: &str = "a landed row of security leaves security only in the open: a security \
+                           test that rightly ceases to be one changes its requirement first, in \
+                           the open, and its quarantine row goes with it";
+
+/// Every landed row of security of the base's list ([`of_security`], the
+/// base read alone) that the change makes one of no security, each a
+/// finding of [`SECURITY`] -- the base's row being the base's red, the
+/// check of the rows the change brings asks nothing of it:
+///
+/// - a row of its test the change's list holds that the change's last
+///   tree, read alone as a release of it reads it, finds of no security:
+///   its test traced away from security, its `verifies:` or its class
+///   changed, or its requirement made another class's;
+/// - its test, held by the base, held by the change's last tree no more:
+///   renamed, moved or removed, whether the change's list holds the row or
+///   not.
+///
+/// Each finding names what the change loses ([`lost`]). A row of security
+/// the change takes out while its test stays is mended, and no finding.
+fn declassified(end: &LastTree<'_>, listed: &Listed) -> Vec<Finding> {
+    let (tree, base) = (end.tree, end.base);
+    let Some(list) = text(base, LIST) else {
+        return Vec::new();
+    };
+    let before = trace::Reading::of(base);
+    let mut found = Vec::new();
+    for row in &read_each(&list).0.landed {
+        let Some(why) = of_security(base, base, row) else {
+            continue;
+        };
+        let test = &row.test;
+        let kept: Vec<&Landed> = listed
+            .landed
+            .iter()
+            .filter(|landed| landed.test == *test)
+            .collect();
+        if trace::found(base, test) && !trace::found(tree, test) {
+            found.push(finding(
+                SECURITY_ID,
+                LIST,
+                kept.first().map_or(0, |landed| landed.line),
+                format!(
+                    "{why}, as the base reads it, and the change renames, moves or removes its \
+                     test -- its function is found in no file of the test program {} of {} -- \
+                     while the base's list holds its row: {} -- {IN_THE_OPEN}; else mend it, its \
+                     row taken out, before a change of its own renames, moves or removes it",
+                    test.target,
+                    test.crate_name,
+                    lost(&before, row)
+                ),
+            ));
+        } else if let Some(landed) = kept
+            .iter()
+            .find(|landed| of_security(tree, tree, landed).is_none())
+        {
+            found.push(finding(
+                SECURITY_ID,
+                LIST,
+                landed.line,
+                format!(
+                    "{why}, as the base reads it, and the change's last tree, read alone as a \
+                     release of it reads it, finds it no red of security, so that it would hold \
+                     no release while it stands -- its test traced away from security, its \
+                     `verifies:` or its class changed, or its requirement made another class's: \
+                     {} -- {IN_THE_OPEN}",
+                    lost(&before, row)
+                ),
+            ));
+        }
+    }
+    found
+}
+
+/// What a change loses of a landed row of security of the base's whose
+/// trace and `verifies:` name no requirement of security there.
+const UNNAMED: &str = "the base traced it to no requirement of security, and the change loses the \
+                       base's reading of it";
+
+/// What a change loses of the landed row `row` of the base, of security
+/// there: each requirement of security its test's trace and its row's
+/// `verifies:` name, read in the base, `before`; or, where they name none,
+/// the base's reading of it.
+fn lost(before: &trace::Reading<'_>, row: &Landed) -> String {
+    let mut ids = trace::secured(before, &row.test);
+    if let Some(id) = &row.verifies
+        && before.is_security(id) == Some(true)
+        && !ids.contains(id)
+    {
+        ids.push(id.clone());
+    }
+    match ids.as_slice() {
+        [] => UNNAMED.to_owned(),
+        [id] => format!("the change loses {id}, the requirement of security it verified there"),
+        _ => format!(
+            "the change loses {}, the requirements of security it verified there",
+            ids.join(", ")
+        ),
+    }
 }
 
 #[cfg(test)]
