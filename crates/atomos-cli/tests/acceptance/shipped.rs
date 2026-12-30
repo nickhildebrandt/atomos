@@ -83,14 +83,14 @@ pub(crate) fn shipped_card(network: Network) -> Card {
 /// shipper's store is told beside the machine's own -- an authority it
 /// would take the receiver by, did it ask its store.
 pub(crate) fn certified_by_the_world() -> (String, String) {
-    let world = atomos_engine::world::signed(SystemTime::now(), &[RECEIVER.to_owned()])
-        .expect("the world's certificate");
-    let key = world
-        .clock
-        .find("-----BEGIN PRIVATE KEY-----")
-        .expect("the certificate's key beside it");
-    let (certificate, key) = world.clock.split_at(key);
-    (certificate.to_owned(), key.to_owned())
+    let certified = atomos_test_image::world::signed(SystemTime::now(), &[RECEIVER.to_owned()])
+        .expect("the world, signed")
+        .certified
+        .expect("its certificate");
+    (
+        certified.certificate,
+        certified.key.expose_secret().to_owned(),
+    )
 }
 
 /// The root of another project's internal CA, made for the occasion: one
