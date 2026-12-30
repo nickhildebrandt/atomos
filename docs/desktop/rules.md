@@ -4313,6 +4313,31 @@ cleared -- so that the target's later tests do not pay for it.
   | --- | --- | --- | --- | --- |
   | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md), amended 2026-12-24; M22.312; M22.739 | in force | interaction.operability | major | test: decision-table, scenario, fault-injection |
 
+- **R23.19 Find in a text** ([decision
+  0453](../decisions/0453-find-in-a-text-held-in-chunks-by-regex-automata-s-lazy-dfa.md);
+  D-20261224-1340). Find in a text an app holds in chunks -- the
+  Console's history, the Text Editor's documents -- is one engine's,
+  `atomos-find`, so that a query finds the same in each; an app's find
+  moves onto it with its own row, and no app adds a second. It finds a
+  literal or a regular expression, its case sensitive, insensitive or
+  smart -- any case until a capital letter is written, as the Console
+  searches today --, the next match after the cursor and the one before
+  it, wrapping round the text or stopping at its end. A match
+  is never empty, and one across the border of two chunks of the app's
+  text is one match; the text is walked where the app holds it, never
+  copied whole. The count is "n of m", and "1000+" past a thousand. Each
+  new query cancels the last before it reads another chunk, and the first
+  match of a literal -- the Console's search -- over a million lines comes
+  within 50 ms of processor time. A
+  query that cannot be searched for is said with its reason -- the place
+  a malformed expression fails at, a Unicode word boundary, an automaton
+  too large -- and an engine that gives up is said, never shown as no
+  match.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0453](../decisions/0453-find-in-a-text-held-in-chunks-by-regex-automata-s-lazy-dfa.md); M22.770 | in force | functional.correctness | major | test: property, partition, boundary, fault-injection; analysis: the fuzz targets' stage, the budget absolute-find-first-match of a literal's first match (measurement 0427), an expression's measured in decision 0453 |
+
 ## What this page adds to CONTRIBUTING
 
 | Rule | Extends | What it adds |

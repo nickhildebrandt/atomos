@@ -293,6 +293,7 @@ entered by the block that adds it.
 | [0448](../decisions/0448-a-machine-whose-battery-discharges-is-on-battery.md) | - | in force | REQ-POWER-23, REQ-POWER-24, R21.4 |
 | [0450](../decisions/0450-atomos-firewall-the-kernel-owner-of-the-packet-filter.md) | - | in force | REQ-FIREWALL-228, REQ-FIREWALL-229, REQ-FIREWALL-230, REQ-FIREWALL-231, REQ-NETLINK-44 |
 | [0451](../decisions/0451-selinux-is-atomos-s-mandatory-access-control.md) | - | in force | R18.5, REQ-SEC-261, REQ-SEC-262, REQ-SEC-263, REQ-SEC-264, REQ-SEC-265, REQ-SEC-266, REQ-SEC-267, REQ-SEC-268, REQ-SEC-269, REQ-SEC-270, REQ-SEC-271, REQ-SEC-272, REQ-SEC-273, REQ-SEC-274, REQ-SEC-275, REQ-SEC-276, REQ-SEC-277, REQ-SEC-278, REQ-SEC-279, REQ-SEC-280 |
+| [0453](../decisions/0453-find-in-a-text-held-in-chunks-by-regex-automata-s-lazy-dfa.md) | - | in force | R23.19 |
 
 ## Settled questions
 
@@ -2549,6 +2550,7 @@ entered by the block that adds it.
 | M8.65 | - | in force | REQ-DOCS-276, REQ-INSTALL-176 |
 | M22.774 | - | in force | REQ-PERM-292 |
 | M24.52 | amended 2026-12-29 | in force | REQ-BOOT-241, REQ-BOOT-242, REQ-BOOT-243 |
+| M22.770 | - | in force | R23.19 |
 | M24.99 | - | in force | REQ-BUILD-773 |
 | M24.103 | - | in force | REQ-TESTIMAGE-15 |
 
