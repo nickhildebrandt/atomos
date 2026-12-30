@@ -328,7 +328,9 @@ mod end_to_end {
         match fact {
             Fact::Discovered(established) => format!(
                 "discovered session {} of {:?}, larger payload {}",
-                established.session, established.name, established.larger_payload
+                established.session.get(),
+                established.name,
+                established.larger_payload
             ),
             Fact::Ended {
                 failure, redial, ..
@@ -590,7 +592,7 @@ mod passed_by {
             20
         ));
         let (facts, sent) = (harness.facts.len(), harness.discovery.len());
-        harness.discovered(&termination(AC, SESSION));
+        harness.discovered(&termination(AC, SESSION.get()));
         harness.discovered(&offer(AC, b"stale", &[]));
         harness.feed(Event::Expired(Timer::Stable));
         assert_eq!(

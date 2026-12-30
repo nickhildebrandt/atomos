@@ -18,7 +18,7 @@ use std::time::Duration;
 use atomos_cryptography::chap as md5;
 use atomos_network_plan::{Authentication, PAP_ACKNOWLEDGEMENT};
 use atomos_network_pppoe::{
-    Client, Error, Event, Fact, Failure, Ipv4, Notice, Protocol, STABLE, Timer, Watch,
+    Client, Error, Established, Event, Fact, Failure, Ipv4, Notice, Protocol, STABLE, Timer, Watch,
 };
 use atomos_packet::ethernet;
 use atomos_pppoe::discovery::{Code, Tag, tag};
@@ -246,7 +246,7 @@ mod discovery {
             nameless,
             named(b"BNG-2", b"internet"),
             named(b"BNG-1", b"iptv"),
-            confirmation(AC, SESSION, &uniq, &[]),
+            confirmation(AC, SESSION.get(), &uniq, &[]),
             ethernet::write(HOST, AC, ethernet::PPPOE_SESSION, b""),
             ethernet::write(HOST, AC, ethernet::PPPOE_DISCOVERY, b"\x11"),
             vec![0; 5],
@@ -279,7 +279,7 @@ mod discovery {
         harness.discovered(&offer(AC, &uniq, &[]));
         assert!(harness.fire(Timer::Offers));
         // A PADS of somebody else's is passed by.
-        harness.discovered(&confirmation(ROGUE, SESSION, &uniq, &[]));
+        harness.discovered(&confirmation(ROGUE, SESSION.get(), &uniq, &[]));
         assert_eq!(harness.discovery_sent().len(), 2);
         // A refusing PADS ends the attempt, said, as a refusal: dialled
         // again after 30 s doubling, not at once, with a fresh Host-Uniq --
@@ -291,7 +291,7 @@ mod discovery {
             (None, "Generic-Error", 120),
         ] {
             let tags: Vec<Tag<'_>> = refusal.map(error).into_iter().collect();
-            let session = if refusal.is_some() { SESSION } else { 0 };
+            let session = if refusal.is_some() { SESSION.get() } else { 0 };
             let sent = harness.discovery.len();
             harness.discovered(&confirmation(AC, session, &uniq, &tags));
             assert_eq!(
@@ -379,7 +379,9 @@ mod discovery {
         assert_eq!(sent[1].1, Code::Initiation);
         assert_eq!(
             harness.facts[0],
-            Fact::Noted(Notice::LeftBehindEnded { session: 0x77 })
+            Fact::Noted(Notice::LeftBehindEnded {
+                session: atomos_pppoe::session::Id::fixed::<0x77>()
+            })
         );
         harness.feed(Event::Stop);
         harness.feed(Event::Start);
@@ -402,6 +404,94 @@ mod discovery {
     }
 }
 
+mod resumed {
+    use atomos_network_pppoe::LEAST_RESTART;
+
+    use super::{
+        AC, Code, Duration, Established, Event, Fact, Failure, Harness, LCP, Protocol, SESSION,
+        Timer, code, left_behind, settings,
+    };
+
+    fn established() -> Established {
+        Established {
+            session: SESSION,
+            concentrator: AC,
+            name: "BNG-1".to_owned(),
+            larger_payload: false,
+            round_trip: Duration::ZERO,
+        }
+    }
+
+    // State transition (decision 0145, item 5; RFC 1661 section 4.3): a
+    // session the kernel still carries is taken up with no PADT and no
+    // PADI -- the session left behind is the one resumed --, by LCP's
+    // Configure-Request on it, its Restart timer begun as after a
+    // discovery.
+    #[test]
+    fn a_resumed_session_negotiates_its_link_anew_with_no_discovery() {
+        let mut settings = settings();
+        settings.left_behind = Some(left_behind());
+        let mut harness = Harness::new(settings);
+        harness.resume(established());
+        assert_eq!(harness.facts, [Fact::Discovered(established())]);
+        assert!(harness.discovery.is_empty(), "no PADT, no PADI");
+        let (sent, _, _) = harness.last(LCP);
+        assert_eq!(sent, code::CONFIGURE_REQUEST);
+        assert_eq!(
+            harness.armed_for(Timer::Restart(Protocol::Lcp)),
+            Some(LEAST_RESTART),
+            "two round trips and a little, at least its least"
+        );
+        // Only a client that has not dialled resumes.
+        let requests = harness.ppp.len();
+        assert!(
+            harness.resume(established()).is_empty(),
+            "a client that dialled resumes nothing"
+        );
+        harness.feed(Event::Start);
+        assert_eq!(harness.ppp.len(), requests);
+        assert!(harness.discovery.is_empty(), "and dials nothing anew");
+    }
+
+    // State transition: a concentrator that no longer knows the session
+    // answers nothing, and the session ends as any unanswered one does --
+    // with its PADT, then dialled again after a failure's wait.
+    #[test]
+    fn a_resumed_session_left_unanswered_ends_with_its_padt() {
+        let mut harness = Harness::new(settings());
+        harness.resume(established());
+        while harness.ended().is_none() {
+            assert!(
+                harness.fire(Timer::Restart(Protocol::Lcp)),
+                "the timer runs"
+            );
+        }
+        assert_eq!(
+            harness.ended().map(|(failure, _)| failure),
+            Some(Failure::Unanswered {
+                protocol: Protocol::Lcp
+            })
+        );
+        let sent = harness.discovery_sent();
+        assert_eq!(
+            (sent[0].0, sent[0].1, sent[0].2),
+            (AC, Code::Termination, SESSION.get())
+        );
+        assert!(harness.armed_for(Timer::Redial).is_some());
+    }
+
+    // A fresh client that dialled cannot resume: its discovery goes on.
+    #[test]
+    fn a_client_that_dialled_does_not_resume() {
+        let mut harness = Harness::new(settings());
+        harness.feed(Event::Start);
+        let frames = harness.discovery.len();
+        assert!(harness.resume(established()).is_empty(), "nothing resumed");
+        assert_eq!(harness.discovery.len(), frames);
+        assert!(harness.facts.is_empty(), "nothing told");
+    }
+}
+
 mod policy {
     use super::{
         ACCOUNT, Authentication, CHAP, CHAP_MD5, Duration, EAP_METHOD, Fact, Failure, Harness,
@@ -412,7 +502,11 @@ mod policy {
 
     /// What the client answers a concentrator asking for `method` with:
     /// the code and the Authentication-Protocol option of its answer.
-    fn answered(harness: &mut Harness, identifier: u8, method: &[u8]) -> (u8, Vec<u8>) {
+    fn answered(
+        harness: &mut Harness,
+        identifier: u8,
+        method: &[u8],
+    ) -> (atomos_pppoe::ppp::control::Code, Vec<u8>) {
         let request = concentrator_request(&option_written(3, method));
         harness.control(LCP, code::CONFIGURE_REQUEST, identifier, &request);
         let (code, answered, data) = harness.last(LCP);
@@ -484,7 +578,7 @@ mod policy {
         // The concentrator gives up; the session ends naming PAP and the
         // acknowledgement -- and the password never went out in the clear.
         harness.control(LCP, code::TERMINATE_REQUEST, 10, b"PAP required");
-        harness.discovered(&super::termination(super::AC, super::SESSION));
+        harness.discovered(&super::termination(super::AC, super::SESSION.get()));
         let (failure, redial) = harness.ended().expect("ended");
         assert_eq!(
             failure,
@@ -583,7 +677,12 @@ mod policy {
         answered(&mut harness, 0x41, PAP_METHOD);
         let (_, identifier, _) = harness.last(PAP);
         // A PAP answer of an unknown code is none.
-        harness.control(PAP, 9, identifier, b"");
+        harness.control(
+            PAP,
+            atomos_pppoe::ppp::control::Code::new(9),
+            identifier,
+            b"",
+        );
         harness.control(
             PAP,
             pap::code::ACK,
@@ -668,7 +767,7 @@ mod policy {
         // challenge that cannot be read, and a code CHAP has not, nothing.
         harness.control(CHAP, super::chap::code::SUCCESS, 0x22, b"");
         harness.control(CHAP, super::chap::code::CHALLENGE, 0x23, &[0]);
-        harness.control(CHAP, 9, 0x21, b"");
+        harness.control(CHAP, atomos_pppoe::ppp::control::Code::new(9), 0x21, b"");
         assert!(
             !harness
                 .facts
@@ -735,7 +834,11 @@ mod link {
 
     /// What the client answers the concentrator's LCP request of
     /// `options`: the code and the options.
-    fn answered(harness: &mut Harness, identifier: u8, requested: &[u8]) -> (u8, Vec<u8>) {
+    fn answered(
+        harness: &mut Harness,
+        identifier: u8,
+        requested: &[u8],
+    ) -> (atomos_pppoe::ppp::control::Code, Vec<u8>) {
         harness.control(LCP, code::CONFIGURE_REQUEST, identifier, requested);
         let (code, answered, data) = harness.last(LCP);
         assert_eq!(answered, identifier);
@@ -860,7 +963,7 @@ mod link {
         };
         harness.discovered(&offer(AC, &uniq, &[payload]));
         assert!(harness.fire(Timer::Offers));
-        harness.discovered(&confirmation(AC, SESSION, &uniq, &[payload]));
+        harness.discovered(&confirmation(AC, SESSION.get(), &uniq, &[payload]));
         assert!(matches!(
             &harness.facts[..],
             [Fact::Discovered(established)] if established.larger_payload && established.name == "BNG-1"
@@ -947,7 +1050,7 @@ mod link {
         harness.discovered(&offer(AC, &uniq, &[]));
         assert!(harness.fire(Timer::Offers));
         // The PADS agrees where the PADO did not.
-        harness.discovered(&confirmation(AC, SESSION, &uniq, &[payload]));
+        harness.discovered(&confirmation(AC, SESSION.get(), &uniq, &[payload]));
         let (_, identifier, _) = harness.last(LCP);
         harness.control(
             LCP,
@@ -991,7 +1094,7 @@ mod link {
                 .discovery_sent()
                 .pop()
                 .map(|(to, code, session, _)| (to, code, session)),
-            Some((AC, Code::Termination, SESSION))
+            Some((AC, Code::Termination, SESSION.get()))
         );
         assert_eq!(harness.armed_for(Timer::Echo), None);
     }
@@ -1112,13 +1215,13 @@ mod link {
         harness.control(LCP, code::PROTOCOL_REJECT, 0x66, &0x8281_u16.to_be_bytes());
         harness.feed(Event::Ppp(b"\x00"));
         harness.feed(Event::Ppp(&atomos_pppoe::ppp::write(
-            0x0021,
+            atomos_pppoe::ppp::protocol::IPV4,
             b"an IP packet",
         )));
         harness.feed(Event::Ppp(&atomos_pppoe::ppp::write(LCP, b"\x01")));
         assert_eq!((harness.facts.len(), harness.ppp.len()), (facts, sent));
         // CCP and EAP: rejected by protocol, unread.
-        for protocol in [CCP, EAP, 0x8281] {
+        for protocol in [CCP, EAP, atomos_pppoe::ppp::Protocol::fixed::<0x8281>()] {
             harness.feed(Event::Ppp(&atomos_pppoe::ppp::write(
                 protocol,
                 b"\x01\x01\x00\x04",
@@ -1127,7 +1230,18 @@ mod link {
             assert_eq!(code, code::PROTOCOL_REJECT);
             assert_eq!(
                 data,
-                [&protocol.to_be_bytes()[..], b"\x01\x01\x00\x04"].concat()
+                [&protocol.number().to_be_bytes()[..], b"\x01\x01\x00\x04"].concat()
+            );
+        }
+        // A protocol field no protocol can have -- even, and its first
+        // byte odd: an unrecognised protocol (RFC 1661 section 2),
+        // rejected as it came.
+        for unassignable in [&b"\xc0\x22\x01\x01\x00\x04"[..], b"\xc1\x21"] {
+            harness.feed(Event::Ppp(unassignable));
+            let (code, _, data) = harness.last(LCP);
+            assert_eq!(
+                (code, data.as_slice()),
+                (code::PROTOCOL_REJECT, unassignable)
             );
         }
         // PAP where CHAP was agreed: passed by.
@@ -1159,10 +1273,11 @@ mod link {
             CCP,
             b"\x01\x01\x00\x04",
         )));
-        harness.control(CHAP, 1, 1, &[16; 17]);
+        harness.control(CHAP, atomos_pppoe::ppp::chap::code::CHALLENGE, 1, &[16; 17]);
+        harness.feed(Event::Ppp(b"\xc0\x22\x01\x01\x00\x04"));
         assert_eq!(harness.ppp.len(), sent);
         // A code LCP has not: Code-Rejected.
-        harness.control(LCP, 0x42, 7, b"what");
+        harness.control(LCP, atomos_pppoe::ppp::control::Code::new(0x42), 7, b"what");
         let (code, _, data) = harness.last(LCP);
         assert_eq!((code, &data[..2]), (code::CODE_REJECT, &[0x42, 7][..]));
     }
@@ -1180,7 +1295,7 @@ mod link {
             );
             let (code, _, data) = harness.last(LCP);
             assert_eq!(code, code::PROTOCOL_REJECT);
-            assert_eq!(data[..2], super::IPV6CP.to_be_bytes());
+            assert_eq!(data[..2], super::IPV6CP.number().to_be_bytes());
         }
         assert!(
             harness.sent(super::IPV6CP, sent).is_empty(),
@@ -1204,7 +1319,12 @@ mod link {
             if offered {
                 harness.control(super::IPV6CP, code::CONFIGURE_REQUEST, 0x50, &[]);
             }
-            harness.control(LCP, code::PROTOCOL_REJECT, 0x71, &super::IPCP.to_be_bytes());
+            harness.control(
+                LCP,
+                code::PROTOCOL_REJECT,
+                0x71,
+                &super::IPCP.number().to_be_bytes(),
+            );
             assert_eq!(harness.last(LCP).0, code::TERMINATE_REQUEST);
             harness.control(LCP, code::TERMINATE_ACK, 0, b"");
             let (failure, redial) = harness.ended().expect("ended");
@@ -1231,7 +1351,12 @@ mod link {
     #[test]
     fn ipv6cp_offered_while_the_link_closes_still_names_a_ds_lite_line() {
         let mut harness = authenticated();
-        harness.control(LCP, code::PROTOCOL_REJECT, 0x71, &super::IPCP.to_be_bytes());
+        harness.control(
+            LCP,
+            code::PROTOCOL_REJECT,
+            0x71,
+            &super::IPCP.number().to_be_bytes(),
+        );
         assert_eq!(harness.last(LCP).0, code::TERMINATE_REQUEST);
         // A concentrator that sends its IPv6CP request after refusing IPCP:
         // not answered, as LCP is closing, and heard all the same.
@@ -1248,7 +1373,12 @@ mod link {
     #[test]
     fn a_protocol_reject_of_lcp_ends_the_link_as_rejected() {
         let mut harness = authenticated();
-        harness.control(LCP, code::PROTOCOL_REJECT, 0x70, &LCP.to_be_bytes());
+        harness.control(
+            LCP,
+            code::PROTOCOL_REJECT,
+            0x70,
+            &LCP.number().to_be_bytes(),
+        );
         let (code, _, _) = harness.last(LCP);
         assert_eq!(code, code::TERMINATE_REQUEST);
         while harness.fire(Timer::Restart(super::Protocol::Lcp)) {}

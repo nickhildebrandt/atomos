@@ -59,8 +59,8 @@ pub use bridge::{Port, PortFlag, Vlans};
 pub use cards::{Card, DevicePath, HardwareAddress, Unidentified};
 pub use entities::{
     Address, Addressing, BondMode, CongestionControl, EnforcementElement, Link, LinkKind,
-    MacvlanMode, Network, Peer, Place, Plan, Route, Rule, Session, Vrrp, VrrpGroup,
-    WAY_OUT_CONGESTION, WayOut, Wlan, held_metric,
+    MacvlanMode, Network, Peer, Place, Plan, Route, Rule, Session, Vrrp, VrrpGroup, WATCH_FAILURES,
+    WATCH_INTERVAL, WAY_OUT_CONGESTION, WayOut, Wlan, held_metric,
 };
 pub use file::{Error, read};
 pub use names::{

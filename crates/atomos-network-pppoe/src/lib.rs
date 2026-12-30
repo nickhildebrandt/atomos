@@ -30,7 +30,9 @@
 //! - [`Event::Discovery`] for every frame of the discovery socket, whole;
 //!   [`Event::Ppp`] for every PPP packet of the session -- the kernel's
 //!   channel hands them so, and a driver of its own takes them out of the
-//!   session's frames that come from the concentrator in the session.
+//!   session's frames that come from the concentrator in the session:
+//!   [`frames::SessionFrames`], which also writes the frames that carry
+//!   [`Action::SendPpp`]'s packets.
 //! - [`Action::SendDiscovery`] sent as it is; [`Action::SendPpp`] into the
 //!   session.
 //! - [`Action::Arm`] sets the timer it names -- once, to its new deadline,
@@ -47,6 +49,7 @@
 mod authentication;
 mod discovery;
 mod drawn;
+pub mod frames;
 mod ipcp;
 mod lcp;
 mod link;
@@ -59,6 +62,7 @@ use atomos_pppoe::negotiation;
 use atomos_pppoe::ppp::Method;
 use atomos_pppoe::ppp::lcp::PPPOE_MRU;
 use atomos_pppoe::redial::{REFUSED_FIRST, REFUSED_LONGEST, SPREAD};
+use atomos_pppoe::session;
 use atomos_serving::Backoff;
 
 use crate::authentication::{Credentials, Policy};
@@ -88,12 +92,12 @@ const RETRY_IPV6_ONLY: Duration = Duration::from_mins(30);
 /// What a concentrator is given beyond two round trips to answer: the
 /// Restart timer's first period, and a renewal's wait for its
 /// Terminate-Ack.
-const RENEWAL_WAIT: Duration = Duration::from_millis(100);
+pub const RENEWAL_WAIT: Duration = Duration::from_millis(100);
 
 /// The shortest first period of the Restart timer, however short the round
 /// trip: a concentrator's own processing (the lab saw one attach 175 ms
 /// after its PADS).
-const LEAST_RESTART: Duration = Duration::from_millis(200);
+pub const LEAST_RESTART: Duration = Duration::from_millis(200);
 
 /// The longest service name: what a PADI of 1484 bytes holds beside its
 /// other tags (RFC 2516 section 5.1).
@@ -186,7 +190,7 @@ pub struct Settings {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LeftBehind {
     /// Its identifier.
-    pub session: u16,
+    pub session: session::Id,
     /// Its concentrator's hardware address.
     pub concentrator: Address,
 }
@@ -359,7 +363,7 @@ pub enum Notice {
     /// The session a machine left behind was ended (quirk Q-6).
     LeftBehindEnded {
         /// Its identifier.
-        session: u16,
+        session: session::Id,
     },
     /// A concentrator refused in discovery: its error tag and its words.
     Refused {
@@ -832,54 +836,24 @@ impl Client {
     /// the session.
     fn discovery(&mut self, frame: &[u8], random: &mut dyn Randomness, actions: &mut Vec<Action>) {
         match &mut self.stage {
-            Stage::Discovering(discovery) => match discovery
-                .receive(frame, random, self.now, actions)
-            {
-                None => {}
-                Some(Outcome::Refused(failure)) => {
-                    let wait = self.backoff.after(&failure, false, random);
-                    actions.push(Action::Arm(Timer::Redial, wait));
-                    actions.push(Action::Report(Fact::Ended {
-                        failure,
-                        redial: Some(wait),
-                        age: None,
-                    }));
-                    self.stage = Stage::Waiting;
-                }
-                Some(Outcome::Established(established)) => {
-                    self.round_trip = Some(established.round_trip);
-                    actions.push(Action::Report(Fact::Discovered(established.clone())));
-                    // Offered and not agreed to: said, so that the profile
-                    // remembers, as a probe that never came back is.
-                    if self.wanted.larger_payload && !established.larger_payload {
-                        actions.push(Action::Report(Fact::Noted(Notice::LargerPayloadRefused)));
+            Stage::Discovering(discovery) => {
+                match discovery.receive(frame, random, self.now, actions) {
+                    None => {}
+                    Some(Outcome::Refused(failure)) => {
+                        let wait = self.backoff.after(&failure, false, random);
+                        actions.push(Action::Arm(Timer::Redial, wait));
+                        actions.push(Action::Report(Fact::Ended {
+                            failure,
+                            redial: Some(wait),
+                            age: None,
+                        }));
+                        self.stage = Stage::Waiting;
                     }
-                    let limit = if established.larger_payload {
-                        lcp::LARGER_MRU
-                    } else {
-                        PPPOE_MRU
-                    };
-                    // The Restart timer begins at two round trips and a
-                    // little, at least LEAST_RESTART (RFC 1661 section 4.6).
-                    let initial = (established.round_trip * 2 + RENEWAL_WAIT).max(LEAST_RESTART);
-                    let link = Link::open(
-                        limit,
-                        Policy::new(self.authentication),
-                        self.watch,
-                        initial,
-                        random,
-                        actions,
-                    );
-                    self.stage = Stage::Session {
-                        link: Box::new(link),
-                        established,
-                        timed: false,
-                        stable: false,
-                        terminated: false,
-                        confirmed: self.now,
-                    };
+                    Some(Outcome::Established(established)) => {
+                        self.session(established, random, actions);
+                    }
                 }
-            },
+            }
             Stage::Session {
                 link,
                 established,
@@ -893,6 +867,72 @@ impl Client {
             }
             Stage::Idle | Stage::Waiting | Stage::Stopped => {}
         }
+    }
+
+    /// The session `established` reported, and its link opened on it: LCP
+    /// begun, its Restart timer at two round trips and a little, at least
+    /// [`LEAST_RESTART`] (RFC 1661 section 4.6).
+    fn session(
+        &mut self,
+        established: Established,
+        random: &mut dyn Randomness,
+        actions: &mut Vec<Action>,
+    ) {
+        self.round_trip = Some(established.round_trip);
+        actions.push(Action::Report(Fact::Discovered(established.clone())));
+        // Offered and not agreed to: said, so that the profile remembers,
+        // as a probe that never came back is.
+        if self.wanted.larger_payload && !established.larger_payload {
+            actions.push(Action::Report(Fact::Noted(Notice::LargerPayloadRefused)));
+        }
+        let limit = if established.larger_payload {
+            lcp::LARGER_MRU
+        } else {
+            PPPOE_MRU
+        };
+        let initial = (established.round_trip * 2 + RENEWAL_WAIT).max(LEAST_RESTART);
+        let link = Link::open(
+            limit,
+            Policy::new(self.authentication),
+            self.watch,
+            initial,
+            random,
+            actions,
+        );
+        self.stage = Stage::Session {
+            link: Box::new(link),
+            established,
+            timed: false,
+            stable: false,
+            terminated: false,
+            confirmed: self.now,
+        };
+    }
+
+    /// The session `established`, which the kernel still carries -- a
+    /// restarted network manager took it up from its descriptor store
+    /// (decision 0145, item 5) --, taken up in place of a discovery: no PADT
+    /// and no PADI, its link negotiated anew from LCP on the same session
+    /// (RFC 1661 section 4.3: a Configure-Request in Opened takes the
+    /// concentrator's link down and up again), as after its discovery. A
+    /// concentrator that no longer knows the session answers nothing or a
+    /// PADT, and the session ends as any does, with its PADT. Only a client
+    /// that has not dialled resumes; `now` and `random` as [`Client::step`]'s.
+    pub fn resume(
+        &mut self,
+        now: Duration,
+        established: Established,
+        random: &mut dyn Randomness,
+    ) -> Vec<Action> {
+        self.now = now;
+        let mut actions = Vec::new();
+        if matches!(self.stage, Stage::Idle) {
+            self.restart = false;
+            self.left_behind = None;
+            self.session(established, random, &mut actions);
+        }
+        self.settle(random, &mut actions);
+        actions
     }
 
     /// After every event: a session that started carrying IP timed for its

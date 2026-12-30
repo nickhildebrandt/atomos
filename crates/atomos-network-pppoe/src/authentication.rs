@@ -247,7 +247,7 @@ impl Proof {
     /// to.
     pub(crate) fn answer(
         &mut self,
-        protocol: u16,
+        protocol: ppp::Protocol,
         credentials: &Credentials,
         packet: &control::Packet<'_>,
     ) -> Step {
@@ -345,17 +345,65 @@ fn chap_answer(
 }
 
 /// PAP's Authenticate-Request with `identifier`, as the PPP packet sent:
-/// every copy of the password on the way to it wiped as it goes, each
-/// written to its length with no growing that would leave one behind.
+/// the whole of it -- the protocol field, the control packet's header, the
+/// account and the password -- written once, at its length, into the
+/// buffer the [`Packet`] owns and wipes, so that no other buffer ever
+/// holds the password (decision 0156).
+///
+/// # Panics
+///
+/// Where a layer's writer refuses the slice this function made at the
+/// length that layer's `length` gives: a defect of this function, which
+/// no account or password can bring about (`ppp::length`,
+/// `control::length` and `pap::length` are the writers' own measures, and
+/// the account and password are bounded types).
 fn pap_request(credentials: &Credentials, identifier: u8) -> Packet {
-    let data = atomos_secret::Bytes::from(pap::write(pap::Request {
+    let request = pap::Request {
         account: credentials.account.borrowed(),
         password: credentials.password.borrowed(),
-    }));
-    let request = atomos_secret::Bytes::from(control::write(
-        pap::code::REQUEST,
-        identifier,
-        data.expose_secret(),
-    ));
-    Packet::new(ppp::write(protocol::PAP, request.expose_secret()))
+    };
+    let mut bytes = vec![0; ppp::length(control::length(pap::length(request)))];
+    let written = ppp::write_into(protocol::PAP, &mut bytes)
+        .and_then(|information| control::write_into(pap::code::REQUEST, identifier, information))
+        .and_then(|data| pap::write_into(request, data));
+    // Each slice was made as long as its writer's `length` says: a refusal
+    // is a defect of this function, never of the credentials.
+    assert!(
+        written.is_ok(),
+        "a layer's slice is not its length: {written:?}"
+    );
+    Packet::new(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_pppoe::ppp::{self, control, pap, protocol};
+
+    use super::{Credentials, pap_request};
+
+    /// Verifies: REQ-NET-113, REQ-NET-151. Technique: boundary. Oracle:
+    /// specification. PAP's request is written once, whole, into the
+    /// packet that is sent, byte for byte as the codec's `Vec` forms write
+    /// each layer apart: an account and a password of nought bytes, and of
+    /// the 255 a length byte says at the most (RFC 1661 sections 2 and 5,
+    /// RFC 1334 section 2.2.1).
+    #[test]
+    fn the_request_sent_is_the_frame_the_codec_writes_layer_by_layer() {
+        for length in [0, pap::LONGEST] {
+            let (account, password) = (vec![b'a'; length], vec![b'p'; length]);
+            let credentials = Credentials::new(account.clone(), atomos_secret::bytes(&password))
+                .expect("within PAP's fields");
+            let request = pap::Request {
+                account: pap::Field::new(account.as_slice()).expect("within a length byte"),
+                password: pap::Field::new(password.as_slice()).expect("within a length byte"),
+            };
+            let layered = ppp::write(
+                protocol::PAP,
+                &control::write(pap::code::REQUEST, 0x42, &pap::write(request)),
+            );
+            let sent = pap_request(&credentials, 0x42);
+            assert_eq!(sent.bytes(), layered);
+            assert_eq!(sent.bytes().len(), 2 + 4 + 2 + 2 * length);
+        }
+    }
 }
