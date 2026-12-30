@@ -6,7 +6,7 @@
 # width table's on 2026-12-24, fourteen on 2026-12-26, the combining classes and the normal
 # forms on 2026-12-27, the six conformance tests on 2026-12-28 -- from where the
 # second column says, its SHA-256 as published in the third, and
-# taken in by `cargo xtask unicode <directory>`, which checks each against that digest before
+# taken in by `cargo xtask build unicode --files <directory>`, which checks each against that digest before
 # it writes the file as the tree holds it and records its SHA-256 as held in the fourth;
 # tests/sources.rs holds the files to the fourth. A file is held byte for byte as Unicode
 # publishes it, the two digests one, but for emoji-data.txt, whose comments after its lines'

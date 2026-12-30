@@ -20,7 +20,7 @@ watched all the same, as decision 0125 watches adopted code
 (its manifest's `[package.metadata.atomos.origin]`, the upstream files
 it follows hashed in `ci/adopted/wayland-backend.sha256` and
 `ci/adopted/wayland-server.sha256`, stage 1's rule C-ORIGIN-1 holding the
-three equal, and `cargo xtask adopted`): the code
+three equal, and `cargo xtask __adopted`): the code
 follows wayland-backend 0.3.17 and wayland-server 0.31.14, read on
 2026-12-26, and a later release that changes a file named below is a dated
 work item until it is read.

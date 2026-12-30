@@ -46,6 +46,8 @@ fn usage(path: &[&Command], command: &Command) -> String {
                 Arity::Some => write!(text, " {name}..."),
             };
         }
+    } else if command.alone {
+        text.push_str(" [COMMAND [ARGUMENT]...]");
     } else {
         text.push_str(" COMMAND [ARGUMENT]...");
     }
@@ -444,6 +446,37 @@ Examples:
                 ]))
             ),
             "colourise; WHEN is 'always' (also 'yes', 'force'), 'auto', or 'never'"
+        );
+    }
+
+    /// Verifies: REQ-ARG-9, REQ-ARG-3. Technique: partition (a level with
+    /// commands that runs alone, beside one that does not). Oracle:
+    /// specification (a command named beneath it is optional, as `git
+    /// stash`'s usage writes it).
+    #[test]
+    fn the_usage_of_a_level_that_runs_alone_names_its_command_as_optional() {
+        static ALONE: Command = Command {
+            commands: &[&INSTALL],
+            alone: true,
+            ..Command::named("stash", "Put it away, or another verb")
+        };
+        static AT_TOP: Command = Command {
+            commands: &[&ALONE],
+            ..Command::named("git", "A program")
+        };
+        static GIT: Program = Program {
+            root: &AT_TOP,
+            usage: 2,
+            exits: &[],
+        };
+        let said = help(&GIT, &[&AT_TOP, &ALONE]);
+        assert_eq!(
+            said.lines().next(),
+            Some("Usage: git stash [OPTION]... [COMMAND [ARGUMENT]...]")
+        );
+        assert_eq!(
+            help(&GIT, &[&AT_TOP]).lines().next(),
+            Some("Usage: git [OPTION]... COMMAND [ARGUMENT]...")
         );
     }
 

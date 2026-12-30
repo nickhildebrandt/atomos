@@ -23,7 +23,7 @@ release packs those very bytes ([decision 0069](../decisions/0069-a-debian-packa
   programs' panic locations. `crates/atomos-engine/data/release-paths`
   names where a release's programs are built -- the checkout at `/atomos`,
   cargo's home at `/cargo`, rustup's at `/rustup` -- and
-  `cargo xtask release programs` remaps the build machine's own places to
+  `cargo xtask build programs` remaps the build machine's own places to
   those paths (`--remap-path-prefix`), so that no program carries the checkout's
   place or the home of whoever built it.
 - **The revision.** Every build made with those arguments states the
@@ -64,7 +64,7 @@ not prove of these -- the clean environment, a build in a fresh sandbox
 with no cache, the processor's instructions found in the programs -- the
 recipe is to prove. Its reader of a Rust release,
 `atomos_engine::programs::toolchain`, with the release key it holds a
-release's manifest to, stays: `atomos-manual-build`'s `rust verify`
+release's manifest to, stays: `atomos-manual-build`'s `rust-release verify`
 believes a release of Rust's by it for the CI's toolchain snapshot (roadmap
 M0.279), and the recipe will take the toolchain through it.
 

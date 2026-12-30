@@ -8,9 +8,9 @@
 // fx 1, include
 // 0aaa
 //
-// Do not edit: change bindings.list or bindings.h and run `cargo xtask binding atomos-fx`
-// (atomos-ci's binding), which does all that follows. In this crate's
-// directory, it runs
+// Do not edit: change bindings.list or bindings.h and run
+// `cargo xtask build binding atomos-fx` (atomos-ci's binding), which does
+// all that follows. In this crate's directory, it runs
 //
 //   LIBCLANG_PATH=/usr/lib/llvm-19/lib bindgen bindings.h \
 //     --rust-edition 2024 \

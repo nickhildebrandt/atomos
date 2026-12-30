@@ -1,8 +1,8 @@
 # The symbols src/raw/ffi.rs declares, and nothing else: what the safe
 # layer calls, and the types and constants their declarations and answers
 # name -- each enumeration's constants with it -- one per line, sorted (C
-# locale). `cargo xtask binding atomos-zfs` hands bindgen exactly this list
-# and fails where the file declares another symbol; the crate's test
+# locale). `cargo xtask build binding atomos-zfs` hands bindgen exactly this
+# list and fails where the file declares another symbol; the crate's test
 # `the_binding_declares_the_list_and_nothing_else` holds the list and the
 # file to each other where no bindgen runs. A symbol is added here and
 # generated, never written into ffi.rs by hand.
