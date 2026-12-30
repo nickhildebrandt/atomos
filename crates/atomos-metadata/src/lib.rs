@@ -70,12 +70,14 @@ mod operations;
 mod orientation;
 mod record;
 pub mod semantic;
+mod stripping;
 pub mod tiff;
 pub mod xmp;
 
-pub use self::operations::{Change, Content, edit, strip, transform};
+pub use self::operations::{Change, Content, edit, transform};
 pub use self::orientation::Orientation;
 pub use self::record::{Error, Held, Record, Unreadable};
+pub use self::stripping::strip;
 
 #[cfg(test)]
 mod tests {

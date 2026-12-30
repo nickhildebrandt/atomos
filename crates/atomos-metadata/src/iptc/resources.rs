@@ -31,6 +31,103 @@ pub const IPTC: u16 = 0x0404;
 /// bytes (1061).
 pub const IPTC_DIGEST: u16 = 0x0425;
 
+/// Whether `block` shows the content, so that a strip keeps it as it keeps
+/// an ICC profile: Photoshop's own (signature `8BIM`), of an id the
+/// Photoshop File Formats Specification gives such a resource and of the
+/// length it gives it -- the resolution (1005) of 16 bytes, the ICC
+/// profile (1039) of the size its own header says (ICC.1, 7.2.2), the
+/// count of an indexed table's colours (1046) and its transparent colour's
+/// index (1047) of 2 bytes each, the pixels' aspect ratio (1064) of 12, a
+/// version and a double. Every other resource no model reads -- Photoshop's
+/// copies of EXIF (1058, 1059) and XMP (1060), a URL (1035), the slices that
+/// name the document (1050), the path a document was saved to (1086), one
+/// of the ids above but of another length -- may hold anything, so a strip
+/// takes it out and a record names it until then.
+#[must_use]
+pub fn shows_the_content(block: &Block) -> bool {
+    let length = block.data.len();
+    block.signature == PHOTOSHOP
+        && match block.id {
+            0x03ed => length == 16,
+            0x040f => {
+                let size = block.data.get(..4).and_then(|size| size.try_into().ok());
+                length >= ICC_HEADER && size.map(u32::from_be_bytes) == u32::try_from(length).ok()
+            }
+            0x0416 | 0x0417 => length == 2,
+            0x0428 => length == 12,
+            _ => false,
+        }
+}
+
+/// The bytes of an ICC profile's header (ICC.1, 7.2).
+const ICC_HEADER: usize = 128;
+
+/// The bytes of a thumbnail resource (1033, 1036) before its image (the
+/// Photoshop File Formats Specification, "Thumbnail resource format": its
+/// format, its width, height and bytes per row, its total size and size
+/// after compression, its bits per pixel and its planes).
+const THUMBNAIL_HEADER: usize = 28;
+
+/// A thumbnail resource's formats: raw pixels (`kRawRGB`) and a JFIF image
+/// (`kJpegRGB`).
+const THUMBNAIL_RAW: u32 = 0;
+const THUMBNAIL_JPEG: u32 = 1;
+
+/// The header of a thumbnail resource of `format`, of `width` by `height`
+/// pixels, whose image is `compressed` bytes: every other field derived
+/// from them -- a row's bytes of 24-bit pixels padded to four, the whole's,
+/// 24 bits per pixel in one plane -- so that none holds a byte of its own;
+/// none where a size exceeds its four bytes.
+fn thumbnail_header(format: u32, width: u32, height: u32, compressed: usize) -> Option<Vec<u8>> {
+    let row = (u64::from(width) * 24).div_ceil(32) * 4;
+    let whole = u32::try_from(row.checked_mul(u64::from(height))?).ok()?;
+    let row = u32::try_from(row).ok()?;
+    let compressed = u32::try_from(compressed).ok()?;
+    let mut header = Vec::with_capacity(THUMBNAIL_HEADER);
+    for field in [format, width, height, row, whole, compressed] {
+        header.extend_from_slice(&field.to_be_bytes());
+    }
+    header.extend_from_slice(&[0, 24, 0, 1]);
+    Some(header)
+}
+
+/// The JPEG of a thumbnail resource's `data`, where its format says it
+/// holds one.
+#[must_use]
+pub fn thumbnail(data: &[u8]) -> Option<&[u8]> {
+    (data.get(..4)? == THUMBNAIL_JPEG.to_be_bytes())
+        .then(|| data.get(THUMBNAIL_HEADER..))
+        .flatten()
+}
+
+/// Whether a thumbnail resource's `data` is raw pixels and nothing else:
+/// of the raw format, its header the one its width and height make, and
+/// as many bytes of pixels as that header says.
+#[must_use]
+pub fn is_raw_thumbnail(data: &[u8]) -> bool {
+    let field = |at: usize| {
+        data.get(at..at + 4)
+            .and_then(|bytes| bytes.try_into().ok())
+            .map(u32::from_be_bytes)
+    };
+    let (Some(width), Some(height)) = (field(4), field(8)) else {
+        return false;
+    };
+    let pixels = data.len().saturating_sub(THUMBNAIL_HEADER);
+    thumbnail_header(THUMBNAIL_RAW, width, height, pixels)
+        .is_some_and(|header| data.starts_with(&header) && field(16) == u32::try_from(pixels).ok())
+}
+
+/// A thumbnail resource of the JPEG `jpeg`, of `width` by `height` pixels,
+/// written anew: its header derived from them alone; none where its size
+/// exceeds the header's four bytes.
+#[must_use]
+pub(crate) fn jpeg_thumbnail(jpeg: &[u8], width: u16, height: u16) -> Option<Vec<u8>> {
+    let mut data = thumbnail_header(THUMBNAIL_JPEG, width.into(), height.into(), jpeg.len())?;
+    data.extend_from_slice(jpeg);
+    Some(data)
+}
+
 /// Photoshop's own signature, of the blocks whose ids this module reads.
 pub const PHOTOSHOP: [u8; 4] = *b"8BIM";
 
@@ -245,7 +342,10 @@ mod tests {
     use proptest::prelude::{any, prop_assert_eq, proptest};
     use proptest::strategy::Strategy;
 
-    use super::{Block, IPTC, IPTC_DIGEST, PHOTOSHOP, SIGNATURES, Section, digest, read};
+    use super::{
+        Block, IPTC, IPTC_DIGEST, PHOTOSHOP, SIGNATURES, Section, digest, is_raw_thumbnail,
+        jpeg_thumbnail, read, shows_the_content, thumbnail, thumbnail_header,
+    };
     use crate::iptc::Error;
 
     fn block(signature: [u8; 4], id: u16, name: &[u8], data: &[u8]) -> Block {
@@ -443,6 +543,89 @@ mod tests {
                 block(*b"8BIM", IPTC_DIGEST, b"", &ABC)
             ]
         );
+    }
+
+    /// Verifies: REQ-METADATA-17. Technique: partition. Oracle: specification.
+    /// The Photoshop File Formats Specification's "Thumbnail resource
+    /// format": a JPEG thumbnail's image, and its header written anew from
+    /// its size alone; raw pixels only under the header their size makes.
+    #[test]
+    fn a_thumbnail_resource_gives_its_jpeg_and_is_written_from_its_size_alone() {
+        // Format 1, 1 by 2 pixels, 4 bytes a row, 8 whole, 3 compressed, 24
+        // bits per pixel, one plane.
+        let header: [u8; 28] = [
+            0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 8, 0, 0, 0, 3, 0, 24, 0, 1,
+        ];
+        let data = [&header[..], b"jpg"].concat();
+        assert_eq!(thumbnail(&data), Some(&b"jpg"[..]));
+        assert_eq!(jpeg_thumbnail(b"jpg", 1, 2), Some(data.clone()));
+        assert_eq!(thumbnail(&header[..3]), None);
+        assert_eq!(thumbnail(&header[..4]), None);
+        // Raw pixels, 8 bytes of them, under the header 1 by 2 makes.
+        let mut raw = header.to_vec();
+        raw[3] = 0;
+        raw[23] = 8;
+        raw.extend_from_slice(b"pixels!!");
+        assert_eq!(thumbnail(&raw), None);
+        assert!(is_raw_thumbnail(&raw));
+        // A byte more or less, a field of its own, another format, a header
+        // cut short: no raw pixels alone.
+        assert!(!is_raw_thumbnail(&raw[..raw.len() - 1]));
+        assert!(!is_raw_thumbnail(&[&raw[..], b"!"].concat()));
+        let mut own = raw.clone();
+        own[26] = 0x4b;
+        assert!(!is_raw_thumbnail(&own));
+        assert!(!is_raw_thumbnail(&data));
+        assert!(!is_raw_thumbnail(&header[..10]));
+        // A width whose rows would not fit four bytes, and a whole past
+        // what 64 bits count.
+        assert_eq!(thumbnail_header(0, u32::MAX, 2, 0), None);
+        assert_eq!(thumbnail_header(0, u32::MAX, u32::MAX, 0), None);
+        let mut widest = raw.clone();
+        widest[4..12].copy_from_slice(&[0xff; 8]);
+        assert!(!is_raw_thumbnail(&widest));
+    }
+
+    /// Verifies: REQ-METADATA-17. Technique: decision-table. Oracle: specification.
+    /// The resources that show the content are Photoshop's own, at the
+    /// length the specification gives each.
+    #[test]
+    fn a_resource_shows_the_content_only_as_photoshop_writes_it() {
+        let mut profile = vec![0; 132];
+        profile[3] = 132;
+        for (signature, id, length, shows) in [
+            (PHOTOSHOP, 0x03ed, 16, true),
+            (PHOTOSHOP, 0x03ed, 17, false),
+            (*b"MeSa", 0x03ed, 16, false),
+            (PHOTOSHOP, 0x0416, 2, true),
+            (PHOTOSHOP, 0x0417, 2, true),
+            (PHOTOSHOP, 0x0417, 4, false),
+            (PHOTOSHOP, 0x0428, 12, true),
+            (PHOTOSHOP, 0x0428, 8, false),
+            (PHOTOSHOP, 0x040b, 16, false),
+        ] {
+            let data = vec![0; length];
+            assert_eq!(
+                shows_the_content(&block(signature, id, b"", &data)),
+                shows,
+                "{id:#06x} of {length} bytes"
+            );
+        }
+        assert!(shows_the_content(&block(PHOTOSHOP, 0x040f, b"", &profile)));
+        assert!(!shows_the_content(&block(
+            PHOTOSHOP,
+            0x040f,
+            b"",
+            &profile[..131]
+        )));
+        assert!(!shows_the_content(&block(
+            PHOTOSHOP,
+            0x040f,
+            b"",
+            &profile[..2]
+        )));
+        let short = [&[0, 0, 0, 4][..]].concat();
+        assert!(!shows_the_content(&block(PHOTOSHOP, 0x040f, b"", &short)));
     }
 
     fn sections() -> impl Strategy<Value = Section> {
