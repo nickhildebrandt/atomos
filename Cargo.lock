@@ -4521,8 +4521,10 @@ dependencies = [
  "atomos-installer",
  "atomos-mounts",
  "atomos-output",
+ "atomos-pools-model",
  "atomos-settings",
  "atomos-testkit",
+ "atomos-tui",
  "atomos-update",
  "atomos-version",
  "hex",
@@ -5289,6 +5291,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-testkit",
  "thiserror",
 ]
 

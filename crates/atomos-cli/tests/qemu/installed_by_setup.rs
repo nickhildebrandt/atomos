@@ -10,12 +10,16 @@
 //! machine again; the disk it wrote then starts alone, the medium taken
 //! out, every claim holding -- its network up on the socket the settings
 //! name (Q-121). Before it writes, Setup names each disk and what it
-//! holds, refuses a disk that holds another machine's atomos installation
-//! and installs the chosen machine's own again (roadmap M8.50). And its
-//! breakers: settings that name the very disk Setup started from are
-//! refused before anything is written, and so is a UKI the image Setup runs
-//! does not admit -- another project's, or older than its own (roadmap
-//! M8.51).
+//! holds and erases a disk that holds anything only once its word is typed
+//! out at the console: on an installed machine the update that keeps its
+//! data offered first, Enter alone keeping its data, the name installing it
+//! anew; another machine's installation and another system's table asked
+//! the same (roadmap M8.50 as amended 2026-12-29 and 2026-12-30), each
+//! question saying how long it waits and until when. And its breakers:
+//! the name typed where Enter kept the data turns the keep test's oracles
+//! red; settings that name the very disk Setup started from are refused
+//! before anything is written, and so is a UKI the image Setup runs does
+//! not admit -- another project's, or older than its own (roadmap M8.51).
 //!
 //! The machine is built with the settings, which bind its network in the
 //! image (`atomos build --settings`), and the medium carries the same
@@ -35,8 +39,8 @@ use std::path::{Path, PathBuf};
 use atomos_image::uki::{Payload, Section};
 use atomos_qemu::machine::{self, Bus, Disk, Reboot};
 use atomos_testkit::qemu::{
-    Firmware, Machine, booted_from, card, described_with_a_harness_line, plain, serial_number,
-    user_network, workspace,
+    Firmware, Machine, asked, booted_from, card, credential, described_with_a_harness_line, plain,
+    serial_number, user_network, workspace,
 };
 use atomos_testkit::secure_boot::ANOTHER;
 use atomos_testkit::timeout::Timeout;
@@ -76,17 +80,18 @@ fn medium(at: &Path) -> (PathBuf, PathBuf, String) {
     medium_with(at, None)
 }
 
-/// [`medium`], of a machine with a desktop where `desktop` gives the words
-/// its configuration and its project's say after their own ([`DESKTOP`]):
-/// the atomos Manual and the atomos Desktop read beside the programs a
-/// release lays them with (`--programs`, `released::programs`).
-fn medium_with(at: &Path, desktop: Option<(&str, &str)>) -> (PathBuf, PathBuf, String) {
+/// [`medium`], where `more` gives the words its machine's configuration and
+/// its project's say after their own: a desktop's ([`DESKTOP`]), the
+/// operator's tests of its home ([`HOME_TESTS`]). The atomos Manual and the
+/// atomos Desktop are read beside the programs a release lays them with
+/// (`--programs`, `released::programs`).
+fn medium_with(at: &Path, more: Option<(&str, &str)>) -> (PathBuf, PathBuf, String) {
     let project = at.join("box");
     std::fs::create_dir_all(&project).expect("a directory for the project");
     for file in ["atomos.project.yaml", "box.atomos.yaml", "settings.yaml"] {
         std::fs::copy(Path::new(INSTALLED).join(file), project.join(file)).expect("the fixture");
     }
-    let more = desktop.unwrap_or_default();
+    let more = more.unwrap_or_default();
     for (file, more) in [("box.atomos.yaml", more.0), ("atomos.project.yaml", more.1)] {
         let configuration = project.join(file);
         let own = std::fs::read_to_string(&configuration).expect("the fixture's file");
@@ -545,9 +550,10 @@ const LAID_ESP: (u64, u64) = (1 << 20, 260 << 20);
 /// installation of `machine` as an installation leaves it for Setup to
 /// read: a GUID partition table whose own GUID atomos draws for `machine`
 /// and the disk's serial, as the installer writes it
-/// (`atomos_installer::layout::disk_guid`), an ESP holding a machine's ID
-/// and settings that name `machine`, and a pool's member beside it.
-fn installed_for(file: &Path, machine: &str) {
+/// (`atomos_installer::layout::disk_guid`), an ESP holding a machine's ID,
+/// settings that name `machine` and the UKI `uki` where one is given --
+/// where the build names a version's -- and a pool's member beside it.
+fn installed_for(file: &Path, machine: &str, uki: Option<&[u8]>) {
     use std::os::unix::fs::FileExt as _;
 
     use atomos_image::gpt::{Guid, Kind, Partition, Table};
@@ -582,17 +588,25 @@ fn installed_for(file: &Path, machine: &str) {
     disk.write_all_at(&table.back, bytes - table.back.len() as u64)
         .expect("written");
     let settings = format!("hostname: {machine}\npools:\n  - pool: data\n    disks: [{SERIAL}]\n");
+    let mut files = vec![
+        atomos_fat::write::File {
+            path: "EFI/ATOMOS/MACHINE.ID",
+            contents: b"0123456789abcdef0123456789abcdef\n",
+        },
+        atomos_fat::write::File {
+            path: "EFI/ATOMOS/SETTINGS.YML",
+            contents: settings.as_bytes(),
+        },
+    ];
+    if let Some(uki) = uki {
+        // Its name says nothing of whose it is: the signature does.
+        files.push(atomos_fat::write::File {
+            path: "EFI/Linux/atomos_20261229t1000z.efi",
+            contents: uki,
+        });
+    }
     let volume = atomos_fat::write::write(
-        &[
-            atomos_fat::write::File {
-                path: "EFI/ATOMOS/MACHINE.ID",
-                contents: b"0123456789abcdef0123456789abcdef\n",
-            },
-            atomos_fat::write::File {
-                path: "EFI/ATOMOS/SETTINGS.YML",
-                contents: settings.as_bytes(),
-            },
-        ],
+        &files,
         atomos_fat::write::Layout {
             hidden: u32::try_from(LAID_ESP.0 / per).expect("small"),
             sectors: u32::try_from(LAID_ESP.1 / per).expect("small"),
@@ -643,68 +657,167 @@ fn as_it_is(file: &Path) -> (Vec<u8>, Vec<(String, Vec<u8>)>) {
     (front, files)
 }
 
+/// A disk of twenty-four gibibytes at `file`, sparse, holding a DOS
+/// partition table of one Linux partition from the first mebibyte: another
+/// system's, which atomos never writes.
+fn partitioned_by_dos(file: &Path) {
+    use std::os::unix::fs::FileExt as _;
+    let disk = std::fs::File::create(file).expect("a disk");
+    disk.set_len(24 << 30).expect("sparse");
+    let mut front = [0_u8; 512];
+    // The first entry: not active, a Linux partition (0x83), from sector
+    // 2048 for a gibibyte, its CHS fields the "beyond" value tools write.
+    front[446..462].copy_from_slice(&[
+        0x00, 0xfe, 0xff, 0xff, 0x83, 0xfe, 0xff, 0xff, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x20,
+        0x00,
+    ]);
+    front[510..].copy_from_slice(&[0x55, 0xaa]);
+    disk.write_all_at(&front, 0).expect("written");
+}
+
+/// The SHA-256 of the whole disk at `file`, its holes read as the zeroes
+/// they are: what a start that wrote nothing on it leaves as it was.
+fn whole(file: &Path) -> [u8; 32] {
+    let mut hashing = atomos_cryptography::digest::Hashing::content();
+    hashing
+        .update_from(&mut std::fs::File::open(file).expect("the disk"))
+        .expect("read whole");
+    hashing.finish()
+}
+
+/// What Setup said once it asked, on the console, for `machine`'s name
+/// typed out to erase what the disks hold: its prompt's line
+/// (`atomos_tui::confirm_beside_a_log`), which the console's own echo of
+/// the keys typed then follows on the screen.
+fn asked_for_the_name(machine: &Machine, name: &str) -> String {
+    plain(&machine.until(&[&format!("Type {name} to go on:")], setup_patience()))
+}
+
+/// The keys a person presses to type `name` and end the line, one after
+/// another: letters and digits, as QEMU names its keys.
+fn keys_of(name: &str) -> Vec<String> {
+    name.chars()
+        .map(|key| key.to_string())
+        .chain(["ret".to_owned()])
+        .collect()
+}
+
 #[test]
-fn atomos_setup_refuses_a_disk_installed_for_another_machine_before_anything_is_written() {
-    // Roadmap M8.50: the medium chosen for `box` beside a disk that holds
-    // the atomos installation of `other` -- the serial `box`'s settings
-    // name, its table written for `other` -- refuses it before a byte is
-    // written and before any disk is said to be written over, naming the
-    // disk by the one description and what it holds, and says the way
-    // out.
-    // Technique: scenario, the disk laid out as an installation leaves its
-    // ESP. Oracle: what Setup says on the console, the kernel's own words
-    // for the disk among it, and the disk's table and ESP read back as they
-    // were.
+fn atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfirmed() {
+    // Roadmap M8.50 as amended 2026-12-29 (realuse-r4-1, ruling 3, and the
+    // coordinator's ruling of the evening): the medium chosen for `box`
+    // beside a disk that holds anything else atomos recognises -- the
+    // atomos installation of `other`, whose table was written for another
+    // machine, and another system's DOS table -- names the disk by the one
+    // description and what it holds and asks for the name found on it,
+    // `other`, or its serial where it names none, typed out to erase it;
+    // `box` typed by habit, or Enter alone, writes nothing, and Setup ends
+    // saying so and the way out.
+    // Technique: scenario, each disk laid out as its writer leaves it.
+    // Oracle: what Setup says on the console, the kernel's own words for
+    // the disk among it, and the whole disk's digest before and after.
     let at = workspace();
     let (project, medium, _) = medium(&at);
     let keys = machine_keys(&project, "box");
     let (overlay, entry, _) = started_into_setup(&at, &medium, |tested| signed_with(&keys, tested));
-    let target = at.join("target.raw");
-    installed_for(&target, "other");
-    let before = as_it_is(&target);
-    let run = at.join("setup");
-    std::fs::create_dir_all(&run).expect("a directory for the start");
-    let machine = booted_into_setup(
-        &run,
-        (&keys, &[]),
-        &entry,
-        vec![
-            booted_from(&overlay),
-            named_by_its_serial(&target, machine::Format::Raw),
-        ],
-    );
-    let said = the_way_out_last(&machine);
-    eprintln!("{said}");
-    for words in [
-        // The disk as the one description says it -- QEMU's SATA disk
-        // answers SAT's vendor, which names no maker -- and what it holds.
-        "/dev/sda (sda: QEMU HARDDISK, 24.0 GiB, serial TEST-DISK-1), the disk TEST-DISK-1 of the \
-         pool data, holds the atomos installation of other, whose partition table atomos wrote \
-         for another machine than box",
-        WAY_OUT,
+    let disk = "/dev/sda (sda: QEMU HARDDISK, 24.0 GiB, serial TEST-DISK-1), the disk TEST-DISK-1 \
+                of the pool data, which";
+    // Each disk, what it holds, the word that alone erases it -- the name
+    // found on it, or its serial where it names none -- and what the person
+    // answers: `box`, the machine installed, which a habit types, and
+    // Enter.
+    for (name, laid, holds, (word, whose), answer) in [
+        (
+            "other",
+            (|file: &Path| installed_for(file, "other", None)) as fn(&Path),
+            "holds the atomos installation of other",
+            ("other", "other's name, the machine it holds"),
+            "box",
+        ),
+        (
+            "dos",
+            partitioned_by_dos as fn(&Path),
+            "holds partitions",
+            (SERIAL, "its serial, TEST-DISK-1"),
+            "",
+        ),
     ] {
-        assert!(said.contains(words), "{words:?} not said:\n{said}");
+        let target = at.join(format!("{name}.raw"));
+        laid(&target);
+        let before = whole(&target);
+        let run = at.join(name);
+        std::fs::create_dir_all(&run).expect("a directory for the start");
+        let machine = booted_into_setup(
+            &run,
+            (&keys, &[]),
+            &entry,
+            vec![
+                booted_from(&overlay),
+                named_by_its_serial(&target, machine::Format::Raw),
+            ],
+        );
+        let asked = asked_for_the_name(&machine, word);
+        let typed = keys_of(answer);
+        machine
+            .press(&typed.iter().map(String::as_str).collect::<Vec<_>>())
+            .expect("answered");
+        let said = the_way_out_last(&machine);
+        eprintln!("{said}");
+        for words in [
+            "Installing box erases everything on these disks, which hold data:",
+            &format!("{disk} {holds}"),
+            &format!(
+                "Installing box anew erases everything on /dev/sda; anything but {whose}, or Enter \
+                 alone, writes nothing. atomos Setup waits 30 minutes for it, until "
+            ),
+            &format!(
+                " UTC by this machine's clock; unanswered, nothing is written. Type {word} to go on:"
+            ),
+        ] {
+            assert!(
+                asked.contains(words),
+                "{name}: {words:?} not said:\n{asked}"
+            );
+        }
+        for words in [
+            &format!(
+                "nothing has been written: installing box anew erases everything on /dev/sda, \
+                 which only {word} typed out confirms, and it was not typed \
+                 (`erasure-unconfirmed`)"
+            ),
+            WAY_OUT,
+        ] {
+            assert!(said.contains(words), "{name}: {words:?} not said:\n{said}");
+        }
+        // No disk is said to be written over, nor the update offered to a
+        // machine that is not the disk's.
+        for words in ["atomos Setup writes over", "The update that keeps"] {
+            assert!(!said.contains(words), "{name}: {words:?} said:\n{said}");
+        }
+        drop(machine);
+        assert!(whole(&target) == before, "{name}: the disk was written");
     }
-    // No disk is said to be written over that is refused.
-    assert!(!said.contains("atomos Setup writes over"), "{said}");
-    drop(machine);
-    assert!(as_it_is(&target) == before, "the disk was written");
 }
 
 #[test]
-fn atomos_setup_installs_the_chosen_machine_s_own_disk_again() {
-    // Roadmap M8.50's other half: a disk that holds `box`'s own atomos
-    // installation, started from the medium by `box`'s entry, is named as
-    // such and installed again. Technique: scenario. Oracle: what Setup
-    // says, and the disk's ESP read back -- a machine's ID drawn anew,
-    // the operator's settings.
+fn atomos_setup_erases_the_chosen_machine_s_own_disk_once_its_name_is_typed_out() {
+    // Roadmap M8.50 as amended 2026-12-29 (realuse-r4-1): a disk that holds
+    // `box`'s own atomos installation, started from the medium by `box`'s
+    // entry, is said as `box` installed -- the update that keeps its data
+    // offered first, which Setup does not make yet -- and installed anew
+    // once `box` is typed out at the console, saying what it erased. Its
+    // installation is whole as Setup reads it -- its table, its record, a
+    // UKI the project signed, its pool's member (the independent review,
+    // finding 1). Technique: scenario, the name typed by the keyboard as a
+    // person types it. Oracle: what Setup says, and the disk's ESP read
+    // back -- a machine's ID drawn anew, the operator's settings.
     let at = workspace();
     let (project, medium, _) = medium(&at);
     let keys = machine_keys(&project, "box");
     let (overlay, entry, fitted) =
         started_into_setup(&at, &medium, |tested| signed_with(&keys, tested));
     let target = at.join("target.raw");
-    installed_for(&target, "box");
+    installed_for(&target, "box", Some(&fitted));
     let (_, laid) = as_it_is(&target);
     let run = at.join("setup");
     std::fs::create_dir_all(&run).expect("a directory for the start");
@@ -717,10 +830,27 @@ fn atomos_setup_installs_the_chosen_machine_s_own_disk_again() {
             named_by_its_serial(&target, machine::Format::Raw),
         ],
     );
+    let asked = asked_for_the_name(&machine, "box");
+    let typed = keys_of("box");
+    machine
+        .press(&typed.iter().map(String::as_str).collect::<Vec<_>>())
+        .expect("box typed");
     let said = plain(&machine.finished(setup_patience()));
     eprintln!("{said}");
     setup_s_targets_alone(&said);
-    for words in ["which holds the atomos installation of box", "Installed"] {
+    for words in [
+        "atomos Setup found box installed: /dev/sda (sda: QEMU HARDDISK, 24.0 GiB, serial \
+         TEST-DISK-1), the disk TEST-DISK-1 of the pool data, which holds the atomos installation \
+         of box",
+        "The update that keeps box's data and brings it version",
+        "Installing box anew instead erases everything on these disks:",
+    ] {
+        assert!(asked.contains(words), "{words:?} not said:\n{asked}");
+    }
+    for words in [
+        "box is installed anew: everything on /dev/sda is erased",
+        "Installed",
+    ] {
         assert!(said.contains(words), "{words:?} not said:\n{said}");
     }
     let installed = atomos_image::read::image(&target).expect("the disk Setup wrote");
@@ -743,6 +873,230 @@ fn atomos_setup_installs_the_chosen_machine_s_own_disk_again() {
     assert_eq!(
         file(&files, "EFI/ATOMOS/SETTINGS.YML"),
         std::fs::read(project.join("settings.yaml")).expect("the settings")
+    );
+}
+
+/// The operator's tests the machine of [`atomos_setup_keeps_an_installed_machine_s_data_on_enter`]
+/// carries, after its configuration's own words: a file written into its
+/// home dataset, its pool's, and the file read back -- each asked once, by
+/// its id, of the machine started from its disk.
+const HOME_TESTS: (&str, &str) = (
+    "\ntests:\n  - name: home-written\n    command: [/usr/bin/cp, /etc/machine-id, \
+     /srv/home/kept]\n    timeout: 30s\n  - name: home-kept\n    command: [/usr/bin/cat, \
+     /srv/home/kept]\n    timeout: 30s\n",
+    "",
+);
+
+/// The machine Setup installed onto `disk` in `run`, started from that
+/// disk alone, as it starts once the medium is taken out, in the same
+/// workspace: its TPM the one it was installed with, and its daemon asking
+/// nothing at its start (`atomos.unasked`), only what the test asks on its
+/// line -- once it has said its start's summary: what reaches the line
+/// before the daemon opened its port is thrown away.
+fn started_from_its_disk(run: &Path, keys: &Path, disk: &Path) -> Machine {
+    let machine = Machine::start(
+        &enrolled_firmware(keys, run),
+        run,
+        &machine::Machine {
+            disks: vec![named_by_its_serial(disk, machine::Format::Raw)],
+            cards: vec![card("52:54:00:00:03:01", Some(0x10), user_network())],
+            credentials: vec![credential("atomos.unasked", "")],
+            ports: vec![asked(run)],
+            reboot: Reboot::Ends,
+            ..described_with_a_harness_line(run)
+        },
+    );
+    let _ = machine.until(&["TESTD summary "], Timeout::Boot.duration());
+    machine
+}
+
+/// The digest of what the operator's test `tests:home-kept` printed, the
+/// file in the home dataset -- `raw-digest=` of its answer
+/// (docs/boot/testd.md) -- asked once of `machine`, which must hold.
+fn home_kept(machine: &mut Machine) -> String {
+    let answer = machine.asked_once("tests:home-kept", Timeout::Boot.duration());
+    assert!(answer.starts_with("TESTD ok "), "{answer}");
+    answer
+        .split('\t')
+        .find_map(|field| field.strip_prefix("raw-digest="))
+        .unwrap_or_else(|| panic!("no digest of what it printed: {answer}"))
+        .to_owned()
+}
+
+/// What the keep scenario stands on: `box` installed by Setup onto a blank
+/// disk and started from it once, keeping a file in its home dataset.
+struct KeptAFile {
+    /// The keys `box` is signed and its firmware enrolled with.
+    keys: PathBuf,
+    /// The medium's entry of `box`.
+    entry: String,
+    /// The disk Setup is started from.
+    overlay: PathBuf,
+    /// The disk Setup installed `box` onto.
+    target: PathBuf,
+    /// Where it was installed: the workspace its TPM is kept in.
+    installs: PathBuf,
+    /// The version Setup installed.
+    version: String,
+    /// The digest of the file it keeps, as it reads it.
+    kept: String,
+}
+
+/// [`KeptAFile`], laid in `at`: Setup installs `box` onto a blank disk;
+/// started from it, `box` writes a file into its home dataset and reads it
+/// back.
+fn box_keeping_a_file(at: &Path) -> KeptAFile {
+    let (project, medium, version) = medium_with(at, Some(HOME_TESTS));
+    let keys = machine_keys(&project, "box");
+    let (overlay, entry, _) = started_into_setup(at, &medium, |tested| signed_with(&keys, tested));
+    let target = at.join("target.raw");
+    std::fs::File::create(&target)
+        .and_then(|file| file.set_len(24 << 30))
+        .expect("a blank disk of twenty-four gibibytes");
+    let installs = at.join("setup");
+    std::fs::create_dir_all(&installs).expect("a directory for the start");
+    let mut machine = booted_into_setup(
+        &installs,
+        (&keys, &[]),
+        &entry,
+        vec![
+            booted_from(&overlay),
+            named_by_its_serial(&target, machine::Format::Raw),
+        ],
+    );
+    let said = plain(&machine.finished(setup_patience()));
+    assert!(said.contains("Installed"), "Setup did not install:\n{said}");
+    drop(machine);
+    let mut started = started_from_its_disk(&installs, &keys, &target);
+    let written = started.asked_once("tests:home-written", Timeout::Boot.duration());
+    assert!(written.starts_with("TESTD ok "), "{written}");
+    let kept = home_kept(&mut started);
+    started
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    drop(started);
+    KeptAFile {
+        keys,
+        entry,
+        overlay,
+        target,
+        installs,
+        version,
+        kept,
+    }
+}
+
+/// The medium started again in `run` by `box`'s entry, beside the disk of
+/// `scenario`, and what Setup said as it asked for `box`'s name.
+fn started_again(run: &Path, scenario: &KeptAFile) -> (Machine, String) {
+    std::fs::create_dir_all(run).expect("a directory for the start");
+    let machine = booted_into_setup(
+        run,
+        (&scenario.keys, &[]),
+        &scenario.entry,
+        vec![
+            booted_from(&scenario.overlay),
+            named_by_its_serial(&scenario.target, machine::Format::Raw),
+        ],
+    );
+    let asked = asked_for_the_name(&machine, "box");
+    (machine, asked)
+}
+
+#[test]
+fn atomos_setup_keeps_an_installed_machine_s_data_on_enter() {
+    // Realuse-r4-1, roadmap M8.50 as amended 2026-12-29: Setup installs
+    // `box`; started from its disk, `box` keeps a file in its home
+    // dataset; the medium is started again by `box`'s entry and Enter
+    // pressed at its question. Setup says `box` installed and its version,
+    // offers the update that keeps its data first -- not made yet, so
+    // nothing written -- asks for the name to install anew, saying how
+    // long it waits and until when, and on Enter alone writes nothing;
+    // `box` started from its disk again finds its file. Technique:
+    // scenario, end to end, the person's Enter pressed on the keyboard.
+    // Oracle: what Setup says on the console; the whole disk's digest
+    // before Setup's second start and after it; the file's digest as the
+    // machine reads it, before and after. Its breaker:
+    // `the_keep_scenario_s_oracles_turn_red_once_the_name_is_typed`.
+    let at = workspace();
+    let scenario = box_keeping_a_file(&at);
+    let before = whole(&scenario.target);
+    let (machine, asked) = started_again(&at.join("again"), &scenario);
+    machine.press(&["ret"]).expect("Enter pressed");
+    let said = the_way_out_last(&machine);
+    eprintln!("{said}");
+    for words in [
+        "atomos Setup found box installed: /dev/sda (sda: QEMU HARDDISK, 24.0 GiB, serial \
+         TEST-DISK-1), the disk TEST-DISK-1 of the pool data, which holds the atomos installation \
+         of box (version ",
+        &format!(
+            "The update that keeps box's data and brings it version {} comes first, and \
+             atomos Setup does not make it yet, so nothing has been written",
+            scenario.version
+        ),
+        "Installing box anew instead erases everything on these disks:",
+        "Installing box anew erases everything on /dev/sda; anything but its name, or Enter \
+         alone, writes nothing. atomos Setup waits 30 minutes for it, until ",
+        " UTC by this machine's clock; unanswered, nothing is written. Type box to go on:",
+    ] {
+        assert!(asked.contains(words), "{words:?} not said:\n{asked}");
+    }
+    assert!(
+        said.contains("it was not typed (`erasure-unconfirmed`)"),
+        "Setup did not end unconfirmed:\n{said}"
+    );
+    assert!(!said.contains("atomos Setup writes over"), "{said}");
+    drop(machine);
+    assert!(whole(&scenario.target) == before, "the disk was written");
+
+    // And the machine started from its disk again finds its file.
+    let mut again = started_from_its_disk(&scenario.installs, &scenario.keys, &scenario.target);
+    assert_eq!(
+        home_kept(&mut again),
+        scenario.kept,
+        "the file in the home dataset changed"
+    );
+}
+
+#[test]
+fn the_keep_scenario_s_oracles_turn_red_once_the_name_is_typed() {
+    // The breaker of `atomos_setup_keeps_an_installed_machine_s_data_on_enter`
+    // (the independent review of realuse-r4-1, finding 6): the same
+    // scenario down the path a disk read as blank would take -- written
+    // over, here by `box` typed at the question -- turns both of its
+    // oracles red: the whole disk's digest changes, and `box` started from
+    // its disk no longer finds its file. Technique: scenario, the name
+    // typed by the keyboard. Oracle: the keep test's own two oracles,
+    // each required to fail.
+    let at = workspace();
+    let scenario = box_keeping_a_file(&at);
+    let before = whole(&scenario.target);
+    let run = at.join("again");
+    let (mut machine, _) = started_again(&run, &scenario);
+    let typed = keys_of("box");
+    machine
+        .press(&typed.iter().map(String::as_str).collect::<Vec<_>>())
+        .expect("box typed");
+    let said = plain(&machine.finished(setup_patience()));
+    eprintln!("{said}");
+    assert!(
+        said.contains("box is installed anew: everything on /dev/sda is erased"),
+        "Setup did not erase the disk:\n{said}"
+    );
+    drop(machine);
+    assert!(
+        whole(&scenario.target) != before,
+        "the whole disk's digest did not change: it cannot tell an erasure"
+    );
+    // Installed anew in `run`, whose TPM it was installed with.
+    let mut again = started_from_its_disk(&run, &scenario.keys, &scenario.target);
+    let answer = again.asked_once("tests:home-kept", Timeout::Boot.duration());
+    let digest = answer
+        .split('\t')
+        .find_map(|field| field.strip_prefix("raw-digest="));
+    assert!(
+        !answer.starts_with("TESTD ok ") || digest != Some(scenario.kept.as_str()),
+        "the file outlived the erasure, so the keep test cannot tell one: {answer}"
     );
 }
 
