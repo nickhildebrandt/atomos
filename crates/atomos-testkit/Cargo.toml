@@ -169,6 +169,12 @@ netlink-packet-sock-diag = { workspace = true }
 # on every system for a seed -- and the testkit's own machines of every
 # kind of device described, each taken by QEMU.
 proptest = { workspace = true }
+# The atomos Shell's checks, read in littlecheck's notation (the
+# transcript module): what a check holds of a line within `{{` and `}}` is
+# a regular expression, and its directives are found as littlecheck finds
+# them -- the Rust project's own crate, as the conformance rules read
+# theirs.
+regex = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052); and the shallow directory for a test's sockets reached by their
 # paths (the shallow module). The testkit is a development dependency of

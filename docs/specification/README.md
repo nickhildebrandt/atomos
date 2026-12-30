@@ -2653,6 +2653,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/wire.rs | minor | CONTRIBUTING §7 | the Wayland wire spoken by hand |
 | crates/atomos-testkit/src/workspace.rs | minor | CONTRIBUTING §7 | the workspace's crates a test of the repository itself finds, wherever they lie |
 | crates/atomos-testkit/src/zfs_answers.rs | minor | CONTRIBUTING §7 | what OpenZFS answered to each kind of call the backup programs make, recorded for their tests |
+| crates/atomos-testkit-aosh/ | minor | CONTRIBUTING §7; M24.47 | the test kit of the atomos Shell, for developers alone: fish's checks run against the built program; no program of a release links it |
 | crates/atomos-text-editor-model/ | major | M22.3 | the Text Editor's model; its session and drafts are critical and named below |
 | crates/atomos-text-editor-model/src/arguments.rs | major | M22.3 | the command line's files |
 | crates/atomos-text-editor-model/src/defaults.rs | major | M22.3 | a language's default settings |

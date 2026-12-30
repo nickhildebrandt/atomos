@@ -233,6 +233,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-node-health | yes | yes | yes | yes |
 | atomos-test-setup | no -- each of its modes is run whole by its integration tests, against a software TPM | yes | no -- it reads its own words and files whole; the installation it makes is atomos-tpm's, and the files it writes atomos-tpm's and atomos-vault's, held by those crates' property tests, and the NV indices it defines are atomos-tpm's too, held by its software-TPM oracles | no -- what it writes is read by atomos-tpm and atomos-vault, which read_vault_seal, read_device_master_wrap, read_device_key_wrap and read_device_key_escrow fuzz |
 | atomos-testkit | yes | yes | yes | yes |
+| atomos-testkit-aosh | yes | yes | no -- what it reads is written by programs of the build machine for the tests alone -- cargo's messages -- read by an example-based test of their forms; the checks it runs are the Shell's oracle, not its input | no -- it parses no input from outside the build: cargo's messages are read by atomos-json's reader, which `read_json` fuzzes, and the checks' notation by atomos-testkit's transcript module, whose tests hold each directive |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-forecasts-interface | yes | yes | yes | yes |
 | atomos-forecasts | yes | yes | yes | yes |

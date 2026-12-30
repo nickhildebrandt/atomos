@@ -336,3 +336,4 @@ atomos-aosh-wcstringutil	links: atomos-aosh-fallback atomos-aosh-widestring	The 
 atomos-aosh-wgetopt	links: atomos-aosh-widestring	The Shell's reader of its builtins' options: only the Shell's own text.
 atomos-aosh-widecharwidth	The Shell's table of character widths: a leaf of the Shell's.
 atomos-aosh-widestring	The Shell's text: a leaf every part of the Shell reaches.
+atomos-testkit-aosh	links: atomos-json	The test kit of aosh, the atomos Shell (roadmap M24.47): fish's checks run against the built Shell as a program, across the licence boundary, so that it links no crate of the Shell's and none of the Shell's links it (D-20261223-0532) -- where cargo built the Shell read from its messages by the one JSON reader. Nothing depends on it; atomos-testkit and atomos-test-harness are its development dependencies alone (§5d rule 3).

@@ -2143,6 +2143,7 @@ can test.
 | `atomos-aosh-wgetopt` | The atomos Shell's reader of its builtins' options, long and short, over wide strings (adopted from fish) |
 | `atomos-aosh-widecharwidth` | The atomos Shell's table of the columns each character takes, generated from the Unicode Character Database (adopted from fish's widecharwidth) |
 | `atomos-aosh-widestring` | The atomos Shell's text: wide strings of Unicode scalar values and the bytes that are not text kept in them, to and from the system's bytes (adopted from fish) |
+| `atomos-testkit-aosh` | The test kit of aosh, the atomos Shell: fish's own checks, which the Shell keeps as its oracle, run against the built Shell as a program across the licence boundary -- each in a home of its own as fish's driver lays it, its command lines by the shell, its output held in littlecheck's notation by atomos's one transcript runner -- and fish's own test helper built for them; never shipped, and depended on by no crate |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one

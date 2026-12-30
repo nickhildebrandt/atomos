@@ -4966,9 +4966,21 @@ dependencies = [
  "netlink-packet-route",
  "netlink-packet-sock-diag",
  "proptest",
+ "regex",
  "tempfile",
  "thiserror",
  "tracing",
+]
+
+[[package]]
+name = "atomos-testkit-aosh"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-json",
+ "atomos-test-harness",
+ "atomos-testkit",
+ "tempfile",
 ]
 
 [[package]]

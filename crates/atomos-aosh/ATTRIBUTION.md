@@ -69,17 +69,58 @@ stay builtins of the Shell, no file of their names on an image.
 
 ## Upstream tests
 
-fish's own tests are the Shell's oracle. Its 216 `tests/checks/*.fish`
-littlecheck files are kept unmodified. The plan (blocks D1 and D2 of the
-Shell's) runs each one that holds behaviour the Shell keeps through
-atomos's one transcript runner (`atomos_testkit::transcript`), lists each
-one of a cut feature with its cut, and ports the 43 `tests/pexpects/*.py`
-interactive tests, Python, which no atomos check is written in (decision
-0200), to Rust tests that drive `aosh` through a pseudo-terminal, each
-named with the file it ports; until those blocks land, neither runs in the
-CI. fish's unit tests (`#[test]` in `src/`) are kept in the files they
-test. The test drivers `tests/test_driver.py`, `tests/littlecheck.py` and
-`tests/pexpect_helper.py` are replaced by those runners and not taken.
+fish's own tests are the Shell's oracle. Its `tests/checks/*.fish`
+littlecheck files that hold behaviour the Shell keeps, 200 of fish's 215,
+are taken, and all but the one kept out below run in the CI by atomos's one transcript runner (`atomos_testkit::transcript`,
+which reads littlecheck's notation) through atomos's test kit of the Shell,
+`atomos-testkit-aosh`, against the built `aosh` as a program -- across the
+licence boundary, never linked -- each in a home of its own as fish's
+driver laid it, with fish's own test helper (`fish_test_helper.c`, built by
+the C compiler for the run, as fish's driver builds it). The checks and what
+they read lie where atomos keeps what another crate reads of a crate's,
+in its `data/` (CONTRIBUTING §5d rule 7): fish's `tests/checks/`,
+`tests/test_functions/`, `tests/interactive.config` and
+`tests/fish_test_helper.c` in `data/littlecheck/`, beside one another as
+in fish's `tests/`; the history samples, which the history's unit tests
+alone read, lie as a test's input does, in `tests/fixtures/history/`
+(§5d rule 32). Those checks that hold the program's name or its
+places are changed to the Shell's (`aosh:` where fish's said `fish:`,
+`~/.config/aosh`), and those of which a part checks a feature that is cut
+lose that part; each says so in its change notice.
+
+The checks of a cut feature are not taken, nor the one helper only they
+used; each with its cut:
+
+- `tests/checks/__fish_tried_to_embed_manpages.fish` -- a check of the embedding of fish's man pages in the program, which is cut
+- `tests/checks/complete-cygwin.fish` -- a check of Cygwin's executables, a platform the Shell does not take
+- `tests/checks/fish_update_completions.fish` -- a check of fish_update_completions, cut with its Python
+- `tests/checks/man.fish` -- a check of fish's man pages, built by Sphinx and embedded, both cut
+- `tests/checks/manpage-completions-groff-x.fish` -- a check of the Python that made completions from man pages, cut
+- `tests/checks/message-localization-tier-is-declared.fish` -- a check of the message catalogues, cut: what the Shell prints is English (D-20261227-1936-3)
+- `tests/checks/message-localization.fish` -- a check of the message catalogues, cut: what the Shell prints is English (D-20261227-1936-3)
+- `tests/checks/po-files-well-formed.fish` -- a check of the message catalogues' files, which are not taken (D-20261227-1936-3)
+- `tests/checks/python-user-facing-tools-compat.fish` -- a check of fish's Python tools' Python versions; the tools are cut
+- `tests/checks/sphinx-html.fish` -- a check of fish's manual built by Sphinx, which the Shell does not build (the help is the Shell's block I1's)
+- `tests/checks/sphinx-man.fish` -- a check of fish's man pages built by Sphinx, which the Shell does not build
+- `tests/checks/sphinx-markdown-changelog.fish` -- a check of fish's change log built by Sphinx, which the Shell does not build
+- `tests/checks/tmux-fish_config.fish` -- a check of the web configuration, cut (a local web server; CVE-2014-2914's surface)
+- `tests/checks/vcs-prompts.fish` -- a check of the version-control prompts, cut (CVE-2022-20001's surface)
+- `tests/checks/version.fish` -- a check of fish's version line and its git_version_gen.sh; the Shell says atomos's line (decision 0068): its `-v` line waits for block M1, which brings it back (REQ-SHELL-446)
+- `tests/test_functions/sphinx-shared.sh` -- a helper of the Sphinx checks alone, which are not taken
+
+One check is taken as fish wrote it but kept out of the runs, as fish's
+own CI passes over it (its `REQUIRES: test -z "$CI"`), and is never
+counted as passed: the test kit's `KEPT_OUT` names it with its cause, and no
+test is made of it.
+
+- `tests/checks/tmux-history-pager.fish` -- the history pager's search answers after the screen already shows the state the next key is sent on, so a key can be taken against a search still running and a step of the check is lost; no screen shows that, so no wait of the check's can end the race (it failed 1 round in 7 of the flakes stage, twice, 2026-12-29). The block pagersearchevent, which has the pager's own line say the search's answer, brings it back (REQ-SHELL-446)
+
+The interactive tests, `tests/pexpects/*.py`, Python, which no atomos check
+is written in (decision 0200), are ported to Rust tests that drive `aosh`
+through a pseudo-terminal (the Shell's block D2). fish's unit tests
+(`#[test]` in `src/`) are kept in the files they test. The test drivers
+`tests/test_driver.py`, `tests/littlecheck.py` and `tests/pexpect_helper.py`
+are replaced by those runners and not taken.
 
 ## Not taken
 
@@ -163,7 +204,6 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:src/localization/` -- the message look-up; what a command prints is English (D-20261227-1936-3)
 - `fish-shell:src/portable_atomic.rs` -- atomics for targets without 64-bit atomics; atomos has one target
 - `fish-shell:src/print_help.rs` -- the help of the standalone fish_indent and fish_key_reader programs, which the Shell does not ship
-- `fish-shell:tests/fish_test_helper.c` -- a C helper of the Python test driver
 - `fish-shell:tests/littlecheck.py` -- the Python runner of the checks; atomos's transcript runner runs them
 - `fish-shell:tests/pexpect_helper.py` -- the Python driver of the interactive tests; ported to Rust
 - `fish-shell:tests/pexpects/` -- the interactive tests, Python; each ported to a Rust test through a pseudo-terminal
@@ -1865,234 +1905,219 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:src/wutil/printf.rs` -> `src/wutil/printf.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/wutil/wcstod.rs` -> `src/wutil/wcstod.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/wutil/wcstoi.rs` -> `src/wutil/wcstoi.rs` -- changed for atomos, the change notice in the file
-- `fish-shell:tests/checks/__fish_complete_path.fish` -> `tests/checks/__fish_complete_path.fish`
-- `fish-shell:tests/checks/__fish_macos_set_env.fish` -> `tests/checks/__fish_macos_set_env.fish`
-- `fish-shell:tests/checks/__fish_posix_shell.fish` -> `tests/checks/__fish_posix_shell.fish`
-- `fish-shell:tests/checks/__fish_theme_migrate.fish` -> `tests/checks/__fish_theme_migrate.fish`
-- `fish-shell:tests/checks/__fish_tried_to_embed_manpages.fish` -> `tests/checks/__fish_tried_to_embed_manpages.fish`
-- `fish-shell:tests/checks/abbr.fish` -> `tests/checks/abbr.fish`
-- `fish-shell:tests/checks/alias.fish` -> `tests/checks/alias.fish`
-- `fish-shell:tests/checks/andandoror.fish` -> `tests/checks/andandoror.fish`
-- `fish-shell:tests/checks/andor.fish` -> `tests/checks/andor.fish`
-- `fish-shell:tests/checks/argparse.fish` -> `tests/checks/argparse.fish`
-- `fish-shell:tests/checks/autoload.fish` -> `tests/checks/autoload.fish`
-- `fish-shell:tests/checks/bad-option.fish` -> `tests/checks/bad-option.fish`
-- `fish-shell:tests/checks/basic.fish` -> `tests/checks/basic.fish`
-- `fish-shell:tests/checks/bg.fish` -> `tests/checks/bg.fish`
-- `fish-shell:tests/checks/bind.fish` -> `tests/checks/bind.fish`
-- `fish-shell:tests/checks/braces.fish` -> `tests/checks/braces.fish`
-- `fish-shell:tests/checks/breakpoint.fish` -> `tests/checks/breakpoint.fish`
-- `fish-shell:tests/checks/broken-config.fish` -> `tests/checks/broken-config.fish`
-- `fish-shell:tests/checks/broken-config/fish/config.fish` -> `tests/checks/broken-config/fish/config.fish`
-- `fish-shell:tests/checks/build-info.fish` -> `tests/checks/build-info.fish`
-- `fish-shell:tests/checks/builtinbuiltin.fish` -> `tests/checks/builtinbuiltin.fish`
-- `fish-shell:tests/checks/caller-exit.fish` -> `tests/checks/caller-exit.fish`
-- `fish-shell:tests/checks/caller-observer.fish` -> `tests/checks/caller-observer.fish`
-- `fish-shell:tests/checks/cd.fish` -> `tests/checks/cd.fish`
-- `fish-shell:tests/checks/check-all-fish-files.fish` -> `tests/checks/check-all-fish-files.fish`
-- `fish-shell:tests/checks/check-completions.fish` -> `tests/checks/check-completions.fish`
-- `fish-shell:tests/checks/cmdsub-limit.fish` -> `tests/checks/cmdsub-limit.fish`
-- `fish-shell:tests/checks/cmdsub.fish` -> `tests/checks/cmdsub.fish`
-- `fish-shell:tests/checks/colon-delimited-var.fish` -> `tests/checks/colon-delimited-var.fish`
-- `fish-shell:tests/checks/command-1.fish` -> `tests/checks/command-1.fish`
-- `fish-shell:tests/checks/command-2.fish` -> `tests/checks/command-2.fish`
-- `fish-shell:tests/checks/command-not-found.fish` -> `tests/checks/command-not-found.fish`
-- `fish-shell:tests/checks/command-vars-persist.fish` -> `tests/checks/command-vars-persist.fish`
-- `fish-shell:tests/checks/commandline.fish` -> `tests/checks/commandline.fish`
-- `fish-shell:tests/checks/complete-cygwin.fish` -> `tests/checks/complete-cygwin.fish`
-- `fish-shell:tests/checks/complete-group-order.fish` -> `tests/checks/complete-group-order.fish`
-- `fish-shell:tests/checks/complete.fish` -> `tests/checks/complete.fish`
-- `fish-shell:tests/checks/complete_directories.fish` -> `tests/checks/complete_directories.fish`
-- `fish-shell:tests/checks/completion-autoload-tombstone.fish` -> `tests/checks/completion-autoload-tombstone.fish`
-- `fish-shell:tests/checks/config-paths.fish` -> `tests/checks/config-paths.fish`
-- `fish-shell:tests/checks/contains_opt.fish` -> `tests/checks/contains_opt.fish`
-- `fish-shell:tests/checks/count.fish` -> `tests/checks/count.fish`
-- `fish-shell:tests/checks/create-base-directories.fish` -> `tests/checks/create-base-directories.fish`
-- `fish-shell:tests/checks/decorator-double-dash.fish` -> `tests/checks/decorator-double-dash.fish`
-- `fish-shell:tests/checks/deep-cmdsub.fish` -> `tests/checks/deep-cmdsub.fish`
-- `fish-shell:tests/checks/default-setup-path.fish` -> `tests/checks/default-setup-path.fish`
-- `fish-shell:tests/checks/directory-redirect.fish` -> `tests/checks/directory-redirect.fish`
-- `fish-shell:tests/checks/disown-parent.fish` -> `tests/checks/disown-parent.fish`
-- `fish-shell:tests/checks/disown.fish` -> `tests/checks/disown.fish`
-- `fish-shell:tests/checks/empty.fish` -> `tests/checks/empty.fish`
-- `fish-shell:tests/checks/env.fish` -> `tests/checks/env.fish`
-- `fish-shell:tests/checks/eval.fish` -> `tests/checks/eval.fish`
-- `fish-shell:tests/checks/exec.fish` -> `tests/checks/exec.fish`
-- `fish-shell:tests/checks/exit-status-with-closing-stderr.fish` -> `tests/checks/exit-status-with-closing-stderr.fish`
-- `fish-shell:tests/checks/expansion.fish` -> `tests/checks/expansion.fish`
-- `fish-shell:tests/checks/export.fish` -> `tests/checks/export.fish`
-- `fish-shell:tests/checks/fds.fish` -> `tests/checks/fds.fish`
-- `fish-shell:tests/checks/features-ampersand-nobg-in-token1.fish` -> `tests/checks/features-ampersand-nobg-in-token1.fish`
-- `fish-shell:tests/checks/features-ignore-terminfo.fish` -> `tests/checks/features-ignore-terminfo.fish`
-- `fish-shell:tests/checks/features-nocaret1.fish` -> `tests/checks/features-nocaret1.fish`
-- `fish-shell:tests/checks/features-nocaret2.fish` -> `tests/checks/features-nocaret2.fish`
-- `fish-shell:tests/checks/features-nocaret3.fish` -> `tests/checks/features-nocaret3.fish`
-- `fish-shell:tests/checks/features-nocaret4.fish` -> `tests/checks/features-nocaret4.fish`
-- `fish-shell:tests/checks/features-percent-self1.fish` -> `tests/checks/features-percent-self1.fish`
-- `fish-shell:tests/checks/features-percent-self2.fish` -> `tests/checks/features-percent-self2.fish`
-- `fish-shell:tests/checks/features-qmark1.fish` -> `tests/checks/features-qmark1.fish`
-- `fish-shell:tests/checks/features-qmark2.fish` -> `tests/checks/features-qmark2.fish`
-- `fish-shell:tests/checks/features-string-backslashes-off.fish` -> `tests/checks/features-string-backslashes-off.fish`
-- `fish-shell:tests/checks/features-string-backslashes.fish` -> `tests/checks/features-string-backslashes.fish`
-- `fish-shell:tests/checks/fg.fish` -> `tests/checks/fg.fish`
-- `fish-shell:tests/checks/fish_add_path.fish` -> `tests/checks/fish_add_path.fish`
-- `fish-shell:tests/checks/fish_config.fish` -> `tests/checks/fish_config.fish`
-- `fish-shell:tests/checks/fish_delta.fish` -> `tests/checks/fish_delta.fish`
-- `fish-shell:tests/checks/fish_exit.fish` -> `tests/checks/fish_exit.fish`
-- `fish-shell:tests/checks/fish_key_reader.fish` -> `tests/checks/fish_key_reader.fish`
-- `fish-shell:tests/checks/fish_update_completions.fish` -> `tests/checks/fish_update_completions.fish`
-- `fish-shell:tests/checks/fish_user_paths.fish` -> `tests/checks/fish_user_paths.fish`
-- `fish-shell:tests/checks/fish_vi_key_bindings.fish` -> `tests/checks/fish_vi_key_bindings.fish`
-- `fish-shell:tests/checks/for.fish` -> `tests/checks/for.fish`
-- `fish-shell:tests/checks/func-path-mutation.fish` -> `tests/checks/func-path-mutation.fish`
-- `fish-shell:tests/checks/funced.fish` -> `tests/checks/funced.fish`
-- `fish-shell:tests/checks/function-capture.fish` -> `tests/checks/function-capture.fish`
-- `fish-shell:tests/checks/function-definition.fish` -> `tests/checks/function-definition.fish`
-- `fish-shell:tests/checks/function.fish` -> `tests/checks/function.fish`
-- `fish-shell:tests/checks/functions.fish` -> `tests/checks/functions.fish`
-- `fish-shell:tests/checks/git.fish` -> `tests/checks/git.fish`
-- `fish-shell:tests/checks/glob.fish` -> `tests/checks/glob.fish`
-- `fish-shell:tests/checks/help-completions.fish` -> `tests/checks/help-completions.fish`
-- `fish-shell:tests/checks/history.fish` -> `tests/checks/history.fish`
-- `fish-shell:tests/checks/hostnames.fish` -> `tests/checks/hostnames.fish`
-- `fish-shell:tests/checks/indent.fish` -> `tests/checks/indent.fish`
-- `fish-shell:tests/checks/init-command-2.fish` -> `tests/checks/init-command-2.fish`
-- `fish-shell:tests/checks/init-command-mix-ordering.fish` -> `tests/checks/init-command-mix-ordering.fish`
-- `fish-shell:tests/checks/init-command-mix.fish` -> `tests/checks/init-command-mix.fish`
-- `fish-shell:tests/checks/init-command.fish` -> `tests/checks/init-command.fish`
-- `fish-shell:tests/checks/init-unreadable-config-paths.fish` -> `tests/checks/init-unreadable-config-paths.fish`
-- `fish-shell:tests/checks/init-unreadable-cwd.fish` -> `tests/checks/init-unreadable-cwd.fish`
-- `fish-shell:tests/checks/invocation.fish` -> `tests/checks/invocation.fish`
-- `fish-shell:tests/checks/job-control-noninteractive.fish` -> `tests/checks/job-control-noninteractive.fish`
-- `fish-shell:tests/checks/job-control-not-a-tty.fish` -> `tests/checks/job-control-not-a-tty.fish`
-- `fish-shell:tests/checks/job-ids.fish` -> `tests/checks/job-ids.fish`
-- `fish-shell:tests/checks/jobs-are-escaped.fish` -> `tests/checks/jobs-are-escaped.fish`
-- `fish-shell:tests/checks/jobs.fish` -> `tests/checks/jobs.fish`
-- `fish-shell:tests/checks/line-continuation.fish` -> `tests/checks/line-continuation.fish`
-- `fish-shell:tests/checks/line-number.fish` -> `tests/checks/line-number.fish`
-- `fish-shell:tests/checks/locale-numeric.fish` -> `tests/checks/locale-numeric.fish`
-- `fish-shell:tests/checks/locale.fish` -> `tests/checks/locale.fish`
-- `fish-shell:tests/checks/loops.fish` -> `tests/checks/loops.fish`
-- `fish-shell:tests/checks/macos-completions.fish` -> `tests/checks/macos-completions.fish`
-- `fish-shell:tests/checks/man.fish` -> `tests/checks/man.fish`
-- `fish-shell:tests/checks/manpage-completions-groff-x.fish` -> `tests/checks/manpage-completions-groff-x.fish`
-- `fish-shell:tests/checks/math.fish` -> `tests/checks/math.fish`
-- `fish-shell:tests/checks/message-localization-tier-is-declared.fish` -> `tests/checks/message-localization-tier-is-declared.fish`
-- `fish-shell:tests/checks/message-localization.fish` -> `tests/checks/message-localization.fish`
-- `fish-shell:tests/checks/no-config.fish` -> `tests/checks/no-config.fish`
-- `fish-shell:tests/checks/no-execute.fish` -> `tests/checks/no-execute.fish`
-- `fish-shell:tests/checks/noshebang.fish` -> `tests/checks/noshebang.fish`
-- `fish-shell:tests/checks/not.fish` -> `tests/checks/not.fish`
-- `fish-shell:tests/checks/nuls.fish` -> `tests/checks/nuls.fish`
-- `fish-shell:tests/checks/output-buffering.fish` -> `tests/checks/output-buffering.fish`
-- `fish-shell:tests/checks/path.fish` -> `tests/checks/path.fish`
-- `fish-shell:tests/checks/pipeline-pgroup.fish` -> `tests/checks/pipeline-pgroup.fish`
-- `fish-shell:tests/checks/pipestatus.fish` -> `tests/checks/pipestatus.fish`
-- `fish-shell:tests/checks/po-files-well-formed.fish` -> `tests/checks/po-files-well-formed.fish`
-- `fish-shell:tests/checks/print-help.fish` -> `tests/checks/print-help.fish`
-- `fish-shell:tests/checks/printf.fish` -> `tests/checks/printf.fish`
-- `fish-shell:tests/checks/prompt.fish` -> `tests/checks/prompt.fish`
-- `fish-shell:tests/checks/psub.fish` -> `tests/checks/psub.fish`
-- `fish-shell:tests/checks/python-user-facing-tools-compat.fish` -> `tests/checks/python-user-facing-tools-compat.fish`
-- `fish-shell:tests/checks/random.fish` -> `tests/checks/random.fish`
-- `fish-shell:tests/checks/rc-returned.fish` -> `tests/checks/rc-returned.fish`
-- `fish-shell:tests/checks/read.fish` -> `tests/checks/read.fish`
-- `fish-shell:tests/checks/realpath.fish` -> `tests/checks/realpath.fish`
-- `fish-shell:tests/checks/redirect.fish` -> `tests/checks/redirect.fish`
-- `fish-shell:tests/checks/regex-import.fish` -> `tests/checks/regex-import.fish`
-- `fish-shell:tests/checks/return.fish` -> `tests/checks/return.fish`
-- `fish-shell:tests/checks/scoping.fish` -> `tests/checks/scoping.fish`
-- `fish-shell:tests/checks/self-signal-usr1.fish` -> `tests/checks/self-signal-usr1.fish`
-- `fish-shell:tests/checks/set.fish` -> `tests/checks/set.fish`
-- `fish-shell:tests/checks/set_color.fish` -> `tests/checks/set_color.fish`
-- `fish-shell:tests/checks/setenv.fish` -> `tests/checks/setenv.fish`
-- `fish-shell:tests/checks/sigint.fish` -> `tests/checks/sigint.fish`
-- `fish-shell:tests/checks/sigint2.fish` -> `tests/checks/sigint2.fish`
-- `fish-shell:tests/checks/signal.fish` -> `tests/checks/signal.fish`
-- `fish-shell:tests/checks/slices.fish` -> `tests/checks/slices.fish`
-- `fish-shell:tests/checks/source.fish` -> `tests/checks/source.fish`
-- `fish-shell:tests/checks/sphinx-html.fish` -> `tests/checks/sphinx-html.fish`
-- `fish-shell:tests/checks/sphinx-man.fish` -> `tests/checks/sphinx-man.fish`
-- `fish-shell:tests/checks/sphinx-markdown-changelog.fish` -> `tests/checks/sphinx-markdown-changelog.fish`
-- `fish-shell:tests/checks/stack-overflow.fish` -> `tests/checks/stack-overflow.fish`
-- `fish-shell:tests/checks/status-command.fish` -> `tests/checks/status-command.fish`
-- `fish-shell:tests/checks/status-value.fish` -> `tests/checks/status-value.fish`
-- `fish-shell:tests/checks/status.fish` -> `tests/checks/status.fish`
-- `fish-shell:tests/checks/string-advanced.fish` -> `tests/checks/string-advanced.fish`
-- `fish-shell:tests/checks/string.fish` -> `tests/checks/string.fish`
-- `fish-shell:tests/checks/switch.fish` -> `tests/checks/switch.fish`
-- `fish-shell:tests/checks/symlinks-not-overwritten.fish` -> `tests/checks/symlinks-not-overwritten.fish`
-- `fish-shell:tests/checks/syntax-error-location.fish` -> `tests/checks/syntax-error-location.fish`
-- `fish-shell:tests/checks/test-posix.fish` -> `tests/checks/test-posix.fish`
-- `fish-shell:tests/checks/test.fish` -> `tests/checks/test.fish`
-- `fish-shell:tests/checks/threads.fish` -> `tests/checks/threads.fish`
-- `fish-shell:tests/checks/time.fish` -> `tests/checks/time.fish`
-- `fish-shell:tests/checks/tmux-abbr.fish` -> `tests/checks/tmux-abbr.fish`
-- `fish-shell:tests/checks/tmux-autosuggestion-multiline-resizing-prompt.fish` -> `tests/checks/tmux-autosuggestion-multiline-resizing-prompt.fish`
-- `fish-shell:tests/checks/tmux-autosuggestion-multiline-resizing-window.fish` -> `tests/checks/tmux-autosuggestion-multiline-resizing-window.fish`
-- `fish-shell:tests/checks/tmux-autosuggestion-multiline.fish` -> `tests/checks/tmux-autosuggestion-multiline.fish`
-- `fish-shell:tests/checks/tmux-autosuggestion.fish` -> `tests/checks/tmux-autosuggestion.fish`
-- `fish-shell:tests/checks/tmux-bind.fish` -> `tests/checks/tmux-bind.fish`
-- `fish-shell:tests/checks/tmux-bind2.fish` -> `tests/checks/tmux-bind2.fish`
-- `fish-shell:tests/checks/tmux-breakpoint.fish` -> `tests/checks/tmux-breakpoint.fish`
-- `fish-shell:tests/checks/tmux-commandline.fish` -> `tests/checks/tmux-commandline.fish`
-- `fish-shell:tests/checks/tmux-complete.fish` -> `tests/checks/tmux-complete.fish`
-- `fish-shell:tests/checks/tmux-complete2.fish` -> `tests/checks/tmux-complete2.fish`
-- `fish-shell:tests/checks/tmux-complete3.fish` -> `tests/checks/tmux-complete3.fish`
-- `fish-shell:tests/checks/tmux-complete4.fish` -> `tests/checks/tmux-complete4.fish`
-- `fish-shell:tests/checks/tmux-empty-prompt.fish` -> `tests/checks/tmux-empty-prompt.fish`
-- `fish-shell:tests/checks/tmux-first-prompt.fish` -> `tests/checks/tmux-first-prompt.fish`
-- `fish-shell:tests/checks/tmux-fish_config.fish` -> `tests/checks/tmux-fish_config.fish`
-- `fish-shell:tests/checks/tmux-history-pager.fish` -> `tests/checks/tmux-history-pager.fish`
-- `fish-shell:tests/checks/tmux-history-search.fish` -> `tests/checks/tmux-history-search.fish`
-- `fish-shell:tests/checks/tmux-history-search2.fish` -> `tests/checks/tmux-history-search2.fish`
-- `fish-shell:tests/checks/tmux-invocation.fish` -> `tests/checks/tmux-invocation.fish`
-- `fish-shell:tests/checks/tmux-job.fish` -> `tests/checks/tmux-job.fish`
-- `fish-shell:tests/checks/tmux-multiline-prompt.fish` -> `tests/checks/tmux-multiline-prompt.fish`
-- `fish-shell:tests/checks/tmux-omitted-newline.fish` -> `tests/checks/tmux-omitted-newline.fish`
-- `fish-shell:tests/checks/tmux-pager.fish` -> `tests/checks/tmux-pager.fish`
-- `fish-shell:tests/checks/tmux-prefix.fish` -> `tests/checks/tmux-prefix.fish`
-- `fish-shell:tests/checks/tmux-prompt.fish` -> `tests/checks/tmux-prompt.fish`
-- `fish-shell:tests/checks/tmux-read.fish` -> `tests/checks/tmux-read.fish`
-- `fish-shell:tests/checks/tmux-repaint.fish` -> `tests/checks/tmux-repaint.fish`
-- `fish-shell:tests/checks/tmux-reporting.fish` -> `tests/checks/tmux-reporting.fish`
-- `fish-shell:tests/checks/tmux-right-prompt.fish` -> `tests/checks/tmux-right-prompt.fish`
-- `fish-shell:tests/checks/tmux-scrollback.fish` -> `tests/checks/tmux-scrollback.fish`
-- `fish-shell:tests/checks/tmux-set.fish` -> `tests/checks/tmux-set.fish`
-- `fish-shell:tests/checks/tmux-signal.fish` -> `tests/checks/tmux-signal.fish`
-- `fish-shell:tests/checks/tmux-source.fish` -> `tests/checks/tmux-source.fish`
-- `fish-shell:tests/checks/tmux-transient-prompt.fish` -> `tests/checks/tmux-transient-prompt.fish`
-- `fish-shell:tests/checks/tmux-transient-prompt2.fish` -> `tests/checks/tmux-transient-prompt2.fish`
-- `fish-shell:tests/checks/tmux-vi-key-bindings.fish` -> `tests/checks/tmux-vi-key-bindings.fish`
-- `fish-shell:tests/checks/tmux-wrapping.fish` -> `tests/checks/tmux-wrapping.fish`
-- `fish-shell:tests/checks/trace.fish` -> `tests/checks/trace.fish`
-- `fish-shell:tests/checks/trap.fish` -> `tests/checks/trap.fish`
-- `fish-shell:tests/checks/trap_print.fish` -> `tests/checks/trap_print.fish`
-- `fish-shell:tests/checks/type.fish` -> `tests/checks/type.fish`
-- `fish-shell:tests/checks/ulimit.fish` -> `tests/checks/ulimit.fish`
-- `fish-shell:tests/checks/umask.fish` -> `tests/checks/umask.fish`
-- `fish-shell:tests/checks/variable-assignment.fish` -> `tests/checks/variable-assignment.fish`
-- `fish-shell:tests/checks/vars_as_commands.fish` -> `tests/checks/vars_as_commands.fish`
-- `fish-shell:tests/checks/vcs-prompts.fish` -> `tests/checks/vcs-prompts.fish`
-- `fish-shell:tests/checks/version.fish` -> `tests/checks/version.fish`
-- `fish-shell:tests/checks/vi.fish` -> `tests/checks/vi.fish`
-- `fish-shell:tests/checks/wait.fish` -> `tests/checks/wait.fish`
-- `fish-shell:tests/checks/wildcard.fish` -> `tests/checks/wildcard.fish`
-- `fish-shell:tests/checks/wraps.fish` -> `tests/checks/wraps.fish`
-- `fish-shell:tests/checks/xdg-data-dirs-default.fish` -> `tests/checks/xdg-data-dirs-default.fish`
-- `fish-shell:tests/checks/zero_based_array.fish` -> `tests/checks/zero_based_array.fish`
-- `fish-shell:tests/history_sample_bash` -> `tests/history_sample_bash`
-- `fish-shell:tests/history_sample_corrupt1` -> `tests/history_sample_corrupt1`
-- `fish-shell:tests/history_sample_fish_1_x` -> `tests/history_sample_fish_1_x`
-- `fish-shell:tests/history_sample_fish_2_0` -> `tests/history_sample_fish_2_0`
-- `fish-shell:tests/interactive.config` -> `tests/interactive.config`
-- `fish-shell:tests/test_functions/__fish_print_help.fish` -> `tests/test_functions/__fish_print_help.fish`
-- `fish-shell:tests/test_functions/cygwin_noacl.fish` -> `tests/test_functions/cygwin_noacl.fish`
-- `fish-shell:tests/test_functions/cygwin_nosymlinks.fish` -> `tests/test_functions/cygwin_nosymlinks.fish`
-- `fish-shell:tests/test_functions/display_bytes.fish` -> `tests/test_functions/display_bytes.fish`
-- `fish-shell:tests/test_functions/fish_test_constant.fish` -> `tests/test_functions/fish_test_constant.fish`
-- `fish-shell:tests/test_functions/fish_test_modpath.fish` -> `tests/test_functions/fish_test_modpath.fish`
-- `fish-shell:tests/test_functions/isolated-tmux-start.fish` -> `tests/test_functions/isolated-tmux-start.fish`
-- `fish-shell:tests/test_functions/mktemp.fish` -> `tests/test_functions/mktemp.fish`
-- `fish-shell:tests/test_functions/r2l.fish` -> `tests/test_functions/r2l.fish`
-- `fish-shell:tests/test_functions/sphinx-shared.sh` -> `tests/test_functions/sphinx-shared.sh` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/__fish_complete_path.fish` -> `data/littlecheck/checks/__fish_complete_path.fish`
+- `fish-shell:tests/checks/__fish_macos_set_env.fish` -> `data/littlecheck/checks/__fish_macos_set_env.fish`
+- `fish-shell:tests/checks/__fish_posix_shell.fish` -> `data/littlecheck/checks/__fish_posix_shell.fish`
+- `fish-shell:tests/checks/__fish_theme_migrate.fish` -> `data/littlecheck/checks/__fish_theme_migrate.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/abbr.fish` -> `data/littlecheck/checks/abbr.fish`
+- `fish-shell:tests/checks/alias.fish` -> `data/littlecheck/checks/alias.fish`
+- `fish-shell:tests/checks/andandoror.fish` -> `data/littlecheck/checks/andandoror.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/andor.fish` -> `data/littlecheck/checks/andor.fish`
+- `fish-shell:tests/checks/argparse.fish` -> `data/littlecheck/checks/argparse.fish`
+- `fish-shell:tests/checks/autoload.fish` -> `data/littlecheck/checks/autoload.fish`
+- `fish-shell:tests/checks/bad-option.fish` -> `data/littlecheck/checks/bad-option.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/basic.fish` -> `data/littlecheck/checks/basic.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/bg.fish` -> `data/littlecheck/checks/bg.fish`
+- `fish-shell:tests/checks/bind.fish` -> `data/littlecheck/checks/bind.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/braces.fish` -> `data/littlecheck/checks/braces.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/breakpoint.fish` -> `data/littlecheck/checks/breakpoint.fish`
+- `fish-shell:tests/checks/broken-config.fish` -> `data/littlecheck/checks/broken-config.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/broken-config/fish/config.fish` -> `data/littlecheck/checks/broken-config/aosh/config.fish` -- moved for atomos, to the Shell's place of its configuration (the coordinator's ruling 7 of 2026-12-29)
+- `fish-shell:tests/checks/build-info.fish` -> `data/littlecheck/checks/build-info.fish`
+- `fish-shell:tests/checks/builtinbuiltin.fish` -> `data/littlecheck/checks/builtinbuiltin.fish`
+- `fish-shell:tests/checks/caller-exit.fish` -> `data/littlecheck/checks/caller-exit.fish`
+- `fish-shell:tests/checks/caller-observer.fish` -> `data/littlecheck/checks/caller-observer.fish`
+- `fish-shell:tests/checks/cd.fish` -> `data/littlecheck/checks/cd.fish`
+- `fish-shell:tests/checks/check-all-fish-files.fish` -> `data/littlecheck/checks/check-all-fish-files.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/check-completions.fish` -> `data/littlecheck/checks/check-completions.fish`
+- `fish-shell:tests/checks/cmdsub-limit.fish` -> `data/littlecheck/checks/cmdsub-limit.fish`
+- `fish-shell:tests/checks/cmdsub.fish` -> `data/littlecheck/checks/cmdsub.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/colon-delimited-var.fish` -> `data/littlecheck/checks/colon-delimited-var.fish`
+- `fish-shell:tests/checks/command-1.fish` -> `data/littlecheck/checks/command-1.fish`
+- `fish-shell:tests/checks/command-2.fish` -> `data/littlecheck/checks/command-2.fish`
+- `fish-shell:tests/checks/command-not-found.fish` -> `data/littlecheck/checks/command-not-found.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/command-vars-persist.fish` -> `data/littlecheck/checks/command-vars-persist.fish`
+- `fish-shell:tests/checks/commandline.fish` -> `data/littlecheck/checks/commandline.fish`
+- `fish-shell:tests/checks/complete-group-order.fish` -> `data/littlecheck/checks/complete-group-order.fish`
+- `fish-shell:tests/checks/complete.fish` -> `data/littlecheck/checks/complete.fish`
+- `fish-shell:tests/checks/complete_directories.fish` -> `data/littlecheck/checks/complete_directories.fish`
+- `fish-shell:tests/checks/completion-autoload-tombstone.fish` -> `data/littlecheck/checks/completion-autoload-tombstone.fish`
+- `fish-shell:tests/checks/config-paths.fish` -> `data/littlecheck/checks/config-paths.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/contains_opt.fish` -> `data/littlecheck/checks/contains_opt.fish`
+- `fish-shell:tests/checks/count.fish` -> `data/littlecheck/checks/count.fish`
+- `fish-shell:tests/checks/create-base-directories.fish` -> `data/littlecheck/checks/create-base-directories.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/decorator-double-dash.fish` -> `data/littlecheck/checks/decorator-double-dash.fish`
+- `fish-shell:tests/checks/deep-cmdsub.fish` -> `data/littlecheck/checks/deep-cmdsub.fish`
+- `fish-shell:tests/checks/default-setup-path.fish` -> `data/littlecheck/checks/default-setup-path.fish`
+- `fish-shell:tests/checks/directory-redirect.fish` -> `data/littlecheck/checks/directory-redirect.fish`
+- `fish-shell:tests/checks/disown-parent.fish` -> `data/littlecheck/checks/disown-parent.fish`
+- `fish-shell:tests/checks/disown.fish` -> `data/littlecheck/checks/disown.fish`
+- `fish-shell:tests/checks/empty.fish` -> `data/littlecheck/checks/empty.fish`
+- `fish-shell:tests/checks/env.fish` -> `data/littlecheck/checks/env.fish`
+- `fish-shell:tests/checks/eval.fish` -> `data/littlecheck/checks/eval.fish`
+- `fish-shell:tests/checks/exec.fish` -> `data/littlecheck/checks/exec.fish`
+- `fish-shell:tests/checks/exit-status-with-closing-stderr.fish` -> `data/littlecheck/checks/exit-status-with-closing-stderr.fish`
+- `fish-shell:tests/checks/expansion.fish` -> `data/littlecheck/checks/expansion.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/export.fish` -> `data/littlecheck/checks/export.fish`
+- `fish-shell:tests/checks/fds.fish` -> `data/littlecheck/checks/fds.fish`
+- `fish-shell:tests/checks/features-ampersand-nobg-in-token1.fish` -> `data/littlecheck/checks/features-ampersand-nobg-in-token1.fish`
+- `fish-shell:tests/checks/features-ignore-terminfo.fish` -> `data/littlecheck/checks/features-ignore-terminfo.fish`
+- `fish-shell:tests/checks/features-nocaret1.fish` -> `data/littlecheck/checks/features-nocaret1.fish`
+- `fish-shell:tests/checks/features-nocaret2.fish` -> `data/littlecheck/checks/features-nocaret2.fish`
+- `fish-shell:tests/checks/features-nocaret3.fish` -> `data/littlecheck/checks/features-nocaret3.fish`
+- `fish-shell:tests/checks/features-nocaret4.fish` -> `data/littlecheck/checks/features-nocaret4.fish`
+- `fish-shell:tests/checks/features-percent-self1.fish` -> `data/littlecheck/checks/features-percent-self1.fish`
+- `fish-shell:tests/checks/features-percent-self2.fish` -> `data/littlecheck/checks/features-percent-self2.fish`
+- `fish-shell:tests/checks/features-qmark1.fish` -> `data/littlecheck/checks/features-qmark1.fish`
+- `fish-shell:tests/checks/features-qmark2.fish` -> `data/littlecheck/checks/features-qmark2.fish`
+- `fish-shell:tests/checks/features-string-backslashes-off.fish` -> `data/littlecheck/checks/features-string-backslashes-off.fish`
+- `fish-shell:tests/checks/features-string-backslashes.fish` -> `data/littlecheck/checks/features-string-backslashes.fish`
+- `fish-shell:tests/checks/fg.fish` -> `data/littlecheck/checks/fg.fish`
+- `fish-shell:tests/checks/fish_add_path.fish` -> `data/littlecheck/checks/fish_add_path.fish`
+- `fish-shell:tests/checks/fish_config.fish` -> `data/littlecheck/checks/fish_config.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/fish_delta.fish` -> `data/littlecheck/checks/fish_delta.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/fish_exit.fish` -> `data/littlecheck/checks/fish_exit.fish`
+- `fish-shell:tests/checks/fish_key_reader.fish` -> `data/littlecheck/checks/fish_key_reader.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/fish_user_paths.fish` -> `data/littlecheck/checks/fish_user_paths.fish`
+- `fish-shell:tests/checks/fish_vi_key_bindings.fish` -> `data/littlecheck/checks/fish_vi_key_bindings.fish`
+- `fish-shell:tests/checks/for.fish` -> `data/littlecheck/checks/for.fish`
+- `fish-shell:tests/checks/func-path-mutation.fish` -> `data/littlecheck/checks/func-path-mutation.fish`
+- `fish-shell:tests/checks/funced.fish` -> `data/littlecheck/checks/funced.fish`
+- `fish-shell:tests/checks/function-capture.fish` -> `data/littlecheck/checks/function-capture.fish`
+- `fish-shell:tests/checks/function-definition.fish` -> `data/littlecheck/checks/function-definition.fish`
+- `fish-shell:tests/checks/function.fish` -> `data/littlecheck/checks/function.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/functions.fish` -> `data/littlecheck/checks/functions.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/git.fish` -> `data/littlecheck/checks/git.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/glob.fish` -> `data/littlecheck/checks/glob.fish`
+- `fish-shell:tests/checks/help-completions.fish` -> `data/littlecheck/checks/help-completions.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/history.fish` -> `data/littlecheck/checks/history.fish`
+- `fish-shell:tests/checks/hostnames.fish` -> `data/littlecheck/checks/hostnames.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/indent.fish` -> `data/littlecheck/checks/indent.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/init-command-2.fish` -> `data/littlecheck/checks/init-command-2.fish`
+- `fish-shell:tests/checks/init-command-mix-ordering.fish` -> `data/littlecheck/checks/init-command-mix-ordering.fish`
+- `fish-shell:tests/checks/init-command-mix.fish` -> `data/littlecheck/checks/init-command-mix.fish`
+- `fish-shell:tests/checks/init-command.fish` -> `data/littlecheck/checks/init-command.fish`
+- `fish-shell:tests/checks/init-unreadable-config-paths.fish` -> `data/littlecheck/checks/init-unreadable-config-paths.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/init-unreadable-cwd.fish` -> `data/littlecheck/checks/init-unreadable-cwd.fish`
+- `fish-shell:tests/checks/invocation.fish` -> `data/littlecheck/checks/invocation.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/job-control-noninteractive.fish` -> `data/littlecheck/checks/job-control-noninteractive.fish`
+- `fish-shell:tests/checks/job-control-not-a-tty.fish` -> `data/littlecheck/checks/job-control-not-a-tty.fish`
+- `fish-shell:tests/checks/job-ids.fish` -> `data/littlecheck/checks/job-ids.fish`
+- `fish-shell:tests/checks/jobs-are-escaped.fish` -> `data/littlecheck/checks/jobs-are-escaped.fish`
+- `fish-shell:tests/checks/jobs.fish` -> `data/littlecheck/checks/jobs.fish`
+- `fish-shell:tests/checks/line-continuation.fish` -> `data/littlecheck/checks/line-continuation.fish`
+- `fish-shell:tests/checks/line-number.fish` -> `data/littlecheck/checks/line-number.fish`
+- `fish-shell:tests/checks/locale-numeric.fish` -> `data/littlecheck/checks/locale-numeric.fish`
+- `fish-shell:tests/checks/locale.fish` -> `data/littlecheck/checks/locale.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/loops.fish` -> `data/littlecheck/checks/loops.fish`
+- `fish-shell:tests/checks/macos-completions.fish` -> `data/littlecheck/checks/macos-completions.fish`
+- `fish-shell:tests/checks/math.fish` -> `data/littlecheck/checks/math.fish`
+- `fish-shell:tests/checks/no-config.fish` -> `data/littlecheck/checks/no-config.fish`
+- `fish-shell:tests/checks/no-execute.fish` -> `data/littlecheck/checks/no-execute.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/noshebang.fish` -> `data/littlecheck/checks/noshebang.fish`
+- `fish-shell:tests/checks/not.fish` -> `data/littlecheck/checks/not.fish`
+- `fish-shell:tests/checks/nuls.fish` -> `data/littlecheck/checks/nuls.fish`
+- `fish-shell:tests/checks/output-buffering.fish` -> `data/littlecheck/checks/output-buffering.fish`
+- `fish-shell:tests/checks/path.fish` -> `data/littlecheck/checks/path.fish`
+- `fish-shell:tests/checks/pipeline-pgroup.fish` -> `data/littlecheck/checks/pipeline-pgroup.fish`
+- `fish-shell:tests/checks/pipestatus.fish` -> `data/littlecheck/checks/pipestatus.fish`
+- `fish-shell:tests/checks/print-help.fish` -> `data/littlecheck/checks/print-help.fish`
+- `fish-shell:tests/checks/printf.fish` -> `data/littlecheck/checks/printf.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/prompt.fish` -> `data/littlecheck/checks/prompt.fish`
+- `fish-shell:tests/checks/psub.fish` -> `data/littlecheck/checks/psub.fish`
+- `fish-shell:tests/checks/random.fish` -> `data/littlecheck/checks/random.fish`
+- `fish-shell:tests/checks/rc-returned.fish` -> `data/littlecheck/checks/rc-returned.fish`
+- `fish-shell:tests/checks/read.fish` -> `data/littlecheck/checks/read.fish`
+- `fish-shell:tests/checks/realpath.fish` -> `data/littlecheck/checks/realpath.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/redirect.fish` -> `data/littlecheck/checks/redirect.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/regex-import.fish` -> `data/littlecheck/checks/regex-import.fish`
+- `fish-shell:tests/checks/return.fish` -> `data/littlecheck/checks/return.fish`
+- `fish-shell:tests/checks/scoping.fish` -> `data/littlecheck/checks/scoping.fish`
+- `fish-shell:tests/checks/self-signal-usr1.fish` -> `data/littlecheck/checks/self-signal-usr1.fish`
+- `fish-shell:tests/checks/set.fish` -> `data/littlecheck/checks/set.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/set_color.fish` -> `data/littlecheck/checks/set_color.fish`
+- `fish-shell:tests/checks/setenv.fish` -> `data/littlecheck/checks/setenv.fish`
+- `fish-shell:tests/checks/sigint.fish` -> `data/littlecheck/checks/sigint.fish`
+- `fish-shell:tests/checks/sigint2.fish` -> `data/littlecheck/checks/sigint2.fish`
+- `fish-shell:tests/checks/signal.fish` -> `data/littlecheck/checks/signal.fish`
+- `fish-shell:tests/checks/slices.fish` -> `data/littlecheck/checks/slices.fish`
+- `fish-shell:tests/checks/source.fish` -> `data/littlecheck/checks/source.fish`
+- `fish-shell:tests/checks/stack-overflow.fish` -> `data/littlecheck/checks/stack-overflow.fish`
+- `fish-shell:tests/checks/status-command.fish` -> `data/littlecheck/checks/status-command.fish`
+- `fish-shell:tests/checks/status-value.fish` -> `data/littlecheck/checks/status-value.fish`
+- `fish-shell:tests/checks/status.fish` -> `data/littlecheck/checks/status.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/string-advanced.fish` -> `data/littlecheck/checks/string-advanced.fish`
+- `fish-shell:tests/checks/string.fish` -> `data/littlecheck/checks/string.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/switch.fish` -> `data/littlecheck/checks/switch.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/symlinks-not-overwritten.fish` -> `data/littlecheck/checks/symlinks-not-overwritten.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/syntax-error-location.fish` -> `data/littlecheck/checks/syntax-error-location.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/test-posix.fish` -> `data/littlecheck/checks/test-posix.fish`
+- `fish-shell:tests/checks/test.fish` -> `data/littlecheck/checks/test.fish`
+- `fish-shell:tests/checks/threads.fish` -> `data/littlecheck/checks/threads.fish`
+- `fish-shell:tests/checks/time.fish` -> `data/littlecheck/checks/time.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/tmux-abbr.fish` -> `data/littlecheck/checks/tmux-abbr.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/tmux-autosuggestion-multiline-resizing-prompt.fish` -> `data/littlecheck/checks/tmux-autosuggestion-multiline-resizing-prompt.fish`
+- `fish-shell:tests/checks/tmux-autosuggestion-multiline-resizing-window.fish` -> `data/littlecheck/checks/tmux-autosuggestion-multiline-resizing-window.fish`
+- `fish-shell:tests/checks/tmux-autosuggestion-multiline.fish` -> `data/littlecheck/checks/tmux-autosuggestion-multiline.fish`
+- `fish-shell:tests/checks/tmux-autosuggestion.fish` -> `data/littlecheck/checks/tmux-autosuggestion.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/tmux-bind.fish` -> `data/littlecheck/checks/tmux-bind.fish`
+- `fish-shell:tests/checks/tmux-bind2.fish` -> `data/littlecheck/checks/tmux-bind2.fish`
+- `fish-shell:tests/checks/tmux-breakpoint.fish` -> `data/littlecheck/checks/tmux-breakpoint.fish`
+- `fish-shell:tests/checks/tmux-commandline.fish` -> `data/littlecheck/checks/tmux-commandline.fish`
+- `fish-shell:tests/checks/tmux-complete.fish` -> `data/littlecheck/checks/tmux-complete.fish`
+- `fish-shell:tests/checks/tmux-complete2.fish` -> `data/littlecheck/checks/tmux-complete2.fish`
+- `fish-shell:tests/checks/tmux-complete3.fish` -> `data/littlecheck/checks/tmux-complete3.fish`
+- `fish-shell:tests/checks/tmux-complete4.fish` -> `data/littlecheck/checks/tmux-complete4.fish`
+- `fish-shell:tests/checks/tmux-empty-prompt.fish` -> `data/littlecheck/checks/tmux-empty-prompt.fish`
+- `fish-shell:tests/checks/tmux-first-prompt.fish` -> `data/littlecheck/checks/tmux-first-prompt.fish`
+- `fish-shell:tests/checks/tmux-history-pager.fish` -> `data/littlecheck/checks/tmux-history-pager.fish`
+- `fish-shell:tests/checks/tmux-history-search.fish` -> `data/littlecheck/checks/tmux-history-search.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/tmux-history-search2.fish` -> `data/littlecheck/checks/tmux-history-search2.fish`
+- `fish-shell:tests/checks/tmux-invocation.fish` -> `data/littlecheck/checks/tmux-invocation.fish`
+- `fish-shell:tests/checks/tmux-job.fish` -> `data/littlecheck/checks/tmux-job.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/tmux-multiline-prompt.fish` -> `data/littlecheck/checks/tmux-multiline-prompt.fish`
+- `fish-shell:tests/checks/tmux-omitted-newline.fish` -> `data/littlecheck/checks/tmux-omitted-newline.fish`
+- `fish-shell:tests/checks/tmux-pager.fish` -> `data/littlecheck/checks/tmux-pager.fish`
+- `fish-shell:tests/checks/tmux-prefix.fish` -> `data/littlecheck/checks/tmux-prefix.fish`
+- `fish-shell:tests/checks/tmux-prompt.fish` -> `data/littlecheck/checks/tmux-prompt.fish`
+- `fish-shell:tests/checks/tmux-read.fish` -> `data/littlecheck/checks/tmux-read.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/tmux-repaint.fish` -> `data/littlecheck/checks/tmux-repaint.fish`
+- `fish-shell:tests/checks/tmux-reporting.fish` -> `data/littlecheck/checks/tmux-reporting.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/tmux-right-prompt.fish` -> `data/littlecheck/checks/tmux-right-prompt.fish`
+- `fish-shell:tests/checks/tmux-scrollback.fish` -> `data/littlecheck/checks/tmux-scrollback.fish`
+- `fish-shell:tests/checks/tmux-set.fish` -> `data/littlecheck/checks/tmux-set.fish`
+- `fish-shell:tests/checks/tmux-signal.fish` -> `data/littlecheck/checks/tmux-signal.fish`
+- `fish-shell:tests/checks/tmux-source.fish` -> `data/littlecheck/checks/tmux-source.fish`
+- `fish-shell:tests/checks/tmux-transient-prompt.fish` -> `data/littlecheck/checks/tmux-transient-prompt.fish`
+- `fish-shell:tests/checks/tmux-transient-prompt2.fish` -> `data/littlecheck/checks/tmux-transient-prompt2.fish`
+- `fish-shell:tests/checks/tmux-vi-key-bindings.fish` -> `data/littlecheck/checks/tmux-vi-key-bindings.fish`
+- `fish-shell:tests/checks/tmux-wrapping.fish` -> `data/littlecheck/checks/tmux-wrapping.fish`
+- `fish-shell:tests/checks/trace.fish` -> `data/littlecheck/checks/trace.fish`
+- `fish-shell:tests/checks/trap.fish` -> `data/littlecheck/checks/trap.fish`
+- `fish-shell:tests/checks/trap_print.fish` -> `data/littlecheck/checks/trap_print.fish`
+- `fish-shell:tests/checks/type.fish` -> `data/littlecheck/checks/type.fish`
+- `fish-shell:tests/checks/ulimit.fish` -> `data/littlecheck/checks/ulimit.fish`
+- `fish-shell:tests/checks/umask.fish` -> `data/littlecheck/checks/umask.fish`
+- `fish-shell:tests/checks/variable-assignment.fish` -> `data/littlecheck/checks/variable-assignment.fish`
+- `fish-shell:tests/checks/vars_as_commands.fish` -> `data/littlecheck/checks/vars_as_commands.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/vi.fish` -> `data/littlecheck/checks/vi.fish`
+- `fish-shell:tests/checks/wait.fish` -> `data/littlecheck/checks/wait.fish`
+- `fish-shell:tests/checks/wildcard.fish` -> `data/littlecheck/checks/wildcard.fish`
+- `fish-shell:tests/checks/wraps.fish` -> `data/littlecheck/checks/wraps.fish`
+- `fish-shell:tests/checks/xdg-data-dirs-default.fish` -> `data/littlecheck/checks/xdg-data-dirs-default.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/zero_based_array.fish` -> `data/littlecheck/checks/zero_based_array.fish`
+- `fish-shell:tests/fish_test_helper.c` -> `data/littlecheck/fish_test_helper.c`
+- `fish-shell:tests/history_sample_bash` -> `tests/fixtures/history/history_sample_bash`
+- `fish-shell:tests/history_sample_corrupt1` -> `tests/fixtures/history/history_sample_corrupt1`
+- `fish-shell:tests/history_sample_fish_1_x` -> `tests/fixtures/history/history_sample_fish_1_x`
+- `fish-shell:tests/history_sample_fish_2_0` -> `tests/fixtures/history/history_sample_fish_2_0`
+- `fish-shell:tests/interactive.config` -> `data/littlecheck/interactive.config`
+- `fish-shell:tests/test_functions/__fish_print_help.fish` -> `data/littlecheck/test_functions/__fish_print_help.fish`
+- `fish-shell:tests/test_functions/cygwin_noacl.fish` -> `data/littlecheck/test_functions/cygwin_noacl.fish`
+- `fish-shell:tests/test_functions/cygwin_nosymlinks.fish` -> `data/littlecheck/test_functions/cygwin_nosymlinks.fish`
+- `fish-shell:tests/test_functions/display_bytes.fish` -> `data/littlecheck/test_functions/display_bytes.fish`
+- `fish-shell:tests/test_functions/fish_test_constant.fish` -> `data/littlecheck/test_functions/fish_test_constant.fish`
+- `fish-shell:tests/test_functions/fish_test_modpath.fish` -> `data/littlecheck/test_functions/fish_test_modpath.fish`
+- `fish-shell:tests/test_functions/isolated-tmux-start.fish` -> `data/littlecheck/test_functions/isolated-tmux-start.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/test_functions/mktemp.fish` -> `data/littlecheck/test_functions/mktemp.fish`
+- `fish-shell:tests/test_functions/r2l.fish` -> `data/littlecheck/test_functions/r2l.fish`

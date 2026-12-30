@@ -2441,7 +2441,7 @@ entered by the block that adds it.
 | M24.66 | - | in force | REQ-BUILD-93, REQ-BUILD-94, REQ-BUILD-96, REQ-BUILD-97, REQ-BUILD-597, REQ-BUILD-598, REQ-BUILD-719, REQ-CRYPTO-28, REQ-CRYPTO-213, REQ-IMAGE-265 |
 | M24.84 | - | in force | REQ-BUILD-719 |
 | M22.410 | amended 2026-12-26 | in force | R7.5 |
-| M24.47 | amended 2026-12-29 | in force | REQ-SHELL-2 |
+| M24.47 | amended 2026-12-29 | in force | REQ-SHELL-2, REQ-SHELL-446, REQ-TEST-888 |
 
 ## Paragraphs of CONTRIBUTING
 

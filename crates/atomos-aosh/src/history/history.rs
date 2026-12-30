@@ -2516,7 +2516,7 @@ mod tests {
         let dst_hist_path: OsString = format!("{}/{}_history", hist_dir, name).into();
         std::fs::copy(
             workspace_root()
-                .join("tests")
+                .join("tests/fixtures/history")
                 .join(std::str::from_utf8(&wcs2bytes(name)).unwrap()),
             dst_hist_path,
         )
@@ -2556,7 +2556,10 @@ mod tests {
             "echo foo".into(),
         ];
         let test_history_imported_from_bash = create_test_history(L!("bash_import"), &hist_dir);
-        let file = std::fs::File::open(workspace_root().join("tests/history_sample_bash")).unwrap();
+        let file = std::fs::File::open(
+            workspace_root().join("tests/fixtures/history/history_sample_bash"),
+        )
+        .unwrap();
         test_history_imported_from_bash.populate_from_bash(BufReader::new(file));
         assert_eq!(test_history_imported_from_bash.get_history(), expected);
         test_history_imported_from_bash.clear();
