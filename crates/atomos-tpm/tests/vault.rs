@@ -478,7 +478,7 @@ fn interposed(tpm: &Emulator, answered: fn(&mut Vec<u8>)) -> u16 {
     };
     let port = commands.local_addr().expect("its address").port();
     std::thread::spawn(move || {
-        for client in control.incoming().flatten() {
+        for client in TcpListener::incoming(&control).flatten() {
             let tpm = TcpStream::connect(("127.0.0.1", to + 1)).expect("the control channel");
             let (mut there, mut back) = (
                 tpm.try_clone().expect("the channel"),
@@ -498,7 +498,7 @@ fn interposed(tpm: &Emulator, answered: fn(&mut Vec<u8>)) -> u16 {
         }
     });
     std::thread::spawn(move || {
-        for client in commands.incoming().flatten() {
+        for client in TcpListener::incoming(&commands).flatten() {
             std::thread::spawn(move || relayed_rewriting_the_digest(client, to, answered));
         }
     });

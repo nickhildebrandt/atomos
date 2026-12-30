@@ -72,10 +72,12 @@ fn exchanging(server: Server, port: u16, named: bool) -> (u16, JoinHandle<(Key, 
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
     let at = listener.local_addr().expect("its address").port();
     let serving = std::thread::spawn(move || {
-        let (accepted, _) = listener.accept().expect("a connection");
-        let mut tls = server
-            .accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
-            .expect("TLS agreed");
+        let (accepted, _) = TcpListener::accept(&listener).expect("a connection");
+        let mut tls = Server::accept(
+            &server,
+            Uninterrupted::new(accepted, Timeout::Answer.duration()),
+        )
+        .expect("TLS agreed");
         let request = key_exchange::request();
         let mut asked = vec![0_u8; request.len()];
         tls.read_exact(&mut asked).expect("the request");
@@ -237,10 +239,12 @@ fn answering(server: Server, answer: Vec<u8>) -> (u16, JoinHandle<Option<(Key, K
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
     let at = listener.local_addr().expect("its address").port();
     let serving = std::thread::spawn(move || {
-        let (accepted, _) = listener.accept().ok()?;
-        let mut tls = server
-            .accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
-            .ok()?;
+        let (accepted, _) = TcpListener::accept(&listener).ok()?;
+        let mut tls = Server::accept(
+            &server,
+            Uninterrupted::new(accepted, Timeout::Answer.duration()),
+        )
+        .ok()?;
         let mut asked = vec![0_u8; key_exchange::request().len()];
         tls.read_exact(&mut asked).ok()?;
         tls.write_all(&answer).ok()?;

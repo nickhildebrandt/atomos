@@ -1735,25 +1735,29 @@ mod tests {
         listening(
             &mut || accepted.pop_front().expect("an outcome"),
             &|work| {
-                let mut calls = calls.lock().expect("the count");
+                let mut calls = Mutex::lock(&calls).expect("the count");
                 *calls += 1;
                 if *calls == 1 {
                     return Err(std::io::Error::from_raw_os_error(
                         Errno::AGAIN.raw_os_error(),
                     ));
                 }
-                held.lock().expect("the work").push(work);
+                Mutex::lock(&held).expect("the work").push(work);
                 Ok(())
             },
             &exchanges,
         );
         // The one with no thread gave its slot back: four held, one closed
         // for its address's share.
-        assert_eq!(held.lock().expect("the work").len(), PER_PEER);
+        assert_eq!(Mutex::lock(&held).expect("the work").len(), PER_PEER);
         // Each way of being closed at once said: no thread, and the
         // address's share.
         let told = said.recording();
-        assert_eq!(told.of(&NTS_KEY_EXCHANGE_TURNED_AWAY).len(), 2, "{told:?}");
+        assert_eq!(
+            Recording::of(&told, &NTS_KEY_EXCHANGE_TURNED_AWAY).len(),
+            2,
+            "{told:?}"
+        );
     }
 
     /// Verifies: REQ-TIME-156, REQ-TIME-76. Technique: fault-injection, decision-table. Oracle: specification.

@@ -350,7 +350,8 @@ mod tests {
         use std::io::{BufRead as _, Write as _};
         let listener = std::os::unix::net::UnixListener::bind(socket).expect("bound");
         std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("a connection");
+            let (stream, _) =
+                std::os::unix::net::UnixListener::accept(&listener).expect("a connection");
             let mut reader = std::io::BufReader::new(stream.try_clone().expect("a handle"));
             let mut writer = stream;
             let mut calls = Vec::new();
@@ -438,7 +439,8 @@ mod tests {
         let socket = directory.path().join("socket");
         let listener = std::os::unix::net::UnixListener::bind(&socket).expect("bound");
         let daemon = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("a connection");
+            let (stream, _) =
+                std::os::unix::net::UnixListener::accept(&listener).expect("a connection");
             let mut reader = std::io::BufReader::new(stream.try_clone().expect("a handle"));
             let mut call = Vec::new();
             reader.read_until(0, &mut call).expect("the call");

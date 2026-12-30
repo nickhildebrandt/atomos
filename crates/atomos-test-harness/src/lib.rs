@@ -221,7 +221,7 @@ impl Arguments {
     reason = "a test program's refused command line is said on its own standard error before anything else, as every GNU program says one (CONTRIBUTING.md §6b)"
 )]
 fn refuse(report: &[u8]) {
-    let mut error = std::io::stderr().lock();
+    let mut error = std::io::Stderr::lock(&std::io::stderr());
     let _unsayable = error.write_all(report).and_then(|()| error.flush());
 }
 

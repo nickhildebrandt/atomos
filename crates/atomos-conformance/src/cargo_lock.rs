@@ -108,47 +108,74 @@ impl Graph {
     /// The packages reached from the path packages, each edge from a path
     /// package to a package named `cut` left out.
     fn reached(&self, cut: Option<&str>) -> BTreeSet<usize> {
-        let mut reached = BTreeSet::new();
-        let mut waiting: VecDeque<usize> = VecDeque::new();
-        for index in 0..self.lock.packages.len() {
-            if self.ours(index) {
-                reached.insert(index);
-                waiting.push_back(index);
-            }
-        }
-        while let Some(index) = waiting.pop_front() {
-            let from_ours = self.ours(index);
-            for &next in &self.edges[index] {
-                if from_ours && Some(self.lock.packages[next].name.as_str()) == cut {
-                    continue;
-                }
-                if reached.insert(next) {
-                    waiting.push_back(next);
-                }
-            }
-        }
-        reached
+        let roots = (0..self.lock.packages.len())
+            .filter(|&index| self.ours(index))
+            .collect();
+        self.walk(roots, |index, next| {
+            !self.ours(index) || Some(self.lock.packages[next].name.as_str()) != cut
+        })
     }
 
     /// The names of the packages that every package named `name` reaches
     /// in this lock, those among them: what a crate is built and tested
     /// with, everything beneath it.
     pub(crate) fn beneath(&self, name: &str) -> BTreeSet<&str> {
-        let mut reached: BTreeSet<usize> = (0..self.lock.packages.len())
+        let roots = (0..self.lock.packages.len())
             .filter(|&index| self.lock.packages[index].name == name)
             .collect();
+        self.walk(roots, |_, _| true)
+            .into_iter()
+            .map(|index| self.lock.packages[index].name.as_str())
+            .collect()
+    }
+
+    /// The names of the packages the path package `name` holds in its
+    /// graph -- itself, and every package it depends on, directly or not,
+    /// of every platform and feature the lock holds, an edge from another
+    /// path package followed where `followed` says, given the two
+    /// packages' names: a member's dev-dependencies are its own tests', and
+    /// no dependent's -- each written as a path of Rust begins with it
+    /// (`gdk_pixbuf` for `gdk-pixbuf`): None where the lock holds no path
+    /// package of that name.
+    pub(crate) fn held_by(
+        &self,
+        name: &str,
+        followed: impl Fn(&str, &str) -> bool,
+    ) -> Option<BTreeSet<String>> {
+        let packages = &self.lock.packages;
+        let root =
+            (0..packages.len()).find(|&index| self.ours(index) && packages[index].name == name)?;
+        let reached = self.walk(BTreeSet::from([root]), |index, next| {
+            index == root
+                || !self.ours(index)
+                || followed(&packages[index].name, &packages[next].name)
+        });
+        Some(
+            reached
+                .into_iter()
+                .map(|index| packages[index].name.replace('-', "_"))
+                .collect(),
+        )
+    }
+
+    /// The packages reached from `roots`, the roots among them, an edge
+    /// from a package to the next taken where `through` says, given their
+    /// places in the lock.
+    fn walk(
+        &self,
+        roots: BTreeSet<usize>,
+        through: impl Fn(usize, usize) -> bool,
+    ) -> BTreeSet<usize> {
+        let mut reached = roots;
         let mut waiting: VecDeque<usize> = reached.iter().copied().collect();
         while let Some(index) = waiting.pop_front() {
             for &next in &self.edges[index] {
-                if reached.insert(next) {
+                if through(index, next) && reached.insert(next) {
                     waiting.push_back(next);
                 }
             }
         }
         reached
-            .into_iter()
-            .map(|index| self.lock.packages[index].name.as_str())
-            .collect()
     }
 
     /// What `name`, a direct dependency, resolves to and brings in this
@@ -276,6 +303,46 @@ mod tests {
                 "{lock}: {CRATE} depends on itself"
             );
         }
+    }
+
+    /// Verifies: REQ-CI-59. Technique: partition (a path package whose
+    /// graph goes two levels down, through a cycle and through another
+    /// path package whose edge is not followed from it, that path package
+    /// itself, a package that is no path package's, a name the lock does
+    /// not hold). Oracle: specification -- a path package's graph, each
+    /// name as a path of Rust begins with it.
+    #[test]
+    fn a_path_package_holds_every_package_beneath_it_by_its_word_in_rust() {
+        let graph = Graph::read(&lock(&[
+            ("atomos-a", "0.1.0", false, &["gdk-pixbuf", "atomos-b"]),
+            ("gdk-pixbuf", "0.20.0", true, &["glib-sys"]),
+            ("glib-sys", "0.20.0", true, &["gdk-pixbuf"]),
+            ("atomos-b", "0.1.0", false, &["atomos-c"]),
+            ("atomos-c", "0.1.0", false, &[]),
+        ]))
+        .expect("a lock");
+        let beneath = |name: &str| {
+            graph
+                .held_by(name, |from, to| (from, to) != ("atomos-b", "atomos-c"))
+                .map(|names| names.into_iter().collect::<Vec<_>>())
+        };
+        // atomos-b's edge to atomos-c, not followed from another package,
+        // is followed from atomos-b itself.
+        assert_eq!(
+            beneath("atomos-a"),
+            Some(vec![
+                "atomos_a".to_owned(),
+                "atomos_b".to_owned(),
+                "gdk_pixbuf".to_owned(),
+                "glib_sys".to_owned()
+            ])
+        );
+        assert_eq!(
+            beneath("atomos-b"),
+            Some(vec!["atomos_b".to_owned(), "atomos_c".to_owned()])
+        );
+        assert_eq!(beneath("gdk-pixbuf"), None, "no path package");
+        assert_eq!(beneath("atomos-d"), None, "not in the lock");
     }
 
     /// Verifies: REQ-DEP-21. Technique: partition (a crate alone behind
