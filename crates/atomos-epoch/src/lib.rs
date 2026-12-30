@@ -13,16 +13,25 @@
 //! ([`reach`], [`source`]), closed over on the one dependency model's engine
 //! (decision 0159); the crates those modules name, and every crate beneath
 //! them as the lock and the manifests say a build links them
-//! ([`workspace`]): of a crate of the workspace, every file it compiles --
-//! its `src/`, its `data/`, its manifest and build script, and what its
-//! source includes from elsewhere -- and of a crate from a registry, the
-//! version, source and checksum the lock pins; the workspace's own
-//! manifest and the toolchain it pins; the features each build root that
-//! builds the crate turns on in it and in each crate beneath, as cargo
-//! resolves them -- unified across what one build links, so that another
-//! member's manifest can change them -- read from the file the CI's driver
-//! writes ([`atomos_cargo::resolved`]); and the package version, so that a release never
-//! serves another release's results.
+//! ([`workspace`]): of a crate of the workspace, every file its library
+//! compiles -- the library's module tree, never its program's root or a
+//! module only that declares, its `data/`, its manifest and build script,
+//! and what its source includes from elsewhere -- and of a crate from a
+//! registry, the version, source and checksum the lock pins; the
+//! workspace's own manifest, by what it can change of what a crate
+//! compiles to ([`workspace::unframed`]), and the toolchain it pins; the
+//! features each build root that builds the crate turns on in it and in
+//! each crate beneath, as cargo resolves them -- unified across what one
+//! build links, so that another member's manifest can change them -- read
+//! from the file the CI's driver writes ([`atomos_cargo::resolved`]); and
+//! the package version, so that a release never serves another release's
+//! results.
+//!
+//! An epoch is a key of **parts**, as a recipe's is (`atomos_recipe::key`):
+//! each part named and a SHA-256, and the epoch the framed SHA-256 of the
+//! list -- so that an epoch that moved says which of its parts did, and a
+//! build that ran a step again because of it can say which crate's files
+//! moved ([`Derived::parts`]).
 //!
 //! `atomos-engine`'s build script works out what invalidates a kept step, a
 //! block, an index and a recipe's result;
@@ -84,6 +93,19 @@ pub enum Error {
         path: PathBuf,
         /// The include, as written.
         form: String,
+    },
+    /// A module declared in a file `include!` compiles in: rustc looks for
+    /// its file where no epoch does.
+    #[error(
+        "{} declares the module {module} in code `include!` compiles in, whose file no epoch \
+         can find",
+        path.display()
+    )]
+    DeclaredInIncluded {
+        /// The file `include!` compiles in.
+        path: PathBuf,
+        /// The module it declares.
+        module: String,
     },
     /// An entry that is no module of its crate.
     #[error("{entry} is no module of the crate at {}", place.display())]
@@ -349,8 +371,20 @@ pub struct Epochs {
 /// What one epoch is made of, and the number.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Derived {
-    /// The epoch.
+    /// The epoch: the framed SHA-256 of its parts, each its name and its
+    /// SHA-256, in their order.
     pub epoch: Epoch,
+    /// Its parts, each by its name, in their order: `version`, the
+    /// package version; `code`, the modules of the crate it takes in, by
+    /// their names and files, and what they share; `crate <package>`, each
+    /// crate of the workspace beneath, by its files, in their names'
+    /// order; `manifest`, the workspace's manifest as
+    /// [`workspace::Workspace::manifest`] says it; `toolchain`; `lock`,
+    /// each registry's crate beneath as the lock pins it; `features`, the
+    /// features each build root that builds the crate turns on in it and
+    /// the crates beneath, and where they are stale, the hash of the lock
+    /// and the manifests now.
+    pub parts: Vec<(String, Epoch)>,
     /// The modules of the crate it takes in, in their names' order.
     pub modules: BTreeSet<String>,
     /// The crates those modules name, by package.
@@ -415,12 +449,13 @@ impl Epochs {
         identifier: Option<&str>,
     ) -> Result<Self, Error> {
         let workspace = Workspace::read(root)?;
-        let Some(linked) = workspace.linked(package) else {
+        let (Some(linked), Some(library)) = (workspace.linked(package), workspace.library(package))
+        else {
             return Err(Error::NotOurs {
                 package: package.to_owned(),
             });
         };
-        let this = Crate::read(place, linked, identifier)?;
+        let this = Crate::read(place, library, linked, identifier)?;
         let path = root.join(resolved::PATH);
         let text = String::from_utf8_lossy(&read(&path)?).into_owned();
         let resolved = resolved::read(&text).map_err(|why| Error::Resolved { path, why })?;
@@ -443,15 +478,17 @@ impl Epochs {
         &self.this
     }
 
-    /// The epoch of what `entries`, modules of the crate, make: the package
-    /// version, each module they reach by its name and its files, the
-    /// files the crate's modules share, every file of each crate of the
-    /// workspace beneath them, the workspace's manifest, the toolchain,
-    /// each registry's crate beneath as the lock pins it, and, of each build
-    /// root that builds the crate, its name and the features it turns on in
-    /// the crate and in each crate beneath -- and where the resolved
-    /// features are stale, the hash of the lock and the manifests now --
-    /// each a field of one framed SHA-256 (decision 0007).
+    /// The epoch of what `entries`, modules of the crate, make: its parts
+    /// ([`Derived::parts`]) -- the package version, each module they reach
+    /// by its name and its files and the files the crate's modules share,
+    /// every file each crate of the workspace beneath them compiles, the
+    /// workspace's manifest as it can change what they compile to, the
+    /// toolchain, each registry's crate beneath as the lock pins it, and,
+    /// of each build root that builds the crate, its name and the features
+    /// it turns on in the crate and in each crate beneath -- and where the
+    /// resolved features are stale, the hash of the lock and the manifests
+    /// now -- each a framed SHA-256, and the epoch the framed SHA-256 of
+    /// them (decision 0007).
     ///
     /// # Errors
     ///
@@ -466,44 +503,78 @@ impl Epochs {
             .collect();
         let foundation = self.workspace.foundation(&named);
 
-        let mut carried = Framed::new("atomos epoch");
-        carried.field(self.version.as_bytes());
-        let mut taken: Vec<PathBuf> = Vec::new();
+        let mut parts = vec![(
+            "version".to_owned(),
+            framed("atomos epoch version", &[self.version.as_bytes()]),
+        )];
+        let mut code = Framed::new("atomos epoch code");
         for name in &closure.modules {
-            carried.field(name.as_bytes());
+            code.field(name.as_bytes());
         }
-        taken.extend(closure.files.iter().cloned());
-        taken.extend(self.this.shared().iter().cloned());
+        let own: Vec<PathBuf> = closure
+            .files
+            .iter()
+            .chain(self.this.shared())
+            .cloned()
+            .collect();
+        for path in own {
+            code.field(&self.file(&path)?);
+        }
+        parts.push(("code".to_owned(), code.finish()));
         for package in &foundation.ours {
-            taken.extend(self.beneath(package)?.files());
+            let files = self.beneath(package)?.files();
+            let mut compiled = Framed::new("atomos epoch crate");
+            for path in files {
+                compiled.field(&self.file(&path)?);
+            }
+            parts.push((format!("crate {package}"), compiled.finish()));
         }
-        taken.push(self.workspace.root().join("Cargo.toml"));
-        taken.push(self.workspace.root().join(TOOLCHAIN));
-        for path in taken {
-            carried.field(&self.file(&path)?);
-        }
+        let manifest = self.workspace.root().join("Cargo.toml");
+        parts.push((
+            "manifest".to_owned(),
+            framed(
+                "atomos epoch manifest",
+                &[
+                    manifest.as_os_str().as_encoded_bytes(),
+                    self.workspace.manifest().as_bytes(),
+                ],
+            ),
+        ));
+        let toolchain = self.workspace.root().join(TOOLCHAIN);
+        parts.push(("toolchain".to_owned(), self.file(&toolchain)?));
+        let mut lock = Framed::new("atomos epoch lock");
         for pinned in &foundation.pinned {
-            carried.field(pinned.as_bytes());
+            lock.field(pinned.as_bytes());
         }
+        parts.push(("lock".to_owned(), lock.finish()));
         let this = format!("{} {}", self.package, self.version);
+        let mut features = Framed::new("atomos epoch features");
         let mut roots = Vec::new();
         for (root, rows) in &self.resolved.roots {
             if !rows.iter().any(|(package, _)| *package == this) {
                 continue;
             }
-            carried.field(root.as_bytes());
-            for (package, features) in rows {
+            features.field(root.as_bytes());
+            for (package, turned_on) in rows {
                 if *package == this || foundation.versions.contains(package) {
-                    carried.field(package.as_bytes()).field(features.as_bytes());
+                    features
+                        .field(package.as_bytes())
+                        .field(turned_on.as_bytes());
                 }
             }
             roots.push(root.clone());
         }
         if let Some(now) = self.stale {
-            carried.field(&now.to_le_bytes());
+            features.field(&now.to_le_bytes());
+        }
+        parts.push(("features".to_owned(), features.finish()));
+        let mut carried = Framed::new("atomos epoch");
+        for (name, digest) in &parts {
+            carried.field(name.as_bytes()).field(digest);
         }
         Ok(Derived {
             epoch: carried.finish(),
+            parts,
             modules: closure.modules,
             named,
             ours: foundation.ours,
@@ -550,43 +621,23 @@ impl Epochs {
 
     /// Every place a change of which changes an epoch worked out so far:
     /// the manifests, the lock, the resolved features and the toolchain,
-    /// this crate's and every
-    /// crate's beneath read so far -- their directories, so that a file
-    /// added is seen -- and every file outside those hashed.
+    /// and what this crate and every crate beneath read so far are read
+    /// from ([`Crate::watched`]): the files of their libraries' module
+    /// trees and what those include, never a program's root -- so that an
+    /// edit of a program beneath runs no build script that reads it again,
+    /// unless a module declared has no file yet, whose nearest directory is
+    /// watched (cargo watches a directory whole; a file not there it would
+    /// take as changed every build) -- and their `data/` by its directory,
+    /// so that a file added is seen.
     #[must_use]
     pub fn watched(&self) -> BTreeSet<PathBuf> {
         let mut watched: BTreeSet<PathBuf> = self.workspace.watched().iter().cloned().collect();
         watched.insert(self.workspace.root().join(TOOLCHAIN));
         watched.insert(self.workspace.root().join(resolved::PATH));
-        let mut places = vec![self.this.place().to_path_buf()];
-        places.extend(
-            self.beneath
-                .values()
-                .map(|beneath| beneath.place().to_path_buf()),
-        );
-        for place in &places {
-            for own in ["src", "data", "build.rs"] {
-                let path = place.join(own);
-                if path.exists() {
-                    watched.insert(path);
-                }
-            }
+        watched.extend(self.this.watched());
+        for beneath in self.beneath.values() {
+            watched.extend(beneath.watched());
         }
-        watched.extend(
-            self.hashed
-                .keys()
-                .filter(|path| {
-                    !places
-                        .iter()
-                        .any(|place| path.starts_with(place.join("src")))
-                })
-                .filter(|path| {
-                    !places
-                        .iter()
-                        .any(|place| path.starts_with(place.join("data")))
-                })
-                .cloned(),
-        );
         watched
     }
 
@@ -618,15 +669,16 @@ impl Epochs {
         match self.beneath.entry(package.to_owned()) {
             std::collections::btree_map::Entry::Occupied(read) => Ok(read.into_mut()),
             std::collections::btree_map::Entry::Vacant(unread) => {
-                let (Some(place), Some(linked)) = (
+                let (Some(place), Some(linked), Some(library)) = (
                     self.workspace.place(package),
                     self.workspace.linked(package),
+                    self.workspace.library(package),
                 ) else {
                     return Err(Error::NotOurs {
                         package: package.to_owned(),
                     });
                 };
-                Ok(unread.insert(Crate::read(place, linked, None)?))
+                Ok(unread.insert(Crate::read(place, library, linked, None)?))
             }
         }
     }
@@ -760,6 +812,7 @@ mod tests {
         // modules' tests read back.
         let derived = Derived {
             epoch: [1; 32],
+            parts: Vec::new(),
             modules: ["run".to_owned(), "store".to_owned()].into(),
             named: BTreeSet::new(),
             ours: ["atomos-image".to_owned()].into(),
@@ -781,6 +834,7 @@ mod tests {
         // not always build anew.
         let derived = Derived {
             epoch: [1; 32],
+            parts: Vec::new(),
             modules: BTreeSet::new(),
             named: BTreeSet::new(),
             ours: BTreeSet::new(),

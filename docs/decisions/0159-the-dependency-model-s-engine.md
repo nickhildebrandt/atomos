@@ -26,7 +26,10 @@ and the manifests. Of each crate of the workspace, every file it compiles:
 its `src/`, `data/`, manifest and build script, and what its source
 includes from elsewhere in the repository; a file's path and bytes are
 each a framed field. The workspace's own manifest and the toolchain it
-pins are in every epoch. So are the features cargo resolves, which it
+pins are in every epoch. *(Amended 2026-12-30, at the end of this record:
+of a crate beneath, the files of its library's module tree, never its
+program's; of the workspace's manifest, what can change what is
+compiled.)* So are the features cargo resolves, which it
 unifies across what one build links, so that a member no module reaches
 can change what one links (the review of M15.76, finding 2): a build
 script may run no program (§3), so the CI's driver, which runs cargo
@@ -353,3 +356,66 @@ derived: a stale one would change what the release builds, not only how
 much a cache keeps, so it is judged, never taken stale -- `cargo xtask
 features check`, in the same job, holds it alone (the coordinator's ruling
 of 2026-12-28).
+
+## Amended 2026-12-30: of a crate beneath, its library; of the workspace's manifest, what it can change
+
+Block epochlinked, roadmap M15.154 (buildspeed-r1-7, simpler-r9-2). What
+this record's first amendment says an epoch takes in of each crate of the
+workspace, "every file it compiles: its `src/`, `data/`, manifest and build
+script", is narrowed to what a crate that links it compiles, and its
+guarantee is unchanged: an epoch never serves a result made by other code
+than the code that runs now.
+
+- **Of a crate beneath, its library's module tree.** A crate beneath an
+  epoch is linked as a library, and a crate that links a library compiles
+  its root -- `src/lib.rs`, or the `path` its manifest's `[lib]` names --
+  and the file of every module declared beneath it, as rustc finds them
+  (`x.rs` or `x/mod.rs`, under each inline module a declaration is in),
+  and what those include; never the program's root, `src/main.rs`, nor a
+  module only the program declares, nor a file no module declares. So the
+  epoch reads that tree and nothing else of `src/`: an edit of
+  `atomos-init`'s `main.rs`, PID 1's program, moved the engine's and the
+  modules' epochs and ran all 41 steps of the office gateway again (332 s,
+  925 CPU-s, and 2.8 GB more in the cache, against 6.8-8.8 s;
+  buildspeed-r1-7), though the engine links its library alone. A module
+  declared behind `#[cfg]` is read whatever a build turns on; one whose
+  file is not there adds none, and the directory its file would be in is
+  watched, so that the file once written is read. A file `include!`
+  compiles in is read as the including file's own text, what it includes
+  with it; a module whose file a build may look for elsewhere -- one a
+  `#[path]` or a `#[cfg_attr]` gives a path, one declared in a file
+  `include!` compiles in, or one a macro declares -- stops the build and
+  is named, as a `#[path]` module did before. The crate's own modules,
+  whose results the epochs are, are read the same way, from the root of
+  its library; its `data/`, manifest and build script stay in, as before.
+  What holds the guarantee: no kept result embeds or runs a program of a
+  crate beneath -- the steps, blocks, index tables, recipes, test images,
+  the scan's reduced form and the realisers' results, each shown in the
+  block's report: atomos's programs are laid after the steps, the
+  initramfs is made every build and kept by nothing, and the test image is
+  named by the image it is made from and the programs its layer adds.
+- **Of the workspace's manifest, what can change what is compiled.** The
+  manifest is taken in its canonical form -- every value it sets, in one
+  spelling, so that a comment, spaces and the order of tables and keys
+  move nothing -- without what says only which crates the workspace has,
+  where they are, or which lints it denies: `[workspace]`'s `members` and
+  `exclude`, the `path` of an entry of `[workspace.dependencies]` and its
+  `version`, which Cargo only holds the crate at that path to (an entry of
+  those alone left out with them), and `[workspace.lints]`, which changes
+  what is refused, never what is compiled. It is a list of what is left
+  out, so that a table Cargo grows is taken in until it is shown to change
+  nothing; the profiles, `[workspace.package]`, `resolver`, a registry's
+  crate's entry, its version among it, and a path entry's other keys stay
+  in. A member's manifest still reaches every epoch it can change through
+  the features cargo resolves, and whole while the resolved features are
+  not written anew; a crate's place reaches an epoch through the path of
+  each of its files. 137 of the 170 commits that touched the root manifest
+  in the week to 2026-12-29 changed only those (simpler-r9).
+- **An epoch is a key of parts**, as a recipe's key is
+  (`atomos_recipe::key`): the package version, the code of the crate, each
+  crate of the workspace beneath, the manifest, the toolchain, the lock's
+  registry crates and the resolved features, each a framed SHA-256, and
+  the epoch the framed SHA-256 of them. A build's record keeps the parts of
+  the epochs its steps were kept under, so that a step run because an
+  epoch moved says which epoch and which part -- "its crate `atomos-init`
+  changed" -- apart from a step that changed (REQ-ENGINE-11).
