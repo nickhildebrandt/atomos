@@ -12,7 +12,8 @@
 use std::sync::LazyLock;
 
 use atomos_cryptography::certificate::{Certificate, Issuer};
-use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
+use atomos_cryptography::key::PrivateKey;
+use atomos_cryptography::policy::keys::KeyKind;
 
 /// A db key and its certificate.
 #[derive(Debug)]
@@ -26,7 +27,7 @@ pub struct DbKey {
 impl DbKey {
     /// A key of its own, its certificate's subject `name`.
     fn made(name: &str) -> Self {
-        let key = PrivateKey::generate(Kind::Rsa(RsaBits::B2048))
+        let key = PrivateKey::made(KeyKind::SecureBootDb)
             .unwrap_or_else(|error| panic!("a db key: {}", atomos_error::said(&error)));
         let public = key
             .public()
