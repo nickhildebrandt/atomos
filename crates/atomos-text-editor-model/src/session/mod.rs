@@ -46,6 +46,7 @@
 //!       "id": "0b8c4c56-2a9e-4d1f-9b3e-6f7a8c9d0e1f",
 //!       "title": "Shopping list",
 //!       "uri": null,
+//!       "stamp": null,
 //!       "stashed": 1765000000,
 //!       "remnant": false
 //!     }
@@ -77,7 +78,7 @@
 //! [`MOST_WINDOWS`] windows, [`MOST_PAGES`] pages in all of them,
 //! [`MOST_DRAFTS`] drafts and [`MOST_RECENTS`] documents of the history;
 //! each word is bounded by its type ([`LONGEST_URI`], [`LONGEST_TITLE`],
-//! [`LONGEST_ENCODING`], [`LONGEST_LANGUAGE`]). [`LARGEST_FILE`] is
+//! [`LONGEST_ENCODING`], [`LONGEST_LANGUAGE`], [`LONGEST_STAMP`]). [`LARGEST_FILE`] is
 //! computed from those, so that
 //! every session [`State::json`] writes is one [`read`] reads.
 //!
@@ -103,8 +104,8 @@ use serde::{Deserialize, Serialize};
 pub use drafts::{Draft, Drafts, Full, MOST_DRAFTS};
 pub use history::{History, MOST_RECENTS, Recent};
 pub use identifiers::{
-    DraftId, Encoding, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_TITLE, LONGEST_URI, Language,
-    LanguageId, Malformed, SpellingLanguage, Title, Uri,
+    DraftId, Encoding, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_STAMP, LONGEST_TITLE,
+    LONGEST_URI, Language, LanguageId, Malformed, SpellingLanguage, Stamp, Title, Uri,
 };
 pub use windows::{Page, Position, Selection, Window};
 
@@ -144,6 +145,10 @@ const FIELDS_AROUND: usize = 1024;
 /// character is written `\u00XX`.
 const ESCAPED: usize = 6;
 
+/// How many bytes JSON writes a byte of a stamp as, at most: a quotation
+/// mark or a backslash is written with a backslash before it.
+const STAMP_ESCAPED: usize = 2;
+
 /// The length of a draft identifier, in bytes.
 const DRAFT_ID_BYTES: usize = 36;
 
@@ -154,7 +159,12 @@ pub const LARGEST_FILE: usize = FIELDS_AROUND
     + MOST_WINDOWS * FIELDS_AROUND
     + MOST_PAGES
         * (LONGEST_URI + DRAFT_ID_BYTES + LONGEST_ENCODING + LONGEST_LANGUAGE + FIELDS_AROUND)
-    + MOST_DRAFTS * (DRAFT_ID_BYTES + ESCAPED * LONGEST_TITLE + LONGEST_URI + FIELDS_AROUND)
+    + MOST_DRAFTS
+        * (DRAFT_ID_BYTES
+            + ESCAPED * LONGEST_TITLE
+            + LONGEST_URI
+            + STAMP_ESCAPED * LONGEST_STAMP
+            + FIELDS_AROUND)
     + MOST_RECENTS * (LONGEST_URI + 2 * LONGEST_LANGUAGE + FIELDS_AROUND);
 
 /// A session that could not be read or written.
