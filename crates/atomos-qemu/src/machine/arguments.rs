@@ -291,7 +291,7 @@ impl Machine {
                     "-accel",
                     "tcg,thread=single",
                     "-icount",
-                    "shift=auto,sleep=off",
+                    "shift=0,sleep=off",
                 ],
                 "max",
             ),
