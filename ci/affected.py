@@ -35,8 +35,8 @@ import re
 import subprocess
 import sys
 
-# What no crate's test reads. The stages that read these (docs, deps,
-# coverage) run in the commit tier anyway.
+# What no crate's test reads, but where one names it. The stages that read
+# these (docs, deps, coverage) run in the commit tier anyway.
 PROSE = (
     "docs/planning/",
     "docs/measurements/",
@@ -208,6 +208,13 @@ def affected(paths, crates, read):
     whose library or build reads it; None for all of them."""
     touched, alone = set(), set()
     for path in paths:
+        # A crate that names the path reads it, prose or the pipeline's own
+        # file as it may be: a test holding a measurement or a lock list of
+        # ci/ is that crate's (R143-7).
+        for name, named_paths in read.items():
+            for named_path, shared in named_paths:
+                if path == named_path or path.startswith(named_path + "/"):
+                    (touched if shared else alone).add(name)
         if path.startswith(PROSE):
             continue
         if path.startswith(EVERY):
@@ -219,10 +226,6 @@ def affected(paths, crates, read):
             if name is None:
                 return None
             touched.add(name)
-        for name, named_paths in read.items():
-            for named_path, shared in named_paths:
-                if path == named_path or path.startswith(named_path + "/"):
-                    (touched if shared else alone).add(name)
     users = {name: set() for name in crates}
     for name, (_, uses) in crates.items():
         for used in uses:
@@ -247,12 +250,14 @@ SHAPE = {
 }
 
 # What SHAPE's crates read outside themselves: a's tests a document, b's
-# library the examples, and d's tests a's fixtures.
+# library the examples, and d's tests a's fixtures, the measurements and a
+# lock list of the pipeline's.
 READ = {
     "crate-a": {("docs/boot/testd.md", False)},
     "crate-b": {("examples", True)},
     "crate-c": set(),
-    "crate-d": {("crates/a/tests/fixtures", False)},
+    "crate-d": {("crates/a/tests/fixtures", False), ("docs/measurements", False),
+                ("ci/sysroot.lock", False)},
 }
 
 # What a change to these paths must test in SHAPE: None is every crate.
@@ -262,6 +267,9 @@ FIXED = [
     (["crates/desktop/apps/c/crate-c/src/main.rs", "crates/foundation/crate-d/Cargo.toml"],
      {"crate-c", "crate-d"}),
     (["docs/planning/roadmap.md", "docs/QUESTIONS.md", "ci/run-all.sh"], set()),
+    # Prose and the pipeline's files a crate's tests name are that crate's.
+    (["docs/measurements/0001-x.md"], {"crate-d"}),
+    (["ci/sysroot.lock", "ci/run-all.sh"], {"crate-d"}),
     (["docs/decisions/0001-x.md", "crates/foundation/crate-d/src/lib.rs"], {"crate-d"}),
     (["crates/foundation/crate-d/tests/fixtures/x/Cargo.toml"], {"crate-d"}),
     (["Cargo.lock"], None),

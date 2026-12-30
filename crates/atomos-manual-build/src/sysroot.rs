@@ -1166,4 +1166,117 @@ mod tests {
             Err(Error::Unholdable { path, .. }) if path == "usr/lib/x86_64-linux-gnu/libnvpair.so"
         ));
     }
+
+    /// The packages whose version is the GCC's own -- `gcc-14` and `cpp-14`,
+    /// what the toolchain's leak check reads in `.comment` -- of every
+    /// version `lock` pins that no line of `records` states as compared
+    /// ([`compared`]): what the comparison at the pin's update has not
+    /// recorded.
+    fn uncompared(lock: &atomos_engine::lock::Lock, records: &str) -> Vec<String> {
+        let mut versions: Vec<String> = (lock.packages().iter())
+            .filter(|package| ["gcc-14", "cpp-14"].contains(&package.name.as_str()))
+            .map(|package| package.version.clone())
+            .collect();
+        versions.sort();
+        versions.dedup();
+        versions
+            .into_iter()
+            .filter(|version| {
+                let stated = compared(version);
+                !records.lines().any(|line| line.trim() == stated)
+            })
+            .collect()
+    }
+
+    /// The line a measurement states the comparison of gcc-14 at `version`
+    /// with, `cargo xtask compilers <clean> <archive>` having ended 0
+    /// (docs/build/toolchain.md, "The update of the pin").
+    fn compared(version: &str) -> String {
+        format!("The pin's comparison: gcc-14 {version}, `cargo xtask compilers` ended 0.")
+    }
+
+    /// Verifies: REQ-BUILD-786. Technique: partition (no GCC pinned, one
+    /// version recorded, one not, a record of another version, a record
+    /// within a line). Oracle: specification -- a version is compared only
+    /// by its own line, whole.
+    #[test]
+    fn a_gcc_version_is_compared_only_by_its_own_recorded_line() {
+        let lock = |packages: &[(&str, &str)]| {
+            atomos_engine::lock::Lock::of(
+                Vec::new(),
+                (packages.iter())
+                    .map(|(name, version)| atomos_engine::lock::Pinned {
+                        name: (*name).to_owned(),
+                        version: (*version).to_owned(),
+                        architecture: "amd64".to_owned(),
+                        sha256: "ab".repeat(32),
+                        size: 1,
+                        path: format!("debian/pool/main/g/gcc-14/{name}.deb"),
+                        images: std::collections::BTreeSet::from(["sysroot-openzfs".to_owned()]),
+                    })
+                    .collect(),
+            )
+        };
+        assert_eq!(
+            uncompared(&lock(&[("make", "4.4.1-2")]), ""),
+            Vec::<String>::new()
+        );
+        let pinned = lock(&[("cpp-14", "14.2.0-19"), ("gcc-14", "14.2.0-19")]);
+        assert_eq!(uncompared(&pinned, ""), ["14.2.0-19"]);
+        assert_eq!(
+            uncompared(&pinned, &format!("intro\n{}\n", compared("14.2.0-19"))),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            uncompared(&pinned, &compared("14.2.0-20")),
+            ["14.2.0-19"],
+            "another version's record"
+        );
+        assert_eq!(
+            uncompared(&pinned, &format!("not {}", compared("14.2.0-19"))),
+            ["14.2.0-19"],
+            "a record within a line"
+        );
+        let moved = lock(&[("cpp-14", "14.2.0-19"), ("gcc-14", "14.2.0-20")]);
+        assert_eq!(
+            uncompared(&moved, &compared("14.2.0-19")),
+            ["14.2.0-20"],
+            "one of the two moved"
+        );
+    }
+
+    /// Verifies: REQ-BUILD-786. Technique: the tree's own state. Oracle:
+    /// specification -- every version of the GCC `ci/sysroot.lock` pins, the
+    /// one lock whose gcc-14 builds what ships (OpenZFS), has its comparison
+    /// with a clean compiler recorded in a measurement, ended 0; whoever
+    /// moves the pin brings the record in the same landing.
+    /// `ci/oracles/packages.lock` builds only what tests compare with and is
+    /// not held; the environment's own lock joins this test when the
+    /// facility writes it (roadmap M24.4).
+    #[test]
+    fn every_gcc_the_sysroot_lock_pins_was_compared_with_a_clean_one() {
+        let crate_ = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let lock = std::fs::read_to_string(crate_.join("../../ci/sysroot.lock"))
+            .expect("the sysroot's lock list");
+        let lock = atomos_engine::lock::read(&lock).expect("a lock list");
+        let measurements = crate_.join("../../docs/measurements");
+        let mut records = String::new();
+        for entry in std::fs::read_dir(&measurements).expect("the measurements") {
+            let path = entry.expect("an entry").path();
+            if path.extension().is_some_and(|extension| extension == "md") {
+                records.push_str(&std::fs::read_to_string(&path).expect("a measurement"));
+                records.push('\n');
+            }
+        }
+        let missing = uncompared(&lock, &records);
+        assert!(
+            missing.is_empty(),
+            "ci/sysroot.lock pins gcc-14 {}, whose comparison with a clean compiler no \
+             measurement records: run `cargo xtask compilers <clean> <archive>` as \
+             docs/build/toolchain.md's \"The update of the pin\" says, and record its 0 by the \
+             line \"{}\" in the landing that moves the pin",
+            missing.join(", "),
+            compared(&missing[0])
+        );
+    }
 }
