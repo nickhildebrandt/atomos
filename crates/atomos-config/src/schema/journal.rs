@@ -79,6 +79,27 @@ pub const VOLATILE_DIRECTORY: &str = "/run/log/journal";
 /// the boot's step on a machine whose clock started wrong.
 pub const RETENTION: &str = "atomos-time-retain-journal";
 
+/// What a run of [`RETENTION`] says last, and only, where it kept the
+/// journal for `days` -- every file read, every archive past the days
+/// removed, none held -- as the journal keeps the line: the run's own
+/// verdict, which `journal:keep` reads, since systemd 257 may count the
+/// run done while it still runs, kill it and record a success. The text of
+/// the catalogue's `journal-kept` (`atomos_journal::message::time`) behind
+/// the name a program's stream gives it at its head
+/// (`atomos_journal::identity`) -- the retention's unit says its lines on
+/// its stream, as its program ends by itself --, its words
+/// `atomos_time::program::kept`'s, written here again because the
+/// configuration depends on no program of the machine's, and held equal to
+/// them by the journal module's test.
+#[must_use]
+pub fn retention_kept(days: u64) -> String {
+    format!(
+        "[{}] the journal is kept for {days} days: every archived file past them is removed, \
+         and none is held",
+        atomos_journal::message::time::JOURNAL_KEPT.name
+    )
+}
+
 /// The group the journal's directory belongs to, which journald writes it
 /// as and its readers read it through: systemd's own rule of `tmpfiles.d`
 /// gives [`DIRECTORY`] to `root` and this group, setgid, as the machine

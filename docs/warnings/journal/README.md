@@ -833,6 +833,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`journal-file-removed`](#journal-file-removed) | `atomos-time` | A file of the journal past its days was removed |
 | [`journal-file-not-removed`](#journal-file-not-removed) | `atomos-time` | A file of the journal past its days could not be removed |
 | [`journal-files-held`](#journal-files-held) | `atomos-time` | Files of the journal past their days are kept |
+| [`journal-kept`](#journal-kept) | `atomos-time` | The journal is kept for its days |
 | [`journal-retention-deferred`](#journal-retention-deferred) | `atomos-time` | The journal is not judged by the clock in this run |
 | [`running-boot-clock-set`](#running-boot-clock-set) | `atomos-time` | The running boot's clock was set by the time service |
 | [`running-boot-undated`](#running-boot-undated) | `atomos-time` | The running boot's clock is not recorded set |
@@ -10922,6 +10923,18 @@ Files of the journal whose stamps say they are older than the security evidence 
 ### What to do
 
 What the entry says to do. journald's own share of the disk removes the oldest of its files once all of them fill it, so the files kept never fill the disk.
+
+## journal-kept
+
+**The journal is kept for its days.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7bfbc52f7c0045728e472dee6be1d031`
+
+### What it says
+
+The journal's retention read every directory the journal must be in and every file of it, judged them by the clock as the time service set it (decision 0295), removed every archived file past the days the security evidence is kept (retention.security_evidence) and held none, the clock not stepped in between. It says so last, and only then: the run's own verdict, which the claim journal:keep reads from the run's lines -- a run cut short, which systemd may record as a success, never says it.
+
+### What to do
+
+Nothing.
 
 ## journal-retention-deferred
 

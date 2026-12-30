@@ -6173,6 +6173,14 @@ Files of the journal whose stamps say they are older than the security evidence 
 
 What to do: What the entry says to do. journald's own share of the disk removes the oldest of its files once all of them fill it, so the files kept never fill the disk.
 
+-- 7bfbc52f7c0045728e472dee6be1d031
+Subject: The journal is kept for its days
+Defined-By: atomos
+
+The journal's retention read every directory the journal must be in and every file of it, judged them by the clock as the time service set it (decision 0295), removed every archived file past the days the security evidence is kept (retention.security_evidence) and held none, the clock not stepped in between. It says so last, and only then: the run's own verdict, which the claim journal:keep reads from the run's lines -- a run cut short, which systemd may record as a success, never says it.
+
+What to do: Nothing.
+
 -- 3a56f0e2ca3a4a6a864c84494d060798
 Subject: The journal is not judged by the clock in this run
 Defined-By: atomos
@@ -7430,6 +7438,8 @@ enable NetworkManager.service
 enable unbound.service
 
 # The units the setup module runs:
+enable atomos-setup-installed.path
+enable atomos-setup-restart.service
 enable atomos-setup.service
 
 # The units the sleep module runs:

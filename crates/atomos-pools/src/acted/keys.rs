@@ -17,10 +17,21 @@
 //! again, empty (the owner's D-20261225-0413-3), and its mount held. A
 //! start cut short after a dataset is made loads it at the next with the
 //! same key.
+//!
+//! The pool's own key -- never the early key, whose datasets no restore puts
+//! back -- loads, makes and gives nothing while a restore of the pool has
+//! begun, has moved one of its datasets aside, and is not carried out
+//! ([`atomos_pools_model::restoring`]): it reads the image's order and the
+//! pool's own marks of the restore itself, before anything of the key, so
+//! that a restore systemd counted done while it still ran -- and killed --
+//! leaves nothing loaded, made or held on a pool half restored.
+
+use std::path::Path;
 
 use atomos_error::said;
 use atomos_pools_model::acts::Told;
 use atomos_pools_model::datasets::{Given, Named};
+use atomos_pools_model::restoring;
 use atomos_secret::credential;
 use atomos_zfs::Zfs;
 use atomos_zfs::dataset::Property;
@@ -35,12 +46,69 @@ const AVAILABLE: &str = "available";
 /// The key loaded into each of `datasets` of the pool `pool` that is
 /// there, each given to the pool as its record says -- one made, with the
 /// key, of the encryption `encryption`, its names in form D where it holds
-/// people's files --, said in `told`.
+/// people's files --, said in `told`; where the key is one a restore puts
+/// back (`restored`), only once no restore of the pool is due
+/// ([`no_restore_due`]), read first, so that nothing of the key is done
+/// where it is.
 ///
 /// # Errors
 ///
 /// What is said at the journal's error level, the unit failed with it.
 pub(super) fn loaded(
+    zfs: &impl Keyed,
+    (pool, encryption, restored): (&str, Encryption, bool),
+    datasets: &[Named],
+    told: &mut Told,
+) -> Result<(), String> {
+    if restored {
+        zfs.no_restore_due(pool, datasets)?;
+    }
+    zfs.given_and_loaded((pool, encryption), datasets, told)
+}
+
+/// What the key acts on, ZFS through its libraries: the two steps of
+/// [`loaded`], apart, so that the order it takes them in is a test's to
+/// see.
+pub(super) trait Keyed {
+    /// Nothing of the pool `pool`'s restore due ([`no_restore_due`]).
+    ///
+    /// # Errors
+    ///
+    /// The restore due, or what could not be read, said.
+    fn no_restore_due(&self, pool: &str, datasets: &[Named]) -> Result<(), String>;
+
+    /// Each of `datasets` of the pool given as its record says, and the
+    /// key loaded into each that is there ([`given_and_loaded`]).
+    ///
+    /// # Errors
+    ///
+    /// What ZFS or the credential refused, said.
+    fn given_and_loaded(
+        &self,
+        keyed: (&str, Encryption),
+        datasets: &[Named],
+        told: &mut Told,
+    ) -> Result<(), String>;
+}
+
+impl Keyed for Zfs {
+    fn no_restore_due(&self, pool: &str, datasets: &[Named]) -> Result<(), String> {
+        no_restore_due(self, pool, datasets)
+    }
+
+    fn given_and_loaded(
+        &self,
+        keyed: (&str, Encryption),
+        datasets: &[Named],
+        told: &mut Told,
+    ) -> Result<(), String> {
+        given_and_loaded(self, keyed, datasets, told)
+    }
+}
+
+/// Each of `datasets` of the pool `pool` given as its record says, and the
+/// key loaded into each that is there.
+fn given_and_loaded(
     zfs: &Zfs,
     (pool, encryption): (&str, Encryption),
     datasets: &[Named],
@@ -60,4 +128,134 @@ pub(super) fn loaded(
         loaded.transpose().map_err(|why| said(&why))?;
     }
     Ok(())
+}
+
+/// Nothing of the pool `pool`'s restore due: no restore order its image
+/// carries ([`restoring::ORDERS`]), or none the pool -- read anew here, in
+/// the act's own process -- marks begun ([`restoring::REPLACED`]), has moved
+/// one of `datasets` aside for ([`restoring::moved_aside`]) and does not
+/// record carried out on its root ([`restoring::due`]).
+///
+/// # Errors
+///
+/// What is said at the journal's error level, the unit failed with it: the
+/// restore due, an order's file that says no order or cannot be read, or
+/// the pool's root or its `REPLACED` that cannot be read.
+fn no_restore_due(zfs: &Zfs, pool: &str, datasets: &[Named]) -> Result<(), String> {
+    let carried = restoring::carried(Path::new(restoring::ORDERS), pool).map_err(|why| {
+        format!(
+            "the image's restore order of the pool {pool} could not be read: nothing of its key \
+             is loaded ({})",
+            said(&why)
+        )
+    })?;
+    let Some(carried) = carried else {
+        return Ok(());
+    };
+    let restored = zfs
+        .dataset(pool)
+        .and_then(|root| root.user_property(restoring::RESTORED))
+        .map_err(|why| said(&why))?;
+    let replaced = format!("{pool}/{}", restoring::REPLACED);
+    let (begun, moved) = if zfs.exists(&replaced).map_err(|why| said(&why))? {
+        let begun = zfs
+            .dataset(&replaced)
+            .and_then(|replaced| replaced.user_property(restoring::ORDERED))
+            .map_err(|why| said(&why))?;
+        let mut moved = false;
+        let names: Vec<String> = datasets.iter().map(|one| one.name.clone()).collect();
+        for aside in restoring::moved_aside(pool, &names) {
+            moved |= zfs.exists(&aside).map_err(|why| said(&why))?;
+        }
+        (begun, moved)
+    } else {
+        (None, false)
+    };
+    let marks = (restored.as_deref(), begun.as_deref(), moved);
+    match restoring::due(pool, Some(&carried), marks) {
+        Ok(None) => Ok(()),
+        Ok(Some(due)) => Err(said(&due)),
+        Err(unordered) => Err(said(&unordered)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use atomos_pools_model::acts::Told;
+    use atomos_pools_model::datasets::Named;
+    use atomos_zfs_model::encryption::Encryption;
+
+    use super::{Keyed, loaded};
+
+    /// The dataset the key is asked for: one holding people's files.
+    fn home() -> Named {
+        Named {
+            name: "data/h".to_owned(),
+            people_s: true,
+        }
+    }
+
+    /// A stand-in for ZFS that writes down each step [`loaded`] asks of it,
+    /// its restore due where `due`.
+    struct Steps {
+        due: bool,
+        taken: RefCell<Vec<&'static str>>,
+    }
+
+    impl Keyed for Steps {
+        fn no_restore_due(&self, pool: &str, datasets: &[Named]) -> Result<(), String> {
+            assert_eq!((pool, datasets), ("data", &[home()][..]));
+            self.taken.borrow_mut().push("check");
+            if self.due {
+                Err("due".to_owned())
+            } else {
+                Ok(())
+            }
+        }
+
+        fn given_and_loaded(
+            &self,
+            keyed: (&str, Encryption),
+            datasets: &[Named],
+            _: &mut Told,
+        ) -> Result<(), String> {
+            assert_eq!(
+                (keyed, datasets),
+                (("data", Encryption::Aes256Gcm), &[home()][..])
+            );
+            self.taken.borrow_mut().push("given");
+            Ok(())
+        }
+    }
+
+    /// Verifies: REQ-ZFS-21. Technique: decision-table. Oracle: the
+    /// review of 2026-12-30 (finding 4): the restore's check before anything
+    /// of the key -- before a dataset is given, made or held by its record.
+    ///
+    /// The pool's own key: the check first, and the rest only where no
+    /// restore is due; the early key's: no check at all.
+    #[test]
+    fn the_restore_s_check_comes_before_anything_of_the_key_and_stops_it() {
+        for (restored, due, steps, ends) in [
+            (true, false, &["check", "given"][..], Ok(())),
+            (true, true, &["check"][..], Err("due".to_owned())),
+            (false, true, &["given"][..], Ok(())),
+            (false, false, &["given"][..], Ok(())),
+        ] {
+            let zfs = Steps {
+                due,
+                taken: RefCell::new(Vec::new()),
+            };
+            let ended = loaded(
+                &zfs,
+                ("data", Encryption::Aes256Gcm, restored),
+                &[home()],
+                &mut Told::default(),
+            );
+            assert_eq!(ended, ends, "{restored} {due}");
+            assert_eq!(zfs.taken.into_inner(), steps, "{restored} {due}");
+        }
+    }
 }

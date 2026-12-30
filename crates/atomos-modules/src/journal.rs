@@ -41,7 +41,11 @@
 //!   evidence's days ago, each dated by the clock as the steerer recorded it set
 //!   ([`atomos_time::retention`]); journald begins a new file after a tenth
 //!   of the days at most (`MaxFileSec=`), so an entry outlives its days by
-//!   no more than that tenth.
+//!   no more than that tenth. A run that kept the journal so says it last
+//!   ([`atomos_time::program::kept`]), and `journal:keep` reads that
+//!   verdict from the run's own lines, never the unit's `Result=`: systemd
+//!   257 may count the run done while it still runs, kill it and record a
+//!   success.
 //!
 //! - **Files of 16 MiB at most** (`SystemMaxFileSize=`): journald makes each
 //!   file with a hash table sized for the file at its most and writes it at

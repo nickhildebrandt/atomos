@@ -273,7 +273,6 @@ fn every_image_carries_setup_s_install_program_s_service_wanted_by_its_target() 
     for line in [
         "\nDefaultDependencies=no\n",
         "\nAfter=sysinit.target\n",
-        "\nType=exec\n",
         "\nExecStart=/usr/lib/atomos/atomos-setup\n",
         "\nRuntimeMaxSec=151min\n",
         "\nDeviceAllow=block-sd rw\n",
@@ -290,11 +289,9 @@ fn every_image_carries_setup_s_install_program_s_service_wanted_by_its_target() 
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }
-    // Started once its program runs, so that systemd says nothing of it
-    // after the program's own last line; stopped by `SIGTERM` in its own
-    // PID namespace, which the program answers by ending at once, said
-    // for the build's audit -- never `SIGKILL` (roadmap M8.50).
-    assert!(!unit.contains("\nTimeoutStartSec="), "{unit}");
+    // Stopped by `SIGTERM` in its own PID namespace, which the program
+    // answers by ending at once, said for the build's audit -- never
+    // `SIGKILL` (roadmap M8.50).
     assert!(!unit.contains("\nKillSignal="), "{unit}");
     assert!(unit.contains("\nPrivatePIDs=yes\n"), "{unit}");
     assert!(
@@ -303,26 +300,70 @@ fn every_image_carries_setup_s_install_program_s_service_wanted_by_its_target() 
     );
     assert!(image.exists("/etc/systemd/system/atomos-setup.target.wants/atomos-setup.service"));
     // Started again once it is installed, and only then: what restarts the
-    // machine is the program's `OnSuccess=`, runs nothing, and starts on
-    // the mark the program leaves in its directory, kept past its run.
-    for line in [
-        "\nOnSuccess=atomos-setup-restart.service\n",
-        "\nRuntimeDirectoryPreserve=yes\n",
-    ] {
-        assert!(unit.contains(line), "{line:?} in:\n{unit}");
-    }
+    // machine runs nothing, and is started by the mark the program leaves
+    // in its directory, kept past its run -- a path unit reaches a target
+    // as the mark is there --, never by systemd's word that the program
+    // succeeded, which systemd 257 may give while it still runs.
+    assert!(unit.contains("\nRuntimeDirectoryPreserve=yes\n"), "{unit}");
+    assert!(!unit.contains("OnSuccess="), "{unit}");
     let restart = text(&image, "/etc/systemd/system/atomos-setup-restart.service");
     for line in [
         "\nDefaultDependencies=no\n",
         "\nConditionPathExists=/run/atomos-setup/installed\n",
+        "\nAfter=atomos-setup.service\n",
         "\nSuccessAction=reboot\n",
+        "\nWantedBy=atomos-setup-installed.target\n",
     ] {
         assert!(restart.contains(line), "{line:?} in:\n{restart}");
     }
     assert!(!restart.contains("\nExecStart="), "{restart}");
+    let path = text(&image, "/etc/systemd/system/atomos-setup-installed.path");
+    for line in [
+        "\nPathExists=/run/atomos-setup/installed\n",
+        "\nUnit=atomos-setup-installed.target\n",
+        "\nWantedBy=atomos-setup.target\n",
+    ] {
+        assert!(path.contains(line), "{line:?} in:\n{path}");
+    }
+    // Setup holds none of `basic.target`, which alone pulls in
+    // `paths.target`: the path unit is Setup's own target's.
+    assert!(
+        image.exists("/etc/systemd/system/atomos-setup.target.wants/atomos-setup-installed.path")
+    );
+    assert!(!image.exists("/etc/systemd/system/paths.target.wants/atomos-setup-installed.path"));
+    assert!(image.exists(
+        "/etc/systemd/system/atomos-setup-installed.target.wants/atomos-setup-restart.service"
+    ));
     assert!(
         !image.exists("/etc/systemd/system/atomos-setup.target.wants/atomos-setup-restart.service")
     );
+}
+
+#[test]
+fn setup_s_service_stays_active_once_its_program_ended_so_an_early_count_stops_nothing() {
+    // Requirement: M8.53, the half of Setup's unit that keeps an early
+    // count from cutting the install short: active still once its program
+    // ended, so that an end systemd 257 counts while the program runs (the
+    // earlydone study, row S2) stops nothing of it. Technique: example,
+    // the smallest image. Oracle: systemd.service(5)'s `RemainAfterExit=`.
+    let image = build("", &Recording::default());
+    let unit = text(&image, "/etc/systemd/system/atomos-setup.service");
+    assert!(unit.contains("\nRemainAfterExit=yes\n"), "{unit}");
+}
+
+#[test]
+fn setup_s_service_is_started_as_its_program_runs_so_its_last_line_is_the_program_s() {
+    // Requirement: M8.50, the half of Setup's unit that leaves the
+    // program's own last line the last on the console: started as its
+    // program runs, its start over before the program is, so that systemd
+    // has no status line of it to show after the program's own, as a unit
+    // whose start is its run (`Type=oneshot`, bounded by
+    // `TimeoutStartSec=`) has. Technique: example, the smallest image.
+    // Oracle: systemd.service(5)'s `Type=`.
+    let image = build("", &Recording::default());
+    let unit = text(&image, "/etc/systemd/system/atomos-setup.service");
+    assert!(unit.contains("\nType=exec\n"), "{unit}");
+    assert!(!unit.contains("\nTimeoutStartSec="), "{unit}");
 }
 
 #[test]
