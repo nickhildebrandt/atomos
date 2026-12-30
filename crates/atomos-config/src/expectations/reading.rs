@@ -31,11 +31,12 @@ const JOURNALCTL: &str = "journalctl";
 
 /// What `journalctl` does besides reading the journal: write what journald
 /// holds, move it, or take files away.
-const NOT_READING: [&str; 7] = [
+const NOT_READING: [&str; 8] = [
     "--sync",
     "--flush",
     "--rotate",
     "--relinquish-var",
+    "--smart-relinquish-var",
     "--vacuum-size",
     "--vacuum-time",
     "--vacuum-files",
@@ -53,7 +54,7 @@ const BOUNDS: [char; 6] = ['\'', '"', '\\', '<', '>', '('];
 /// spaces -- runs `journalctl` to read the journal: by its name or by any
 /// path, unless a word up to the end of its command writes, moves or
 /// takes away what journald holds (`--sync`, `--flush`, `--rotate`,
-/// `--relinquish-var`, `--vacuum-*`), or its words ask for the header of a
+/// `--relinquish-var`, `--smart-relinquish-var`, `--vacuum-*`), or its words ask for the header of a
 /// file named (`--header` with `--file`), which it opens by its name
 /// without listing the journal.
 #[must_use]
@@ -164,6 +165,7 @@ mod tests {
             "systemd-cat -t claim && journalctl --sync",
             "journalctl --rotate; journalctl --vacuum-time=1s",
             "journalctl --relinquish-var && journalctl --flush",
+            "journalctl --sync && /usr/bin/journalctl --smart-relinquish-var",
             "journalctl --header --file=\"$file\" | grep -q sealed",
             "journalctl --file \"$file\" --header",
             "sh -c 'journalctl --sync'",

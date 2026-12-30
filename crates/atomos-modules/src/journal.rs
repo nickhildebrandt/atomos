@@ -43,6 +43,21 @@
 //!   of the days at most (`MaxFileSec=`), so an entry outlives its days by
 //!   no more than that tenth.
 //!
+//! - **A stop keeps every record sent before journald leaves the pool**
+//!   (REQ-OBSERVE-391): as the machine stops, systemd's
+//!   `systemd-journal-flush.service` asks journald to leave the pool before
+//!   the journal's dataset is unmounted, and journald serves that request
+//!   before the records waiting on its sockets -- whatever it reads after
+//!   goes to memory, which the restart empties. Where the journal is kept on
+//!   a pool, the unit's stop has journald synchronise first
+//!   (`journalctl --sync`, which answers once every record sent before it is
+//!   written), then leave. Each command is bounded by the unit's own stop
+//!   timeout, 90 s: a journald that does not answer never holds the
+//!   machine's restart longer -- journalctl is ended, systemd says so, the
+//!   rest of the stop is not run, and the machine stops on. Every restart
+//!   the machine orders itself -- a restore's, an update's, a trial's --
+//!   keeps so its end.
+//!
 //! - **Files of 16 MiB at most** (`SystemMaxFileSize=`): journald makes each
 //!   file with a hash table sized for the file at its most and writes it at
 //!   once, and on a full pool OpenZFS charges what is in flight many times
@@ -60,7 +75,7 @@ use std::fmt::Write as _;
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::journal::{
-    DIRECTORY, IN_MEMORY, RETENTION, VOLATILE_DIRECTORY, for_journald,
+    DIRECTORY, FLUSH, IN_MEMORY, RETENTION, SYNCHRONISED_STOP, VOLATILE_DIRECTORY, for_journald,
 };
 use atomos_config::schema::time;
 use atomos_journal::room::{FILE_MOST, FILLED_MOST};
@@ -89,6 +104,10 @@ const NOT_TO_SYSLOG: &str = "/etc/systemd/journald.conf.d/syslog.conf";
 /// the build compiles with systemd's own into the image's database
 /// (`docs/build/image-caches.md`, roadmap M15.102).
 const CATALOGUE: &str = "/usr/lib/systemd/catalog/atomos.catalog";
+
+/// The drop-in over [`FLUSH`], without `.conf`, that has journald
+/// synchronise before it leaves the pool.
+const SYNCHRONISED: &str = "20-atomos-synchronised";
 
 /// The input saying how many days an entry is kept.
 const KEEP: &str = "keep";
@@ -172,6 +191,12 @@ impl Legacy for Journal {
             .with(KEEPER, keeper.to_owned());
         for place in systemd::written_by(&retention(&days.to_string(), keeper, pool.is_some())) {
             step = step.writes(place);
+        }
+        if pool.is_some() {
+            step = step.writes(Place::path(format!(
+                "{}/{FLUSH}.d/{SYNCHRONISED}.conf",
+                systemd::DIRECTORY
+            )));
         }
         for timer in [
             format!("{RETENTION}.timer"),
@@ -280,6 +305,9 @@ impl Legacy for Journal {
                     .to_owned(),
             },
         )?;
+        if !pool.is_empty() {
+            synchronised_before_it_leaves(build)?;
+        }
         systemd::timer(
             build.image,
             ID,
@@ -293,6 +321,52 @@ impl Legacy for Journal {
             },
         )
     }
+}
+
+/// [`FLUSH`]'s stop laid over as [`SYNCHRONISED_STOP`] says, where the
+/// journal is kept on a pool (REQ-OBSERVE-391): journald serves a client's
+/// request before the records waiting on its sockets -- its Varlink server
+/// at systemd's normal priority, its native socket five below (systemd
+/// v263, `src/journal/journald-varlink.c`, `journald-native.c`) -- so the
+/// package's stop alone, asked while records wait, has journald leave the
+/// pool at once and write them to memory, which the restart empties.
+/// `journalctl --sync` answers once every record sent before it is written
+/// (`src/journal/journald-sync.c`), the stop's own records up to it among
+/// them. Each command is bounded by the package's `TimeoutSec=90s`, which
+/// systemd sets anew for each: one that outlasts it is ended, systemd says
+/// so, the commands after it are not run, and the stop goes on -- journald,
+/// never asked to leave, writes on to the pool until the machine's last
+/// step ends it.
+fn synchronised_before_it_leaves(build: &mut Build<'_>) -> Result<(), Error> {
+    systemd::change(
+        build.image,
+        &systemd::Changed {
+            unit: FLUSH,
+            name: SYNCHRONISED,
+            slice: None,
+            because: &[
+                "journald synchronised before it leaves the pool (REQ-OBSERVE-391): it serves",
+                "a request before the records waiting on its sockets, so that, asked to leave",
+                "while records wait, it writes them to memory, which the restart empties --",
+                "a stop's last records, a restore's among them. journalctl --sync answers once",
+                "every record sent before it is written; the unit's TimeoutSec= bounds each.",
+            ],
+            description: None,
+            requires: &[],
+            after: &[],
+            bound_to: &[],
+            wants: &[],
+            part_of: &[],
+            start_before: &[],
+            start: &[],
+            then: &[],
+            stop: &SYNCHRONISED_STOP,
+            credentials: &[],
+            environment: &[],
+            groups: &[],
+            reloaded: &[],
+        },
+    )
 }
 
 /// For an entry kept `days`: how many seconds journald writes a file for
