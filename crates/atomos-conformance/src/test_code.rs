@@ -41,6 +41,14 @@
 //! (CONTRIBUTING §10, "A feature that gates tests runs them in a named
 //! stage"; archreview-r29 R29-9, r49 R49-8: `atomos-wayland`'s `harness`
 //! held 17 tests no stage ran).
+//!
+//! And the same reading says which modules lie at the top of a crate
+//! root's graph ([`tops`]): those the root declares, inline or taking a
+//! file, by which a test program's listing names its tests
+//! (`real_world::...`). It is asked of one root at a time -- a test
+//! target's, as Cargo names it -- and reads that root alone, a crate root
+//! whose `mod name;` takes `name.rs` or `name/mod.rs` beside it, and of a
+//! module's file only its own `#![cfg]`s ([`own_features`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -63,6 +71,18 @@ pub(crate) struct TestCode {
     gated: BTreeMap<String, BTreeSet<BTreeSet<String>>>,
     /// The crate roots whose module graph holds each file of `gated`.
     roots: BTreeMap<String, BTreeSet<String>>,
+}
+
+/// A module at the top of a crate root's module graph: one the root
+/// declares ([`tops`]).
+#[derive(Debug)]
+pub(crate) struct Top {
+    /// Its name.
+    pub(crate) name: String,
+    /// The features the `cfg`s on its declaration require.
+    pub(crate) features: BTreeSet<String>,
+    /// The file `mod name;` takes; none for an inline module.
+    pub(crate) file: Option<String>,
 }
 
 impl TestCode {
@@ -109,7 +129,9 @@ impl TestCode {
                     .declared
                     .iter()
                     .filter(|declared| declared.named.is_some())
-                    .flat_map(|declared| declared.targets(path, false, &files))
+                    .flat_map(|declared| {
+                        declared.targets(path, false, |candidate| files.contains(candidate))
+                    })
             })
             .collect();
         // Each file a declaration takes, with every declaration of it:
@@ -119,7 +141,8 @@ impl TestCode {
         for (path, found) in &read {
             let beside = named.contains(*path);
             for declared in &found.declared {
-                for target in declared.targets(path, beside, &files) {
+                for target in declared.targets(path, beside, |candidate| files.contains(candidate))
+                {
                     declarations.entry(target).or_default().push((
                         path,
                         declared.gated,
@@ -253,6 +276,65 @@ fn roots_of(path: &str, declarations: &Declarations<'_>, depth: usize) -> BTreeS
     }
 }
 
+/// The modules at the top of the module graph whose crate root is the
+/// file at `root` of `tree` -- a test target's, as Cargo names its root --
+/// each the root declares, inline or by `mod name;` with the file that
+/// takes as the compiler resolves it, and the features the `cfg`s on the
+/// declaration require; none where the tree holds no such file, or it does
+/// not lex.
+pub(crate) fn tops(tree: &Tree, root: &str) -> Vec<Top> {
+    let Some(Ok((_, tokens))) = tree.file(root).map(|bytes| syntax::lexed(root, bytes, "")) else {
+        return Vec::new();
+    };
+    let found = Read::of(tokens.stream());
+    let inline = found.inline.iter().map(|(name, features)| Top {
+        name: name.clone(),
+        features: features.clone(),
+        file: None,
+    });
+    // A crate root's modules lie beside it, as a file's a `#[path]` takes.
+    let declared = found
+        .declared
+        .iter()
+        .filter(|declared| declared.within.is_empty())
+        .flat_map(|declared| {
+            declared
+                .targets(root, true, |candidate| tree.file(candidate).is_some())
+                .into_iter()
+                .map(|file| Top {
+                    name: declared.name.clone(),
+                    features: declared.features.clone(),
+                    file: Some(file),
+                })
+        });
+    inline.chain(declared).collect()
+}
+
+/// The features the file at `path`, holding `bytes`, requires of itself by
+/// the `#![cfg]`s before its first item; none for a file that does not
+/// lex, which the rule that reads it says.
+pub(crate) fn own_features(path: &str, bytes: &[u8]) -> BTreeSet<String> {
+    syntax::lexed(path, bytes, "").map_or_else(
+        |_| BTreeSet::new(),
+        |(_, tokens)| head(&tokens.stream().into_iter().collect::<Vec<_>>()).1,
+    )
+}
+
+/// What the inner attributes before the first item of `file`, its tokens,
+/// say of it: whether one makes the whole file a test's, and the features
+/// its `#![cfg]`s require.
+fn head(file: &[Token<'_>]) -> (bool, BTreeSet<String>) {
+    let mut whole = false;
+    let mut own = BTreeSet::new();
+    let mut at = 0;
+    while let Some((true, body)) = attribute(file, at) {
+        whole |= syntax::is_test_condition_attribute(&body);
+        own.extend(syntax::required_features(&body));
+        at += 3;
+    }
+    (whole, own)
+}
+
 /// Whether `path` lies in a crate's `tests/`, `benches/` or `examples/`.
 fn is_beside_the_source(path: &str) -> bool {
     path.starts_with(CRATES)
@@ -273,6 +355,9 @@ struct Read {
     /// For each test function it holds, the features the `cfg`s within
     /// the file require of it: on it and on the inline modules around it.
     tests: Vec<BTreeSet<String>>,
+    /// The inline modules at its top, each with the features the `cfg`s on
+    /// it require.
+    inline: Vec<(String, BTreeSet<String>)>,
 }
 
 /// A module a file declares, `mod name;`.
@@ -293,11 +378,11 @@ struct Declared {
 }
 
 impl Declared {
-    /// The files of `files` the declaration in the file at `path` takes:
-    /// where the compiler looks, as it would, each that the tree holds.
+    /// The files the declaration in the file at `path` takes: where the
+    /// compiler looks, as it would, each that `holds` says the tree holds.
     /// `beside` says the file was taken by a `#[path]` itself, which puts
     /// its own modules beside it.
-    fn targets(&self, path: &str, beside: bool, files: &BTreeSet<&str>) -> Vec<String> {
+    fn targets(&self, path: &str, beside: bool, holds: impl Fn(&str) -> bool) -> Vec<String> {
         let (directory, file) = path.rsplit_once('/').unwrap_or(("", path));
         let stem = file.strip_suffix(".rs").unwrap_or(file);
         let owns_its_directory = beside
@@ -322,7 +407,7 @@ impl Declared {
         };
         candidates
             .into_iter()
-            .filter(|candidate| files.contains(candidate.as_str()))
+            .filter(|candidate| holds(candidate.as_str()))
             .collect()
     }
 }
@@ -356,13 +441,7 @@ impl Read {
     fn of(tokens: Stream<'_>) -> Self {
         let mut read = Self::default();
         let file: Vec<Token<'_>> = tokens.into_iter().collect();
-        // Its inner attributes, before its first item.
-        let mut at = 0;
-        while let Some((true, body)) = attribute(&file, at) {
-            read.whole |= syntax::is_test_condition_attribute(&body);
-            read.own.extend(syntax::required_features(&body));
-            at += 3;
-        }
+        (read.whole, read.own) = head(&file);
         let mut open: Vec<Open<'_>> = vec![(file, Vec::new(), false, BTreeSet::new())];
         while let Some((stream, within, gated, features)) = open.pop() {
             let mut pending: Vec<Vec<Token<'_>>> = Vec::new();
@@ -398,6 +477,9 @@ impl Read {
                         let needs = required(&features, &pending);
                         match stream.get(at + 2) {
                             Some(Token::Group(group)) if group.delimiter() == Delimiter::Brace => {
+                                if within.is_empty() {
+                                    read.inline.push((name.clone(), needs.clone()));
+                                }
                                 let mut inner = within.clone();
                                 inner.push(name);
                                 open.push((
