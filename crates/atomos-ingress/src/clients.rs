@@ -23,18 +23,21 @@
 //! changes.
 //!
 //! It tells systemd it is ready once the table holds what Kea's files say
-//! (`READY=1`), and that it is alive at every round and every half of the
-//! watchdog's time (`WATCHDOG=1`): a writer that hangs is killed and started
-//! again, as one that fails is, after a wait that grows. Where it is not
-//! running the table keeps what it was last told, and a client whose lease
-//! ends meanwhile stays known until it runs again.
+//! (`READY=1`), and keeps systemd's watch by one
+//! [`atomos_journal::notify::Watch`]: alive while it works, at rest once half
+//! the watchdog's time passed with nothing written and no lease ended, and
+//! watched again before the round a change brings. A writer that hangs in a
+//! round is killed and started again, as one that fails is, after a wait
+//! that grows. Where it is not running the table keeps what it was last
+//! told, and a client whose lease ends meanwhile stays known until it runs
+//! again.
 //!
 //! [`loader::source`]: crate::xdp::loader::source
 
 use std::collections::BTreeSet;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_ingress_definition::attachment::{Attachment, Protection, read};
@@ -76,15 +79,18 @@ pub trait Table {
     fn remove(&mut self, key: [u8; 12]) -> Result<(), Self::Error>;
 }
 
-/// What tells a round when to run.
+/// What tells a round when to run, and the clock it waits by.
 pub trait Watch {
     /// Back once something Kea writes changed, or once `longest` has passed
-    /// where there is one.
+    /// where there is one: whether something changed.
     ///
     /// # Errors
     ///
     /// Where the waiting itself failed.
-    fn wait(&mut self, longest: Option<Duration>) -> Result<(), std::io::Error>;
+    fn wait(&mut self, longest: Option<Duration>) -> Result<bool, std::io::Error>;
+
+    /// The moment now, on the clock the waits are measured by.
+    fn now(&self) -> Instant;
 }
 
 /// The clients that hold a lease on the networks of `served`, as each
@@ -170,11 +176,11 @@ fn asked(words: &[String]) -> Result<Vec<Attachment>, Asked> {
     Ok(out)
 }
 
-/// The networks of `served` told their clients: a round, then a wait, for
-/// ever -- or for `rounds`, a test's -- through `table` and `watch`, telling
-/// `supervisor` once the table is told whole and at every wake, and saying
-/// what goes wrong to `journal`: 1 where it could not wait, 0 after its
-/// rounds.
+/// The networks of `served` told their clients: a round, then a wait until
+/// something Kea writes changed or the first lease ended, for ever -- or for
+/// `rounds`, a test's -- through `table` and `watch`, telling `supervisor`
+/// once the table is told whole and keeping its watch, and saying what goes
+/// wrong to `journal`: 1 where it could not wait, 0 after its rounds.
 pub fn run<T: Table, W: Watch>(
     served: &[Attachment],
     context: &Context,
@@ -186,6 +192,7 @@ pub fn run<T: Table, W: Watch>(
     let mut failing: Option<String> = None;
     let mut ready = false;
     let mut round = 0_u64;
+    let mut watched = atomos_journal::notify::Watch::of(supervisor, watch.now());
     loop {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -228,28 +235,44 @@ pub fn run<T: Table, W: Watch>(
         if rounds.is_some_and(|rounds| round >= rounds) {
             return 0;
         }
-        let until = held
-            .until
-            .map(|until| Duration::from_secs(until.saturating_sub(now)));
-        let beat = supervisor.watchdog().map(|watchdog| watchdog / 2);
-        let longest = match (until, beat) {
-            (Some(until), Some(beat)) => Some(until.min(beat)),
-            (until, beat) => until.or(beat),
-        };
-        if let Err(error) = watch.wait(longest) {
-            journal.say(
-                Priority::Error,
-                &LEASES_NOT_WATCHED,
-                format_args!(
-                    "Kea's leases in {} cannot be watched any longer: {}",
-                    context.kea.display(),
-                    said(&error)
-                ),
-            );
-            return 1;
-        }
-        if beat.is_some() {
-            supervisor.tell("WATCHDOG=1");
+        // When the first lease ends, on the waits' clock: past what the
+        // clock holds, never.
+        let ends = held.until.and_then(|until| {
+            watch
+                .now()
+                .checked_add(Duration::from_secs(until.saturating_sub(now)))
+        });
+        loop {
+            let waiting = watch.now();
+            let bound = watched.until(supervisor, waiting, ends);
+            let longest = [ends, bound]
+                .into_iter()
+                .flatten()
+                .min()
+                .map(|at| at.saturating_duration_since(waiting));
+            let changed = match watch.wait(longest) {
+                Ok(changed) => changed,
+                Err(error) => {
+                    journal.say(
+                        Priority::Error,
+                        &LEASES_NOT_WATCHED,
+                        format_args!(
+                            "Kea's leases in {} cannot be watched any longer: {}",
+                            context.kea.display(),
+                            said(&error)
+                        ),
+                    );
+                    return 1;
+                }
+            };
+            let woken = watch.now();
+            // A round is due for a change or a lease ended; the watchdog's
+            // half alone brings none.
+            let due = changed || ends.is_some_and(|ends| woken >= ends);
+            watched.woken(supervisor, woken, due);
+            if due {
+                break;
+            }
         }
     }
 }
@@ -364,12 +387,12 @@ impl Inotify {
 }
 
 impl Watch for Inotify {
-    fn wait(&mut self, longest: Option<Duration>) -> Result<(), std::io::Error> {
+    fn wait(&mut self, longest: Option<Duration>) -> Result<bool, std::io::Error> {
         use atomos_syscall::event::{PollFd, PollFlags, poll};
         use atomos_syscall::time::Timespec;
         let timeout = longest.map(Timespec::from);
         let mut watched = [PollFd::new(&self.descriptor, PollFlags::IN)];
-        poll(&mut watched, timeout.as_ref())?;
+        let changed = poll(&mut watched, timeout.as_ref())? > 0;
         // Whatever it was, the next round reads every file again: the
         // events are drained, not read, until none is left.
         let mut drained = [0_u8; 4096];
@@ -377,7 +400,11 @@ impl Watch for Inotify {
             .is_ok_and(|read| read > 0)
         {}
         // Made meanwhile: watched from now on.
-        self.watched().map(drop)
+        self.watched().map(|_| changed)
+    }
+
+    fn now(&self) -> Instant {
+        Instant::now()
     }
 }
 
@@ -385,14 +412,14 @@ impl Watch for Inotify {
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::os::unix::fs::PermissionsExt;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use atomos_ingress_definition::attachment::read;
     use atomos_ingress_definition::leases::Held;
     use atomos_journal::message::ingress::{
         INGRESS_ASKED_WRONGLY, LEASE_HOLDERS_NOT_TOLD, LEASE_HOLDERS_TOLD, LEASES_NOT_WATCHED,
     };
-    use atomos_journal::notify::Told;
+    use atomos_journal::notify::{RESTING, Told};
     use atomos_journal::{Priority, Recording};
 
     use super::{Inotify, Table, Watch, held, run, serve, wanted, written};
@@ -437,20 +464,44 @@ mod tests {
         }
     }
 
-    /// A watch that is back at once, saying how long it was asked to wait.
-    #[derive(Debug, Default)]
+    /// A watch on a clock of its own, saying how long it was asked to wait:
+    /// back at once where its next answer is a change, and -- the clock
+    /// moved by the whole wait -- once `longest` has passed where it is
+    /// none; a change where it has no answers left.
+    #[derive(Debug)]
     struct Asked {
         longest: Vec<Option<Duration>>,
+        changes: std::collections::VecDeque<bool>,
         fails: bool,
+        clock: Instant,
+    }
+
+    impl Default for Asked {
+        fn default() -> Self {
+            Self {
+                longest: Vec::new(),
+                changes: std::collections::VecDeque::new(),
+                fails: false,
+                clock: Instant::now(),
+            }
+        }
     }
 
     impl Watch for Asked {
-        fn wait(&mut self, longest: Option<Duration>) -> std::io::Result<()> {
+        fn wait(&mut self, longest: Option<Duration>) -> std::io::Result<bool> {
             self.longest.push(longest);
             if self.fails {
                 return Err(std::io::Error::other("no watch"));
             }
-            Ok(())
+            let changed = self.changes.pop_front().unwrap_or(true);
+            if !changed {
+                self.clock += longest.expect("a wait that ends");
+            }
+            Ok(changed)
+        }
+
+        fn now(&self) -> Instant {
+            self.clock
         }
     }
 
@@ -605,32 +656,64 @@ mod tests {
         assert_eq!(told.states(), ["READY=1"]);
     }
 
+    /// Verifies: REQ-OBSERVE-392. Technique: state-transition. Oracle:
+    /// specification, `atomos_journal::notify::Watch`.
+    ///
+    /// Watched, the writer waits half the watchdog's time at the most; a
+    /// wait that ends there with nothing written rests, and runs no round
+    /// for it; the next waits only for Kea and the first lease's end, and
+    /// what they bring has it watched again before the round. Kea's change
+    /// before the half is told nothing.
     #[test]
-    fn a_watched_writer_says_it_is_alive_at_every_half_of_the_watchdog_s_time() {
-        let mut watch = Asked::default();
-        let mut told = Told::watched(Duration::from_secs(60));
-        let (code, _) = ran(
+    fn a_watched_writer_rests_unwoken_and_is_watched_again_before_its_round() {
+        let mut watch = Asked {
+            changes: [false, true, true].into(),
+            ..Asked::default()
+        };
+        let mut told = Told::watched(Duration::from_mins(1));
+        let mut table = Stand::default();
+        let (code, journal) = ran(
             &["1:lan=dhcp@192.168.10.0"],
-            &mut Stand::default(),
+            &mut table,
             (&mut watch, &mut told),
             3,
         );
-        assert_eq!(code, 0);
-        assert_eq!(watch.longest, [Some(Duration::from_secs(30)); 2]);
-        assert_eq!(told.states(), ["READY=1", "WATCHDOG=1", "WATCHDOG=1"]);
-        // No lease to wait for: the watchdog's half alone.
+        assert_eq!(code, 0, "{journal:?}");
+        assert_eq!(watch.longest[0], Some(Duration::from_secs(30)));
+        // At rest: the lease's end alone, far away.
+        assert!(
+            watch.longest[1].is_some_and(|longest| longest > Duration::from_secs(3600)),
+            "{:?}",
+            watch.longest
+        );
+        assert_eq!(watch.longest[2], Some(Duration::from_secs(30)));
+        assert_eq!(watch.longest.len(), 3);
+        assert_eq!(
+            told.states(),
+            ["READY=1", RESTING, "WATCHDOG_USEC=60000000"]
+        );
+        // Three rounds, the rest's wait none of them: said once.
+        assert_eq!(journal.said(), ["lease-holders-told"]);
+        // No lease to wait for: resting, no end to the wait.
         let root = tempfile::tempdir().expect("a directory");
         let served = [read("1:lan=dhcp@192.168.10.0").expect("an attachment")];
-        let mut watch = Asked::default();
+        let mut watch = Asked {
+            changes: [false].into(),
+            ..Asked::default()
+        };
         run(
             &served,
             &context(root.path()),
-            (&mut Stand::default(), &mut watch, &mut told),
+            (
+                &mut Stand::default(),
+                &mut watch,
+                &mut Told::watched(Duration::from_mins(1)),
+            ),
             &mut Vec::new(),
             Some(2),
         );
-        assert_eq!(watch.longest, [Some(Duration::from_secs(30))]);
-        // Neither: no end to the wait.
+        assert_eq!(watch.longest, [Some(Duration::from_secs(30)), None]);
+        // Unwatched: no end to the wait.
         let mut unwatched = Told::default();
         let mut watch = Asked::default();
         run(
@@ -641,6 +724,71 @@ mod tests {
             Some(2),
         );
         assert_eq!(watch.longest, [None]);
+        assert_eq!(unwatched.states(), ["READY=1"]);
+    }
+
+    /// Verifies: REQ-OBSERVE-392. Technique: boundary. Oracle:
+    /// specification.
+    ///
+    /// The first lease's end brings a round as a change does, and is no
+    /// rest: a wait that ends at it -- before the watchdog's half -- has
+    /// the round run unwatched by any word, and one that ends at it while
+    /// the writer rests has it watched again first.
+    #[test]
+    fn a_lease_s_end_brings_a_round_as_a_change_does() {
+        let root = tempfile::tempdir().expect("a directory");
+        let wall = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs());
+        let lease = format!(
+            "192.168.10.100,02:00:00:00:00:01,,43200,{},3232238080,0,0,,0,,0",
+            wall + 3600
+        );
+        std::fs::create_dir_all(root.path().join("kea")).expect("Kea's directory");
+        std::fs::write(
+            atomos_ingress_definition::leases::of(&root.path().join("kea"), "lan"),
+            format!("{HEADER}\n{lease}\n"),
+        )
+        .expect("the leases");
+        let served = [read("1:lan=dhcp@192.168.10.0").expect("an attachment")];
+        let mut watch = Asked {
+            changes: [false, false].into(),
+            ..Asked::default()
+        };
+        let mut told = Told::watched(Duration::from_secs(3600) * 24);
+        run(
+            &served,
+            &context(root.path()),
+            (&mut Stand::default(), &mut watch, &mut told),
+            &mut Vec::new(),
+            Some(2),
+        );
+        // The lease's hour, within the watchdog's twelve: one wait, ended
+        // at the lease, and a round.
+        assert_eq!(watch.longest.len(), 1, "{:?}", watch.longest);
+        assert!(
+            watch.longest[0].is_some_and(|longest| longest <= Duration::from_secs(3600)),
+            "{:?}",
+            watch.longest
+        );
+        assert_eq!(told.states(), ["READY=1"]);
+        let mut watch = Asked {
+            changes: [false, false].into(),
+            ..Asked::default()
+        };
+        let mut told = Told::watched(Duration::from_mins(1));
+        run(
+            &served,
+            &context(root.path()),
+            (&mut Stand::default(), &mut watch, &mut told),
+            &mut Vec::new(),
+            Some(2),
+        );
+        assert_eq!(watch.longest.len(), 2, "{:?}", watch.longest);
+        assert_eq!(
+            told.states(),
+            ["READY=1", RESTING, "WATCHDOG_USEC=60000000"]
+        );
     }
 
     #[test]

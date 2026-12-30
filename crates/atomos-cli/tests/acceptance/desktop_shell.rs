@@ -1899,43 +1899,72 @@ pub(crate) fn the_drawing_unit_runs_again_as_the_session_restarts_by_itself(
 
 /// A compositor whose loop stands still is found by systemd's watchdog
 /// (archreview-r73 R73-22): the session's compositor stopped (`SIGSTOP`)
-/// tells systemd nothing more, and systemd says its watchdog's timeout --
-/// at the time the unit names (`WatchdogSec=`,
+/// while it works tells systemd nothing more, and systemd says its
+/// watchdog's timeout -- at the time the unit names (`WatchdogSec=`,
 /// `atomos_config::schema::desktop::COMPOSITOR_WATCHDOG`), the kiosk's
 /// compositor's too --, ends the run as the watchdog's failure, and the
-/// unit's own `Restart=` schedules its restart, counted. What comes of
-/// the restart is not asked here: what the session does after a crash
-/// waits for the owner's answer on one restart form for the whole
-/// session (nick-bericht M2). A wait of liveness alone, the watchdog's
-/// time and [`Timeout::Answer`]: how soon systemd's timer fires is
-/// systemd's, not a loaded build machine's to judge.
+/// unit's own `Restart=` schedules its restart, counted. A compositor at
+/// rest is not watched (`atomos_journal::notify::Watch`): root's one
+/// script asks it a round trip on its socket (`wl_display.sync`), a wake
+/// whose first act told systemd it is watched again, and stops it as the
+/// answer comes, long before it could rest again; `WatchdogUSec` shows it
+/// watched after the stop -- systemd reads what it is told before what it
+/// is asked (`EVENT_PRIORITY_NOTIFY` above `EVENT_PRIORITY_IPC`,
+/// src/core/manager.h). What comes of the restart is not asked here: what
+/// the session does after a crash waits for the owner's answer on one
+/// restart form for the whole session (nick-bericht M2). A wait of liveness
+/// alone, the watchdog's time and [`Timeout::Answer`]: how soon systemd's
+/// timer fires is systemd's, not a loaded build machine's to judge.
 pub(crate) fn a_stalled_compositor_is_found_by_its_watchdog(port: u16, root: &Path) {
-    use atomos_config::schema::desktop::{COMPOSITOR_WATCHDOG, SESSION};
+    use atomos_config::schema::desktop::{COMPOSITOR_WATCHDOG, SESSION, compositor_watchdog_span};
     let session = format!("{SESSION}.service");
-    assert_eq!(
-        property(port, root, &session, "WatchdogUSec"),
-        COMPOSITOR_WATCHDOG
-    );
+    let watched = compositor_watchdog_span();
     let pid = property(port, root, &session, "MainPID");
     let restarts = property(port, root, &session, "NRestarts");
     let restarts: u32 = restarts
         .parse()
         .unwrap_or_else(|_| panic!("NRestarts of {session}: {restarts}"));
-    let now = as_root(port, root, &format!("date +%s.%N && kill -STOP {pid}"));
+    // The round trip's twelve bytes, octal escapes for printf(1); the
+    // answer's first event, the callback's done, twelve bytes too.
+    let sync = atomos_testkit::wire::sync(2)
+        .iter()
+        .fold(String::new(), |mut escaped, byte| {
+            use std::fmt::Write as _;
+
+            write!(escaped, "\\{byte:03o}").expect("written to a string");
+            escaped
+        });
+    let now = as_root(
+        port,
+        root,
+        &format!(
+            "set -e\n\
+             asked=$(mktemp -d)\n\
+             mkfifo \"$asked/answer\"\n\
+             printf '{sync}' | timeout 20 socat -t 20 - UNIX-CONNECT:{socket} \
+             > \"$asked/answer\" 2> /dev/null &\n\
+             head -c 12 \"$asked/answer\" > /dev/null\n\
+             date +%s.%N\n\
+             kill -STOP {pid}\n\
+             rm -r \"$asked\"",
+            socket = atomos_modules::desktop::SOCKET
+        ),
+    );
     let since: f64 = now
         .trim()
         .parse()
         .unwrap_or_else(|_| panic!("the machine's time: {now}"));
-    let watched: u64 = COMPOSITOR_WATCHDOG
-        .strip_suffix('s')
-        .and_then(|seconds| seconds.parse().ok())
-        .unwrap_or_else(|| panic!("the watchdog's time in seconds: {COMPOSITOR_WATCHDOG}"));
-    let within = Duration::from_secs(watched) + Timeout::Answer.duration();
+    assert_eq!(
+        property(port, root, &session, "WatchdogUSec"),
+        watched,
+        "the compositor stopped as it answered a client is watched"
+    );
+    let within = COMPOSITOR_WATCHDOG + Timeout::Answer.duration();
     let timed_out = said_in_the_journal(
         port,
         root,
         since,
-        &format!("{session}: Watchdog timeout (limit {COMPOSITOR_WATCHDOG})!"),
+        &format!("{session}: Watchdog timeout (limit {watched})!"),
         within,
     );
     let failed = said_in_the_journal(

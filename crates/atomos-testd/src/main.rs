@@ -115,6 +115,7 @@ mod tracked;
 mod transcript;
 mod translated;
 mod unsynchronised;
+mod watched;
 mod way;
 mod wireguard;
 mod woken;

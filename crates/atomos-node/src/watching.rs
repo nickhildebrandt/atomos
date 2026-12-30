@@ -6,7 +6,8 @@
 //! which inotify does not see, and so marks each change with a `ftruncate`
 //! of the file to its own size (`journal_file_post_change`), which it does;
 //! a file made, put away or removed is seen as itself. A wait is bounded
-//! all the same, so that a change inotify missed is found by the next look.
+//! all the same, at rest too, so that a change inotify missed is found by
+//! the next look ([`crate::program::LOOK`]).
 //!
 //! A directory journald has not made yet -- the machine's own under
 //! `/var/log/journal` before the journal is first flushed there -- is
@@ -85,8 +86,8 @@ impl Watch {
         }
     }
 
-    /// Until something in the directory changes, or `longest` passes:
-    /// whether something changed. What inotify said is read away, so that
+    /// Until something in the directory changes, or `longest` passes where
+    /// it is one: whether something changed. What inotify said is read away, so that
     /// the next wait waits for what comes after; a directory made meanwhile
     /// is watched from now on.
     ///
@@ -94,10 +95,10 @@ impl Watch {
     ///
     /// Where the instance cannot be waited on, or the directory made
     /// meanwhile cannot be watched.
-    pub fn waited(&mut self, longest: Duration) -> Result<bool, std::io::Error> {
-        let timeout = Timespec::from(longest);
+    pub fn waited(&mut self, longest: Option<Duration>) -> Result<bool, std::io::Error> {
+        let timeout = longest.map(Timespec::from);
         let mut watched = [PollFd::new(&self.descriptor, PollFlags::IN)];
-        let ready = atomos_syscall::event::poll(&mut watched, Some(&timeout))?;
+        let ready = atomos_syscall::event::poll(&mut watched, timeout.as_ref())?;
         // Whatever it was, the next round reads every file again: the
         // events are drained, not read, until none is left.
         let mut drained = [0_u8; 4096];
@@ -119,11 +120,23 @@ mod tests {
     fn a_watch_wakes_when_a_file_in_the_directory_is_written() {
         let temporary = tempfile::tempdir().expect("a directory");
         let mut watch = Watch::of(temporary.path()).expect("watched");
-        assert!(!watch.waited(Duration::from_millis(10)).expect("waited"));
+        assert!(
+            !watch
+                .waited(Some(Duration::from_millis(10)))
+                .expect("waited")
+        );
         std::fs::write(temporary.path().join("system.journal"), b"a").expect("written");
-        assert!(watch.waited(Timeout::Answer.duration()).expect("waited"));
+        assert!(
+            watch
+                .waited(Some(Timeout::Answer.duration()))
+                .expect("waited")
+        );
         // What was said is read away: nothing more until more is written.
-        assert!(!watch.waited(Duration::from_millis(10)).expect("waited"));
+        assert!(
+            !watch
+                .waited(Some(Duration::from_millis(10)))
+                .expect("waited")
+        );
     }
 
     #[test]
@@ -133,10 +146,18 @@ mod tests {
         let mut watch = Watch::of(&directory).expect("watched above");
         assert!(!watch.watching);
         std::fs::create_dir(&directory).expect("made");
-        assert!(watch.waited(Timeout::Answer.duration()).expect("waited"));
+        assert!(
+            watch
+                .waited(Some(Timeout::Answer.duration()))
+                .expect("waited")
+        );
         assert!(watch.watching);
         std::fs::write(directory.join("system.journal"), b"a").expect("written");
-        assert!(watch.waited(Timeout::Answer.duration()).expect("waited"));
+        assert!(
+            watch
+                .waited(Some(Timeout::Answer.duration()))
+                .expect("waited")
+        );
     }
 
     #[test]
@@ -155,7 +176,7 @@ mod tests {
         std::fs::write(&file, b"").expect("written");
         let mut watch = Watch::of(&file).expect("a file is watched as it is");
         assert!(watch.watching);
-        assert!(!watch.waited(Duration::ZERO).expect("waited"));
+        assert!(!watch.waited(Some(Duration::ZERO)).expect("waited"));
         watch.watching = false;
         watch.directory = file.join("below");
         let refused = watch.watched().map(drop).expect_err("refused");

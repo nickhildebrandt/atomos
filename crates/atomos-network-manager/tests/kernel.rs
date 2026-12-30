@@ -31,7 +31,7 @@ use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, PROTOCOL, Subje
 use atomos_network_manager::model::{
     CauseKind, Delta, Kind as ObjectKind, LinkState, Model, Object,
 };
-use atomos_network_manager::netlink::{Error, GROUPS, Rtnetlink, Socket, radios};
+use atomos_network_manager::netlink::{Error, GROUPS, Rtnetlink, Socket, Waited, radios};
 use atomos_network_manager::profile::layer::{Layer, Retained, RetainedCheckpoint, RetainedJoin};
 use atomos_network_manager::profile::store::Profiles;
 use atomos_network_manager::profile::{Kind, Owner, Profile, Wlan};
@@ -1097,15 +1097,23 @@ fn a_route_s_congestion_control_is_written_read_back_replaced_whole_and_an_unkno
 fn announcements_are_heard_and_an_overrun_is_one() {
     namespaced("announcements_are_heard_and_an_overrun_is_one", || {
         let mut heard = Socket::announcements(GROUPS).expect("a socket that hears");
-        assert!(!heard.wait(&[], Some(Duration::ZERO)).expect("waited"));
+        assert_eq!(
+            heard.wait(&[], Some(Duration::ZERO)).expect("waited"),
+            Waited::default()
+        );
         ip(&["link", "add", "d0", "type", "dummy"]);
-        assert!(
+        assert_eq!(
             heard
                 .wait(&[], Some(Timeout::Answer.duration()))
-                .expect("waited")
+                .expect("waited"),
+            Waited {
+                announced: true,
+                ready: true
+            }
         );
-        assert!(
-            !heard.wait(&[], Some(Duration::ZERO)).expect("waited"),
+        assert_eq!(
+            heard.wait(&[], Some(Duration::ZERO)).expect("waited"),
+            Waited::default(),
             "all read"
         );
         // More announcements than the socket holds: the overrun is heard
@@ -1127,8 +1135,12 @@ fn announcements_are_heard_and_an_overrun_is_one() {
             heard
                 .wait(&[], Some(Timeout::Answer.duration()))
                 .expect("an overrun is heard")
+                .announced
         );
-        assert!(!heard.wait(&[], Some(Duration::ZERO)).expect("waited"));
+        assert_eq!(
+            heard.wait(&[], Some(Duration::ZERO)).expect("waited"),
+            Waited::default()
+        );
         let observed = guarded_kernel().observe().expect("the kernel read");
         // The loopback is down, and holds no address.
         assert_eq!(observed.addresses.len(), 4000);
@@ -1481,7 +1493,7 @@ impl Waiting for Plugging {
         &mut self,
         watched: &[atomos_syscall::event::PollFd<'_>],
         longest: Option<Duration>,
-    ) -> Result<bool, Error> {
+    ) -> Result<Waited, Error> {
         if let Some(card) = self.card.take() {
             let peer = format!("{card}_peer");
             ip(&["link", "add", card, "type", "veth", "peer", "name", &peer]);
@@ -1566,7 +1578,7 @@ fn a_message_of_udev_s_that_cannot_be_read_is_warned_of_once_and_looked_again_fo
                 let looked = announcements
                     .wait(&[], Some(Timeout::Answer.duration()))
                     .expect("waited");
-                assert!(looked, "a message that may have been a card's");
+                assert!(looked.announced, "a message that may have been a card's");
                 notes.push(announcements.notes());
             }
             assert_eq!(

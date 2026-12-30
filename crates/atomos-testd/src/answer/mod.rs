@@ -328,6 +328,9 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     if let Some(answer) = crate::memory::about(kind, &fields) {
         return answer;
     }
+    if let Some(answer) = crate::watched::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = crate::mounted::about(kind, &fields) {
         return answer;
     }

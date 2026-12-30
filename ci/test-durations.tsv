@@ -335,12 +335,12 @@ crates/atomos-testd/src/probe/clock.rs	Duration::from_millis(100)	the patience w
 crates/atomos-cli/src/testing/timekeeping.rs	Duration::from_hours(500_000)	the host's clock the world's time is computed from, 1,800,000,000 s after the epoch: no wait
 crates/atomos-cli/src/testing/timekeeping.rs	Duration::from_secs(1)	a host's clock a second before the epoch: the time refused
 crates/atomos-cli/src/publish/tests.rs	Duration::from_nanos(1)	the least a clock tells, the step by which a hop's patience is made shorter or longer than the question it would settle on: the subject, where the patience ends
-crates/atomos-ingress/src/clients.rs	Duration::from_secs(3600)	the least the wait for the first lease to end may be, the lease written to end millennia after the round
-crates/atomos-ingress/src/clients.rs	Duration::from_secs(60)	the watchdog's time handed to the writer, whose half it must beat at
+crates/atomos-ingress/src/clients.rs	Duration::from_secs(3600)	the least the wait for the first lease to end may be, the lease written to end millennia after the round; and a day of it, the watchdog's time handed to the writer, a half longer than any lease's wait, so that a lease's end brings the round
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(30)	the half of the watchdog's time, which the writer must wait no longer than
+crates/atomos-ingress/src/clients.rs	Duration::from_mins(1)	the watchdog's time handed to the writer, whose half bounds its waits and whose microseconds it is watched again with
 crates/atomos-intrusion-rules/tests/census.rs	Duration::from_millis(4_300)	the absolute budget's limit of the pinned set read whole, half as much again as the least of 19 reads (2.84 s), which the budget test asserts the read took
-crates/atomos-journal/src/notify.rs	Duration::from_secs(1)	the watchdog's time written into the notifier and read back from it
-crates/atomos-journal/src/notify.rs	Duration::from_mins(1)	the watchdog's time systemd's microseconds are read as
+crates/atomos-journal/src/notify.rs	Duration::from_secs(1)	the watchdog's time written into the notifier and read back from it; the second the shortest watchdog systemd names, a microsecond, its half and a nanosecond are made from; and a second past a fresh half, a loop's own next wake the watch waits no longer than the half for
+crates/atomos-journal/src/notify.rs	Duration::from_mins(1)	the watchdog's time systemd's microseconds are read as; the unit's time of the watch's scenarios, the shipper's and the ingress writer's, an hour's rest and a three minutes' unit made from it; and the period of a loop's work of its own
 crates/atomos-journal/src/notify.rs	Duration::from_millis(40)	the bound of a test's systemd's wait under test, which the state waited for is never told within, its verdict only that the wait ended there and said so; and the watchdog that systemd is made with, given back as it was
 crates/atomos-network-manager/src/renewal/deadline.rs	Duration::from_secs(1)	a session's age a second past the longest deadline, which teaches nothing
 crates/atomos-network-manager/src/renewal/ending.rs	Duration::from_secs(1)	an outage's first redial wait, research section 4.4's, which the class is held to
@@ -521,7 +521,7 @@ crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(1)	a keepalive's in
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_micros(8_000_500)	a user timeout set, the call's subject: a fraction of a millisecond, which the kernel keeps rounded up to whole milliseconds
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(8001)	what a user timeout of 8,000,500 microseconds is kept as, the call's subject: rounded up into the next millisecond
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(32_768)	a keepalive's quiet time one second past the kernel's most (MAX_TCP_KEEPIDLE), the call's subject: refused
-crates/atomos-node/src/isolation/program.rs	Duration::from_millis(50)	a pace handed to the observer under test, so that its rounds wait it out between them
+crates/atomos-node/src/isolation/program.rs	Duration::from_millis(50)	a pace handed to the observer under test, so that its rounds wait it out between them; four of it the watchdog handed to the observer whose pause after a failed wait, its half, is to say it lives
 crates/atomos-node/src/isolation/program.rs	Duration::from_millis(2)	a watchdog handed to the observer under test, so that its beats between rounds are short
 crates/atomos-node/src/overlap/program.rs	Duration::from_millis(2)	a watchdog handed to the observer under test, so that its beats between rounds are short
 crates/atomos-node/src/program.rs	Duration::from_secs(7)	the receiver's Retry-After handed to the code, and the wait it is to come to
@@ -701,7 +701,7 @@ crates/atomos-settingsd/tests/common/machine.rs	Duration::from_millis(100)	the d
 crates/atomos-settingsd/tests/daemon.rs	Duration::from_millis(100)	half the watchdog's time handed to the daemon, shorter than the machine's minute: the beat its pings are counted against
 crates/atomos-settingsd/tests/service.rs	Duration::from_millis(50)	how often the power service looks at the supplies again on battery, which the test shortens from a minute to see the adapter plugged in
 crates/atomos-session-manager/tests/ending.rs	Duration::from_millis(200)	how long the person is asked at most, handed to the service shorter than its minute and a half: the deadline the test sees the dialog closed at
-crates/atomos-session-manager/tests/serving.rs	Duration::from_millis(100)	the watchdog's time handed to the service, shorter than its unit's two minutes: the beat its pings are counted against
+crates/atomos-session-manager/tests/serving.rs	Duration::from_millis(100)	the watchdog's time handed to the service, shorter than its unit's two minutes: its half the rest is told after, twice of it the rest observed untold
 crates/atomos-settingsd/tests/sound.rs	Duration::from_millis(100)	half the watchdog's time handed to the daemon, shorter than the machine's minute: the beat its rounds are counted against while the sound is followed
 crates/atomos-system-settings/tests/pulse.rs	Duration::from_millis(500)	the wait a test lets pass, its subject: a halted sound server answers nothing within it, and the request sent is answered once it goes on
 crates/atomos-wayland/src/clients/account.rs	Duration::from_millis(1)	the processor time a handler of the test keeps the thread busy for, or a cost an account is given, which the account counts by its kind; the tests' subject
@@ -861,8 +861,8 @@ crates/atomos-cli/tests/acceptance/frames.rs	Duration::from_millis(120)	the gap 
 crates/atomos-compositor/src/scene/mod.rs	Duration::from_secs(2)	until: 2027-01-31	row: M0.162	the bound on comparing a frame of 50,000 elements, the test's subject: compared in n log n steps it takes milliseconds, in n squared seconds
 crates/atomos-cli/tests/acceptance/desktop_overview.rs	Duration::from_secs(5)	until: 2027-01-31	row: M0.162	the overview's budget from Super to resting wholly open on a build machine's software rasteriser, its 200 ms passage drawn at the two or three frames it manages: the claim's subject, a bound on the time to rest
 crates/atomos-cli/tests/acceptance/kiosk_session.rs	Duration::from_secs(10)	the units' backoff's last step, RECOVERY.last of the kiosk module, the longest systemd waits before it starts the compositor and its program again: the claim a restart is held to
-crates/atomos-compositor/tests/program.rs	Duration::from_millis(500)	a quarter of the watchdog's time handed to the loop, earlier than which two signs of life are too close: half of it is the interval the loop is to keep
-crates/atomos-compositor/tests/program.rs	Duration::from_secs(2)	until: 2027-01-31	row: M0.162	the watchdog's time handed to the loop, WATCHDOG_USEC=2000000: two signs of life are never as far apart
+crates/atomos-compositor/tests/program.rs	Duration::from_secs(2)	until: 2027-01-31	row: M0.162	the watchdog's time handed to the loop, WATCHDOG_USEC=2000000: its rest is told before the whole of it has passed since it was ready
+crates/atomos-compositor/tests/program.rs	Duration::from_secs(1)	half the watchdog's time handed to the loop, earlier than which its rest is never told
 crates/atomos-reflect/src/serving.rs	Duration::from_millis(10)	the reflector's tick the test sets, shortened from a second so that it looks at its cards at once
 crates/atomos-reflect/src/serving.rs	Duration::from_secs(4)	a watchdog interval the test sets, half of which -- every other tick -- the reflector is to tell it
 crates/atomos-reflect/tests/common/mod.rs	Duration::from_micros(1)	the finest step a token bucket counts in, which the budget tests move the clock by
@@ -1144,8 +1144,6 @@ crates/atomos-cli/tests/qemu/desktop_session.rs	Duration::from_secs(60)	a rest s
 crates/atomos-cli/tests/qemu/desktop_session.rs	Duration::from_secs(120)	a rest the desktop's wakeups and frames are counted over, said with every app open in the ignored measurement and judged with none in the claim against the turns of the bar clock's minute counted in it by the guest's clock, so that its length changes the allowance with the count and never the verdict; the test's subject
 crates/atomos-cli/tests/acceptance/desktop_wakeups.rs	Duration::from_secs(2)	the length of a rest between two marks of a trace the test writes, which the reader says; the test's subject
 crates/atomos-cli/tests/acceptance/desktop_wakeups.rs	Duration::from_micros(1_300_002)	a frame's time from the start of a rest, its commit's return, in a trace the test writes, which the reader says; the test's subject
-crates/atomos-cli/tests/acceptance/desktop_wakeups.rs	Duration::from_millis(50)	how far a sign of life of the compositor's watchdog may fall from half a period after the last, the loop's tell coming a little after its timer; a span the judgement allows between two timers of a trace, no wait
-crates/atomos-cli/tests/acceptance/desktop_wakeups.rs	Duration::from_millis(500)	the half period of a watchdog in a trace the test writes, its timers that far apart; the test's subject
 crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_millis(250)	how long a client owed its answer, as the entry the test expects says it: the quarter second from which it is said (R16.4)
 crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_micros(1_500_900)	how long a client owed its answer, a fraction of a millisecond over, which the entry says in whole milliseconds (R16.4)
 crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_millis(300)	how long a client owed its answer, as the entry the test expects says it (R16.4)
@@ -1154,6 +1152,7 @@ crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_millis(250)	how 
 crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_secs(8)	how long a client owed its answer from its first ping, the person's Wait between, as the entry the test expects says it (R16.4)
 crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_millis(400)	how long a client owed its answer before it went, as the entry the test expects says it (R16.4)
 crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_secs(12)	how long a client owed its answer from its first ping, the person's Wait between, before it went, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/session/serving.rs	Duration::from_secs(1)	a deadline and the refusals' time a second off, not yet come as the wait ends: the wake not due by them
 crates/atomos-desktop-kit/tests/kit.rs	Duration::from_secs(10)	the span the watchdog's thread is measured at rest over, by the main loop's own timer: what the measurement counts in, never a bound that fails it
 crates/atomos-tui/src/lib.rs	Duration::from_millis(50)	how long a question waits, the test's subject: it runs out with nothing typed since the flush, or a line begun and never ended, which no wait would answer
 crates/atomos-tui/src/lib.rs	Duration::from_mins(30)	a question's time, which its words say in minutes

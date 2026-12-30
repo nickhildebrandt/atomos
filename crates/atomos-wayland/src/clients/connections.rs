@@ -39,7 +39,8 @@
 //! them, connecting in a loop -- fills the journal; those unsaid when the
 //! refusals stop are said once the interval has passed
 //! ([`Connections::overdue`]), so that the last of them -- an app refused
-//! after a flood was said -- is never lost. A role's refusal is always
+//! after a flood was said -- is never lost; the loop wakes for them by
+//! [`Connections::overdue_at`], however long it rests. A role's refusal is always
 //! said, for the lock screen or a part of the shell that cannot connect is
 //! a fault to see at once, and roles connect only as often as their
 //! processes start.
@@ -291,6 +292,15 @@ impl Ledger {
         self.last_said = Some(now);
         Some(std::mem::take(&mut self.unsaid))
     }
+
+    /// When the refusals unsaid are to be said, where any wait: their
+    /// interval after the last refusal said.
+    fn overdue_at(&self) -> Option<Instant> {
+        if self.unsaid.total() == 0 {
+            return None;
+        }
+        self.last_said?.checked_add(REFUSALS_SAID_EVERY)
+    }
 }
 
 /// The connections served, counted: shared by every [`Admission`], each of
@@ -338,6 +348,14 @@ impl Connections {
     #[must_use]
     pub fn overdue(&self, now: Instant) -> Option<Unsaid> {
         locked(&self.ledger).overdue(now)
+    }
+
+    /// When [`Connections::overdue`] next has refusals to say: the time a
+    /// loop that waits for nothing else wakes by, so that a loop at rest
+    /// says them all the same. `None` where none waits.
+    #[must_use]
+    pub fn overdue_at(&self) -> Option<Instant> {
+        locked(&self.ledger).overdue_at()
     }
 }
 
@@ -599,7 +617,9 @@ mod tests {
             .admit(Holder::Process(Some(200)), later)
             .expect_err("the apps' share is taken");
         assert!(!innocent.said);
-        // Within the interval, nothing is said yet.
+        // Within the interval, nothing is said yet; the loop wakes for them
+        // as it passes.
+        assert_eq!(connections.overdue_at(), Some(start + REFUSALS_SAID_EVERY));
         let just_before = start
             + REFUSALS_SAID_EVERY
                 .checked_sub(std::time::Duration::from_millis(1))
@@ -623,6 +643,7 @@ mod tests {
              instance's bound, 1 past the apps' share), as an app's is said once in 10 s at most"
         );
         assert_eq!(connections.overdue(due + REFUSALS_SAID_EVERY), None);
+        assert_eq!(connections.overdue_at(), None);
         // Saying them began the interval anew: the next refusal within it
         // waits, and is said by the next turn after it.
         assert!(
@@ -632,6 +653,7 @@ mod tests {
                 .said
         );
         assert_eq!(connections.overdue(due), None);
+        assert_eq!(connections.overdue_at(), Some(due + REFUSALS_SAID_EVERY));
         assert_eq!(
             connections.overdue(due + REFUSALS_SAID_EVERY),
             Some(Unsaid {

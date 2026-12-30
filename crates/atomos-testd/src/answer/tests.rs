@@ -328,6 +328,18 @@ fn a_claim_of_the_isolation_leak_is_answered_by_its_own_module() {
     );
 }
 
+/// Verifies: a claim of a run's watchdog reaches its own answer, which
+/// refuses a time that is no number before it asks the machine anything.
+/// Technique: error guessing. Oracle: the wire's two fields, the unit and
+/// the microseconds.
+#[test]
+fn a_claim_of_a_run_s_watchdog_is_answered_by_its_own_module() {
+    assert_eq!(
+        about(&claim("run-watched", &["a.service", "soon"])),
+        Answer::Failed("`soon` is no number of microseconds".to_owned())
+    );
+}
+
 #[test]
 fn a_path_is_asked_of_the_filesystem_and_can_fail() {
     // What `test -e` could not do: the claim fails when the path is not

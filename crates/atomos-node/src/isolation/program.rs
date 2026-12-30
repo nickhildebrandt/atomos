@@ -15,10 +15,12 @@
 //! between runs: a finding still open when the program starts again is
 //! raised again, which says it once more, never less.
 //!
-//! It tells systemd it is ready after its first round (`READY=1`), and that
-//! it is alive at every round and every half of the watchdog's time
-//! (`WATCHDOG=1`). It holds no capability and writes nothing but its
-//! journal: what it reads, any process may read.
+//! It tells systemd it is ready after its first round (`READY=1`), and
+//! keeps systemd's watch ([`Watch`]): alive while it works, at rest once
+//! half the watchdog's time has passed with no change announced, and
+//! watched again before the round a change brings. It holds no capability
+//! and writes nothing but its journal: what it reads, any process may
+//! read.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -28,13 +30,13 @@ use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::node::{ISOLATION_LEAK, ISOLATION_LEAK_CLEARED};
-use atomos_journal::notify::{Supervisor, Systemd};
+use atomos_journal::notify::{Supervisor, Systemd, Watch};
 use atomos_syscall_process::Errno;
 
 use super::evidence::{self, Change, Findings, HardwareAddress};
 use super::kernel::{self, Announcements};
 use super::settings::{self, Kept, Settings};
-use crate::program::{BEAT, say};
+use crate::program::{BEAT, say, waited};
 
 /// The least time between two rounds: a burst of announcements is one
 /// round, and a network whose neighbours change all the time is read once
@@ -77,7 +79,10 @@ pub trait Kernel {
     /// # Errors
     ///
     /// Where the waiting itself failed.
-    fn waited(&mut self, longest: Duration) -> Result<bool, kernel::Error>;
+    fn waited(&mut self, longest: Option<Duration>) -> Result<bool, kernel::Error>;
+
+    /// The moment now, on the clock the waits are measured by.
+    fn now(&self) -> Instant;
 }
 
 /// The machine's own kernel, its announcements joined.
@@ -108,8 +113,12 @@ impl Kernel for Machine {
         kernel::link(name)
     }
 
-    fn waited(&mut self, longest: Duration) -> Result<bool, kernel::Error> {
+    fn waited(&mut self, longest: Option<Duration>) -> Result<bool, kernel::Error> {
         self.announcements.waited(longest)
+    }
+
+    fn now(&self) -> Instant {
+        Instant::now()
     }
 }
 
@@ -205,7 +214,7 @@ fn said_of(change: &Change, machine: &str, out: &mut dyn atomos_journal::Journal
 /// `observer`'s rounds over `kernel`, for ever -- or for `rounds`, a
 /// test's: each after the kernel announced a change, or a beat after a
 /// wait for one failed, and no sooner than `spacing` after the one before;
-/// systemd told alive at every round and every beat between ([`paced`]).
+/// systemd's watch kept by the waits ([`paced`]).
 pub fn serve(
     observer: &mut Observer,
     kernel: &mut dyn Kernel,
@@ -243,8 +252,12 @@ impl Rounds for Observing<'_> {
         self.observer.round(self.kernel, out)
     }
 
-    fn waited(&mut self, longest: Duration) -> Result<bool, kernel::Error> {
+    fn waited(&mut self, longest: Option<Duration>) -> Result<bool, kernel::Error> {
         self.kernel.waited(longest)
+    }
+
+    fn now(&self) -> Instant {
+        self.kernel.now()
     }
 }
 
@@ -259,12 +272,16 @@ pub(crate) trait Rounds {
     /// Where the kernel could not be read.
     fn round(&mut self, out: &mut dyn atomos_journal::Journal) -> Result<(), kernel::Error>;
 
-    /// Whether the kernel announced a change within `longest`.
+    /// Whether the kernel announced a change within `longest`, or ever
+    /// where it is none.
     ///
     /// # Errors
     ///
     /// Where its announcements cannot be waited for.
-    fn waited(&mut self, longest: Duration) -> Result<bool, kernel::Error>;
+    fn waited(&mut self, longest: Option<Duration>) -> Result<bool, kernel::Error>;
+
+    /// The moment now, on the clock the waits are measured by.
+    fn now(&self) -> Instant;
 }
 
 /// What an observer says where a round could not read the kernel, and
@@ -280,9 +297,9 @@ pub(crate) struct Unread {
 
 /// `observing`'s rounds, for ever -- or for `rounds`, a test's: each after
 /// the kernel announced a change, or a beat after a wait for one failed,
-/// and no sooner than `spacing` after the one before; systemd told alive
-/// at every round and every beat between, and what could not be read said
-/// in `unread`'s words.
+/// and no sooner than `spacing` after the one before; systemd's watch kept
+/// by the waits ([`Watch`]), and what could not be read said in `unread`'s
+/// words.
 pub(crate) fn paced(
     observing: &mut dyn Rounds,
     supervisor: &mut dyn Supervisor,
@@ -290,7 +307,11 @@ pub(crate) fn paced(
     rounds: Option<u64>,
     unread: &Unread,
 ) {
+    // The pause after a wait that failed: half the watchdog's time, a beat
+    // where systemd watches not -- told alive in it, at each half since
+    // systemd last heard, as the round after it may take a half too.
     let beat = supervisor.watchdog().map_or(BEAT, |watchdog| watchdog / 2);
+    let mut watched = Watch::of(supervisor, observing.now());
     let mut round = 0;
     loop {
         let began = Instant::now();
@@ -305,22 +326,28 @@ pub(crate) fn paced(
         if round == 1 {
             supervisor.tell("READY=1");
         }
-        supervisor.tell("WATCHDOG=1");
         if rounds.is_some_and(|rounds| round >= rounds) {
             return;
         }
-        // Until the kernel announces a change, told alive every beat.
+        // Until the kernel announces a change: a wait that ends with none
+        // brings no round, and may begin a rest.
         loop {
-            match observing.waited(beat) {
+            let now = observing.now();
+            let longest = watched
+                .until(supervisor, now, None)
+                .map(|until| until.saturating_duration_since(now));
+            let announced = observing.waited(longest);
+            watched.woken(supervisor, observing.now(), !matches!(announced, Ok(false)));
+            match announced {
                 Ok(true) => break,
-                Ok(false) => supervisor.tell("WATCHDOG=1"),
+                Ok(false) => {}
                 Err(error) => {
                     say(
                         out,
                         Priority::Warning,
                         format_args!("{}: {}", (unread.wait)(beat.as_secs()), said(&error)),
                     );
-                    paused(beat);
+                    waited(supervisor, &mut watched, beat);
                     break;
                 }
             }
@@ -335,8 +362,8 @@ pub(crate) fn paced(
 fn paused(pause: Duration) {
     #[expect(
         clippy::disallowed_methods,
-        reason = "the observer's pace: the least time between two rounds, and the beat after a \
-                  wait that failed -- each a time chosen, which no event ends"
+        reason = "the observer's pace: the least time between two rounds, a time chosen, which \
+                  no event ends"
     )]
     std::thread::sleep(pause);
 }
@@ -423,24 +450,31 @@ pub fn settings_file() -> &'static Path {
 mod tests {
     use std::collections::VecDeque;
     use std::net::{IpAddr, Ipv4Addr};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
-    use atomos_journal::notify::Told;
+    use atomos_journal::notify::{ALIVE, RESTING, Told};
     use atomos_netlink::NeighbourState;
     use atomos_netlink::route::KernelNeighbour;
     use atomos_syscall_process::Errno;
 
-    use super::{Kernel, Machine, Observer, Started, observe_isolation, observed, said_of, serve};
+    use super::{
+        BEAT, Kernel, Machine, Observer, Started, observe_isolation, observed, said_of, serve,
+    };
     use crate::isolation::evidence::{Change, HardwareAddress, Leak};
     use crate::isolation::kernel;
     use crate::isolation::settings::{Kept, Settings};
 
-    /// A kernel that answers each round with the next table of a script.
+    /// A kernel that answers each round with the next table of a script,
+    /// and each wait with the next answer at once, on the machine's clock
+    /// moved on by the whole of every wait answered with no change, as a
+    /// wait that ran out.
     #[derive(Debug, Default)]
     struct Scripted {
         tables: VecDeque<Result<Vec<KernelNeighbour>, kernel::Error>>,
         link: Option<u32>,
         waits: VecDeque<Result<bool, kernel::Error>>,
+        /// How far its clock is ahead of the machine's.
+        moved: Duration,
     }
 
     impl Kernel for Scripted {
@@ -452,8 +486,16 @@ mod tests {
             Ok(self.link)
         }
 
-        fn waited(&mut self, _longest: Duration) -> Result<bool, kernel::Error> {
-            self.waits.pop_front().unwrap_or(Ok(true))
+        fn waited(&mut self, longest: Option<Duration>) -> Result<bool, kernel::Error> {
+            let waited = self.waits.pop_front().unwrap_or(Ok(true));
+            if matches!(waited, Ok(false)) {
+                self.moved += longest.expect("a wait that runs out");
+            }
+            waited
+        }
+
+        fn now(&self) -> Instant {
+            Instant::now() + self.moved
         }
     }
 
@@ -488,7 +530,9 @@ mod tests {
     /// Verifies: a leak is said once as the catalogue's `isolation-leak`,
     /// naming the network, the machine and the peer by its addresses, and
     /// its end once as `isolation-leak-cleared`; systemd is told the
-    /// observer is ready after its first round and alive after each.
+    /// observer is ready after its first round, that it rests once a wait
+    /// ran out its half with no change, and that it is watched again as the
+    /// next change comes.
     /// Technique: state transition over three rounds. Oracle: §6.1's raise
     /// and clear, decision 0256's catalogue (the entry's name in brackets on
     /// the stream).
@@ -509,8 +553,9 @@ mod tests {
             ]),
             link: Some(3),
             waits: VecDeque::from([Ok(false), Ok(true), Ok(true)]),
+            ..Scripted::default()
         };
-        let mut told = watching();
+        let mut told = Told::watched(BEAT);
         let mut out: Vec<u8> = Vec::new();
         let mut observer = observer();
         serve(
@@ -535,13 +580,7 @@ mod tests {
         );
         assert_eq!(
             told.states(),
-            [
-                "READY=1",
-                "WATCHDOG=1",
-                "WATCHDOG=1",
-                "WATCHDOG=1",
-                "WATCHDOG=1"
-            ]
+            ["READY=1", RESTING, "WATCHDOG_USEC=60000000"]
         );
         assert_eq!(observer.open().count(), 0);
     }
@@ -566,6 +605,7 @@ mod tests {
             ]),
             link: Some(3),
             waits: VecDeque::from([Err(kernel::Error::Unended), Ok(true)]),
+            ..Scripted::default()
         };
         let mut out: Vec<u8> = Vec::new();
         let mut observer = observer();
@@ -595,6 +635,38 @@ mod tests {
         );
         assert!(!said.contains("cleared"), "{said}");
         assert_eq!(observer.open().collect::<Vec<_>>(), ["lan"]);
+    }
+
+    /// Verifies: REQ-OBSERVE-392. Technique: error guessing. Oracle:
+    /// systemd's watchdog, half its time between two words at the most.
+    ///
+    /// A wait for the kernel that fails just after systemd last heard is
+    /// followed by a pause of half the watchdog's time, in which the
+    /// observer says it lives as that half ends: the round after the pause
+    /// may take a half of its own. Paused untold, the observer would leave
+    /// systemd a half's word short. (Under a load that holds the first
+    /// round and the wait past the half, it says so at the wake as well.)
+    #[test]
+    fn a_pause_after_a_failed_wait_says_the_observer_lives_at_its_half() {
+        let mut kernel = Scripted {
+            link: Some(3),
+            waits: VecDeque::from([Err(kernel::Error::Unended)]),
+            ..Scripted::default()
+        };
+        let mut told = Told::watched(Duration::from_millis(50) * 4);
+        serve(
+            &mut observer(),
+            &mut kernel,
+            &mut told,
+            (&mut Vec::new(), Duration::ZERO),
+            Some(2),
+        );
+        let states = told.states();
+        assert_eq!(states.first().map(String::as_str), Some("READY=1"));
+        assert!(
+            states.len() >= 2 && states[1..].iter().all(|state| state == ALIVE),
+            "{states:?}"
+        );
     }
 
     /// Verifies: the program does not start without its settings, and
@@ -686,7 +758,7 @@ mod tests {
     #[test]
     fn the_machine_s_kernel_is_waited_on_without_privilege() {
         let mut machine = Machine::joined().expect("joined");
-        machine.waited(Duration::ZERO).expect("waited");
+        machine.waited(Some(Duration::ZERO)).expect("waited");
     }
 
     /// Verifies: a leak proved by more neighbours than one counts the others
@@ -715,7 +787,10 @@ mod tests {
     }
 
     /// Verifies: the observer keeps its pace between rounds however soon
-    /// the kernel announces a change, and is told alive at each. Technique:
+    /// the kernel announces a change, and is told alive before each wait
+    /// past the watchdog's half -- 50 ms between rounds, a half of 1 ms:
+    /// the waits after the second and the third round, the first's maybe
+    /// sooner -- and never resting, as each wait ends with a change. Technique:
     /// scenario (a kernel that announces at once, rounds paced). Oracle:
     /// the module's pace, `SPACING` in the unit, and the watchdog's beat.
     #[test]
@@ -731,11 +806,13 @@ mod tests {
             &mut kernel,
             &mut told,
             (&mut out, Duration::from_millis(50)),
-            Some(3),
+            Some(4),
         );
-        assert_eq!(
-            told.states(),
-            ["READY=1", "WATCHDOG=1", "WATCHDOG=1", "WATCHDOG=1"]
+        let states = told.states();
+        assert_eq!(states.first().map(String::as_str), Some("READY=1"));
+        assert!(
+            states.len() >= 3 && states[1..].iter().all(|state| state == ALIVE),
+            "{states:?}"
         );
     }
 }
