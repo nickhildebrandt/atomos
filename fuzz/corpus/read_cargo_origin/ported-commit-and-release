@@ -1,0 +1,136 @@
+[package]
+name = "atomos-shell"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The desktop shell of the atomos Desktop: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process of a unit of its own"
+
+[package.metadata.atomos]
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs. A service of the Desktop's session: each of its parts a
+# system unit in the person's session slice (crates/atomos-modules,
+# desktop.rs). Its name from the repository's move says the desktop shell,
+# so that "the atomos Shell" names the adopted fish alone (D-20261223-0426;
+# roadmap M22.262): its program and its units take that name with it.
+data = ["catalogue"]
+desktop = true
+domain = "desktop/session/shell"
+identifier = "de.ts13.atomos.DesktopShell"
+renamed = "atomos-desktop-shell"
+role = "service"
+# The services the quick settings ask, which no image carries yet, each
+# with the roadmap row that lays it.
+waits = { atomos-notifications = "M22.12", atomos-settingsd = "M22.72" }
+
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
+licence = "GPL-2.0-or-later"
+name = "gnome-shell"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
+version = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "44.1"
+licence = "LGPL-2.0-or-later"
+name = "gnome-desktop"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-desktop"
+version = "44.1"
+
+# The three components on a headless display: GTK on one thread, the
+# harness's (decision 0104).
+[[test]]
+harness = false
+name = "window"
+
+[dependencies]
+adw = { workspace = true }
+# The desktop's one launcher: whether an entry is D-Bus activatable, and
+# an app's Activate with the activation token (decision 0239).
+atomos-activation = { workspace = true }
+# Who a launcher entry's sender is, as the bus says it: the one answer of
+# GetConnectionCredentials the kit asks for over GDBus.
+atomos-dbus = { workspace = true }
+# The translations, the journal's sayings and the kit's stylesheet every
+# process of the atomos Desktop is built on.
+atomos-desktop-kit = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The desktop's one message type, which the program names its messages by
+# (§5d rule 28).
+atomos-gettext = { workspace = true }
+# The journal's one say and the program's messages of its catalogue (§5d rule 27,
+# decision 0256).
+atomos-journal = { workspace = true }
+# The namespace its names are built from (decision 0319).
+atomos-namespace = { workspace = true }
+# The app a launcher entry's sender runs as, read from the unit its process
+# runs in by its pidfd -- the one reader of an app's name (decisions 0216,
+# 0227 and 0274; the owner's Q-629 b).
+atomos-peer = { workspace = true }
+# The providers' interfaces, their items read from GVariants (decision
+# 0262).
+atomos-shell-interface = { workspace = true }
+# The engine: the protocol's state, the dock's items, the launcher entries,
+# the calendar and the clock's format, without a screen.
+atomos-shell-model = { workspace = true }
+# The person's settings judged by the object bound, not its path (fs::handed).
+atomos-syscall = { workspace = true }
+# The top bar clock's wall clock and zone, watched as the Clocks and the
+# alarm service watch them (rules R21.1, R22.4; decision 0331).
+atomos-system-clock = { workspace = true }
+# What --version says, as every program does (decision 0068).
+atomos-version = { workspace = true }
+# atomos_desktop_shell_v1's client side, generated from its XML and checked in
+# (roadmap M22.74).
+atomos-wayland-protocols = { features = ["client"], workspace = true }
+gio = { workspace = true }
+# The desktop entries: read for the dock, and searched by GLib's ranking;
+# an app is started by D-Bus activation (atomos-activation), never by GIO.
+gio-unix = { workspace = true }
+glib = { workspace = true }
+# The compositor's socket, watched on GLib's main loop.
+glib-unix = { workspace = true }
+gtk = { workspace = true }
+# The clock's and the calendar's instants and dates, which the engine
+# takes.
+jiff = { workspace = true }
+thiserror = { workspace = true }
+# A Wayland client on the pure-Rust backend: atomos_desktop_shell_v1 on the
+# compositor's private socket (decision 0112).
+wayland-client = { workspace = true }
+
+[dev-dependencies]
+# The headless display, the harness, the reference pictures and the
+# accessibility trees of the UI tests (decision 0104).
+atomos-desktop-testkit = { workspace = true }
+# The notification daemon's names, which the quick settings' own are
+# checked against: its interface, its object and the shell's name.
+atomos-notifications = { workspace = true }
+# The label colours a provider's live item is given in the tests
+# (decision 0267).
+atomos-palette = { workspace = true }
+# The settings daemon's names and introspection (decision 0215), which the
+# quick settings' own are checked against and its fake is served from.
+atomos-settingsd = { workspace = true }
+# The signals and waits by which the tests end the programs they start
+# (decision 0200).
+atomos-syscall-process = { workspace = true }
+# The bounds of the tests' waits (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The protocol's server side, the compositor's, which the client is tested
+# against.
+atomos-wayland = { workspace = true }
+# The server's display the client test connects to.
+atomos-wayland-server = { workspace = true }
+# The directories the tests write into (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

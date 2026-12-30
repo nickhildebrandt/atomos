@@ -10,8 +10,9 @@
 //! follows is a fact of its manifest alone: `[package.metadata.atomos.origin]`
 //! declares the crate `adopted` and names each upstream, the version taken
 //! and the version followed and, for a crates.io release, that `.crate`'s
-//! SHA-256. The register here is derived from the manifests by the one
-//! reader of the declaration ([`atomos_conformance::origin::adoptions`]);
+//! SHA-256. The register here is derived from the manifests
+//! ([`atomos_conformance::origin::adoptions`]), each read by the one reader
+//! of the declaration ([`atomos_cargo_workspace::origin`]);
 //! whether the declaration, the crate's `ATTRIBUTION.md` and the upstream
 //! files `ci/adopted/` keeps agree is stage 1's conformance rule C-ORIGIN-1.
 //! The stage asks three questions; the last two are answered a line `FAIL`,
@@ -70,8 +71,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use atomos_cargo_workspace::origin::Source;
 use atomos_conformance::origin::Adoption;
-use atomos_conformance::origin::declaration::Source;
 use atomos_conformance::origin::sums::Unlike;
 use atomos_output::Output;
 use serde::Deserialize;

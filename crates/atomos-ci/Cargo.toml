@@ -27,8 +27,10 @@ atomos-archive-decoder = { workspace = true }
 # to (decision 0149).
 atomos-cargo = { workspace = true }
 # The workspace's one reader of a manifest and of a Cargo lock, each side of
-# a lock a fold merges read with it (decision 0252), and of the members, the
-# release set derived from them: a leaf of the development tools.
+# a lock a fold merges read with it (decision 0252), of the members, the
+# release set derived from them, and of the origin a manifest declares, by
+# which the register of adopted code and the upstream watch read every
+# member (decision 0125): a leaf of the development tools.
 atomos-cargo-workspace = { workspace = true }
 # The workspace's one FNV-1a (roadmap M0.296), a leaf on nothing: the seed
 # the search for unsteady tests draws by, and the digest a test's file

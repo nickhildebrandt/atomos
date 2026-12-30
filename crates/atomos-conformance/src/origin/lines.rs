@@ -8,7 +8,7 @@
 //! or `` `<upstream>:<path>` ``, and the crate's files as code spans, each
 //! a path from the crate's directory; a remark follows ` -- `.
 
-use super::declaration::is_sha256;
+use atomos_cargo_workspace::origin::is_sha256;
 
 /// What a file list's line names on its left for a file of atomos's own.
 pub(super) const OWN: &str = "own";
