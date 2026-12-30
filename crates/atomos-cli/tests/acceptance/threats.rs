@@ -34,6 +34,7 @@
 //! asks DB-IP nothing: no acceptance test hangs on a third party's server.
 //! What DB-IP serves is a measurement's (`real_world`).
 
+use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
@@ -41,7 +42,9 @@ use atomos_feeds::countries::Country;
 use atomos_feeds::floor;
 use atomos_modulekit::download::{MONTH, Pin};
 
-use super::atomos_test::{atomos_test_told, broken_and_mended, held_when_first_told};
+use super::atomos_test::{
+    atomos_test_narrowed, broken_and_mended, held_when_first_told, leaving_nothing_out,
+};
 use super::building::{
     PinnedDownload, built_answering, its_lock_list, output, pinned_in_its_project,
 };
@@ -404,29 +407,86 @@ pub(crate) fn guarding_gateway_s_project(at: &Path) -> PathBuf {
     gateway
 }
 
+/// What a test of the guarding gateway says beside its vault and keys
+/// ([`tested`]): what a merge alone leaves out, which the release tier asks
+/// in it, and what it leaves out in every tier because another of the
+/// gateway's tests asks it -- `--leave-out` and its name, each.
+pub(crate) struct Narrowed {
+    merge: Vec<String>,
+    elsewhere: Vec<String>,
+}
+
+impl Narrowed {
+    /// What the test says in the release tier: what it leaves out
+    /// elsewhere's, the merge's said, as `atomos_test_narrowed` hands it on.
+    fn released(&self) -> Vec<&str> {
+        let merge: Vec<&str> = self.merge.iter().map(String::as_str).collect();
+        let mut told = leaving_nothing_out(&merge);
+        told.extend(self.elsewhere.iter().map(String::as_str));
+        told
+    }
+}
+
+/// `--leave-out` and each of `names`.
+fn each_left_out<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    names
+        .into_iter()
+        .flat_map(|name| ["--leave-out".to_owned(), name.to_owned()])
+        .collect()
+}
+
+/// What [`refused_and_let_through`] says: every disturbance left out in a
+/// merge alone -- the release tier disturbs the gateway in this test, and in
+/// none of its others -- and the operator's tests of steps, `steps`, in every
+/// tier: [`step_taken`]'s, one each.
+fn the_feeds_narrowed(steps: &[String]) -> Narrowed {
+    Narrowed {
+        merge: each_left_out(["disturbing"]),
+        elsewhere: each_left_out(steps.iter().map(String::as_str)),
+    }
+}
+
+/// What [`step_taken`] of `step` says, of the gateway whose claims are
+/// `claims`: every family of claims but the operator's tests, every
+/// operator's test but `step` and what is asked under it, and every
+/// disturbance left out in every tier -- [`refused_and_let_through`] asks
+/// and breaks them, and disturbs the gateway, in the release tier.
+fn the_step_narrowed(claims: &[String], step: &str) -> Narrowed {
+    let mut left: Vec<String> = claims
+        .iter()
+        .filter_map(|id| {
+            let (family, _) = id.split_once(':')?;
+            if family != "tests" {
+                return Some(format!("{family}:"));
+            }
+            (id != step && !id.starts_with(&format!("{step}/"))).then(|| id.clone())
+        })
+        .collect();
+    left.sort();
+    left.dedup();
+    let mut elsewhere = each_left_out(["disturbing"]);
+    elsewhere.extend(each_left_out(left.iter().map(String::as_str)));
+    Narrowed {
+        merge: Vec::new(),
+        elsewhere,
+    }
+}
+
 /// The guarding gateway's image built in `at` tested beside the prober,
 /// whose world serves Feodo Tracker's and Spamhaus DROP's lists at their
 /// addresses -- one entry, the address the world answers `listed.example`
 /// with -- with its vault, opened by its own passphrase `own`, and its keys,
-/// the disturbances left out and `more` said: what the run said, and whether
-/// it passed.
-fn tested(at: &Path, own: &str, more: &[&str]) -> (String, bool) {
+/// `narrowed` said: what the run said, and whether it passed.
+fn tested(at: &Path, own: &str, narrowed: &Narrowed) -> (String, bool) {
     let image = output(at, "img");
     let (vault, keys) = (
         at.join("keys").join("vault").display().to_string(),
         at.join("atomos.project.keys").display().to_string(),
     );
-    let mut arguments = vec![
-        "--yes",
-        "--vault",
-        &vault,
-        "--keys",
-        &keys,
-        "--leave-out",
-        "disturbing",
-    ];
-    arguments.extend_from_slice(more);
-    atomos_test_told(&image, at, &arguments, &[own])
+    let mut arguments = vec!["--yes", "--vault", &vault, "--keys", &keys];
+    arguments.extend(narrowed.merge.iter().map(String::as_str));
+    let elsewhere: Vec<&str> = narrowed.elsewhere.iter().map(String::as_str).collect();
+    atomos_test_narrowed(&image, at, (&arguments, &elsewhere), &[own])
 }
 
 /// The guarding gateway built in `at` and tested beside the prober
@@ -440,12 +500,7 @@ fn tested(at: &Path, own: &str, more: &[&str]) -> (String, bool) {
 /// to the prober, which stands at an address no country holds.
 pub(crate) fn refused_and_let_through(at: &Path) {
     let (gateway, own) = guarding_gateway(at);
-    let mut more = Vec::new();
-    for id in tests_of_steps(&gateway) {
-        more.extend(["--leave-out".to_owned(), id]);
-    }
-    let more: Vec<&str> = more.iter().map(String::as_str).collect();
-    let (said, passed) = tested(at, &own, &more);
+    let (said, passed) = tested(at, &own, &the_feeds_narrowed(&tests_of_steps(&gateway)));
     assert!(passed, "the gateway's claims did not all hold:\n{said}");
     for claim in FEEDS {
         assert!(
@@ -461,7 +516,9 @@ pub(crate) fn refused_and_let_through(at: &Path) {
 /// -- taken in a world of its own and broken by its last check there: the
 /// step holds. Eight such tests, one a step, run beside each other where
 /// one test of all eight took them one after another, past its bound
-/// (the joint look of 2026-12-28, cut after 3601 s).
+/// (the joint look of 2026-12-28, cut after 3601 s). Narrow in the release
+/// tier as well, where each once took the whole gateway (125 to 146 minutes
+/// each, the coordinator 2026-12-30).
 pub(crate) fn step_taken(at: &Path, step: &str) {
     assert!(
         STEPS.contains(&step),
@@ -469,29 +526,102 @@ pub(crate) fn step_taken(at: &Path, step: &str) {
     );
     let (gateway, own) = guarding_gateway(at);
     tests_of_steps(&gateway);
-    // Every family of claims but the operator's tests left out, and every
-    // operator's test but `step` and what is asked under it.
-    let mut left: Vec<String> = atomos_config::expectations::derive(&assembled(&gateway))
-        .into_iter()
-        .filter_map(|claim| {
-            let (family, _) = claim.id.split_once(':')?;
-            if family != "tests" {
-                return Some(format!("{family}:"));
-            }
-            (claim.id != step && !claim.id.starts_with(&format!("{step}/"))).then_some(claim.id)
-        })
-        .collect();
-    left.sort();
-    left.dedup();
-    let mut more = Vec::new();
-    for selector in &left {
-        more.extend(["--leave-out", selector.as_str()]);
-    }
-    let (said, passed) = tested(at, &own, &more);
+    let (said, passed) = tested(at, &own, &the_step_narrowed(&claims_of(&gateway), step));
     assert!(passed, "{step} did not hold:\n{said}");
     assert!(
         said.contains(&format!("\u{2713} {step} ")),
         "{step}:\n{said}"
+    );
+}
+
+/// The ids of the claims the gateway `gateway` makes -- of its project.
+fn claims_of(gateway: &Path) -> Vec<String> {
+    atomos_config::expectations::derive(&assembled(gateway))
+        .into_iter()
+        .map(|claim| claim.id)
+        .collect()
+}
+
+/// The guarding gateway's project made in `at` ([`guarding_gateway_s_project`]),
+/// nothing built or booted, and what each of its tests -- [`refused_and_let_through`]
+/// and the eight [`step_taken`] -- says in the release tier: each of its claims
+/// asked by exactly one of them, a test of steps taken whole, and the gateway
+/// disturbed by exactly one, which leaves no disturbance out. Nothing is asked
+/// twice, and nothing is left unasked.
+pub(crate) fn each_asked_once_in_the_release_tier(at: &Path) {
+    use atomos_test_world::selection::names;
+    let gateway = guarding_gateway_s_project(at);
+    let claims = claims_of(&gateway);
+    let steps = tests_of_steps(&gateway);
+    let mut tests = vec![(
+        "refused_and_let_through".to_owned(),
+        the_feeds_narrowed(&steps),
+    )];
+    for step in STEPS {
+        tests.push((
+            format!("step_taken {step}"),
+            the_step_narrowed(&claims, step),
+        ));
+    }
+    let released: Vec<(&str, Vec<&str>)> = tests
+        .iter()
+        .map(|(test, narrowed)| (test.as_str(), narrowed.released()))
+        .collect();
+    let named = |told: &[&str]| -> Vec<String> {
+        told.chunks(2)
+            .filter(|pair| pair.first() == Some(&"--leave-out"))
+            .filter_map(|pair| pair.get(1).map(|name| (*name).to_owned()))
+            .collect()
+    };
+    // A test of steps and its steps are left out together (`atomos test`'s
+    // `steps::whole`): a claim is its test's.
+    let whole = |id: &str| -> String {
+        steps
+            .iter()
+            .find(|step| id == step.as_str() || id.starts_with(&format!("{step}/")))
+            .map_or_else(|| id.to_owned(), Clone::clone)
+    };
+    // What each test leaves out in the release tier, by the test of steps
+    // or the claim each left out is.
+    let left: Vec<(&str, BTreeSet<String>)> = released
+        .iter()
+        .map(|(test, told)| {
+            let names_of = named(told);
+            let left = claims
+                .iter()
+                .filter(|id| names_of.iter().any(|name| names(name, id)))
+                .map(|id| whole(id))
+                .collect();
+            (*test, left)
+        })
+        .collect();
+    for claim in &claims {
+        let asking: Vec<&str> = left
+            .iter()
+            .filter(|(_, left)| !left.contains(&whole(claim)))
+            .map(|(test, _)| *test)
+            .collect();
+        assert_eq!(
+            asking.len(),
+            1,
+            "{claim} is asked in the release tier by {asking:?}, where by exactly one of the gateway's tests"
+        );
+    }
+    let disturbing: Vec<(&str, Vec<String>)> = released
+        .iter()
+        .filter(|(_, told)| !named(told).iter().any(|name| name == "disturbing"))
+        .map(|(test, told)| {
+            let words = named(told)
+                .into_iter()
+                .filter(|name| !name.contains(':'))
+                .collect();
+            (*test, words)
+        })
+        .collect();
+    assert_eq!(
+        disturbing,
+        [("refused_and_let_through", Vec::new())],
+        "the gateway disturbed in the release tier by exactly one test, which leaves no disturbance out"
     );
 }
 
@@ -533,10 +663,14 @@ pub(crate) fn kept_through_a_reboot(at: &Path) {
     ] {
         arguments.extend(["--leave-out", left]);
     }
+    // Unbroken in every tier: the release tier breaks them in the gateway's
+    // own test, and not twice.
+    let mut elsewhere = Vec::new();
     for kind in &kinds {
-        arguments.extend(["--unbroken", kind.as_str()]);
+        elsewhere.extend(["--unbroken", kind.as_str()]);
     }
-    let (said, passed) = atomos_test_told(&gateway, at, &arguments, &[PASSPHRASE]);
+    let (said, passed) =
+        atomos_test_narrowed(&gateway, at, (&arguments, &elsewhere), &[PASSPHRASE]);
     assert!(passed, "the gateway's claims did not all hold:\n{said}");
     assert!(
         said.contains("Disturbing passed") && said.contains("rebooted"),

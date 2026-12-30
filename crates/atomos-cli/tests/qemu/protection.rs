@@ -16,8 +16,8 @@ use atomos_config::protection::{Built, Fixture, TOPOLOGIES};
 use atomos_testkit::qemu::workspace;
 
 use crate::{
-    LINKED, NEIGHBOURS, PASSPHRASE, UPLINKS, admitted, atomos_stored, atomos_test_told,
-    atomos_typed, changed_in_its_project, with_its_vault,
+    LINKED, NEIGHBOURS, PASSPHRASE, UPLINKS, admitted, atomos_stored, atomos_test_narrowed,
+    atomos_test_told, atomos_typed, changed_in_its_project, with_its_vault,
 };
 
 #[test]
@@ -163,11 +163,14 @@ fn the_gateway_s_cells_each_fail_while_broken_and_hold_once_mended() {
             "{id}: a claim's id that would leave out every claim it begins"
         );
     }
-    let mut told: Vec<&str> = vec!["--yes", "--leave-out", "disturbing"];
+    // Left out in every tier: the release tier disturbs the gateway and asks
+    // every other claim in the test above, and not twice.
+    let mut elsewhere: Vec<&str> = vec!["--leave-out", "disturbing"];
     for id in &left_out {
-        told.extend(["--leave-out", id.as_str()]);
+        elsewhere.extend(["--leave-out", id.as_str()]);
     }
-    let (said, passed) = atomos_test_told(&tested, &at, &told, &[PASSPHRASE]);
+    let (said, passed) =
+        atomos_test_narrowed(&tested, &at, (&["--yes"], &elsewhere), &[PASSPHRASE]);
     assert!(
         passed && said.contains("Breaking passed"),
         "a cell's claim did not hold whole or did not fail while broken:\n{said}"
