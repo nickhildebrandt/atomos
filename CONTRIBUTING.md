@@ -7342,7 +7342,16 @@ dispatch alone, whatever protocol is written; the test that holds it is
        `<upstream>:<path>` -> `<file>` -- <relation> ``, the path as the
        upstream's release or repository has it and the file from the
        crate's directory. The relation is `unchanged but for` one or more
-       of `names`, `format` and `bounds`, or `<what changed>: <why>`; where
+       of `names`, `format` and `bounds`, or `<what changed>: <why>`, or,
+       for a file or a directory -- a path ending in `/` on both sides --
+       that is upstream's bytes, `` unchanged, digest `<SHA-256>` ``: the
+       content digest of a tree (`atomos-tree-digest`) of the file, or of
+       every file below the directory that no other line names, each by its
+       path below it and its bytes, which the rule computes from the tree,
+       so that a file there that changes, comes or goes is its finding and
+       a changed one takes a line of its own; the comparison with the
+       release's archive, whose checksum the record names, proves the bytes
+       upstream's once, and the line lists each file below; where
        the crate mends a defect of upstream's logic, `; forwarded:
        <address>`, `; not-forwarded: <why>` or `; not-needed: <why>`
        follows it: forwarded once offered upstream, by anyone, at that

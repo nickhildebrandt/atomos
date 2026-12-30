@@ -223,6 +223,56 @@ const V_SOURCE: (&str, &str) = (
     "//! Follows `smithay`: `src/wayland/socket.rs`; the socket's place\n//! alone.\n",
 );
 
+/// An adopted program's manifest.
+const P_MANIFEST: (&str, &str) = (
+    "crates/atomos-p/Cargo.toml",
+    "[package]\nname = \"atomos-p\"\n\n[package.metadata.atomos.origin]\nkind = \"adopted\"\n\n[[package.metadata.atomos.origin.upstream]]\nfollows = \"4.10.0\"\nlicence = \"GPL-2.0-only\"\nname = \"prog\"\nsource = \"git+https://git.example/prog/prog\"\nversion = \"4.10.0\"\n",
+);
+
+/// Its record: its licence and its data's directory upstream's bytes, by
+/// their digests, a file of the directory changed on a line of its own.
+const P_ATTRIBUTION: (&str, &str) = (
+    "crates/atomos-p/ATTRIBUTION.md",
+    "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| prog | git+https://git.example/prog/prog | 4.10.0 | 4.10.0 | GPL-2.0-only |\n\nAdopted for a test.\n\n## Licence\n\nGPL-2.0-only.\n\n## What atomos changed\n\nIts system's directory.\n\n## Changes taken\n\nNone.\n\n## Upstream tests\n\n- `prog:tests/checks/a.p` -> `tests/checks/a.p` -- kept\n- `prog` documentation examples: 0 -- upstream has none\n\n## Names\n\nNone.\n\n## Not taken\n\nNone.\n\n## Files\n\n- `prog:COPYING` -> `COPYING` -- unchanged, digest `a10fb7840e881bb77b854adaad0b4bbe1469286f8e146f9076ebdf737c2bddcb`\n- `prog:share/` -> `share/` -- unchanged, digest `946208abff03fd1c98a90079d6ce257b24c585785db5aad945ac9b81090510a2`\n- `prog:share/system.p` -> `share/system.p` -- its directory: the system's\n- `prog:src/main.rs` -> `src/main.rs` -- unchanged but for format\n- `prog:tests/checks/a.p` -> `tests/checks/a.p` -- unchanged but for format\n",
+);
+
+/// Its files, each as the record says.
+const P_FILES: [(&str, &str); 6] = [
+    ("crates/atomos-p/COPYING", "the licence\n"),
+    ("crates/atomos-p/share/config.p", "set a\n"),
+    ("crates/atomos-p/share/deep/b.p", "set b\n"),
+    ("crates/atomos-p/share/system.p", "dir /system\n"),
+    (
+        "crates/atomos-p/src/main.rs",
+        "//! Follows `prog`: `src/main.rs`; laid out by rustfmt.\n",
+    ),
+    ("crates/atomos-p/tests/checks/a.p", "check a\n"),
+];
+
+/// What the program follows: every file its lines name, those below its
+/// directory of upstream's bytes one by one.
+const P_KEPT: (&str, &str) = (
+    "ci/adopted/prog.sha256",
+    "0000000000000000000000000000000000000000000000000000000000000000  COPYING\n1111111111111111111111111111111111111111111111111111111111111111  share/config.p\n2222222222222222222222222222222222222222222222222222222222222222  share/deep/b.p\n3333333333333333333333333333333333333333333333333333333333333333  share/system.p\n4444444444444444444444444444444444444444444444444444444444444444  src/main.rs\n5555555555555555555555555555555555555555555555555555555555555555  tests/checks/a.p\n",
+);
+
+/// Its units.
+const P_UNITS: (&str, &str) = ("ci/adopted/prog.units", "COPYING\nshare/\nsrc/\ntests/\n");
+
+/// The program whole, in its record's agreement.
+const PROGRAM: &[(&str, &str)] = &[
+    P_MANIFEST,
+    P_ATTRIBUTION,
+    P_FILES[0],
+    P_FILES[1],
+    P_FILES[2],
+    P_FILES[3],
+    P_FILES[4],
+    P_FILES[5],
+    P_KEPT,
+    P_UNITS,
+];
+
 /// The trees the rule must pass.
 pub(super) const PASSERS: &[Case] = &[
     Case {
@@ -261,6 +311,12 @@ pub(super) const PASSERS: &[Case] = &[
         links: &[],
     },
     Case {
+        name: "an adopted program whose data, tests and licence beside its src/ follow upstream \
+               files, a directory of upstream's bytes but for a file of its own line",
+        files: PROGRAM,
+        links: &[],
+    },
+    Case {
         name: "a manifest that is no TOML, which the table of crates (§5) finds",
         files: &[("crates/atomos-own/Cargo.toml", "[package\n")],
         links: &[],
@@ -269,6 +325,51 @@ pub(super) const PASSERS: &[Case] = &[
 
 /// The trees the rule must find.
 pub(super) const BREAKERS: &[Case] = &[
+    Case {
+        name: "a file below a directory of upstream's bytes changed by one byte",
+        files: &[
+            P_MANIFEST,
+            P_ATTRIBUTION,
+            P_FILES[0],
+            ("crates/atomos-p/share/config.p", "set b\n"),
+            P_FILES[2],
+            P_FILES[3],
+            P_FILES[4],
+            P_FILES[5],
+            P_KEPT,
+            P_UNITS,
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a file come below a directory of upstream's bytes",
+        files: &[
+            P_MANIFEST,
+            P_ATTRIBUTION,
+            P_FILES[0],
+            P_FILES[1],
+            P_FILES[2],
+            P_FILES[3],
+            P_FILES[4],
+            P_FILES[5],
+            ("crates/atomos-p/share/new.p", "set c\n"),
+            P_KEPT,
+            P_UNITS,
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a directory listed with a relation other than upstream's bytes",
+        files: &[
+            P_MANIFEST,
+            (
+                "crates/atomos-p/ATTRIBUTION.md",
+                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| prog | git+https://git.example/prog/prog | 4.10.0 | 4.10.0 | GPL-2.0-only |\n\n## Files\n\n- `prog:share/` -> `share/` -- unchanged but for format\n",
+            ),
+            P_FILES[1],
+        ],
+        links: &[],
+    },
     Case {
         name: "a crate that declares a kind of no name the declaration has",
         files: &[(
