@@ -886,6 +886,9 @@ profile "atomos-time-steer" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-time mr,
+  # RuntimeDirectory=atomos-time-steer
+  /run/atomos-time-steer/ rwkl,
+  /run/atomos-time-steer/** rwkl,
   # ReadOnlyPaths=/etc/atomos/time.yaml
   /etc/atomos/time.yaml r,
   /etc/atomos/time.yaml/ r,
