@@ -42,9 +42,12 @@ pub(crate) fn socketpair(
     // SAFETY: integers, and an array of two the call writes the two
     // descriptors into; SC-5 for them, each owned once below.
     checked(unsafe { libc::socketpair(family, kind, protocol, pair.as_mut_ptr()) })?;
-    // SAFETY: SC-5 -- the kernel wrote both for this call, which
-    // succeeded, and nothing else owns them.
-    Ok(unsafe { (OwnedFd::from_raw_fd(pair[0]), OwnedFd::from_raw_fd(pair[1])) })
+    // SAFETY: SC-5 -- the kernel wrote the first for this call, which
+    // succeeded, and nothing else owns it.
+    let first = unsafe { OwnedFd::from_raw_fd(pair[0]) };
+    // SAFETY: SC-5 -- as the first, the pair's other end.
+    let second = unsafe { OwnedFd::from_raw_fd(pair[1]) };
+    Ok((first, second))
 }
 
 /// `bind(2)`.
@@ -757,9 +760,12 @@ pub(crate) fn interface_names() -> Result<Vec<(u32, Vec<u8>)>, Errno> {
     let mut names = Vec::new();
     let mut at = 0;
     loop {
-        // SAFETY: SC-14 -- an entry of the list: the first, or the one
-        // after an entry that did not end it.
-        let entry = unsafe { *list.add(at) };
+        // SAFETY: SC-14 -- the place of an entry of the list: the first,
+        // or the one after an entry that did not end it, inside the list.
+        let place = unsafe { list.add(at) };
+        // SAFETY: SC-14 -- that entry, written by the C library and read
+        // while the list lives.
+        let entry = unsafe { *place };
         if entry.if_index == 0 || entry.if_name.is_null() {
             break;
         }
