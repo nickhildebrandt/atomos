@@ -18,7 +18,10 @@ ignore = []
 # as long as the source is open) and 2026-12-24 (D-20261224-1329-2:
 # copyleft linked into atomos's own programs too, a program's licence
 # following what it links). What atomos writes stays Apache-2.0
-# (D-20261223-0532), its ports of GNOME GPL-3.0-or-later (decision 0103).
+# (D-20261223-0532), its ports of GNOME GPL-3.0-or-later (decision 0103),
+# and a shared part a program under another licence links is offered under
+# MIT beside it, permissive in its whole graph (D-20261230-0011-4): both
+# are on the list, and the graph job holds the rest.
 #
 # The list is every licence a program of atomos's can carry, by how far its
 # terms reach into the program: permissive; weak copyleft, of the file or

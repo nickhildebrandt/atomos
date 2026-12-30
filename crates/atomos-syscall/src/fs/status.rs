@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The calls follow rustix 1.1.6's `fs::stat` family by Dan Gohman and the
-// rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+// rustix contributors, under the MIT licence or the Apache License 2.0 (ATTRIBUTION.md).
 
 //! What a file and the file system it is on say of themselves: stat(2),
 //! statfs(2), statvfs(3).

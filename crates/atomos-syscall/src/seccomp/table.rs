@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // atomos's own (decision 0139); the names and numbers are Linux 6.12's
 // `arch/x86/entry/syscalls/syscall_64.tbl`, as `linux-raw-sys` carries them.

@@ -14,4 +14,28 @@ against before it takes it in, and its SHA-256 as held, to which
 
 The files are Copyright © 1991-2026 Unicode, Inc., and are used under the
 Unicode License v3, whose text is `LICENSES/Unicode-3.0.txt` at the root of
-the repository. The crate's code is atomos's own, under Apache-2.0.
+the repository; the table generated from them carries their data, under
+the same licence. `src/columns/table.rs` is therefore atomos's code holding
+the database's data: its code is under the crate's licence, as its
+manifest publishes it and the header says, below, and the data in it under
+Unicode-3.0, whose licence and notice are this file and
+`LICENSES/Unicode-3.0.txt`, which travel with it.
+
+## Licence
+
+**The crate's code is atomos's own, offered under the MIT licence or the
+Apache License, Version 2.0, at the recipient's option** (`MIT OR
+Apache-2.0`; the texts are `LICENSES/MIT.txt` and
+`LICENSES/Apache-2.0.txt`): it is a shared part the atomos Shell, conveyed
+under GPL-2.0-only, links, and the GPL, version 2, takes in MIT, not
+Apache-2.0 (the owner's decision D-20261230-0011-4; CONTRIBUTING §11, "A
+shared part offered under MIT as well"). Before the offer, every file's
+origin was read, file by file (D-20261230-0011-3): every source file is
+atomos's own -- `src/columns/table.rs` written by atomos's generator,
+`cargo xtask unicode` -- and the only data of others is the Unicode
+Character Database's above, whose licence, Unicode-3.0, the GPL, version 2,
+takes in as well. glibc's width table, which `tests/glibc.rs` compares the
+columns with, is read from the machine at the test's run and carried
+nowhere.
+
+    Copyright (c) The atomos authors

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A file's content replaced whole, and a name moved: the one way atomos
 //! gives a name new content or another place (CONTRIBUTING §5d rule 52).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A directory of a program's own for as long as it needs one: made under
 //! a name no other has, its owner's alone, and removed with everything in

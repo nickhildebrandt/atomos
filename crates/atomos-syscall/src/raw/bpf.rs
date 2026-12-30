@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // atomos's own: rustix has no bpf(2) (dependency audit, item 9).
 

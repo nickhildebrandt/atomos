@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Typed arguments: what a word given to a flag or as an operand is read
 //! as, through one trait, [`FromArgument`], and gnulib's `argmatch` for a

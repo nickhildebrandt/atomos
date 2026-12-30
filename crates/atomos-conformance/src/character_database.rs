@@ -7,7 +7,7 @@
 //! The files are Unicode's as it publishes them, each named in
 //! [`FILES`]; [`read`] reads one -- its version, from its header, and each
 //! line's range of code points with the value of its property -- and
-//! [`generated`] makes the table of them by the rules
+//! [`generated_under`] makes the table of them by the rules
 //! `atomos-terminal-text` documents for its columns, which are glibc's
 //! `wcwidth(3)`'s:
 //!
@@ -39,8 +39,15 @@ pub const DIRECTORY: &str = "crates/atomos-terminal-text/data/character-database
 /// The table generated from them, from the repository's root.
 pub const TABLE: &str = "crates/atomos-terminal-text/src/columns/table.rs";
 
+/// The manifest of the table's crate, `atomos-terminal-text`, which says
+/// the licence its table carries ([`licence`]).
+pub const MANIFEST: &str = "crates/atomos-terminal-text/Cargo.toml";
+
+/// What a Rust file's first line says before its licence (C-LICENCE-2).
+const NOTICE: &str = "// SPDX-License-Identifier: ";
+
 /// The files of the database the table is made from, by their names in
-/// [`DIRECTORY`], in the order [`generated`] takes their texts.
+/// [`DIRECTORY`], in the order [`generated_under`] takes their texts.
 pub const FILES: [&str; 5] = [
     "DerivedGeneralCategory.txt",
     "EastAsianWidth.txt",
@@ -143,6 +150,13 @@ pub enum Error {
         /// The first file's version.
         expected: String,
     },
+    /// No manifest of the tree says the table's licence, and no table there
+    /// names one in its header.
+    #[error(
+        "no manifest says the licence of the table's crate, and the table names none in its \
+         first line: the table carries its crate's licence (C-LICENCE-2)"
+    )]
+    Unlicensed,
 }
 
 /// A file of the database read: its version, from its header, and its
@@ -246,15 +260,45 @@ fn version(text: &str) -> Option<&str> {
     })
 }
 
+/// The licence the table carries in `tree`, as C-LICENCE-2 holds its
+/// header: its crate's, as the manifests publish it, the workspace's where
+/// no member holds the table; where the tree has no workspace manifest to
+/// say either -- and C-LICENCE-2 judges none of its files --, the one the
+/// table's own header names.
+///
+/// # Errors
+///
+/// [`Error::Unlicensed`]: no manifest says it, and the tree holds no table
+/// whose header names one.
+pub fn licence(tree: &Tree) -> Result<String, Error> {
+    let workspace = crate::workspace::read(tree);
+    let published = workspace
+        .holding(TABLE)
+        .and_then(|member| workspace.licence(member))
+        .or_else(|| workspace.general_licence());
+    if let Some(licence) = published {
+        return Ok(licence.to_owned());
+    }
+    tree.file(TABLE)
+        .and_then(|table| std::str::from_utf8(table).ok())
+        .and_then(|table| table.lines().next())
+        .and_then(|line| line.strip_prefix(NOTICE))
+        .map(str::trim)
+        .filter(|licence| !licence.is_empty())
+        .map(str::to_owned)
+        .ok_or(Error::Unlicensed)
+}
+
 /// The table, as `atomos-terminal-text` holds it in [`TABLE`], made from
-/// the files' texts in the order of [`FILES`].
+/// the files' texts in the order of [`FILES`], its header saying
+/// `licence`, the licence of the tree it is made for ([`licence`]).
 ///
 /// # Errors
 ///
 /// A file that does not read ([`read`]), and files of different versions of
 /// Unicode -- a version without an update, `18.0`, agreeing with each of
 /// its updates.
-pub fn generated(texts: [&str; 5]) -> Result<String, Error> {
+pub fn generated_under(texts: [&str; 5], licence: &str) -> Result<String, Error> {
     let [categories, east_asian, emoji, hangul, core] = texts;
     let read_file = |at: usize, text| {
         read(text).map_err(|why| Error::Unread {
@@ -325,7 +369,7 @@ pub fn generated(texts: [&str; 5]) -> Result<String, Error> {
         }
         text_emoji[code] &= *columns == 1;
     }
-    Ok(written(version, &columns, &text_emoji))
+    Ok(written(version, &columns, &text_emoji, licence))
 }
 
 /// Every run of consecutive code points `keep` takes, with the value it
@@ -344,14 +388,16 @@ fn runs<T: Copy + PartialEq>(values: &[T], keep: impl Fn(T) -> bool) -> Vec<(usi
     runs
 }
 
-/// The table's text.
-fn written(version: &str, columns: &[u8], text_emoji: &[bool]) -> String {
+/// The table's text, its header saying `licence`, its crate's; the
+/// database's data in it is Unicode-3.0, as the crate's `ATTRIBUTION.md`
+/// says.
+fn written(version: &str, columns: &[u8], text_emoji: &[bool], licence: &str) -> String {
     let ranges = runs(columns, |columns| columns != 1);
     let emoji = runs(text_emoji, |emoji| emoji);
     let mut out = String::new();
     let _ = write!(
         out,
-        "// SPDX-License-Identifier: Apache-2.0\n\n\
+        "{NOTICE}{licence}\n\n\
          //! The columns of every character that takes none or two, made from\n\
          //! the Unicode Character Database {version}'s files in\n\
          //! `data/character-database/` by `cargo xtask fix`\n\
@@ -423,7 +469,11 @@ fn check(tree: &Tree) -> Vec<Finding> {
             }
         }
     }
-    match generated(texts) {
+    let licence = match licence(tree) {
+        Ok(licence) => licence,
+        Err(error) => return vec![finding(TABLE, error.to_string())],
+    };
+    match generated_under(texts, &licence) {
         Err(error) => vec![finding(DIRECTORY, error.to_string())],
         Ok(table) if tree.file(TABLE) == Some(table.as_bytes()) => Vec::new(),
         Ok(_) => vec![finding(
@@ -461,7 +511,7 @@ const SMALL: [(&str, &str); 5] = [
 ];
 
 /// The table [`SMALL`] makes.
-const SMALL_TABLE: &str = "// SPDX-License-Identifier: Apache-2.0\n\
+const SMALL_TABLE: &str = "// SPDX-License-Identifier: MIT OR Apache-2.0\n\
      \n\
      //! The columns of every character that takes none or two, made from\n\
      //! the Unicode Character Database 17.0.0's files in\n\
@@ -558,8 +608,87 @@ pub(crate) const RULE: Rule = Rule {
 
 #[cfg(test)]
 mod tests {
-    use super::{DIRECTORY, Entry, Error, SMALL, SMALL_TABLE, TABLE, check, generated, held, read};
+    use super::{
+        DIRECTORY, Entry, Error, MANIFEST, SMALL, SMALL_TABLE, TABLE, check, generated_under, held,
+        licence, read,
+    };
     use crate::Tree;
+
+    /// Verifies: REQ-OUT-4 and REQ-CI-41. Technique: partition (the
+    /// table's crate a member of its own licence, the table in no member,
+    /// no workspace manifest with a table that names its licence and with
+    /// one that names none). Oracle: specification (C-LICENCE-2: a file
+    /// carries its crate's licence, the workspace's outside a crate, and is
+    /// not judged where no manifest says one) -- the table the check holds
+    /// the tree to says that licence in its header.
+    #[test]
+    fn the_table_carries_the_licence_its_crate_is_published_under() {
+        let root =
+            "[workspace]\nmembers = [MEMBERS]\n\n[workspace.package]\nlicense = \"Apache-2.0\"\n";
+        let manifest =
+            "[package]\nname = \"atomos-terminal-text\"\nlicense = \"MIT OR Apache-2.0\"\n";
+        let small = SMALL.map(|(_, text)| text);
+        let database = || {
+            let mut tree = Tree::new();
+            for (path, text) in SMALL {
+                tree.insert(path, text);
+            }
+            tree
+        };
+        for (case, members, held, said) in [
+            (
+                "its crate's own",
+                "\"crates/atomos-terminal-text\"",
+                true,
+                "MIT OR Apache-2.0",
+            ),
+            ("the workspace's, in no member", "", false, "Apache-2.0"),
+        ] {
+            let mut tree = database();
+            tree.insert("Cargo.toml", root.replace("MEMBERS", members));
+            if held {
+                tree.insert(MANIFEST, manifest);
+            }
+            assert_eq!(licence(&tree), Ok(said.to_owned()), "{case}");
+            let table = generated_under(small, said).expect("it generates");
+            assert!(
+                table.starts_with(&format!("// SPDX-License-Identifier: {said}\n")),
+                "{case}"
+            );
+            tree.insert(TABLE, table);
+            assert!(check(&tree).is_empty(), "{case}");
+            tree.insert(
+                TABLE,
+                generated_under(small, "MPL-2.0").expect("it generates"),
+            );
+            assert_eq!(check(&tree).len(), 1, "{case}: another licence's table");
+        }
+        let mut unsaid = database();
+        assert_eq!(licence(&unsaid), Err(Error::Unlicensed), "nothing says one");
+        unsaid.insert(
+            TABLE,
+            generated_under(small, "MPL-2.0").expect("it generates"),
+        );
+        assert_eq!(
+            licence(&unsaid),
+            Ok("MPL-2.0".to_owned()),
+            "no manifest: the table's own"
+        );
+        assert!(check(&unsaid).is_empty(), "no manifest: the table's own");
+        let headless = SMALL_TABLE
+            .split_once('\n')
+            .map(|(_, rest)| rest)
+            .expect("a first line");
+        unsaid.insert(TABLE, headless);
+        assert_eq!(
+            check(&unsaid)
+                .into_iter()
+                .map(|finding| finding.message)
+                .collect::<Vec<_>>(),
+            [Error::Unlicensed.to_string()],
+            "no manifest, and a table that names none"
+        );
+    }
 
     /// Verifies: REQ-OUT-4. Technique: syntax (each production of a line:
     /// a code point, a range, a value, more fields, a comment, a blank
@@ -653,7 +782,8 @@ mod tests {
 
     /// The table `texts` make, as its ranges' lines and its emoji's.
     fn ranges(texts: &[String; 5]) -> (Vec<String>, Vec<String>) {
-        let table = generated(texts.each_ref().map(String::as_str)).expect("it generates");
+        let table = generated_under(texts.each_ref().map(String::as_str), "Apache-2.0")
+            .expect("it generates");
         let (ranges, emoji) = table
             .split_once("pub(super) static TEXT_EMOJI")
             .expect("both tables");
@@ -726,14 +856,14 @@ mod tests {
         ] {
             let texts = texts(version, emoji, empty);
             assert!(
-                generated(texts.each_ref().map(String::as_str)).is_ok(),
+                generated_under(texts.each_ref().map(String::as_str), "Apache-2.0").is_ok(),
                 "{version} and {emoji}"
             );
         }
         for (version, emoji) in [("17.0.0", "16.0"), ("17.0.0", "17.1"), ("17.0.0", "17.0.1")] {
             let texts = texts(version, emoji, empty);
             assert_eq!(
-                generated(texts.each_ref().map(String::as_str)),
+                generated_under(texts.each_ref().map(String::as_str), "Apache-2.0"),
                 Err(Error::Versions {
                     file: "emoji-data.txt",
                     version: emoji.to_owned(),
@@ -746,7 +876,8 @@ mod tests {
         let mut texts = texts("17.0.0", "17.0", empty);
         texts[3].push_str("zz ; V\n");
         assert_eq!(
-            generated(texts.each_ref().map(String::as_str)).map_err(|error| error.to_string()),
+            generated_under(texts.each_ref().map(String::as_str), "Apache-2.0")
+                .map_err(|error| error.to_string()),
             Err(
                 "HangulSyllableType.txt: line 2 is not a range of code points, a semicolon and \
                  a value"
@@ -789,7 +920,8 @@ mod tests {
         let format = "0000..10FFFF ; Cf\n".repeat(4000);
         let texts = texts("18.0.0", "18.0", [&format, &wide, "", "", ""]);
         let started = std::time::Instant::now();
-        let table = generated(texts.each_ref().map(String::as_str)).expect("it generates");
+        let table = generated_under(texts.each_ref().map(String::as_str), "Apache-2.0")
+            .expect("it generates");
         assert!(
             started.elapsed() < atomos_testkit::timeout::Timeout::Answer.duration(),
             "{:?}",

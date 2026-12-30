@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // atomos's own: rustix has no `recvmmsg` or `sendmmsg` with control data
 // (decision 0125).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! fanotify(7): what happens to the files of a file system, told through a
 //! descriptor -- by the handle of the file, or of the directory a name is

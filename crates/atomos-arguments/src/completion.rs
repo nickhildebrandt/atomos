@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Completion from the tree, by one protocol: the program that owns the
 //! model is asked `PROGRAM __complete -- WORD... CURRENT` -- the words

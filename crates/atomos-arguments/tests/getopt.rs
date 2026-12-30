@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The scanner against glibc's own `getopt_long`, through util-linux's
 //! `getopt(1)`, which runs it over the option string and the long options

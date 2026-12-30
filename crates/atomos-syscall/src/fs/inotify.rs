@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The calls follow rustix 1.1.6's `fs::inotify` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+// contributors, under the MIT licence or the Apache License 2.0 (ATTRIBUTION.md).
 
 //! inotify(7): what happens in a directory, told through a descriptor.
 

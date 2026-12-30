@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The calls follow rustix 1.1.6's `fs::xattr` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md); reading an
+// contributors, under the MIT licence or the Apache License 2.0 (ATTRIBUTION.md); reading an
 // answer whole is atomos's own (decision 0125).
 
 //! A file's extended attributes, xattr(7): read whole, listed by name, set

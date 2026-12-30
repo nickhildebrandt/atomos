@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The interface follows rustix 1.1.6's `time` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md); the wall
+// contributors, under the MIT licence or the Apache License 2.0 (ATTRIBUTION.md); the wall
 // clock's steering, `clock_adjtime`, is atomos's own (decision 0125).
 
 //! The kernel's clocks, timers that a descriptor becomes readable at, and

@@ -22,6 +22,66 @@ Every file was changed: each source file of this crate says in its header
 which part of rustix it follows and what is atomos's own, as the Apache
 License's section 4(b) asks.
 
+## Licence
+
+**This crate is offered under the MIT licence or the Apache License,
+Version 2.0, at the recipient's option** (`MIT OR Apache-2.0`; the texts
+are `LICENSES/MIT.txt` and `LICENSES/Apache-2.0.txt`): it is a shared part
+the atomos Shell, conveyed under GPL-2.0-only, links, and the GPL, version
+2, takes in MIT, not Apache-2.0 (the owner's decision D-20261230-0011-4;
+CONTRIBUTING §11, "A shared part offered under MIT as well"). Before the
+offer, every file's origin was read, file by file (D-20261230-0011-3): each
+is atomos's own, or follows rustix, or both, as [Files](#files) lists them;
+no code of any other project than rustix is in it. What an interface is -- a structure,
+a constant or a system call's number, as the kernel's UAPI headers,
+`linux-raw-sys`, the manual pages and glibc's headers declare it, or a
+format as its writer's documentation and code show it -- is restated, never
+copied as code.
+
+rustix is licensed "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT", at
+the recipient's option; atomos takes it under its MIT licence and its Apache
+License, Version 2.0, and passes it on under either. The notices that
+travel with every copy and substantial portion, word for word from
+`COPYRIGHT` and `LICENSE-MIT` in that release:
+
+    Copyrights in the `rustix` project are retained by their contributors.
+    No copyright assignment is required to contribute to the `rustix`
+    project.
+
+    Some files include code derived from Rust's `libstd`; see the comments in
+    the code for details.
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+None of the files this crate follows carries code of the Rust standard
+library. What is atomos's own -- every file listed `own` below, and in every
+other file what its header says is atomos's -- is the atomos authors',
+offered under the same two licences:
+
+    Copyright (c) The atomos authors
+
 ## Files
 
 - `rustix:src/backend/libc/io/errno.rs` -> `src/errno.rs` -- a newtype over the number; only the constants atomos names

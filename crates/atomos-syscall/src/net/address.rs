@@ -1,9 +1,9 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The addresses follow rustix 1.1.6's `net::addr` and
 // `net::socket_addr_any` by Dan Gohman and the rustix contributors, under the
-// Apache License 2.0 (ATTRIBUTION.md); holding each as the bytes the kernel
-// reads is atomos's own (decision 0125).
+// MIT licence or the Apache License 2.0 (ATTRIBUTION.md); holding each as the
+// bytes the kernel reads is atomos's own (decision 0125).
 
 //! A socket's address, held as the bytes the kernel reads and writes.
 //!

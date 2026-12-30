@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // `page_size` follows rustix 1.1.6's libc backend (`backend/libc/param`) by
-// Dan Gohman and the rustix contributors, under the Apache License 2.0
+// Dan Gohman and the rustix contributors, under the MIT licence or the Apache License 2.0
 // (ATTRIBUTION.md), moved here from atomos-syscall's `raw::system` with its
 // `SAFETY` comment; the rest is atomos's own, written from memfd_secret(2),
 // mmap(2), getrandom(2), madvise(2) and munmap(2) and from Linux 6.12's

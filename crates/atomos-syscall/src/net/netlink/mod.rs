@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The address follows rustix 1.1.6's `net::netlink` by Dan Gohman and the
-// rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+// rustix contributors, under the MIT licence or the Apache License 2.0 (ATTRIBUTION.md).
 
 //! netlink(7): the kernel's own sockets, their address and the protocols
 //! atomos speaks over them.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `atomos_syscall::mount` in a process of its own: file systems mounted,
 //! bound, moved and unmounted in a mount namespace of the child's, and the

@@ -53,6 +53,7 @@ use std::time::Duration;
 
 use atomos_conformance::Tree;
 use atomos_conformance::manifests::toml_of;
+use atomos_conformance::origin::declaration::{self, Kind};
 
 use self::licences::Policy;
 use self::metadata::Metadata;
@@ -79,6 +80,7 @@ const GRAPH_PLACES: &[&str] = &[
     "fuzz/Cargo.toml",
     ":(glob)LICENSES/*.txt",
     ":(glob)crates/**/ATTRIBUTION.md",
+    ":(glob)crates/**/Cargo.toml",
     ":(glob)**/.cargo/config",
     ":(glob)**/.cargo/config.toml",
     ":(glob)**/rust-toolchain",
@@ -475,7 +477,7 @@ pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
 }
 
 /// The licence rule (§11; decision 0103; D-20261223-0809-6,
-/// D-20261224-1329-2), into `said`.
+/// D-20261224-1329-2, D-20261230-0011-4), into `said`.
 fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mut Said) {
     let policy = match toml_of(tree, "deny.toml", "§11") {
         Ok(config) => Policy::of(&config),
@@ -489,34 +491,35 @@ fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mu
     if graphs.is_empty() {
         return;
     }
-    // Each crate's attribution, directly in its directory, flat or under
-    // its place.
-    let attributed: BTreeSet<String> = tree
-        .under(&["crates/"])
-        .filter_map(|(path, _)| atomos_conformance::domains::in_crate(path))
-        .filter(|krate| krate.within == "ATTRIBUTION.md")
-        .map(|krate| {
-            root.join(krate.directory)
-                .join("Cargo.toml")
-                .to_string_lossy()
-                .into_owned()
-        })
-        .collect();
     let workspaces: Vec<(&str, &Metadata)> = graphs
         .iter()
         .map(|(name, metadata)| (*name, metadata))
         .collect();
-    let held = licences::held(&workspaces, &policy, &attributed);
-    let desktop = licences::desktop_members(&workspaces);
+    let held = licences::held(&workspaces, &policy, &beside(tree, root));
+    let desktop = licences::members_under(&workspaces, licences::DESKTOP);
+    let shared = licences::members_under(&workspaces, licences::SHARED);
+    let offered: Vec<String> = licences::alternatives(licences::SHARED)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .collect();
     // Each licence a member or a program is under has its text in
-    // LICENSES/: the ports' GPL-3.0-or-later, and each a program is
-    // conveyed under.
+    // LICENSES/: the ports' GPL-3.0-or-later, each a shared part is offered
+    // under, and each a program is conveyed under.
     let mut texts: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     if !desktop.is_empty() {
         texts
             .entry(licences::DESKTOP)
             .or_default()
             .extend(desktop.iter().map(String::as_str));
+    }
+    if !shared.is_empty() {
+        for licence in &offered {
+            texts
+                .entry(licence.as_str())
+                .or_default()
+                .extend(shared.iter().map(String::as_str));
+        }
     }
     for computed in held.linking.iter().filter(|computed| computed.is_changed()) {
         texts
@@ -549,6 +552,12 @@ fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mu
         licences::DESKTOP,
         list(desktop.clone())
     ));
+    said.note(format!(
+        "{} shared part(s) offered under {}, permissive in their whole graph ({})",
+        shared.len(),
+        licences::SHARED,
+        list(shared.clone())
+    ));
     // The report: every program that links copyleft code beyond its
     // crate's licence, whose licence it changes or whose source the offer
     // carries.
@@ -557,6 +566,42 @@ fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mu
         held.linking.len(),
         list(held.linking.iter().map(licences::Computed::said).collect())
     ));
+}
+
+/// What `tree` holds beside each member's manifest, by the manifest's path
+/// under `root`, as the graph names it: its `ATTRIBUTION.md`, directly in
+/// its directory, flat or under its place, and the upstreams its origin
+/// declares code of, read by the declaration's one reader. A declaration
+/// that cannot be read yields none here: C-ORIGIN-1, a rule of this stage,
+/// says it.
+fn beside(tree: &Tree, root: &Path) -> licences::Beside {
+    let mut beside = licences::Beside::default();
+    for (path, text) in tree.under(&["crates/"]) {
+        let Some(krate) = atomos_conformance::domains::in_crate(path) else {
+            continue;
+        };
+        let manifest = root
+            .join(krate.directory)
+            .join("Cargo.toml")
+            .to_string_lossy()
+            .into_owned();
+        if krate.within == "ATTRIBUTION.md" {
+            beside.attributed.insert(manifest);
+        } else if krate.within == "Cargo.toml"
+            && let Ok(origin) = declaration::read(&String::from_utf8_lossy(text))
+            && origin.kind() != Kind::Studied
+        {
+            beside.upstreams.insert(
+                manifest,
+                origin
+                    .upstreams()
+                    .iter()
+                    .map(|upstream| (upstream.name().to_owned(), upstream.licence().to_owned()))
+                    .collect(),
+            );
+        }
+    }
+    beside
 }
 
 /// Every package published or adopted (§5d rule 47, decision 0149), into

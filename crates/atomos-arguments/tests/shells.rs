@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Each completion script run in the shell it is written for: bash, zsh
 //! and fish (decision 0023's shells; a shipped script is tested in the

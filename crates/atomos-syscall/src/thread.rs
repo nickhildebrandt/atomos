@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The interface follows rustix 1.1.6's `thread` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+// contributors, under the MIT licence or the Apache License 2.0 (ATTRIBUTION.md).
 
 //! The calling thread: its ID, the namespaces it leaves, its capabilities
 //! and their bounding set, its `no_new_privs` bit, its name and its groups.

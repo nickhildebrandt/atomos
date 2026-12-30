@@ -1,8 +1,8 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The calls follow rustix 1.1.6's `fs::fd`, `fs::fcntl`, `fs::seek`,
 // `fs::fadvise`, `fs::copy_file_range`, `fs::ioctl` and `fs::memfd_create`
-// by Dan Gohman and the rustix contributors, under the Apache License 2.0
+// by Dan Gohman and the rustix contributors, under the MIT licence or the Apache License 2.0
 // (ATTRIBUTION.md).
 
 //! What is done to an open file through its descriptor: its status flags

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A lock on a file (`flock(2)`, exclusive or shared) held for as long as a
 //! value lives, and let go the moment it is dropped: by name, `LOCK_UN`, not

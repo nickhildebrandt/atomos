@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The secret memory's tests: what a secret holds, where it lies, what the
 //! kernel says of its pages, and what is said where none can be had.

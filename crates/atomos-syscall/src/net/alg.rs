@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The kernel's crypto API, `AF_ALG` (`algif_hash`): a digest computed by
 //! the kernel. It is the SHA-256 of a program that links the C library

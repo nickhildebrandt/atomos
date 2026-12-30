@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The calls follow rustix 1.1.6's libc backend (`backend/libc/net`) by Dan
-// Gohman and the rustix contributors, under the Apache License 2.0
+// Gohman and the rustix contributors, under the MIT licence or the Apache License 2.0
 // (ATTRIBUTION.md); a card's flags, read and set, are atomos's own.
 
 //! A network card by its name: its index, and its flags read and set.

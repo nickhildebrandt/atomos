@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // `page_size` follows rustix 1.1.6's `param` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md), moved here
+// contributors, under the MIT licence or the Apache License 2.0 (ATTRIBUTION.md), moved here
 // from atomos-syscall; the secret memory is atomos's own.
 
 //! A process's own memory: the size of its pages ([`page_size`]), and

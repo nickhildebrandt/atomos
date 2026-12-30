@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The interface follows rustix 1.1.6's `net` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+// contributors, under the MIT licence or the Apache License 2.0 (ATTRIBUTION.md).
 
 //! Sockets: made, bound, connected, listened and accepted on, sent and
 //! received on -- with descriptors beside the bytes, over a Unix socket

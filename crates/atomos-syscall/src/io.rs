@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The interface follows rustix 1.1.6's `io` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+// contributors, under the MIT licence or the Apache License 2.0 (ATTRIBUTION.md).
 
 //! What is done with any descriptor: reading from it, duplicating it, its
 //! flags, the descriptors a process is handed at its start, and a call

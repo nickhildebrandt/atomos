@@ -1,8 +1,8 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The trait follows rustix 1.1.6's `path::Arg` and its small-buffer
-// conversion by Dan Gohman and the rustix contributors, under the Apache
-// License 2.0 (ATTRIBUTION.md).
+// conversion by Dan Gohman and the rustix contributors, under the MIT licence
+// or the Apache License 2.0 (ATTRIBUTION.md).
 
 //! A path, or another string the kernel reads, handed to a call as the C
 //! string it reads.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The kernel's audit subsystem over `NETLINK_AUDIT`: its status, as
 //! `AUDIT_GET` answers it (`include/uapi/linux/audit.h`, `struct

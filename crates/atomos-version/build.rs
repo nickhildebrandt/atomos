@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The commit this build is made from, for every program to say
 //! ([decision 0068](../../docs/decisions/0068-every-program-names-its-commit.md)).

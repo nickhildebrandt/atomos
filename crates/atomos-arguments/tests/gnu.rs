@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! GNU's own programs as black-box oracles of what the scanner cannot
 //! show: gnulib's `argmatch` -- a value named whole, by a synonym or by an

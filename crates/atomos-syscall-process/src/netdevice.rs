@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The index by a name follows rustix 1.1.6's `net::netdevice` by Dan Gohman
-// and the rustix contributors, under the Apache License 2.0
+// and the rustix contributors, under the MIT licence or the Apache License 2.0
 // (ATTRIBUTION.md); a card's flags, read and set, are atomos's own.
 
 //! A network card by its name, netdevice(7): its index, and its flags read

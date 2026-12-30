@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The calls follow rustix 1.1.6's libc backend (`backend/libc/termios`) by
-// Dan Gohman and the rustix contributors, under the Apache License 2.0
+// Dan Gohman and the rustix contributors, under the MIT licence or the Apache License 2.0
 // (ATTRIBUTION.md).
 
 //! A terminal's settings and size.

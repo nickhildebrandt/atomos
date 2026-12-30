@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A group's `memory.stat`: what the kernel charges to the group and those
 //! beneath it, a line `<key> <bytes>` for each kind (a flat-keyed file).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A group's `memory.peak`: the most memory charged to the group and those
 //! beneath it at once since it was made, in bytes -- what its processes

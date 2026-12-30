@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! What the process was handed at its start, recorded before `main`
 //! (SC-21): each descriptor a variable of the environment names by its

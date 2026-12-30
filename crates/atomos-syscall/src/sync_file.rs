@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Sync files (`linux/sync_file.h`): a descriptor of one or more fences --
 //! the points at which a device's work, a GPU's drawing of a buffer among

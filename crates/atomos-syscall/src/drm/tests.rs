@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The tests of DRM's calls: their layouts against the kernel's UAPI,
 //! their lists, values and events, and each call on vkms in a guest.

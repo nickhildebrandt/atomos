@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The kernel's account of the machine's memory, `/proc/meminfo`
 //! (`proc_meminfo(5)`), read by its one parser: a line a name, a colon,

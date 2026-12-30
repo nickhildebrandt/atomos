@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // atomos's own, written from the kernel's UAPI header `drm/drm_mode.h`
 // (`struct drm_format_modifier_blob`, `struct drm_format_modifier`) and

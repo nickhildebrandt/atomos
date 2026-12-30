@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // atomos's own, written from the kernel's UAPI header
 // `linux/usbdevice_fs.h`, `drivers/usb/core/devio.c` and

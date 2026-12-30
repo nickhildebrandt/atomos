@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The reader follows rustix 1.1.6's `fs::Dir` of its linux_raw backend by Dan
-// Gohman and the rustix contributors, under the Apache License 2.0
+// Gohman and the rustix contributors, under the MIT licence or the Apache License 2.0
 // (ATTRIBUTION.md).
 
 //! A directory's entries, read with getdents64(2) and taken apart here.

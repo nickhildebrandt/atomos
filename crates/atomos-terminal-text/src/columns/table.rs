@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The columns of every character that takes none or two, made from
 //! the Unicode Character Database 18.0.0's files in

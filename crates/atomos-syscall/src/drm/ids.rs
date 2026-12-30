@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // atomos's own, written from the kernel's UAPI header `drm/drm_mode.h`
 // (Linux 6.12), in place of the drm crate (decision 0157).

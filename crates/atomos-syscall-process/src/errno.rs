@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The type follows rustix 1.1.6's `io::Errno` by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+// contributors, under the MIT licence or the Apache License 2.0 (ATTRIBUTION.md).
 
 //! The error number a call failed with, errno(3).
 

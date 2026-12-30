@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A host's addresses, as the C library's resolver gives them
 //! (`getaddrinfo(3)`, netdb.h): the one lookup of a name atomos makes

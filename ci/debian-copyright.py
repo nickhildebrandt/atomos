@@ -7,7 +7,9 @@ atomos's own code is under Apache-2.0 (CONTRIBUTING.md, section 11), but
 the crates of the atomos Desktop that port GNOME's code, GPL-3.0-or-later as
 their manifests say: a program the package ships built from one -- the
 Clocks' alarm service, decision 0138 -- has its workspace crates named in a
-Files paragraph under the GPL's terms. Every
+Files paragraph under the GPL's terms; and the shared parts a program under
+another licence links, offered under MIT as well (MIT OR Apache-2.0, as
+their manifests say), are named in a Files paragraph under both. Every
 crate outside the workspace that the shipped programs are built from has a
 Files paragraph of its own: the crate where `cargo vendor --versioned-dirs`
 lays it out, its copyright holders as its licence files name them (the
@@ -117,6 +119,10 @@ APACHE_REFERENCE = (
     "On Debian systems, the complete text of the Apache License, Version 2.0,\n"
     "can be found in /usr/share/common-licenses/Apache-2.0."
 )
+
+# The licence of atomos's shared parts, which a program under another
+# licence links: MIT beside Apache-2.0 (CONTRIBUTING.md, section 11).
+SHARED = "MIT OR Apache-2.0"
 
 GPL_REFERENCE = (
     "On Debian systems, the complete text of the GNU General Public License,\n"
@@ -608,13 +614,45 @@ def manual(metadata):
     return out
 
 
+def own(gpl, shared):
+    """The Files paragraphs of atomos's own crates beside atomos's general
+    one: the ports of GNOME under the GPL (`gpl`), and the shared parts
+    offered under MIT as well as Apache-2.0 (`shared`, CONTRIBUTING.md
+    section 11), each a list of the members' directories."""
+    out = []
+    if gpl:
+        out += [
+            "",
+            "Files: " + " ".join(f"{directory}/*" for directory in sorted(gpl)),
+            "Copyright: The atomos authors",
+            "License: GPL-3+",
+            " " + GPL_REFERENCE.replace("\n", "\n "),
+        ]
+    if shared:
+        out.append("")
+        out += paragraph(" ".join(f"{directory}/*" for directory in sorted(shared)), SHARED,
+                         [("The MIT licence (Expat)", MANUAL_TERMS["MIT"])],
+                         ["The atomos authors",
+                          "the contributors to rustix and to the Rust Standard Library, of the files",
+                          "that follow them, as each crate's ATTRIBUTION.md names them"])
+        out.append("Comment: Shared parts a program under another licence links, offered")
+        out.append(" under the MIT licence as well; each crate's ATTRIBUTION.md says the")
+        out.append(" origin of its every file and the notices of what it follows.")
+    return out
+
+
 def document(metadata, roots, sysroot, target):
     crates = {}
     gpl = []
+    shared = []
     for package in reachable(metadata, roots):
-        if package["id"] in metadata["workspace_members"] and package.get("license") == "GPL-3.0-or-later":
+        if package["id"] in metadata["workspace_members"]:
             # Its directory as Cargo reads it, wherever under crates/ it lies.
-            gpl.append(os.path.relpath(os.path.dirname(package["manifest_path"]), metadata["workspace_root"]))
+            directory = os.path.relpath(os.path.dirname(package["manifest_path"]), metadata["workspace_root"])
+            if package.get("license") == "GPL-3.0-or-later":
+                gpl.append(directory)
+            elif package.get("license") == SHARED:
+                shared.append(directory)
         if package["source"]:
             crates[(package["name"], package["version"])] = package
         elif package["id"] not in metadata["workspace_members"]:
@@ -640,14 +678,7 @@ def document(metadata, roots, sysroot, target):
         "License: Apache-2.0",
         " " + APACHE_REFERENCE.replace("\n", "\n "),
     ]
-    if gpl:
-        out += [
-            "",
-            "Files: " + " ".join(f"{directory}/*" for directory in sorted(gpl)),
-            "Copyright: The atomos authors",
-            "License: GPL-3+",
-            " " + GPL_REFERENCE.replace("\n", "\n "),
-        ]
+    out += own(gpl, shared)
     for key in sorted(crates):
         out.append("")
         out += crate_paragraph(crates[key])
@@ -744,6 +775,19 @@ def asked_itself():
     except Unwritable as error:
         if "comes from a path outside the workspace" not in str(error):
             return f"a crate built from a path outside the workspace gave {error}"
+    # The made paragraphs of atomos's own crates: a shared part under both
+    # its licences, after the ports of GNOME, each member's directory named.
+    made = "\n".join(own(["crates/b"], ["crates/c", "crates/a"]))
+    for line in ["Files: crates/b/*", "License: GPL-3+", "Files: crates/a/* crates/c/*",
+                 "License: Expat or Apache-2.0", " The MIT licence (Expat):",
+                 " Permission is hereby granted, free of charge, to any person obtaining a copy",
+                 " " + APACHE_REFERENCE.splitlines()[0]]:
+        if line not in made.splitlines():
+            return f"the paragraphs of atomos's own crates lack {line!r}:\n{made}"
+    if made.index("crates/b/*") > made.index("crates/a/*"):
+        return "the shared parts' paragraph stands before the GPL's"
+    if own([], []):
+        return "a package of no GPL crate and no shared part was given a paragraph of either"
     for _, _, _, expression, _, _ in MANUAL:
         if expression not in MANUAL_TERMS:
             return f"MANUAL names {expression}, whose terms MANUAL_TERMS does not hold"

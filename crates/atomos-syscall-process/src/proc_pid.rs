@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! What the kernel says under `/proc` of a process group's processes and
 //! their threads (`proc_pid(5)`): the processes of a group, the threads of a

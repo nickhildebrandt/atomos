@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // `openat2`'s interface follows rustix 1.1.6's `fs::openat2` by Dan Gohman
-// and the rustix contributors, under the Apache License 2.0
+// and the rustix contributors, under the MIT licence or the Apache License 2.0
 // (ATTRIBUTION.md).
 
 //! The calls a file's replacement makes in a directory: a file opened or

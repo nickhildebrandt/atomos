@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The tests of the packet socket's options: the fanout's value, the
 //! statistics and the tag read from their structures. Each option asked

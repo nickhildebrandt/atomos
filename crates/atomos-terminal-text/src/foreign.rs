@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Text from outside atomos, as its bytes: what of it a terminal must never
 //! be handed as it is, and the one escaped form it is shown in.

@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The interface follows rustix 1.1.6's `process::rlimit` by Dan Gohman and
-// the rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+// the rustix contributors, under the MIT licence or the Apache License 2.0 (ATTRIBUTION.md).
 
 //! A process's limits of the resources it uses (`getrlimit(2)`): read and
 //! set, its own and another's -- beneath atomos-syscall, so that the CI's

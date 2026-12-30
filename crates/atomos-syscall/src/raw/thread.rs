@@ -1,8 +1,8 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The calls follow rustix 1.1.6's libc backend (`backend/libc/thread`) and
 // its capability calls by Dan Gohman and the rustix contributors, under the
-// Apache License 2.0 (ATTRIBUTION.md).
+// MIT licence or the Apache License 2.0 (ATTRIBUTION.md).
 
 //! A thread's own calls: its capabilities, privileges, name and groups.
 //! The namespaces it leaves are atomos-syscall-process's (decision 0200).

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The adversarial cases of archreview-r37's strand Q2 (`r37q2b.rs`), each
 //! a test of its own: what a receive says of a record cut to its buffer,

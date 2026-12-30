@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! DMA-BUFs made of memory: `/dev/udmabuf` (`linux/udmabuf.h`) makes a
 //! DMA-BUF of a memfd's pages, which a GPU's driver imports as it imports

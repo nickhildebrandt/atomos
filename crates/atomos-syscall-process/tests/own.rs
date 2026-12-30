@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The calls whose effect is the whole process's, each held in a process of
 //! its own (§5d rule 36): its signals' handlers, its mask of permissions,

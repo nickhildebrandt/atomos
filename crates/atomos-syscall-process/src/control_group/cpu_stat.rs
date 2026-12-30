@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A group's `cpu.stat`, the processor time the kernel accounts to it: a
 //! flat-keyed file, a line a key -- `<key> <value>`, one space between --

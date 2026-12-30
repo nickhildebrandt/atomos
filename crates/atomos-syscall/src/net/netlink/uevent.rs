@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The kernel's announcements of its devices, as its own group of
 //! `NETLINK_KOBJECT_UEVENT` carries them: the one reader of them in atomos.

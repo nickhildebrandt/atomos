@@ -385,11 +385,16 @@ fn listed(root: &Path, chosen: &Chosen) -> Result<BTreeSet<String>, Error> {
 }
 
 /// The width table generated from the files of the Unicode Character
-/// Database in the working tree of the repository at `root`, and written
-/// where it differs from what is there: its path, where it was written. A
-/// tree without the database has no table to make.
+/// Database in the working tree of the repository at `root`, under the
+/// licence its crate's manifest and the workspace's publish it under --
+/// where neither says one, the licence the table there names -- and
+/// written where it differs from what is there: its path, where it was
+/// written. A tree without the database has no table to make; a manifest
+/// that cannot be read, or no licence said at all, is an error.
 pub(crate) fn tabled(root: &Path) -> Result<Option<String>, Error> {
-    use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated};
+    use atomos_conformance::character_database::{
+        DIRECTORY, FILES, MANIFEST, TABLE, generated_under, licence,
+    };
     let directory = root.join(DIRECTORY);
     if !directory.is_dir() {
         return Ok(None);
@@ -399,7 +404,20 @@ pub(crate) fn tabled(root: &Path) -> Result<Option<String>, Error> {
         let path = directory.join(file);
         *text = std::fs::read_to_string(&path).map_err(|source| Error::Unread { path, source })?;
     }
-    let table = generated(texts.each_ref().map(String::as_str)).map_err(Error::Table)?;
+    // What says the table's licence: the workspace's manifest and its
+    // crate's, and the table as it stands.
+    let mut saying = Tree::new();
+    for file in ["Cargo.toml", MANIFEST, TABLE] {
+        let path = root.join(file);
+        match std::fs::read(&path) {
+            Ok(bytes) => saying.insert(file, bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(source) => return Err(Error::Unread { path, source }),
+        }
+    }
+    let licence = licence(&saying).map_err(Error::Table)?;
+    let table =
+        generated_under(texts.each_ref().map(String::as_str), &licence).map_err(Error::Table)?;
     let place = root.join(TABLE);
     if std::fs::read(&place).is_ok_and(|held| held == table.as_bytes()) {
         return Ok(None);

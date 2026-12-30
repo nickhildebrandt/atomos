@@ -1,7 +1,7 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // The interface follows rustix 1.1.6 by Dan Gohman and the rustix
-// contributors, under the Apache License 2.0, as this crate's
+// contributors, under the MIT licence or the Apache License 2.0, as this crate's
 // ATTRIBUTION.md records; the code is atomos's own, as decision 0125
 // records.
 

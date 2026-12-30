@@ -1196,8 +1196,10 @@ mod tests {
                 format!("# {}-18.0.0.txt\n", file.trim_end_matches(".txt"))
             }
         });
-        let table = atomos_conformance::character_database::generated(
+        // Under the workspace's licence: the tree's table is in no member.
+        let table = atomos_conformance::character_database::generated_under(
             database.each_ref().map(String::as_str),
+            "Apache-2.0",
         )
         .expect("a table");
         atomos_conformance::character_database::FILES

@@ -292,5 +292,9 @@ systems yet. How releases are signed and verified is described in
 ## Licence
 
 atomos is licensed under the Apache License, version 2.0: see
-[LICENSE](LICENSE). The Debian package lists the licences of every crate
-it is built from in `/usr/share/doc/atomos/copyright`.
+[LICENSE](LICENSE). The crates of the atomos Desktop that port GNOME are
+licensed GPL-3.0-or-later, and a few shared parts a program under another
+licence links are offered under the MIT licence as well, each as its
+manifest says and its `ATTRIBUTION.md` explains (CONTRIBUTING §11). The
+Debian package lists the licences of every crate it is built from in
+`/usr/share/doc/atomos/copyright`.

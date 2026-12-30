@@ -330,8 +330,11 @@ impl Fixture {
             );
             header
         });
-        let table = atomos_conformance::character_database::generated(
+        // Under the fixture's workspace's licence: no member of its holds
+        // the table (C-LICENCE-2).
+        let table = atomos_conformance::character_database::generated_under(
             database.each_ref().map(String::as_str),
+            "Apache-2.0",
         )
         .expect("a table");
         fixture.write(atomos_conformance::character_database::TABLE, &table);

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A file's handle, `name_to_handle_at(2)`: the file system's own lasting
 //! name for a file, the same however it is reached and whatever it is
