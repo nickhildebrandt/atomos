@@ -14,12 +14,13 @@
 //! not answered, a certificate served and not trusted, a page answered
 //! otherwise, a name not answered so.
 
+use atomos_uri::{Authority, Reference};
 use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
-use crate::schema::Config;
 use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::{Kind, Test};
+use crate::schema::{Config, Read};
 
 /// Where a client finds the authorities it trusts: the bundle of the
 /// machine's roots, which Debian's `ca-certificates` makes and the trust
@@ -218,8 +219,8 @@ fn port(config: &Config, test: &Test, written: &Spanned<String>) -> Option<Made>
 }
 
 /// A site's certificate, at its port or 443.
-fn certificate(test: &Test, site: &Spanned<String>) -> Made {
-    let (name, port) = crate::schema::address::site_or_written(&site.value, 443);
+fn certificate(test: &Test, site: &Read<Authority>) -> Made {
+    let (name, port) = crate::schema::address::read_site_or_written(site, 443);
     let (seconds, flag) = given(test);
     (
         "tests.tls",
@@ -248,8 +249,8 @@ fn certificate(test: &Test, site: &Spanned<String>) -> Made {
 }
 
 /// A page over TLS.
-fn browsed(test: &Test, url: &Spanned<String>, contains: Option<&Spanned<String>>) -> Option<Made> {
-    let (host, port, path) = page(&url.value)?;
+fn browsed(test: &Test, url: &Read<Reference>, contains: Option<&Spanned<String>>) -> Option<Made> {
+    let (host, port, path) = page_of(url.read()?)?;
     let (seconds, flag) = given(test);
     Some((
         "tests.http",
@@ -313,9 +314,10 @@ fn whole_name(config: &Config, machine: &str) -> String {
     )
 }
 
-/// The host, the port and the path a page over TLS is asked at.
-pub(super) fn page(url: &str) -> Option<(String, u16, String)> {
-    let page = crate::schema::address::Page::read(url).filter(|page| page.secure)?;
+/// The host, the port and the path the page `reference` names over TLS is
+/// asked at: none for anything but an `https` URI with a host.
+pub(super) fn page_of(reference: &Reference) -> Option<(String, u16, String)> {
+    let page = crate::schema::address::Page::of(reference).filter(|page| page.secure)?;
     Some((page.site.name(), page.site.port, page.target))
 }
 
@@ -355,7 +357,7 @@ fn pointed(host: &str, address: &str) -> Breaker {
 
 #[cfg(test)]
 mod tests {
-    use super::{CERTIFICATE, PAGE, PORT, asked, page, whole_name};
+    use super::{CERTIFICATE, PAGE, PORT, asked, page_of, whole_name};
     use crate::schema::operator_tests::Test;
 
     /// Requirement: a page a test asks is its URL's host, port and target,
@@ -364,6 +366,13 @@ mod tests {
     /// 3986 section 3.2.2, RFC 9112 section 3.2.1.
     #[test]
     fn a_page_is_its_host_its_port_and_its_target() {
+        // The URL read as a test's field reads it, as the file is read.
+        let page = |url: &str| {
+            atomos_uri::Reference::read(url)
+                .ok()
+                .as_ref()
+                .and_then(page_of)
+        };
         let at = |host: &str, port, target: &str| Some((host.to_owned(), port, target.to_owned()));
         for (url, asked) in [
             (
