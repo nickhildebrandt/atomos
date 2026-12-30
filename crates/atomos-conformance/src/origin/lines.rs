@@ -8,12 +8,18 @@
 //! or `` `<upstream>:<path>` ``, and the crate's files as code spans, each
 //! a path from the crate's directory; a remark follows ` -- `.
 
+use super::declaration::is_sha256;
+
 /// What a file list's line names on its left for a file of atomos's own.
 pub(super) const OWN: &str = "own";
 
 /// The words a relation that changed nothing of upstream's logic opens
 /// with.
 const UNCHANGED: &str = "unchanged but for ";
+
+/// The words of a relation of upstream's bytes themselves, before the
+/// digest that holds them.
+const IDENTICAL: &str = "unchanged, digest ";
 
 /// The words that say a defect's mend was offered upstream.
 const FORWARDED: &str = "; forwarded: ";
@@ -75,6 +81,10 @@ pub(super) enum Mend {
 pub(super) enum Relation {
     /// Upstream's logic line for line, but for these aspects.
     Unchanged(Vec<Aspect>),
+    /// Upstream's bytes: the file, or every file below the directory that
+    /// no other line names, as this digest, lowercase hexadecimal, names
+    /// them.
+    Identical(String),
     /// Changed: what, and why; and what became of a defect it mends.
     Changed {
         /// What the file does otherwise than upstream's.
@@ -110,6 +120,18 @@ pub(super) struct Listed {
     pub(super) relation: Option<Relation>,
     /// Its line, from one.
     pub(super) line: usize,
+}
+
+impl Listed {
+    /// The digest of upstream's bytes the line says the file, or every file
+    /// below the directory no other line names, holds; `None` where it says
+    /// another relation.
+    pub(super) fn identical(&self) -> Option<&str> {
+        match &self.relation {
+            Some(Relation::Identical(digest)) => Some(digest),
+            _ => None,
+        }
+    }
 }
 
 /// A line of the list of what was not taken: a unit of an upstream, by its
@@ -286,6 +308,11 @@ fn aspects(said: &str) -> Option<Vec<Aspect>> {
 
 /// The relation a file list's line states, `said` after ` -- `.
 pub(super) fn relation(said: &str) -> Option<Relation> {
+    if let Some(rest) = said.strip_prefix(IDENTICAL) {
+        let (digest, after) = word(rest)?;
+        return (after.is_empty() && is_sha256(digest))
+            .then(|| Relation::Identical(digest.to_owned()));
+    }
     if let Some(aspects) = said.strip_prefix(UNCHANGED).and_then(aspects) {
         return Some(Relation::Unchanged(aspects));
     }
@@ -590,7 +617,18 @@ mod tests {
                 mend: Some(Mend::NotForwarded("waits for the owner".to_owned())),
             })
         );
+        let digest = "5a".repeat(32);
+        assert_eq!(
+            relation(&format!("unchanged, digest `{digest}`")),
+            Some(Relation::Identical(digest.clone()))
+        );
         for refused in [
+            "unchanged",
+            "unchanged, digest",
+            "unchanged, digest 0123",
+            "unchanged, digest `0123`",
+            "unchanged, digest `0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef`",
+            "unchanged, digest `0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef` and more",
             "",
             "the at-calls alone",
             "unchanged but for",
