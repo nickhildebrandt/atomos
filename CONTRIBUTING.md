@@ -7273,7 +7273,15 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `atomos_syscall_process::locked::Locked`, the one way a lock of the workspace is
     taken -- the cache's, the material's, the vault's, the store's, the
     build sandbox's, the configuration journal's, the pools' record's, the
-    advisory snapshot's refresh's. A test asserts what a
+    advisory snapshot's refresh's. A lock another holds is waited for
+    until a deadline by the kernel's own wait, `flock(2)`, which comes
+    however the holder ends, in a thread of its own on a description of
+    the file of its own (`Locked::exclusive_by`, `Locked::shared_by`): the
+    caller takes its answer by the deadline or gives the wait up, and the
+    thread lets go at once a lock it took for nobody -- never a look again
+    on a clock, nor a timer's signal. A wait given up leaves its thread
+    blocked until the holder lets go, so only a program that ends soon
+    after waits so: the command line and the test kit. A test asserts what a
     close does on the process's own descriptors
     (`atomos_testkit::sockets::descriptors`), or waits for the event the last
     reference sends -- the peer's end of file, a lock taken -- never on the

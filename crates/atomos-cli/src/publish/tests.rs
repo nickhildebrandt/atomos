@@ -208,7 +208,7 @@ impl Link for Machine {
         let mut state = self.state.borrow_mut();
         if let Some(store) = state.store.clone() {
             let reported = store.join(super::store::REPORT).exists();
-            let held = Store::at(store, Duration::ZERO, &Moved::new()).is_err();
+            let held = Store::at(store, Duration::ZERO).is_err();
             state.held.push(held);
             state.reported.push(reported);
         }
@@ -1082,12 +1082,8 @@ fn a_version_is_pushed_and_waited_for_until_the_machine_runs_it_and_it_is_marked
         ("20240101t0000z", Boot::Good)
     );
     // Kept beside the machine's keys, whole, and nothing staged left.
-    let store = Store::at(
-        project.keys().join("published"),
-        super::store::LOCK_WAIT,
-        &Moved::new(),
-    )
-    .expect("the store");
+    let store =
+        Store::at(project.keys().join("published"), super::store::LOCK_WAIT).expect("the store");
     assert_eq!(
         store
             .kept()
@@ -1386,12 +1382,8 @@ fn a_machine_a_generation_behind_and_more_is_pushed_each_barrier_and_each_marked
             ),
         ]
     );
-    let store = Store::at(
-        project.keys().join("published"),
-        super::store::LOCK_WAIT,
-        &Moved::new(),
-    )
-    .expect("the store");
+    let store =
+        Store::at(project.keys().join("published"), super::store::LOCK_WAIT).expect("the store");
     assert_eq!(
         store
             .kept()

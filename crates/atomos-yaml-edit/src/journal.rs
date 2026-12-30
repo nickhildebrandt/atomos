@@ -54,7 +54,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::digest::SHA256;
-use atomos_syscall_process::locked::{Locked, Untaken};
+use atomos_syscall_process::locked::{Locked, Unwaited};
 
 use super::Error;
 use super::key::{JournalKey, Keyring, SEALED};
@@ -429,7 +429,10 @@ fn written_beside(directory: &Path) -> Result<Vec<OsString>, Error> {
 /// its writer is taken to run still: a writer holds one for the few
 /// milliseconds of its write, and a program another thread of the process
 /// starts holds a copy of every descriptor until it executes -- a lock
-/// held only by such a copy is let go as soon as it does.
+/// held only by such a copy is let go as soon as it does. Waited for by
+/// the kernel's own wait in a thread of its own
+/// ([`Locked::exclusive_by`]), which a recovery given up leaves blocked
+/// until the writer ends -- the command that recovers ends soon after.
 const HELD: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// What is at a name the editor writes, as recovery finds it.
@@ -458,22 +461,9 @@ fn found(path: &Path) -> Result<Found, Error> {
     if opened.uid() != atomos_syscall::process::geteuid().as_raw() {
         return Ok(Found::Foreign);
     }
-    let began = std::time::Instant::now();
-    let mut file = file;
-    let file = loop {
-        match Locked::try_exclusive(file) {
-            Err(Untaken::Held(again)) if began.elapsed() < HELD => {
-                file = again;
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/polls.tsv): a poll of the writer's lock; the event would be flock(2) waiting for \
-                              it, ended at HELD by a timer's signal"
-                )]
-                std::thread::sleep(HELD / 20);
-            }
-            Err(Untaken::Held(_)) => return Ok(Found::Held),
-            taken => break taken.map_err(|error| unrecovered(path, error.into()))?,
-        }
+    let file = match Locked::exclusive_by(file, std::time::Instant::now() + HELD) {
+        Err(Unwaited::Held(_)) => return Ok(Found::Held),
+        waited => waited.map_err(|unwaited| unrecovered(path, std::io::Error::other(unwaited)))?,
     };
     // A writer that ran still took its name away as it ended: what is
     // opened is no longer what the name says.
@@ -1682,16 +1672,12 @@ mod tests {
         std::fs::write(&journal, "no journal\n").expect("written");
         let file =
             Locked::exclusive(std::fs::File::open(&journal).expect("opened")).expect("locked");
+        // Ended while the recovery waits for its lock, or before: what was
+        // opened is no journal any more either way, and the kernel's answer
+        // to the wait comes as the lock is let go.
         let ending = {
             let journal = journal.clone();
             std::thread::spawn(move || {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "a window for the recovery to reach its wait on the journal's \
-                              lock: its refused tries are said to no one, so no event tells \
-                              that it waits"
-                )]
-                std::thread::sleep(std::time::Duration::from_millis(50));
                 std::fs::remove_file(&journal).expect("removed");
                 drop(file);
             })

@@ -194,8 +194,8 @@ pub(crate) struct Asked<'a> {
     pub(crate) key: &'a PrivateKey,
     /// How long each hop is waited for.
     pub(crate) patience: Patience,
-    /// The clock each hop's patience and the wait for the store's lock are
-    /// counted on: in `atomos publish`, the machine's own, [`Monotonic`].
+    /// The clock each hop's patience is counted on: in `atomos publish`,
+    /// the machine's own, [`Monotonic`].
     pub(crate) clock: &'a dyn Clock,
     /// Whether each hop's manifest is held back until `atomos approve`
     /// approves it (decision 0097).
@@ -337,11 +337,7 @@ pub(crate) fn published(
     );
     // One publication to the machine at a time, from what it runs to the
     // prune: its store locked for all of it.
-    let store = Store::at(
-        asked.keys.join(store::DIRECTORY),
-        store::LOCK_WAIT,
-        asked.clock,
-    )?;
+    let store = Store::at(asked.keys.join(store::DIRECTORY), store::LOCK_WAIT)?;
     // The machine first: the one meant, settled on what it runs, and back
     // in its cluster, where it is a server of one -- a run cut off while
     // it started is run again.

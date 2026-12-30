@@ -125,7 +125,6 @@ mod tests {
         let store = Store::at(
             directory.path().join("published"),
             std::time::Duration::ZERO,
-            &atomos_monotonic::Moved::new(),
         )
         .expect("the store");
         let version = "20240101t0000z";

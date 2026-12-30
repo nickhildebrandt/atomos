@@ -59,7 +59,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use atomos_syscall_process::locked::{Locked, Untaken};
+use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 /// The writer: GNU coreutils' `install`, where Debian installs it, so that
@@ -283,7 +283,7 @@ const WAITED: std::time::Duration = crate::timeout::Timeout::Start.duration();
 ///
 /// If it is not held within `waited`, or cannot be.
 fn held(path: &Path, how: Held, waited: std::time::Duration) -> Option<Locked> {
-    let mut lock = match std::fs::OpenOptions::new()
+    let lock = match std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
@@ -292,28 +292,18 @@ fn held(path: &Path, how: Held, waited: std::time::Duration) -> Option<Locked> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
         opened => opened.expect("the lock of a copy's directory"),
     };
-    let began = std::time::Instant::now();
-    let lock = loop {
-        match match how {
-            Held::Alone => Locked::try_exclusive(lock),
-            Held::Shared => Locked::try_shared(lock),
-        } {
-            Ok(held) => break held,
-            Err(Untaken::Held(again)) if began.elapsed() < waited => {
-                lock = again;
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): a poll of the lock; the event would be flock(2) waiting for it, ended at the bound by a timer's signal"
-                )]
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            Err(error) => panic!(
-                "{} not held {how:?} within {waited:?}: {}",
-                path.display(),
-                atomos_error::said(&error)
-            ),
-        }
-    };
+    let deadline = std::time::Instant::now() + waited;
+    let lock = match how {
+        Held::Alone => Locked::exclusive_by(lock, deadline),
+        Held::Shared => Locked::shared_by(lock, deadline),
+    }
+    .unwrap_or_else(|error| {
+        panic!(
+            "{} not held {how:?} within {waited:?}: {}",
+            path.display(),
+            atomos_error::said(&error)
+        )
+    });
     is_at(lock.file(), path).then_some(lock)
 }
 

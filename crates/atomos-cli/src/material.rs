@@ -29,7 +29,6 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error, bail};
 use atomos_engine::material::{Given, Material, Want};
 use atomos_secret::SecretString;
-use atomos_syscall_process::locked::{Locked, Untaken};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// Where a configuration's material is kept when nobody says otherwise.
@@ -153,15 +152,10 @@ pub(crate) fn secure_boot(
     directory: &Path,
     made_by: impl FnOnce() -> String,
 ) -> Result<(SecretString, String), Error> {
-    secure_boot_waited(
-        directory,
-        made_by,
-        crate::vault::LOCK_WAIT,
-        &atomos_monotonic::Monotonic,
-    )
+    secure_boot_waited(directory, made_by, crate::vault::LOCK_WAIT)
 }
 
-/// [`secure_boot`], a lock waited for up to `wait` on `clock`. Half a pair
+/// [`secure_boot`], a lock waited for up to `wait`. Half a pair
 /// found may be one a command is laying this moment, between its two
 /// writes, under [`SECURE_BOOT_LOCK`]: the lock is taken, shared, where it
 /// is there, and the pair looked at again, so that half a pair is said --
@@ -176,7 +170,6 @@ fn secure_boot_waited(
     directory: &Path,
     made_by: impl FnOnce() -> String,
     wait: std::time::Duration,
-    clock: &dyn atomos_monotonic::Clock,
 ) -> Result<(SecretString, String), Error> {
     let read = match pair(directory)? {
         Pair::Half { .. } => {
@@ -184,7 +177,6 @@ fn secure_boot_waited(
                 &directory.join(SECURE_BOOT_LOCK),
                 &format!("making the Secure Boot db key in {}", directory.display()),
                 wait,
-                clock,
             )?;
             pair(directory)?
         }
@@ -358,7 +350,6 @@ fn secure_boot_laid(
         &directory.join(SECURE_BOOT_LOCK),
         &format!("making the Secure Boot db key in {}", directory.display()),
         crate::vault::LOCK_WAIT,
-        &atomos_monotonic::Monotonic,
     )?;
     let (key, certificate) = (
         directory.join(SECURE_BOOT_KEY),
@@ -888,29 +879,27 @@ pub(crate) fn synced(directory: &Path) -> Result<(), Error> {
         .with_context(|| format!("syncing {}", directory.display()))
 }
 
-/// How often a lock another command holds is tried again while it is
-/// waited for ([`locked`]).
-pub(crate) const LOCK_POLL: std::time::Duration = std::time::Duration::from_millis(100);
-
 /// The lock file at `lock`, made where it is not there, taken: `flock(2)`,
 /// exclusive, on the open file -- held while what it guards is read and
 /// written, `doing` it, so that two commands at once never write over
 /// what the other kept. Let go the moment it is dropped
 /// ([`atomos_syscall_process::locked::Locked`]), whatever process carries a copy of its
-/// descriptor, or when its command ends however it ends. Waited for,
-/// tried again every [`LOCK_POLL`] on `clock` -- the machine's own,
-/// [`atomos_monotonic::Monotonic`], in a command -- for `wait` at most: a
-/// lock held past it is said rather than waited on for ever.
+/// descriptor, or when its command ends however it ends. Waited for by
+/// the kernel's own wait in a thread of its own
+/// ([`atomos_syscall_process::locked::Locked::exclusive_by`]) for `wait`
+/// at most: a lock held past it is said rather than waited on for ever.
+/// The command ends soon after: a wait given up leaves its thread blocked
+/// until the holder lets go, and the lock let go at once then.
 ///
 /// # Errors
 ///
-/// The lock file cannot be opened or locked, or another holds it past
-/// `wait`, naming it and what it guards.
+/// The lock file cannot be opened or locked, another holds it past
+/// `wait`, or no thread could be started to wait for it in -- each
+/// naming it and what it guards.
 pub(crate) fn locked(
     lock: &Path,
     doing: &str,
     wait: std::time::Duration,
-    clock: &dyn atomos_monotonic::Clock,
 ) -> Result<atomos_syscall_process::locked::Locked, Error> {
     let file = std::fs::OpenOptions::new()
         .create(true)
@@ -921,8 +910,8 @@ pub(crate) fn locked(
     waited(
         (file, lock),
         doing,
-        (wait, clock),
-        atomos_syscall_process::locked::Locked::try_exclusive,
+        wait,
+        atomos_syscall_process::locked::Locked::exclusive_by,
     )
 }
 
@@ -939,7 +928,6 @@ fn shared_if_there(
     lock: &Path,
     doing: &str,
     wait: std::time::Duration,
-    clock: &dyn atomos_monotonic::Clock,
 ) -> Result<Option<atomos_syscall_process::locked::Locked>, Error> {
     let file = match std::fs::File::open(lock) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -948,48 +936,45 @@ fn shared_if_there(
     waited(
         (file, lock),
         doing,
-        (wait, clock),
-        atomos_syscall_process::locked::Locked::try_shared,
+        wait,
+        atomos_syscall_process::locked::Locked::shared_by,
     )
     .map(Some)
 }
 
-/// How a lock file is taken: shared or exclusive, tried once.
-type Take = fn(std::fs::File) -> Result<Locked, Untaken>;
+/// How a lock file is taken, shared or exclusive, waited for until a
+/// deadline.
+type Take =
+    fn(
+        std::fs::File,
+        std::time::Instant,
+    )
+        -> Result<atomos_syscall_process::locked::Locked, atomos_syscall_process::locked::Unwaited>;
 
-/// The lock file `file`, opened at `lock`, taken by `take`: tried again
-/// every [`LOCK_POLL`] on `clock` while another command holds it, for
-/// `wait` at most ([`locked`]).
+/// The lock file `file`, opened at `lock`, taken by `take`: waited for by
+/// the kernel's own wait for `wait` at most ([`locked`]).
 ///
 /// # Errors
 ///
-/// It cannot be locked, or another holds it past `wait`.
+/// It cannot be locked, another holds it past `wait`, or no thread could
+/// be started to wait for it in.
 fn waited(
-    (mut file, lock): (std::fs::File, &Path),
+    (file, lock): (std::fs::File, &Path),
     doing: &str,
-    (wait, clock): (std::time::Duration, &dyn atomos_monotonic::Clock),
+    wait: std::time::Duration,
     take: Take,
 ) -> Result<atomos_syscall_process::locked::Locked, Error> {
-    let began = clock.now();
-    loop {
-        match take(file) {
-            Ok(held) => return Ok(held),
-            Err(atomos_syscall_process::locked::Untaken::Held(again)) => {
-                anyhow::ensure!(
-                    clock.now().duration_since(began) < wait,
-                    "{} is held by another command {doing}, and was not let go within {} \
-                     seconds: a lock is let go when its command ends, so one is still running \
-                     -- let it finish, or stop it, and run this again",
-                    lock.display(),
-                    wait.as_secs()
-                );
-                file = again;
-                clock.pause(LOCK_POLL);
-            }
-            Err(atomos_syscall_process::locked::Untaken::Failed(error)) => {
-                return Err(error).with_context(|| format!("locking {}", lock.display()));
-            }
-        }
+    match take(file, std::time::Instant::now() + wait) {
+        Err(atomos_syscall_process::locked::Unwaited::Held(_)) => Err(anyhow::anyhow!(
+            "{} is held by another command {doing}, and was not let go within {} seconds: a \
+             lock is let go when its command ends, so one is still running -- let it finish, \
+             or stop it, and run this again",
+            lock.display(),
+            wait.as_secs()
+        )),
+        // Taken, or not waited for: a thread refused said as such, not as a
+        // lock held.
+        waited => waited.with_context(|| format!("locking {}", lock.display())),
     }
 }
 
@@ -1005,12 +990,9 @@ fn forbidden_writers(group: u32, own: u32) -> u32 {
 pub(crate) mod tests {
     //! The directory, and the one thing that must never happen to it.
 
-    use std::cell::{Cell, RefCell};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use atomos_engine::material::{Material, Want};
-    use atomos_monotonic::{Clock, Moved, Now};
-    use atomos_syscall_process::Errno;
 
     use super::{
         SECURE_BOOT_CERTIFICATE, SECURE_BOOT_KEY, beside, forbidden_writers, given, keep,
@@ -1018,96 +1000,49 @@ pub(crate) mod tests {
         secure_boot_made,
     };
 
-    /// A clock of a lock's test that lets go what holds the lock -- the lock
-    /// itself, or what keeps it -- at the first pause of the wait it counts: the moment the second locker, having
-    /// found the lock held, pauses before it tries again. So the wait is
-    /// seen to happen by its own event -- not assumed of a head start, which
-    /// a loaded machine may spend before the second locker asks -- and how
-    /// often it paused is counted.
-    pub(crate) struct LettingGo<Holding> {
-        /// What holds the lock, until the first pause.
-        held: RefCell<Option<Holding>>,
-        /// The time, moved by the pauses alone.
-        clock: Moved,
-        /// How often the wait paused.
-        paused: Cell<u32>,
-    }
-
-    impl<Holding> LettingGo<Holding> {
-        /// A clock that lets `held` go at the first pause.
-        pub(crate) fn of(held: Holding) -> Self {
-            Self {
-                held: RefCell::new(Some(held)),
-                clock: Moved::new(),
-                paused: Cell::new(0),
-            }
-        }
-
-        /// How often the wait paused, and how long it took on this clock.
-        pub(crate) fn waited(&self) -> (u32, Duration) {
-            (self.paused.get(), self.clock.passed())
-        }
-    }
-
-    impl<Holding> std::fmt::Debug for LettingGo<Holding> {
-        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            // What holds the lock is the test's, and says nothing here.
-            formatter
-                .debug_struct("LettingGo")
-                .field("clock", &self.clock)
-                .field("paused", &self.paused)
-                .finish_non_exhaustive()
-        }
-    }
-
-    impl<Holding> Now for LettingGo<Holding> {
-        fn now(&self) -> Instant {
-            self.clock.now()
-        }
-
-        fn monotonic(&self) -> Result<Duration, Errno> {
-            self.clock.monotonic()
-        }
-
-        fn boot(&self) -> Result<Duration, Errno> {
-            self.clock.boot()
-        }
-    }
-
-    impl<Holding> Clock for LettingGo<Holding> {
-        fn pause(&self, pause: Duration) {
-            self.paused.set(self.paused.get() + 1);
-            drop(self.held.borrow_mut().take());
-            self.clock.pause(pause);
-        }
+    /// What `waiting` answers -- a lock's wait, run on a thread of its own
+    /// -- with `held`, what holds the lock, let go while it runs: whether
+    /// it asked before the lock was let go or after, it is answered by the
+    /// kernel's own wait ([`atomos_syscall_process::locked::Locked::exclusive_by`])
+    /// well before its deadline.
+    pub(crate) fn let_go_while_waited<T: Send>(
+        held: impl Sized,
+        waiting: impl FnOnce() -> T + Send,
+    ) -> T {
+        std::thread::scope(|scope| {
+            let waiter = scope.spawn(waiting);
+            drop(held);
+            waiter.join().expect("the waiter")
+        })
     }
 
     #[test]
-    fn a_lock_held_past_its_wait_is_tried_again_every_poll_and_said_at_the_wait_s_end() {
+    fn a_lock_held_past_its_wait_is_said_and_one_let_go_while_waited_for_is_taken() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let lock = temporary.path().join("lock");
-        let clock = Moved::new();
-        let held = super::locked(&lock, "doing it", Duration::ZERO, &clock).expect("taken");
-        // Held for ever: tried again every poll, said once the wait is over,
-        // to the poll -- the wait on a clock only its pauses move.
-        let wait = 20 * super::LOCK_POLL;
+        let held = super::locked(&lock, "doing it", Duration::ZERO).expect("taken");
+        // Held past the wait: said once it is over.
         let said = atomos_error::said(
-            super::locked(&lock, "doing it", wait, &clock)
+            super::locked(&lock, "doing it", Duration::ZERO)
                 .expect_err("held")
                 .as_ref(),
         );
         assert!(
             said.starts_with(&format!(
-                "{} is held by another command doing it, and was not let go within 2 seconds",
+                "{} is held by another command doing it, and was not let go within 0 seconds",
                 lock.display()
             )),
             "{said}"
         );
-        assert_eq!(clock.passed(), wait);
-        // Let go at the first pause: taken on the next try, one poll later.
-        let letting_go = LettingGo::of(held);
-        super::locked(&lock, "doing it", wait, &letting_go).expect("taken once let go");
-        assert_eq!(letting_go.waited(), (1, super::LOCK_POLL));
+        // Let go while the second waits for it: taken as it is let go.
+        let_go_while_waited(held, || {
+            super::locked(
+                &lock,
+                "doing it",
+                atomos_testkit::timeout::Timeout::Answer.duration(),
+            )
+        })
+        .expect("taken once let go");
     }
 
     /// A directory of its own per test, not made yet: `keys` in a temporary
@@ -1784,7 +1719,7 @@ pub(crate) mod tests {
     }
 
     /// The second of the pair's two writes, as a maker does it, and the
-    /// lock it holds let go after: what a [`LettingGo`] holds.
+    /// lock it holds let go after: what [`let_go_while_waited`] lets go.
     struct Laying<'a> {
         /// Where the certificate is written.
         certificate: &'a std::path::Path,
@@ -1806,8 +1741,9 @@ pub(crate) mod tests {
         // pair, between its two writes: the key there, its certificate not
         // yet, the lock held. The build waits for the lock and reads the
         // whole pair; it never tells the person to delete a key being made
-        // (finding folds2-dblock-1). The maker writes the certificate and
-        // lets go at the build's first pause: the build is seen to wait.
+        // (finding folds2-dblock-1). Held past the build's wait, the lock
+        // is said, not the half; the maker writes the certificate and lets
+        // go while the build waits: the build reads the whole pair.
         use std::os::unix::fs::PermissionsExt as _;
 
         let directory = Directory::new("being-laid");
@@ -1818,41 +1754,51 @@ pub(crate) mod tests {
         );
         let lock = directory.path.join(super::SECURE_BOOT_LOCK);
         let (laid, its) = a_pair();
-        let held = super::locked(&lock, "laying it", Duration::ZERO, &Moved::new()).expect("taken");
+        let held = super::locked(&lock, "laying it", Duration::ZERO).expect("taken");
         std::fs::write(&key, laid.expose_secret()).expect("the first half");
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
-        let letting_go = LettingGo::of(Laying {
+        let laying = Laying {
             certificate: &certificate,
             contents: &its,
             _held: held,
-        });
-        let (read, read_with) = super::secure_boot_waited(
-            &directory.path,
-            String::new,
-            20 * super::LOCK_POLL,
-            &letting_go,
-        )
-        .map_err(|error| atomos_error::said(error.as_ref()))
+        };
+        let said = super::secure_boot_waited(&directory.path, String::new, Duration::ZERO)
+            .expect_err("held");
+        let said = atomos_error::said(said.as_ref());
+        assert!(
+            said.starts_with(&format!(
+                "{} is held by another command making the Secure Boot db key in {}, and was \
+                 not let go within 0 seconds",
+                lock.display(),
+                directory.path.display()
+            )),
+            "{said}"
+        );
+        let (read, read_with) = let_go_while_waited(laying, || {
+            super::secure_boot_waited(
+                &directory.path,
+                String::new,
+                atomos_testkit::timeout::Timeout::Answer.duration(),
+            )
+            .map_err(|error| atomos_error::said(error.as_ref()))
+        })
         .expect("the whole pair");
         assert_eq!(
             (read.expose_secret(), read_with.as_str()),
             (laid.expose_secret(), its.as_str()),
             "the pair as it was laid"
         );
-        assert_eq!(letting_go.waited(), (1, super::LOCK_POLL));
         // Half a pair no command lays -- its lock free, or never taken -- is
         // said at once, with its way out, and a read makes no lock file.
         std::fs::remove_file(&certificate).expect("lost");
-        let clock = Moved::new();
-        let said = super::secure_boot_waited(&directory.path, String::new, Duration::ZERO, &clock)
+        let said = super::secure_boot_waited(&directory.path, String::new, Duration::ZERO)
             .expect_err("half");
         assert_eq!(atomos_error::said(said.as_ref()), half(&key, &certificate));
         std::fs::remove_file(&lock).expect("removed");
-        let said = super::secure_boot_waited(&directory.path, String::new, Duration::ZERO, &clock)
+        let said = super::secure_boot_waited(&directory.path, String::new, Duration::ZERO)
             .expect_err("half");
         assert_eq!(atomos_error::said(said.as_ref()), half(&key, &certificate));
         assert!(!lock.exists(), "a read makes no lock");
-        assert_eq!(clock.passed(), Duration::ZERO, "nothing waited for");
     }
 
     #[test]
@@ -2049,13 +1995,7 @@ pub(crate) mod tests {
         );
         let lock = missing.join("lock");
         let unopened = said(
-            super::locked(
-                &lock,
-                "doing it",
-                std::time::Duration::ZERO,
-                &atomos_monotonic::Monotonic,
-            )
-            .expect_err("not there"),
+            super::locked(&lock, "doing it", std::time::Duration::ZERO).expect_err("not there"),
         );
         assert!(
             unopened.starts_with(&format!("opening {}: ", lock.display())),

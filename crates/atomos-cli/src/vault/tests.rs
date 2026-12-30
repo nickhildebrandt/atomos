@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::password::Cost;
-use atomos_monotonic::Moved;
 use atomos_secret::{Buffer, SecretBox};
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::compartment::{Body, Compartment};
@@ -20,7 +19,7 @@ use super::{
     made_by, names, of_the_machine, opened, opened_as_read, read_secret, rename, secret_of, set,
     shadow, strong, verify, witness, witnessed_as_kept,
 };
-use crate::material::tests::LettingGo;
+use crate::material::tests::let_go_while_waited;
 
 /// What `strong` says of `passphrase`: `None` where it is taken.
 fn judged(passphrase: &str) -> Option<String> {
@@ -289,10 +288,10 @@ fn a_vault_held_to_a_list_one_removed_themselves_from_keeps_that_list() {
 fn a_vault_s_lock_held_by_another_is_said_by_its_file_when_the_wait_is_over() {
     let (at, project, ..) = a_project_s_vault();
     let project = beside(&project);
-    let held = locked(&project, std::time::Duration::ZERO, &Moved::new()).expect("taken");
+    let held = locked(&project, std::time::Duration::ZERO).expect("taken");
     let said = format!(
         "{:#}",
-        locked(&project, std::time::Duration::ZERO, &Moved::new()).expect_err("held")
+        locked(&project, std::time::Duration::ZERO).expect_err("held")
     );
     assert!(
         said.contains(&format!(
@@ -302,19 +301,18 @@ fn a_vault_s_lock_held_by_another_is_said_by_its_file_when_the_wait_is_over() {
         "{said}"
     );
     drop(held);
-    locked(&project, std::time::Duration::ZERO, &Moved::new()).expect("let go, and taken again");
+    locked(&project, std::time::Duration::ZERO).expect("let go, and taken again");
 }
 
 #[test]
 fn a_vault_s_lock_held_by_another_is_waited_for_and_taken_once_it_is_let_go() {
     let (_at, project, ..) = a_project_s_vault();
     let project = beside(&project);
-    let held = locked(&project, std::time::Duration::ZERO, &Moved::new()).expect("taken");
-    // Let go the moment the second, having found it held, pauses: the
-    // wait seen by its own event, and taken on the next try.
-    let letting_go = LettingGo::of(held);
-    locked(&project, super::LOCK_WAIT, &letting_go).expect("waited for, and taken once let go");
-    assert_eq!(letting_go.waited(), (1, crate::material::LOCK_POLL));
+    let held = locked(&project, std::time::Duration::ZERO).expect("taken");
+    // Let go while the second waits for it: answered by the kernel's own
+    // wait, well before its deadline.
+    let_go_while_waited(held, || locked(&project, super::LOCK_WAIT))
+        .expect("waited for, and taken once let go");
 }
 
 /// A project's file in a directory of its own, and no vault beside it.
@@ -1294,8 +1292,7 @@ fn a_witness_that_cannot_be_looked_at_is_said_and_nothing_is_made() {
 fn a_first_build_whose_vault_cannot_be_written_keeps_nothing_and_no_witness() {
     use std::os::unix::fs::PermissionsExt as _;
     let (at, project, theirs, key) = a_project_s_vault();
-    locked(&beside(&project), std::time::Duration::ZERO, &Moved::new())
-        .expect("the lock's file made");
+    locked(&beside(&project), std::time::Duration::ZERO).expect("the lock's file made");
     let directory = std::fs::Permissions::from_mode;
     std::fs::set_permissions(at.path(), directory(0o500)).expect("read-only");
     let stopped = of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&["tsig"]))

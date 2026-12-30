@@ -197,7 +197,7 @@ pub(crate) fn of(project: &str, machine: &str, keys: &Path) -> Result<Field, Err
         return Ok(Field::NotAsked(Unasked::Unpublished));
     }
     let lock = at.join(store::LOCK);
-    let store = match Store::at(at, std::time::Duration::ZERO, &atomos_monotonic::Monotonic) {
+    let store = match Store::at(at, std::time::Duration::ZERO) {
         Ok(store) => store,
         Err(refused) => {
             return Ok(Field::NotAsked(if held(&lock) {
@@ -322,7 +322,6 @@ fn held_to_its_record(
 pub(crate) mod tests {
     use std::path::{Path, PathBuf};
 
-    use atomos_monotonic::Moved;
     use atomos_update::report::{Admission, Boot, Rejoin, Report};
     use proptest::prelude::{any, prop_assert_eq, proptest};
 
@@ -331,7 +330,7 @@ pub(crate) mod tests {
 
     /// The store of `gw` whose keys are `keys`, taken.
     fn store(keys: &Path) -> Store {
-        Store::at(keys.join("published"), LOCK_WAIT, &Moved::new()).expect("the store")
+        Store::at(keys.join("published"), LOCK_WAIT).expect("the store")
     }
 
     /// The version `version` kept in the store of `keys` as a publication

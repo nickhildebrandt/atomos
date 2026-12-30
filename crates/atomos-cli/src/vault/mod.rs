@@ -303,7 +303,7 @@ impl Guard {
             directory: !keys.exists(),
             lock: !keys.join(LOCK).exists(),
         };
-        let lock = locked(&path, LOCK_WAIT, &atomos_monotonic::Monotonic)?;
+        let lock = locked(&path, LOCK_WAIT)?;
         let read = match std::fs::read_to_string(&path) {
             Ok(read) => Some(read),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -2273,8 +2273,8 @@ const LOCK: &str = "vault.lock";
 /// two builds at once -- two machines of one project -- never write over
 /// what the other kept, and a second root is never made beside a first one
 /// every machine already trusts ([`crate::material::locked`]). Let go the
-/// moment it is dropped. Waited for, polled on `clock`, for `wait` at
-/// most.
+/// moment it is dropped. Waited for, by the kernel's own wait in a thread
+/// of its own, for `wait` at most.
 ///
 /// # Errors
 ///
@@ -2283,7 +2283,6 @@ const LOCK: &str = "vault.lock";
 fn locked(
     path: &Path,
     wait: std::time::Duration,
-    clock: &dyn atomos_monotonic::Clock,
 ) -> Result<atomos_syscall_process::locked::Locked, Error> {
     let keys = crate::material::beside(path);
     crate::material::make(&keys)?;
@@ -2291,7 +2290,6 @@ fn locked(
         &keys.join(LOCK),
         &format!("writing {} of this project", path.display()),
         wait,
-        clock,
     )
 }
 
