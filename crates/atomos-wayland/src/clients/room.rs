@@ -22,7 +22,11 @@
 //! of room is a connection that takes nothing any more -- its peer shut its
 //! reading or reset it, or the client was ended -- : the client is ended,
 //! so that it is forgotten by the next dispatch instead of awaited for room
-//! it never has.
+//! it never has. All but one that the kernel refused the descriptors it
+//! carries, its user's count in flight past the compositor's limit
+//! (`ETOOMANYREFS`, rulebook R22.64): no fault of the client's, which is
+//! not ended, nor awaited for room its socket has but cannot use; what
+//! waits for it goes at a flush after the count fell.
 //!
 //! A connection becomes writable when its peer reads, which only the kernel
 //! sees: each connection is watched by an epoll instance of its own from
@@ -80,19 +84,49 @@ impl Waker {
         )
     }
 
-    /// `socket`, watched, awaited for room or no longer: whether the
-    /// kernel took the change. `EPOLL_CTL_MOD` fails only for a descriptor
-    /// not watched (`ENOENT`) or flags it refuses (`EINVAL`), neither of
-    /// which this is -- every connection is watched from its insertion to
-    /// its end, which closes it -- and a change not taken is asked again
-    /// the next turn.
-    pub(super) fn awaited(&self, socket: &UnixStream, awaited: bool) -> bool {
+    /// `socket`, watched, awaited for room (level-triggered), for its
+    /// peer's reading while something waits for it ([`super::passing`]:
+    /// by its edge, told once each time the peer's reading lets go of what
+    /// it was sent), or for nothing: whether the kernel took the change,
+    /// as the kernel takes a change of a descriptor watched:
+    /// `EPOLL_CTL_MOD` fails only for a descriptor not watched (`ENOENT`) or
+    /// flags it refuses (`EINVAL`), neither of which this is -- every
+    /// connection is watched from its insertion to its end, which closes it
+    /// -- and a change not taken is asked again the next turn. Room
+    /// awaited stands above reading: a connection that has room is woken
+    /// for until it has none.
+    pub(super) fn watched(&self, socket: &UnixStream, awaited: bool, reading: bool) -> bool {
         let flags = if awaited {
             EventFlags::OUT
+        } else if reading {
+            EventFlags::OUT | EventFlags::EDGE
         } else {
             EventFlags::empty()
         };
         epoll::modify(&self.epoll, socket, Event { flags, data: 0 }).is_ok()
+    }
+
+    /// What the edges of the `watched` connections told taken, so that the
+    /// instance's descriptor is not readable for them again: an edge stays
+    /// on the instance's list of what is ready until a wait reports it.
+    /// One wait with room for every connection watched reports each once;
+    /// what is watched for room is told again by the next, as long as it
+    /// has room. A wait that fails takes nothing, and is asked again by the
+    /// next dispatch.
+    pub(super) fn drained(&self, watched: usize) {
+        let mut events = epoll::Events::with_capacity(watched.max(1));
+        let look = Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        let _ = epoll::wait(&self.epoll, &mut events, Some(&look));
+    }
+
+    /// `socket` watched no more, as though the kernel had refused to
+    /// watch it: a test's, so that a change of it fails (`ENOENT`).
+    #[cfg(test)]
+    pub(super) fn forget(&self, socket: &UnixStream) {
+        let _ = epoll::delete(&self.epoll, socket);
     }
 
     /// The descriptor readable while a connection watched has room.
@@ -105,18 +139,24 @@ impl Waker {
 /// duplicates, takes now without waiting: a quarter of the socket's send
 /// buffer where the backend writes all it holds for it and the socket polls
 /// writable, asked without a wait; none otherwise. A flush that fails
-/// other than for want of room ends the client. An answer the kernel
+/// other than for want of room ends the client -- but for the kernel's
+/// refusal of the descriptors it carries, its user's count in flight past
+/// the compositor's limit (`ETOOMANYREFS`, rulebook R22.64), no fault of
+/// the client's: `None` then, the client not ended. An answer the kernel
 /// refuses -- of `poll` or of the buffer's size, neither of which fails
 /// for a socket open -- is no room this turn, asked again the next.
-pub(super) fn room(display: &DisplayHandle, id: &ClientId, socket: &UnixStream) -> usize {
+pub(super) fn room(display: &DisplayHandle, id: &ClientId, socket: &UnixStream) -> Option<usize> {
     match display.backend_handle().flush(Some(id)) {
         Ok(()) => {}
-        Err(error) if error.kind() == ErrorKind::WouldBlock => return 0,
+        Err(error) if error.kind() == ErrorKind::WouldBlock => return Some(0),
+        Err(error) if error.raw_os_error() == Some(Errno::TOOMANYREFS.raw_os_error()) => {
+            return None;
+        }
         Err(_) => {
             display
                 .backend_handle()
                 .kill_client(id, DisconnectReason::ConnectionClosed);
-            return 0;
+            return Some(0);
         }
     }
     let mut asked = [PollFd::new(socket, PollFlags::OUT)];
@@ -126,9 +166,9 @@ pub(super) fn room(display: &DisplayHandle, id: &ClientId, socket: &UnixStream) 
     };
     let writable = atomos_syscall::event::poll(&mut asked, Some(&now))
         .is_ok_and(|_| asked[0].revents().contains(PollFlags::OUT));
-    if writable {
+    Some(if writable {
         socket_send_buffer_size(socket).map_or(0, |size| size / 4)
     } else {
         0
-    }
+    })
 }
