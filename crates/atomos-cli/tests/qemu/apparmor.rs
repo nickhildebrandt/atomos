@@ -37,14 +37,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use atomos_config::schema::telemetry::SECURITY_UNIT;
 use atomos_modules::systemd::TRACE_FORM;
 use atomos_test_image::fitting::Laid;
 use atomos_test_world::refusal::{Fields, Record};
 use atomos_testkit::qemu::workspace;
+use atomos_testkit::received::Received;
 
 use crate::acceptance::building::{laying, output};
 use crate::acceptance::desktop::{DesktopMachine, PROCESSORS, a_desktop_built, a_desktop_started};
-use crate::acceptance::pooled::{pooled_built_laying_as, pooled_started_as};
+use crate::acceptance::pooled::{as_root, pooled_built_laying_as, pooled_started_as};
+use crate::acceptance::shipped::{
+    another_project_s_root, certified_by_the_world, securing_built, shipping_started, taken_until,
+};
 use crate::common::fixtures::PROVIDING;
 use crate::{Timeout, plain, tail};
 
@@ -170,6 +175,69 @@ fn a_desktop_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
     } = a_desktop_started(&at, &at, &key, PROCESSORS).session();
     machine.judged_by_its_journal(BY_THE_JOURNAL);
     let said = plain(told.said());
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    held_to_the_trace(&at, &debian_s, &profiles, &said);
+}
+
+/// Verifies: STD-SEC-38, M4.9, M7.55. Technique: scenario. Oracle:
+/// reference.
+///
+/// A machine that ships its journal and its security events -- the
+/// shipping machine, its project naming a security receiver beside its
+/// journal's: the test's own two, on the host, each reached by its name,
+/// which the shipper asks the machine's resolver for -- started as the
+/// router is: every profile its image carries compiled and loaded in
+/// complain mode inside it, the security shipper's enforced one among
+/// them; root logged in, a session logind says and the security shipper
+/// sends, until the SIEM takes it; and every system service's access
+/// beyond its profile one the trace checked in holds -- the shippers'
+/// lookups of their receivers' names among them.
+#[test]
+fn a_shipping_machine_s_profiles_load_in_its_guest_and_its_shippers_keep_to_the_trace() {
+    let debian_s = atomos_testkit::oracle::path(PROFILES);
+    let at = workspace();
+    let (world, world_key) = certified_by_the_world();
+    let elsewhere = another_project_s_root();
+    let received = Received::start(world.as_bytes(), world_key.as_bytes(), elsewhere.as_bytes());
+    let siem = Received::start(world.as_bytes(), world_key.as_bytes(), elsewhere.as_bytes());
+    let built = securing_built(&at, received.address().port(), siem.address().port());
+    let (certificate, key) = &built.receiver;
+    received.asking(
+        certificate.as_bytes(),
+        key.as_bytes(),
+        built.roots.as_bytes(),
+    );
+    let (certificate, key) = built
+        .siem
+        .as_ref()
+        .expect("the security receiver's certificate");
+    siem.asking(
+        certificate.as_bytes(),
+        key.as_bytes(),
+        built.roots.as_bytes(),
+    );
+    let profiles = listed_in_the_system(&at, PROFILES.trim_start_matches('/'));
+    let security = SECURITY_UNIT.trim_end_matches(".service");
+    assert!(
+        profiles.iter().any(|profile| profile == security),
+        "the image lays no profile of {SECURITY_UNIT}: {profiles:?}"
+    );
+    let (mut machine, port) = shipping_started(&at, &built, &laid_for_the_trace(&profiles));
+    machine.judged_by_its_journal(BY_THE_JOURNAL);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 2));
+    // Root's login: a session logind says, which the security shipper
+    // sends to the SIEM it looked up by its name.
+    as_root(port, &at.join("keys/ssh-root"), "true");
+    taken_until(
+        &siem,
+        &machine,
+        Timeout::Boot.duration(),
+        ("the SIEM takes a security event", |records: &[_]| {
+            !records.is_empty()
+        }),
+    );
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
