@@ -67,7 +67,7 @@ fn the_service_ends_when_idle_and_not_while_a_job_is_left() {
     let id = job_id(&ask(request(0x0005, "office", Vec::new(), Vec::new(), b"")));
     #[expect(
         clippy::disallowed_methods,
-        reason = "three quiet spans given the service to end: a step not taken says nothing, so its absence is read after a span"
+        reason = "test subject: three quiet spans given the service to end: a step not taken says nothing, so its absence is read after a span"
     )]
     std::thread::sleep(IDLE * 3);
     assert!(
@@ -269,7 +269,7 @@ fn a_head_said_a_byte_at_a_time_ends_its_connection_after_one_quiet_span() {
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "a head's bytes sent a third of a quiet span apart, the test's subject: the connection ends after one quiet span however its bytes trickle"
+            reason = "test subject: a head's bytes sent a third of a quiet span apart, the test's subject: the connection ends after one quiet span however its bytes trickle"
         )]
         std::thread::sleep(IDLE / 3);
     }
@@ -301,7 +301,7 @@ fn a_document_that_streams_slowly_is_printed_whole() {
     for piece in PAGE.chunks(PAGE.len().div_ceil(4)) {
         #[expect(
             clippy::disallowed_methods,
-            reason = "a document's pieces sent half a quiet span apart, the test's subject: a document that streams slowly is printed whole"
+            reason = "test subject: a document's pieces sent half a quiet span apart, the test's subject: a document that streams slowly is printed whole"
         )]
         std::thread::sleep(IDLE / 2);
         std::io::Write::write_all(&mut ours, piece).expect("sent");

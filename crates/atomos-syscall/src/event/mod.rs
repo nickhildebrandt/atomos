@@ -199,7 +199,7 @@ pub(crate) mod tests {
                 // The waits' own schedule: from the first moment on.
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "the case's subject: signals at the moments the case drew, which no event marks"
+                    reason = "test subject: signals at the moments the case drew, which no event marks"
                 )]
                 std::thread::sleep(moment.saturating_sub(started.elapsed()));
                 crate::process::pidfd_send_signal(&thread, Signal::USR1).expect("sent");
@@ -277,7 +277,7 @@ pub(crate) mod tests {
             }));
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the case's subject: a wait that lasts a millisecond, whose time the next is handed less of"
+                reason = "test subject: a wait that lasts a millisecond, whose time the next is handed less of"
             )]
             std::thread::sleep(Duration::from_millis(1));
             answers.next().expect("an answer for each call")

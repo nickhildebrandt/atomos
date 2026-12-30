@@ -199,7 +199,7 @@ pub(crate) fn frames_of_a_session(
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             #[expect(
                 clippy::disallowed_methods,
-                reason = "typing's pace: a person's gap between two keys, part of what the frames are measured under"
+                reason = "human time: typing's pace: a person's gap between two keys, part of what the frames are measured under"
             )]
             std::thread::sleep(KEY_GAP);
         }
@@ -208,7 +208,7 @@ pub(crate) fn frames_of_a_session(
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         #[expect(
             clippy::disallowed_methods,
-            reason = "typing's pace: a person's gap between two keys, part of what the frames are measured under"
+            reason = "human time: typing's pace: a person's gap between two keys, part of what the frames are measured under"
         )]
         std::thread::sleep(KEY_GAP);
     }

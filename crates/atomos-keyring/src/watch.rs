@@ -32,16 +32,21 @@
 //! the device vault, and restarts the member's DHCP server to take it.
 
 use std::collections::BTreeMap;
+use std::convert::Infallible;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, SystemTime};
 
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_dbus::connection::{Connection, REPLY_TIMEOUT};
+use atomos_event_loop::{Error as Refused, WallTimer, WallWake};
 use atomos_journal::message::keyring::{
     KEYRING_INTERMEDIATE_NOT_ISSUED, KEYRING_ISSUED_AGAIN, KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
     KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING, KEYRING_UNIT_NOT_RESTARTED, KEYRING_UNIT_RESTARTED,
+    KEYRING_WATCH_STOPPED,
 };
 use atomos_journal::{Priority, Said};
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::io::retry_on_intr;
 use atomos_systemd_client::Error;
 use atomos_systemd_client::manager::{self, Mode};
 use atomos_vault::Vault;
@@ -260,18 +265,74 @@ impl Watch {
 
 /// Keeps watch: looks now and as often as its periods say after -- every
 /// [`EVERY`], as shipped -- for as long as the keyring runs, and says what
-/// it sees in the journal.
-pub fn keep(mut watch: Watch) -> ! {
+/// it sees in the journal; and looks at once as the clock is set, so that a
+/// step of the clock past a certificate's end is seen as it is made, not a
+/// period later. It waits on atomos-event-loop's [`WallTimer`], the one
+/// timer of the wall clock, made on the watch's own thread, as the timer is
+/// its thread's. Where the kernel refuses the timer, which it does not
+/// refuse a timer of the keyring's own armed for a moment of the clock, the
+/// watch says so in the journal (`keyring-watch-stopped`) and stops.
+pub fn keep(watch: Watch) {
+    kept_until(watch, waited);
+}
+
+/// [`keep`] with the wait `wait` between two looks: the tests' way to the
+/// watch's stop.
+fn kept_until(watch: Watch, wait: fn(&WallTimer) -> Result<WallWake, Refused>) {
+    let Err(refused) = WallTimer::new().and_then(|wall| watching(watch, &wall, wait));
+    atomos_journal::say(
+        Priority::Critical,
+        &KEYRING_WATCH_STOPPED,
+        format!(
+            "the watch of the certificates stopped: the wall clock's timer was refused: {}",
+            atomos_error::said(&refused)
+        ),
+    );
+}
+
+/// [`keep`]'s looks, each followed by `wait` on `wall`, until the kernel
+/// refuses the timer.
+///
+/// # Errors
+///
+/// What the kernel answered where the timer could not be armed or waited
+/// on.
+fn watching(
+    mut watch: Watch,
+    wall: &WallTimer,
+    wait: fn(&WallTimer) -> Result<WallWake, Refused>,
+) -> Result<Infallible, Refused> {
     loop {
+        // Armed before the look reads the clock: a step of the clock after
+        // that reading wakes the wait, and one before it is in the look.
+        wall.arm(SystemTime::now() + watch.periods.every())?;
         for (priority, message, line) in watch.look(SystemTime::now()) {
             atomos_journal::say(priority, message, line);
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the watch looks again after its period, as its periods say: what it looks \
-                      at, the ends of certificates, comes with the clock, which no event marks"
-        )]
-        std::thread::sleep(watch.periods.every());
+        wait(wall)?;
+    }
+}
+
+/// The wait for what wakes `wall`: its moment come, or the clock set
+/// ([`WallWake`]). Its descriptor does not block, so the wait is `poll(2)`
+/// until it is readable, and its read tells what woke it; a read that tells
+/// nothing -- a moment spent as the clock was set -- waits again.
+///
+/// # Errors
+///
+/// What the kernel answered.
+fn waited(wall: &WallTimer) -> Result<WallWake, Refused> {
+    loop {
+        retry_on_intr(|| {
+            atomos_syscall::event::poll(&mut [PollFd::new(wall, PollFlags::IN)], None)
+        })
+        .map_err(|errno| Refused::Kernel {
+            call: "poll",
+            errno,
+        })?;
+        if let Some(woke) = wall.read()? {
+            return Ok(woke);
+        }
     }
 }
 
@@ -367,10 +428,59 @@ fn restart(bus: Option<&str>, unit: &str) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
     use atomos_journal::message::keyring::{KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING};
 
-    use super::{DAY, Validity, due, root};
+    use super::{
+        Arc, DAY, Issued, Refused, RwLock, Table, Validity, Vault, WallTimer, WallWake, Watch, due,
+        kept_until, root, waited,
+    };
     use crate::periods::Periods;
+
+    /// Boundary values of the moment the watch waits for on the wall
+    /// clock: the moment now and one long gone by -- the epoch -- each end
+    /// the wait at once, as due at that moment, and the timer waits again
+    /// after (oracle: `timerfd_settime(2)`, a moment of the clock already
+    /// gone by runs out at once).
+    #[test]
+    fn a_moment_gone_by_wakes_the_watch_at_once() {
+        let wall = WallTimer::new().expect("a timer");
+        for due in [SystemTime::now(), UNIX_EPOCH, SystemTime::now()] {
+            wall.arm(due).expect("armed");
+            assert_eq!(waited(&wall).expect("woken"), WallWake::Due(due), "{due:?}");
+        }
+    }
+
+    /// Error path of the wait between two looks: a wait the kernel refuses
+    /// stops the watch after its first look, rather than look on with no
+    /// wait between; the timer itself, armed and read, is atomos-event-loop's
+    /// and tested there (oracle: the keyring's own contract, said in
+    /// `keyring-watch-stopped`).
+    #[test]
+    fn a_wait_the_kernel_refuses_stops_the_watch_after_its_look() {
+        let vault = Arc::new(
+            Vault::create(
+                &atomos_secret::SecretBox::new(Box::from("a long passphrase")),
+                atomos_cryptography::password::Cost::FLOOR,
+            )
+            .expect("a vault"),
+        );
+        let watch = Watch::new(
+            Table::default(),
+            Arc::clone(&vault),
+            Arc::new(RwLock::new(Issued::default())),
+            Periods::Shipped,
+            Some(atomos_testkit::bus::CLOSED.to_owned()),
+        );
+        kept_until(watch, |wall| {
+            assert!(wall.moment().is_some(), "armed before the look");
+            Err(Refused::Kernel {
+                call: "poll",
+                errno: atomos_syscall_process::Errno::BADF,
+            })
+        });
+    }
 
     #[test]
     fn the_root_is_said_to_end_from_sixty_days_before_and_every_day_after() {

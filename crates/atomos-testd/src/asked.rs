@@ -372,7 +372,7 @@ fn opened_at(port: &std::path::Path) -> Option<Line<std::io::BufReader<std::fs::
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "the port opened again after a refused open: virtio_console refuses a port \
+            reason = "debt (ci/polls.tsv): the port opened again after a refused open: virtio_console refuses a port \
                       another opener holds or one not yet set up, and says nothing when it may \
                       be opened"
         )]
