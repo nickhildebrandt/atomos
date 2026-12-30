@@ -23,7 +23,8 @@
 //! does by chance, every time. A datagram of the living test is the
 //! control: journald names its group where its sender is there to read.
 //! Oracle: journald's own fields, `_SYSTEMD_CGROUP` and `_SYSTEMD_UNIT`,
-//! as `journalctl -o export` gives them.
+//! as `journalctl -o export` gives them, read by the one reader of the
+//! export format ([`atomos_journal_export`]).
 
 use std::io::Write as _;
 use std::os::unix::net::UnixStream;
@@ -34,7 +35,7 @@ use std::time::Duration;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
 use atomos_journal::{Journal as _, Priority, STREAM, System, say};
-use atomos_testkit::held_journald::{Held, exported, field_of};
+use atomos_testkit::held_journald::{Held, field_of};
 use atomos_testkit::processes::Followed;
 use atomos_testkit::timeout::Timeout;
 
@@ -127,11 +128,12 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
         Stdio::from(std::os::fd::OwnedFd::from(stream)),
     );
     let export = journald.released();
-    let entries = exported(&export);
+    let entries = atomos_journal_export::entries(&export);
+    let shown = String::from_utf8_lossy(&export);
     let said = |message: &str, field: &str| field_of(&entries, message, field);
     assert!(
         said("said by the socket, still there", "_SYSTEMD_CGROUP").is_some(),
-        "a living sender's group is named:\n{export}"
+        "a living sender's group is named:\n{shown}"
     );
     assert_eq!(
         (
@@ -139,7 +141,7 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
             said("said by the socket, then ended", "_SYSTEMD_UNIT")
         ),
         (None, None),
-        "an ended sender's datagram has nobody's unit:\n{export}"
+        "an ended sender's datagram has nobody's unit:\n{shown}"
     );
     // A stream carries the message by its name before the text
     // (decision 0256 as amended 2026-12-25).
@@ -147,7 +149,7 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
     assert_eq!(
         said(&streamed, "_SYSTEMD_UNIT").as_deref(),
         Some(STREAM_UNIT),
-        "an ended sender's stream keeps the unit its header named:\n{export}"
+        "an ended sender's stream keeps the unit its header named:\n{shown}"
     );
     // Whose a line is, where its sender is gone and no `/proc` says it:
     // the user the socket's own credentials gave journald -- here the
@@ -159,13 +161,13 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
         assert_eq!(
             said(message, "_UID").as_deref(),
             Some("0"),
-            "{message}: the sender's user, from the socket:\n{export}"
+            "{message}: the sender's user, from the socket:\n{shown}"
         );
     }
     assert_eq!(
         said(&streamed, "_TRANSPORT").as_deref(),
         Some("stdout"),
-        "{export}"
+        "{shown}"
     );
 }
 
@@ -206,7 +208,7 @@ fn a_process_the_reader_leaves_behind_does_not_hold_the_test() {
         fifo.as_os_str(),
     ]);
     journald.stop();
-    let said = journald.released();
+    let said = String::from_utf8_lossy(&journald.released()).into_owned();
     let left: u32 = said
         .trim()
         .parse()
@@ -246,7 +248,7 @@ fn a_process_the_reader_leaves_behind_does_not_hold_the_test() {
 fn the_reader_is_not_given_the_test_s_notification_socket() {
     let mut journald = Held::started(&["env"]);
     journald.stop();
-    let given = journald.released();
+    let given = String::from_utf8_lossy(&journald.released()).into_owned();
     assert!(
         !given.lines().any(|line| line.starts_with("NOTIFY_SOCKET=")),
         "the reader was given the notification socket:\n{given}"

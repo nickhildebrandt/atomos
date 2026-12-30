@@ -873,10 +873,11 @@ fn a_failed_test_keeps_every_machine_s_journal_and_a_passed_one_none() {
 
 /// The entries of `export` as text, each field a name and a value.
 fn entries_of(export: &[u8]) -> Vec<Vec<(String, String)>> {
-    crate::export::entries(export)
+    atomos_journal_export::forwarded(export)
         .into_iter()
         .map(|entry| {
             entry
+                .fields
                 .into_iter()
                 .map(|field| {
                     (
@@ -1009,9 +1010,9 @@ fn an_armour_opens_wherever_a_key_s_opening_stands_and_an_age_identity_opens_non
 #[test]
 fn a_journal_cut_short_is_kept_as_read() {
     // Technique: one case of a machine stopped mid-write and started
-    // again. Oracle: `crate::export::entries`, whose own tests hold how
-    // a cut is read: the record keeps the entries as read, each ended by
-    // its empty line.
+    // again. Oracle: `atomos_journal_export::forwarded`, whose own tests
+    // hold how a cut is read: the record keeps the entries as read, each
+    // ended by its empty line.
     let mut export = b"MESSAGE=first\n__MONOTONIC_TIMESTAMP=1\n\nMESSAGE=cut he".to_vec();
     export.extend_from_slice(b"MESSAGE=second\n__MONOTONIC_TIMESTAMP=2\n\n");
     let read = entries_of(&export);
