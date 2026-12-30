@@ -801,8 +801,8 @@ pub fn needed(config: &Config) -> Vec<Needed> {
             "the server of the project's collection".to_owned(),
         );
     }
-    for server in config.time.iter().flat_map(|time| &time.value.servers) {
-        add(&server.value, "a server the clock is kept from".to_owned());
+    for (_, server) in config.time.iter().flat_map(|time| time.value.named()) {
+        add(server, "a server the clock is kept from".to_owned());
     }
     if let Some(host) = config
         .kiosk

@@ -592,9 +592,9 @@ fn a_key_exchange_s_refusals_are_its_error_records() {
         ),
         // No next protocol: error 1.
         ([aead.clone(), end.clone()].concat(), 1),
-        // No algorithm this server has: error 1.
+        // An end of message without its critical bit: error 1.
         (
-            [next.clone(), record(true, 4, &[0, 30]), end.clone()].concat(),
+            [next.clone(), aead.clone(), record(false, 0, &[])].concat(),
             1,
         ),
     ] {
@@ -606,6 +606,15 @@ fn a_key_exchange_s_refusals_are_its_error_records() {
             atomos_error::said(&refused)
         );
     }
+    // No algorithm this server has: NTP version 4 and an empty list of
+    // algorithms, which the client reads as none agreed (section 4.1.5).
+    let unagreed = [next.clone(), record(true, 4, &[0, 30]), end.clone()].concat();
+    let refused = key_exchange::read(&exchanged_raw(&world, &unagreed)).expect_err("none");
+    assert!(
+        matches!(&refused, key_exchange::Error::Algorithm { found } if found.is_empty()),
+        "{}",
+        atomos_error::said(&refused)
+    );
     // No protocol this server speaks: an empty list, which the client
     // reads as no protocol agreed (section 4.1.2).
     let unspoken = [record(true, 1, &[0x80, 1]), end].concat();

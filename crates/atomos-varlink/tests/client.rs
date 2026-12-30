@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use atomos_json::{Map, Value, json};
 use atomos_syscall::event::PollFlags;
+use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::connection::{Connection, Descriptors, Error, Filled, Received};
@@ -206,6 +207,41 @@ fn a_service_that_ends_the_connection_is_said_so() {
         .receive(Timeout::Answer.duration())
         .expect_err("ended");
     assert_eq!(error.to_string(), "the peer ended the connection");
+}
+
+/// A service that answers before the call comes -- the refusal of a
+/// caller it will not take -- and ends the connection without waiting for
+/// it: the call finds the connection ended, and its answer is the one the
+/// service left. One that ended without a word is the socket's failure,
+/// as it was.
+#[test]
+fn an_answer_left_before_the_end_is_the_call_s_answer() {
+    let call = Call::new("org.example.Status", Map::new());
+    let within = Timeout::Answer.duration();
+    let (client, server) = UnixStream::pair().expect("a socket pair");
+    let mut serving = Connection::new(server, 1 << 16, Descriptors::Taken);
+    let mut refusal = Reply::new(Map::new());
+    refusal.error = Some("org.varlink.service.PermissionDenied".to_owned());
+    serving.send(&refusal.json(), Vec::new());
+    assert!(serving.flush().expect("sent"));
+    drop(serving);
+    let answer = Client::over(client, 1 << 16)
+        .call(&call, Vec::new(), within)
+        .expect("answered");
+    assert_eq!(
+        answer.reply.error.as_deref(),
+        Some("org.varlink.service.PermissionDenied")
+    );
+    let (client, server) = UnixStream::pair().expect("a socket pair");
+    drop(server);
+    let error = Client::over(client, 1 << 16)
+        .call(&call, Vec::new(), within)
+        .expect_err("ended");
+    assert!(
+        matches!(error, Error::Socket(errno) if errno == Errno::PIPE),
+        "{}",
+        atomos_error::said(&error)
+    );
 }
 
 #[test]

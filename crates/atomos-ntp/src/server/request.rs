@@ -857,6 +857,74 @@ mod tests {
         }
     }
 
+    /// `before` with `count` authenticators after it, each of a 16-octet
+    /// nonce and sealed under a key no session has -- tags that never open
+    /// -- the last padded to make the whole `length` octets where one is
+    /// given.
+    fn garbage(before: &[u8], count: usize, length: Option<usize>) -> Vec<u8> {
+        let wrong = Key::new(Algorithm::SivCmac256, secret::bytes(&[9; 32])).expect("a key");
+        let mut bytes = before.to_vec();
+        for at in 0..count {
+            let padding = match length {
+                Some(length) if at + 1 == count => length - bytes.len() - (4 + 4 + 16 + 16),
+                _ => 0,
+            };
+            let start = bytes.len();
+            let mut next = sealed(&bytes, &[], &wrong);
+            // The additional padding after the ciphertext, counted in the
+            // authenticator's length.
+            let field = u16::try_from(next.len() - start + padding).expect("short");
+            next[start + 2..start + 4].copy_from_slice(&field.to_be_bytes());
+            next.resize(next.len() + padding, 0);
+            bytes = next;
+        }
+        bytes
+    }
+
+    /// Verifies: REQ-TIME-151. Technique: boundary. Oracle: specification.
+    ///
+    /// What the server's reading and answering of one datagram costs, a
+    /// request of a cookie that opens and `k` authenticators whose tags do
+    /// not -- 1, 2, 8, 32 and 168 of them, and 97 after the cookie in a
+    /// datagram of 4,096 octets, the most the server reads (the
+    /// coordinator's review of block timerefusals, rounds 95 and 110): the
+    /// least mean of five rounds of 10,000 datagrams each, after 1,000 not
+    /// counted. Its record is what it prints, run in the release profile on
+    /// one processor (`taskset -c`); the cost must not grow with `k`, a
+    /// packet of a second authenticator refused before any opens.
+    #[test]
+    #[ignore = "a measurement: run it with --ignored when how a request of many authenticators is read changes"]
+    fn what_a_request_of_many_authenticators_costs_the_server() {
+        let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
+        let (session, ..) = session();
+        let (before, _) = unsealed(&keys, &session);
+        let answer = said();
+        let rows = [1, 2, 8, 32, 168]
+            .map(|count| (count, garbage(&before, count, None)))
+            .into_iter()
+            .chain([(97, garbage(&before, 97, Some(4096)))]);
+        for (count, bytes) in rows {
+            let cost = || {
+                let outcome = read(&bytes).and_then(|request| request.answer(&keys, &answer));
+                std::hint::black_box(outcome.is_ok());
+            };
+            (0..1_000).for_each(|_| cost());
+            let least = (0..5)
+                .map(|_| {
+                    let started = Instant::now();
+                    (0..10_000).for_each(|_| cost());
+                    started.elapsed() / 10_000
+                })
+                .min()
+                .expect("five rounds");
+            println!(
+                "MEASURED authenticators={count} octets={} nanoseconds={}",
+                bytes.len(),
+                least.as_nanos()
+            );
+        }
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-TIME-62. Technique: property. Oracle: invariant.

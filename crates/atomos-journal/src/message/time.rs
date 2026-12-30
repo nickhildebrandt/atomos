@@ -390,6 +390,26 @@ messages! {
         finding: None,
     };
 
+    /// A time server's answer, sealed and answering the request out, was
+    /// not taken.
+    TIME_ANSWER_NOT_TAKEN = Message {
+        id: 0xacee_bab2_67cd_45b7_9243_1552_cf83_666d,
+        name: "time-answer-not-taken",
+        subject: "A time server's answer was not taken",
+        explanation: "A time server answered this machine's request, sealed \
+                      under the session's key, with no time to take: a \
+                      transmit timestamp of nought, which RFC 5905 appendix \
+                      A.5.1 takes for no time at all. The answer reaches \
+                      nothing, and the server is not counted as reached by \
+                      it. It is said once as it begins, and again after an \
+                      answer of the server's is taken. ATOMOS_TIME_SERVER \
+                      names the server; the entry says why.",
+        remedy: "Nothing, where the server answers with a time again. A \
+                 server that keeps answering so keeps no time: name another \
+                 in the configuration.",
+        finding: None,
+    };
+
     /// No request could be made of a time server: its session was given up.
     TIME_REQUEST_FAILED = Message {
         id: 0x4c8b_aa55_c926_4f93_b21d_33f7_048d_5424,

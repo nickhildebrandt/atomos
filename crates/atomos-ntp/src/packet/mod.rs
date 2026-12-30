@@ -44,6 +44,22 @@ pub enum Error {
     /// An authenticator inside an authenticator (RFC 8915 section 5.6).
     #[error("an NTS authenticator inside another")]
     Nested,
+    /// A second authenticator, refused before any is opened (RFC 8915
+    /// section 5.7: a packet carries exactly one).
+    #[error("an NTP packet carrying a second NTS authenticator, where it carries one")]
+    SecondAuthenticator,
+    /// A message authentication code after the header or the last field
+    /// (RFC 7822 section 7.5.1.4 tells it by its length, 4 to 24 bytes;
+    /// RFC 5905 section 7.3): of a symmetric key, which no end of atomos's
+    /// holds, and no extension field.
+    #[error(
+        "an NTP packet ending in a message authentication code of {length} bytes, under a \
+         symmetric key no end of atomos's holds"
+    )]
+    MessageAuthenticationCode {
+        /// How long it is.
+        length: usize,
+    },
     /// An authenticator that did not open with the session's key: changed
     /// on the way, or sealed by another. A negative acknowledgement (RFC
     /// 8915 section 5.7) carries none, and is read.
@@ -306,16 +322,18 @@ pub fn read(input: &[u8], key: &Key) -> Result<NtpPacket, Error> {
 /// The packet `input` is, its NTS authenticator left shut: every field
 /// untrusted and none inside the authenticator said. A server reads a
 /// request so for its cookie, before it has the key the cookie holds, and
-/// for the unique identifier a negative acknowledgement returns. Version 3
-/// (RFC 1305) is read too, as its header alone: it has no extension
-/// fields (RFC 7822 is version 4's), and what may follow its header is a
-/// message authentication code under a key no server of atomos's holds.
+/// for the unique identifier a negative acknowledgement returns, and a
+/// client reads so an answer before it opens it, to know that it answers
+/// its request. Version 3 (RFC 1305) is read too, as its header alone: it
+/// has no extension fields (RFC 7822 is version 4's).
 ///
 /// # Errors
 ///
-/// [`Error::Version`] for a version other than 4 or 3, [`Error::Length`]
-/// for a packet of version 3 longer than its header; otherwise why it is
-/// no packet.
+/// [`Error::Version`] for a version other than 4 or 3;
+/// [`Error::MessageAuthenticationCode`] for a packet of either that ends
+/// in one, under a symmetric key no end of atomos's holds;
+/// [`Error::Length`] for a packet of version 3 longer than its header by
+/// anything else; otherwise why it is no packet.
 pub fn read_unopened(input: &[u8]) -> Result<NtpPacket, Error> {
     let header = input
         .first_chunk::<HEADER>()
@@ -324,7 +342,7 @@ pub fn read_unopened(input: &[u8]) -> Result<NtpPacket, Error> {
     match header.version {
         4 => {}
         3 if input.len() == HEADER => {}
-        3 => return Err(Error::Length),
+        3 => return Err(extension::trailing(input.len() - HEADER)),
         version => return Err(Error::Version(version)),
     }
     let (fields, _) = Fields::read(input, HEADER, None)?;
@@ -665,6 +683,21 @@ impl NtpPacket {
             && (sealed.is_some() || secret.is_some() || (negative && unsealed.is_some()));
         answered && self.header.origin_timestamp == identifier.expected_origin_timestamp
     }
+
+    /// Whether it claims to answer the request `identifier` names, read
+    /// with its authenticator shut ([`read_unopened`]): its origin
+    /// timestamp is the request's transmit timestamp -- 64 bits the request
+    /// drew at random -- and no unique identifier it carries in the clear
+    /// differs from the request's. What a client looks at before it opens
+    /// an answer, so that only what claims to answer its request costs an
+    /// opening; [`NtpPacket::answers`] then holds the opened answer to its
+    /// seal, an identifier sealed inside the encryption among it.
+    #[must_use]
+    pub fn claims_to_answer(&self, identifier: &RequestIdentifier) -> bool {
+        self.header.origin_timestamp == identifier.expected_origin_timestamp
+            && matches_identifier(&self.fields.untrusted, &identifier.unique_identifier)
+                != Some(false)
+    }
 }
 
 /// Whether every unique identifier among `fields` starts with `wanted`:
@@ -757,6 +790,80 @@ pub(crate) mod tests {
         NtpPacket {
             fields,
             ..packet.clone()
+        }
+    }
+
+    /// Verifies: REQ-TIME-260. Technique: decision-table. Oracle: specification.
+    ///
+    /// What an answer claims, read with its authenticator shut -- no key in
+    /// reach, so nothing opened -- by two conditions: O, its origin
+    /// timestamp is the request's transmit timestamp; U, no unique
+    /// identifier in its clear is another's. Rows: 1 O, U (the request's in
+    /// the clear) -> claims; 2 O, U (none in the clear, the request's sealed
+    /// inside) -> claims, and opened it answers; 3 not O -> not; 4 not U
+    /// (another's in the clear) -> not; 5 not U (the request's and
+    /// another's in the clear) -> not. Pairs: O decides alone in rows 1/3,
+    /// U in 1/4 and 1/5.
+    #[test]
+    fn an_answer_claims_a_request_by_its_origin_and_the_identifiers_in_its_clear() {
+        let (asked, identifier) =
+            NtpPacket::nts_request(vec![1; 100], 0, PollInterval::default()).expect("randomness");
+        let (other, _) =
+            NtpPacket::nts_request(vec![1; 100], 0, PollInterval::default()).expect("randomness");
+        let identifiers = |packet: &NtpPacket| -> Vec<ExtensionField> {
+            packet
+                .fields()
+                .authenticated
+                .iter()
+                .filter(|field| matches!(field, ExtensionField::UniqueIdentifier(_)))
+                .cloned()
+                .collect()
+        };
+        let answered = |request: &NtpPacket| {
+            let bytes = request
+                .answer(&said(), &[vec![9; 100]], &key())
+                .expect("written");
+            read(&bytes, &key()).expect("an answer")
+        };
+        let mine = answered(&asked);
+        let with_identifiers = |authenticated: Vec<ExtensionField>, sealed: Vec<ExtensionField>| {
+            let mut fields = mine.fields().clone();
+            fields.authenticated = authenticated;
+            fields.encrypted.extend(sealed);
+            with_fields(&mine, fields)
+        };
+        let rows = [
+            ("1: O, U in the clear", mine.clone(), true),
+            (
+                "2: O, U sealed alone",
+                with_identifiers(Vec::new(), identifiers(&asked)),
+                true,
+            ),
+            (
+                "3: not O",
+                answered(&with_fields(&other, asked.fields().clone())),
+                false,
+            ),
+            (
+                "4: not U, another's",
+                with_identifiers(identifiers(&other), Vec::new()),
+                false,
+            ),
+            (
+                "5: not U, the request's and another's",
+                with_identifiers(
+                    [identifiers(&asked), identifiers(&other)].concat(),
+                    Vec::new(),
+                ),
+                false,
+            ),
+        ];
+        for (row, packet, claims) in rows {
+            let bytes = packet.write(Some(&key())).expect("written");
+            let unopened = read_unopened(&bytes).expect("a packet");
+            assert_eq!(unopened.claims_to_answer(&identifier), claims, "{row}");
+            let opened = read(&bytes, &key()).expect("opened");
+            assert_eq!(opened.answers(&identifier), claims, "{row}");
         }
     }
 
@@ -1077,10 +1184,16 @@ pub(crate) mod tests {
             assert_eq!(back.stratum(), 1);
         }
         // Version 3 has no extension fields: what follows its header is a
-        // MAC no key of the server's opens.
+        // MAC no key of the server's opens, or nothing it reads.
         let mut longer = vec![0_u8; 68];
         longer[0] = (3 << 3) | 3;
-        assert!(matches!(read_unopened(&longer), Err(Error::Length)));
+        assert!(matches!(
+            read_unopened(&longer),
+            Err(Error::MessageAuthenticationCode { length: 20 })
+        ));
+        let mut fielded = vec![0_u8; 76];
+        fielded[0] = (3 << 3) | 3;
+        assert!(matches!(read_unopened(&fielded), Err(Error::Length)));
         // Nor is it answered over NTS: an answer of version 3 could carry
         // no extension field, and a client reads none but version 4's.
         let mut plain = vec![0_u8; 48];
@@ -1114,13 +1227,14 @@ pub(crate) mod tests {
         bytes
     }
 
-    /// What a reader made of a packet: read, refused as cut short, or
-    /// refused for its version.
+    /// What a reader made of a packet: read, refused as cut short, refused
+    /// for its version, or refused as a message authentication code.
     fn framing(read: &Result<NtpPacket, Error>) -> &'static str {
         match read {
             Ok(_) => "read",
             Err(Error::Length) => "cut short",
             Err(Error::Version(_)) => "version",
+            Err(Error::MessageAuthenticationCode { .. }) => "mac",
             Err(_) => "another refusal",
         }
     }
@@ -1130,22 +1244,24 @@ pub(crate) mod tests {
     /// How a packet's framing is read, by three conditions: L, it holds
     /// its 48-byte header whole; V, its version is one the reader reads --
     /// 4 for a client's (`read`), 4 or 3 for a server's (`read_unopened`);
-    /// T, bytes follow a header of version 3, which has no extension fields
-    /// (RFC 7822 is version 4's), so that they are a message
-    /// authentication code (RFC 1305). The row: read where L and V and not
-    /// T; refused as cut short where not L, or where T; refused for its
-    /// version where L and not V. Rows (reader, length, version, tail):
+    /// T, a message authentication code follows the header: 4 to 24 bytes,
+    /// told from an extension field by that length (RFC 7822 section
+    /// 7.5.1.4), and the only thing that can follow version 3's, which has
+    /// no extension fields (RFC 7822 is version 4's). The row: read where
+    /// L and V and not T; refused as cut short where not L; refused for
+    /// its version where L and not V; refused as a MAC where L and V and
+    /// T. Rows (reader, length, version, tail):
     /// 1 server, 48, 4, none -> read; 2 server, 47, 4 -> cut short;
     /// 3 server, 48, 3, none -> read; 4 server, 47, 3 -> cut short;
     /// 5 server, 48, 5 -> version; 6 server, 47, 5 -> cut short; 7 server,
-    /// 48, 3, a MAC of 20 bytes -> cut short; 8 server, 48, 3, an extension
+    /// 48, 3, a MAC of 20 bytes -> mac; 8 server, 48, 3, an extension
     /// field of 28 bytes -> cut short; 9 server, 48, 4, the same field ->
     /// read; 10 client, 48, 4 -> read; 11 client, 47, 4 -> cut short;
-    /// 12 client, 48, 3 -> version. Pairs: L decides alone in rows 1/2,
-    /// 3/4, 5/6 and 10/11; V in rows 1/5, 10/12, and between 4 and 3 with
-    /// a tail in rows 9/8; T in rows 3/7. Version 4's tail is read as
-    /// extension fields: a MAC after it is not told apart here by its
-    /// length, and is no row of this table.
+    /// 12 client, 48, 3 -> version; 13 server, 48, 4, a MAC -> mac; 14
+    /// client, 48, 4, a MAC -> mac; 15 server, 48, 5, a MAC -> version.
+    /// Pairs: L decides alone in rows 1/2, 3/4, 5/6 and 10/11; V in rows
+    /// 1/5, 10/12, 13/15, and between 4 and 3 with a tail in rows 9/8; T
+    /// in rows 3/7, 1/13 and 10/14.
     #[test]
     fn each_condition_of_a_packet_s_framing_decides_its_reading_alone() {
         let mac = [[0_u8, 0, 0, 1].as_slice(), [0xAB; 16].as_slice()].concat();
@@ -1182,7 +1298,7 @@ pub(crate) mod tests {
             (
                 "7: server, 3, T (a MAC)",
                 server(framed(48, 3, 3, &mac)),
-                "cut short",
+                "mac",
             ),
             (
                 "8: server, 3, T (a field)",
@@ -1205,6 +1321,13 @@ pub(crate) mod tests {
                 client(framed(48, 3, 4, &[])),
                 "version",
             ),
+            ("13: server, 4, T", server(framed(48, 4, 3, &mac)), "mac"),
+            ("14: client, 4, T", client(framed(48, 4, 4, &mac)), "mac"),
+            (
+                "15: server, not V, T",
+                server(framed(48, 5, 3, &mac)),
+                "version",
+            ),
         ] {
             assert_eq!(found, expected, "{row}");
         }
@@ -1218,9 +1341,9 @@ pub(crate) mod tests {
     /// byte is refused as cut short by both readers; every first byte --
     /// each version under each leap indicator and mode -- is read where
     /// the reader reads its version and refused for it elsewhere; and a
-    /// header of version 3 followed by RFC 1305's message authentication
-    /// code, a key identifier and a digest of MD5 or SHA-1 (20 or 24
-    /// bytes), is refused by a server's reader.
+    /// header of version 3 or 4 followed by RFC 1305's message
+    /// authentication code, a key identifier and a digest of MD5 or SHA-1
+    /// (20 or 24 bytes), is refused as one by a server's reader.
     #[test]
     fn a_header_cut_at_any_field_or_of_any_first_byte_reads_as_its_grammar_says() {
         let whole = framed(48, 4, 3, &[]);
@@ -1258,11 +1381,16 @@ pub(crate) mod tests {
         }
         for digest in [16, 20] {
             let mac = [[0_u8, 0, 0, 1].as_slice(), vec![0xAB; digest].as_slice()].concat();
-            let bytes = framed(48, 3, 3, &mac);
-            assert!(
-                matches!(read_unopened(&bytes), Err(Error::Length)),
-                "{digest}"
-            );
+            for version in [3, 4] {
+                let bytes = framed(48, version, 3, &mac);
+                assert!(
+                    matches!(
+                        read_unopened(&bytes),
+                        Err(Error::MessageAuthenticationCode { length }) if length == digest + 4
+                    ),
+                    "{version} {digest}"
+                );
+            }
         }
     }
 

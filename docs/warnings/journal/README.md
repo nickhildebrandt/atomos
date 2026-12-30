@@ -888,6 +888,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`server-certificate-lapsed`](#server-certificate-lapsed) | `atomos-time` | A time server's certificate ended before the clock's time |
 | [`time-server-refused-client`](#time-server-refused-client) | `atomos-time` | A time server refused this machine |
 | [`time-server-loop`](#time-server-loop) | `atomos-time` | A time server takes its time from this machine |
+| [`time-answer-not-taken`](#time-answer-not-taken) | `atomos-time` | A time server's answer was not taken |
 | [`time-request-failed`](#time-request-failed) | `atomos-time` | No request could be made of a time server |
 | [`time-sockets-unpolled`](#time-sockets-unpolled) | `atomos-time` | The time servers' sockets could not be waited on |
 | [`hypervisor-clock-unread`](#hypervisor-clock-unread) | `atomos-time` | The hypervisor's clock could not be read |
@@ -11658,6 +11659,18 @@ A time server's answer says it follows this machine's clock (RFC 5905 section 7.
 ### What to do
 
 Name the server only one way round: a machine this one serves is no server of its own.
+
+## time-answer-not-taken
+
+**A time server's answer was not taken.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aceebab267cd45b792431552cf83666d`
+
+### What it says
+
+A time server answered this machine's request, sealed under the session's key, with no time to take: a transmit timestamp of nought, which RFC 5905 appendix A.5.1 takes for no time at all. The answer reaches nothing, and the server is not counted as reached by it. It is said once as it begins, and again after an answer of the server's is taken. ATOMOS_TIME_SERVER names the server; the entry says why.
+
+### What to do
+
+Nothing, where the server answers with a time again. A server that keeps answering so keeps no time: name another in the configuration.
 
 ## time-request-failed
 

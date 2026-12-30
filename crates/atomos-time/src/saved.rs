@@ -34,6 +34,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use atomos_error::said;
 use atomos_journal::message::time::SAVED_TIME_FAILED;
 use atomos_journal::{Journal, Priority};
+use atomos_syscall_process::Errno;
 
 use crate::steering::{Bounds, Moment, Refusal};
 
@@ -110,13 +111,18 @@ pub fn read(path: &Path) -> Result<Option<Moment>, Error> {
 
 /// `at` saved at `path`, where it lies within `bounds`: the file made where
 /// there is none, everyone's to read (0644), as systemd-timesyncd makes it,
-/// and its modification time set.
+/// and its modification time set -- on a regular file alone, opened without
+/// waiting, so that a FIFO, a socket or a device at the path is refused at
+/// once and never written through or waited on.
 ///
 /// # Errors
 ///
 /// [`Error::Unbounded`] for a time outside the image's dates, which is not
-/// written; [`Error::Unwritten`] where the file cannot be made or its time
-/// set.
+/// written; [`Error::NoFile`] where the path names something other than a
+/// regular file -- what the open names, a directory, which it refuses
+/// with `EISDIR`, or a FIFO with no reader, a socket or a device with none
+/// behind it, which it refuses with `ENXIO`;
+/// [`Error::Unwritten`] where the file cannot be made or its time set.
 pub fn write(path: &Path, at: SystemTime, bounds: Bounds) -> Result<(), Error> {
     let moment = moment(at);
     bounds
@@ -126,16 +132,37 @@ pub fn write(path: &Path, at: SystemTime, bounds: Bounds) -> Result<(), Error> {
         path: path.to_owned(),
         source,
     };
+    let no_file = || Error::NoFile {
+        path: path.to_owned(),
+    };
     // A link is never followed, as `read` follows none: the service's mode
-    // and time are never set on another file through one.
-    let file = OpenOptions::new()
+    // and time are never set on another file through one. Nothing is
+    // waited on: an open that would wait for a FIFO's reader is refused at
+    // once, with `ENXIO`, as a socket's and an absent device's is; a
+    // directory is refused with `EISDIR`.
+    let flags = atomos_syscall::fs::OFlags::NOFOLLOW | atomos_syscall::fs::OFlags::NONBLOCK;
+    let file = match OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(false)
         .mode(0o644)
-        .custom_flags(atomos_syscall::fs::OFlags::NOFOLLOW.bits().cast_signed())
+        .custom_flags(flags.bits().cast_signed())
         .open(path)
-        .map_err(unwritten)?;
+    {
+        Ok(file) => file,
+        Err(error)
+            if [Errno::NXIO, Errno::ISDIR]
+                .iter()
+                .any(|errno| error.raw_os_error() == Some(errno.raw_os_error())) =>
+        {
+            return Err(no_file());
+        }
+        Err(error) => return Err(unwritten(error)),
+    };
+    // What was opened is a regular file, or nothing is set on it.
+    if !file.metadata().map_err(unwritten)?.file_type().is_file() {
+        return Err(no_file());
+    }
     // The mode set on the file itself: the one it is made with is masked
     // by the service's UMask=0077, and one made before is kept.
     file.set_permissions(Permissions::from_mode(0o644))
@@ -258,7 +285,7 @@ impl Saver {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
+    use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
     use atomos_journal::message::time::SAVED_TIME_FAILED;
@@ -421,6 +448,67 @@ mod tests {
             error.to_string().ends_with("clock could not be written"),
             "{}",
             atomos_error::said(&error)
+        );
+    }
+
+    /// Verifies: REQ-TIME-201. Technique: partition, fault-injection. Oracle: specification.
+    ///
+    /// A time is saved on a regular file alone, and the write waits on
+    /// nothing: by the kind of what the path names -- a regular file
+    /// (saved), a directory, a FIFO no one reads, a FIFO a reader holds
+    /// open, and a socket -- each other kind refused as no file, at once,
+    /// and none of them given the service's mode or time.
+    #[test]
+    fn a_time_is_saved_on_a_regular_file_alone_and_waits_on_nothing() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let bounds = Bounds::of_the_image(EPOCH);
+        let fifo = |name: &str| {
+            let path = directory.path().join(name);
+            atomos_syscall::fs::mknodat(
+                atomos_syscall::fs::CWD,
+                &path,
+                atomos_syscall::fs::FileType::Fifo,
+                atomos_syscall::fs::Mode::from_raw_mode(0o600),
+                0,
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&std::io::Error::from(error))));
+            path
+        };
+        let regular = directory.path().join("clock");
+        write(&regular, at(TODAY, 0), bounds).expect("saved");
+        let unread = fifo("unread");
+        let held = fifo("held");
+        // A reader that waits on nothing either: the FIFO held open for
+        // reading while the time is written.
+        let _reader = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(atomos_syscall::fs::OFlags::NONBLOCK.bits().cast_signed())
+            .open(&held)
+            .expect("a reader");
+        let socket = directory.path().join("socket");
+        let _listening = std::os::unix::net::UnixListener::bind(&socket).expect("bound");
+        for path in [directory.path().to_owned(), unread, held, socket] {
+            let before = std::fs::symlink_metadata(&path).expect("there");
+            let mode = before.permissions().mode();
+            let error = write(&path, at(TODAY, 0), bounds).expect_err("no file");
+            assert!(
+                matches!(&error, Error::NoFile { path: said } if *said == path),
+                "{}: {}",
+                path.display(),
+                atomos_error::said(&error)
+            );
+            let after = std::fs::symlink_metadata(&path).expect("there");
+            assert_eq!(after.permissions().mode(), mode, "{}", path.display());
+            assert_eq!(
+                after.modified().expect("a time"),
+                before.modified().expect("a time"),
+                "{}",
+                path.display()
+            );
+        }
+        assert_eq!(
+            read(&regular).expect("read").map(|m| m.seconds),
+            Some(TODAY)
         );
     }
 

@@ -39,6 +39,21 @@ pub const LONGEST_LABEL: usize = 63;
 /// bytes.
 pub const MOST_POINTERS: usize = 128;
 
+/// The host name `text` writes, relative or absolute -- an absolute name
+/// ends in one dot, the root's empty label after it (RFC 1034 section
+/// 3.1) -- as its relative form: `text` without that one dot, where the
+/// rest is a host name ([`host`]); none otherwise, two dots at the end
+/// among it. The rule for a name a peer or a person may write either way
+/// and that is asked of DNS as it is, never completed by a search list:
+/// the time servers a configuration names, as an NTS server names itself
+/// too (RFC 8915 section 4.1.7, "MUST treat it as a FQDN, e.g., by making
+/// sure it ends with a dot").
+#[must_use]
+pub fn relative_host_name(text: &str) -> Option<&str> {
+    let relative = text.strip_suffix('.').unwrap_or(text);
+    host(relative).is_ok().then_some(relative)
+}
+
 /// A domain name, checked.
 #[derive(Clone)]
 pub struct Name {
@@ -500,7 +515,41 @@ pub fn read(input: &[u8], at: usize, origin: usize) -> Result<(Name, usize), Err
 
 #[cfg(test)]
 mod tests {
-    use super::{Labels, Name};
+    use super::{LONGEST_HOST, Labels, Name};
+
+    /// Verifies: REQ-TIME-51. Technique: boundary. Oracle: specification.
+    ///
+    /// A host name written relative or absolute (RFC 1034 section 3.1) is
+    /// taken as its relative form, by the boundary of the dots at its end:
+    /// none and one taken, two refused; the longest host name taken with
+    /// its dot too, one character more refused either way; and what is no
+    /// host name stays none with a dot after it.
+    #[test]
+    fn a_host_name_is_taken_relative_or_absolute_and_said_relative() {
+        let label = "a".repeat(63);
+        let longest = [label.as_str(), &label, &label, &"a".repeat(61)].join(".");
+        assert_eq!(longest.len(), LONGEST_HOST);
+        let too_long = format!("{longest}a");
+        for (written, taken) in [
+            ("ptbtime1.ptb.de", Some("ptbtime1.ptb.de")),
+            ("ptbtime1.ptb.de.", Some("ptbtime1.ptb.de")),
+            ("ptbtime1.ptb.de..", None),
+            ("localhost.", Some("localhost")),
+            (longest.as_str(), Some(longest.as_str())),
+            (&format!("{longest}."), Some(longest.as_str())),
+            (too_long.as_str(), None),
+            (&format!("{too_long}."), None),
+            ("", None),
+            (".", None),
+            ("..", None),
+            (".ptb.de.", None),
+            ("a_b.", None),
+            ("-a.", None),
+            ("a b.", None),
+        ] {
+            assert_eq!(super::relative_host_name(written), taken, "{written:?}");
+        }
+    }
 
     #[test]
     fn a_name_s_labels_end_where_its_wire_does() {

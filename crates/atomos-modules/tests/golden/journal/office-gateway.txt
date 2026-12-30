@@ -6590,6 +6590,14 @@ A time server's answer says it follows this machine's clock (RFC 5905 section 7.
 
 What to do: Name the server only one way round: a machine this one serves is no server of its own.
 
+-- aceebab267cd45b792431552cf83666d
+Subject: A time server's answer was not taken
+Defined-By: atomos
+
+A time server answered this machine's request, sealed under the session's key, with no time to take: a transmit timestamp of nought, which RFC 5905 appendix A.5.1 takes for no time at all. The answer reaches nothing, and the server is not counted as reached by it. It is said once as it begins, and again after an answer of the server's is taken. ATOMOS_TIME_SERVER names the server; the entry says why.
+
+What to do: Nothing, where the server answers with a time again. A server that keeps answering so keeps no time: name another in the configuration.
+
 -- 4c8baa55c9264f93b21d33f7048d5424
 Subject: No request could be made of a time server
 Defined-By: atomos

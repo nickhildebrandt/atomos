@@ -27,9 +27,11 @@ pub const NTP_PORT: u16 = 123;
 /// 8915 section 5.1).
 pub const EXPORTER_LABEL: &str = "EXPORTER-network-time-security";
 
-/// The longest answer read: upstream's bound, which an answer of eight
-/// cookies fits many times over.
-pub const LONGEST: usize = 4096;
+/// The longest answer read: RFC 8915 section 4's least ("clients SHOULD
+/// accept responses of at least 65536 octets"), so that a server whose
+/// cookies are long -- eight of 520 bytes run past upstream's 4096 -- is
+/// read whole.
+pub const LONGEST: usize = 65_536;
 
 /// NTP version 4's number among the next protocols (RFC 8915 section 7.7).
 pub(crate) const NTPV4: u16 = 0;
@@ -60,18 +62,38 @@ pub fn host_name(name: &str) -> bool {
 /// Why the key exchange's answer is none to take.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Longer than [`LONGEST`] without its end.
+    /// Longer than [`LONGEST`], RFC 8915 section 4's least, without its
+    /// end.
     #[error("an NTS key exchange answer longer than {LONGEST} bytes")]
     Oversized,
+    /// End of Message or Next Protocol Negotiation without the critical
+    /// bit, which RFC 8915 sections 4.1.1 and 4.1.2 set on each.
+    #[error("an NTS key exchange record of type {record_type} without its critical bit")]
+    Uncritical {
+        /// The record's type.
+        record_type: u16,
+    },
+    /// A record whose body is longer than its two-byte length can say:
+    /// not written, never cut short (RFC 8915 section 4).
+    #[error(
+        "an NTS key exchange record with a body of {length} bytes, more than its length says \
+         ({})",
+        record::LONGEST_BODY
+    )]
+    Unwritable {
+        /// The body's length.
+        length: usize,
+    },
     /// A record whose body is not the shape its type has.
     #[error("an NTS key exchange record of type {record_type} with a body of the wrong length")]
     Body {
         /// The record's type.
         record_type: u16,
     },
-    /// A server named neither by an IP address nor by a [`host_name`]
-    /// (RFC 8915 section 4.1.7): nothing the answer says reaches the
-    /// journal or the resolver unchecked.
+    /// A server named neither by an IP address nor by a [`host_name`],
+    /// relative or absolute -- its one final dot dropped (RFC 8915 section
+    /// 4.1.7): nothing the answer says reaches the journal or the resolver
+    /// unchecked.
     #[error("an NTS key exchange answer naming a server by neither a host name nor an IP address")]
     Server,
     /// A record that may appear once, twice.
@@ -139,19 +161,22 @@ const fn meaning(code: u16) -> &'static str {
 /// The request's bytes, written at once: NTP version 4 as the next protocol, the
 /// algorithms of [`ALGORITHMS`], and the end -- one write, as ntpsec's
 /// server needs it to be one segment.
-#[must_use]
-pub fn request() -> Vec<u8> {
-    let mut out = Vec::new();
-    Record::NextProtocol(vec![NTPV4]).write(&mut out);
-    Record::AeadAlgorithm(
-        ALGORITHMS
-            .iter()
-            .map(|algorithm| algorithm.identifier())
-            .collect(),
-    )
-    .write(&mut out);
-    Record::EndOfMessage.write(&mut out);
-    out
+///
+/// # Errors
+///
+/// [`Error::Unwritable`] where the algorithms are more than a record
+/// says.
+pub fn request() -> Result<Vec<u8>, Error> {
+    record::written(&[
+        Record::NextProtocol(vec![NTPV4]),
+        Record::AeadAlgorithm(
+            ALGORITHMS
+                .iter()
+                .map(|algorithm| algorithm.identifier())
+                .collect(),
+        ),
+        Record::EndOfMessage,
+    ])
 }
 
 /// How long the answer is, where `bytes` hold it whole, ended by End of
@@ -216,15 +241,15 @@ pub fn read(input: &[u8]) -> Result<Response, Error> {
     let mut port = None;
     let mut offset = 0;
     loop {
-        if offset > LONGEST {
-            return Err(Error::Oversized);
-        }
         let Some((record, length)) = Record::read(&input[offset..])? else {
             return Err(Error::Missing {
                 record: "end of message",
             });
         };
         offset += length;
+        if offset > LONGEST {
+            return Err(Error::Oversized);
+        }
         match record {
             Record::EndOfMessage => break,
             Record::NextProtocol(found) => {
@@ -342,11 +367,7 @@ mod tests {
 
     /// An answer of `records`, as a server writes it.
     fn answer(records: &[Record]) -> Vec<u8> {
-        let mut out = Vec::new();
-        for record in records {
-            record.write(&mut out);
-        }
-        out
+        super::record::written(records).expect("written")
     }
 
     /// The answer a server gives that agrees everything.
@@ -370,7 +391,7 @@ mod tests {
     #[test]
     fn the_request_offers_ntpv4_and_both_siv_algorithms_critically() {
         assert_eq!(
-            request(),
+            request().expect("written"),
             [
                 0x80, 1, 0, 2, 0, 0, 0x80, 4, 0, 4, 0, 17, 0, 15, 0x80, 0, 0, 0
             ]
@@ -470,24 +491,55 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-TIME-148. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-TIME-148. Technique: boundary. Oracle: specification.
+    ///
+    /// The longest answer, RFC 8915 section 4's least a client accepts,
+    /// 65,536 bytes: an answer of 65,535 and of 65,536 bytes read whole,
+    /// one of 65,537 refused, each the protocol, the algorithm, cookies and
+    /// the end, its length made up by its last cookie; an answer whose end
+    /// has not come waited for to 65,536 bytes and refused past them; and
+    /// eight cookies of 520 bytes, past upstream's 4096, taken.
     #[test]
-    fn an_answer_longer_than_the_longest_is_refused() {
-        let cookie = Record::NewCookie(vec![0; 1000]);
-        let bytes = answer(&[
-            cookie.clone(),
-            cookie.clone(),
-            cookie.clone(),
-            cookie.clone(),
-            cookie,
-            Record::EndOfMessage,
-        ]);
-        assert!(matches!(complete(&bytes), Err(Error::Oversized)));
-        assert!(matches!(read(&bytes), Err(Error::Oversized)));
+    fn an_answer_is_read_to_65536_bytes_and_refused_a_byte_beyond() {
+        assert_eq!(LONGEST, 65_536);
+        let head = [
+            Record::NextProtocol(vec![0]),
+            Record::AeadAlgorithm(vec![15]),
+        ];
+        // `head`, cookies of 60,000 bytes and one of `last`, and the end.
+        let of = |last: usize| {
+            let mut records = head.to_vec();
+            records.push(Record::NewCookie(vec![1; 60_000]));
+            records.push(Record::NewCookie(vec![2; last]));
+            records.push(Record::EndOfMessage);
+            answer(&records)
+        };
+        let fixed = of(1).len() - 1;
+        for (length, taken) in [(LONGEST - 1, true), (LONGEST, true), (LONGEST + 1, false)] {
+            let bytes = of(length - fixed);
+            assert_eq!(bytes.len(), length);
+            if taken {
+                assert_eq!(complete(&bytes).expect("framed"), Some(length));
+                assert_eq!(read(&bytes).expect("read").cookies.len(), 2);
+            } else {
+                assert!(matches!(complete(&bytes), Err(Error::Oversized)));
+                assert!(matches!(read(&bytes), Err(Error::Oversized)));
+            }
+        }
         // A cookie record that says it is longer than all that came.
-        let mut unended = vec![0u8; LONGEST + 8];
-        unended[..4].copy_from_slice(&[0, 5, 0xFF, 0xFF]);
-        assert!(matches!(complete(&unended), Err(Error::Oversized)));
+        for (length, waited) in [(LONGEST, true), (LONGEST + 1, false)] {
+            let mut unended = vec![0u8; length];
+            unended[..4].copy_from_slice(&[0, 5, 0xFF, 0xFF]);
+            let found = complete(&unended);
+            assert_eq!(found.is_ok_and(|whole| whole.is_none()), waited, "{length}");
+        }
+        let mut eight = head.to_vec();
+        eight.extend((0..8).map(|cookie| Record::NewCookie(vec![cookie; 520])));
+        eight.push(Record::EndOfMessage);
+        let bytes = answer(&eight);
+        assert!(bytes.len() > 4096);
+        assert_eq!(read(&bytes).expect("read").cookies.len(), 8);
+        assert!(Error::Oversized.to_string().contains("65536"));
     }
 
     /// Verifies: REQ-TIME-150. Technique: partition. Oracle: specification.
