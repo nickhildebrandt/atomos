@@ -258,7 +258,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-port-access | no -- every module held through its public interface, by the tests of `tests/`, as the authenticator's program uses it | yes | yes | yes |
 | atomos-settingsd | yes | yes | yes | yes |
 | atomos-dns | yes | yes | yes | yes |
-| atomos-budget | no -- every item of a budget, a generation and the store is public and held through its interface by the crate's tests | yes | yes | yes |
+| atomos-budget | yes | yes | yes | yes |
 | atomos-pdf-font | yes | yes | yes | yes |
 | atomos-pdf-syntax | yes | yes | yes | yes |
 | atomos-unbound-control | yes | yes | yes | yes |
@@ -267,12 +267,12 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-scene | yes | yes | yes | yes |
 | atomos-pdf-lab | yes | yes | yes | yes |
 | atomos-directories | yes | yes | yes | yes |
-| atomos-pdf-image | no -- every module held through its public interface, by the tests of `tests/`, as the interpreter decodes an image through the syntax | yes | yes | yes |
+| atomos-pdf-image | yes | yes | yes | yes |
 | atomos-pdf-interpret | yes | yes | yes | yes |
 | atomos-ccitt | yes | yes | yes | yes |
 | atomos-jbig2 | yes | yes | yes | yes |
 | atomos-jpeg2000 | yes | yes | yes | yes |
-| atomos-jpeg | no -- every module held through its public interface, by the tests of `tests/`, as the decode helper and the PDF engine decode a JPEG through it | yes | yes | yes |
+| atomos-jpeg | yes | yes | yes | yes |
 | atomos-varlink | yes | yes | yes | yes |
 | atomos-power | yes | yes | yes | yes |
 | atomos-network-pppoe | yes | yes | yes | yes |

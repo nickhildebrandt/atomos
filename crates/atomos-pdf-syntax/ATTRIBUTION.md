@@ -720,7 +720,8 @@ no line.
 - `hayro-syntax:hayro-syntax/src/xref.rs` `EntryType::Normal` -> `src/cross_reference/mod.rs` `Entry::Uncompressed`
 - `hayro-syntax:hayro-syntax/src/xref.rs` `EntryType::ObjStream` -> `src/cross_reference/mod.rs` `Entry::Compressed` -- its two numbers named fields, `stream` and `member`
 - `hayro-syntax:hayro-syntax/src/xref.rs` `XREF_ENTRY_LEN` -> `src/cross_reference/section.rs` `ENTRY_LENGTH`
-- `hayro-syntax:hayro-syntax/src/reader.rs` `Reader::read_eol` -> `src/reader.rs` `Reader::read_end_of_line`
+- `hayro-syntax:hayro-syntax/src/reader.rs` `Reader` -> `src/reader.rs` `SyntaxReader`
+- `hayro-syntax:hayro-syntax/src/reader.rs` `Reader::read_eol` -> `src/reader.rs` `SyntaxReader::read_end_of_line`
 - `hayro-syntax:hayro-syntax/src/trivia.rs` `is_eol_character` -> `src/trivia.rs` `is_end_of_line_character`
 - `hayro-syntax:hayro-syntax/src/data.rs` `PdfData` -> `src/data.rs` `Bytes`
 - `hayro-syntax:hayro-syntax/src/util.rs` `find_needle` -> `src/scan.rs` `first_occurrence` -- `memchr`'s search alone, never the hand-written one
@@ -772,11 +773,12 @@ no line.
 
 - `hayro-postscript:hayro-postscript/src/lib.rs` `Scanner` -> `src/postscript/lexer.rs` `Lexer`
 - `hayro-postscript:hayro-postscript/src/lib.rs` `Scanner::parse_token` -> `src/postscript/lexer.rs` `Lexer::read` -- the one reading method, `None` at the end
-- `hayro-postscript:hayro-postscript/src/reader.rs` `Reader::new` -> `src/postscript/reader.rs` `Reader::at` -- at an offset
-- `hayro-postscript:hayro-postscript/src/reader.rs` `Reader::peek_byte` -> `src/postscript/reader.rs` `Reader::peek`
-- `hayro-postscript:hayro-postscript/src/reader.rs` `Reader::read_byte` -> `src/postscript/reader.rs` `Reader::next_byte`
-- `hayro-postscript:hayro-postscript/src/reader.rs` `Reader::forward_while` -> `src/postscript/reader.rs` `Reader::skip_while`
-- `hayro-postscript:hayro-postscript/src/reader.rs` `Reader::range` -> `src/postscript/reader.rs` `Reader::between` -- empty rather than none outside the bytes
+- `hayro-postscript:hayro-postscript/src/reader.rs` `Reader` -> `src/postscript/reader.rs` `ProgramReader`
+- `hayro-postscript:hayro-postscript/src/reader.rs` `Reader::new` -> `src/postscript/reader.rs` `ProgramReader::at` -- at an offset
+- `hayro-postscript:hayro-postscript/src/reader.rs` `Reader::peek_byte` -> `src/postscript/reader.rs` `ProgramReader::peek`
+- `hayro-postscript:hayro-postscript/src/reader.rs` `Reader::read_byte` -> `src/postscript/reader.rs` `ProgramReader::next_byte`
+- `hayro-postscript:hayro-postscript/src/reader.rs` `Reader::forward_while` -> `src/postscript/reader.rs` `ProgramReader::skip_while`
+- `hayro-postscript:hayro-postscript/src/reader.rs` `Reader::range` -> `src/postscript/reader.rs` `ProgramReader::between` -- empty rather than none outside the bytes
 - `hayro-postscript:hayro-postscript/src/reader.rs` `is_whitespace` -> `src/postscript/reader.rs` `is_white_space`
 - `hayro-postscript:hayro-postscript/src/reader.rs` `is_eol` -> `src/postscript/reader.rs` `is_end_of_line`
 - `hayro-postscript:hayro-postscript/src/token.rs` `read` -> `src/postscript/token.rs` `read_lexeme` -- a lexeme, the braces of a procedure among them

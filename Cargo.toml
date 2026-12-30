@@ -605,7 +605,7 @@ zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"]
 # of kept segments (crates/atomos-jpeg/src/decoder.rs's constants and
 # src/markers.rs's walk) -- is read from this release's source, so a newer
 # one comes only by the intake rule, its buffers read again.
-zune-jpeg = "=0.5.17"
+zune-jpeg = "=0.5.19"
 
 # The workspace's own crates that another depends on, by path. The programs
 # no crate links (atomos-testd, -test-setup, -xtask, -manual-build) are not
