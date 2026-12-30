@@ -343,6 +343,7 @@ atomos-time	read	/etc/ssl/openssl.cnf
 atomos-time	read	/usr/share/ca-certificates/%R
 atomos-time-serve	read	/etc/ssl/openssl.cnf
 atomos-time-serve	read	/run/atomos-time/status
+atomos-time-steer	read	/etc/ssl/openssl.cnf
 atomos-trim-data	execute	/usr/sbin/zpool
 atomos-trim-data	read	/sys/module/zfs/features.pool/
 atomos-trim-data	read	/sys/module/zfs/properties.dataset/
@@ -415,10 +416,16 @@ atomos-update-floor	read	/usr/lib/os-release
 atomos-update-hardware	file	/run/atomos-update-hardware/.replacing-* l
 atomos-update-hardware	read	/dev/disk/by-path/
 atomos-update-hardware	read	/etc/atomos/hardware-floor
+atomos-update-hardware	read	/run/udev/data/+pci:0000:00:01.0
 atomos-update-hardware	read	/sys/block/
+atomos-update-hardware	read	/sys/bus/pci/devices/
 atomos-update-hardware	read	/sys/class/net/
 atomos-update-hardware	read	/sys/class/tpm/
 atomos-update-hardware	read	/sys/devices/LNXSYSTM:00/LNXSYBUS:00/MSFT0101:00/tpm/tpm0/tpm_version_major
+atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:00.0/class
+atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:01.0/class
+atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:01.0/device
+atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:01.0/vendor
 atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:02.0/class
 atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:02.0/virtio0/
 atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/zoned
@@ -438,10 +445,15 @@ atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/nvme
 atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/nvme0n1/wwid
 atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/serial
 atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/transport
+atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:10.0/class
 atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/type
 atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/uevent
 atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan_port/type
 atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan_port/uevent
+atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:1e.0/class
+atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:1f.0/class
+atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:1f.2/class
+atomos-update-hardware	read	/sys/devices/pci0000:00/0000:00:1f.3/class
 atomos-update-hardware	read	/sys/devices/system/cpu/online
 atomos-update-hardware	read	/sys/devices/system/memory/
 atomos-update-hardware	read	/sys/devices/system/memory/block_size_bytes

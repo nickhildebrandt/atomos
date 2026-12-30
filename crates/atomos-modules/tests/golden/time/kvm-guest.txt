@@ -108,6 +108,8 @@ profile "atomos-time-steer" {
   signal (send, receive) peer="atomos-time-steer",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/ssl/openssl.cnf r,
 }
 == /etc/apparmor.d/atomos-time-wait  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-time-wait service, compiled from its manifest as its unit is (decision 0323).
