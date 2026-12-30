@@ -39,8 +39,11 @@
 //! own as `xdp-stopped`, which it stops and continues as the runs go on
 //! (`xdp-verdicts`), and marks its clock unsynchronised where it stands, for
 //! a claim that needs the clock not set, as `mark-unsynchronised`
-//! ([`unsynchronised`]). And, run by an operator's test of a measurement's, it
-//! times what reading the system from its slot costs, as `read-cost`
+//! ([`unsynchronised`]); and asks the time service's steerer as a
+//! synchronising process taken over would -- a step ahead, the mark, its
+//! time kept at once -- as `steer-ahead` ([`usurped`]). And, run by an
+//! operator's test of a measurement's, it times what reading the system
+//! from its slot costs, as `read-cost`
 //! ([`read_cost`]). On the machine under test, just before its first
 //! summary, it says what coming up took -- as it started and as every claim
 //! was answered, the moment and the processor time the machine had spent,
@@ -113,6 +116,7 @@ mod tracked;
 mod transcript;
 mod translated;
 mod unsynchronised;
+mod usurped;
 mod way;
 mod wireguard;
 mod woken;
@@ -468,9 +472,7 @@ fn rebooted(reboot: &[&str]) {
 fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     let rest = arguments.get(2..).unwrap_or_default();
     let verb = arguments.get(1).map(String::as_str);
-    if let Some(ended) =
-        verb.and_then(|verb| kernel_refusal(verb, rest).or_else(|| manager_verb(verb, rest)))
-    {
+    if let Some(ended) = verb.and_then(|verb| grouped_verb(verb, rest)) {
         return Some(ended);
     }
     Some(match verb {
@@ -621,10 +623,6 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             answer::WEIGHED,
             answer::weighed_run(rest).map(|never| match never {}),
         ),
-        // The kernel's clock marked unsynchronised where it stands, never
-        // stepped: what `updates:clock_wait_unprivileged` makes the
-        // updater's raise wait by.
-        Some(unsynchronised::VERB) => unsynchronised::mark_unsynchronised(rest),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),
@@ -660,6 +658,32 @@ fn manager_verb(verb: &str, rest: &[String]) -> Option<ExitCode> {
         ),
         manager::OUT_OF_REACH => exited(verb, manager::out_of_reach(rest)),
         manager::REACHED => exited(verb, manager::reached(rest)),
+        _ => return None,
+    })
+}
+
+/// A verb of the kernel's refusals, of systemd's manager or of the clock --
+/// how it ended, or none where `verb` names none of them.
+fn grouped_verb(verb: &str, rest: &[String]) -> Option<ExitCode> {
+    kernel_refusal(verb, rest)
+        .or_else(|| manager_verb(verb, rest))
+        .or_else(|| clock_verb(verb, rest))
+}
+
+/// The kernel's clock, and the time service's steerer -- how it ended, or
+/// none where `verb` names neither: the clock marked unsynchronised where
+/// it stands, never stepped, what `updates:clock_wait_unprivileged` makes
+/// the updater's raise wait by; and the steerer asked as a synchronising
+/// process taken over asks it -- a step ahead, the mark, the keeping at
+/// once -- its answers on the standard output.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the QEMU test that runs it over SSH on its standard output, never a person (CONTRIBUTING.md §6b)"
+)]
+fn clock_verb(verb: &str, rest: &[String]) -> Option<ExitCode> {
+    Some(match verb {
+        unsynchronised::VERB => unsynchronised::mark_unsynchronised(rest),
+        usurped::VERB => usurped::steer_ahead(rest, &mut std::io::stdout().lock()),
         _ => return None,
     })
 }
@@ -1122,6 +1146,18 @@ mod tests {
     use crate::answer::{Answer, Asking};
     use crate::settling::{DAEMON_PAUSE, SETTLING};
 
+    /// The transcript is the process's one: its own tests, which stand a
+    /// port in for it, and every test that says onto it -- the line's --
+    /// take turns, so that no line of one lands in another's port.
+    pub(crate) static TRANSCRIPT_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// [`TRANSCRIPT_TURN`] taken, whatever test held it last ended by.
+    fn transcript_turn() -> std::sync::MutexGuard<'static, ()> {
+        TRANSCRIPT_TURN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// A machine with nothing to mark a start alone by, nor to read a
     /// unit's state or start from: for a line that is asked neither.
     const NOWHERE_ALONE: crate::alone::Machine<'static> = crate::alone::Machine {
@@ -1171,6 +1207,7 @@ mod tests {
     /// Oracle: the acts the line takes, and the mark it keeps.
     #[test]
     fn the_line_takes_a_step_s_acts_and_refuses_what_is_none_of_the_machine_s() {
+        let _turn = transcript_turn();
         let claims =
             crate::claim::read("links:carries/ber-ham\t4\tlinks.between:3\tfile-exists\t/\n").0;
         let restarted = RefCell::new(Vec::new());
@@ -1226,6 +1263,7 @@ mod tests {
     /// asked.
     #[test]
     fn the_line_asks_a_round_reboots_and_takes_each_command_off_a_booted_machine() {
+        let _turn = transcript_turn();
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let (systemctl, log) = (
             directory.path().join("systemctl"),

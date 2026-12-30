@@ -29,11 +29,15 @@ use crate::steered::{self, Steered};
 use crate::steering::{Leap, Moment, Refusal, Request, SMALLEST_RAISE};
 
 /// How often, while the clock is synchronised, the steerer is asked to keep
-/// the time as the latest the machine vouches for: an hour. It keeps one a
-/// day at most ([`crate::vouched::KEPT_EVERY`]) and refuses the rest unsaid,
-/// so that the asking needs no count of the day of its own -- and a time
-/// is kept at most an hour after it is due.
-pub(super) const VOUCH_ASKED_EVERY: Duration = Duration::from_secs(3600);
+/// the time as the latest the machine vouches for: an hour,
+/// [`crate::vouched::HELD`]. It keeps one a day at most
+/// ([`crate::vouched::KEPT_EVERY`]), once its own hold passed, and refuses
+/// the rest unsaid, so that the asking needs no count of the day or the
+/// hold of its own -- and a time is kept at most an hour after it is due.
+/// The hour this process waits before its first asking is the moment to
+/// ask, no more: the steerer holds the clock to its own.
+pub(super) const VOUCH_ASKED_EVERY: Duration =
+    Duration::from_secs(crate::vouched::HELD.cast_unsigned());
 
 /// The marker the synchronising process leaves beside its status record
 /// once the clock is set since the machine booted, in `/run`, which the
@@ -1332,14 +1336,21 @@ mod tests {
                 synchroniser.vouch(true, start + VOUCH_ASKED_EVERY, &mut journal);
                 synchroniser.vouch(true, start + VOUCH_ASKED_EVERY + half, &mut journal);
                 assert!(kept.0.lock().expect("the record").is_empty());
-                // An hour without a break: asked and kept.
+                // An hour without a break: asked, and refused unsaid by the
+                // steerer, whose own hold began with this, its first
+                // request.
                 synchroniser.vouch(true, start + 2 * VOUCH_ASKED_EVERY, &mut journal);
+                assert!(kept.0.lock().expect("the record").is_empty());
+                assert_eq!(synchroniser.vouch_next, Some(start + 3 * VOUCH_ASKED_EVERY));
+                // An hour on -- the model's boot an hour on at every
+                // reading -- asked and kept.
+                synchroniser.vouch(true, start + 3 * VOUCH_ASKED_EVERY, &mut journal);
                 assert_eq!(*kept.0.lock().expect("the record"), [1_800_000_000]);
                 // Within the hour, not asked; an hour on, asked and refused
                 // unsaid, as a day has not passed.
-                synchroniser.vouch(true, start + 2 * VOUCH_ASKED_EVERY + half, &mut journal);
-                synchroniser.vouch(true, start + 3 * VOUCH_ASKED_EVERY, &mut journal);
-                assert_eq!(synchroniser.vouch_next, Some(start + 4 * VOUCH_ASKED_EVERY));
+                synchroniser.vouch(true, start + 3 * VOUCH_ASKED_EVERY + half, &mut journal);
+                synchroniser.vouch(true, start + 4 * VOUCH_ASKED_EVERY, &mut journal);
+                assert_eq!(synchroniser.vouch_next, Some(start + 5 * VOUCH_ASKED_EVERY));
             });
         assert_eq!(*kept.0.lock().expect("the record"), [1_800_000_000]);
         assert!(journal.entries.is_empty(), "{journal:?}");

@@ -204,9 +204,6 @@ mod tests {
         }
     }
 
-    /// The transcript is the process's one; its tests take turns.
-    static TURN: Mutex<()> = Mutex::new(());
-
     #[test]
     fn the_port_is_found_by_the_name_the_kernel_gives_it() {
         // Oracle: the kernel's layout, /sys/class/virtio-ports/<port>/name
@@ -247,7 +244,7 @@ mod tests {
     #[test]
     fn every_line_said_is_a_record_numbered_from_one_that_its_judge_reads_back() {
         // Oracle: the one reader, atomos_test_world::transcript::read.
-        let _turn = TURN
+        let _turn = crate::tests::TRANSCRIPT_TURN
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let kept = Kept::default();
@@ -283,7 +280,7 @@ mod tests {
         // bytes are written, for as long as the test holds it. Oracle: the
         // one reader -- every line said, numbered, none dropped: the daemon
         // waits on a full port, and never goes past a line silently.
-        let _turn = TURN
+        let _turn = crate::tests::TRANSCRIPT_TURN
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let kept = Kept::default();
@@ -322,7 +319,7 @@ mod tests {
     fn a_record_the_port_refuses_ends_the_transcript() {
         // The breaker: the port refuses a write. Nothing is written after it,
         // so that no later record stands where the refused one is missing.
-        let _turn = TURN
+        let _turn = crate::tests::TRANSCRIPT_TURN
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         begin_on(Box::new(Kept {
@@ -338,7 +335,7 @@ mod tests {
 
     #[test]
     fn a_start_without_the_port_says_its_lines_on_its_standard_output_alone() {
-        let _turn = TURN
+        let _turn = crate::tests::TRANSCRIPT_TURN
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         *PORT.lock().expect("the port") = None;
@@ -351,7 +348,7 @@ mod tests {
         // Technique: equivalence partitioning: no such port, a port whose
         // node opens, one whose node does not. A file stands in for the
         // node.
-        let _turn = TURN
+        let _turn = crate::tests::TRANSCRIPT_TURN
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let ports = tempfile::tempdir().expect("a directory");

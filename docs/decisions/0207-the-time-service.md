@@ -74,6 +74,20 @@ the certificates judged before the clock is set alike. Kept by the steerer,
 the one process of the service given the TPM; never on a pool, as the clock
 never waits for one ([decision 0094](0094-one-state-model.md)). Written in
 *The floor the machine vouches for*. ·
+**Amended 2026-12-30** (roadmap M5.179, the block clockfloor's third fix
+round; the coordinator's ruling of 2026-12-30 after foldtrainmends35's
+security review, which rated the hour held on the synchronising process's
+word high): **the steerer holds the clock to its own hour before it keeps
+a time, and caps what it keeps** -- an hour of the boot's time
+(`CLOCK_BOOTTIME`) since it started and since its last step or raise, the
+kernel's mark seen at every request between, a day for the boot's first
+record after a step more than a day past where the boot began; and no
+record further than where its hold began, the boot's time since and the
+most it lets the clock be slewed in it. The synchronising process's own
+hour is only the moment it asks. A refused key exchange of an unset clock
+whose floor lies past the image's date names the record and the way back.
+Written in *The hour held*, *The cap* and *A synchronising process taken
+over*. ·
 **Amended 2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
@@ -882,13 +896,16 @@ process that talks to the network reaches none:
   refuses) is said, the image's date alone holds that boot, and nothing is
   written into it; a time past the image's horizon -- damaged, or kept by
   a later image -- is said and not taken, and nothing written over it.
-- **On the synchronising process's word** (`Request::Vouch`), asked once
-  the clock has stayed synchronised by the quorum and the kernel alike an
-  hour without a break, and hourly while it stays so (*The hour held*): the
-  steerer writes the time its own clock reads -- never one it is handed --
-  where the clock is set since the boot and the kernel marks it
-  synchronised, the time lies within the bounds, and a day has passed
-  since the time the record holds or since the last write it tried.
+- **When the synchronising process asks** (`Request::Vouch`), once the
+  clock has stayed synchronised by the quorum and the kernel alike an hour
+  without a break, and hourly while it stays so: the steerer writes the
+  time its own clock reads -- never one it is handed -- where the clock is
+  set since the boot and the kernel marks it synchronised, the time lies
+  within the bounds, a day has passed since the time the record holds or
+  since the last write it tried, its own hold has passed (*The hour
+  held*), and the time lies within its cap (*The cap*). (*Amended
+  2026-12-30:* until then the hour was the synchronising process's word
+  alone.)
 - **To whoever asks** (`Request::Floor`): the synchronising process asks it
   as it starts, where it finds the clock not set already, and judges
   certificates by it while the clock is not set
@@ -910,22 +927,100 @@ by 2036). Each time the record is forgotten begins the count anew. A TPM
 that limits its rate of NV writes answers so (`TPM_RC_NV_RATE`), which is
 said and tried again a day later.
 
-**The hour held.** The synchronising process asks the steerer to keep the
-time only once the clock has stayed synchronised an hour without a break
--- `VOUCH_ASKED_EVERY`, as the end of each of its rounds sees it; a round
-that finds it not synchronised begins the hour anew. A first write within
-seconds of the first synchronised round would keep, until root forgets
-it, a time ahead the quorum set by a fault it corrects minutes later: one
-operator's servers that answer before the other's, a source that falls
-out of the quorum at its next poll, the kernel's mark lost as the error
-the steerer reports grows past a second. The cost: the first time a boot
-keeps is an hour later than the clock was first set, and the floor so an
-hour less fresh at most where the clock stays synchronised; a machine
-whose clock never stays synchronised an hour at a time -- one started for
-minutes, on a network that comes and goes -- keeps nothing, and its floor
-stays where it was, the image's date at the worst. The hour does not hold
-off a fault that lasts it, nor a synchronising process taken over
-(below), which says what the kernel's mark is.
+**The hour held** (amended 2026-12-30). The steerer keeps a time only
+once it has held the clock an hour itself (`atomos_time::vouched::HELD`):
+an hour of the boot's time (`CLOCK_BOOTTIME`, which runs through a
+suspend) since its own start and since the last step or raise it made, the
+kernel's mark of a synchronised clock read at every request in between. A
+request that finds the mark gone -- or a kernel that will not say it --
+begins the hour anew. It makes every step and raise, and reads the mark
+itself, so it needs nobody's word for the hour: until 2026-12-30 it was the
+synchronising process's count, kept by the process that speaks with the
+network, which is the one an attacker would hold (*A synchronising process
+taken over*). That process still asks only once the clock has stayed
+synchronised by its quorum an hour without a break, and hourly while it
+stays so (`VOUCH_ASKED_EVERY`); its hour is the moment to ask, no more, and
+a time asked for before the steerer's hour has passed is refused unsaid
+(`Unheld`) and asked again an hour later.
+
+The hour is for faults the clock corrects minutes later: a first write
+within seconds of the first synchronised round would keep, until root
+forgets it, a time ahead the quorum set by one operator's servers that
+answer before the other's, a source that falls out of the quorum at its
+next poll, the kernel's mark lost as the error the steerer reports grows
+past a second. The cost: the first time a boot keeps is an hour later
+than the clock was first set, and the floor so an hour less fresh at most
+where the clock stays synchronised; a machine whose clock never stays
+synchronised an hour at a time -- one started for minutes, on a network
+that comes and goes -- keeps nothing, and its floor stays where it was,
+the image's date at the worst.
+
+**A day after a step far ahead** (amended 2026-12-30). The boot's first
+record after a step or raise that lands more than a day
+(`atomos_time::vouched::KEPT_EVERY`) past where the boot began is held a
+day of the boot's time, not an hour: where the boot began is the later of
+the time the record held as the steerer started and the clock as the
+steerer's first request found it -- the real-time clock's time as the
+kernel took it at the start, or the image's date PID 1 raised a clock
+behind it to. The steerer opens no device but the TPM's and reads no
+real-time clock of its own: the kernel's reading of it at the start is
+the hardware clock to the steerer. A step so far ahead is what a
+synchronising process taken over makes to set the floor where it wants
+it: held a day, the attack must hold that process and the kernel's mark
+a day without a break -- within one boot (a restart, below, carries the
+step over). For it: no machine whose real-time clock runs
+waits longer -- its clock starts within a day of the true time and its
+first step is small -- and the machine it does concern, one whose battery
+died or which was off for longer than its clock kept, gets its record a
+day later, from a floor no lower than before. Against: such a machine
+started for less than a day at a time keeps no new time while its clock
+is not right at the start, and its floor stays the last it kept, the
+image's date at the worst -- as it stood before the floor was built; and
+a raise to the time saved more than a day past the record (a machine that
+ran unsynchronised for days) is held a day too, which costs that boot's
+record and nothing else. Nothing in this decision asks a fresher floor:
+*What it does not cover* gives what a staler one leaves.
+
+The day does not outlast a restart. The kernel writes a clock it holds
+marked synchronised into the real-time clock (`CONFIG_RTC_SYSTOHC`, at
+once and every eleven minutes while the mark stands), so the step a
+process taken over makes and marks is in the real-time clock by the next
+start, where the clock starts there and no step is needed: that boot
+began from it, and the hour holds. The attack then takes seconds in one
+boot and an hour, the mark held, in the next -- still the synchronising
+process taken over in both, as an honest one at the next start steps the
+clock back to the quorum's time, above the floor. Measuring the day
+against the record alone would close it, at a cost decided against here:
+every machine off for more than a day would hold its first record a day,
+and one started for less than a day at a time would keep none after its
+first such pause, its floor standing still for good; the kernel's write
+of the real-time clock cannot be left out without leaving every running
+clock's drift in it. Open, the owner's to weigh (the block clockfloor's
+report of 2026-12-30).
+
+**The cap** (amended 2026-12-30). In one boot, the steerer keeps no time
+further than the last value it went on from -- the clock as its hold
+began, at its start, its last step or raise or a request that found the
+mark gone, or the time it last kept this boot -- plus the boot's time
+passed since, plus the most it lets the clock be slewed in that time --
+the frequency's bound of 500 parts per million (`MOST_FREQUENCY`, a
+two-thousandth of the time passed, rounded up by a nanosecond) -- and
+three seconds for a leap second, the kernel's half second of phase and the
+whole second the record keeps. A time beyond it is refused
+(`BeyondTheCap`) and said once a boot with its figures -- the time, where
+it went on from, the boot's time since, the most it allows -- as something
+other than the steerer moved the clock. The kernel slews the boot's time
+with the wall clock and adds a suspend's sleep to both, so the slew term
+is room, not need; and every step the kernel makes -- `settimeofday`,
+`clock_settime`, an offset set -- takes the mark away, which begins the
+hold anew from the moved clock. What the cap alone catches is a clock
+moved and marked again outside the steerer between two of its requests:
+another holder of `CAP_SYS_TIME` -- root, a time daemon a person
+installed -- that steps the clock and writes the mark itself. The cap is
+the boot's alone, never one across starts: a machine that was off for
+three months is rightly three months further on at its next start, and a
+cap of the record plus the boot's time would refuse it every time kept
+from then on.
 
 **A time ahead, by an operator's fault.** Two operators that agree on a
 wrong time ahead -- or one, where the project names one -- set the clock
@@ -951,24 +1046,66 @@ lower it from afar is the remote administration's -- an act of the
 Management Server's catalogue (decision 0096's rights; roadmap M17.32) --
 not built.
 
-**A synchronising process taken over.** The steerer keeps only the time
-its own clock reads, but in the boot that set it the synchronising process
-chose that time: within the image's dates, one step a boot, and then the
-mark the kernel holds. A process taken over by whoever answers it can so
-step an unset clock to just below the image's horizon, mark it, and have
-the steerer keep it -- a fault a restart undid before this floor, and which
-now stays, said at every start, until root forgets it. The price is
-stated, not closed: no bound the steerer could hold the kept time to --
-the real-time clock's reading as it started, the time since -- survives a
-dead battery without keeping the floor at the image's date, which is the
-attack this floor is for.
+**A synchronising process taken over** (amended 2026-12-30). The steerer
+keeps only the time its own clock reads, but in the boot that set it the
+synchronising process chose that time: within the image's dates, one step
+a boot, and then the mark the kernel holds. Until 2026-12-30 a process
+taken over by whoever answers it could so step an unset clock to just
+below the image's horizon, mark it, and, saying an hour had passed, have
+the steerer keep it at once -- a fault a restart undid before this floor,
+and which then stayed, said at every start, until root forgot it.
+What the hold and the cap close: the hour is the steerer's own, from the
+step it made, so a time is kept only after the clock stayed where the
+process took it, marked at every request, for an hour of the boot's time
+-- a day where the step went more than a day past where the boot began,
+which a step years ahead does; and from then on, the cap holds every time
+kept to the clock the steerer itself went on from, so that nothing but its
+own step and slew moves what it keeps. A process taken over for less than
+that within one boot -- a single answer, a restart of the synchronising
+process, an attacker on the network for an afternoon the machine is not
+restarted in -- keeps nothing, and the next start's floor is the old one
+(the QEMU test
+`clocked::floor::a_synchroniser_taken_over_that_steps_years_ahead_and_asks_at_once_is_refused`).
+What stays open: a synchronising process taken over for longer than the
+hold -- a day of the boot's time after a step far ahead, an hour after a
+small one, the mark kept all through -- has its time kept, as a quorum of
+servers agreeing on a wrong time does (*A time ahead, by an operator's
+fault*); one taken over across a restart needs the hour alone after it,
+as the real-time clock carries its step (*A day after a step far ahead*);
+and the 500 parts per million of frequency the steerer allows move the
+clock, and the boot's time with it, so that no cap sees it, some 43
+seconds a day ahead. The steerer has
+nothing but the network's word for the true time, and no bound it could
+hold the kept time to across starts -- the real-time clock's reading as it
+started, the time since -- survives a dead battery without keeping the
+floor at the image's date, which is the attack this floor is for. Root
+forgets such a record (above), and the remote administration's way stays
+M17.32's.
+
+**What a person sees, and the way back** (amended 2026-12-30). Where the
+floor lies years ahead, the unset clock is raised to it, and every
+server's certificate seems to have ended. Each refused key exchange of an
+unset clock whose floor lies past the image's date says, after the TLS
+refusal, the floor it was judged at as the latest time the machine
+vouches for, and the way back: as root, `atomos-time vouched forget`, and
+the machine started again -- in the journal (`nts-keys-not-agreed`, whose
+remedy says it too) and in `atomos-time status`'s reason for each server,
+beside the steerer's entry at every start (`clock-floor-held`), which names
+the floor and that the TPM keeps it. An administrator still signs in to
+such a machine: SSH admits by public key alone (`AuthenticationMethods
+publickey`, [decision 0268](0268-ssh-host-certificates-from-the-project-s-vault.md)), which judges
+no time, no user certificate among them; the machine's host certificate is
+judged by the administrator's own client against its own clock; and the
+console's login asks no clock. What the clock years ahead breaks is the
+machine's own clients -- every certificate it judges seems ended, an update
+among them -- not the way in.
 
 **What it does not cover.** A machine whose clock no quorum set since its
 TPM was laid, or whose record was forgotten, has the image's date alone. A
 key whose certificate ended after the last time the machine vouched for --
 at most a day and an hour before the machine last ran synchronised, where
-its clock had stayed so an hour without a break -- keeps what *What is
-left* says.
+its clock had stayed so an hour without a break, two days after a step far
+ahead -- keeps what *What is left* says.
 
 ## Alternatives
 

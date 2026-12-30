@@ -48,6 +48,12 @@ impl Kernel for Clock {
             .map_err(Errno::raw_os_error)
     }
 
+    fn boottime(&mut self) -> Result<i64, i32> {
+        clock_gettime(ClockId::Boottime)
+            .map(|time| moment(time).nanoseconds_since_1970())
+            .map_err(Errno::raw_os_error)
+    }
+
     fn change(&mut self, change: Change) -> Result<(), i32> {
         let (_, current) = clock_adjtime(&Timex::READ).map_err(Errno::raw_os_error)?;
         timex(change, current.status)
@@ -280,6 +286,11 @@ mod tests {
         let now = clock.now().expect("the wall clock reads");
         // After 2020, whatever this machine's clock says.
         assert!(now.seconds > 1_577_836_800, "{now:?}");
+        // The boot's time, which the steerer's hold runs on: since the
+        // boot, and never back.
+        let booted = clock.boottime().expect("the boot's time reads");
+        assert!(booted > 0, "{booted}");
+        assert!(clock.boottime().is_ok_and(|again| again >= booted));
         let (unsynchronised, maximum_error) = synchronisation().expect("the kernel says");
         assert!(maximum_error >= 0);
         // Marked synchronised as the kernel says, read either side of it:
