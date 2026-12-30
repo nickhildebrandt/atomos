@@ -941,7 +941,7 @@ impl Config {
     pub fn keeps(&self, keeper: Keeper) -> bool {
         match keeper {
             Keeper::Leases => self.hands_out_addresses(),
-            Keeper::Feeds => crate::threats::of(self).is_some(),
+            Keeper::Feeds => crate::threats::protected(self),
             // The cursor where the journal is kept: in memory, the two are
             // lost together.
             Keeper::Shipper => self.ships_its_journal() && self.journal_pool().is_some(),

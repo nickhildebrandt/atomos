@@ -639,7 +639,7 @@ pub(super) fn allowances_held_by_a_resolver(
         .flat_map(|allowance| &allowance.machines)
     {
         let asks_upstream = assembled.iter().any(|(_, _, config)| {
-            config.known_as() == machine.value && config.forwards_to().is_some()
+            config.known_as() == machine.value && crate::threats::protected(config)
         });
         if !asks_upstream {
             return Err(refused(

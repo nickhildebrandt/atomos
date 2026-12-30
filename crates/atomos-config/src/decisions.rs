@@ -469,7 +469,7 @@ fn reputation(config: &Config) -> Vec<Decision> {
     }
     // The names never refused, where the resolver's decisions do not say
     // them already.
-    if crate::threats::of(config).is_none()
+    if !crate::threats::protected(config)
         && let Some(fetched) = crate::threats::fetched(config)
     {
         let names: Vec<&str> = fetched
