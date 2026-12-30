@@ -11,7 +11,7 @@ use atomos_ruleset::evaluation::{
     Unmodelled,
 };
 use atomos_ruleset::rules::{self, Interval, families, protocols, states};
-use atomos_ruleset::space::{Atoms, Boundaries, Dimension, NO_INTERFACE};
+use atomos_ruleset::space::{Atoms, Boundaries, Dimension, Inconsistent, NO_INTERFACE};
 
 /// A table holding `body`, its first line the table's.
 fn table(body: &str) -> String {
@@ -324,6 +324,7 @@ fn an_included_file_is_what_its_writer_says_it_is_and_nothing_else() {
     .expect("modelled");
     let fates: Vec<Fate> = evaluation
         .arriving(&evaluation.space().everything(), Load::Within)
+        .expect("of its space")
         .into_iter()
         .map(|outcome| outcome.fate)
         .collect();
@@ -372,7 +373,9 @@ fn only_a_constant_set_the_ruleset_alone_fills_is_fixed() {
     )
     .expect("modelled");
     let space = evaluation.space();
-    let outcomes = evaluation.arriving(&space.everything(), Load::Within);
+    let outcomes = evaluation
+        .arriving(&space.everything(), Load::Within)
+        .expect("of its space");
     // Only the sets some program may fill are asked about.
     let asked: BTreeSet<&str> = outcomes
         .iter()
@@ -414,6 +417,7 @@ fn only_a_constant_set_the_ruleset_alone_fills_is_fixed() {
             .class
             .atoms(Dimension::Ipv4Source)
             .is_within(&seeded)
+            .expect("of one space")
     }));
 }
 
@@ -444,7 +448,9 @@ fn a_packet_arriving_meets_the_hooks_of_its_way_and_no_other() {
     };
     let evaluation = Evaluation::new(&ruleset, &[], &[], &boundaries).expect("modelled");
     let space = evaluation.space();
-    let outcomes = evaluation.arriving(&space.everything(), Load::Any);
+    let outcomes = evaluation
+        .arriving(&space.everything(), Load::Any)
+        .expect("of its space");
     let leaving = |outcome: &Outcome| {
         outcome
             .class
@@ -486,11 +492,16 @@ fn a_packet_arriving_meets_the_hooks_of_its_way_and_no_other() {
     // leaves them untracked itself: neighbour discovery's and multicast
     // listeners' `ICMPv6` messages. Every other it calls untracked only
     // where `notrack` kept it from the tracker.
-    let untracked = space.everything().set(
-        Dimension::State,
-        space.covering(Dimension::State, &[Interval::of(states::UNTRACKED)]),
-    );
-    let arrived = evaluation.arriving(&untracked, Load::Any);
+    let untracked = space
+        .everything()
+        .set(
+            Dimension::State,
+            space.covering(Dimension::State, &[Interval::of(states::UNTRACKED)]),
+        )
+        .expect("of one space");
+    let arrived = evaluation
+        .arriving(&untracked, Load::Any)
+        .expect("of its space");
     assert!(!arrived.is_empty(), "untracked ICMPv6 arrives");
     let left = space.covering(Dimension::IcmpType, &UNTRACKED_ICMPV6.map(Interval::of));
     for outcome in arrived {
@@ -507,7 +518,10 @@ fn a_packet_arriving_meets_the_hooks_of_its_way_and_no_other() {
             "{outcome:?}"
         );
         assert!(
-            class.atoms(Dimension::IcmpType).is_within(&left),
+            class
+                .atoms(Dimension::IcmpType)
+                .is_within(&left)
+                .expect("of one space"),
             "{outcome:?}"
         );
     }
@@ -538,11 +552,14 @@ fn passing(text: &str, additions: Option<Additions>) -> (Vec<String>, BTreeSet<S
     };
     let evaluation = Evaluation::new(&ruleset, &[], &bounded, &boundaries).expect("modelled");
     let space = evaluation.space();
-    let ipv6 = space.everything().narrowed(
-        Dimension::Family,
-        &space.covering(Dimension::Family, &[Interval::of(families::IPV6)]),
-    );
-    let outcomes = evaluation.arriving(&ipv6, Load::Any);
+    let ipv6 = space
+        .everything()
+        .narrowed(
+            Dimension::Family,
+            &space.covering(Dimension::Family, &[Interval::of(families::IPV6)]),
+        )
+        .expect("of one space");
+    let outcomes = evaluation.arriving(&ipv6, Load::Any).expect("of its space");
     let named = |atoms: &Atoms| -> Vec<String> {
         atoms
             .iter()
@@ -626,13 +643,16 @@ fn a_set_of_interfaces_holds_its_names_and_what_its_writer_may_add() {
     let ruleset = rules::read(&given).expect("reads");
     let evaluation = Evaluation::new(&ruleset, &[], &[], &Boundaries::default()).expect("modelled");
     let space = evaluation.space();
-    let ipv4 = space.everything().narrowed(
-        Dimension::Family,
-        &space.covering(Dimension::Family, &[Interval::of(families::IPV4)]),
-    );
-    for outcome in evaluation.arriving(&ipv4, Load::Any) {
+    let ipv4 = space
+        .everything()
+        .narrowed(
+            Dimension::Family,
+            &space.covering(Dimension::Family, &[Interval::of(families::IPV4)]),
+        )
+        .expect("of one space");
+    for outcome in evaluation.arriving(&ipv4, Load::Any).expect("of its space") {
         let on_a = outcome.class.atoms(Dimension::InputInterface)
-            == &Atoms::only(space.size(Dimension::InputInterface), space.interface("a"));
+            == &space.only(Dimension::InputInterface, space.interface("a"));
         assert_eq!(
             matches!(outcome.fate, Fate::Dropped(_)),
             on_a,
@@ -791,8 +811,9 @@ fn what_the_machine_sends_meets_the_output_and_postrouting_hooks_alone() {
     // interface -- b among them, where the filter drops it.
     let by_a = space
         .everything()
-        .narrowed(Dimension::OutputInterface, &space.matching("a"));
-    let outcomes = evaluation.sending(&by_a, Load::Any);
+        .narrowed(Dimension::OutputInterface, &space.matching("a"))
+        .expect("of one space");
+    let outcomes = evaluation.sending(&by_a, Load::Any).expect("of its space");
     let marked = |mark: u128| space.covering(Dimension::Mark, &[Interval::of(mark)]);
     let mut dropped = 0;
     for outcome in &outcomes {
@@ -821,21 +842,114 @@ fn what_the_machine_sends_meets_the_output_and_postrouting_hooks_alone() {
     }
     assert!(dropped > 0, "{outcomes:?}");
     // Without the route chain's mark, nothing sent by a is dropped: no
-    // other chain routes it again.
+    // other chain routes it again. Asked in its own space, which one mark
+    // fewer cuts.
     let quiet =
         rules::read(&text.replace("ip saddr @own meta mark set 1", "ip saddr @own counter"))
             .expect("reads");
     let quiet = Evaluation::new(&quiet, &[], &[], &boundaries).expect("modelled");
+    let quiet_space = quiet.space();
+    let quietly_by_a = quiet_space
+        .everything()
+        .narrowed(Dimension::OutputInterface, &quiet_space.matching("a"))
+        .expect("of one space");
     assert!(
         quiet
-            .sending(&by_a, Load::Any)
+            .sending(&quietly_by_a, Load::Any)
+            .expect("of its space")
             .iter()
             .all(|outcome| outcome.fate == Fate::Accepted)
     );
     // A class that leaves by no interface is nothing the machine sends.
-    let nowhere = space.everything().narrowed(
-        Dimension::OutputInterface,
-        &atomos_ruleset::space::Atoms::only(space.size(Dimension::OutputInterface), NO_INTERFACE),
+    let nowhere = space
+        .everything()
+        .narrowed(
+            Dimension::OutputInterface,
+            &space.only(Dimension::OutputInterface, NO_INTERFACE),
+        )
+        .expect("of one space");
+    assert_eq!(
+        evaluation
+            .sending(&nowhere, Load::Any)
+            .expect("of its space"),
+        Vec::new()
     );
-    assert_eq!(evaluation.sending(&nowhere, Load::Any), Vec::new());
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: equivalence classes, a class of
+/// one evaluation handed to another whose space cuts the mark otherwise --
+/// four atoms against three, the route chain's mark gone -- on the way in
+/// and on the way out, and to one cut alike. Oracle: specification (an
+/// evaluation holds together the sets of its own space alone: another's
+/// is refused by a named error before anything of it is read, never zipped
+/// to the shorter set; a space cut alike is the same space).
+#[test]
+fn a_class_of_another_space_is_refused_by_name_and_one_cut_alike_is_taken() {
+    let text = table(
+        "chain sent {
+type route hook output priority -150; policy accept;
+         meta mark set 1
+}
+         chain leaving {
+type filter hook postrouting priority 0; policy accept;
+         meta mark set 2
+}",
+    );
+    let marking = evaluated(&text, &[]).expect("modelled");
+    let quiet = evaluated(&text.replace("meta mark set 1", "counter"), &[]).expect("modelled");
+    let (space, quiet_space) = (marking.space(), quiet.space());
+    assert_eq!(
+        (
+            space.size(Dimension::Mark),
+            quiet_space.size(Dimension::Mark)
+        ),
+        (4, 3)
+    );
+    let class = space.everything();
+    let refused = Inconsistent {
+        held: quiet_space.of(Dimension::InputInterface),
+        met: space.of(Dimension::InputInterface),
+    };
+    assert_eq!(quiet.sending(&class, Load::Any), Err(refused));
+    assert_eq!(quiet.arriving(&class, Load::Within), Err(refused));
+    let said = refused.to_string();
+    assert!(
+        said.starts_with("a set of atoms of the interfaces, 3 atoms, of the space ")
+            && said.ends_with(": the evaluation holds together the sets of one cut alone"),
+        "{said}"
+    );
+    // Through the error of a ruleset the evaluation cannot model, by name.
+    let unmodelled = Unmodelled::from(refused);
+    assert_eq!(
+        unmodelled.to_string(),
+        "the evaluation's own sets of packets do not hold together"
+    );
+    assert_eq!(
+        std::error::Error::source(&unmodelled).map(ToString::to_string),
+        Some(said)
+    );
+    // The other way round, and a set of another space's within a class.
+    assert_eq!(
+        marking.sending(&quiet_space.everything(), Load::Any),
+        Err(Inconsistent {
+            held: space.of(Dimension::InputInterface),
+            met: quiet_space.of(Dimension::InputInterface),
+        })
+    );
+    assert_eq!(
+        class
+            .clone()
+            .set(Dimension::Mark, quiet_space.all(Dimension::Mark))
+            .err(),
+        Some(Inconsistent {
+            held: space.of(Dimension::Mark),
+            met: quiet_space.of(Dimension::Mark),
+        })
+    );
+    // A space cut alike is one space: its classes are taken, and meet the
+    // same fates.
+    let again = evaluated(&text, &[]).expect("modelled");
+    let sent = marking.sending(&class, Load::Any).expect("of its space");
+    assert_ne!(sent, Vec::<Outcome>::new());
+    assert_eq!(again.sending(&class, Load::Any), Ok(sent));
 }
