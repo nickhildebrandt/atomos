@@ -146,6 +146,7 @@ members = [
     "crates/atomos-network-plan",
     "crates/atomos-ruleset",
     "crates/atomos-network-manager",
+    "crates/atomos-vrrp",
     "crates/atomos-intrusion-detection",
     "crates/atomos-varlink",
     "crates/atomos-confinement",
