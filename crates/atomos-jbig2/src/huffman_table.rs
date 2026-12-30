@@ -12,12 +12,11 @@
 use std::borrow::Cow;
 use std::num::NonZeroU32;
 
-use atomos_budget::{Budget, Reservation};
+use atomos_budget::{HeldVec, Reservation};
 
 use crate::error::Error;
-use crate::fuel;
-use crate::held::Held;
-use crate::reader::Reader;
+use crate::fuel::{self, Fuel};
+use crate::segment_reader::SegmentReader;
 
 include!("huffman_tables_generated.rs");
 
@@ -31,7 +30,7 @@ pub(crate) struct HuffmanTable(Cow<'static, [HuffmanNode]>);
 pub(crate) struct HeldTable {
     table: HuffmanTable,
     /// Held for as long as the table lives, and given back with it.
-    _reservation: Reservation,
+    _reservation: Option<Reservation>,
 }
 
 impl HeldTable {
@@ -50,24 +49,24 @@ impl HuffmanTable {
     ///
     /// [`Error::HuffmanCode`] when the codes overflow their lengths,
     /// [`Error::Stopped`] when the budget refuses.
-    pub(crate) fn build(lines: &[TableLine], budget: &Budget) -> Result<HeldTable, Error> {
+    pub(crate) fn build(lines: &[TableLine], budget: &Fuel<'_>) -> Result<HeldTable, Error> {
         let max_prefix_length = lines
             .iter()
             .map(|line| line.prefix_length)
             .max()
             .unwrap_or(0);
-        fuel::spend(
-            budget,
+        budget.charge(
             u64::try_from(lines.len())
                 .unwrap_or(u64::MAX)
-                .saturating_mul(u64::from(max_prefix_length)),
+                .saturating_mul(u64::from(max_prefix_length))
+                .saturating_add(fuel::STEP),
         )?;
 
         // The tree as it grows: each node's children and, for a leaf, its
         // line; the root first.
         let mut tree = Tree {
-            children: Held::new(budget),
-            leaves: Held::new(budget),
+            children: HeldVec::new(budget),
+            leaves: HeldVec::new(budget),
         };
         tree.add()?;
 
@@ -97,7 +96,7 @@ impl HuffmanTable {
             }
         }
 
-        let mut nodes = Held::filled(
+        let mut nodes = HeldVec::filled(
             budget,
             tree.children.len(),
             HuffmanNode::Intermediate([None; 2]),
@@ -126,8 +125,8 @@ impl HuffmanTable {
     /// [`Error::HuffmanCode`] when its lines are broken, and what
     /// [`Self::build`] refuses.
     pub(crate) fn read_custom(
-        reader: &mut Reader<'_>,
-        budget: &Budget,
+        reader: &mut SegmentReader<'_>,
+        budget: &Fuel<'_>,
     ) -> Result<HeldTable, Error> {
         let flags = reader.read_byte().ok_or(Error::Truncated)?;
 
@@ -138,7 +137,7 @@ impl HuffmanTable {
         let minimum_value = reader.read_i32().ok_or(Error::Truncated)?;
         let maximum_value = reader.read_i32().ok_or(Error::Truncated)?;
 
-        let mut lines = Held::new(budget);
+        let mut lines = HeldVec::new(budget);
         let mut current_range_low = minimum_value;
 
         while current_range_low < maximum_value {
@@ -187,7 +186,7 @@ impl HuffmanTable {
     /// [`Error::Truncated`] when the data ends in a code,
     /// [`Error::HuffmanCode`] when it holds no code of the table or a
     /// value past `i32`.
-    pub(crate) fn decode(&self, reader: &mut Reader<'_>) -> Result<Option<i32>, Error> {
+    pub(crate) fn decode(&self, reader: &mut SegmentReader<'_>) -> Result<Option<i32>, Error> {
         let mut index = 0_usize;
 
         loop {
@@ -227,13 +226,16 @@ impl HuffmanTable {
     /// # Errors
     ///
     /// What [`Self::decode`] refuses, and [`Error::OutOfBand`] for OOB.
-    pub(crate) fn decode_no_out_of_band(&self, reader: &mut Reader<'_>) -> Result<i32, Error> {
+    pub(crate) fn decode_no_out_of_band(
+        &self,
+        reader: &mut SegmentReader<'_>,
+    ) -> Result<i32, Error> {
         self.decode(reader)?.ok_or(Error::OutOfBand)
     }
 }
 
 /// A field of up to 8 bits of a table segment.
-fn read_field(reader: &mut Reader<'_>, bits: u8) -> Result<u8, Error> {
+fn read_field(reader: &mut SegmentReader<'_>, bits: u8) -> Result<u8, Error> {
     reader
         .read_bits(bits)
         .and_then(|value| u8::try_from(value).ok())
@@ -357,8 +359,8 @@ pub(crate) struct LeafData {
 /// leaf it is, if it is one, node by node, both lists the same length.
 #[derive(Debug)]
 struct Tree {
-    children: Held<[Option<NonZeroU32>; 2]>,
-    leaves: Held<Option<LeafData>>,
+    children: HeldVec<[Option<NonZeroU32>; 2]>,
+    leaves: HeldVec<Option<LeafData>>,
 }
 
 impl Tree {
@@ -410,7 +412,8 @@ mod tests {
         TableSelection,
     };
     use crate::error::Error;
-    use crate::reader::Reader;
+    use crate::fuel::Fuel;
+    use crate::segment_reader::SegmentReader;
 
     /// The codes of `table`'s leaves, in the order of their bits, 0
     /// before 1: what the tree decodes, whatever order its nodes are in.
@@ -581,9 +584,10 @@ mod tests {
     #[test]
     fn every_generated_standard_table_is_the_tree_of_its_annex_b_lines() {
         let budget = Budget::new(Limits::UNLIMITED);
+        let fuel = Fuel::new(&budget);
         let mut kept = Vec::new();
         for (index, (generated, lines)) in annex_b().into_iter().enumerate() {
-            let built = HuffmanTable::build(&lines, &budget).expect("a standard table builds");
+            let built = HuffmanTable::build(&lines, &fuel).expect("a standard table builds");
             let built_codes = codes(built.table());
             assert_eq!(built_codes.len(), lines.len(), "table B.{}", index + 1);
             assert_eq!(built_codes, codes(generated), "table B.{}", index + 1);
@@ -601,7 +605,7 @@ mod tests {
     #[test]
     fn standard_codes_decode_to_their_values_and_out_of_band() {
         // 0, 10, 1110 010, 111110 and 32 bits of 3, 111111, 11 cut short.
-        let mut reader = Reader::new(&[0x5C, 0xBE, 0x00, 0x00, 0x00, 0x03, 0xFF]);
+        let mut reader = SegmentReader::new(&[0x5C, 0xBE, 0x00, 0x00, 0x00, 0x03, 0xFF]);
         assert_eq!(TABLE_B.decode(&mut reader), Ok(Some(0)));
         assert_eq!(TABLE_B.decode(&mut reader), Ok(Some(1)));
         assert_eq!(TABLE_B.decode(&mut reader), Ok(Some(5)));
@@ -612,10 +616,10 @@ mod tests {
         );
         assert_eq!(TABLE_B.decode(&mut reader), Err(Error::Truncated));
         // B.3's lower range line: 11111110 then 32 bits, -257 less them.
-        let mut reader = Reader::new(&[0xFF, 0x00, 0x00, 0x00, 0x02]);
+        let mut reader = SegmentReader::new(&[0xFF, 0x00, 0x00, 0x00, 0x02]);
         assert_eq!(TABLE_C.decode(&mut reader), Ok(Some(-259)));
         // An offset of 32 bits past `i32` from B.1's last line.
-        let mut reader = Reader::new(&[0xFF, 0xFF, 0xFF, 0xFF, 0xE0]);
+        let mut reader = SegmentReader::new(&[0xFF, 0xFF, 0xFF, 0xFF, 0xE0]);
         assert_eq!(TABLE_A.decode(&mut reader), Err(Error::HuffmanCode));
     }
 
@@ -627,16 +631,17 @@ mod tests {
     #[test]
     fn a_table_segment_defines_the_table_of_its_lines() {
         let budget = Budget::new(Limits::UNLIMITED);
+        let fuel = Fuel::new(&budget);
         // Flags: OOB, prefix lengths of 3 bits, range lengths of 1 bit;
         // low 0, high 4; lines (1, 1), (2, 1); lower 3; upper 4; OOB 4.
         // The fields: 001 1, 010 1, 011, 100, 100.
         let segment = [0x05, 0, 0, 0, 0, 0, 0, 0, 4, 0b0011_0101, 0b0111_0010, 0];
-        let table = HuffmanTable::read_custom(&mut Reader::new(&segment), &budget)
+        let table = HuffmanTable::read_custom(&mut SegmentReader::new(&segment), &fuel)
             .expect("the table reads");
         // Codes: 0 (line 0..1), 10 (line 2..3), 110 (lower), 1110
         // (upper), 1111 (OOB): 0 1, 10 0, 110 and 32 zeros, 1110 and 32
         // zeros, 1111.
-        let mut reader = Reader::new(&[0x66, 0, 0, 0, 0, 0xE0, 0, 0, 0, 0x0F]);
+        let mut reader = SegmentReader::new(&[0x66, 0, 0, 0, 0, 0xE0, 0, 0, 0, 0x0F]);
         assert_eq!(table.table().decode(&mut reader), Ok(Some(1)));
         assert_eq!(table.table().decode(&mut reader), Ok(Some(2)));
         assert_eq!(table.table().decode(&mut reader), Ok(Some(-1)));
@@ -649,20 +654,20 @@ mod tests {
             &[0x05, 0, 0, 0, 0, 0, 0, 0, 4, 0b0011_0101],
             &[0x7E, 0x80, 0, 0, 0, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
         ] {
-            assert!(HuffmanTable::read_custom(&mut Reader::new(broken), &budget).is_err());
+            assert!(HuffmanTable::read_custom(&mut SegmentReader::new(broken), &fuel).is_err());
         }
         assert_eq!(
-            HuffmanTable::build(&[line(0, 1, 0), line(1, 1, 0), line(2, 1, 0)], &budget).err(),
+            HuffmanTable::build(&[line(0, 1, 0), line(1, 1, 0), line(2, 1, 0)], &fuel).err(),
             Some(Error::HuffmanCode)
         );
         // The codes 0 and 1 use up length 1; a code of length 2 is left.
         assert_eq!(
-            HuffmanTable::build(&[line(0, 1, 0), line(1, 1, 0), line(2, 2, 0)], &budget).err(),
+            HuffmanTable::build(&[line(0, 1, 0), line(1, 1, 0), line(2, 2, 0)], &fuel).err(),
             Some(Error::HuffmanCode)
         );
         assert_eq!(
-            HuffmanTable::build(&[line(0, 1, 0), line(1, 0, 0)], &budget)
-                .map(|table| table.table().decode(&mut Reader::new(&[0x80]))),
+            HuffmanTable::build(&[line(0, 1, 0), line(1, 0, 0)], &fuel)
+                .map(|table| table.table().decode(&mut SegmentReader::new(&[0x80]))),
             Ok(Err(Error::HuffmanCode))
         );
         assert_eq!(budget.drawn(Resource::Bytes), 0);
@@ -708,7 +713,8 @@ mod tests {
                     bytes: limit,
                     work: u64::MAX,
                 });
-                match HuffmanTable::read_custom(&mut Reader::new(segment), &budget) {
+                let fuel = Fuel::new(&budget);
+                match HuffmanTable::read_custom(&mut SegmentReader::new(segment), &fuel) {
                     Ok(table) => {
                         assert!(budget.drawn(Resource::Bytes) <= limit);
                         drop(table);
