@@ -194,6 +194,8 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the setup module runs:
+enable atomos-setup-installed.path
+enable atomos-setup-restart.service
 enable atomos-setup.service
 
 # The units the sleep module runs:

@@ -749,6 +749,8 @@ enable atomos-keyring.service
 enable atomos-vault-opened.service
 
 # The units the setup module runs:
+enable atomos-setup-installed.path
+enable atomos-setup-restart.service
 enable atomos-setup.service
 
 # The units the sleep module runs:

@@ -21,10 +21,12 @@
 //! given and what the filesystem leaves -- on a machine with little memory,
 //! less than 64 MiB -- so the number it says is not the number it was told.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why, answers, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, Why, answers, quoted, reading};
 use crate::accounts::OF_THE_MOMENT;
 use crate::schema::Config;
-use crate::schema::journal::{DATASET, DIRECTORY, RETENTION, VOLATILE_DIRECTORY, for_journald};
+use crate::schema::journal::{
+    DATASET, DIRECTORY, RETENTION, VOLATILE_DIRECTORY, for_journald, retention_kept,
+};
 use crate::schema::storage::dataset;
 
 /// The one login record a machine keeps under `/var/log` (Q-145): `sshd`'s,
@@ -172,20 +174,38 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
 /// The journal kept for `retention.security_evidence` by the clock as the time service set
 /// it (decision 0295): `atomos-time-retain-journal` told the days, its
-/// timer started, its last run ended well -- a run that could not remove a
-/// file, or held one its stamps say has passed its days, ends otherwise --
-/// and journald told to remove nothing by age itself -- `MaxRetentionSec=0`
-/// in effect, as systemd reads its configuration -- which would judge an
-/// entry by the clock as it read when the entry came. Broken by journald
-/// told to keep the days itself again, mended by taking that away.
+/// timer started, a run of it started here saying its own verdict that the
+/// journal is kept for them ([`retention_kept`]) -- a run that could not
+/// remove a file, held one its stamps say has passed its days, or found
+/// the clock not set yet ends without it -- and journald told to remove
+/// nothing by age itself -- `MaxRetentionSec=0` in effect, as systemd reads
+/// its configuration -- which would judge an entry by the clock as it read
+/// when the entry came. The run's verdict, not its `Result=`: systemd 257
+/// may count a run with `PrivatePIDs=yes` done while it still runs, kill it
+/// and record a success, and a run so cut short never says it. The run's
+/// lines are read as the unit's after where the journal ended as it was
+/// started, never by the run's invocation: a line said after systemd
+/// counted the run done -- by a run that then ended well -- carries no
+/// `_SYSTEMD_INVOCATION_ID` (seen 2026-12-30, two of five starts of a
+/// unit with `PrivatePIDs=yes` on one machine). Started here, as the timer
+/// starts it only at its hour and the claim is asked from the boot on. Broken by journald told to keep the days itself
+/// again, mended by taking that away.
 fn kept_for(config: &Config) -> Expectation {
     let days = config.journal_keeps();
     let program = crate::schema::time::PROGRAM;
     let held = format!(
         "test \"$value\" = 0 && systemctl show -P ExecStart {RETENTION}.service | grep -qF \
-         {} && systemctl is-active --quiet {RETENTION}.timer && test \"$(systemctl show -P \
-         Result {RETENTION}.service)\" = success",
-        quoted(&format!("argv[]={program} retain-journal {days} "))
+         {} && systemctl is-active --quiet {RETENTION}.timer && cursor=$({}) && systemctl start \
+         {RETENTION}.service && {}",
+        quoted(&format!("argv[]={program} retain-journal {days} ")),
+        reading::cursor(),
+        reading::says_line(
+            &format!(
+                "--quiet --output=cat _SYSTEMD_UNIT={RETENTION}.service --after-cursor=\"$cursor\""
+            ),
+            &quoted(&retention_kept(days)),
+            reading::LATE
+        )
     );
     Expectation {
         breaker: set("MaxRetentionSec", &format!("{days}d")),

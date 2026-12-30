@@ -24,8 +24,8 @@ use std::process::ExitCode;
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
     CLOCK_STATE_UNREADABLE, JOURNAL_FILE_NOT_REMOVED, JOURNAL_FILE_REMOVED, JOURNAL_FILES_HELD,
-    JOURNAL_RETENTION_DEFERRED, JOURNAL_UNREAD, MACHINE_ID_UNREADABLE, RUNNING_BOOT_CLOCK_SET,
-    RUNNING_BOOT_UNDATED, STEERER_ACCOUNT_UNREAD,
+    JOURNAL_KEPT, JOURNAL_RETENTION_DEFERRED, JOURNAL_UNREAD, MACHINE_ID_UNREADABLE,
+    RUNNING_BOOT_CLOCK_SET, RUNNING_BOOT_UNDATED, STEERER_ACCOUNT_UNREAD,
 };
 use atomos_journal::reader::Reader;
 use atomos_journal::{Priority, Recording};
@@ -605,8 +605,18 @@ fn a_machine_nothing_can_set_the_clock_of_is_judged_by_the_clock_as_it_runs() {
         kernel.asked
     );
     assert_eq!(left(&journal), ["system.journal"]);
-    // Three removals, each as stamped; nothing said of a boot's clock.
-    assert_eq!(said.said(), [JOURNAL_FILE_REMOVED.name; 3], "{said:?}");
+    // Three removals, each as stamped, and the verdict; nothing said of a
+    // boot's clock.
+    assert_eq!(
+        said.said(),
+        [
+            JOURNAL_FILE_REMOVED.name,
+            JOURNAL_FILE_REMOVED.name,
+            JOURNAL_FILE_REMOVED.name,
+            JOURNAL_KEPT.name
+        ],
+        "{said:?}"
+    );
     for name in [
         "system@set.journal",
         "system@stepped.journal",
@@ -849,7 +859,16 @@ fn a_directory_named_twice_has_each_file_removed_once() {
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
     assert_eq!(exit, ExitCode::SUCCESS, "{said:?}");
     assert_eq!(left(&journal), ["system.journal"]);
-    assert_eq!(said.said(), [JOURNAL_FILE_REMOVED.name; 3], "{said:?}");
+    assert_eq!(
+        said.said(),
+        [
+            JOURNAL_FILE_REMOVED.name,
+            JOURNAL_FILE_REMOVED.name,
+            JOURNAL_FILE_REMOVED.name,
+            JOURNAL_KEPT.name
+        ],
+        "{said:?}"
+    );
 }
 
 /// Verifies: REQ-TIME-233. Technique: scenario. Oracle: specification.
@@ -884,7 +903,16 @@ fn an_archive_without_an_entry_is_left_to_journald_and_said_nowhere() {
             .all(|entry| !entry.text.contains("system@empty.journal")),
         "{said:?}"
     );
-    assert_eq!(said.said(), [JOURNAL_FILE_REMOVED.name; 3], "{said:?}");
+    assert_eq!(
+        said.said(),
+        [
+            JOURNAL_FILE_REMOVED.name,
+            JOURNAL_FILE_REMOVED.name,
+            JOURNAL_FILE_REMOVED.name,
+            JOURNAL_KEPT.name
+        ],
+        "{said:?}"
+    );
 }
 
 /// Verifies: REQ-TIME-88. Technique: fault-injection. Oracle: specification.
@@ -1093,6 +1121,175 @@ fn the_moment_judged_by_is_read_only_after_the_clock_is_known_set() {
         );
         assert_eq!(left(&journal).len(), 4, "{said:?}");
     }
+}
+
+/// Whether `said` ends with the verdict that the journal is kept for
+/// `days` ([`program::kept`]), at the informational level, and holds it
+/// once: the line `journal:keep` reads.
+fn verdict_last(said: &Recording, days: u32) -> bool {
+    said.of(&JOURNAL_KEPT).len() == 1
+        && said.entries.last().is_some_and(|entry| {
+            entry.message == Some(&JOURNAL_KEPT)
+                && entry.priority == Priority::Info
+                && entry.text == program::kept(days)
+        })
+}
+
+/// Verifies: REQ-TIME-255. Technique: decision-table. Oracle: specification.
+///
+/// How a run ends, and whether it says the verdict that the journal is kept
+/// for its days ([`program::kept`]) -- the line `journal:keep` reads, since
+/// systemd 257 may record a success for a run it killed half-way:
+///
+/// | row | the run                                                  | ends    | verdict   |
+/// | 1   | judged, every archive past its days removed, none held   | well    | said last |
+/// | 2   | the clock not set, nothing past its days by its stamps   | well    | none      |
+/// | 3   | a directory the journal must be in missing               | well    | none      |
+/// | 4   | a file that could not be read, and so never judged       | well    | none      |
+/// | 5   | the clock stepped after the judgement                    | well    | none      |
+/// | 6   | an archive past its days that no record dates, held      | [`HELD`]| none      |
+/// | 7   | an archive past its days that could not be removed       | failed  | none      |
+/// | 8   | as 1, and a damaged archive within its days, kept        | well    | said last |
+/// | 9   | as 1, and a file gone since the directory was listed     | well    | said last |
+///
+/// Rows 8 and 9 are [`a_damaged_file_and_one_gone_since_the_listing_leave_the_verdict`].
+#[test]
+fn the_verdict_is_said_last_by_a_run_that_kept_the_journal_and_by_no_other() {
+    assert_eq!(
+        program::kept(1),
+        "the journal is kept for 1 days: every archived file past them is removed, and none \
+         is held"
+    );
+    let now = STEPPED_AT + 2 * DAY;
+    // Row 1: judged by the clock as it runs, the three archives removed.
+    let place = workspace();
+    let (mut retained, journal) = machine(place.path());
+    retained.keeper = Keeper::Nothing;
+    let (exit, said) = run(&retained, Ok(SET_CLOCK), now);
+    assert_eq!(exit, ExitCode::SUCCESS, "{said:?}");
+    assert_eq!(left(&journal), ["system.journal"], "{said:?}");
+    assert!(verdict_last(&said, 1), "{said:?}");
+    // Row 2: nothing held, and nothing judged either.
+    let place = workspace();
+    let (retained, journal) = machine(place.path());
+    put(&journal, "system.journal", ACTIVE);
+    let (exit, said) = run(&retained, Ok(UNSET_CLOCK), SET_NEWEST);
+    assert_eq!(exit, ExitCode::SUCCESS, "{said:?}");
+    assert!(said.of(&JOURNAL_KEPT).is_empty(), "{said:?}");
+    // Row 3: the pool's directory hidden.
+    let place = workspace();
+    let (mut retained, _) = machine(place.path());
+    retained.keeper = Keeper::Nothing;
+    retained.directories[0].path = place.path().join("hidden");
+    let (exit, said) = run(&retained, Ok(SET_CLOCK), now);
+    assert_eq!(exit, ExitCode::SUCCESS, "{said:?}");
+    assert!(said.of(&JOURNAL_KEPT).is_empty(), "{said:?}");
+    // Row 4: a person's active file no one may open, every archive removed.
+    let place = workspace();
+    let (mut retained, journal) = machine(place.path());
+    retained.keeper = Keeper::Nothing;
+    let closed = put(&journal, "user-1000.journal", SET);
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000))
+        .expect("made unreadable");
+    let (exit, said) = run(&retained, Ok(SET_CLOCK), now);
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o644))
+        .expect("made readable");
+    assert_eq!(exit, ExitCode::SUCCESS, "{said:?}");
+    assert_eq!(
+        left(&journal),
+        ["system.journal", "user-1000.journal"],
+        "{said:?}"
+    );
+    assert!(said.of(&JOURNAL_KEPT).is_empty(), "{said:?}");
+    // Row 5: stepped ten seconds forward before the first removal, the
+    // boot no record dates taken away so that nothing else is held.
+    let place = workspace();
+    let (retained, journal) = machine(place.path());
+    std::fs::remove_file(journal.join("system@unset.journal")).expect("removed");
+    let mut kernel = Kernel {
+        answer: Ok(SET_CLOCK),
+        readings: vec![
+            Reading {
+                realtime: now,
+                monotonic: MONOTONIC,
+            },
+            Reading {
+                realtime: now + 10 * SECOND,
+                monotonic: MONOTONIC,
+            },
+        ],
+        asked: Vec::new(),
+    };
+    let (exit, said) = run_with(&retained, &mut kernel);
+    assert_eq!(exit, ExitCode::SUCCESS, "{said:?}");
+    assert_eq!(left(&journal).len(), 3, "{said:?}");
+    assert!(said.of(&JOURNAL_KEPT).is_empty(), "{said:?}");
+    // Row 6: the boot of 2026-12-16, which no record dates, held.
+    let place = workspace();
+    let (retained, _) = machine(place.path());
+    let (exit, said) = run(&retained, Ok(SET_CLOCK), now);
+    assert_eq!(exit, ExitCode::from(HELD), "{said:?}");
+    assert!(said.of(&JOURNAL_KEPT).is_empty(), "{said:?}");
+    // Row 7: the directory read-only, nothing held besides.
+    let place = workspace();
+    let (mut retained, journal) = machine(place.path());
+    retained.keeper = Keeper::Nothing;
+    std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o555))
+        .expect("made read-only");
+    let (exit, said) = run(&retained, Ok(SET_CLOCK), now);
+    std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o755))
+        .expect("made writable");
+    assert_eq!(exit, ExitCode::FAILURE, "{said:?}");
+    assert!(said.of(&JOURNAL_KEPT).is_empty(), "{said:?}");
+}
+
+/// Verifies: REQ-TIME-255. Technique: decision-table. Oracle: specification.
+///
+/// Rows 8 and 9 of [`the_verdict_is_said_last_by_a_run_that_kept_the_journal_and_by_no_other`]:
+/// a damaged file is judged, by the record after it; a file gone since it
+/// was listed is no file of the journal any more -- journald archived it
+/// under another name, or removed it -- and is said nowhere. Each leaves
+/// the verdict of a run that kept the journal.
+#[test]
+fn a_damaged_file_and_one_gone_since_the_listing_leave_the_verdict() {
+    let now = STEPPED_AT + 2 * DAY;
+    // Row 8: a damaged archive whose name says an hour ago.
+    let place = workspace();
+    let (mut retained, journal) = machine(place.path());
+    retained.keeper = Keeper::Nothing;
+    let damaged = format!(
+        "system@245f71371b704b20982b3c559762bc7d-000000000000000a-{:016x}.journal",
+        now - 3600 * SECOND
+    );
+    put(&journal, &damaged, b"no journal at all");
+    let (exit, said) = run(&retained, Ok(SET_CLOCK), now);
+    assert_eq!(exit, ExitCode::SUCCESS, "{said:?}");
+    assert_eq!(
+        left(&journal),
+        ["system.journal", damaged.as_str()],
+        "{said:?}"
+    );
+    assert!(!said.of(&JOURNAL_UNREAD).is_empty(), "{said:?}");
+    assert!(verdict_last(&said, 1), "{said:?}");
+    // Row 9: a file listed and gone as it is opened -- a link to nothing,
+    // which opens as a file removed does.
+    let place = workspace();
+    let (mut retained, journal) = machine(place.path());
+    retained.keeper = Keeper::Nothing;
+    std::os::unix::fs::symlink(
+        place.path().join("removed"),
+        journal.join("system@gone.journal"),
+    )
+    .expect("linked");
+    let (exit, said) = run(&retained, Ok(SET_CLOCK), now);
+    assert_eq!(exit, ExitCode::SUCCESS, "{said:?}");
+    assert!(
+        said.entries
+            .iter()
+            .all(|entry| !entry.text.contains("system@gone.journal")),
+        "{said:?}"
+    );
+    assert!(verdict_last(&said, 1), "{said:?}");
 }
 
 /// A kernel that says the clock is set, and the time only `readable`

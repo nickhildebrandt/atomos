@@ -400,7 +400,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-scrub-system.service` | the machine's | storage | by its timer |  |
 | `atomos-search-feed@.service` | the machine's | desktop | by its socket, an instance for each connection |  |
 | `atomos-session-manager.service` | the machine's | desktop | with `atomos-desktop.service` | the session's apps ask for its name as they start up |
-| `atomos-setup-restart.service` | the machine's | setup | when another unit or a program asks for it |  |
+| `atomos-setup-restart.service` | the machine's | setup | with `atomos-setup-installed.target` | a machine atomos Setup installed starts again from the disks it wrote |
 | `atomos-setup.service` | the machine's | setup | with `atomos-setup.target` | a machine started from atomos Setup's medium is installed as it reaches its setup |
 | `atomos-shell-close-dialog.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-shell-overview.service` | the machine's | desktop | when another unit or a program asks for it |  |
