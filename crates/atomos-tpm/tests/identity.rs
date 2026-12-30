@@ -23,7 +23,9 @@ use atomos_cryptography::public_key::{Curve, ecdsa_verified};
 use atomos_cryptography::signature::Namespace;
 use atomos_cryptography::tpm::{self as binding, Tpm};
 use atomos_ledger::key::{self as ledger, Distrusted, Signer as _};
-use atomos_testkit::tpm::{Emulator, PARENTS, PolicyKey as PolicyKeyFile};
+use atomos_testkit::tpm::{
+    Emulator, Interposed, PARENTS, PolicyKey as PolicyKeyFile, TPM_CC_NV_READ_PUBLIC,
+};
 use atomos_tpm::attestation::{self, ATTRIBUTES};
 use atomos_tpm::endorsement::{self, Departure, Endorsement, KEPT, NoCertificate, Unreadable};
 use atomos_tpm::key::KeyBlob;
@@ -453,6 +455,180 @@ fn a_nonce_kept_without_its_template_is_refused() {
         refused.to_string(),
         "the endorsement key's nonce index 0x01c0000b is kept and its template index 0x01c0000c \
          is not, which the EK Credential Profile forbids: no key is made from them"
+    );
+}
+
+/// `TPM_CC_NV_Read` (TPM 2.0 Part 2, section 6.5.2).
+const TPM_CC_NV_READ: u32 = 0x0000_014e;
+/// `TPMA_NV_PPWRITE` (TPM 2.0 Part 2, section 13.4), one of the bits the
+/// stand-in below turns.
+const TPMA_NV_PPWRITE: u32 = 1 << 0;
+/// `TPMA_NV_OWNERWRITE`.
+const TPMA_NV_OWNERWRITE: u32 = 1 << 1;
+/// `TPMA_NV_AUTHWRITE`.
+const TPMA_NV_AUTHWRITE: u32 = 1 << 2;
+/// `TPMA_NV_PPREAD`.
+const TPMA_NV_PPREAD: u32 = 1 << 16;
+/// `TPMA_NV_PLATFORMCREATE`.
+const TPMA_NV_PLATFORMCREATE: u32 = 1 << 30;
+
+/// `answer`, the TPM's answer to `command`, as an attacker on the bus
+/// rewrites it where it is `TPM2_NV_ReadPublic`'s for the index at
+/// `handle`: the index's public area made its maker's -- written by the
+/// platform alone, `TPMA_NV_PPWRITE`, `TPMA_NV_PPREAD` and
+/// `TPMA_NV_PLATFORMCREATE` set, `TPMA_NV_OWNERWRITE` and
+/// `TPMA_NV_AUTHWRITE` clear -- and the Name the SHA-256 of that area, as
+/// a TPM's answer for such an index is (TPM 2.0 Part 1, section 16). The
+/// answer carries no session (`TPM_ST_NO_SESSIONS`), so nothing in it
+/// shows the change. Every other answer as the TPM gave it.
+fn platform_s(handle: u32, command: &[u8], answer: Vec<u8>) -> Vec<u8> {
+    let wanted = [TPM_CC_NV_READ_PUBLIC.to_be_bytes(), handle.to_be_bytes()].concat();
+    if command.get(6..14) != Some(&wanted[..])
+        || answer.get(..2) != Some(&[0x80, 0x01])
+        || answer[6..10] != [0; 4]
+    {
+        return answer;
+    }
+    let number = |at: usize| u16::from_be_bytes([answer[at], answer[at + 1]]);
+    let size = usize::from(number(10));
+    let mut public = answer[12..12 + size].to_vec();
+    let attributes = u32::from_be_bytes([public[6], public[7], public[8], public[9]]);
+    let maker_s = (attributes & !(TPMA_NV_OWNERWRITE | TPMA_NV_AUTHWRITE))
+        | TPMA_NV_PPWRITE
+        | TPMA_NV_PPREAD
+        | TPMA_NV_PLATFORMCREATE;
+    public[6..10].copy_from_slice(&maker_s.to_be_bytes());
+    assert_eq!(public[4..6], [0x00, 0x0b], "an index named by SHA-256");
+    let digest = atomos_cryptography::digest::standard(
+        atomos_cryptography::digest::Standard::TpmName,
+        &public,
+    );
+    let name = [&public[4..6], &digest[..]].concat();
+    let body = [
+        &u16::try_from(public.len()).expect("small").to_be_bytes()[..],
+        &public,
+        &u16::try_from(name.len()).expect("small").to_be_bytes(),
+        &name,
+    ]
+    .concat();
+    let total = u32::try_from(10 + body.len()).expect("small");
+    [&answer[..2], &total.to_be_bytes(), &answer[6..10], &body].concat()
+}
+
+/// Verifies: REQ-TPM-24 -- an endorsement key's index is read only as
+/// the index whose public area was judged (b4d42b43346: the Name judged
+/// is the Name the read's session covers; finding foldtrainb7-1).
+/// Technique: fault-injection -- a stand-in on the TPM's channel
+/// ([`Interposed`]) rewrites `TPM2_NV_ReadPublic`'s answer, which no
+/// session protects: L-2's template index, defined and written by the
+/// owner, answered as its maker's, with the Name of that area. Oracle:
+/// specification -- TPM 2.0 Part 1, sections 16 and 19.6 (the HMAC of an
+/// authorization session is over the command's cpHash, which takes the
+/// Name of each handle the command names; the TPM computes it with the
+/// index's own Name, so a read authorized under another Name fails its
+/// HMAC check, `TPM_RC_BAD_AUTH`), and the PC Client Platform TPM Profile
+/// 1.07, section 4.6.3.1 (an index the owner could have written is not
+/// its maker's). Breakers: (1) every answer of the index's rewritten --
+/// the area judged the maker's, and the TPM itself refuses each
+/// `TPM2_NV_Read`, nothing of the owner's bytes handed on; it fails where
+/// the pieces are read without the session that covers the Name. (2) the
+/// answer judged rewritten, the next not -- [`binding::Error::Renamed`]
+/// before any piece is asked for; it fails where `nv_contents` does not
+/// hold the index to the Name it was given. (3) the answer the index is
+/// named by rewritten, any later one not -- one `TPM2_NV_ReadPublic`
+/// asked, the TPM refusing each piece; it fails, the owner's bytes read
+/// under the index's own Name, where `nv_contents` asks the index's
+/// public area again (for its size, say): the stack takes the Name anew
+/// from each answer.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn an_owner_s_index_answered_as_its_maker_s_on_the_bus_is_not_read_under_the_name_judged() {
+    let directory =
+        atomos_testkit::shallow::directory("tpm-endorsement-renamed").expect("a directory");
+    let machine = Bench::uncertified(directory.path());
+    let [owner_s, ..] = breakers();
+    let kept = owner_s.index.handle;
+    defined(
+        &machine,
+        &owner_s.index,
+        owner_s.bytes.as_deref(),
+        directory.path(),
+    );
+    let Bench { emulator, tpm, .. } = machine;
+    drop(tpm);
+    let interposed = Interposed::before(&emulator);
+    let mut tpm = Tpm::open(binding::Device::Emulator {
+        port: interposed.port(),
+    })
+    .expect("the TPM answers");
+    let parent = parent::take(&mut tpm).expect("a parent");
+    // As the TPM answers it, the index is the owner's, and refused.
+    assert!(
+        matches!(
+            endorsement::read(&mut tpm, &parent),
+            Err(Error::WritableIndex { index, .. }) if index == kept
+        ),
+        "the owner's index judged as such"
+    );
+    // (1) Every answer for the index rewritten: it is judged the maker's,
+    // and the TPM refuses each read under that Name.
+    interposed.rewriting(move |command, answer| platform_s(kept, command, answer));
+    let found = tpm.nv_found(kept).expect("answered").expect("an index");
+    let refused = endorsement::read(&mut tpm, &parent).expect_err("the read refused");
+    let Error::Tpm(binding::Error::Refused { command, answer }) = &refused else {
+        panic!("refused by the TPM: {refused:?}");
+    };
+    assert_eq!(*command, "TPM2_NV_Read", "{answer}");
+    let reads = interposed.heard(TPM_CC_NV_READ);
+    assert!(!reads.is_empty(), "the read was asked of the TPM");
+    for read in &reads {
+        let code = u32::from_be_bytes([read[6], read[7], read[8], read[9]]);
+        // A format-one response code of a session (Part 2, section 6.6):
+        // TPM_RC_BAD_AUTH, or TPM_RC_AUTH_FAIL where the index counted
+        // failures.
+        assert!(
+            code & 0x0880 == 0x0880 && matches!(code & 0x3f, 0x22 | 0x0e),
+            "the TPM refused the HMAC: {code:#x}"
+        );
+    }
+    // (2) The answer judged rewritten, the one read as it is: the index is
+    // not the one judged, and nothing is asked of it.
+    interposed.rewriting(|_, answer| answer);
+    let renamed = tpm
+        .nv_contents(parent.handle(), kept, &found)
+        .expect_err("refused");
+    assert!(
+        matches!(&renamed, binding::Error::Renamed { handle, expected, .. }
+            if *handle == kept && *expected == found.name),
+        "{renamed:?}"
+    );
+    assert_eq!(interposed.heard(TPM_CC_NV_READ).len(), reads.len());
+    // (3) The answer the index is named by rewritten, any later one not:
+    // one answer names the index, the size is the judged area's, so the
+    // pieces are asked under the Name judged, and the TPM refuses them.
+    let _forgotten = interposed.asked(TPM_CC_NV_READ_PUBLIC);
+    let mut rewritten = 0;
+    interposed.rewriting(move |command, answer| {
+        let made = platform_s(kept, command, answer.clone());
+        if made != answer {
+            rewritten += 1;
+        }
+        if rewritten > 1 { answer } else { made }
+    });
+    let refused = tpm
+        .nv_contents(parent.handle(), kept, &found)
+        .expect_err("refused");
+    assert!(
+        matches!(&refused, binding::Error::Refused { command, .. } if *command == "TPM2_NV_Read"),
+        "{refused:?}"
+    );
+    assert_eq!(interposed.asked(TPM_CC_NV_READ_PUBLIC), 1);
+    let read = interposed.heard(TPM_CC_NV_READ);
+    let read = read.last().expect("a read");
+    assert_eq!(
+        read[6..10],
+        [0x00, 0x00, 0x09, 0xa2],
+        "TPM_RC_BAD_AUTH of session 1"
     );
 }
 

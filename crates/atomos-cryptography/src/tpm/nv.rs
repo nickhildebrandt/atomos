@@ -45,6 +45,14 @@ pub struct NvFound {
     pub name: Vec<u8>,
 }
 
+impl NvFound {
+    /// The size of the index's data area, as the public area judged says
+    /// it: the one answer the index is read by, never asked again.
+    pub(super) fn data_size(&self) -> Result<usize, Error> {
+        unmarshalled(&self.public).map(|public| public.data_size())
+    }
+}
+
 impl Tpm {
     /// What the TPM holds at the NV index `handle`: its public area and
     /// Name; none where it holds no index there.

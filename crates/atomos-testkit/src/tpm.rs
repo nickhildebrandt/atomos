@@ -396,6 +396,11 @@ type Answering = Box<dyn FnMut(u32) -> Option<u32> + Send>;
 /// extends before it hands the command on, or none.
 type Measuring = Box<dyn FnMut(u32) -> Option<u8> + Send>;
 
+/// What [`Interposed`] hands back in place of the TPM's answer: for the
+/// command, as the wire carried it, and the TPM's answer, the answer the
+/// program is sent.
+type Rewriting = Box<dyn FnMut(&[u8], Vec<u8>) -> Vec<u8> + Send>;
+
 /// Every answer the TPM behind an [`Interposed`] gave, by its command's
 /// code, in order.
 type Heard = Mutex<Vec<(u32, Vec<u8>)>>;
@@ -410,7 +415,10 @@ type Heard = Mutex<Vec<(u32, Vec<u8>)>>;
 /// salted session's answers, which the emulator signs, are never forged.
 /// And a PCR it extends itself before a command [`Self::measuring`] names,
 /// as a kernel measuring beside the program does: the TPM itself then
-/// answers the command as one measured into during its session does.
+/// answers the command as one measured into during its session does. And
+/// an answer of the TPM's it rewrites before the program reads it, where
+/// [`Self::rewriting`] says so: what an attacker on the bus between the
+/// processor and the TPM can do to an answer no session protects.
 pub struct Interposed {
     /// The port of its commands; its control channel is at the next.
     port: u16,
@@ -418,10 +426,14 @@ pub struct Interposed {
     asked: Arc<Mutex<Vec<u32>>>,
     /// Every answer the TPM behind it gave, by its command's code.
     heard: Arc<Heard>,
+    /// Every command it handed on, by its code, as the wire carried it.
+    said: Arc<Heard>,
     /// What it answers itself.
     answering: Arc<Mutex<Answering>>,
     /// What it measures itself.
     measuring: Arc<Mutex<Measuring>>,
+    /// What it rewrites of the TPM's answers.
+    rewriting: Arc<Mutex<Rewriting>>,
 }
 
 impl Interposed {
@@ -441,25 +453,37 @@ impl Interposed {
         let behind = emulator.port();
         let asked = Arc::new(Mutex::new(Vec::new()));
         let heard = Arc::new(Mutex::new(Vec::new()));
+        let said_on = Arc::new(Mutex::new(Vec::new()));
         let answering: Arc<Mutex<Answering>> = Arc::new(Mutex::new(Box::new(|_| None)));
         let measuring: Arc<Mutex<Measuring>> = Arc::new(Mutex::new(Box::new(|_| None)));
-        let (said, answers, measures, logged) = (
+        let rewriting: Arc<Mutex<Rewriting>> =
+            Arc::new(Mutex::new(Box::new(|_: &[u8], answer: Vec<u8>| answer)));
+        let (said, answers, measures, rewrites, logged, carried) = (
             Arc::clone(&asked),
             Arc::clone(&answering),
             Arc::clone(&measuring),
+            Arc::clone(&rewriting),
             Arc::clone(&heard),
+            Arc::clone(&said_on),
         );
         std::thread::spawn(move || {
             for client in commands.incoming().map_while(Result::ok) {
                 let tpm = connected(behind);
-                let (said, answers, measures, logged) = (
+                let (said, answers, measures, rewrites, logged, carried) = (
                     Arc::clone(&said),
                     Arc::clone(&answers),
                     Arc::clone(&measures),
+                    Arc::clone(&rewrites),
                     Arc::clone(&logged),
+                    Arc::clone(&carried),
                 );
                 std::thread::spawn(move || {
-                    handed_on(client, tpm, (&answers, &measures), (&said, &logged));
+                    handed_on(
+                        client,
+                        tpm,
+                        (&answers, &measures, &rewrites),
+                        (&said, &logged, &carried),
+                    );
                 });
             }
         });
@@ -472,8 +496,10 @@ impl Interposed {
             port,
             asked,
             heard,
+            said: said_on,
             answering,
             measuring,
+            rewriting,
         }
     }
 
@@ -509,6 +535,18 @@ impl Interposed {
         *self.measuring.lock().expect("held") = Box::new(measure);
     }
 
+    /// From now on, `rewrite` decides what the program is sent for each
+    /// answer of the TPM's: for the command, as the wire carried it, and
+    /// the TPM's answer, the answer handed back. [`Self::heard`] keeps the
+    /// TPM's own.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::answering`].
+    pub fn rewriting(&self, rewrite: impl FnMut(&[u8], Vec<u8>) -> Vec<u8> + Send + 'static) {
+        *self.rewriting.lock().expect("held") = Box::new(rewrite);
+    }
+
     /// Every answer the TPM behind it gave to a command of `code`, as the
     /// wire carried it.
     ///
@@ -523,6 +561,24 @@ impl Interposed {
             .iter()
             .filter(|(heard, _)| *heard == code)
             .map(|(_, answer)| answer.clone())
+            .collect()
+    }
+
+    /// Every command of `code` it handed on to the TPM behind it, in order,
+    /// as the wire carried it: what a bus between the processor and the TPM
+    /// shows of the command.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::answering`].
+    #[must_use]
+    pub fn said(&self, code: u32) -> Vec<Vec<u8>> {
+        self.said
+            .lock()
+            .expect("held")
+            .iter()
+            .filter(|(said, _)| *said == code)
+            .map(|(_, command)| command.clone())
             .collect()
     }
 
@@ -583,13 +639,13 @@ pub fn message(stream: &mut impl std::io::Read) -> Option<Vec<u8>> {
 
 /// Each command `client` sends, handed on to `tpm` and its answer back, or
 /// answered as `answering` says -- a PCR extended first where `measuring`
-/// names one, each answer of the TPM's kept in `heard`; ends where either
-/// side does.
+/// names one, each answer of the TPM's kept in `heard` and handed back as
+/// `rewriting` makes it; ends where either side does.
 fn handed_on(
     mut client: TcpStream,
     tpm: TcpStream,
-    (answering, measuring): (&Mutex<Answering>, &Mutex<Measuring>),
-    (asked, heard): (&Mutex<Vec<u32>>, &Heard),
+    (answering, measuring, rewriting): (&Mutex<Answering>, &Mutex<Measuring>, &Mutex<Rewriting>),
+    (asked, heard, said): (&Mutex<Vec<u32>>, &Heard, &Heard),
 ) {
     let mut tpm = Uninterrupted::new(tpm, Timeout::Answer.duration());
     while let Some(command) = message(&mut client) {
@@ -611,6 +667,7 @@ fn handed_on(
                         .push((TPM_CC_PCR_EXTEND, extended));
                 }
             }
+            said.lock().expect("held").push((code, command.clone()));
             let answer = tpm
                 .write_all(&command)
                 .ok()
@@ -618,7 +675,7 @@ fn handed_on(
             if let Some(answer) = &answer {
                 heard.lock().expect("held").push((code, answer.clone()));
             }
-            answer
+            answer.map(|answer| (rewriting.lock().expect("held"))(&command, answer))
         };
         let answered = answer.and_then(|answer| client.write_all(&answer).ok());
         let Some(()) = answered else { break };

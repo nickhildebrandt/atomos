@@ -29,7 +29,7 @@ use tss_esapi::structures::{
 };
 use tss_esapi::traits::{Marshall, UnMarshall};
 
-use super::{Error, KeyPair, Tpm, refused};
+use super::{Error, KeyPair, NvFound, Tpm, refused};
 
 /// An attestation as the TPM signed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,36 +118,48 @@ impl Tpm {
         Ok((made.key_handle, made.out_public))
     }
 
-    /// What the NV index at `handle`, named `name`, holds, its whole data
-    /// area, read by its own empty authorization value in pieces the TPM
-    /// takes, in a session salted by the persistent `parent`. For an index
-    /// whose Name the caller read of the TPM first ([`Self::nv_found`]) and
-    /// whose public area it judged -- an endorsement key's certificate,
-    /// template or nonce, written by its maker --: the session's HMAC
-    /// covers the Name (TPM 2.0 Part 1, §19.6), so the TPM refuses the
-    /// read of an index other than the one judged.
+    /// What the NV index at `handle` holds, its whole data area, read by
+    /// its own empty authorization value in pieces the TPM takes, in a
+    /// session salted by the persistent `parent`. For an index whose public
+    /// area and Name the caller read of the TPM first ([`Self::nv_found`])
+    /// and judged, `found` -- an endorsement key's certificate, template or
+    /// nonce, written by its maker --: the session's HMAC covers the Name
+    /// (TPM 2.0 Part 1, §19.6), so the TPM refuses the read of an index
+    /// other than the one judged. The size read is the judged area's, and
+    /// the index's public area is never asked again: the stack takes the
+    /// Name anew from each `TPM2_NV_ReadPublic` it is answered, which no
+    /// session protects, so a second answer rewritten on the TPM's bus
+    /// would name the index the read is held to (finding foldtrainb7-1).
     ///
     /// # Errors
     ///
     /// [`Error::Unfit`] for a handle outside the NV indices' range;
     /// [`Error::Empty`] where the TPM holds no index there;
     /// [`Error::Renamed`] where the one there is named otherwise;
+    /// [`Error::Unmarshalled`] where `found`'s area is no `TPMS_NV_PUBLIC`;
     /// [`Error::Refused`] where the TPM refused.
-    pub fn nv_contents(&mut self, parent: u32, handle: u32, name: &[u8]) -> Result<Vec<u8>, Error> {
-        let mut object = self.nv_named(handle, name)?;
-        let read = self.nv_contents_of(parent, object);
+    pub fn nv_contents(
+        &mut self,
+        parent: u32,
+        handle: u32,
+        found: &NvFound,
+    ) -> Result<Vec<u8>, Error> {
+        let size = found.data_size()?;
+        let mut object = self.nv_named(handle, &found.name)?;
+        let read = self.nv_contents_of(parent, object, size);
         self.closed(&mut object);
         read
     }
 
-    /// The rest of [`Self::nv_contents`], the index's handle at hand.
-    fn nv_contents_of(&mut self, parent: u32, object: ObjectHandle) -> Result<Vec<u8>, Error> {
+    /// The rest of [`Self::nv_contents`], the index's handle at hand and
+    /// the size of its data area as judged.
+    fn nv_contents_of(
+        &mut self,
+        parent: u32,
+        object: ObjectHandle,
+        size: usize,
+    ) -> Result<Vec<u8>, Error> {
         let index = NvIndexHandle::from(object);
-        let (public, _) = self
-            .context
-            .execute_without_session(|context| context.nv_read_public(index))
-            .map_err(|why| refused("TPM2_NV_ReadPublic", why))?;
-        let size = public.data_size();
         let piece = self
             .context
             .get_tpm_property(tss_esapi::constants::PropertyTag::NvBufferMax)
