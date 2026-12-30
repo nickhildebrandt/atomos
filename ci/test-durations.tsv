@@ -1260,3 +1260,6 @@ crates/atomos-testd/src/opening.rs	Duration::from_micros(197_402)	the span to th
 crates/atomos-testd/src/opening.rs	Duration::from_micros(196_830)	the span to the first frame presented that the answer line says, as docs/boot/testd.md shows it
 crates/atomos-testd/src/opening.rs	Duration::from_hours(1)	a presentation time an hour after the clock's now, the compositor's moment after Return however long the test runs
 crates/atomos-syscall/src/process.rs	Duration::from_millis(20)	the bound a running thread's end is waited for, which the wait is to end at and not before: the missing case's subject
+crates/atomos-dbus/src/connection.rs	Duration::from_millis(30)	the bound of a try at a bus whose queue stays full, whose end the try is expected to return at, timed out
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_hours(100 * 365 * 24)	a bound the code under test keeps, a century, so that only the room made in the queue ends its wait
+crates/atomos-scand/src/usb_scanners.rs	Duration::from_hours(100 * 365 * 24)	a bound the code under test keeps, a century, so that only the word that the interfaces were let go ends the wait
