@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/highlight/highlight.rs`; its names by atomos's
 //! rules, its string colouring split into methods and its tests split by
 //! concern.
@@ -11,7 +11,7 @@
 
 use std::collections::{HashMap, hash_map::Entry};
 
-use atomos_aosh_color::Color;
+use atomos_aosh_colour::Colour;
 use atomos_aosh_feature_flags::{FeatureFlag, feature_test};
 use atomos_aosh_wcstringutil::string_prefixes_string;
 use atomos_aosh_widestring::{
@@ -105,7 +105,7 @@ pub fn colourise(text: &wstr, colours: &[HighlightSpec], vars: &dyn Environment)
     for (index, (character, colour)) in text.chars().zip(colours.iter().copied()).enumerate() {
         if colour != last_colour {
             let mut face = resolver.resolve_spec(&colour, vars);
-            face.bg = Color::Normal;
+            face.bg = Colour::Normal;
             outputter.set_text_face(face);
             last_colour = colour;
         }
@@ -1451,7 +1451,7 @@ mod tests {
     use crate::operation_context::{EXPANSION_LIMIT_BACKGROUND, OperationContext};
     use crate::prelude::*;
     use crate::tests::prelude::*;
-    use crate::text_face::{ResettableStyle, UnderlineStyle};
+    use crate::text_face::{ResettableStyle, TextFace, UnderlineStyle};
 
     /// A token of a line under test: its text, the highlighting expected of each of its
     /// characters, and whether a space stands before it.
@@ -2087,10 +2087,7 @@ mod tests {
         ] {
             let var = EnvVar::new_vec(vec![WString::from_str(value)], EnvVarFlags::default());
             let face = parse_text_face_for_highlight(&var);
-            assert!(
-                face.is_some_and(|face| face.all_set()),
-                "{value} => {face:?}"
-            );
+            assert!(face.is_some_and(TextFace::all_set), "{value} => {face:?}");
         }
     }
 

@@ -52,6 +52,7 @@ typed (§6); and what else changed, each file's line in `## Files` says.
 ## Names
 
 - `fish-shell:crates/fallback/src/lib.rs` `fish_wcswidth_canonicalizing` -> `src/lib.rs` `fish_wcswidth_canonicalising`
+- `fish-shell:crates/fallback/src/lib.rs` `test_wcscasecmp` -> `src/lib.rs` `strings_compare_by_their_full_lowercase_mappings`
 
 ## Not taken
 
@@ -59,4 +60,4 @@ None.
 
 ## Files
 
-- `fish-shell:crates/fallback/src/lib.rs` -> `src/lib.rs` -- unchanged but for names and format
+- `fish-shell:crates/fallback/src/lib.rs` -> `src/lib.rs` -- `#![forbid(unsafe_code)]` at its root, as a crate with no `unsafe` carries it (C-UNSAFE-1); its items renamed and documented; the width table widecharwidth's `LOOKUP_TABLE`, built at compile time, in place of one built lazily at the first use; its test named as the sentence it proves, beside new tests of widths and of the lowercase iterators: names follow atomos's naming rules (C-NAMES-1, British spelling), one table of widths serves the Shell, and tests are named by what they show

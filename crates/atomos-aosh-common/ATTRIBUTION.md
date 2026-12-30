@@ -53,7 +53,12 @@ typed (§6); and what else changed, each file's line in `## Files` says.
 
 ## Names
 
-None.
+- `fish-shell:crates/common/src/lib.rs` `assert_sorted_by_name!::cmp_slice` -> `src/lib.rs` `compare_char_slices`
+- `fish-shell:crates/common/src/lib.rs` `test_scope_guard` -> `src/lib.rs` `a_scope_guard_calls_its_callback_once_when_dropped`
+- `fish-shell:crates/common/src/lib.rs` `test_scoped_cell` -> `src/lib.rs` `a_scoped_cell_change_ends_with_its_guard`
+- `fish-shell:crates/common/src/lib.rs` `test_scoped_refcell` -> `src/lib.rs` `a_scoped_ref_cell_restores_a_field_and_a_whole_value`
+- `fish-shell:crates/common/src/lib.rs` `test_truncate_at_nul` -> `src/lib.rs` `a_text_ends_at_its_first_nul`
+- `fish-shell:crates/common/src/lib.rs` `control` -> `src/lib.rs` `a_control_escape_names_the_control_character_of_its_letter`
 
 ## Not taken
 
@@ -61,4 +66,4 @@ None.
 
 ## Files
 
-- `fish-shell:crates/common/src/lib.rs` -> `src/lib.rs` -- the Apple exception of `is_console_session` cut and `help_sections` read from the Shell crate's `share/`: every other platform's code is cut, and the Shell's `share/` lives in its own crate
+- `fish-shell:crates/common/src/lib.rs` -> `src/lib.rs` -- `write_loop`'s and `read_blocked`'s retries parted from their calls so that a test hands them the answers of a signal and of a full descriptor, `timef`'s count from the clock so that a test hands it a time before the epoch, and `is_console_session`'s answer from the standard input and the environment so that a test hands it each kind of terminal, a property test of every escape's round trip added; the Apple exception of `is_console_session` cut and `help_sections` read from the Shell crate's `share/`: every other platform's code is cut, and the Shell's `share/` lives in its own crate; its items documented, its `Result`s written with both parameters, the escape styles' word refused by the typed `UnknownStyle`, derived by `thiserror` (§5d rule 22), in place of a bare text, its `unwrap`s made constructions that cannot fail (a byte's hexadecimal digits from `byte_to_hex`, a conversion's fallback that is never taken), the comparison of `assert_sorted_by_name!` the `const fn` `compare_char_slices` (its `cmp_i32` cut), a `Debug` for its scoped values, `#[expect]` on its three long functions and two flag records, and its tests named as the sentences they prove, beside new tests of its escapes' round trips and documented forms, wildcards, braces, numeric and letter escapes, descriptors and help sections

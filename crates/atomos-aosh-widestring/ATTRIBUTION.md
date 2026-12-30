@@ -50,7 +50,26 @@ typed (§6); and what else changed, each file's line in `## Files` says.
 
 ## Names
 
-None.
+- `fish-shell:crates/widestring/src/lib.rs` `find_none_case_mismatch` -> `src/lib.rs` `a_needle_is_found_at_the_first_index_where_its_chars_stand`
+- `fish-shell:crates/widestring/src/lib.rs` `find_none_larger` -> `src/lib.rs` `a_needle_is_found_at_the_first_index_where_its_chars_stand`
+- `fish-shell:crates/widestring/src/lib.rs` `find_none` -> `src/lib.rs` `a_needle_is_found_at_the_first_index_where_its_chars_stand`
+- `fish-shell:crates/widestring/src/lib.rs` `find_one` -> `src/lib.rs` `a_needle_is_found_at_the_first_index_where_its_chars_stand`
+- `fish-shell:crates/widestring/src/lib.rs` `find_prefix` -> `src/lib.rs` `a_needle_is_found_at_the_first_index_where_its_chars_stand`
+- `fish-shell:crates/widestring/src/lib.rs` `find_suffix` -> `src/lib.rs` `a_needle_is_found_at_the_first_index_where_its_chars_stand`
+- `fish-shell:crates/widestring/src/lib.rs` `test_find_char` -> `src/lib.rs` `a_char_is_found_at_its_first_index`
+- `fish-shell:crates/widestring/src/lib.rs` `test_prefix` -> `src/lib.rs` `a_text_starts_with_each_of_its_prefixes_of_any_kind`
+- `fish-shell:crates/widestring/src/lib.rs` `test_split` -> `src/lib.rs` `a_text_splits_on_a_char_into_every_piece_between`
+- `fish-shell:crates/widestring/src/lib.rs` `test_suffix` -> `src/lib.rs` `a_text_ends_with_each_of_its_suffixes_of_any_kind`
+- `fish-shell:crates/widestring/src/lib.rs` `test_to_wstring` -> `src/lib.rs` `an_integer_is_written_as_its_decimal_digits_and_sign`
+- `fish-shell:crates/widestring/src/lib.rs` `test_trim_matches` -> `src/lib.rs` `a_char_is_trimmed_from_both_ends_alone`
+- `fish-shell:crates/widestring/src/word_char.rs` `test_blank` -> `src/word_char.rs` `spaces_tabs_nul_and_the_ideographic_space_are_blank`
+- `fish-shell:crates/widestring/src/word_char.rs` `test_cjk` -> `src/word_char.rs` `cjk_ideographs_are_a_class_of_their_own`
+- `fish-shell:crates/widestring/src/word_char.rs` `test_emoji` -> `src/word_char.rs` `emoji_are_a_class_of_their_own`
+- `fish-shell:crates/widestring/src/word_char.rs` `test_hangul` -> `src/word_char.rs` `hangul_syllables_are_a_class_of_their_own`
+- `fish-shell:crates/widestring/src/word_char.rs` `test_japanese` -> `src/word_char.rs` `hiragana_and_katakana_are_classes_of_their_own`
+- `fish-shell:crates/widestring/src/word_char.rs` `test_punctuation` -> `src/word_char.rs` `punctuation_and_the_underscore_are_punctuation`
+- `fish-shell:crates/widestring/src/word_char.rs` `test_special` -> `src/word_char.rs` `superscripts_subscripts_and_braille_are_classes_of_their_own`
+- `fish-shell:crates/widestring/src/word_char.rs` `test_word` -> `src/word_char.rs` `letters_and_digits_are_word_characters`
 
 ## Not taken
 
@@ -58,5 +77,5 @@ None.
 
 ## Files
 
-- `fish-shell:crates/widestring/src/lib.rs` -> `src/lib.rs` -- unchanged but for names and format
-- `fish-shell:crates/widestring/src/word_char.rs` -> `src/word_char.rs` -- unchanged but for format
+- `fish-shell:crates/widestring/src/lib.rs` -> `src/lib.rs` -- property tests of the decoder's two directions and of bytes written back added; its items documented and named by atomos's rules, a byte's character taken from a table made at compile time and a decoded byte read without a panic, an integer of 128 bits written whole (fish cut it to its low 64 bits), the backward decoder keeping a character it read ahead (fish dropped it), kept bytes that spell a character outside the private-use range left bytes instead of asserting the range (fish's backward reading panicked on them), a C string cut at an inner NUL made by the checked constructor instead of the unchecked one, the `prelude` module cut so that each item has its one public path at the root (§5d rule 11), the unused `ToCString`, `cstr2wcstring` and `ANY_SENTINEL` cut, and its tests named as the sentences they prove: atomos's rules (§5d rules 11, 13, 14; §6), three defects mended, and code no member calls cut (rule 47); not-forwarded: waits for the owner
+- `fish-shell:crates/widestring/src/word_char.rs` -> `src/word_char.rs` -- its items documented, its non-ASCII characters written as escapes and its tests named as the sentences they prove: atomos's rules

@@ -1,35 +1,54 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-//! Follows `fish-shell`: `crates/widestring/src/word_char.rs`; kept as upstream
-//! wrote it.
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/widestring/src/word_char.rs`; its items
+//! documented, its non-ASCII characters written as escapes and its tests
+//! named as the sentences they prove.
 //!
 //! Support for character classification for vi-mode word movements
 
 use std::{cmp::Ordering, ops::RangeInclusive};
 
-/// Character class for word movements
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// Character class for word movements: a word motion stops where the
+/// class changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WordCharClass {
-    Blank,       // whitespace
-    Newline,     // newline
-    Punctuation, // punctuation and symbols
-    Word,        // word character
-    Emoji,       // emoji
-    Superscript, // superscript (U+2070-U+207F)
-    Subscript,   // subscript (U+2080-U+2094)
-    Braille,     // braille (U+2800-U+28FF)
-    Hiragana,    // Hiragana (U+3040-U+309F)
-    Katakana,    // Katakana (U+30A0-U+30FF)
-    Cjk,         // CJK Ideographs
-    Hangul,      // Hangul Syllables
+    /// Whitespace.
+    Blank,
+    /// A newline.
+    Newline,
+    /// Punctuation and symbols.
+    Punctuation,
+    /// A word character.
+    Word,
+    /// An emoji.
+    Emoji,
+    /// A superscript (U+2070-U+207F).
+    Superscript,
+    /// A subscript (U+2080-U+2094).
+    Subscript,
+    /// Braille (U+2800-U+28FF).
+    Braille,
+    /// Hiragana (U+3040-U+309F).
+    Hiragana,
+    /// Katakana (U+30A0-U+30FF).
+    Katakana,
+    /// A CJK ideograph.
+    Cjk,
+    /// A Hangul syllable.
+    Hangul,
 }
 
+/// Whether `c` is whitespace as a word motion reads it.
+#[must_use]
 pub fn is_blank(c: char) -> bool {
     WordCharClass::from_char(c) == WordCharClass::Blank
 }
 
 impl WordCharClass {
+    /// The class of `c`.
+    ///
     /// Reference: <https://github.com/vim/vim/blob/48940d94/src/mbyte.c#L2866-L2982>
+    #[must_use]
     pub fn from_char(c: char) -> Self {
         // Quick check for Latin1 characters
         if u32::from(c) < 0x100 {
@@ -63,10 +82,14 @@ impl WordCharClass {
     }
 }
 
-/// Check if codepoint is a word character (alphanumeric)
-/// Note: Different from vim default behavior, we do not regard underscore as a word character!
+/// Check if codepoint is a word character (alphanumeric): an ASCII letter
+/// or digit, or a Latin-1 letter, from A with grave (U+00C0) to y with
+/// diaeresis (U+00FF), but the multiplication (U+00D7) and division
+/// (U+00F7) signs.
+/// Note: Different from vim default behaviour, we do not regard underscore as a word character!
 fn is_latin1_word_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || (matches!( c, | 'À'..='ÿ') && c != '×' && c != '÷')
+    c.is_ascii_alphanumeric()
+        || (matches!(c, '\u{c0}'..='\u{ff}') && c != '\u{d7}' && c != '\u{f7}')
 }
 
 fn compare_range_to_char(range: &RangeInclusive<char>, c: char) -> Ordering {
@@ -106,7 +129,9 @@ impl ClassInterval {
 /// Reference: <https://github.com/vim/vim/blob/48940d94/src/mbyte.c#L2867-L2948>
 static CLASSES: &[ClassInterval] = {
     use ClassInterval as I;
-    use WordCharClass::*;
+    use WordCharClass::{
+        Blank, Braille, Cjk, Hangul, Hiragana, Katakana, Punctuation, Subscript, Superscript,
+    };
     &[
         I::single('\u{037e}', Punctuation), // Greek question mark
         I::single('\u{0387}', Punctuation), // Greek ano teleia
@@ -334,63 +359,98 @@ static EMOJI_ALL: &[RangeInclusive<char>] = &[
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{WordCharClass, is_blank};
 
+    /// Verifies: REQ-SHELL-269. Technique: partition (each blank of
+    /// Latin-1 and the ideographic space). Oracle: specification (vim's
+    /// table of classes, `mbyte.c`, which fish follows).
     #[test]
-    fn test_blank() {
-        assert_eq!(WordCharClass::from_char(' '), WordCharClass::Blank); // space
-        assert_eq!(WordCharClass::from_char('\t'), WordCharClass::Blank); // tab
-        assert_eq!(WordCharClass::from_char('\0'), WordCharClass::Blank); // NUL
-        assert_eq!(WordCharClass::from_char('\u{a0}'), WordCharClass::Blank); // non-breaking space
-        assert_eq!(WordCharClass::from_char('\u{3000}'), WordCharClass::Blank); // ideographic space
+    fn spaces_tabs_nul_and_the_ideographic_space_are_blank() {
+        for c in [' ', '\t', '\0', '\u{a0}', '\u{3000}'] {
+            assert_eq!(WordCharClass::from_char(c), WordCharClass::Blank, "{c:?}");
+            assert!(is_blank(c), "{c:?}");
+        }
+        assert_eq!(WordCharClass::from_char('\n'), WordCharClass::Newline);
+        assert!(!is_blank('a'));
     }
 
+    /// Verifies: REQ-SHELL-269. Technique: partition and boundary values
+    /// (ASCII letters and digits, the ends of the Latin-1 letters, a letter
+    /// beyond Latin-1). Oracle: specification (`mbyte.c`; fish's note: the
+    /// underscore is no word character).
     #[test]
-    fn test_word() {
-        assert_eq!(WordCharClass::from_char('a'), WordCharClass::Word); // 'a'
-        assert_eq!(WordCharClass::from_char('Z'), WordCharClass::Word); // 'Z'
-        assert_eq!(WordCharClass::from_char('0'), WordCharClass::Word); // '0'
-        assert_eq!(WordCharClass::from_char('e'), WordCharClass::Word); // 'e' with acute
+    fn letters_and_digits_are_word_characters() {
+        for c in ['a', 'Z', '0', 'e', '\u{e9}', '\u{c0}', '\u{ff}', '\u{100}'] {
+            assert_eq!(WordCharClass::from_char(c), WordCharClass::Word, "{c:?}");
+        }
     }
 
+    /// Verifies: REQ-SHELL-269. Technique: partition (ASCII punctuation,
+    /// the underscore, the signs inside the Latin-1 letters, an ideographic
+    /// comma). Oracle: specification (`mbyte.c`, fish's underscore).
     #[test]
-    fn test_punctuation() {
-        assert_eq!(WordCharClass::from_char('.'), WordCharClass::Punctuation);
-        assert_eq!(WordCharClass::from_char(','), WordCharClass::Punctuation);
-        assert_eq!(WordCharClass::from_char(';'), WordCharClass::Punctuation);
-        assert_eq!(WordCharClass::from_char('，'), WordCharClass::Punctuation); // ideographic comma
-        assert_eq!(WordCharClass::from_char('_'), WordCharClass::Punctuation);
+    fn punctuation_and_the_underscore_are_punctuation() {
+        for c in ['.', ',', ';', '_', '\u{d7}', '\u{f7}', '\u{ff0c}'] {
+            assert_eq!(
+                WordCharClass::from_char(c),
+                WordCharClass::Punctuation,
+                "{c:?}"
+            );
+        }
     }
 
+    /// Verifies: REQ-SHELL-269. Technique: partition (an ideograph of the
+    /// basic block and of extension B). Oracle: specification (`mbyte.c`).
     #[test]
-    fn test_cjk() {
-        assert_eq!(WordCharClass::from_char('中'), WordCharClass::Cjk); // CJK character
-        assert_eq!(WordCharClass::from_char('𠀀'), WordCharClass::Cjk); // CJK Extension B
+    fn cjk_ideographs_are_a_class_of_their_own() {
+        assert_eq!(WordCharClass::from_char('\u{4e2d}'), WordCharClass::Cjk);
+        assert_eq!(WordCharClass::from_char('\u{20000}'), WordCharClass::Cjk);
     }
 
+    /// Verifies: REQ-SHELL-269. Technique: partition (one of each script).
+    /// Oracle: specification (`mbyte.c`).
     #[test]
-    fn test_japanese() {
-        assert_eq!(WordCharClass::from_char('あ'), WordCharClass::Hiragana);
-        assert_eq!(WordCharClass::from_char('ア'), WordCharClass::Katakana);
+    fn hiragana_and_katakana_are_classes_of_their_own() {
+        assert_eq!(
+            WordCharClass::from_char('\u{3042}'),
+            WordCharClass::Hiragana
+        );
+        assert_eq!(
+            WordCharClass::from_char('\u{30a2}'),
+            WordCharClass::Katakana
+        );
     }
 
+    /// Verifies: REQ-SHELL-269. Technique: partition (a syllable). Oracle:
+    /// specification (`mbyte.c`).
     #[test]
-    fn test_hangul() {
-        assert_eq!(WordCharClass::from_char('한'), WordCharClass::Hangul);
+    fn hangul_syllables_are_a_class_of_their_own() {
+        assert_eq!(WordCharClass::from_char('\u{d55c}'), WordCharClass::Hangul);
     }
 
+    /// Verifies: REQ-SHELL-269. Technique: partition (a grinning face, a
+    /// rocket, a heart, a check mark). Oracle: specification (`mbyte.c`'s
+    /// emoji table).
     #[test]
-    fn test_emoji() {
-        assert_eq!(WordCharClass::from_char('😀'), WordCharClass::Emoji); // grinning face
-        assert_eq!(WordCharClass::from_char('🚀'), WordCharClass::Emoji); // rocket
-        assert_eq!(WordCharClass::from_char('❤'), WordCharClass::Emoji); // red heart
-        assert_eq!(WordCharClass::from_char('✅'), WordCharClass::Emoji); // check mark
+    fn emoji_are_a_class_of_their_own() {
+        for c in ['\u{1f600}', '\u{1f680}', '\u{2764}', '\u{2705}'] {
+            assert_eq!(WordCharClass::from_char(c), WordCharClass::Emoji, "{c:?}");
+        }
     }
 
+    /// Verifies: REQ-SHELL-269. Technique: partition (a superscript, a
+    /// subscript and a Braille pattern). Oracle: specification
+    /// (`mbyte.c`).
     #[test]
-    fn test_special() {
-        assert_eq!(WordCharClass::from_char('⁰'), WordCharClass::Superscript); // superscript zero
-        assert_eq!(WordCharClass::from_char('₀'), WordCharClass::Subscript); // subscript zero
-        assert_eq!(WordCharClass::from_char('\u{2800}'), WordCharClass::Braille); // braille blank
+    fn superscripts_subscripts_and_braille_are_classes_of_their_own() {
+        assert_eq!(
+            WordCharClass::from_char('\u{2070}'),
+            WordCharClass::Superscript
+        );
+        assert_eq!(
+            WordCharClass::from_char('\u{2080}'),
+            WordCharClass::Subscript
+        );
+        assert_eq!(WordCharClass::from_char('\u{2800}'), WordCharClass::Braille);
     }
 }

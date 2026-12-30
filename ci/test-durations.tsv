@@ -1215,3 +1215,6 @@ crates/atomos-aosh/src/timer.rs	Duration::from_micros(500)	a wall-clock time the
 crates/atomos-aosh/src/timer.rs	Duration::from_secs(90)	a time converted to minutes, the unit's subject
 crates/atomos-aosh/src/timer.rs	Duration::from_micros(2_000_005)	the duration a timeval of 2 s and 5 us converts to, the conversion's subject
 crates/atomos-aosh/src/input/input.rs	Duration::from_millis(10)	the query timeout and the wait for a readable descriptor handed to the input queue, whose end the tests expect, and the interval of the signal that interrupts its wait: the subject
+crates/atomos-aosh-common/src/lib.rs	Duration::from_millis(1_500)	a moment a second and a half on either side of the epoch, whose whole seconds the time point counts signed (REQ-SHELL-461)
+crates/atomos-aosh-util/src/lib.rs	Duration::from_micros(1_500_002)	a moment on either side of the epoch, whose microseconds the time counts signed (REQ-SHELL-461)
+crates/atomos-aosh-util/src/lib.rs	Duration::from_secs(10_000_000_000_000)	a moment on either side of the epoch past what an i64 of microseconds holds, which the time reads as its bound (REQ-SHELL-461)

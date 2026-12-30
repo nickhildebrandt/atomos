@@ -1,21 +1,44 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/printf/src/lib.rs`; the crate paths in its
-//! examples renamed to atomos's crate.
+//! examples renamed to atomos's crate; its items documented, an example at
+//! its root, and a format `sprintf!` is handed that does not fit its
+//! arguments refused by a panic that says so rather than by `unwrap`.
+//!
+//! Rust printf implementation, based on musl: values formatted by a C
+//! format string (ISO C 7.21.6.1) -- for the Shell's `printf` builtin in
+//! the locale it is handed ([`sprintf_locale`]), and for the Shell's own
+//! messages in the C locale ([`sprintf!`], [`printf_c_locale`]).
+//!
+//! ```
+//! use atomos_aosh_printf::{ToArg, locale, sprintf, sprintf_locale};
+//!
+//! // The C locale, as the Shell's own messages are written.
+//! assert_eq!(sprintf!("%6.2f|%-4d|%s", 2.5, 42, "fish"), "  2.50|42  |fish");
+//!
+//! // A locale's thousands separator, as `printf`'s `%'d` writes it.
+//! let mut output = String::new();
+//! let width = sprintf_locale(&mut output, "%'d", &locale::EN_US_LOCALE, &mut [1234567.to_arg()]);
+//! assert_eq!(width, Ok(9));
+//! assert_eq!(output, "1,234,567");
+//! ```
 
-/** Rust printf implementation, based on musl. */
 mod arg;
-pub use arg::{Arg, ToArg};
-
 mod fmt_fp;
-mod printf_impl;
-pub use printf_impl::{Error, FormatString, sprintf_locale};
 pub mod locale;
+mod printf_impl;
 
-#[cfg(test)]
-mod tests;
+pub use arg::{Arg, ToArg};
+pub use printf_impl::{Error, FormatString, sprintf_locale};
 
 /// A macro to format a string using `atomos_aosh_printf` with C-locale formatting rules.
+///
+/// # Panics
+///
+/// Where the format does not fit its arguments -- a directive C does not
+/// define, an argument too few or too many, or one its conversion cannot
+/// write: the format of a `sprintf!` is the program's own, and a misfit
+/// is the program's error.
 ///
 /// # Examples
 ///
@@ -54,14 +77,21 @@ macro_rules! sprintf {
         $(, $($arg:expr),*)? // arguments
     ) => {
         {
-            // May be no args!
-            #[allow(unused_imports)]
+            #[allow(
+                unused_imports,
+                reason = "the trait makes the arguments, and a format given none leaves it unused"
+            )]
             use $crate::ToArg as _;
-            $crate::printf_c_locale(
+            match $crate::printf_c_locale(
                 $target,
                 $fmt,
                 &mut [$( $($arg.to_arg()),* )?],
-            ).unwrap()
+            ) {
+                ::core::result::Result::Ok(width) => width,
+                ::core::result::Result::Err(_) => ::core::panic!(
+                    "the format handed to sprintf! does not fit its arguments"
+                ),
+            }
         }
     };
 }
@@ -76,6 +106,10 @@ macro_rules! sprintf {
 ///
 /// # Returns
 /// A `Result` which is `Ok` containing the width of the string written on success, or an `Error`.
+///
+/// # Errors
+///
+/// What [`sprintf_locale`] refuses.
 ///
 /// # Example
 ///
@@ -99,3 +133,6 @@ pub fn printf_c_locale(
 ) -> Result<usize, Error> {
     sprintf_locale(f, fmt, &locale::C_LOCALE, args)
 }
+
+#[cfg(test)]
+mod tests;
