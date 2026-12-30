@@ -9,7 +9,9 @@ only where needed, well enclosed, tested, reasoned, tidy in the crates);
 with D-20261222-2036 (one rule for every C library: generated, one checked
 wrapper, a row on the short list) · **Paragraphs:** CONTRIBUTING §3
 ("Binding a C library", the table of binding crates), §5, §7, §15.1 ·
-**Amends:** [0261](0261-atomos-openssl-the-one-openssl-boundary.md) (its
+**Amends:** [0074](0074-the-cryptography-crate.md) (2026-12-29: the TPM
+through atomos's own binding, `atomos-tss2`, not `tss-esapi`),
+[0261](0261-atomos-openssl-the-one-openssl-boundary.md) (its
 amendment of 2026-12-24, "one generator for every C library's binding",
 becomes this record's section 3), [0125](0125-atomos-syscall.md) section 5
 (the oracle of a hand declaration),
