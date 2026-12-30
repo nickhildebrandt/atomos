@@ -9,6 +9,11 @@
 //!   this machine directly on a network its provider keeps apart, found in
 //!   the kernel's neighbour table without privilege, and said as the
 //!   journal catalogue's `isolation-leak` and `isolation-leak-cleared`.
+//! - [`overlap`]: `atomos-node observe-overlap`, a way out whose network,
+//!   as its lease numbers it, overlaps what a tunnel of the project
+//!   carries, found in the kernel's addresses without privilege, and said
+//!   as the journal catalogue's `tunnel-overlap` and
+//!   `tunnel-overlap-cleared` (attack-r7-1).
 //! - [`journal`]: the machine's journal read from journald's own files by
 //!   the journal's one reader of the format, an entry at a time from a
 //!   cursor kept per file, so that the journal is the buffer.
@@ -47,6 +52,7 @@ pub mod isolation;
 pub mod journal;
 pub mod kubelet;
 pub mod otlp;
+pub mod overlap;
 pub mod pods;
 pub mod program;
 pub mod records;

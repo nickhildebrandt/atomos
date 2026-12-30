@@ -17,7 +17,7 @@
 use anyhow::Context as _;
 use atomos_config::error::{Anchor, Contradiction, Error, Location};
 use atomos_config::machine::{Bonded, Machine, Profile};
-use atomos_config::schema::networks::{Addressing, Role};
+use atomos_config::schema::networks::{Addressing, Carried, Role};
 use atomos_config::schema::{Config, at};
 use atomos_settings::{Address, Bond, Declared, Mode, Peer, Settings, Tunnel, Wiring, Wlan};
 
@@ -553,12 +553,13 @@ pub(crate) fn file_fits(
 /// Every network the configuration declares, as the profiles need it: what it
 /// is, without where.
 fn declared(config: &Config) -> Vec<Declared> {
+    let carried = config.carried();
     config
         .networks
         .iter()
         .map(|network| Declared {
             name: network.name.value.clone(),
-            address: match (tunnel_of(config, network), network.address.value) {
+            address: match (tunnel_of(config, &carried, network), network.address.value) {
                 (Some(tunnel), _) => Address::Tunnel(tunnel),
                 (None, Addressing::Dhcp) => Address::Dhcp,
                 (None, Addressing::Pppoe) => Address::Pppoe {
@@ -599,9 +600,9 @@ fn declared(config: &Config) -> Vec<Declared> {
                 ssid: wifi.ssid.value.clone(),
                 entry: wifi.passphrase.value.entry().to_owned(),
             }),
-            joined: beside(config, network),
+            joined: beside(config, &carried, network),
         })
-        .chain(config.links.iter().map(linked))
+        .chain(config.links.iter().map(|link| linked(&carried, link)))
         .collect()
 }
 
@@ -625,7 +626,7 @@ fn place(network: &atomos_config::schema::networks::Network) -> Option<atomos_se
 /// own, named by the link, whose one peer is the other end -- by the public
 /// half the build read of it, the networks it provides, and where it is
 /// reached where this end dials it.
-fn linked(link: &atomos_config::project::LinkEnd) -> Declared {
+fn linked(carried: &[Carried], link: &atomos_config::project::LinkEnd) -> Declared {
     Declared {
         name: link.name.clone(),
         address: Address::Tunnel(Tunnel {
@@ -640,6 +641,7 @@ fn linked(link: &atomos_config::project::LinkEnd) -> Declared {
                 keepalive: link.keepalive,
             }],
             to: Some(link.peer.name.clone()),
+            carries: Carried::of(carried, &link.name),
         }),
         vlan: None,
         way_out: false,
@@ -656,6 +658,7 @@ fn linked(link: &atomos_config::project::LinkEnd) -> Declared {
 /// None for any other network.
 fn tunnel_of(
     config: &Config,
+    carried: &[Carried],
     network: &atomos_config::schema::networks::Network,
 ) -> Option<Tunnel> {
     if !config.is_tunnel(network) {
@@ -665,6 +668,7 @@ fn tunnel_of(
     // its configuration fixes.
     access(
         config,
+        carried,
         network,
         network.name.value.clone(),
         network.address.value.fixed()?,
@@ -674,10 +678,15 @@ fn tunnel_of(
 /// The tunnel beside a network with a wire that an access joins: an
 /// interface of its own, with the machine's address on the network and no
 /// more -- the network's prefix is the wire's. None for any other network.
-fn beside(config: &Config, network: &atomos_config::schema::networks::Network) -> Option<Tunnel> {
+fn beside(
+    config: &Config,
+    carried: &[Carried],
+    network: &atomos_config::schema::networks::Network,
+) -> Option<Tunnel> {
     let interface = config.beside(network)?;
     access(
         config,
+        carried,
         network,
         interface,
         network.address.value.fixed()?.alone(),
@@ -687,6 +696,7 @@ fn beside(config: &Config, network: &atomos_config::schema::networks::Network) -
 /// The access to `network`, as the profiles need it, on `interface`.
 fn access(
     config: &Config,
+    carried: &[Carried],
     network: &atomos_config::schema::networks::Network,
     interface: String,
     address: atomos_config::schema::networks::Fixed,
@@ -696,7 +706,6 @@ fn access(
         .iter()
         .find(|access| access.network.value == network.name.value)?;
     Some(Tunnel {
-        interface,
         // The settings file holds it as text.
         address: address.to_string(),
         port: access.port_or_default(),
@@ -708,6 +717,8 @@ fn access(
             .map(|peer| Peer::device(peer.public_key(), &peer.address.value))
             .collect(),
         to: None,
+        carries: Carried::of(carried, &interface),
+        interface,
     })
 }
 
@@ -917,7 +928,12 @@ mod tests {
                 key: None,
             },
         };
-        let declared = super::linked(&link);
+        let carried = [atomos_config::schema::networks::Carried {
+            interface: "ber-ham".to_owned(),
+            prefixes: vec!["192.168.39.0/24".parse().expect("a prefix")],
+            beside: Vec::new(),
+        }];
+        let declared = super::linked(&carried, &link);
         // Its traffic leaves by the machine's ways out, and is none of them.
         assert!(!declared.way_out && declared.place.is_none());
         let Address::Tunnel(tunnel) = declared.address else {
@@ -936,6 +952,8 @@ mod tests {
                 keepalive: true,
             }]
         );
+        // What it routes is what the configuration lists it carries.
+        assert_eq!(tunnel.carries, carried[0].prefixes);
     }
 
     #[test]
@@ -1610,6 +1628,7 @@ mod tests {
                     "10.99.0.2",
                 )],
                 to: None,
+                carries: vec!["10.99.0.0/24".parse().expect("a prefix")],
             })
         );
         // Bound with only the uplink in the settings, the tunnel's profile is
@@ -1663,8 +1682,64 @@ mod tests {
                     "192.168.10.201",
                 )],
                 to: None,
+                carries: vec!["192.168.10.201/32".parse().expect("a prefix")],
             })
         );
+    }
+
+    /// Verifies: REQ-NET-845 -- the claims' table of each tunnel is the one
+    /// the profiles write: the configuration's tunnels are the profiles'
+    /// tunnels, and the plan's one function places each by its name.
+    /// Technique: differential (`Config::tunnel_routing` against the
+    /// tunnels `declared` hands the profiles, placed by
+    /// `atomos_network_plan::tunnel_place`). Oracle: the two writers.
+    #[test]
+    fn each_tunnel_s_table_is_the_same_to_the_claims_and_to_the_profiles() {
+        let config = on(
+            "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: exposed\n  - name: lan\n    \
+             vlan: 10\n    range: 192.168.10.0/24\n    wireguard:\n      peers:\n        - name: \
+             branch-office\n          address: 192.168.10.201\n          key: \
+             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - name: vpn\n    range: \
+             10.99.0.0/24\n    wireguard:\n      port: 51821\n      peers:\n        - name: \
+             sensor-hall\n          address: 10.99.0.2\n          key: \
+             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+            "gw",
+            "networks:\n  - network: wan\n  - network: lan\n    role: provider\n  - network: vpn\n    \
+             role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: \
+             nick\n    service: false\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("it assembles");
+        let declared = declared(&config);
+        let mut profiled: Vec<&str> = declared
+            .iter()
+            .flat_map(|network| {
+                let own = match &network.address {
+                    Address::Tunnel(tunnel) => Some(tunnel),
+                    _ => None,
+                };
+                own.into_iter().chain(network.joined.as_ref())
+            })
+            .map(|tunnel| tunnel.interface.as_str())
+            .collect();
+        let tunnelled = config.tunnelled();
+        let mut claimed: Vec<&str> = tunnelled
+            .iter()
+            .map(|tunnel| tunnel.interface.as_str())
+            .collect();
+        profiled.sort_unstable();
+        claimed.sort_unstable();
+        assert_eq!(profiled, ["lan-wg", "vpn"]);
+        assert_eq!(claimed, profiled);
+        for interface in profiled.iter().copied() {
+            let place = atomos_network_plan::tunnel_place(profiled.iter().copied(), interface)
+                .expect("among them");
+            assert_eq!(
+                config.tunnel_routing(interface),
+                atomos_network_plan::tunnel_routing(place),
+                "{interface}"
+            );
+        }
+        assert_eq!(config.tunnel_routing("vpn"), Some((3001, 31_001)));
     }
 
     fn settings(hostname: &str, network: &str) -> Settings {

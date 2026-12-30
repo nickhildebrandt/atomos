@@ -107,8 +107,24 @@
       "local": "10.99.0.1/24"
     }
   ],
-  "routes": [],
-  "rules": [],
+  "routes": [
+    {
+      "destination": "10.99.0.0/24",
+      "gateway": null,
+      "link": "vpn",
+      "table": 3000,
+      "metric": 0
+    }
+  ],
+  "rules": [
+    {
+      "family": "ipv4",
+      "priority": 31000,
+      "table": 3000,
+      "mark": null,
+      "suppress_prefix_length": null
+    }
+  ],
   "sessions": [],
   "wlans": [
     {

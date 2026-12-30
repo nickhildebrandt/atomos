@@ -167,8 +167,8 @@ pub(crate) fn kept_on_while_it_runs(at: &Path) {
     // Of what is done to the machine, its clean reboot alone: the
     // machine's own stop of every kept unit.
     for left in [
-        "time", "delay", "loss", "cables", "provider", "air", "uplink", "dhcp", "dns", "disk",
-        "reset",
+        "time", "delay", "loss", "cables", "provider", "air", "uplink", "dhcp", "routes", "dns",
+        "disk", "reset",
     ] {
         arguments.extend(["--leave-out", left]);
     }

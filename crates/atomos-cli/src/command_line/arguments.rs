@@ -2177,6 +2177,9 @@ pub enum LeftOut {
     Uplink,
     /// DHCP gone.
     Dhcp,
+    /// A DHCP server's routes aimed at what its tunnels carry
+    /// (attack-r7-1).
+    Routes,
     /// The world's resolvers gone.
     Dns,
     /// Its writable layer and each pool full (Q-265).
@@ -2197,7 +2200,7 @@ pub enum LeftOut {
 
 /// The words that leave out the breaking run or a disturbance, and what
 /// each leaves out.
-const DISTURBANCES: [(&str, LeftOut); 16] = [
+const DISTURBANCES: [(&str, LeftOut); 17] = [
     ("breaking", LeftOut::Breaking),
     ("disturbing", LeftOut::Disturbing),
     ("time", LeftOut::Time),
@@ -2208,6 +2211,7 @@ const DISTURBANCES: [(&str, LeftOut); 16] = [
     ("air", LeftOut::Air),
     ("uplink", LeftOut::Uplink),
     ("dhcp", LeftOut::Dhcp),
+    ("routes", LeftOut::Routes),
     ("dns", LeftOut::Dns),
     ("disk", LeftOut::Disk),
     ("reset", LeftOut::Reset),

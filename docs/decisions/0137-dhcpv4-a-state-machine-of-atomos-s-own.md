@@ -227,7 +227,20 @@ arm removed and nothing else.
    after the other's stands, as the other answers first; `main` is asked
    before every lease and never outranked; of two leases over one subnet
    the one asked first yields, so that no server on one network carves up
-   another's.
+   another's. *(Amended 2026-12-30, routeleak, attack-r7-1: tunnels' subnets
+   no longer live in `main`, nor wait for M21.10. Each tunnel of the
+   project -- a site link, a WireGuard network of its own, an access beside
+   a wire -- keeps the prefixes the configuration says it carries in a
+   table of its own, 3,000 and its place among the machine's tunnels by
+   name, asked by a rule at 31,000 and the same place: before `main` and
+   every lease, so a lease's route, however narrow, never answers for
+   them, and the rule above leaves it in place -- the tunnel's table is
+   asked earlier, never as late or later. The plan writes that table, its
+   routes and its rule, and NetworkManager's profile the same
+   (`atomos_settings::Tunnel::routing`); while a tunnel is down, the
+   firewall drops what would leave for its prefixes by another link
+   (docs/modules/networks.md, Hardening). A split tunnel's subnets in its
+   way out's place stay M21.10's.)*
 7. **Public suffixes refused as search domains and as the domain**
    (`suffixes`): Debian's Public Suffix List
    (`/usr/share/publicsuffix/public_suffix_list.dat`), its rules of both

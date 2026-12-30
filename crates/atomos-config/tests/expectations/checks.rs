@@ -55,14 +55,21 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
     );
     assert!(asked[2].contains("test -n \"$said\""), "{asked:?}");
     assert!(asked[2].ends_with("grep -qv ':no$'"), "{asked:?}");
-    // The route the kernel would take, not a list of routes: a default route
-    // through "external_lte" names "external" as well, and a second default
-    // route of higher metric is listed but never taken.
+    // The route the kernel would take, not a list of routes: the kernel's
+    // own lookup, its link named whole -- a default route through
+    // "external_lte" is another link -- and a second default route of
+    // higher metric listed but never taken.
     assert_eq!(
         check_of(&expectations, "networks:way_out/external"),
-        Check::CommandOutputContains {
-            argv: argv(&["ip", "route", "get", "192.0.2.1"]),
-            needle: " dev external ".to_owned(),
+        Check::Routed {
+            asked: vec![atomos_config::expectations::RouteAsked {
+                destination: std::net::IpAddr::from([192, 0, 2, 1]),
+                arriving: None,
+                mark: None,
+                leaves: "external".to_owned(),
+                via: None,
+                found: None,
+            }],
         }
     );
     // A mirror's line in a pool's layout whole, not a device's name with

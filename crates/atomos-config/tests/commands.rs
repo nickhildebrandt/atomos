@@ -34,7 +34,6 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("getent", "libc-bin"),
     ("grep", "grep"),
     ("hostnamectl", "systemd"),
-    ("ip", "iproute2"),
     ("iw", "iw"),
     ("journalctl", "systemd"),
     ("locale", "libc-bin"),

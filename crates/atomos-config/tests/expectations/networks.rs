@@ -3,7 +3,9 @@
 //! The networks a machine joins or runs: their addresses, ways out and
 //! wireless links, and what answers on each.
 
-use atomos_config::expectations::{Breaker, Check, Stop};
+use std::net::IpAddr;
+
+use atomos_config::expectations::{Breaker, Check, RouteAsked, Stop};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -447,7 +449,7 @@ fn a_fixed_address_is_claimed_whole_with_its_method() {
 fn a_fixed_address_s_way_out_is_through_the_router_it_names() {
     // Q-275: the default route through the provider's router, as the
     // address's `gateway` names it.
-    let Check::CommandOutputContains { needle, .. } = check_of(
+    let Check::Routed { asked } = check_of(
         &claims_on(
             "networks:\n  - name: wan\n    internet: exposed\n",
             "networks:\n  - network: wan\n    address: 198.51.100.20/24\n    gateway: \
@@ -455,9 +457,15 @@ fn a_fixed_address_s_way_out_is_through_the_router_it_names() {
         ),
         "networks:way_out/wan",
     ) else {
-        panic!("expected a command check");
+        panic!("expected a lookup of the kernel's");
     };
-    assert_eq!(needle, " via 198.51.100.1 dev wan ");
+    assert_eq!(
+        asked
+            .iter()
+            .map(|lookup| (lookup.leaves.as_str(), lookup.via))
+            .collect::<Vec<_>>(),
+        [("wan", Some(IpAddr::from([198, 51, 100, 1])))]
+    );
 }
 
 #[test]
@@ -500,15 +508,20 @@ fn of_several_ways_out_the_first_carries_the_default_route_and_each_is_in_its_pl
     // The fibre's route is the one taken, through its router; said of the
     // gateway's line, which names it.
     assert_eq!(claim("networks:way_out/fibre").origin.line, Some(4));
-    // LTE's route is there at 200, in its own table, and a whole word of
-    // the line.
-    let Check::CommandSucceeds { argv } = &claim("networks:priority/lte").check else {
-        panic!("expected a command");
-    };
+    // LTE's route is the one that answers what is marked for its table:
+    // its default, in its own table at 200, leaving by it.
     assert_eq!(
-        argv[2],
-        "ip -4 route show table 1002 default dev lte | grep -Eq ' metric 200( |$)' && ip -4 \
-         route get 192.0.2.1 mark 1002 | grep -qF ' dev lte '"
+        claim("networks:priority/lte").check,
+        Check::Routed {
+            asked: vec![RouteAsked {
+                destination: IpAddr::from([192, 0, 2, 1]),
+                arriving: None,
+                mark: Some(1002),
+                leaves: "lte".to_owned(),
+                via: None,
+                found: Some((1002, Some(200))),
+            }],
+        }
     );
     assert_eq!(
         (
@@ -563,12 +576,11 @@ fn the_way_out_is_asked_of_an_address_no_network_here_holds() {
     // answered on that network, or by the machine itself -- never by the
     // default route the claim is about.
     let asked = |blocks: &str, source: &str| {
-        let Check::CommandOutputContains { argv, .. } =
-            check_of(&claims_on(blocks, source), "networks:way_out/wan")
+        let Check::Routed { asked } = check_of(&claims_on(blocks, source), "networks:way_out/wan")
         else {
-            panic!("expected a command check");
+            panic!("expected a lookup of the kernel's");
         };
-        argv.last().expect("an address").clone()
+        asked[0].destination.to_string()
     };
     let wan = "networks:\n  - name: wan\n    internet: exposed\n";
     assert_eq!(asked(wan, "networks:\n  - network: wan\n"), "192.0.2.1");

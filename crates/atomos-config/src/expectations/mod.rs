@@ -106,6 +106,7 @@ pub use k3s::CLUSTER_COMMAND_LINE;
 pub use kernel_settings::{
     FORWARDING, KERNEL_SETTINGS_FILE, KernelSetting, forwarding, kernel_settings,
 };
+pub use links::BEYOND as LINK_BEYOND;
 pub use networks::{
     ASKING, Asking, DIALS_WITH_ITS_PASSWORD, DISPATCHER, DISPATCHER_BUS_NAME,
     DISPATCHER_NOT_UNPACKED, HELD, KEA_SOCKETS, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN, PUBLISHED,
@@ -1240,6 +1241,23 @@ pub enum Check {
         /// one. Absent, nothing crosses at all.
         port: Option<Port>,
     },
+    /// Where the kernel routes a packet, each of `asked` asked of its rules
+    /// and tables as the packet itself would be (`RTM_GETROUTE`, answered by
+    /// the route that matched): never by `ip`'s reading of it, never of a
+    /// table the claim chooses. Every lookup must hold.
+    Routed {
+        /// The lookups.
+        asked: Vec<RouteAsked>,
+    },
+    /// What the machine sends by `link` to `destination` is refused before
+    /// it leaves: one datagram from a socket bound to the link, the send
+    /// answered `EPERM`, as the firewall's drop in `output` answers it.
+    SentRefused {
+        /// The link it is sent by, whatever the routes say.
+        link: String,
+        /// The address it is sent to.
+        destination: std::net::Ipv4Addr,
+    },
     /// The build produced this artefact.
     ///
     /// Checked offline against what the build wrote, not inside the image:
@@ -1440,6 +1458,27 @@ pub enum Check {
         /// The messages, each with its translation's digest.
         messages: Vec<Translated>,
     },
+}
+
+/// One lookup a [`Check::Routed`] asks of the kernel, and what must answer
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RouteAsked {
+    /// The address the packet is for.
+    pub destination: std::net::IpAddr,
+    /// For a packet forwarded from a client: the link it arrives on, by
+    /// name, and its source; none for one the machine sends itself.
+    pub arriving: Option<(String, std::net::IpAddr)>,
+    /// The firewall's mark it carries, which a rule asks by.
+    pub mark: Option<u32>,
+    /// The link it must leave by.
+    pub leaves: String,
+    /// The router it must go through, where it must go through one.
+    pub via: Option<std::net::IpAddr>,
+    /// The table of the route that must answer, where the claim says which,
+    /// and its metric, where the claim says that too: a tunnel's route has
+    /// the metric its writer gives it, which the claim leaves to it.
+    pub found: Option<(u32, Option<u32>)>,
 }
 
 /// A message a [`Check::Translated`] asks, and the translation expected of
@@ -2112,6 +2151,51 @@ fn unreachable(address: &str) -> Breaker {
     Breaker::Commands {
         breaks: format!("ip rule add {rule}"),
         mends: format!("ip rule del {rule}"),
+    }
+}
+
+/// The lookups that show what a tunnel carries is routed into it: for each
+/// prefix it carries, the prefix's first and last host -- so that a route
+/// that carves either half out of it is asked about -- sent by the machine,
+/// and forwarded from `client`, a link a client of the machine's arrives on
+/// with its source, where the machine has one; each leaving by `device`.
+pub(crate) fn carried_by(
+    device: &str,
+    prefixes: &[atomos_ip_address::Prefix],
+    client: Option<(&str, std::net::IpAddr)>,
+) -> Vec<RouteAsked> {
+    prefixes
+        .iter()
+        .flat_map(|prefix| hosts(*prefix))
+        .flat_map(|destination| {
+            let sent = RouteAsked {
+                destination,
+                arriving: None,
+                mark: None,
+                leaves: device.to_owned(),
+                via: None,
+                found: None,
+            };
+            let forwarded = client.map(|(link, source)| RouteAsked {
+                arriving: Some((link.to_owned(), source)),
+                ..sent.clone()
+            });
+            std::iter::once(sent).chain(forwarded)
+        })
+        .collect()
+}
+
+/// The first and the last host of `prefix`: its one address where it is a
+/// host's, its two where it is a point-to-point link's (RFC 3021).
+fn hosts(prefix: atomos_ip_address::Prefix) -> Vec<std::net::IpAddr> {
+    let first = atomos_ip_address::number(prefix.network().address());
+    let last = atomos_ip_address::number(prefix.last());
+    let family = prefix.family();
+    let at = |number: u128| family.address(number);
+    match last - first {
+        0 => vec![at(first)],
+        1 => vec![at(first), at(last)],
+        _ => vec![at(first + 1), at(last - 1)],
     }
 }
 

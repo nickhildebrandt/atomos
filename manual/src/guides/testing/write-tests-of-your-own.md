@@ -45,7 +45,7 @@ asks that the unit logged the line:
 ```
 
 An act is `restart` with a unit, `disturb` with what `atomos test
---leave-out` names -- `dhcp`, `dns`, `cables`, `disk`, `delay`, `loss`,
+--leave-out` names -- `dhcp`, `routes`, `dns`, `cables`, `disk`, `delay`, `loss`,
 `reboot` and the rest -- or `upgrade` with a machine, which is not built
 yet. A command is a check and an act at once.
 

@@ -115,6 +115,7 @@
 mod proof;
 mod reach;
 mod resolver;
+mod tunnels;
 
 use std::fmt::Write as _;
 
@@ -292,7 +293,7 @@ table inet atomos {
 
 \tchain forward {
 \t\ttype filter hook forward priority filter; policy drop;
-{{ limits }}
+{{ carried }}{{ limits }}
 \t\tct state established,related accept
 \t\tct state invalid drop
 {{ blocked }}
@@ -305,7 +306,7 @@ table inet atomos {
 \t\t# Outbound is allowed. What this machine says is its own business;
 \t\t# what reaches it is not.
 \t\ttype filter hook output priority filter; policy accept;
-{{ browse_asked }}{{ walled }}\t}
+{{ carried_sent }}{{ browse_asked }}{{ walled }}\t}
 {{ translation }}}
 {{ floor }}{{ pods }}";
 
@@ -340,6 +341,8 @@ const SLOTS: &[&str] = &[
     "walled",
     "walled_counted",
     "pods",
+    "carried",
+    "carried_sent",
 ];
 
 /// How often the kernel collects the scan service's browse's expired
@@ -839,6 +842,8 @@ impl Legacy for Firewall {
         .with("ceiling_sets", ceiling_sets(config))
         .with("ceilings", ceilings(config))
         .with("named_limits", named_limits(config))
+        .with("carried", tunnels::carried(config, &[]))
+        .with("carried_sent", tunnels::carried(config, &["lo"]))
         .with("limits", limits(config))
         .with("forwarding", forwarding(config))
         .with("translation", translation(config))
@@ -2154,11 +2159,10 @@ fn arrival(config: &Config) -> String {
 }
 
 /// The bridge k3s's pods are on, a member of a cluster's: flannel's.
-const PODS_BRIDGE: &str = "cni0";
+const PODS_BRIDGE: &str = atomos_config::project::POD_BRIDGE;
 
-/// The tunnel the pods' packets cross between members by: flannel's
-/// `wireguard-native` backend's interface, of the name flannel gives it.
-const PODS_TUNNEL: &str = "flannel-wg";
+/// The tunnel the pods' packets cross between members by: flannel's.
+const PODS_TUNNEL: &str = atomos_config::project::POD_TUNNEL;
 
 /// The interfaces a pod's packet to another pod crosses a member by, each
 /// as the ruleset names it, and the pairs a pod's packet goes in and out
@@ -2767,29 +2771,6 @@ fn named_limits(config: &Config) -> String {
         })
 }
 
-/// What each link between sites (Q-274) forwards, written to `out`: what
-/// this end's networks send to the other site's, and what the other site's
-/// send to them -- by address, as the tunnel lets in nothing else from the
-/// other end.
-fn links_forwarding(config: &Config, out: &mut String) {
-    for link in &config.links {
-        let theirs = link.peer.carries.join(", ");
-        let _ = writeln!(
-            out,
-            "\n\t\t# The link {} to {}: its networks and these, both ways.",
-            link.name, link.peer.name
-        );
-        for own in &link.sends {
-            let _ = writeln!(
-                out,
-                "\t\tiifname \"{own}\" oifname \"{}\" ip daddr {{ {theirs} }} accept\n\
-                 \t\tiifname \"{}\" oifname \"{own}\" ip saddr {{ {theirs} }} accept",
-                link.name, link.name
-            );
-        }
-    }
-}
-
 /// What a member of a cluster (decision 0148) forwards, written to `out`:
 /// its pods reach each other -- on this machine, across its bridge, and on
 /// the others, through the pods' tunnel -- and the API servers of the other
@@ -2885,7 +2866,7 @@ fn forwarding(config: &Config) -> String {
         }
     }
 
-    links_forwarding(config, &mut out);
+    tunnels::links_forwarding(config, &mut out);
     pods_forwarding(config, &mut out);
 
     // A network's clients are kept apart (Q-492) -- WireGuard's peers among

@@ -317,6 +317,8 @@ table inet atomos {
 
 	chain forward {
 		type filter hook forward priority filter; policy drop;
+		# What the tunnel flannel-wg carries leaves by it alone.
+		ip daddr { 10.42.0.0/16 } oifname != { "cni0", "flannel-wg" } oifname != "veth*" counter drop
 
 		ct state established,related accept
 		ct state invalid drop
@@ -342,6 +344,8 @@ table inet atomos {
 		# Outbound is allowed. What this machine says is its own business;
 		# what reaches it is not.
 		type filter hook output priority filter; policy accept;
+		# What the tunnel flannel-wg carries leaves by it alone.
+		ip daddr { 10.42.0.0/16 } oifname != { "lo", "cni0", "flannel-wg" } oifname != "veth*" counter drop
 	}
 }
 

@@ -2773,10 +2773,11 @@ in the `journal` step's failure, as for `journal`. A
 `holds: false` after an act is refused: a check asked once cannot show
 that nothing was said after it. A disturbance of what the machine's
 networks give it none of is refused at its word: `dhcp` where it leases no
-address, `dns` where no network hands it a resolver, `provider` where it
-dials none, `air` where it joins no WLAN, `uplink` where it has no second
-way out with a `priority`. One whose world decides -- a network another
-machine of the project runs, a clock that does not race -- fails its step
+address, `routes` where it leases none or carries no tunnel, `dns` where no
+network hands it a resolver, `provider` where it dials none, `air` where it
+joins no WLAN, `uplink` where it has no second way out with a `priority`.
+One whose world decides -- a network another machine of the project runs,
+a clock that does not race -- fails its step
 in the run, saying there is nothing to do, and the steps after it are not
 asked. In the record, each step is a result of
 its own, `tests:<name>/<number>`. A breaking run breaks a test of steps by

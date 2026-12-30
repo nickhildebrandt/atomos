@@ -101,6 +101,7 @@ mod radios;
 mod read_cost;
 mod rest_trace;
 mod restricted;
+mod routes;
 mod scanners;
 mod service_manager;
 mod settling;
@@ -968,6 +969,7 @@ fn read_out(
         asked::ReadOut::Tracked => tracked::said(tracked::read(network.netfilter)),
         asked::ReadOut::Memory => memory::told(machine).join("\n"),
         asked::ReadOut::Network => network_state::told(network).join("\n"),
+        asked::ReadOut::Routes => routes::told(),
     }
 }
 
@@ -1013,41 +1015,52 @@ fn told(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration
     )
 }
 
-/// `serve-dhcp <device> <own> <address> <prefix> <taken>`.
+/// `serve-dhcp <device> <own> <address> <prefix> <taken> [<carrier>
+/// <destination>...]`: the routes it says beside its router, where a
+/// carrier's word follows ([`dhcp::Routes::read`]).
 #[expect(
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn serving(arguments: &[String]) -> ExitCode {
+    let usage = "serve-dhcp <device> <own address> <address handed out> <prefix> <file it is \
+                 written to> [classless, microsoft or classful, and each route's network]";
     let parsed = match arguments {
-        [device, own, address, prefix, taken] => own
+        [device, own, address, prefix, taken, routes @ ..] => own
             .parse()
             .ok()
             .zip(address.parse().ok())
             .zip(prefix.parse().ok())
-            .map(|((own, address), prefix)| {
-                (
+            .ok_or_else(|| usage.to_owned())
+            .and_then(|((own, address), prefix)| {
+                let routes = if routes.is_empty() {
+                    None
+                } else {
+                    Some(dhcp::Routes::read(routes)?)
+                };
+                Ok((
                     device.as_str(),
                     dhcp::Offer {
                         own,
                         address,
                         prefix,
+                        routes,
                     },
                     taken,
-                )
+                ))
             }),
-        _ => None,
+        _ => Err(usage.to_owned()),
     };
-    let Some((device, offer, taken)) = parsed else {
-        eprintln!(
-            "serve-dhcp <device> <own address> <address handed out> <prefix> <file it is written \
-             to>"
-        );
-        return ExitCode::FAILURE;
+    let (device, offer, taken) = match parsed {
+        Ok(parsed) => parsed,
+        Err(why) => {
+            eprintln!("{why}");
+            return ExitCode::FAILURE;
+        }
     };
     exited(
         "serve-dhcp",
-        dhcp::serve(device, offer, std::path::Path::new(taken)),
+        dhcp::serve(device, &offer, std::path::Path::new(taken)),
     )
 }
 
@@ -1756,6 +1769,29 @@ mod tests {
             .map(exit),
             Some(exit(std::process::ExitCode::FAILURE))
         );
+        // Its routes read, or refused before it binds: a server told a
+        // carrier and its routes on a device there is none of, and one told
+        // a route that is none -- both ended as a failure.
+        for routes in [
+            &["classless", "10.0.0.0/25"][..],
+            &["classless", "10.0.0.1/24"],
+        ] {
+            let mut called = vec![
+                "atomos-testd",
+                "serve-dhcp",
+                "atomos-none0",
+                "10.0.0.1",
+                "10.0.0.2",
+                "24",
+                "/nonexistent/taken",
+            ];
+            called.extend(routes);
+            assert_eq!(
+                super::subcommand(&arguments(&called)).map(exit),
+                Some(exit(std::process::ExitCode::FAILURE)),
+                "{routes:?}"
+            );
+        }
         // Told what it needs, but unable to do it: said why, and ended as a
         // failure -- a port that is none, a time asked where no request
         // may be sent (the broadcast address, refused a socket that did not

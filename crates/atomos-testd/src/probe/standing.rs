@@ -52,6 +52,7 @@ impl Prober {
                     .to_owned(),
             ),
             logins: BTreeMap::new(),
+            tunnelled: beyond.carried.clone(),
         };
         if !authority.is_empty() {
             let root = PathBuf::from(RUN).join("authority.pem");

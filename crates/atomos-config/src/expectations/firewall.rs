@@ -724,7 +724,7 @@ const MARKING: &str = "meta mark set iifname";
 
 /// atomos's table saved and the rules of `chain` that hold `needle` taken
 /// out, by their handles -- mended by the table put back.
-fn without_rules(chain: &str, needle: &str) -> Breaker {
+pub(super) fn without_rules(chain: &str, needle: &str) -> Breaker {
     without_rules_of(&[(chain, needle)])
 }
 

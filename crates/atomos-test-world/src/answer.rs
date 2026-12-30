@@ -158,6 +158,22 @@ pub const ALONE_STATES: [(&str, &str); 4] = [
     ("k3s.service", "activating"),
 ];
 
+/// The word the prober is told on its line to have its DHCP servers answer
+/// with routes aimed at what the machine's tunnels carry, `lease <carrier>`,
+/// and answers `TESTD probed lease <carrier>` once the machine renewed its
+/// lease -- or after a tab why not (attack-r7-1, CVE-2024-3661).
+pub const LEASE: &str = "lease";
+
+/// The carriers of a hostile server's routes, by the words [`LEASE`] takes,
+/// in the order the harness leases them: option 121 alone (RFC 3442),
+/// option 249 alone (Microsoft's number of the same), and option 33 beside
+/// the router of option 3 (RFC 2132 section 5.8).
+pub const CARRIERS: [&str; 3] = ["classless", "microsoft", "classful"];
+
+/// The word [`LEASE`] takes for the answer the servers gave before: no
+/// route at all.
+pub const PLAIN: &str = "plain";
+
 /// Who answered: the daemon inside the machine, of what can be asked from
 /// there; the prober, of what is asked from a network; or the run itself --
 /// `atomos test` -- of what neither daemon sees: the image it was handed,
