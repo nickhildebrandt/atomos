@@ -1421,9 +1421,15 @@ fn shell_window(world: &mut World<Headless>) -> (Guest, Window) {
 /// `surface` given `buffer`, of 3840x2160 pixels, shown at a sixteenth of
 /// its size, damaged whole and committed.
 fn commit_whole(surface: &wl_surface::WlSurface, buffer: &wl_buffer::WlBuffer) {
+    commit_sized(surface, buffer, (3840, 2160));
+}
+
+/// `surface` given `buffer`, of `size` pixels, shown at a sixteenth of its
+/// size, damaged whole and committed.
+fn commit_sized(surface: &wl_surface::WlSurface, buffer: &wl_buffer::WlBuffer, size: (i32, i32)) {
     surface.set_buffer_scale(16);
     surface.attach(Some(buffer), 0, 0);
-    surface.damage_buffer(0, 0, 3840, 2160);
+    surface.damage_buffer(0, 0, size.0, size.1);
     surface.commit();
 }
 
@@ -1991,6 +1997,181 @@ fn frames_of_a_4k_player_beside_floods_of_0_1_16_and_64_connections() {
         );
         assert_eq!(times.len(), FRAMES);
     }
+}
+
+/// What each holder showed of `frames` frames from `from` on, by its
+/// presentation feedback ([`subsurfaces_beside_apps`]), and the session's
+/// drawing times over them.
+struct WindowsShown {
+    /// The trees of the window of two subsurfaces of 3840x2160.
+    large: usize,
+    /// The windows of the two apps of 1920x1080.
+    apps: [usize; 2],
+    /// The person's window.
+    person: usize,
+    /// The session's drawing times, the reads among them, in microseconds.
+    times: Vec<i64>,
+}
+
+/// A window of a sandboxed instance with two subsurfaces of 3840x2160 --
+/// 66 MB a tree, within a refresh's allowance --, and the windows of two
+/// sandboxed apps of 1920x1080, each committed whole at each of `frames`
+/// frames of the world's own window, the person's, which commits a small
+/// buffer at each of its frame callbacks and has the keyboard's focus; the
+/// pointer away from every window. What each showed from frame `from` on.
+fn subsurfaces_beside_apps(
+    world: &mut World<Headless>,
+    frames: usize,
+    from: usize,
+) -> WindowsShown {
+    world.point(1279.0, 1023.0);
+    let (mut large, windows) = sandboxed_windows(world, "large", 1);
+    let layers: Vec<(wl_surface::WlSurface, wl_buffer::WlBuffer)> =
+        world.as_guest(&mut large, |world| {
+            let layers = (0..2)
+                .map(|at| {
+                    let (surface, _role) = world.subsurface(&windows[0].surface, at * 20, 0);
+                    surface.commit();
+                    (surface, world.buffer(3840, 2160, 0xff11_2233))
+                })
+                .collect();
+            windows[0].surface.commit();
+            layers
+        });
+    let mut apps: Vec<(Guest, Window, wl_buffer::WlBuffer)> = ["a", "b"]
+        .into_iter()
+        .map(|instance| {
+            let (mut guest, mut windows) = sandboxed_windows(world, instance, 1);
+            let buffer = world.as_guest(&mut guest, |world| world.buffer(1920, 1080, 0xff22_3344));
+            (guest, windows.remove(0), buffer)
+        })
+        .collect();
+    let person = world.window();
+    world.show(&person.surface, 40, 40, RED);
+    // One buffer, read anew at each commit: a pool a frame would hold a
+    // descriptor a frame.
+    let small = world.buffer(40, 40, GREEN);
+    let done_before = world.told.done.len();
+    let mut before = (0, [0, 0], 0);
+    let mut times = Vec::new();
+    for frame in 1..=frames {
+        world.as_guest(&mut large, |world| {
+            for (surface, buffer) in &layers {
+                let _feedback = world.feedback(surface);
+                commit_whole(surface, buffer);
+            }
+            world.connection.flush().expect("the window's commits sent");
+            world.read_sent();
+        });
+        for (guest, window, buffer) in &mut apps {
+            world.as_guest(guest, |world| {
+                let _feedback = world.feedback(&window.surface);
+                commit_sized(&window.surface, buffer, (1920, 1080));
+                world.connection.flush().expect("the app's commit sent");
+                world.read_sent();
+            });
+        }
+        let _feedback = world.feedback(&person.surface);
+        let _frame = person.surface.frame(&world.handle(), ());
+        person.surface.attach(Some(&small), 0, 0);
+        person.surface.damage_buffer(0, 0, 40, 40);
+        person.surface.commit();
+        world.until(
+            |told| told.done.len() >= done_before + frame,
+            "the person's frame",
+        );
+        if frame == from {
+            before = (
+                presented(&large.told.feedback),
+                [0, 1].map(|app| presented(&apps[app].0.told.feedback)),
+                presented(&world.told.feedback),
+            );
+        }
+        if frame > from {
+            times.extend(world.session.render_us());
+        }
+    }
+    // What the last frames told.
+    world.pump();
+    world.as_guest(&mut large, World::read_sent);
+    for (guest, ..) in &mut apps {
+        world.as_guest(guest, World::read_sent);
+    }
+    WindowsShown {
+        large: (presented(&large.told.feedback) - before.0) / 2,
+        apps: [0, 1].map(|app| presented(&apps[app].0.told.feedback) - before.1[app]),
+        person: presented(&world.told.feedback) - before.2,
+        times,
+    }
+}
+
+/// Verifies: M22.434 (the coordinator's ruling of 2026-12-30: deficit
+/// round robin). Technique: scenario -- a window of two subsurfaces of
+/// 3840x2160, 66 MB a tree, beside two apps of 1920x1080, 8 MB each, all
+/// committing every frame, none the person's, on a stepped clock: an
+/// allowance of 72.75 MB a frame, an equal share of 24.25 MB. Oracle:
+/// specification (`desktop::reads`): the window is read once its credit
+/// covers its 66 MB, every third frame, the apps in every frame but those,
+/// and the person's window in every frame. The turn before read the apps
+/// every frame and never the window.
+#[test]
+fn a_window_of_two_4k_subsurfaces_beside_two_1080p_apps_is_read_in_its_turn() {
+    const FRAMES: usize = 12;
+    let (screen, clock) = stepped_headless(1280, 1024, 60_000);
+    let session = Session::new(screen, us(), None).expect("a session");
+    let mut world = World::serving_stepped(session, clock);
+    let shown = subsurfaces_beside_apps(&mut world, FRAMES, 0);
+    assert_eq!(shown.person, FRAMES);
+    assert!(
+        shown.large >= FRAMES / 3 - 1,
+        "{:?} {:?}",
+        shown.large,
+        shown.apps
+    );
+    for app in shown.apps {
+        assert!(
+            app >= FRAMES - FRAMES / 3 - 1,
+            "{:?} {:?}",
+            shown.large,
+            shown.apps
+        );
+    }
+}
+
+/// Verifies: M22.434 (the coordinator's ruling of 2026-12-30). Technique:
+/// load -- the scenario above, 600 frames after 60 of warm-up, on the real
+/// clock and the headless renderer. Oracle: observation: each holder's
+/// windows shown, and the drawing times with the reads in them. Prints
+/// them; asserts only that every frame was measured.
+#[test]
+#[ignore = "a measurement: run it with --ignored when what clients may make a frame read is in question, alone, in a release build"]
+fn frames_of_a_window_of_two_4k_subsurfaces_beside_two_1080p_apps() {
+    const WARM_UP: usize = 60;
+    const FRAMES: usize = 600;
+    let screen = Headless::new(
+        atomos_graphics::Size {
+            width: 1280,
+            height: 1024,
+        },
+        Scale::ONE,
+        60_000,
+        Monotonic,
+    )
+    .expect("a headless screen");
+    let session = Session::new(screen, us(), None).expect("a session");
+    let mut world = World::serving(session);
+    let shown = subsurfaces_beside_apps(&mut world, WARM_UP + FRAMES, WARM_UP);
+    let [p50, p90, p99, most] = frame_times_said(&shown.times);
+    println!(
+        "renderer {:?}, a window of two 3840x2160 subsurfaces beside two 1920x1080 apps, \
+         {FRAMES} frames: its trees shown {}, the apps' {:?}, the person's {}; drawing with \
+         the reads in microseconds: p50 {p50}, p90 {p90}, p99 {p99}, max {most}",
+        world.session.screen().renderer_name(),
+        shown.large,
+        shown.apps,
+        shown.person,
+    );
+    assert_eq!(shown.times.len(), FRAMES);
 }
 
 /// What the session said of windows' first presentations since it was last
