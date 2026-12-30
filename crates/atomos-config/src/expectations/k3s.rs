@@ -24,10 +24,10 @@ use super::{
 use crate::layers::WORKLOAD;
 use crate::project::{
     API_PORT, AUTHORITIES_CREDENTIAL, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster,
-    DELEGATED_CONTROLLERS, ETCD_CLIENT_PORT, ETCD_PEER_PORT, K3S_PROGRAM, K3S_SETTINGS,
-    K3S_SETTINGS_DROP_INS, K3S_SHA256, K3S_SUBGROUP, K3S_TLS, K3S_UNIT, KUBELET_PORT, PODS_FILE,
-    PODS_GROUP, PODS_RESOLVER, PODS_ROOT, PODS_SET, POLICY_MANIFEST, UNMANAGED_CONTROLLER,
-    WORKLOAD_OBJECTS_MANIFEST,
+    DELEGATED_CONTROLLERS, ETCD_CLIENT_PORT, ETCD_PEER_PORT, K3S_ALONE, K3S_PARTS, K3S_PER_POD,
+    K3S_PROGRAM, K3S_SETTINGS, K3S_SETTINGS_DROP_INS, K3S_SHA256, K3S_SUBGROUP, K3S_TLS, K3S_UNIT,
+    KUBELET_PORT, MOST_PODS, POD_PARTS, PODS_FILE, PODS_GROUP, PODS_RESOLVER, PODS_ROOT, PODS_SET,
+    POLICY_MANIFEST, UNMANAGED_CONTROLLER, WORKLOAD_OBJECTS_MANIFEST,
 };
 use crate::requirements::K3S;
 use crate::schema::Config;
@@ -362,6 +362,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         pod_sources(name, origin("sites.cluster")),
         pods_resolver(name, config.pods_resolver(), origin("sites.cluster")),
         granted_devices(name, origin("sites.cluster")),
+        pods_tasks(name, origin("sites.cluster")),
     ])
     .chain(sealed(config, origin("sites.cluster")))
     .collect()
@@ -1082,6 +1083,45 @@ fn pods_resolver(name: &str, address: Option<&str>, origin: Origin) -> Expectati
     }
 }
 
+/// The drop-in of k3s's configuration the breaker of the pods' tasks
+/// lays after `atomos-node`'s, which takes a pod's bound away
+/// (`pod-max-pids=-1`, the kubelet's word for none): the last of a
+/// flag's words is the one the kubelet takes.
+const UNBOUNDED_PODS: &str = "/run/atomos-k3s/config.yaml.d/90-claim-pods-unbounded.yaml";
+
+/// The claim of the tasks of the member `name`'s pods (decision 0152 as
+/// amended 2026-12-31): the kubelet keeps k3s's part of the workload's
+/// bound, and more where the pods' memory holds no more, which with the
+/// pods' group is the workload's bound, each pod
+/// is bounded at its part of the pods' group, and the kubelet runs no more
+/// pods than k3s's part carries. Broken by k3s started again with a pod's bound taken
+/// away, and mended by k3s started again without that drop-in.
+fn pods_tasks(name: &str, origin: Origin) -> Expectation {
+    Expectation {
+        breaker: Breaker::TakesAVoter(Guarded::Commands {
+            breaks: format!(
+                "printf 'kubelet-arg+:\\n  - pod-max-pids=-1\\n' > {UNBOUNDED_PODS} && \
+                 systemctl restart {K3S_UNIT}"
+            ),
+            mends: format!("rm -f {UNBOUNDED_PODS} && systemctl restart {K3S_UNIT}"),
+        }),
+        id: "k3s:pods_tasks".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::PodsTasks {
+            member: name.to_owned(),
+            group: PODS_GROUP.to_owned(),
+            pod_parts: POD_PARTS,
+            k3s_parts: K3S_PARTS,
+            k3s_alone: K3S_ALONE,
+            k3s_per_pod: K3S_PER_POD,
+            most_pods: MOST_PODS,
+            task_bytes: atomos_layer_memory::TASKS_OF_THE_THROTTLE
+                * atomos_layer_memory::PROCESS_COST,
+        },
+    }
+}
+
 /// The claim that `listener` speaks TLS 1.3 alone, on `cluster`'s network.
 fn tls(cluster: &Cluster, listener: &Listener, origin: Origin) -> Expectation {
     let under = |file: &str| format!("{K3S_TLS}/{file}");
@@ -1645,6 +1685,7 @@ mod tests {
                 "k3s:pod_sources",
                 "k3s:pods_resolver",
                 "k3s:granted_devices",
+                "k3s:pods_tasks",
             ]
         );
         let argv = |id: &str| argv(&claims, id);
@@ -1779,6 +1820,7 @@ mod tests {
         for (id, takes) in [
             ("k3s:running", true),
             ("k3s:pods_resolver", true),
+            ("k3s:pods_tasks", true),
             ("k3s:pod_sources", false),
             ("k3s:with_its_authorities", true),
             ("k3s:apart_from_the_start", false),
@@ -2786,6 +2828,40 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-225. Technique: the claim's figures against
+    /// decision 0152 as amended 2026-12-31. Oracle: the division's own
+    /// constants, which the daemon judges the kubelet's configuration
+    /// (`podPidsLimit`, `kubeReserved`, `maxPods`) and the kernel's
+    /// `pids.max` of the pods' group and of the workload's slice by.
+    #[test]
+    fn the_pods_tasks_are_the_workload_s_less_k3s_s_and_a_pod_holds_its_part() {
+        assert_eq!(
+            one_member()
+                .into_iter()
+                .find(|claim| claim.id == "k3s:pods_tasks")
+                .map(|claim| claim.check),
+            Some(Check::PodsTasks {
+                member: "node1".to_owned(),
+                group: "workload.slice/k3s.service/kubepods".to_owned(),
+                pod_parts: 4,
+                k3s_parts: 8,
+                k3s_alone: 27,
+                k3s_per_pod: 13,
+                most_pods: 110,
+                task_bytes: 573_440,
+            })
+        );
+        assert!(matches!(
+            &one_member().iter().find(|claim| claim.id == "k3s:pods_tasks").map(|claim| &claim.breaker),
+            Some(Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends }))
+                if breaks == "printf 'kubelet-arg+:\\n  - pod-max-pids=-1\\n' > \
+                              /run/atomos-k3s/config.yaml.d/90-claim-pods-unbounded.yaml && \
+                              systemctl restart k3s.service"
+                    && mends == "rm -f /run/atomos-k3s/config.yaml.d/90-claim-pods-unbounded.yaml \
+                                 && systemctl restart k3s.service"
+        ));
+    }
+
     #[test]
     fn every_request_to_the_api_server_reads_the_kubeconfig_under_run_and_is_given_up_in_time() {
         // A frozen API server answers nothing: no claim waits for it for
@@ -2817,7 +2893,8 @@ mod tests {
         // the labels' policy's two, the workload objects' policy's one
         // function, the autoscaler's one function, the kubelet's health
         // and its node after its controllers, the pods' sources and their
-        // resolver, and the granted device's node and kubelet.
+        // resolver, and the granted device's node and kubelet: the pods'
+        // tasks are asked by the daemon's own reader.
         assert_eq!(asked, 14);
     }
 
