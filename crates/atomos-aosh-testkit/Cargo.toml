@@ -1,0 +1,56 @@
+[package]
+name = "atomos-aosh-testkit"
+version.workspace = true
+edition.workspace = true
+license = "GPL-2.0-only"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The test kit of aosh, the atomos Shell: fish's own checks, which the Shell keeps as its oracle, run against the built Shell as a program -- each in a home of its own as fish's driver lays it, its command lines by the shell, its output held in littlecheck's notation -- and fish's own test helper built for them; it follows fish's runner and driver and keeps fish's licence; never shipped, and depended on by no crate"
+
+[package.metadata.atomos]
+domain = "test"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "4.10.0"
+licence = "GPL-2.0-only AND LGPL-2.0-or-later AND MIT AND PSF-2.0"
+name = "fish-shell"
+source = "git+https://github.com/fish-shell/fish-shell"
+version = "4.10.0"
+
+# The checks, each a test of its own, found in the Shell's tree as the
+# target starts, which libtest's harness cannot list: a `harness = false`
+# target on the one harness of such targets.
+[[test]]
+harness = false
+name = "checks"
+
+[dependencies]
+# Where cargo built the Shell, read from its messages by atomos's one JSON
+# reader (decision 0007).
+atomos-json = { workspace = true }
+# What a check holds of a line within `{{` and `}}` is a regular
+# expression, and its directives are found as littlecheck finds them --
+# the Rust project's own crate, as the conformance rules read theirs.
+regex = { workspace = true }
+# The refusals of the notation, typed (§6).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said with the causes under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The checks run as libtest runs tests, on the one harness of the targets
+# of `harness = false` (roadmap M3.224).
+atomos-test-harness = { workspace = true }
+# The checks' command lines run within a deadline's category (§5d rule
+# 35).
+atomos-testkit = { workspace = true }
+# Each check's home, removed when the check ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

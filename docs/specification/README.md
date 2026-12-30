@@ -204,6 +204,7 @@ at the rates that measurement assumes.
 | crates/atomos-aosh-printf/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's printf; a fault misformats a value visibly |
 | crates/atomos-aosh-sys/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's calls of the system and of PCRE2 that no safe call makes, each tested where it is moved in (D-20261223-0659); a fault fails a command visibly |
 | crates/atomos-aosh-tempfile/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's temporary files; a fault fails the command that made one |
+| crates/atomos-aosh-testkit/ | minor | CONTRIBUTING §7; M24.47 | the test kit of the atomos Shell, for developers alone: fish's checks run against the built program; no program of a release links it |
 | crates/atomos-aosh-util/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's small helpers; a fault fails a command visibly |
 | crates/atomos-aosh-wcstringutil/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's operations on its wide strings; a fault fails a command visibly |
 | crates/atomos-aosh-wgetopt/ | major | D-20261223-0301; D-20261223-0532; M24.47 | the Shell's reader of its builtins' options; a fault refuses or misreads an option visibly |
