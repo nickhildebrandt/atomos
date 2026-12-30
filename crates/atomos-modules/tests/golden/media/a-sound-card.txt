@@ -35,6 +35,7 @@ RuntimeDirectory=pipewire-pulse-36398
 RuntimeDirectoryMode=0700
 BindPaths=/run/user/36398:/run/pipewire-pulse-36398/runtime
 InaccessiblePaths=-/run/pipewire-pulse-36398/runtime/systemd
+LimitNOFILE=65536
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -98,6 +99,7 @@ RuntimeDirectory=pipewire-36398
 RuntimeDirectoryMode=0700
 BindPaths=/run/user/36398:/run/pipewire-36398/runtime
 InaccessiblePaths=-/run/pipewire-36398/runtime/systemd
+LimitNOFILE=65536
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -169,6 +171,7 @@ RuntimeDirectoryMode=0700
 BindPaths=/run/user/36398:/run/wireplumber-36398/runtime
 BindPaths=-/home/ada/.local/state/wireplumber:/run/wireplumber-36398/state/wireplumber
 InaccessiblePaths=-/run/wireplumber-36398/runtime/systemd
+LimitNOFILE=65536
 
 # Decided by atomos, not by the service (§12).
 IPAddressDeny=any

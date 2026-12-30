@@ -111,6 +111,7 @@ pub mod account;
 pub mod connections;
 mod deadline;
 pub mod machine;
+pub mod passing;
 mod room;
 mod spent;
 
@@ -123,6 +124,7 @@ use std::os::unix::net::UnixStream;
 use std::panic::AssertUnwindSafe;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use atomos_monotonic::{Monotonic, Now};
@@ -161,13 +163,16 @@ pub(crate) enum Ending {
     /// client no more: its dispatches used more of the compositor's
     /// processor time than one, or than a window, may.
     Time,
+    /// `no_memory`: it leaves unread more of the descriptors passed it
+    /// than the compositor carries for a client ([`passing`]).
+    Unread,
 }
 
 impl Ending {
     /// The error's code in `wl_display.error`.
     pub(crate) const fn code(self) -> u32 {
         match self {
-            Self::NoMemory | Self::Time => crate::compositor::NO_MEMORY,
+            Self::NoMemory | Self::Time | Self::Unread => crate::compositor::NO_MEMORY,
             Self::Implementation => crate::compositor::IMPLEMENTATION,
         }
     }
@@ -177,6 +182,10 @@ impl Ending {
     pub(crate) const fn message(self) -> &'static str {
         match self {
             Self::NoMemory => "the client holds more objects than the compositor keeps for one",
+            Self::Unread => {
+                "the client leaves unread more of the descriptors passed it than the compositor \
+                 carries for one"
+            }
             Self::Implementation => "the compositor failed in one of this client's requests",
             Self::Time => {
                 "the client's requests kept the compositor past the processor time it gives one \
@@ -225,8 +234,33 @@ pub struct Clients {
     /// When they began to be served, on that clock: what the spans are
     /// counted from.
     began: Instant,
-    /// What watches the connections awaited for room.
+    /// What watches the connections awaited for room, and those something
+    /// waits on the reading of.
     waker: Waker,
+    /// What all the clients hold of the descriptors passed them, unread
+    /// ([`passing`]).
+    whole: Arc<passing::Whole>,
+    /// The clients gone that still hold descriptors passed them unread.
+    kept: Vec<Kept>,
+}
+
+/// A client gone that still holds descriptors passed it unread: its
+/// connection kept open, until its peer read or closed, with what it holds
+/// counted -- the kernel lets go of nothing the peer holds unread because
+/// the compositor closed its end -- and its place among the connections
+/// with it, so that its process connects no more than its bound allows,
+/// served and kept together ([`quota::CONNECTIONS_PER_PROCESS`]).
+#[derive(Debug)]
+struct Kept {
+    /// Its connection, held open: the ledger knows it only while it is,
+    /// and the waker tells its reading only of an open one.
+    socket: Arc<UnixStream>,
+    access: Arc<ClientAccess>,
+    _admission: Admission,
+    /// Whether the waker watches it for its reading: where the kernel did
+    /// not take the change, asked again at each turn -- it is looked at at
+    /// each turn all the same, and let go of once read.
+    watched: bool,
 }
 
 /// One client, as the dispatch keeps it.
@@ -243,8 +277,9 @@ struct Served {
     /// Whether its ending was said: by the line of the bound or failure
     /// that ended it, or as [`Dropped::Refused`].
     ending_said: bool,
-    /// Its place among the connections served, given back as it goes.
-    _admission: Admission,
+    /// Its place among the connections served, given back as it goes --
+    /// or kept with it, where it is kept ([`Kept`]).
+    admission: Admission,
     /// Its objects at their last count.
     counted: usize,
     /// The messages dispatched since that count.
@@ -257,6 +292,13 @@ struct Served {
     watch: Option<Watch>,
     /// Whether its connection is awaited for room.
     awaited: bool,
+    /// Whether its connection is watched for its reading: something waits
+    /// for it ([`passing`]).
+    reading: bool,
+    /// Whether the kernel refused the descriptors waiting for it at the
+    /// last look at its room ([`Clients::room`]): not awaited for room
+    /// then, which its socket has, but asked again at the next flush.
+    refused: AtomicBool,
 }
 
 /// A client watched since its window came past [`quota::JUDGED_TIME`]:
@@ -360,6 +402,23 @@ pub enum Dropped {
         /// Its process.
         pid: Option<i32>,
     },
+    /// It held descriptors the compositor passed it unread, the most of
+    /// the connections served of the holder that held the most of its part,
+    /// while that part could be passed no more: the apps'
+    /// [`passing::APPS_UNREAD`] or the shell's roles'
+    /// [`passing::ROLES_UNREAD`] reached (rulebook R22.64).
+    Unread {
+        /// Its process.
+        pid: Option<i32>,
+        /// How many it held.
+        descriptors: usize,
+    },
+    /// More messages carrying descriptors would have waited for it to read
+    /// what it was passed before than [`passing::HELD_PASSES`].
+    Waiting {
+        /// Its process.
+        pid: Option<i32>,
+    },
     /// It was ended with `wl_display.error`: a request the protocol
     /// forbids, or a bound past which the compositor keeps nothing more of
     /// it.
@@ -408,13 +467,17 @@ impl Dropped {
             | Self::Hogged { pid, .. }
             | Self::Objects { pid, .. }
             | Self::Backlogged { pid }
+            | Self::Unread { pid, .. }
+            | Self::Waiting { pid }
             | Self::Refused { pid, .. } => *pid,
         }
     }
 
     /// The bound it passed, as a word: `failure`, `dispatch`, `window`,
-    /// `objects`, `backlog`, or `protocol-error` where it was ended with
-    /// `wl_display.error`.
+    /// `objects`, `backlog`, `unread` (the descriptors passed it and left
+    /// unread, [`Dropped::Unread`]), `held` (the messages carrying
+    /// descriptors held for its reading, [`Dropped::Waiting`]), or
+    /// `protocol-error` where it was ended with `wl_display.error`.
     #[must_use]
     pub const fn word(&self) -> &'static str {
         match self {
@@ -423,6 +486,8 @@ impl Dropped {
             Self::Hogged { .. } => "window",
             Self::Objects { .. } => "objects",
             Self::Backlogged { .. } => "backlog",
+            Self::Unread { .. } => "unread",
+            Self::Waiting { .. } => "held",
             Self::Refused { .. } => "protocol-error",
         }
     }
@@ -471,6 +536,23 @@ impl fmt::Display for Dropped {
                 "{} was disconnected: it held {objects} objects, past the {} a client may",
                 who(*pid),
                 quota::OBJECTS
+            ),
+            Self::Unread { pid, descriptors } => write!(
+                formatter,
+                "{} was disconnected: it left {descriptors} descriptors the compositor passed it \
+                 unread, the most of its holder's, which held the most of its part, while that \
+                 part could be passed no more: the apps may hold {} so together, the shell's \
+                 roles {}",
+                who(*pid),
+                passing::APPS_UNREAD,
+                passing::ROLES_UNREAD
+            ),
+            Self::Waiting { pid } => write!(
+                formatter,
+                "{} was disconnected: {} messages carrying descriptors waited for it to read what \
+                 it was passed before, the most that may",
+                who(*pid),
+                passing::HELD_PASSES
             ),
             Self::Refused {
                 pid,
@@ -692,6 +774,8 @@ impl Clients {
             clock: Box::new(clock),
             began,
             waker: Waker::new()?,
+            whole: Arc::new(passing::Whole::new(passing::Bounds::COMPOSITOR)),
+            kept: Vec::new(),
         })
     }
 
@@ -729,6 +813,9 @@ impl Clients {
         self.waker
             .watch(&socket)
             .map_err(|errno| Unserved::Socket(io::Error::from(errno)))?;
+        access
+            .passing()
+            .set(&socket, Arc::clone(&self.whole), access.holder());
         let client = display
             .insert_client(stream, Arc::<ClientAccess>::clone(&access))
             .map_err(Unserved::Socket)?;
@@ -739,13 +826,15 @@ impl Clients {
             pid,
             access,
             ending_said: false,
-            _admission: admission,
+            admission,
             // Its `wl_display`, which no message of its own made.
             counted: objects(display, &client.id()),
             since: 0,
             spent: Spent::default(),
             watch: None,
             awaited: false,
+            reading: false,
+            refused: AtomicBool::new(false),
         });
         Ok(client)
     }
@@ -771,11 +860,19 @@ impl Clients {
     /// backend writes everything it holds for it now and the socket takes
     /// more, none otherwise -- or for a client not served. A connection
     /// whose flush fails other than for want of room is ended, forgotten by
-    /// the next dispatch.
+    /// the next dispatch; but not for the kernel's refusal of the
+    /// descriptors waiting for it, its user's count in flight full
+    /// (`ETOOMANYREFS`, rulebook R22.64): none then, and the connection
+    /// not awaited for room until a look finds it passed.
     #[must_use]
     pub fn room(&self, display: &DisplayHandle, id: &ClientId) -> usize {
-        self.served(id)
-            .map_or(0, |served| room::room(display, id, &served.socket))
+        self.served(id).map_or(0, |served| {
+            let room = room::room(display, id, &served.socket);
+            // Ordering: Relaxed -- the flag is read by `await_room` on the compositor's one thread,
+            // and no other data is published through it.
+            served.refused.store(room.is_none(), Ordering::Relaxed);
+            room.unwrap_or(0)
+        })
     }
 
     /// Awaits room on the connections of `clients`, and no longer on any
@@ -783,8 +880,12 @@ impl Clients {
     /// room.
     pub fn await_room(&mut self, clients: &[ClientId]) {
         for served in &mut self.served {
-            let awaited = clients.contains(&served.id);
-            if awaited != served.awaited && self.waker.awaited(&served.socket, awaited) {
+            // Ordering: Relaxed -- the flag is written by `room` on the compositor's one thread,
+            // and no other data is published through it.
+            let awaited = clients.contains(&served.id) && !served.refused.load(Ordering::Relaxed);
+            if awaited != served.awaited
+                && self.waker.watched(&served.socket, awaited, served.reading)
+            {
                 served.awaited = awaited;
             }
         }
@@ -855,6 +956,7 @@ impl Clients {
         state: &mut D,
     ) -> Result<(), Error> {
         self.clean_killed(display, state)?;
+        self.look(display);
         for ready in self.ready(display)? {
             self.dispatch_one(display, state, ready)?;
         }
@@ -862,6 +964,7 @@ impl Clients {
         // read by its requests -- whose objects that dispatch left.
         self.clean_killed(display, state)?;
         self.say_refused();
+        self.passes(display, state)?;
         self.forget_gone(display);
         Ok(())
     }
@@ -874,14 +977,28 @@ impl Clients {
         let before = self.served.len();
         // A client forgotten closes its duplicate, the display its own
         // socket before: the kernel takes it out of the waker's instance.
-        let ended = &mut self.ended;
-        self.served.retain(|served| {
-            let alive = backend.get_client_data(&served.id).is_ok();
-            if !alive {
-                ended.push(Ended { pid: served.pid });
+        // One that holds descriptors passed it unread is kept, watched for
+        // its reading, until it read or closed.
+        // What waited for its reading goes with it: nothing is sent a
+        // client gone.
+        let (gone, alive): (Vec<Served>, Vec<Served>) = std::mem::take(&mut self.served)
+            .into_iter()
+            .partition(|served| backend.get_client_data(&served.id).is_err());
+        self.served = alive;
+        for served in gone {
+            self.ended.push(Ended { pid: served.pid });
+            let passing = served.access.passing();
+            passing.forget_held();
+            if passing.looked_at() > 0 {
+                let watched = self.waker.watched(&served.socket, false, true);
+                self.kept.push(Kept {
+                    socket: served.socket,
+                    access: served.access,
+                    _admission: served.admission,
+                    watched,
+                });
             }
-            alive
-        });
+        }
         if self.served.len() != before {
             self.places = self
                 .served
@@ -912,6 +1029,130 @@ impl Clients {
         place
             .and_then(|place| self.served.get_mut(place))
             .into_iter()
+    }
+
+    /// What waits for each client's reading sent where it may pass now
+    /// ([`passing`]), and each client kept let go of once it read; where a
+    /// send waited for its part's bound -- the apps' or the shell's roles'
+    /// -- the bound put down to that part's holder that holds the most,
+    /// its connection served that holds the most ended for it
+    /// ([`Dropped::Unread`]);
+    /// each client more sends would have waited for than
+    /// [`passing::HELD_PASSES`] ended ([`Dropped::Waiting`]); and each
+    /// connection watched for its reading while something waits for it.
+    fn passes<D: 'static>(&mut self, display: &mut Display<D>, state: &mut D) -> Result<(), Error> {
+        // The edges told taken, where any is watched: a turn with no client
+        // watched for its reading makes no call for them (roadmap M22.5: a
+        // wake costs what the clients ready cost).
+        if !self.kept.is_empty() || self.served.iter().any(|served| served.reading) {
+            self.waker.drained(self.served.len() + self.kept.len());
+        }
+        self.kept
+            .retain(|kept| kept.access.passing().looked_at() > 0);
+        for kept in &mut self.kept {
+            if !kept.watched {
+                kept.watched = self.waker.watched(&kept.socket, false, true);
+            }
+        }
+        let released = |served: &[Served]| {
+            for served in served {
+                for send in served.access.passing().released() {
+                    send();
+                }
+            }
+        };
+        // The bound is reached where a send waits for it after the sends
+        // held were asked again, now that the clients' reading was seen: a
+        // send that waited for it at an earlier turn, and passes now, puts
+        // it down to no one.
+        let _earlier = self.whole.reached();
+        released(&self.served);
+        let mut ending = Vec::new();
+        let reached = self.whole.reached();
+        for part in &reached {
+            if self.whole.full(*part)
+                && let Some(holder) = self.holder(*part)
+            {
+                ending.push((holder.0, holder.1, Some(holder.2)));
+            }
+        }
+        if !reached.is_empty() {
+            released(&self.served);
+        }
+        ending.extend(
+            self.served
+                .iter()
+                .filter(|served| served.access.passing().overflowed())
+                .map(|served| (served.id.clone(), served.pid, None)),
+        );
+        for (id, pid, holding) in ending {
+            if self
+                .served
+                .iter()
+                .any(|served| served.id == id && !served.ending_said)
+            {
+                self.ending_said(&id);
+                self.dropped.push(match holding {
+                    Some(descriptors) => Dropped::Unread { pid, descriptors },
+                    None => Dropped::Waiting { pid },
+                });
+                self.end(display, state, &id, pid, Ending::Unread)?;
+            }
+        }
+        for served in &mut self.served {
+            let reading = served.access.passing().waiting();
+            if reading != served.reading
+                && self.waker.watched(&served.socket, served.awaited, reading)
+            {
+                served.reading = reading;
+            }
+        }
+        Ok(())
+    }
+
+    /// What each client served that holds descriptors read, looked at
+    /// where the display holds nothing more for it: a descriptor still
+    /// queued there is in no socket's queue, and one just written is unread
+    /// by its nature. Looked at as the turn begins, before its requests are
+    /// answered: the display wrote what it held at the end of the turn
+    /// before, so that a client told something at every turn -- answered
+    /// for each request -- is seen to have read all the same. The client's
+    /// reading wakes the waker while something waits.
+    fn look<D: 'static>(&self, display: &Display<D>) {
+        let handle = display.handle();
+        let backend = handle.backend_handle();
+        for served in &self.served {
+            let passing = served.access.passing();
+            if passing.unread().descriptors() > 0 && backend.unsent(&served.id) == 0 {
+                passing.looked_at();
+            }
+        }
+    }
+
+    /// The client served that `part`'s bound is put down to, its process
+    /// and how many it holds: of the holder of `part` -- a process, a
+    /// sandboxed instance or a role -- that holds the most over all its
+    /// connections, served and kept, the connection served that holds the
+    /// most. None where that holder's connections served hold none: what
+    /// it holds is in connections ended and kept already, let go only as
+    /// their peers read or close, and no other holder's client is ended for
+    /// it.
+    fn holder(&self, part: passing::Part) -> Option<(ClientId, Option<i32>, usize)> {
+        let most = self
+            .served
+            .iter()
+            .map(|served| &served.access)
+            .chain(self.kept.iter().map(|kept| &kept.access))
+            .filter_map(|access| access.passing().holder())
+            .filter(|holder| passing::Part::of(holder) == part)
+            .max_by_key(|holder| self.whole.held(holder))?;
+        self.served
+            .iter()
+            .filter(|served| served.access.passing().holder() == Some(most))
+            .map(|served| (served, served.access.passing().unread().descriptors()))
+            .filter(|(_, descriptors)| *descriptors > 0)
+            .max_by_key(|(_, descriptors)| *descriptors)
+            .map(|(served, descriptors)| (served.id.clone(), served.pid, descriptors))
     }
 
     /// Says, once, each client the protocol ended -- with `wl_display.error`
@@ -1315,13 +1556,16 @@ fn cause(panic: &(dyn Any + Send)) -> String {
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
+    use std::os::fd::AsFd as _;
     use std::os::unix::net::UnixStream;
     use std::path::Path;
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
     use atomos_testkit::wire;
-    use atomos_wayland_server::Display;
+    use atomos_wayland_protocols::role::ShellRole;
+    use atomos_wayland_server::{ClientId, Display};
 
     use super::account::{Cost, Costs, Kind, Message};
     use super::{
@@ -1381,6 +1625,368 @@ mod tests {
         assert_eq!(one, 4);
     }
 
+    /// Verifies: R22.64. Technique: scenario, boundary -- the bound on all
+    /// the clients lowered to 300. Oracle: the clients ended and why, the
+    /// connections kept, and the sends run.
+    ///
+    /// A client holds 200 descriptors passed it unread, and a second's send
+    /// of 200 waits for the bound on all: the bound is put down to the
+    /// first, ended for what it holds, its socket kept with its count; at
+    /// the turns after, the bound still held by the one kept, nobody is
+    /// ended -- the second only waits; once the first's peer closed, what
+    /// it held is let go and the second's send goes.
+    #[test]
+    fn the_bound_on_all_is_put_down_to_the_holder_and_to_no_one_while_one_ended_holds_it() {
+        let mut display = Display::<()>::new().expect("a display");
+        let none = Path::new("/nonexistent/atomos-wayland-test");
+        let machine = Machine::at(none.join("stat"), none.join("task"), None);
+        let mut clients =
+            Clients::on(machine, Monotonic, ThreadClocks).expect("the deadline's thread");
+        clients.whole = Arc::new(super::passing::Whole::new(super::passing::Bounds {
+            apps: 300,
+            roles: 300,
+            holder: 300,
+        }));
+        let mut served = |instance: &str| {
+            let (ours, theirs) = UnixStream::pair().expect("a socket pair");
+            let access = Arc::new(ClientAccess::sandboxed(SandboxIdentity {
+                instance_id: Some(instance.to_owned()),
+                ..SandboxIdentity::default()
+            }));
+            let client = clients
+                .insert(&mut display.handle(), ours, Arc::clone(&access))
+                .expect("served");
+            (client.id(), access, theirs)
+        };
+        let (hoarder, hoarding, hoarders_peer) = served("hoarder");
+        let (waiter, waiting, _waiters_peer) = served("waiter");
+        // The hoarder is passed 200, and reads none of them.
+        assert!(hoarding.passing().passes_now(200, || None));
+        let socket = clients
+            .served(&hoarder)
+            .map(|served| Arc::clone(&served.socket))
+            .expect("served");
+        let null = std::fs::File::open("/dev/null").expect("/dev/null");
+        atomos_syscall::net::sendmsg(
+            &*socket,
+            b"m",
+            &vec![null.as_fd(); 200],
+            atomos_syscall::net::SendFlags::DONTWAIT,
+        )
+        .expect("passed");
+        drop(socket);
+        // The waiter's 200 wait for the bound on all.
+        let sent = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&sent);
+        let later = move || {
+            Some(Box::new(move || {
+                // Ordering: Relaxed -- a count the test alone keeps, read on its own thread after
+                // the dispatch that sent; nothing else is published through it.
+                counted.fetch_add(1, Ordering::Relaxed);
+            }) as super::passing::Later)
+        };
+        assert!(!waiting.passing().passes_now(200, later));
+        clients.dispatch(&mut display, &mut ()).expect("dispatched");
+        let pid = i32::try_from(std::process::id()).expect("a pid");
+        assert_eq!(
+            clients.take_dropped(),
+            [Dropped::Unread {
+                pid: Some(pid),
+                descriptors: 200
+            }]
+        );
+        assert_eq!(clients.kept.len(), 1, "its socket kept with its count");
+        let served_ids = |clients: &Clients| -> Vec<ClientId> {
+            clients
+                .served
+                .iter()
+                .map(|served| served.id.clone())
+                .collect()
+        };
+        assert_eq!(
+            served_ids(&clients),
+            std::slice::from_ref(&waiter),
+            "the hoarder ended"
+        );
+        for _ in 0..2 {
+            clients.dispatch(&mut display, &mut ()).expect("dispatched");
+        }
+        assert_eq!(clients.take_dropped(), [], "the waiter only waits");
+        // Ordering: Relaxed -- a count the test alone keeps, read on its own thread after the
+        // dispatch that sent; nothing else is published through it.
+        assert_eq!(sent.load(Ordering::Relaxed), 0);
+        drop(hoarders_peer);
+        clients.dispatch(&mut display, &mut ()).expect("dispatched");
+        assert!(clients.kept.is_empty(), "let go once its peer closed");
+        // Ordering: Relaxed -- a count the test alone keeps, read on its own thread after the
+        // dispatch that sent; nothing else is published through it.
+        assert_eq!(sent.load(Ordering::Relaxed), 1, "the waiter's send went");
+        // The bound it waited for at the turns before is no cause to end
+        // it now that its send passed.
+        assert_eq!(clients.take_dropped(), []);
+        assert_eq!(served_ids(&clients), [waiter], "the waiter served on");
+    }
+
+    /// Verifies: R22.64 (review inflightdescriptors2, finding 1; the
+    /// coordinator's ruling of 2026-12-30 16:50). Technique: scenario,
+    /// state transition. Oracle: the rule of `holder`, the parts' bounds.
+    ///
+    /// Under an apps' part of 500 and a holder's bound of 400, the
+    /// instance "hoarder" holds 200 and 100 on two connections, "innocent"
+    /// 100 on one, and "waiter"'s 150 wait for the apps' part. The bound is
+    /// put down to the hoarder at each turn, its connection that holds the
+    /// most first -- kept -- then its other, though the one kept holds more
+    /// than that other and as much as anyone: never to the innocent one.
+    /// Once the hoarder's connections are all kept, it is put down to no
+    /// one. A role passes in the roles' part throughout, and the waiter's
+    /// send goes once the hoarder's peers closed.
+    #[test]
+    fn the_bound_of_the_apps_is_put_down_to_the_holder_of_the_most_over_its_connections() {
+        let mut display = Display::<()>::new().expect("a display");
+        let none = Path::new("/nonexistent/atomos-wayland-test");
+        let machine = Machine::at(none.join("stat"), none.join("task"), None);
+        let mut clients =
+            Clients::on(machine, Monotonic, ThreadClocks).expect("the deadline's thread");
+        clients.whole = Arc::new(super::passing::Whole::new(super::passing::Bounds {
+            apps: 500,
+            roles: 300,
+            holder: 400,
+        }));
+        let mut served = |access: ClientAccess| {
+            let (ours, theirs) = UnixStream::pair().expect("a socket pair");
+            let access = Arc::new(access);
+            let client = clients
+                .insert(&mut display.handle(), ours, Arc::clone(&access))
+                .expect("served");
+            (client.id(), access, theirs)
+        };
+        let instance = |name: &str| {
+            ClientAccess::sandboxed(SandboxIdentity {
+                instance_id: Some(name.to_owned()),
+                ..SandboxIdentity::default()
+            })
+        };
+        let first = served(instance("hoarder"));
+        let second = served(instance("hoarder"));
+        let innocent = served(instance("innocent"));
+        let waiter = served(instance("waiter"));
+        let role = served(ClientAccess::shell(ShellRole::Panel));
+        let null = std::fs::File::open("/dev/null").expect("/dev/null");
+        for ((id, access, _), count) in [(&first, 200), (&second, 100), (&innocent, 100)] {
+            assert!(access.passing().passes_now(count, || None));
+            let socket = clients
+                .served(id)
+                .map(|served| Arc::clone(&served.socket))
+                .expect("served");
+            atomos_syscall::net::sendmsg(
+                &*socket,
+                b"m",
+                &vec![null.as_fd(); count],
+                atomos_syscall::net::SendFlags::DONTWAIT,
+            )
+            .expect("passed");
+        }
+        let sent = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&sent);
+        assert!(!waiter.1.passing().passes_now(150, move || {
+            Some(Box::new(move || {
+                // Ordering: Relaxed -- a count the test alone keeps, read on its own thread after
+                // the dispatch that sent; nothing else is published through it.
+                counted.fetch_add(1, Ordering::Relaxed);
+            }) as super::passing::Later)
+        }));
+        let pid = Some(i32::try_from(std::process::id()).expect("a pid"));
+        let served_ids = |clients: &Clients| -> Vec<ClientId> {
+            clients
+                .served
+                .iter()
+                .map(|served| served.id.clone())
+                .collect()
+        };
+        clients.dispatch(&mut display, &mut ()).expect("dispatched");
+        assert_eq!(
+            clients.take_dropped(),
+            [Dropped::Unread {
+                pid,
+                descriptors: 200
+            }]
+        );
+        clients.dispatch(&mut display, &mut ()).expect("dispatched");
+        assert_eq!(
+            clients.take_dropped(),
+            [Dropped::Unread {
+                pid,
+                descriptors: 100
+            }],
+            "the hoarder's other connection, though one kept holds more"
+        );
+        assert_eq!(clients.kept.len(), 2);
+        for _ in 0..3 {
+            clients.dispatch(&mut display, &mut ()).expect("dispatched");
+        }
+        assert_eq!(clients.take_dropped(), [], "put down to no one more");
+        assert_eq!(
+            served_ids(&clients),
+            [innocent.0.clone(), waiter.0.clone(), role.0.clone()]
+        );
+        // Ordering: Relaxed -- a count the test alone keeps, read on its own thread after the
+        // dispatch that sent; nothing else is published through it.
+        assert_eq!(sent.load(Ordering::Relaxed), 0);
+        // The apps' part full, a role passes in its own.
+        assert!(role.1.passing().passes_now(253, || None));
+        drop((first.2, second.2));
+        clients.dispatch(&mut display, &mut ()).expect("dispatched");
+        assert!(clients.kept.is_empty());
+        // Ordering: Relaxed -- a count the test alone keeps, read on its own thread after the
+        // dispatch that sent; nothing else is published through it.
+        assert_eq!(sent.load(Ordering::Relaxed), 1, "the waiter's send went");
+        assert_eq!(clients.take_dropped(), []);
+        assert_eq!(served_ids(&clients).len(), 3);
+    }
+
+    /// Verifies: R22.64. Technique: scenario -- two causes at one turn.
+    /// Oracle: the journal's one line per ending (decision 0122).
+    ///
+    /// A client that both holds the most of the apps' part while a send
+    /// waits for it and has more sends waiting than may is ended once, its
+    /// ending said once, for the bound on all.
+    #[test]
+    fn a_client_the_holder_and_past_what_may_wait_at_one_turn_is_ended_once() {
+        let mut display = Display::<()>::new().expect("a display");
+        let none = Path::new("/nonexistent/atomos-wayland-test");
+        let machine = Machine::at(none.join("stat"), none.join("task"), None);
+        let mut clients =
+            Clients::on(machine, Monotonic, ThreadClocks).expect("the deadline's thread");
+        clients.whole = Arc::new(super::passing::Whole::new(super::passing::Bounds {
+            apps: 300,
+            roles: 300,
+            holder: 300,
+        }));
+        let mut served = |instance: &str| {
+            let (ours, theirs) = UnixStream::pair().expect("a socket pair");
+            let access = Arc::new(ClientAccess::sandboxed(SandboxIdentity {
+                instance_id: Some(instance.to_owned()),
+                ..SandboxIdentity::default()
+            }));
+            let client = clients
+                .insert(&mut display.handle(), ours, Arc::clone(&access))
+                .expect("served");
+            (client.id(), access, theirs)
+        };
+        let (hoarder, hoarding, _hoarders_peer) = served("hoarder");
+        let (_waiter, waiting, _waiters_peer) = served("waiter");
+        assert!(hoarding.passing().passes_now(200, || None));
+        let socket = clients
+            .served(&hoarder)
+            .map(|served| Arc::clone(&served.socket))
+            .expect("served");
+        let null = std::fs::File::open("/dev/null").expect("/dev/null");
+        atomos_syscall::net::sendmsg(
+            &*socket,
+            b"m",
+            &vec![null.as_fd(); 200],
+            atomos_syscall::net::SendFlags::DONTWAIT,
+        )
+        .expect("passed");
+        for _ in 0..=super::passing::HELD_PASSES {
+            assert!(
+                !hoarding
+                    .passing()
+                    .passes_now(100, || { Some(Box::new(|| {}) as super::passing::Later) })
+            );
+        }
+        assert!(hoarding.passing().overflowed());
+        assert!(
+            !waiting
+                .passing()
+                .passes_now(200, || { Some(Box::new(|| {}) as super::passing::Later) })
+        );
+        clients.dispatch(&mut display, &mut ()).expect("dispatched");
+        let pid = Some(i32::try_from(std::process::id()).expect("a pid"));
+        assert_eq!(
+            clients.take_dropped(),
+            [Dropped::Unread {
+                pid,
+                descriptors: 200
+            }]
+        );
+    }
+
+    /// Verifies: R22.64 (review inflightdescriptors2, finding 4).
+    /// Technique: fault injection -- the waker refuses the watch of a
+    /// client ended. Oracle: the shared count, which the waiter's send
+    /// passing shows.
+    ///
+    /// A client ended for what it holds whose watch the kernel did not
+    /// take is kept all the same, looked at each turn, and its count let
+    /// go of once its peer closed: the bound on all is not left short by
+    /// it for good.
+    #[test]
+    fn a_client_ended_whose_watch_failed_is_kept_and_let_go_of_once_its_peer_closed() {
+        let mut display = Display::<()>::new().expect("a display");
+        let none = Path::new("/nonexistent/atomos-wayland-test");
+        let machine = Machine::at(none.join("stat"), none.join("task"), None);
+        let mut clients =
+            Clients::on(machine, Monotonic, ThreadClocks).expect("the deadline's thread");
+        clients.whole = Arc::new(super::passing::Whole::new(super::passing::Bounds {
+            apps: 300,
+            roles: 300,
+            holder: 300,
+        }));
+        let mut served = |instance: &str| {
+            let (ours, theirs) = UnixStream::pair().expect("a socket pair");
+            let access = Arc::new(ClientAccess::sandboxed(SandboxIdentity {
+                instance_id: Some(instance.to_owned()),
+                ..SandboxIdentity::default()
+            }));
+            let client = clients
+                .insert(&mut display.handle(), ours, Arc::clone(&access))
+                .expect("served");
+            (client.id(), access, theirs)
+        };
+        let (hoarder, hoarding, hoarders_peer) = served("hoarder");
+        let (_waiter, waiting, _waiters_peer) = served("waiter");
+        assert!(hoarding.passing().passes_now(200, || None));
+        let socket = clients
+            .served(&hoarder)
+            .map(|served| Arc::clone(&served.socket))
+            .expect("served");
+        let null = std::fs::File::open("/dev/null").expect("/dev/null");
+        atomos_syscall::net::sendmsg(
+            &*socket,
+            b"m",
+            &vec![null.as_fd(); 200],
+            atomos_syscall::net::SendFlags::DONTWAIT,
+        )
+        .expect("passed");
+        clients.waker.forget(&socket);
+        drop(socket);
+        let sent = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&sent);
+        assert!(!waiting.passing().passes_now(200, move || {
+            Some(Box::new(move || {
+                // Ordering: Relaxed -- a count the test alone keeps, read on its own thread after
+                // the dispatch that sent; nothing else is published through it.
+                counted.fetch_add(1, Ordering::Relaxed);
+            }) as super::passing::Later)
+        }));
+        clients.dispatch(&mut display, &mut ()).expect("dispatched");
+        assert_eq!(clients.take_dropped().len(), 1, "the hoarder ended");
+        assert_eq!(clients.kept.len(), 1, "kept though not watched");
+        assert!(!clients.kept[0].watched);
+        clients.dispatch(&mut display, &mut ()).expect("dispatched");
+        // Ordering: Relaxed -- a count the test alone keeps, read on its own thread after the
+        // dispatch that sent; nothing else is published through it.
+        assert_eq!(sent.load(Ordering::Relaxed), 0, "its count still held");
+        drop(hoarders_peer);
+        clients.dispatch(&mut display, &mut ()).expect("dispatched");
+        assert!(clients.kept.is_empty(), "let go once its peer closed");
+        // Ordering: Relaxed -- a count the test alone keeps, read on its own thread after the
+        // dispatch that sent; nothing else is published through it.
+        assert_eq!(sent.load(Ordering::Relaxed), 1, "the waiter's send went");
+        assert_eq!(clients.whole.count(), 200, "the waiter's alone");
+    }
+
     #[test]
     fn a_client_ended_is_told_the_code_of_its_cause_and_nothing_of_the_compositor() {
         // wayland.xml's wl_display.error: no_memory 2, implementation 3.
@@ -1393,6 +1999,14 @@ mod tests {
         assert_eq!(
             Ending::NoMemory.message(),
             "the client holds more objects than the compositor keeps for one"
+        );
+        // A client ended for the descriptors passed it is told so, by the
+        // code of a resource the compositor keeps no more of.
+        assert_eq!(Ending::Unread.code(), 2);
+        assert_eq!(
+            Ending::Unread.message(),
+            "the client leaves unread more of the descriptors passed it than the compositor \
+             carries for one"
         );
     }
 
@@ -1684,6 +2298,15 @@ mod tests {
                 "objects",
             ),
             (
+                Dropped::Unread {
+                    pid: Some(6),
+                    descriptors: 253,
+                },
+                Some(6),
+                "unread",
+            ),
+            (Dropped::Waiting { pid: None }, None, "held"),
+            (
                 Dropped::Refused {
                     pid: Some(5),
                     interface: "xdg_wm_base".to_owned(),
@@ -1697,5 +2320,33 @@ mod tests {
         for (dropped, pid, word) in cases {
             assert_eq!((dropped.pid(), dropped.word()), (pid, word), "{dropped}");
         }
+    }
+
+    /// Verifies: R22.64. Technique: one case of each bound of the
+    /// descriptors passed. Oracle: the bounds' own figures,
+    /// `passing::APPS_UNREAD`, `passing::ROLES_UNREAD` (11 roles, 2
+    /// sockets each, 253 each) and `passing::HELD_PASSES`.
+    ///
+    /// A client ended for the descriptors it left unread says how many it
+    /// held and the bound on all the clients; one ended for what waited for
+    /// its reading says how many may.
+    #[test]
+    fn a_client_ended_for_the_descriptors_passed_it_says_which_bound() {
+        assert_eq!(
+            Dropped::Unread {
+                pid: Some(6),
+                descriptors: 253
+            }
+            .to_string(),
+            "the client of process 6 was disconnected: it left 253 descriptors the compositor \
+             passed it unread, the most of its holder's, which held the most of its part, while \
+             that part could be passed no more: the apps may hold 10818 so together, the shell's \
+             roles 5566"
+        );
+        assert_eq!(
+            Dropped::Waiting { pid: None }.to_string(),
+            "a client was disconnected: 16 messages carrying descriptors waited for it to read \
+             what it was passed before, the most that may"
+        );
     }
 }
