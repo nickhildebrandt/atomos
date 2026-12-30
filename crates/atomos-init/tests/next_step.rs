@@ -9,7 +9,7 @@
 
 use std::path::PathBuf;
 
-use atomos_init::boot::{Again, NextStep, cannot_start};
+use atomos_init::boot::{Again, Cause, NextStep, cannot_start};
 use atomos_init::emergency::{Mode, again, runtime, said};
 
 /// The golden of `case`.
@@ -20,7 +20,7 @@ fn golden(case: &str) -> PathBuf {
 /// PID 1's sentence where the root filesystem does not mount, `trial` or
 /// not, a line.
 fn pid_1(trial: bool) -> String {
-    let next = NextStep::after(false, trial.then(Again::of_pid_1), false);
+    let next = NextStep::after(false, trial.then(Again::of_pid_1), Cause::Version);
     format!(
         "{}\n",
         cannot_start(
