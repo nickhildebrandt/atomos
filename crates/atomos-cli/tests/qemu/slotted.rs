@@ -7,11 +7,13 @@
 //! marked good on every disk layout, or fallen back from; and two checks of
 //! the boot's assessment each judged on its first start (decision 0078,
 //! amended 2026-12-23): one that waits for the TPM's device that comes
-//! late, and one whose ruleset does not load.
+//! late, and one whose ruleset does not load. And the power cut in a push,
+//! after which either version starts and the push goes on (Q-335).
 
 use atomos_image::fat::State;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::simulation::{Draws, SEED_VARIABLE, seed_of_the_run};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::boot_checks::{
@@ -21,6 +23,7 @@ use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, hashed_by, it_handed_over, tail, the_best_sha256_of,
 };
 use crate::acceptance::building::enrolled_firmware;
+use crate::acceptance::power_cuts::{UPDATE_WRITES, starts_either_version_after_a_cut_in_a_push};
 use crate::acceptance::slots::{
     Laying, Started, Update, fell_back_after_three_tries, in_its_slot,
     pushed_started_and_marked_good, started_into_once_the_version_before_was_chosen, until_said,
@@ -164,6 +167,24 @@ fn a_version_pushed_into_the_other_slot_starts_and_is_marked_good() {
         &workspace(),
         (atomos_image::sector::Size::Bytes512, Laying::ByTheTest),
     );
+}
+
+/// Verifies: REQ-UPDATE-180, REQ-TEST-270. Technique: fault-injection, state-transition. Oracle: specification.
+///
+/// The specification: decision 0067 (every state a cut leaves starts the
+/// version that ran or the new one on trial) and Q-335 (a machine cut off
+/// hard comes up whole, every claim holding).
+#[test]
+fn a_machine_cut_off_in_a_push_starts_the_version_before_or_after_and_the_push_goes_on() {
+    // Roadmap M0.31's update case: the power cut as the updater says it
+    // took the push, or as it says the version is written -- the one the
+    // run's seed draws; the next start is of either version, never
+    // neither, every claim holding, and the push made again brings the
+    // newer version up, marked good.
+    let seed = seed_of_the_run().unwrap_or_else(|why| panic!("{why}"));
+    let moment = UPDATE_WRITES[Draws::of(seed).below(UPDATE_WRITES.len())];
+    println!("seed {seed} draws the cut after {moment:?}; {SEED_VARIABLE}={seed} draws it again");
+    starts_either_version_after_a_cut_in_a_push(&workspace(), &moment);
 }
 
 #[test]

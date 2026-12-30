@@ -15,12 +15,17 @@
 //! kind of call the backup's programs make of `zfs` answered by its OpenZFS
 //! as recorded (Q-454). And block cloning off, blocks cloned before still
 //! read and freed (Q-510, as amended on 2026-12-24). And the server's
-//! attack round, on a start of its own (decision 0152). And, measured on
-//! demand, OpenZFS's open defects met by the loads that reproduce them
-//! (measurement 0250), and what a copy costs with cloning off (0348).
+//! attack round, on a start of its own (decision 0152). And its power cut
+//! at a write of its dataset said synced, which it keeps, and at a file of
+//! its ESP put back, which it keeps only synced under its name (Q-335).
+//! And,
+//! measured on demand, OpenZFS's open defects met by the loads that
+//! reproduce them (measurement 0250), and what a copy costs with cloning
+//! off (0348).
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, plain, workspace};
+use atomos_testkit::simulation::{Draws, SEED_VARIABLE, seed_of_the_run};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -47,6 +52,10 @@ use crate::acceptance::pooled::{
     withstands_the_attack_round,
 };
 use crate::acceptance::pooled_lost::holds_what_needs_a_dataset_its_pool_lost;
+use crate::acceptance::power_cuts::{
+    Breaking, FILES, GENERATIONS, an_esp_writer_is_held_to_its_sync_under_the_name,
+    keeps_each_write_said_through_a_cut_at_it,
+};
 use crate::acceptance::raidz::a_raidz_short_absent_gone_and_back;
 use crate::acceptance::threats::kept_through_a_reboot;
 use crate::acceptance::vaulted::PASSPHRASE;
@@ -202,6 +211,52 @@ fn a_move_onto_a_place_another_writer_filled_is_refused_on_a_machine_s_pool() {
     // atomos's own data lies: a directory filled meanwhile is a name
     // taken, as a person's replace says it, whatever rename(2) answers.
     a_move_s_place_taken_between_is_refused_on_openzfs(&workspace());
+}
+
+/// Verifies: REQ-STORAGE-124, REQ-FILE-1, REQ-FILE-2, REQ-TEST-270. Technique: fault-injection, state-transition. Oracle: specification.
+///
+/// The specification: Q-335 (a machine cut off hard comes up whole, every
+/// claim holding) and decision 0054 (the pool imported by its own machine
+/// without force).
+/// Verifies: REQ-FILE-2, REQ-VAULT-57, REQ-TEST-270. Technique: fault-injection. Oracle: specification.
+///
+/// The specification: Q-335 (a machine cut off hard comes up whole, every
+/// claim holding) and decision 0019 (a vault whose lines are not its
+/// seal's does not open). The breaker of the vault case: an ESP writer
+/// that does not sync the device's key under its name loses it to a cut,
+/// and the vault does not open; one that does keeps it.
+#[test]
+fn an_esp_writer_cut_as_it_says_the_key_put_back_keeps_it_only_synced_under_its_name() {
+    an_esp_writer_is_held_to_its_sync_under_the_name(&workspace(), Breaking::TheKey);
+}
+
+/// Verifies: REQ-FILE-2, REQ-UPDATE-180, REQ-TEST-270. Technique: fault-injection. Oracle: specification.
+///
+/// The specification: Q-335 (a machine cut off hard comes up whole) and
+/// decision 0067 (every state a cut leaves starts a version). The breaker
+/// of the update case: an ESP writer that does not sync the UKI under its
+/// name loses it to a cut, and no kernel starts; one that does keeps it.
+#[test]
+fn an_esp_writer_cut_as_it_says_the_uki_put_back_keeps_it_only_synced_under_its_name() {
+    an_esp_writer_is_held_to_its_sync_under_the_name(&workspace(), Breaking::TheUki);
+}
+
+#[test]
+fn a_pool_cut_off_at_a_write_said_synced_keeps_it_whole_and_imports_without_force() {
+    // Roadmap M0.31's dataset case: files of the declared dataset at /srv
+    // replaced again and again, each said once synced; the power cut at
+    // the replacement the run's seed draws; at the next start the pool
+    // imported without force, every claim holding, and each file a
+    // generation whole, at least the one said written. And the breaker:
+    // the same act without its syncs loses a write it said.
+    let seed = seed_of_the_run().unwrap_or_else(|why| panic!("{why}"));
+    let generations = usize::try_from(GENERATIONS).expect("a count of generations");
+    let further = Draws::of(seed).below(FILES.len() * generations);
+    println!(
+        "seed {seed} draws the cut {further} replacements after the first; \
+         {SEED_VARIABLE}={seed} draws it again"
+    );
+    keeps_each_write_said_through_a_cut_at_it(&workspace(), further);
 }
 
 #[test]

@@ -524,17 +524,94 @@ fn what_is_kept_together_is_kept_whole_or_not_at_all() {
     }
 }
 
+/// What befalls a keep among a model's steps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Befalls {
+    /// Nothing: it is kept.
+    Nothing,
+    /// A fault fails its write.
+    Fault(Fault),
+    /// The machine's power is cut once the keep began writing, and it
+    /// starts again: the file as a cut at any step of its replacement
+    /// leaves it (REQ-FILE-1) -- the old one, where the cut came before the
+    /// new one had its name, a staging file of the new beside it where the
+    /// file system has no unnamed files (`replacement::STAGING_PREFIX`),
+    /// or the new one -- and what the keyring held gone with its memory.
+    Cut {
+        /// Whether the new file had its name.
+        named: bool,
+        /// Whether a staging file is left beside the old one.
+        staged: bool,
+    },
+}
+
+/// A step of the device vault's model: the entries a keep hands over, each
+/// a name's index and its bytes, and what befalls it.
+type Stepped = (Vec<(usize, Vec<u8>)>, Befalls);
+
+/// Verifies: REQ-VAULT-57, REQ-TEST-271. Technique: state-transition, property, fault-injection. Oracle: invariant.
+///
+/// The invariant: the device vault holds what its model, a map, holds,
+/// after every step. A sequence that fails is kept beside this file, and
+/// tried first by every later run.
 #[test]
 fn what_is_held_is_always_what_was_last_written() {
+    // Its own count of cases, as CASES says why.
+    let kept = atomos_testkit::properties::with_cases_beside(CASES, file!());
+    held_through(cut_off, kept).expect("every run holds exactly what was last written");
+}
+
+/// Verifies: REQ-TEST-271. Technique: fault-injection, property. Oracle: invariant.
+///
+/// The model's breaker: a cut that leaves the device vault's file half
+/// written -- a write in place, as no replacement leaves it -- fails the
+/// model's invariant, and proptest shrinks the sequence to the smallest
+/// that shows it: one keep, cut. The sequence it finds is not kept: it is
+/// the breaker's, not the product's.
+#[test]
+fn a_cut_that_leaves_the_vault_half_written_fails_the_model_in_one_step() {
+    // Its own count of cases, as CASES says why.
+    let unkept = atomos_testkit::properties::with_cases_unkept(CASES);
+    let failed = held_through(torn, unkept).expect_err("a half-written vault fails the model");
+    let proptest::test_runner::TestError::Fail(why, steps) = failed else {
+        panic!("not a failing sequence: {failed:?}");
+    };
+    assert!(
+        matches!(steps.as_slice(), [(_, Befalls::Cut { named: false, .. })]),
+        "{steps:?}: {why}"
+    );
+}
+
+/// The cases a run of the model takes, its own count rather than its
+/// tier's (§5d rule 34).
+// Each step writes the device vault and flushes it twice, and opens it
+// again: 64 runs of up to 11 steps hold the property within the bound.
+const CASES: u32 = 64;
+
+/// The device vault's model run over generated sequences of steps, each
+/// cut by `cut` where a power cut befalls it, by `configuration`.
+fn held_through(
+    cut: fn(&Path, &[u8], bool, bool),
+    configuration: proptest::test_runner::Config,
+) -> Result<(), proptest::test_runner::TestError<Vec<Stepped>>> {
     // Property over generated runs of keeps -- each of one entry or of
     // several at once, of new names and of names held, some of them failing
-    // to be written at generated steps, both ways a write fails: the model is
-    // a map, changed only by a keep that succeeds, and after every step the
-    // device vault held and the file on the pool, opened again, both hold
-    // exactly the model (decision 0033; Q-643, never exempt).
+    // to be written at generated steps, both ways a write fails (a full
+    // pool among them, as a write refused: its ENOSPC is tests/full.rs's),
+    // and some cut by a power cut after a whole keep, the file left in each
+    // of REQ-FILE-1's three outcomes -- the old content, the new under its
+    // name, or the old beside the new staged -- and started again (the
+    // writer's own steps are not cut here: they are the replacement's own
+    // tests'): the model is a map, changed only by a keep that succeeds or
+    // whose new file had its name when the power went, and after every
+    // step the device vault held and the file on the pool, opened again,
+    // both hold exactly the model (decision 0033; Q-335; Q-643, never
+    // exempt); the start after a cut opens it whatever the cut left beside
+    // it, and keeps on from it.
     use std::collections::BTreeMap;
 
-    use proptest::prelude::{Just, ProptestConfig, prop_oneof};
+    use proptest::prelude::{Just, any, prop_oneof};
+    use proptest::strategy::Strategy as _;
     use proptest::test_runner::{TestCaseError, TestRunner};
 
     let vault = a_vault();
@@ -548,73 +625,120 @@ fn what_is_held_is_always_what_was_last_written() {
             1..4,
         ),
         prop_oneof![
-            3 => Just(None),
-            2 => Just(Some(Fault::Unwritable)),
+            3 => Just(Befalls::Nothing),
+            2 => Just(Befalls::Fault(Fault::Unwritable)),
+            2 => (any::<bool>(), any::<bool>())
+                .prop_map(|(named, staged)| Befalls::Cut { named, staged }),
         ],
     );
-    // Each step writes the device vault and flushes it twice, and opens it
-    // again: 64 runs of up to 11 steps hold the property within the bound.
-    let mut runner = TestRunner::new(ProptestConfig::with_cases(64));
-    runner
-        .run(&proptest::collection::vec(step, 1..12), |steps| {
-            let temporary = directory("runs");
-            let file = temporary.path().join(device_vault::FILE);
-            let open = || {
-                Kept::open(
-                    Place::File(file.clone()),
-                    vault.device_vault_key().expect("a key"),
-                    &vault,
-                    None,
-                )
-                .map(|(kept, _)| kept)
+    let mut runner = TestRunner::new(configuration);
+    runner.run(&proptest::collection::vec(step, 1..12), |steps| {
+        let temporary = directory("runs");
+        let file = temporary.path().join(device_vault::FILE);
+        let open = || {
+            Kept::open(
+                Place::File(file.clone()),
+                vault.device_vault_key().expect("a key"),
+                &vault,
+                None,
+            )
+            .map(|(kept, _)| kept)
+        };
+        let mut kept = open().expect("made");
+        let mut model: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        for (entries, befalls) in steps {
+            let secrets: Vec<(&str, Buffer)> = entries
+                .iter()
+                .map(|(at, bytes)| (names[*at], Buffer::from(bytes.as_slice())))
+                .collect();
+            let handed: Vec<(&str, &Buffer)> = secrets
+                .iter()
+                .map(|(name, secret)| (*name, secret))
+                .collect();
+            if let Befalls::Fault(fault) = befalls {
+                fault.injected(&file);
+            }
+            let before = std::fs::read(&file).expect("the device vault's file");
+            let outcome = kept.keep(&handed);
+            let kept_now = match (befalls, outcome) {
+                (Befalls::Fault(fault), outcome) => {
+                    fault.lifted(&file);
+                    proptest::prop_assert!(
+                        outcome.is_err(),
+                        "{:?} was kept through {:?}",
+                        entries,
+                        fault
+                    );
+                    false
+                }
+                (Befalls::Nothing, Ok(())) => true,
+                (Befalls::Cut { named, staged }, Ok(())) => {
+                    cut(&file, &before, named, staged);
+                    kept = open().map_err(|failure| {
+                        TestCaseError::fail(format!(
+                            "the start after a cut ({befalls:?}): {}",
+                            atomos_error::said(&failure)
+                        ))
+                    })?;
+                    named
+                }
+                (_, Err(failure)) => {
+                    return Err(TestCaseError::fail(atomos_error::said(&failure)));
+                }
             };
-            let mut kept = open().expect("made");
-            let mut model: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-            for (entries, fault) in steps {
-                let secrets: Vec<(&str, Buffer)> = entries
-                    .iter()
-                    .map(|(at, bytes)| (names[*at], Buffer::from(bytes.as_slice())))
-                    .collect();
-                let handed: Vec<(&str, &Buffer)> = secrets
-                    .iter()
-                    .map(|(name, secret)| (*name, secret))
-                    .collect();
-                if let Some(fault) = fault {
-                    fault.injected(&file);
-                }
-                let outcome = kept.keep(&handed);
-                match (fault, outcome) {
-                    (Some(fault), outcome) => {
-                        fault.lifted(&file);
-                        proptest::prop_assert!(
-                            outcome.is_err(),
-                            "{:?} was kept through {:?}",
-                            entries,
-                            fault
-                        );
-                    }
-                    (None, Ok(())) => {
-                        // In order: a name given twice holds the later.
-                        for (at, bytes) in entries {
-                            model.insert(names[at].to_owned(), bytes);
-                        }
-                    }
-                    (None, Err(failure)) => {
-                        return Err(TestCaseError::fail(atomos_error::said(&failure)));
-                    }
-                }
-                let reopened =
-                    open().map_err(|failure| TestCaseError::fail(atomos_error::said(&failure)))?;
-                if !holds_exactly(&kept, &model) || !holds_exactly(&reopened, &model) {
-                    return Err(TestCaseError::fail(format!(
-                        "held {kept:?}, written {reopened:?}, the model {:?}",
-                        model.keys().collect::<Vec<_>>()
-                    )));
+            if kept_now {
+                // In order: a name given twice holds the later.
+                for (at, bytes) in entries {
+                    model.insert(names[at].to_owned(), bytes);
                 }
             }
-            Ok(())
-        })
-        .expect("every run holds exactly what was last written");
+            let reopened =
+                open().map_err(|failure| TestCaseError::fail(atomos_error::said(&failure)))?;
+            if !holds_exactly(&kept, &model) || !holds_exactly(&reopened, &model) {
+                return Err(TestCaseError::fail(format!(
+                    "held {kept:?}, written {reopened:?}, the model {:?}",
+                    model.keys().collect::<Vec<_>>()
+                )));
+            }
+        }
+        Ok(())
+    })
+}
+
+/// The device vault at `file` as a power cut left it while a keep wrote
+/// over `before`, its old bytes: the new file, where it had its name;
+/// the old one otherwise, and a staging file of the new beside it where
+/// `staged`.
+fn cut_off(file: &Path, before: &[u8], named: bool, staged: bool) {
+    if named {
+        return;
+    }
+    let directory = file.parent().expect("its directory");
+    if staged {
+        let new = std::fs::read(file).expect("the new file");
+        std::fs::write(
+            directory.join(format!(
+                "{}{}",
+                atomos_syscall_process::replacement::STAGING_PREFIX,
+                "aB3xY9"
+            )),
+            new,
+        )
+        .expect("the staging file left");
+    }
+    std::fs::write(file, before).expect("the old file, as the cut left it");
+}
+
+/// The breaker's cut: the device vault at `file` written in place over
+/// `before` and cut halfway, its first half the new file's and the rest
+/// the old one's -- whatever the cut's place, as a writer that writes in
+/// place and no replacement leaves it.
+fn torn(file: &Path, before: &[u8], _named: bool, _staged: bool) {
+    let new = std::fs::read(file).expect("the new file");
+    let half = new.len() / 2;
+    let mut left = new[..half].to_vec();
+    left.extend_from_slice(before.get(half..).unwrap_or_default());
+    std::fs::write(file, left).expect("the half-written file");
 }
 
 #[test]

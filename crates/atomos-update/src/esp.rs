@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 use atomos_image::disk;
 use atomos_init::esp::boot_count::{self, Count};
 use atomos_init::esp::trial::{self, Trial};
-use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_syscall_process::replacement::{Existing, Name, moved_durably};
 
 use crate::manifest::Held;
 use crate::prefix::{self, Begun, Prefix};
@@ -729,7 +729,7 @@ impl Esp {
     pub fn put_in_place(&self, version: &str) -> Result<PathBuf, Error> {
         let staged = self.staged(version);
         let path = self.counted_as(version, Some(Count::new_version()));
-        let renamed = moved(Name::path(&staged), Name::path(&path), Existing::Refused);
+        let renamed = moved_durably(Name::path(&staged), Name::path(&path), Existing::Refused);
         let taken = renamed
             .as_ref()
             .is_err_and(|error| error.kind() == std::io::ErrorKind::AlreadyExists);
@@ -916,7 +916,7 @@ impl Esp {
             if !kept.contains(&version.as_str()) {
                 for placed in placed.into_iter().filter(|_| !aside.exists()) {
                     said.push(
-                        moved(Name::path(&placed), Name::path(&aside), Existing::Refused)
+                        moved_durably(Name::path(&placed), Name::path(&aside), Existing::Refused)
                             .map(|()| aside.clone())
                             .map_err(io("renaming aside", placed)),
                     );

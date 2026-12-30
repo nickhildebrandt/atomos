@@ -775,7 +775,7 @@ fn a_serial_number_no_disk_answers_with_fails_the_test() {
 
 /// A machine whose QEMU still runs -- a process of the test's own that
 /// sleeps, stopped as the machine is dropped -- that said `said`.
-fn running_having_said(workspace: &std::path::Path, said: &str) -> Machine {
+pub(in crate::qemu) fn running_having_said(workspace: &std::path::Path, said: &str) -> Machine {
     let sleeping = crate::run::command("sleep")
         .arg("60")
         .spawn()
@@ -784,7 +784,7 @@ fn running_having_said(workspace: &std::path::Path, said: &str) -> Machine {
 }
 
 /// What a test failed saying, a panic's message.
-fn failed_saying(test: impl FnOnce() -> String) -> String {
+pub(in crate::qemu) fn failed_saying(test: impl FnOnce() -> String) -> String {
     let payload = std::panic::catch_unwind(std::panic::AssertUnwindSafe(test))
         .expect_err("the wait failed the test");
     payload

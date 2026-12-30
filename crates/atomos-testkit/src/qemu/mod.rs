@@ -31,6 +31,8 @@ mod claims;
 
 mod monitors;
 
+mod power_cut;
+
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -51,6 +53,7 @@ use unheard::cut_short;
 use workspaces::{WORKSPACES, workspace_in};
 
 pub use claims::{ClaimsTold, PoweredOn, Watched};
+pub use power_cut::{Mark, Moment, Reached, Step};
 pub use refusals::{FITTING, Refused, refused_nothing};
 pub use unheard::{Cut, Unheard};
 pub use workspaces::{TAKEN_AWAY_BY, Workspace};
