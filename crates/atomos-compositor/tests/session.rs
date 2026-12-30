@@ -1882,8 +1882,8 @@ fn a_screen_s_time_is_its_one_clock_s_shared() {
 /// the one before or frames lost, and the session's own drawing times,
 /// the reads among them. Prints, for each count and focus, the player's
 /// buffers read, its frames shown and the refreshes without one, the
-/// drawing times and the floods' windows read a frame; asserts only that
-/// every frame was measured.
+/// drawing times and the floods' windows read a frame, and by holder;
+/// asserts only that every frame was measured.
 #[test]
 #[ignore = "a measurement: run it with --ignored when what clients may make a frame read is in question, alone, in a release build"]
 fn frames_of_a_4k_player_beside_floods_of_0_1_16_and_64_connections() {
@@ -1927,7 +1927,7 @@ fn frames_of_a_4k_player_beside_floods_of_0_1_16_and_64_connections() {
         let done_before = world.told.done.len();
         let shown = world.buffer_in(&memory, 3840, 2160, STRIDE);
         let mut times = Vec::with_capacity(FRAMES);
-        let (mut read_before, mut player_before) = (0, 0);
+        let (mut read_before, mut player_before) = (vec![0; connections], 0);
         for frame in 0..WARM_UP + FRAMES {
             for (guest, windows, buffer) in &mut floods {
                 world.as_guest(guest, |world| {
@@ -1949,18 +1949,23 @@ fn frames_of_a_4k_player_beside_floods_of_0_1_16_and_64_connections() {
                 "the player's frame",
             );
             if frame == WARM_UP {
-                read_before = floods.iter().map(|(guest, ..)| guest.told.released).sum();
+                read_before = floods
+                    .iter()
+                    .map(|(guest, ..)| guest.told.released)
+                    .collect();
                 player_before = world.told.released;
             }
             if frame >= WARM_UP {
                 times.push(world.session.render_us().expect("a frame drawn"));
             }
         }
-        let read: usize = floods
-            .iter()
-            .map(|(guest, ..)| guest.told.released)
-            .sum::<usize>()
-            - read_before;
+        // The floods' windows read since the warm-up, by holder: the
+        // connections are the instances' in turn.
+        let mut by_holder = vec![0_usize; holders];
+        for (index, ((guest, ..), before)) in floods.iter().zip(&read_before).enumerate() {
+            by_holder[index % holders] += guest.told.released - before;
+        }
+        let read: usize = by_holder.iter().sum();
         let interval_us =
             u64::try_from(world.session.clock().refresh_interval_us()).expect("an interval");
         let presented: Vec<u64> = presentation_times(&world.told.feedback)
@@ -1978,7 +1983,7 @@ fn frames_of_a_4k_player_beside_floods_of_0_1_16_and_64_connections() {
              buffers read {}, {} frames shown, {lost} refresh(es) without its frame; drawing \
              with the reads in \
              microseconds: p50 {p50}, p90 {p90}, p99 {p99}, max {most}; the floods' windows \
-             read: {:.2} a frame",
+             read: {:.2} a frame, {by_holder:?} by holder",
             world.session.screen().renderer_name(),
             world.told.released - player_before,
             presented.len(),
