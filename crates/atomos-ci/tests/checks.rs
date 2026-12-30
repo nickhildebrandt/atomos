@@ -17,8 +17,9 @@
 //! shell ran and the driver's jobs do not is a failure here, and so is one
 //! added without its line. The driver's own additions, which the shell
 //! never ran, are named below with why. A stage whose jobs are the
-//! driver's alone -- the replay of the fuzz targets' corpora -- has no
-//! function of the shell's, and its own tests (`tests/replay.rs`).
+//! driver's alone -- the replay of the fuzz targets' corpora, and the fuzz
+//! stage since its port -- has no function of the shell's, and its own
+//! tests (`tests/replay.rs`, `crate::fuzzing`'s).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -56,6 +57,9 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     // The block flakesbase: the flakes stage's rounds, the driver's own job
     // (crate::flakes), no rule.
     ("flakes", "flakes_rounds", "rounds", ""),
+    // The fuzz stage's port: its reading of the seeds' helper, the
+    // driver's own job (crate::fuzzing), no rule.
+    ("fuzz", "fuzz_seeds", "campaign", ""),
     ("commit", "check_block_commits", "messages", ""),
     ("commit", "check_dropped_languages", "messages", ""),
     ("commit", "check_one_commit_message", "messages", ""),
@@ -226,6 +230,14 @@ const OWNED: &[(&str, &str, &str, &str)] = &[
         "flakes_rounds",
         "atomos-xtask",
         "each_fixture_is_named_as_it_fails_and_nothing_else",
+    ),
+    // The fuzz stage's port: the seeds' helper's breakers, which the
+    // contract stage ran in every gate, a test of the driver's own.
+    (
+        "coverage",
+        "fuzz_seeds",
+        "atomos-ci",
+        "the_helper_measures_and_judges_each_of_its_breakers_as_it_must",
     ),
     (
         "coverage",

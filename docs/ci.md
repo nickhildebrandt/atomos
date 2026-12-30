@@ -228,7 +228,7 @@ every package `ci/oracles/packages` names it holds pinned in the lock list
 names it cannot see (roadmap M0.462). The docbuild stage's doc tests,
 `cargo test --locked --doc --workspace`, are a cargo the driver starts
 itself; the replay stage's one job builds the fuzz targets and replays
-their corpora (below); and beside the contract stage's script,
+their corpora, and the fuzz stage's fuzzes them (below); and beside the contract stage's script,
 `contract/cryptography` holds atomos-cryptography to be the one crate that
 chooses cryptography (CONTRIBUTING §4) on what `cargo metadata` resolved
 for both workspaces, and in the release tier alone `contract/toolchain`
@@ -841,6 +841,18 @@ the finding says how many -- so that a loop every input drives it into costs
 the job one bound, not one an input. It is an ordinary regression test, never fuzzing: fuzzing is the
 router's, the `fuzz` stage, in no tier
 ([decision 0059](decisions/0059-the-test-strategy.md)).
+
+The `fuzz` stage is the driver's own job too, `fuzz/campaign`
+(`atomos_ci::fuzzing`): every target the index holds built by cargo-afl
+into `fuzz/target-afl`, for the baseline's processor; each seed measured
+in that program by `ci/fuzz-seeds.py measure`, a seed that fails or is too
+slow a finding and its target not fuzzed; every other target run by AFL
+at once for the campaign (`ATOMOS_FUZZ_SECONDS`, two minutes where it is
+unset), without AFL's dry run, each with the timeout its seeds' measure
+derived and two and a half minutes past the campaign to start and stop;
+and each run judged by `ci/fuzz-seeds.py judge`: how AFL ended and what it
+saved as a crash. What the helper names is a finding, and a helper that
+fails naming nothing is one; its own breakers are a test of the driver's.
 
 The `budgets` stage is where an absolute performance budget is judged
 strictly ([CONTRIBUTING §5d rule
