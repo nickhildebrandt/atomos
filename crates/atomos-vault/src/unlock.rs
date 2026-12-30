@@ -183,6 +183,25 @@ impl UnlockKey {
     }
 }
 
+/// What a person is asked for the passphrase of the vault of the machine
+/// called `machine`, typed in the layout `keyboard` -- the configuration's
+/// code: one line, as the agents' question has one, so that the layout is
+/// said before the request on the row the agents show -- and that on a
+/// serial line the terminal's own layout applies, since every agent shows
+/// the one question and the line's takes no keymap of the machine's. A
+/// prompt, so it ends with a colon; what systemd's agents add after it --
+/// `(press TAB for no echo)` and a mark for each character typed -- is
+/// theirs (systemd 257, `ask_password_tty`). Here, with the vault the keyring
+/// opens, so that the keyring asks it and a test of a machine reads it
+/// at its console from the one place, never a copy of its text.
+#[must_use]
+pub fn passphrase_question(keyboard: &str, machine: &str) -> String {
+    format!(
+        "Keyboard layout: {keyboard} (on a serial line, the terminal's). Enter the passphrase \
+         of the vault of {machine}:"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_secret::SecretBox;

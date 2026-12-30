@@ -34,8 +34,12 @@ const WATCH: &str = "atomos-ask-password-serial.path";
 /// manager's questions asked while the agent waits.
 const ASKED_FOR: u32 = 600;
 
-/// What the keyring asks through systemd's password agents at boot.
-const ASKED_AT_BOOT: &str = "the passphrase of this machine's vault";
+/// What the keyring asks through systemd's password agents at boot, in its
+/// own words: the machine of `data/machines/mirrored`, its configuration
+/// leaving the keyboard's layout at its default.
+fn asked_at_boot() -> String {
+    atomos_vault::passphrase_question("us", "mirrored")
+}
 
 /// What the test asks through systemd's password agents, once the vault
 /// is open.
@@ -161,7 +165,7 @@ fn the_serial_line_s_agent_asks_and_answers_on_a_machine_whose_console_is_its_sc
     let machine = &start.machine;
     let line = plain(&machine.said_on_its_own_line());
     assert!(
-        line.contains(ASKED_AT_BOOT),
+        line.contains(&asked_at_boot()),
         "the vault's passphrase was not asked on the serial line:\n{}",
         tail(&line)
     );

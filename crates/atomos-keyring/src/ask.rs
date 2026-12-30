@@ -124,22 +124,6 @@ pub(crate) fn ask(questions: &Path, message: &str) -> Result<Answer, io::Error> 
 /// this to).
 pub(crate) const KEYBOARD_OPTION: &str = "--keyboard";
 
-/// What a person is asked for the passphrase of the vault of the machine
-/// called `machine`, typed in the layout `keyboard` -- the configuration's
-/// code: one line, as the agents' question has one, so that the layout is
-/// said before the request on the row the agents show -- and that on a
-/// serial line the terminal's own layout applies, since every agent shows
-/// the one question and the line's takes no keymap of the machine's. A
-/// prompt, so it ends with a colon; what systemd's agents add after it --
-/// `(press TAB for no echo)` and a mark for each character typed -- is
-/// theirs (systemd 257, `ask_password_tty`).
-pub(crate) fn question(keyboard: &str, machine: &str) -> String {
-    format!(
-        "Keyboard layout: {keyboard} (on a serial line, the terminal's). Enter the passphrase \
-         of the vault of {machine}:"
-    )
-}
-
 /// `text` as one line of the question's file, which a line break would end.
 fn one_line(text: &str) -> String {
     text.replace(['\n', '\r'], " ")
@@ -155,8 +139,9 @@ pub(crate) mod tests {
     use atomos_syscall::fs::inotify::WatchFlags;
     use atomos_testkit::timeout::Timeout;
     use atomos_testkit::watched::until;
+    use atomos_vault::passphrase_question;
 
-    use super::{Answer, KEYBOARD_OPTION, ask, one_line, question};
+    use super::{Answer, KEYBOARD_OPTION, ask, one_line};
 
     /// A directory of a test's own, removed after it; shallow (§5d rule
     /// 31), as the question's socket is reached by its path in it.
@@ -310,11 +295,11 @@ pub(crate) mod tests {
     #[test]
     fn the_question_names_the_layout_before_it_asks_for_the_vault_s_passphrase() {
         assert_eq!(
-            question("de", "intranet"),
+            passphrase_question("de", "intranet"),
             "Keyboard layout: de (on a serial line, the terminal's). Enter the passphrase of \
              the vault of intranet:"
         );
-        let asked = question("ch", "gw-zurich");
+        let asked = passphrase_question("ch", "gw-zurich");
         assert!(asked.starts_with("Keyboard layout: ch "), "{asked}");
         assert!(asked.ends_with(" the vault of gw-zurich:"), "{asked}");
         assert_eq!(one_line(&asked), asked);

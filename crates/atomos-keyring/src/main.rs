@@ -269,7 +269,7 @@ fn main() -> ExitCode {
     // where the unit names the layout it is typed in.
     let (keyboard, arguments) = told(&arguments);
     let question = keyboard.map(|keyboard| {
-        ask::question(
+        atomos_vault::passphrase_question(
             keyboard,
             &machine(atomos_syscall::system::nodename(), &mut *journal),
         )
@@ -2360,7 +2360,7 @@ mod tests {
         let at = directory();
         let questions = at.path().join("questions");
         std::fs::create_dir(&questions).expect("made");
-        let asking = crate::ask::question("de", "intranet");
+        let asking = atomos_vault::passphrase_question("de", "intranet");
         let playing = crate::ask::tests::agent(questions.clone(), vec![b"+right\0".to_vec()]);
         let answer = asked(&questions, Some(&asking)).expect("asked");
         assert_eq!(
