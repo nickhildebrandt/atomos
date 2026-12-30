@@ -8,8 +8,8 @@
 use atomos_text_location::Location;
 
 use super::{
-    Assignment, LONGEST_LINE, PassedOver, Passing, Refusal, Refused, Statement, UnitFile,
-    statements,
+    Assignment, LONGEST_LINE, PassedOver, Passing, Refusal, Refused, SPECIFIERS, Statement,
+    UnitFile, statements, unknown_specifier,
 };
 
 /// The assignments of the sections named `section` of `text`, each its key
@@ -368,4 +368,23 @@ fn every_line_is_one_statement_in_order() {
         ]
     );
     assert_eq!(UnitFile::read(""), Ok(UnitFile::default()));
+}
+
+/// Technique: partition -- a value with no `%`, a percent sign said `%%`,
+/// each specifier systemd.unit(5) names for systemd 257, one it names for
+/// none, a deprecated one and a `%` at the end. Oracle: systemd.unit(5),
+/// "Specifiers": systemd refuses to load a value whose specifier it cannot
+/// resolve.
+#[test]
+fn a_specifier_systemd_does_not_know_is_found() {
+    assert_eq!(unknown_specifier("plain"), None);
+    assert_eq!(unknown_specifier("100%% sure"), None);
+    for specifier in SPECIFIERS.chars() {
+        let value = format!("/srv/%{specifier}/x");
+        assert_eq!(unknown_specifier(&value), None, "{value}");
+    }
+    assert_eq!(unknown_specifier("/srv/%z"), Some("%z".to_owned()));
+    assert_eq!(unknown_specifier("/srv/%c"), Some("%c".to_owned()));
+    assert_eq!(unknown_specifier("50%% %% 5%"), Some("%".to_owned()));
+    assert_eq!(unknown_specifier("%%%x"), Some("%x".to_owned()));
 }
