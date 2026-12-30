@@ -424,3 +424,124 @@ fn the_kernel_lists_this_process_s_listener_datagram_socket_and_unix_name() {
         (1, diagnostics::LISTEN, Some(uid))
     );
 }
+
+/// Verifies: REQ-NET-845 (attack-r7-1 item 6, the lookup its claims
+/// ask). Technique: scenario, the kernel as oracle. A route lookup framed
+/// here is answered by the route that matched -- the loopback's address
+/// by the local table's route on `lo` -- and one
+/// asked of a link no namespace has is refused with the kernel's errno;
+/// each answer, with its question, is the lookup fuzzer's seed, written
+/// where the run blesses and read back as what it stands for otherwise.
+#[test]
+fn a_lookup_is_answered_by_the_route_that_matched_or_refused() {
+    use std::net::{IpAddr, Ipv4Addr};
+
+    use atomos_netlink::route::{Lookup, lookup_message};
+
+    let loopback = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    let corpus = format!(
+        "{}/../../fuzz/corpus/read_route_lookup",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    for (seed, lookup) in [
+        (
+            "matched.bin",
+            Lookup {
+                destination: loopback,
+                arriving: None,
+                mark: Some(7),
+            },
+        ),
+        (
+            "refused.bin",
+            Lookup {
+                destination: loopback,
+                arriving: Some((u32::MAX - 1, IpAddr::V4(Ipv4Addr::new(192, 0, 2, 9)))),
+                mark: None,
+            },
+        ),
+    ] {
+        // The question as the fuzzer reads it: the destination, whether it
+        // arrives and is marked, the link, the source and the mark.
+        let mut question = Vec::new();
+        question.extend(Ipv4Addr::LOCALHOST.octets());
+        question.push(u8::from(lookup.arriving.is_some()) | (u8::from(lookup.mark.is_some()) << 1));
+        let (link, source) = lookup
+            .arriving
+            .unwrap_or((0, IpAddr::V4(Ipv4Addr::UNSPECIFIED)));
+        question.extend(link.to_ne_bytes());
+        let IpAddr::V4(source) = source else {
+            panic!("an IPv4 source");
+        };
+        question.extend(source.octets());
+        question.extend(lookup.mark.unwrap_or(0).to_ne_bytes());
+        let socket = route();
+        let request = Requests::default().framed(
+            RouteNetlinkMessage::GetRoute(lookup_message(&lookup)),
+            NLM_F_ACK,
+        );
+        atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
+            .expect("sent");
+        let mut buffer = vec![0; 64 * 1024];
+        let (size, _) = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty())
+            .expect("the kernel's answer, queued before this receive");
+        let datagram = &buffer[..size];
+        // What an answer says, read as the first request of a socket's,
+        // which the seed's answer is: the kernel's refusal, or the route
+        // that matched -- for the loopback's address, the local table's
+        // route of type local, said of `main` where the namespace has no
+        // rule of its own, as the kernel then keeps the two tables merged.
+        let said = |answered: &[u8]| -> String {
+            let mut answer = Requests::default()
+                .framed(
+                    RouteNetlinkMessage::GetRoute(lookup_message(&lookup)),
+                    NLM_F_ACK,
+                )
+                .answer();
+            let mut routes = Vec::new();
+            let read = answer.read(answered, |message: RouteNetlinkMessage| {
+                if let RouteNetlinkMessage::NewRoute(message) = message {
+                    routes.extend(atomos_netlink::route::route(&message));
+                }
+            });
+            match (read, routes.as_slice()) {
+                (Err(refused), _) => format!("refused, errno {:?}", refused.errno()),
+                (Ok(Heard::Continues), [route])
+                    if route.destination.address() == loopback
+                        && route.kind == 2
+                        && matches!(route.table, 254 | 255) =>
+                {
+                    "the local route of the loopback's address".to_owned()
+                }
+                (heard, routes) => format!("{heard:?}: {routes:?}"),
+            }
+        };
+        let answered = said(datagram);
+        assert_eq!(
+            answered,
+            if lookup.arriving.is_some() {
+                format!("refused, errno {:?}", Some(Errno::NODEV.raw_os_error()))
+            } else {
+                "the local route of the loopback's address".to_owned()
+            },
+            "{seed}"
+        );
+        // The seed: the question and the answer, held as what they say --
+        // the answer's sequence number and port are the socket's own.
+        atomos_testkit::golden::held_by(
+            format!("{corpus}/{seed}"),
+            [question.as_slice(), datagram].concat(),
+            |kept| {
+                let (asked, kept) = kept.split_at_checked(question.len())?;
+                let kept = said(kept);
+                Some(if asked == question.as_slice() && kept == answered {
+                    atomos_testkit::golden::Judged::Alike(format!("{seed}: {answered}"))
+                } else {
+                    atomos_testkit::golden::Judged::Differs(format!(
+                        "{seed}: the seed says {kept}, the kernel {answered}"
+                    ))
+                })
+            },
+        );
+    }
+}

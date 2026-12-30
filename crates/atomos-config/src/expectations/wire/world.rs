@@ -89,6 +89,11 @@ pub struct World {
     /// The other members of its cluster (decision 0148), by name: a test
     /// that boots them beside it takes one away a while.
     pub members: Vec<String>,
+    /// Each prefix a tunnel of the machine carries, with the tunnel's
+    /// interface ([`Config::carried`]): what a test's hostile DHCP server
+    /// aims its routes at (attack-r7-1), which none may carry past the
+    /// tunnel.
+    pub carried: Vec<(String, String)>,
 }
 
 /// A file an operator's test places on the machine just before it is asked
@@ -472,6 +477,7 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                     .push(fixture_read(index + 1, [claim, to, mode, owner])?);
             }
             (Kind::Member, [name]) => read.members.push(name.clone()),
+            (Kind::Carried, [tunnel, net]) => read.carried.push((tunnel.clone(), net.clone())),
             (Kind::Vault, [way]) => read.vault = Some(vault_read(index + 1, way)?),
             // A mount found by neither a label nor a UUID.
             _ => {
@@ -658,7 +664,10 @@ fn page_read(
 /// aside -- the tunnel's profile as the build bound the machine with it, or
 /// `-`, which the world joins through
 /// the tunnel and the prober stands on as a device does (Q-159), and which a
-/// test image lets the test's own device in by (Q-251); for a domain kept by
+/// test image lets the test's own device in by (Q-251); for each prefix a
+/// tunnel of the machine carries ([`Config::carried`]), `carried`, the
+/// tunnel's interface and the prefix, which a test's hostile DHCP server
+/// aims its routes at (attack-r7-1); for a domain kept by
 /// `dyndns`, `dyndns`, the protocol, the server, the domain, the account or
 /// the key's name, the vault entry the secret is in, and `address_from` or
 /// `-`, which the prober stands for the provider of (Q-135) -- where the
@@ -705,6 +714,15 @@ pub fn world(config: &Config) -> String {
         world_line(&mut out, Kind::Clock, &[server]);
     }
     tunnels(&mut out, config);
+    for tunnel in config.tunnelled() {
+        for prefix in &tunnel.prefixes {
+            world_line(
+                &mut out,
+                Kind::Carried,
+                &[&tunnel.interface, &prefix.to_string()],
+            );
+        }
+    }
     kept_with(&mut out, config);
     fetched_by(&mut out, config);
     pulled_by(&mut out, config);

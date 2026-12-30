@@ -85,6 +85,71 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
     assert!(machines[2].links.is_empty(), "the desk is no end");
 }
 
+/// Verifies: REQ-NET-846 (attack-r7-1 item 1 and K6) -- each end's link carries the
+/// other site's networks, the one list its routes and the firewall's
+/// refusal are written from, and the other end's fixed address it dials
+/// lies outside every one of them: the far end's networks overlap none of
+/// its own (coherence's `networks_do_not_overlap`), and the address is its
+/// exposed network's, which it provides to nobody -- so the tunnel's own
+/// datagrams never match the tunnel's table. Technique: partition (a
+/// dialling end, an answering end). Oracle: specification.
+#[test]
+fn a_link_carries_the_other_site_and_its_other_end_is_reached_outside_it() {
+    use atomos_config::schema::networks::Carried;
+
+    let machines = two_sites(
+        LINKED,
+        &router("lan-ber", "uplink-ber", "dhcp"),
+        &router(
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
+    )
+    .expect("the sites assemble");
+    let prefix = |written: &str| written.parse().expect("a prefix");
+    assert_eq!(
+        machines[0].carried(),
+        [Carried {
+            interface: "ber-ham".to_owned(),
+            prefixes: vec![prefix("192.168.20.0/24")],
+            beside: Vec::new(),
+        }]
+    );
+    assert_eq!(machines[0].tunnels(), ["ber-ham"]);
+    assert_eq!(
+        machines[1].carried(),
+        [Carried {
+            interface: "ber-ham".to_owned(),
+            prefixes: vec![prefix("192.168.10.0/24")],
+            beside: Vec::new(),
+        }]
+    );
+    assert!(machines[2].carried().is_empty(), "the desk carries nothing");
+    for machine in &machines {
+        for link in &machine.links {
+            let Some(host) = link
+                .peer
+                .endpoint
+                .as_deref()
+                .and_then(|endpoint| endpoint.rsplit_once(':'))
+                .and_then(|(host, _)| host.parse::<std::net::IpAddr>().ok())
+            else {
+                continue;
+            };
+            assert!(
+                machine
+                    .carried()
+                    .iter()
+                    .flat_map(|tunnel| &tunnel.prefixes)
+                    .all(|carried| !carried.contains(host)),
+                "{host} in {:?}",
+                machine.carried()
+            );
+        }
+    }
+}
+
 #[test]
 fn an_end_with_no_fixed_address_is_dialled_at_the_domain_its_dyndns_keeps() {
     // Hamburg's provider hands it its address, and `dyndns` keeps the
@@ -105,6 +170,120 @@ fn an_end_with_no_fixed_address_is_dialled_at_the_domain_its_dyndns_keeps() {
     );
     // Hamburg dials nobody: Berlin keeps no name of its own pointing at it.
     assert_eq!(machines[1].links[0].peer.endpoint, None);
+}
+
+/// Verifies: REQ-NET-847 -- what a link carries, sent by the end's way out
+/// by force, is claimed refused there: one datagram to the other end's
+/// address from a socket bound to the way out. Technique: scenario (the
+/// two sites of the links' fixture). Oracle: specification (the claim's
+/// kind, `sent-refused`).
+#[test]
+fn what_a_link_carries_is_claimed_refused_on_the_end_s_way_out() {
+    use atomos_config::expectations::Check;
+
+    let machines = two_sites(
+        LINKED,
+        &router("lan-ber", "uplink-ber", "dhcp"),
+        &router(
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
+    )
+    .expect("the sites assemble");
+    let claims = atomos_config::expectations::derive(&machines[0]);
+    let sealed = claims
+        .iter()
+        .find(|claim| claim.id == "links:sealed/ber-ham")
+        .expect("the claim");
+    assert_eq!(
+        sealed.check,
+        Check::SentRefused {
+            link: "uplink-ber".to_owned(),
+            destination: std::net::Ipv4Addr::new(192, 168, 20, 1),
+        }
+    );
+}
+
+/// Verifies: REQ-NET-845, REQ-NET-846 -- a link's prefixes are claimed
+/// answered by its own table, whatever metric its writer gives them, and
+/// broken by develop's form: the link's rule taken away and its prefixes
+/// in `main` at NetworkManager's metric; and its other end claimed let in
+/// from exactly the networks it provides, broken by a peer let in from
+/// more through the profile. Technique: scenario (the two sites of the
+/// links' fixture). Oracle: specification (the table and the rule the
+/// network plan's one function gives the first tunnel, 3000 and 31000;
+/// the claims' kinds).
+#[test]
+fn a_link_s_table_and_its_other_end_s_prefixes_are_claimed_and_broken_as_develop_wrote_them() {
+    use atomos_config::expectations::{Breaker, Check};
+
+    let machines = two_sites(
+        LINKED,
+        &router("lan-ber", "uplink-ber", "dhcp"),
+        &router(
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
+    )
+    .expect("the sites assemble");
+    assert_eq!(machines[0].tunnel_routing("ber-ham"), Some((3000, 31_000)));
+    assert_eq!(machines[0].tunnel_routing("uplink-ber"), None);
+    let claims = atomos_config::expectations::derive(&machines[0]);
+    let claim = |id: &str| {
+        claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id} is claimed"))
+    };
+    let tabled = claim("links:tabled/ber-ham");
+    let Check::Routed { asked } = &tabled.check else {
+        panic!("{:?}", tabled.check);
+    };
+    assert_ne!(asked.len(), 0, "{tabled:?}");
+    for lookup in asked {
+        assert_eq!(
+            (lookup.leaves.as_str(), lookup.found, &lookup.arriving),
+            ("ber-ham", Some((3000, None)), &None),
+            "{lookup:?}"
+        );
+    }
+    assert_eq!(
+        tabled.breaker,
+        Breaker::Commands {
+            breaks:
+                "ip rule del priority 31000 && ip route add 192.168.20.0/24 dev ber-ham metric 50"
+                    .to_owned(),
+            mends: "ip route del 192.168.20.0/24 dev ber-ham metric 50 && ip rule add priority \
+                    31000 table 3000 proto static"
+                .to_owned(),
+        }
+    );
+    let allowed = claim("links:allowed/ber-ham");
+    assert!(
+        matches!(
+            &allowed.check,
+            Check::WireguardPeer { device, exactly: true, allowed, .. }
+                if device == "ber-ham" && allowed == &["192.168.20.0/24".to_owned()]
+        ),
+        "{:?}",
+        allowed.check
+    );
+    let Breaker::Commands { breaks, mends } = &allowed.breaker else {
+        panic!("{:?}", allowed.breaker);
+    };
+    let file = "/etc/NetworkManager/system-connections/ber-ham.nmconnection";
+    assert!(
+        breaks.contains(&format!(";{};", atomos_config::expectations::LINK_BEYOND))
+            && breaks.contains(file)
+            && breaks.ends_with("nmcli connection up ber-ham"),
+        "{breaks}"
+    );
+    assert!(
+        mends.contains(file) && mends.ends_with("nmcli connection up ber-ham"),
+        "{mends}"
+    );
 }
 
 #[test]
@@ -135,6 +314,9 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
             "links:peer/ber-ham",
             "links:routed/ber-ham",
             "links:carries/ber-ham",
+            "links:sealed/ber-ham",
+            "links:tabled/ber-ham",
+            "links:allowed/ber-ham",
         ]
     );
     // Its reverse path is the firewall's to filter loosely, and to claim.

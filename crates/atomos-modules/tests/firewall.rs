@@ -434,6 +434,8 @@ fn closing() -> atomos_modulekit::step::Step {
             "close everything",
             atomos_modulekit::limit::Limit::minutes(1),
         ))
+        .with("carried", "")
+        .with("carried_sent", "")
         .with("openings", "")
         .with("named_limits", "")
         .with("guards", "")
@@ -572,6 +574,45 @@ fn joined_router() -> Case {
          branch-office\n          address: 192.168.10.20\n          key: \
          AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
     )
+}
+
+/// Verifies: REQ-NET-847 -- beside a wire whose tunnel carries its peers'
+/// addresses, an administrator's way in on the wire is proven over the
+/// wire's clients alone: the answer to a peer leaves by the tunnel, never
+/// by the wire, so the proof of the way in (V2) does not ask it of the
+/// wire, and the ruleset that drops it there is built. Technique: scenario
+/// (an access beside a wire, `ssh` reachable from its network). Oracle: the
+/// build's proof, which refuses a ruleset it refutes.
+#[test]
+fn an_administrator_s_way_in_beside_a_tunnel_is_proven_without_its_peers() {
+    let ruleset = joined_router()
+        .machine_with(
+            "dns:\n",
+            "users:\n  - name: nick\n    service: false\nssh:\n  reachable_from: [private]\n  \
+             users:\n    - user: nick\n      keys:\n        - ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\ndns:\n",
+        )
+        .rules();
+    assert!(
+        ruleset.contains(
+            "ip daddr { 192.168.10.20/32 } oifname != { \"lo\", \"private-wg\" } counter drop"
+        ),
+        "{ruleset}"
+    );
+    // The one rule of `output` that names the tunnel, which
+    // `wireguard:sealed`'s breaker takes out by the name.
+    let output = &ruleset[ruleset
+        .find("type filter hook output priority filter;")
+        .expect("the output chain")..];
+    let output = &output[..output.find("\n\t}").expect("its end")];
+    assert_eq!(
+        output
+            .lines()
+            .filter(|line| line.contains("\"private-wg\"") && !line.trim_start().starts_with('#'))
+            .count(),
+        1,
+        "{output}"
+    );
 }
 
 #[test]
@@ -1907,6 +1948,203 @@ fn a_link_s_networks_cross_it_both_ways_and_its_other_end_asks_whether_it_carrie
         !written.contains("oifname \"ber-ham\" masquerade"),
         "{written}"
     );
+}
+
+/// Verifies: REQ-NET-847 (attack-r7-1 item 5, form (b)) -- what a link carries leaves by
+/// it alone: the firewall drops a packet to the other site's networks on
+/// every other link, sent by this machine and forwarded from a client, the
+/// same rule first in the `output` and the `forward` chain, before a
+/// conversation's packets are let through. A tunnel not up -- its key not
+/// yet answered, its profile down -- leaks nothing by a DHCP lease's route
+/// or a way out's default. Technique: equivalence partitioning (sent,
+/// forwarded; by the tunnel, by the way out; inside the carried prefix and
+/// outside it). Oracle: `atomos_ruleset`'s evaluation of the ruleset as
+/// written.
+#[test]
+fn what_a_link_carries_leaves_by_it_alone_sent_or_forwarded() {
+    use atomos_ruleset::evaluation::Fate;
+
+    let written = rules(&common::built_assembled(common::linked_router()).image);
+    let rule = "\t\t# What the tunnel ber-ham carries leaves by it alone.\n\t\tip daddr { \
+                192.168.20.0/24 } oifname != \"ber-ham\" counter drop\n";
+    // Sent, the machine's own addresses are reached by the loopback.
+    let sent = "\t\t# What the tunnel ber-ham carries leaves by it alone.\n\t\tip daddr { \
+                192.168.20.0/24 } oifname != { \"lo\", \"ber-ham\" } counter drop\n";
+    for (hook, rule) in [
+        (
+            "\t\ttype filter hook forward priority filter; policy drop;\n",
+            rule,
+        ),
+        (
+            "\t\ttype filter hook output priority filter; policy accept;\n",
+            sent,
+        ),
+    ] {
+        assert!(
+            written.contains(&format!("{hook}{rule}")),
+            "first after {hook:?}:\n{written}"
+        );
+    }
+    // The one rule of `output` that names the link, which `links:sealed`'s
+    // breaker takes out by the name.
+    let output = &written[written
+        .find("type filter hook output priority filter;")
+        .expect("the output chain")..];
+    let output = &output[..output.find("\n\t}").expect("its end")];
+    assert_eq!(
+        output
+            .lines()
+            .filter(|line| line.contains("\"ber-ham\"") && !line.trim_start().starts_with('#'))
+            .count(),
+        1,
+        "{output}"
+    );
+    let forward = written.find("hook forward").expect("the forward chain");
+    let established = forward
+        + written[forward..]
+            .find("ct state established,related accept")
+            .expect("a conversation's packets");
+    assert!(
+        forward + written[forward..].find(rule).expect("the rule") < established,
+        "{written}"
+    );
+    let dropped = |fates: &[Fate]| {
+        !fates.is_empty() && fates.iter().all(|fate| matches!(fate, Fate::Dropped(_)))
+    };
+    // Sent by the machine: by the way out, dropped; by the tunnel, through;
+    // the internet by the way out, through.
+    assert!(dropped(&fates(
+        &written,
+        None,
+        ("uplink-ber", "192.168.20.5")
+    )));
+    assert!(
+        fates(&written, None, ("ber-ham", "192.168.20.5"))
+            .iter()
+            .all(|fate| *fate == Fate::Accepted)
+    );
+    assert!(
+        fates(&written, None, ("uplink-ber", "9.9.9.9"))
+            .iter()
+            .all(|fate| *fate == Fate::Accepted)
+    );
+    // Forwarded from a client of lan-ber: by the way out, dropped, whatever
+    // state its conversation is in; by the tunnel, let through.
+    let client = Some(("lan-ber", "192.168.10.50"));
+    assert!(dropped(&fates(
+        &written,
+        client,
+        ("uplink-ber", "192.168.20.5")
+    )));
+    assert!(fates(&written, client, ("ber-ham", "192.168.20.5")).contains(&Fate::Accepted));
+    // A network of its own carries the machine's own address on it: what
+    // the machine sends there reaches itself by the loopback, and a peer
+    // by the tunnel alone.
+    let own = tunnelled().rules();
+    assert!(
+        fates(&own, None, ("lo", "10.99.0.1"))
+            .iter()
+            .all(|fate| *fate == Fate::Accepted),
+        "{own}"
+    );
+    assert!(
+        fates(&own, None, ("vpn", "10.99.0.2"))
+            .iter()
+            .all(|fate| *fate == Fate::Accepted)
+    );
+    assert!(dropped(&fates(&own, None, ("external", "10.99.0.2"))));
+}
+
+/// What becomes of a packet to `address` leaving by `leaving` under
+/// `ruleset`, as `atomos_ruleset`'s evaluation says it: sent by the machine
+/// where `from` is none, else forwarded from `from`'s interface and source;
+/// every fate it may meet in any state of its conversation, below every
+/// limit.
+fn fates(
+    ruleset: &str,
+    from: Option<(&str, &str)>,
+    (leaving, address): (&str, &str),
+) -> Vec<atomos_ruleset::evaluation::Fate> {
+    use atomos_ruleset::evaluation::{Evaluation, Load};
+    use atomos_ruleset::rules::{self, Interval, families, protocols};
+    use atomos_ruleset::space::{
+        Atoms, Boundaries, Dimension, NO_INTERFACE, destination, reverse_path,
+    };
+
+    let at = |text: &str| -> Interval {
+        Interval::of(u32::from(text.parse::<std::net::Ipv4Addr>().expect("an address")).into())
+    };
+    let (arriving, source) = from.unwrap_or(("", "192.168.10.1"));
+    let mut names = vec![leaving.to_owned()];
+    names.extend(from.map(|(interface, _)| interface.to_owned()));
+    let read = rules::read(ruleset).expect("the ruleset reads");
+    let evaluation = Evaluation::new(
+        &read,
+        &[],
+        &Boundaries {
+            accounts: Vec::new(),
+            names,
+            intervals: vec![
+                (Dimension::Ipv4Source, at(source)),
+                (Dimension::Ipv4Destination, at(address)),
+                (Dimension::Protocol, Interval::of(protocols::UDP)),
+                (Dimension::DestinationPort, Interval::of(443)),
+                (Dimension::OriginalDestinationPort, Interval::of(443)),
+            ],
+        },
+    )
+    .expect("the evaluation models the ruleset");
+    let space = evaluation.space();
+    let point = |dimension, value: u128| space.covering(dimension, &[Interval::of(value)]);
+    let arrived = if from.is_some() {
+        space.matching(arriving)
+    } else {
+        Atoms::only(space.size(Dimension::InputInterface), NO_INTERFACE)
+    };
+    let class = space
+        .everything()
+        .narrowed(Dimension::InputInterface, &arrived)
+        .narrowed(Dimension::OutputInterface, &space.matching(leaving))
+        .narrowed(
+            Dimension::Destination,
+            &point(Dimension::Destination, destination::REMOTE),
+        )
+        .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))
+        .narrowed(Dimension::Flags, &point(Dimension::Flags, 0))
+        .narrowed(Dimension::Direction, &point(Dimension::Direction, 0))
+        .narrowed(
+            Dimension::ReversePath,
+            &point(Dimension::ReversePath, reverse_path::STRICT),
+        )
+        .narrowed(Dimension::Source, &point(Dimension::Source, 1))
+        .narrowed(Dimension::Fragment, &point(Dimension::Fragment, 0))
+        .narrowed(
+            Dimension::Protocol,
+            &point(Dimension::Protocol, protocols::UDP),
+        )
+        .narrowed(
+            Dimension::DestinationPort,
+            &point(Dimension::DestinationPort, 443),
+        )
+        .narrowed(
+            Dimension::OriginalDestinationPort,
+            &point(Dimension::OriginalDestinationPort, 443),
+        )
+        .narrowed(
+            Dimension::Ipv4Source,
+            &space.covering(Dimension::Ipv4Source, &[at(source)]),
+        )
+        .narrowed(
+            Dimension::Ipv4Destination,
+            &space.covering(Dimension::Ipv4Destination, &[at(address)]),
+        );
+    assert!(!class.is_empty(), "a packet to evaluate");
+    let outcomes = if from.is_some() {
+        evaluation.arriving(&class, Load::Within)
+    } else {
+        evaluation.sending(&class, Load::Within)
+    };
+    outcomes.into_iter().map(|outcome| outcome.fate).collect()
 }
 
 /// That nftables, Debian's pinned (decision 0077), asked to check `written`,

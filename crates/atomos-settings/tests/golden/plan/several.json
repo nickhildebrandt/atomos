@@ -264,9 +264,23 @@
       "link": "spare",
       "table": 1005,
       "metric": 500
+    },
+    {
+      "destination": "10.99.0.0/24",
+      "gateway": null,
+      "link": "vpn",
+      "table": 3000,
+      "metric": 0
     }
   ],
   "rules": [
+    {
+      "family": "ipv4",
+      "priority": 31000,
+      "table": 3000,
+      "mark": null,
+      "suppress_prefix_length": null
+    },
     {
       "family": "ipv4",
       "priority": 33001,

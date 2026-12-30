@@ -16,29 +16,6 @@ use super::{
     Carriage, POD_RANGE, PODS_BRIDGE, TRANSLATED, interfaces, named, pairs, pods_crossings,
 };
 
-/// What each link between sites (Q-274) forwards, written to `out`: what
-/// this end's networks send to the other site's, and what the other site's
-/// send to them -- by address, as the tunnel lets in nothing else from the
-/// other end.
-fn links_forwarding(config: &Config, out: &mut String) {
-    for link in &config.links {
-        let theirs = link.peer.carries.join(", ");
-        let _ = writeln!(
-            out,
-            "\n\t\t# The link {} to {}: its networks and these, both ways.",
-            link.name, link.peer.name
-        );
-        for own in &link.sends {
-            let _ = writeln!(
-                out,
-                "\t\tiifname \"{own}\" oifname \"{}\" ip daddr {{ {theirs} }} accept\n\
-                 \t\tiifname \"{}\" oifname \"{own}\" ip saddr {{ {theirs} }} accept",
-                link.name, link.name
-            );
-        }
-    }
-}
-
 /// What a member of a cluster (decision 0148) forwards, written to `out`:
 /// its pods reach each other -- on this machine, across its bridge, and on
 /// the others, through the pods' tunnel -- and the API servers of the other
@@ -134,7 +111,7 @@ pub(super) fn forwarding(config: &Config) -> String {
         }
     }
 
-    links_forwarding(config, &mut out);
+    super::tunnels::links_forwarding(config, &mut out);
     pods_forwarding(config, &mut out);
 
     // A network's clients are kept apart (Q-492) -- WireGuard's peers among

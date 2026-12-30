@@ -17,25 +17,24 @@
 //! process's user and group are mapped to themselves alone, so no
 //! subordinate ID is asked for (ci/machine-bound.tsv holds no row of it).
 
+mod common;
+
 use std::net::{IpAddr, Ipv4Addr};
-use std::os::fd::OwnedFd;
 
 use atomos_netlink::route::KernelNeighbour;
 use atomos_netlink::{
-    AddressFamily, Heard, InfoData, InfoKind, InfoVeth, LinkAttribute, LinkFlags, LinkInfo,
-    LinkMessage, NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NeighbourAddress,
-    NeighbourAttribute, NeighbourFlags, NeighbourMessage, NeighbourState, Requests,
-    RouteNetlinkMessage,
+    AddressFamily, InfoData, InfoKind, InfoVeth, LinkAttribute, LinkFlags, LinkInfo, LinkMessage,
+    NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE, NeighbourAddress, NeighbourAttribute, NeighbourFlags,
+    NeighbourMessage, NeighbourState, RouteNetlinkMessage,
 };
 use atomos_node::isolation::evidence::{self, Change, Findings};
 use atomos_node::isolation::kernel::{self, Announcements};
 use atomos_node::isolation::program::{Machine, Observer};
 use atomos_node::isolation::settings::{Kept, Settings};
-use atomos_syscall::net::netlink::SocketAddrNetlink;
-use atomos_syscall::net::{RecvFlags, Waiting};
-use atomos_syscall_process::thread::UnshareFlags;
 use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::timeout::Timeout;
+
+use common::{Rtnetlink, entered};
 
 /// The provider's address on every test's network.
 const PROVIDER: Ipv4Addr = Ipv4Addr::new(192, 168, 10, 1);
@@ -45,85 +44,6 @@ const PROVIDER_HARDWARE: [u8; 6] = [0x02, 0, 0, 0, 0x10, 0x01];
 
 /// A peer's.
 const PEER_HARDWARE: [u8; 6] = [0x02, 0, 0, 0, 0x10, 0x17];
-
-/// The kernel of the namespace, asked over route netlink, each request's
-/// acknowledgement read by the one reading of netlink (decision 0312).
-struct Rtnetlink {
-    socket: OwnedFd,
-    requests: Requests,
-}
-
-impl Rtnetlink {
-    fn new() -> Result<Self, String> {
-        let socket = atomos_syscall::net::netlink::socket(
-            atomos_syscall::net::netlink::ROUTE,
-            Waiting::Blocks,
-        )
-        .map_err(|errno| format!("a route netlink socket: {}", atomos_error::said(&errno)))?;
-        Ok(Self {
-            socket,
-            requests: Requests::default(),
-        })
-    }
-
-    /// `message` asked with `flags`, and its acknowledgement read: the
-    /// kernel's refusal said as `what`'s.
-    fn requested(
-        &mut self,
-        message: RouteNetlinkMessage,
-        flags: u16,
-        what: &str,
-    ) -> Result<(), String> {
-        let request = self.requests.framed(message, NLM_F_ACK | flags);
-        atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
-            .map_err(|errno| format!("{what}: {}", atomos_error::said(&errno)))?;
-        let mut answer = request.answer();
-        let mut heard = vec![0; 8192];
-        loop {
-            let (size, _) = atomos_syscall::net::recv(&self.socket, &mut heard, RecvFlags::empty())
-                .map_err(|errno| format!("{what}: {}", atomos_error::said(&errno)))?;
-            match answer.read(&heard[..size], |_: RouteNetlinkMessage| {}) {
-                Ok(Heard::Acknowledged) => return Ok(()),
-                Ok(_) => {}
-                Err(error) => return Err(format!("{what}: {}", atomos_error::said(&error))),
-            }
-        }
-    }
-}
-
-/// The process given a user and a network namespace of its own, its user
-/// and group mapped to themselves: what a process with one thread may --
-/// and IPv6 off on every card made in it, so that its neighbour table holds
-/// what the tests write alone: a card that is up and has a carrier ([`wire`])
-/// otherwise holds an entry for each IPv6 multicast group it sends to
-/// (seen on a build VM as 201 of the 200 neighbours written dumped).
-fn entered() -> Result<(), String> {
-    let (user, group) = (
-        atomos_syscall::process::geteuid().as_raw(),
-        atomos_syscall::process::getegid().as_raw(),
-    );
-    atomos_syscall_process::thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNET).map_err(
-        |errno| {
-            format!(
-                "a user and a network namespace: {}",
-                atomos_error::said(&errno)
-            )
-        },
-    )?;
-    for (file, written) in [
-        ("/proc/self/setgroups", "deny".to_owned()),
-        ("/proc/self/uid_map", format!("{user} {user} 1")),
-        ("/proc/self/gid_map", format!("{group} {group} 1")),
-        (
-            "/proc/sys/net/ipv6/conf/default/disable_ipv6",
-            "1".to_owned(),
-        ),
-    ] {
-        std::fs::write(file, written)
-            .map_err(|error| format!("{file}: {}", atomos_error::said(&error)))?;
-    }
-    Ok(())
-}
 
 /// A wire of the test's own: the card `name` and its other end,
 /// `<name>-p`, both up, the other end first; the card's index.

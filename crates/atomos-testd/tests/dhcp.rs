@@ -114,10 +114,10 @@ fn a_client_without_an_address_is_answered_on_its_network_and_never_by_the_way_o
     };
     // On a namespace of one wire, with no route at all, as the prober runs
     // it: handed the address.
-    assert_eq!(said("alone"), "10.88.0.2", "{steps}");
+    assert_eq!(said("alone"), "acknowledged 10.88.0.2", "{steps}");
     // Beside a way out that holds the default route, as a breaker runs it
     // on a router: handed it all the same, on its own network.
-    assert_eq!(said("beside"), "10.88.0.2", "{steps}");
+    assert_eq!(said("beside"), "acknowledged 10.88.0.2", "{steps}");
     // A client of the other network asks: handed nothing, and nothing sent
     // onto the server's own network for it.
     assert_eq!(said("elsewhere"), "none 0", "{steps}");

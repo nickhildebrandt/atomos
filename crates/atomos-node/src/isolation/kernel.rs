@@ -8,6 +8,10 @@
 //! asked for either, and nothing is written: the table is the kernel's, and
 //! the observer only reads it (research network-isolation §6.1).
 //!
+//! The dump ([`dumped`]) and the waiting ([`Announcements::of`]) are said
+//! of any of the kernel's tables and groups: the observer of overlaps reads
+//! the machine's addresses by them ([`crate::overlap::kernel`]).
+//!
 //! A dump is asked on a socket of its own, which never waits: the kernel
 //! queues the first part of its answer within the `sendto` that asks for it
 //! and each further part within the receive before it (`netlink_dump`), so
@@ -29,6 +33,28 @@ use atomos_syscall_process::Errno;
 /// `RTMGRP_NEIGH`: the group the kernel announces each neighbour added,
 /// changed or removed to (rtnetlink(7)).
 pub const NEIGHBOURS: u32 = 0x4;
+
+/// A group of the kernel's announcements, and what each call on it is
+/// named in a refusal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Group {
+    /// Its bit, as `nl_groups` takes it (rtnetlink(7)'s `RTMGRP_*`).
+    pub bits: u32,
+    /// The joining of it, named.
+    pub joining: &'static str,
+    /// A wait on it, named.
+    pub waiting: &'static str,
+    /// A read of what it announced, named.
+    pub reading: &'static str,
+}
+
+/// The neighbours' announcements ([`NEIGHBOURS`]).
+pub const NEIGHBOUR_CHANGES: Group = Group {
+    bits: NEIGHBOURS,
+    joining: "joining the neighbours' announcements",
+    waiting: "waiting for the neighbours' announcements",
+    reading: "reading the neighbours' announcements",
+};
 
 /// The most one datagram of a dump holds: the kernel fills a dump's
 /// datagram to 32 KiB at most (`netlink_dump`), which this room holds
@@ -53,10 +79,10 @@ pub enum Error {
         errno: Errno,
     },
     /// The kernel's answer could not be read, or it refused the dump.
-    #[error("the kernel's neighbour table cannot be read")]
+    #[error("the kernel's answer to a dump of its table cannot be read")]
     Unread(#[source] atomos_netlink::Error),
     /// The kernel changed the table during every dump of it.
-    #[error("the kernel's neighbour table changed during every dump of it")]
+    #[error("the kernel's table changed during every dump of it")]
     Unsettled(#[source] atomos_netlink::Interrupted),
     /// An answer the kernel stopped before its end.
     #[error("the kernel's answer to a dump stopped before its end")]
@@ -82,6 +108,30 @@ fn refused(call: &'static str) -> impl FnOnce(Errno) -> Error {
 ///
 /// [`Error`]: what the kernel refused, or an answer it did not end.
 pub fn neighbours() -> Result<Vec<KernelNeighbour>, Error> {
+    dumped(
+        || RouteNetlinkMessage::GetNeighbour(NeighbourMessage::default()),
+        (
+            "asking for the neighbour table",
+            "reading the neighbour table",
+        ),
+        read,
+    )
+}
+
+/// Every object of one of the kernel's tables now: `asked` dumped, each
+/// datagram of the answer read into the objects by `read`, which says
+/// whether the dump is done -- asked again, whole, where the kernel changed
+/// the table during it. `asking` and `reading` name the dump's two calls
+/// in a refusal.
+///
+/// # Errors
+///
+/// [`Error`]: what the kernel refused, or an answer it did not end.
+pub fn dumped<T>(
+    asked: impl Fn() -> RouteNetlinkMessage,
+    (asking, reading): (&'static str, &'static str),
+    read: impl Fn(&mut Answer, &[u8], &mut Vec<T>) -> Result<bool, atomos_netlink::Error>,
+) -> Result<Vec<T>, Error> {
     let socket =
         atomos_syscall::net::netlink::socket(atomos_syscall::net::netlink::ROUTE, Waiting::Returns)
             .map_err(refused("a route netlink socket"))?;
@@ -90,17 +140,14 @@ pub fn neighbours() -> Result<Vec<KernelNeighbour>, Error> {
     let mut requests = Requests::default();
     let mut buffer = vec![0_u8; DATAGRAM];
     atomos_netlink::redumped(|| {
-        let request = requests.framed(
-            RouteNetlinkMessage::GetNeighbour(NeighbourMessage::default()),
-            NLM_F_DUMP,
-        );
+        let request = requests.framed(asked(), NLM_F_DUMP);
         atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
-            .map_err(refused("asking for the neighbour table"))?;
+            .map_err(refused(asking))?;
         let mut answer = request.answer();
         let mut found = Vec::new();
         loop {
             let read_now = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty());
-            let received = received(read_now.map(|(size, _)| size))?;
+            let received = received(read_now.map(|(size, _)| size), reading)?;
             if read(&mut answer, &buffer[..received], &mut found).map_err(Error::Unread)? {
                 return Ok((found, answer));
             }
@@ -110,16 +157,17 @@ pub fn neighbours() -> Result<Vec<KernelNeighbour>, Error> {
 
 /// What one read of a dump's socket gave: the size of the datagram read,
 /// or the end that never came -- the socket is not waited on, and the
-/// kernel queues a dump's datagrams before it is read.
+/// kernel queues a dump's datagrams before it is read. `reading` names the
+/// call in a refusal.
 ///
 /// # Errors
 ///
 /// [`Error::Unended`] where nothing was queued; what the kernel refused.
-fn received(read_now: Result<usize, Errno>) -> Result<usize, Error> {
+fn received(read_now: Result<usize, Errno>, reading: &'static str) -> Result<usize, Error> {
     match read_now {
         Ok(size) => Ok(size),
         Err(Errno::AGAIN) => Err(Error::Unended),
-        Err(errno) => Err(refused("reading the neighbour table")(errno)),
+        Err(errno) => Err(refused(reading)(errno)),
     }
 }
 
@@ -174,28 +222,41 @@ fn indexed(answered: Result<u32, Errno>) -> Result<Option<u32>, Error> {
     }
 }
 
-/// The kernel's announcements of the neighbour table's changes, joined.
+/// The kernel's announcements of a table's changes, joined: the neighbour
+/// table's, or another [`Group`]'s.
 #[derive(Debug)]
 pub struct Announcements {
     socket: OwnedFd,
+    group: Group,
 }
 
 impl Announcements {
-    /// Listening, before the table is first dumped: a change between the
-    /// two is announced rather than missed.
+    /// Listening to the neighbour table's changes, before the table is
+    /// first dumped: a change between the two is announced rather than
+    /// missed.
     ///
     /// # Errors
     ///
     /// What the kernel refused.
     pub fn joined() -> Result<Self, Error> {
+        Self::of(NEIGHBOUR_CHANGES)
+    }
+
+    /// Listening to `group`'s announcements, before its table is first
+    /// dumped.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel refused.
+    pub fn of(group: Group) -> Result<Self, Error> {
         let socket = atomos_syscall::net::netlink::socket(
             atomos_syscall::net::netlink::ROUTE,
             Waiting::Returns,
         )
         .map_err(refused("a route netlink socket"))?;
-        atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, NEIGHBOURS))
-            .map_err(refused("joining the neighbours' announcements"))?;
-        Ok(Self { socket })
+        atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, group.bits))
+            .map_err(refused(group.joining))?;
+        Ok(Self { socket, group })
     }
 
     /// Until the kernel announces a change of the table, or `longest`
@@ -214,12 +275,15 @@ impl Announcements {
     pub fn waited(&self, longest: Duration) -> Result<bool, Error> {
         let timeout = Timespec::from(longest);
         let mut watched = [PollFd::new(&self.socket, PollFlags::IN)];
-        let mut heard = polled(atomos_syscall::event::poll(&mut watched, Some(&timeout)))?;
+        let mut heard = polled(
+            atomos_syscall::event::poll(&mut watched, Some(&timeout)),
+            self.group.waiting,
+        )?;
         let mut queue = vec![0_u8; DATAGRAM];
         for _ in 0..DRAINED {
             let read_now =
                 atomos_syscall::net::recv(self.socket.as_fd(), &mut queue, RecvFlags::empty());
-            match drained(read_now.map(|(size, _)| size), heard) {
+            match drained(read_now.map(|(size, _)| size), heard, self.group.reading) {
                 ControlFlow::Continue(now) => heard = now,
                 ControlFlow::Break(answer) => return answer,
             }
@@ -229,31 +293,35 @@ impl Announcements {
 }
 
 /// What a wait on the announcements gave: whether one is queued -- or may
-/// be, after a signal, as a unit frozen and thawed sends.
+/// be, after a signal, as a unit frozen and thawed sends. `waiting` names
+/// the call in a refusal.
 ///
 /// # Errors
 ///
 /// What the kernel refused.
-fn polled(ready: Result<usize, Errno>) -> Result<bool, Error> {
+fn polled(ready: Result<usize, Errno>, waiting: &'static str) -> Result<bool, Error> {
     match ready {
         Ok(ready) => Ok(ready > 0),
         Err(Errno::INTR) => Ok(true),
-        Err(errno) => Err(refused("waiting for the neighbours' announcements")(errno)),
+        Err(errno) => Err(refused(waiting)(errno)),
     }
 }
 
 /// One read of the announcements' queue, after whether one was `heard`:
 /// read on, or the wait's answer -- every one read away, or some lost to a
-/// full queue, which says that the table changed.
-fn drained(read_now: Result<usize, Errno>, heard: bool) -> ControlFlow<Result<bool, Error>, bool> {
+/// full queue, which says that the table changed. `reading` names the call
+/// in a refusal.
+fn drained(
+    read_now: Result<usize, Errno>,
+    heard: bool,
+    reading: &'static str,
+) -> ControlFlow<Result<bool, Error>, bool> {
     match read_now {
         Ok(_) => ControlFlow::Continue(true),
         Err(Errno::INTR) => ControlFlow::Continue(heard),
         Err(Errno::NOBUFS) => ControlFlow::Break(Ok(true)),
         Err(Errno::AGAIN) => ControlFlow::Break(Ok(heard)),
-        Err(errno) => {
-            ControlFlow::Break(Err(refused("reading the neighbours' announcements")(errno)))
-        }
+        Err(errno) => ControlFlow::Break(Err(refused(reading)(errno))),
     }
 }
 
@@ -269,7 +337,13 @@ mod tests {
     };
     use atomos_syscall_process::Errno;
 
-    use super::{Announcements, Error, drained, indexed, neighbours, polled, read, received};
+    use super::{
+        Announcements, Error, NEIGHBOUR_CHANGES, drained, indexed, neighbours, polled, read,
+        received,
+    };
+
+    /// The neighbour table's read, named as a refusal names it.
+    const TABLE: &str = "reading the neighbour table";
 
     /// `messages` of the dump of sequence 1, as the kernel writes them.
     fn datagram(messages: Vec<NetlinkPayload<RouteNetlinkMessage>>) -> Vec<u8> {
@@ -355,10 +429,13 @@ mod tests {
     #[test]
     fn each_answer_of_the_kernel_is_taken_as_its_call_says() {
         let named = |error: Error| atomos_error::said(&error);
-        assert_eq!(received(Ok(40)).expect("read"), 40);
-        assert!(matches!(received(Err(Errno::AGAIN)), Err(Error::Unended)));
+        assert_eq!(received(Ok(40), TABLE).expect("read"), 40);
+        assert!(matches!(
+            received(Err(Errno::AGAIN), TABLE),
+            Err(Error::Unended)
+        ));
         assert!(
-            named(received(Err(Errno::NOMEM)).expect_err("refused"))
+            named(received(Err(Errno::NOMEM), TABLE).expect_err("refused"))
                 .contains("reading the neighbour table")
         );
         assert_eq!(indexed(Ok(3)).expect("asked"), Some(3));
@@ -367,38 +444,40 @@ mod tests {
             named(indexed(Err(Errno::INVAL)).expect_err("refused"))
                 .contains("naming an interface's index")
         );
-        assert!(polled(Ok(1)).expect("waited"));
-        assert!(!polled(Ok(0)).expect("waited"));
-        assert!(polled(Err(Errno::INTR)).expect("waited"));
+        assert!(polled(Ok(1), NEIGHBOUR_CHANGES.waiting).expect("waited"));
+        assert!(!polled(Ok(0), NEIGHBOUR_CHANGES.waiting).expect("waited"));
+        assert!(polled(Err(Errno::INTR), NEIGHBOUR_CHANGES.waiting).expect("waited"));
         assert!(
-            named(polled(Err(Errno::INVAL)).expect_err("refused"))
+            named(polled(Err(Errno::INVAL), NEIGHBOUR_CHANGES.waiting).expect_err("refused"))
                 .contains("waiting for the neighbours' announcements")
         );
         assert!(matches!(
-            drained(Ok(64), false),
+            drained(Ok(64), false, NEIGHBOUR_CHANGES.reading),
             ControlFlow::Continue(true)
         ));
         assert!(matches!(
-            drained(Err(Errno::INTR), false),
+            drained(Err(Errno::INTR), false, NEIGHBOUR_CHANGES.reading),
             ControlFlow::Continue(false)
         ));
         assert!(matches!(
-            drained(Err(Errno::INTR), true),
+            drained(Err(Errno::INTR), true, NEIGHBOUR_CHANGES.reading),
             ControlFlow::Continue(true)
         ));
         assert!(matches!(
-            drained(Err(Errno::NOBUFS), false),
+            drained(Err(Errno::NOBUFS), false, NEIGHBOUR_CHANGES.reading),
             ControlFlow::Break(Ok(true))
         ));
         assert!(matches!(
-            drained(Err(Errno::AGAIN), false),
+            drained(Err(Errno::AGAIN), false, NEIGHBOUR_CHANGES.reading),
             ControlFlow::Break(Ok(false))
         ));
         assert!(matches!(
-            drained(Err(Errno::AGAIN), true),
+            drained(Err(Errno::AGAIN), true, NEIGHBOUR_CHANGES.reading),
             ControlFlow::Break(Ok(true))
         ));
-        let ControlFlow::Break(Err(error)) = drained(Err(Errno::BADF), true) else {
+        let ControlFlow::Break(Err(error)) =
+            drained(Err(Errno::BADF), true, NEIGHBOUR_CHANGES.reading)
+        else {
             panic!("a refusal is the wait's answer");
         };
         assert!(named(error).contains("reading the neighbours' announcements"));

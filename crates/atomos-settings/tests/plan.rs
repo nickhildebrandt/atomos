@@ -20,25 +20,13 @@ use atomos_network_plan::{
     Addressing, BondMode, Country, InterfaceName, LinkKind, MacvlanMode, Plan, Renewal, Rule, Span,
     Veto, WORLD, WayOut, Work, read,
 };
-use atomos_settings::{Address, Declared, Mode, Place, Settings, plan, profiles};
+use atomos_settings::{Address, Declared, Mode, Settings, plan, profiles};
 use proptest::prelude::{Just, Strategy, prop_assert_eq, proptest};
 
 use common::machines::{
-    AWKWARD_SSIDS, LAPTOP, PHONE, bonded, declared, dialled, fixed, joined, joining, linked,
-    settings, slotted, tunnelled, uplink, wlan,
+    AWKWARD_SSIDS, LAPTOP, PHONE, bonded, declared, dialled, fixed, joined, joining, linked, nth,
+    planned, settings, slotted, tunnelled, uplink, wlan,
 };
-
-/// The place of the way out `nth` among several (Q-272), as the
-/// configuration derives one.
-fn nth(nth: u32) -> Place {
-    Place {
-        metric: nth * 100,
-        table: 1000 + nth,
-        neighbours: 33_000 + nth,
-        marked: 34_000 + nth,
-        in_its_place: 35_000 + nth,
-    }
-}
 
 /// A network of the gateway that is no way out, untagged on a socket of
 /// its own.
@@ -168,12 +156,6 @@ fn machines() -> Vec<(&'static str, Vec<Declared>, Settings)> {
         ("linked", linked(), settings("gw01")),
         ("several", rich, wired),
     ]
-}
-
-/// The plan of a machine that binds.
-fn planned(declared: &[Declared], settings: &Settings) -> Plan {
-    plan(declared, &[], settings, None)
-        .unwrap_or_else(|error| panic!("bound: {}", atomos_error::said(&error)))
 }
 
 #[test]

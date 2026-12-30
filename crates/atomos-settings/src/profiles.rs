@@ -51,6 +51,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_ip_address::Prefix;
 use atomos_network_plan::{Authentication, Renewal};
 
 use crate::{Bond, Mode, Settings};
@@ -164,6 +165,113 @@ pub struct Tunnel {
     pub peers: Vec<Peer>,
     /// For a link between sites (Q-274), the machine at its other end.
     pub to: Option<String>,
+    /// The prefixes it carries, as the configuration lists them
+    /// (`atomos_config::schema::Config::carried`): the routes of its table,
+    /// written once by both writers, never made of its peers' allowed
+    /// prefixes -- a link whose peers another program writes is routed all
+    /// the same.
+    pub carries: Vec<Prefix>,
+}
+
+/// Where a tunnel's routes are and when they are asked (attack-r7-1,
+/// `TunnelVision`, CVE-2024-3661): every prefix the tunnel carries in a
+/// table of its own, asked by a rule of its own before `main`. Within one
+/// table the longest prefix answers, so a DHCP lease's route in `main` -- a
+/// half of the tunnel's prefix by option 121, a host route into it, a
+/// `0.0.0.0/1` -- would carry the tunnel's traffic past it; rules are asked
+/// in order and the first table with a matching route answers, so no route
+/// of a table asked later does, however specific. A lease's routes are
+/// installed as the provider sends them and keep what is theirs: an address
+/// outside every tunnel's prefixes finds nothing in the tunnels' tables and
+/// passes on to the next rule, as if they were not there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Routing<'a> {
+    /// Its routing table: [`atomos_network_plan::TUNNEL_TABLES`] and its
+    /// place among the machine's tunnels, in the order of their interfaces'
+    /// names.
+    pub table: u32,
+    /// The priority of the rule that asks its table:
+    /// [`atomos_network_plan::RULE_TUNNELS`] and its place among the
+    /// machine's tunnels.
+    pub priority: u32,
+    /// The routes of its table, each a prefix it carries on its interface.
+    pub routes: &'a [Prefix],
+}
+
+impl Tunnel {
+    /// Its [`Routing`], `index` among the machine's tunnels, from 0: the one
+    /// place its table and its rule's priority are made, which both writers
+    /// read -- the keyfile NetworkManager reads and the plan the atomos
+    /// Network Manager reads -- and neither computes. The same numbers for
+    /// either family: the kernel keeps each family's rules apart.
+    ///
+    /// # Errors
+    ///
+    /// [`Unbound::Untabled`] for a tunnel past
+    /// [`atomos_network_plan::TUNNELS_AT_MOST`], whose rule would be asked
+    /// after `main`.
+    pub fn routing(&self, index: usize) -> Result<Routing<'_>, Unbound> {
+        let (table, priority) = atomos_network_plan::tunnel_routing(index)
+            .ok_or_else(|| Unbound::Untabled(self.interface.clone()))?;
+        Ok(Routing {
+            table,
+            priority,
+            routes: &self.carries,
+        })
+    }
+}
+
+/// A tunnel `declared` names, with its [`Routing`].
+pub(crate) struct Routed<'a> {
+    /// The network it is, or is beside.
+    pub(crate) network: &'a str,
+    /// The tunnel.
+    pub(crate) tunnel: &'a Tunnel,
+    /// Its table, its rule and its routes.
+    pub(crate) routing: Routing<'a>,
+}
+
+/// Every tunnel `declared` names, with its [`Routing`]: in the order of
+/// their interfaces' names, whatever order the image declares the networks
+/// in (§13) -- the one enumeration both writers write the tunnels' routing
+/// from.
+///
+/// # Errors
+///
+/// [`Unbound::Untabled`] for a tunnel past
+/// [`atomos_network_plan::TUNNELS_AT_MOST`].
+pub(crate) fn routed(declared: &[Declared]) -> Result<Vec<Routed<'_>>, Unbound> {
+    let mut tunnels: Vec<(&str, &Tunnel)> = declared
+        .iter()
+        .flat_map(|network| {
+            let own = match &network.address {
+                Address::Tunnel(tunnel) => Some(tunnel),
+                _ => None,
+            };
+            own.into_iter()
+                .chain(network.joined.as_ref())
+                .map(|tunnel| (network.name.as_str(), tunnel))
+        })
+        .collect();
+    tunnels.sort_by(|(_, one), (_, other)| one.interface.cmp(&other.interface));
+    let interfaces: Vec<&str> = tunnels
+        .iter()
+        .map(|(_, tunnel)| tunnel.interface.as_str())
+        .collect();
+    tunnels
+        .iter()
+        .map(|&(network, tunnel)| {
+            // Each is among them: its place is always found.
+            let place =
+                atomos_network_plan::tunnel_place(interfaces.iter().copied(), &tunnel.interface)
+                    .unwrap_or(usize::MAX);
+            Ok(Routed {
+                network,
+                tunnel,
+                routing: tunnel.routing(place)?,
+            })
+        })
+        .collect()
 }
 
 /// One peer of a tunnel, as its profile names it.
@@ -315,6 +423,14 @@ pub enum Unbound {
         /// Why it would refuse it, in its reader's words.
         why: String,
     },
+    /// A tunnel past the thousandth of a machine
+    /// ([`atomos_network_plan::TUNNELS_AT_MOST`]), whose rule would be asked
+    /// after `main`, where a DHCP lease's route would take its traffic.
+    #[error(
+        "the tunnel {0} is past the machine's thousandth: a thousand tunnels have a table and a \
+         rule of their own, asked before main, and no more"
+    )]
+    Untabled(String),
 }
 
 /// Where the keyfiles go.
@@ -341,10 +457,8 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
     for network in declared {
         let dialled = dialled(&network.address);
         let kind = match bound(declared, settings, network)? {
-            Bound::Tunnel(tunnel) => {
-                files.push(tunnelled(machine, &network.name, tunnel));
-                continue;
-            }
+            // Its profile is a tunnel's, below.
+            Bound::Tunnel(_) => continue,
             Bound::Tagged { id, parent } => {
                 if let Some((username, authentication)) = dialled {
                     let device = vlan_of(&network.name);
@@ -411,10 +525,14 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             }
         };
         files.push(keyfile(machine, network, &kind));
-        if let Some(tunnel) = &network.joined {
-            files.push(tunnelled(machine, &network.name, tunnel));
-        }
     }
+    // Every tunnel's, a network of its own or one beside a wire, each with
+    // its routing.
+    files.extend(
+        routed(declared)?
+            .iter()
+            .map(|routed| tunnelled(machine, routed)),
+    );
     files.extend(secrets(machine, declared));
     files.extend(sessions_only_profiles(declared, settings, machine));
     files.sort_by(|one, other| one.path.cmp(&other.path));
@@ -1011,11 +1129,22 @@ fn secrets(machine: &str, declared: &[Declared]) -> Option<File> {
     })
 }
 
-/// The keyfile of a `WireGuard` access: the tunnel's interface, with the
-/// machine's address on it -- a network of its own, or beside the wire of the
-/// network `name` -- its private key an agent's, the vault's (decision 0032),
-/// and each peer let in with its own address alone.
-fn tunnelled(machine: &str, name: &str, tunnel: &Tunnel) -> File {
+/// The keyfile of a `WireGuard` tunnel: its interface, with the machine's
+/// address on it -- a network of its own, beside the wire of the network
+/// `name`, or a link between sites -- its private key an agent's, the
+/// vault's (decision 0032), and each peer let in from what it may send from.
+///
+/// Its routes are its [`Routing`]'s, the profile's own, in its table
+/// (`route-table`), which a rule of the profile's asks before `main`
+/// (`routing-rule1`): never its peers' (`peer-routes=false`), so that what
+/// the tunnel routes is what the configuration says it carries, whoever
+/// writes its peers. NetworkManager takes the rule and the table's routes
+/// away with the profile, and with no peer route there is no default of a
+/// peer's for `ip4-auto-default-route` to put in a table of its own. The
+/// rule is written as NetworkManager writes one back, `from 0.0.0.0/0`
+/// naming its family: every source, a rule with no selector to the kernel.
+fn tunnelled(machine: &str, routed: &Routed<'_>) -> File {
+    let (name, tunnel, routing) = (routed.network, routed.tunnel, routed.routing);
     let interface = &tunnel.interface;
     let what = match &tunnel.to {
         Some(other) => format!("link between sites, to {other} (Q-274)"),
@@ -1033,6 +1162,7 @@ fn tunnelled(machine: &str, name: &str, tunnel: &Tunnel) -> File {
          \n\
          [wireguard]\n\
          listen-port={}\n\
+         peer-routes=false\n\
          private-key-flags=1\n",
         network_uuid(machine, interface),
         tunnel.port
@@ -1042,8 +1172,18 @@ fn tunnelled(machine: &str, name: &str, tunnel: &Tunnel) -> File {
     }
     let _ = write!(
         contents,
-        "\n[ipv4]\nmethod=manual\naddress1={}\n\n[ipv6]\nmethod=disabled\n",
+        "\n[ipv4]\nmethod=manual\naddress1={}\n",
         tunnel.address
+    );
+    for (number, route) in routing.routes.iter().enumerate() {
+        let _ = writeln!(contents, "route{}={route}", number + 1);
+    }
+    let _ = write!(
+        contents,
+        "route-table={table}\nrouting-rule1=priority {priority} from 0.0.0.0/0 table {table}\n\n\
+         [ipv6]\nmethod=disabled\n",
+        table = routing.table,
+        priority = routing.priority
     );
     File {
         path: format!("{KEYFILES}/{interface}.nmconnection"),

@@ -544,6 +544,7 @@ fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
         dials: true,
         aired: true,
         leases: true,
+        carries: true,
         resolves: true,
         ways_out: true,
         wired: true,
@@ -560,6 +561,7 @@ fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
             Disturbance::Air,
             Disturbance::Uplink,
             Disturbance::Dhcp,
+            Disturbance::Routes,
             Disturbance::Dns,
             Disturbance::Disk,
             Disturbance::Member,
@@ -573,6 +575,7 @@ fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
             &[
                 LeftOut::Reset,
                 LeftOut::Dhcp,
+                LeftOut::Routes,
                 LeftOut::Air,
                 LeftOut::Uplink,
                 LeftOut::Delay,
@@ -654,6 +657,29 @@ fn a_machine_is_disturbed_only_by_what_its_world_holds() {
         ),
         [Disturbance::Uplink]
     );
+    // And one that leases its address and carries a tunnel, its leases
+    // answered with routes aimed past the tunnel (attack-r7-1); one that
+    // leases and carries none, or carries one and leases nothing, has
+    // nothing for them to aim at, or none to answer.
+    let routed = |leases, carries| {
+        Disturbance::chosen(
+            &[
+                LeftOut::Cables,
+                LeftOut::Disk,
+                LeftOut::Reset,
+                LeftOut::Reboot,
+                LeftOut::Dhcp,
+            ],
+            World {
+                leases,
+                carries,
+                ..World::default()
+            },
+        )
+    };
+    assert_eq!(routed(true, true), [Disturbance::Routes]);
+    assert_eq!(routed(true, false), []);
+    assert_eq!(routed(false, true), []);
 }
 
 #[test]
@@ -1326,6 +1352,530 @@ fn a_degraded_link_s_round_that_does_not_end_fails_and_the_link_is_cleared_all_t
     assert_eq!(why.to_string(), "every claim answered meanwhile: not said");
 }
 
+/// What held in the first round of a router that carries a link: its
+/// own claim, and the prober's of the link.
+fn held_by_a_router() -> Held {
+    Held::of(
+        "TESTD ok dns:asks/lan [networks.role:4]\nTESTD summary 1\n",
+        "TESTD probed ok links:carries/ber-ham [links:3]\n\
+             TESTD probed summary 1 answered, 0 failed\n",
+        "",
+    )
+}
+
+/// The image's daemon's round, every claim held.
+const IMAGE_HELD: &str = "TESTD ok dns:asks/lan [networks.role:4]\nTESTD summary 1\n";
+
+/// The prober's round, the link carrying.
+const LINK_HELD: &str = "TESTD probed ok links:carries/ber-ham [links:3]\n\
+                         TESTD probed summary 1 answered, 0 failed\n";
+
+#[test]
+fn each_lease_aimed_past_the_tunnels_is_asked_under_and_the_plain_one_given_back() {
+    // Requirement: attack-r7-1 (CVE-2024-3661) -- the machine's lease
+    // answered with routes aimed past its tunnels by option 121 alone,
+    // 249 alone and 33 beside 3, in turn, every claim of both machines
+    // asked under each once the machine renewed it; a claim lost under
+    // one is lost meanwhile, said with the lease; then the plain answer
+    // given back and every claim asked again. Technique: scenario with
+    // scripted daemons, the order of what each was told. Oracle: the
+    // manual's table of disturbances, row `routes`.
+    let held = held_by_a_router();
+    let mut image = Scripted::answering(std::iter::repeat_n(IMAGE_HELD.to_owned(), 4));
+    let mut prober = Scripted::saying(&[
+        "TESTD probed lease classless\n",
+        LINK_HELD,
+        "TESTD probed lease microsoft\n",
+        "TESTD probed failed links:carries/ber-ham [links:3]\tno echo\n\
+             TESTD probed summary 0 answered, 1 failed\n",
+        "TESTD probed lease classful\n",
+        LINK_HELD,
+        "TESTD probed lease plain\n",
+        LINK_HELD,
+    ]);
+    let done = super::routed((&mut image, Some(&mut prober)), &[], &held).expect("routed");
+    assert_eq!(done.what, Disturbance::Routes);
+    assert!(done.lost.is_empty(), "{:?}", done.lost);
+    let meanwhile = done.meanwhile.as_ref().expect("lost under a lease");
+    assert_eq!(
+        meanwhile.lost,
+        [("links:carries/ber-ham".to_owned(), "links:3".to_owned())]
+    );
+    assert_eq!(meanwhile.beyond, Vec::<(String, String, String)>::new());
+    assert!(!done.recovered());
+    assert_eq!(
+        done.took.as_deref(),
+        Some(
+            "option 121 alone: every claim held; option 249 alone: 1 did not hold; option 33 \
+             beside option 3: every claim held"
+        )
+    );
+    assert!(
+        done.said
+            .contains("TESTD probed failed links:carries/ber-ham")
+            && done.said.ends_with(LINK_HELD),
+        "{}",
+        done.said
+    );
+    assert_eq!(image.told, ["ask"; 4]);
+    assert_eq!(
+        prober.told,
+        [
+            "lease classless",
+            "ask",
+            "lease microsoft",
+            "ask",
+            "lease classful",
+            "ask",
+            "lease plain",
+            "ask"
+        ]
+    );
+    // Said as the summary says it: what was lost under which lease.
+    let mut expected = Summary::new("Disturbing FAILED");
+    expected
+        .row(["Image", "gw-berlin"])
+        .row([
+            "its leases answered with routes aimed past its tunnels",
+            "option 121 alone: every claim held; option 249 alone: 1 did not hold; option 33 \
+             beside option 3: every claim held; 1 did not hold meanwhile; every claim held again",
+        ])
+        .section("Not held meanwhile");
+    expected
+        .table(["Claim", "Derived from", "Disturbance"])
+        .row([
+            "links:carries/ber-ham",
+            "links:3",
+            "its leases answered with routes aimed past its tunnels",
+        ]);
+    assert_eq!(summary("gw-berlin", std::slice::from_ref(&done)), expected);
+}
+
+/// A link's end's round: its route through the tunnel, and what the
+/// tunnel carries refused on every other way out.
+const LINK_END: &str = "TESTD ok links:routed/ber-ham [links:2]\n\
+                        TESTD ok links:sealed/ber-ham [links:5]\nTESTD summary 2\n";
+
+/// What the prober answers to the three leases, and then `more`.
+fn three_leases_and(more: &[&str]) -> Vec<String> {
+    let mut answers = three_leases();
+    answers.extend(more.iter().map(|answer| (*answer).to_owned()));
+    answers
+}
+
+/// The prober's answers to three leases, each with its round, the link
+/// carrying.
+fn three_leases() -> Vec<String> {
+    ["classless", "microsoft", "classful"]
+        .into_iter()
+        .flat_map(|carrier| {
+            [
+                format!("TESTD probed lease {carrier}\n"),
+                LINK_HELD.to_owned(),
+            ]
+        })
+        .collect()
+}
+
+#[test]
+fn each_tunnel_is_taken_down_under_a_hostile_lease_and_what_it_carries_refused_meanwhile() {
+    // Requirement: attack-r7-1 -- after the three leases, still under
+    // option 121, each tunnel taken down by its route's breaker: what it
+    // carried is then the hostile routes', and the claim that shows it
+    // refused on every other way out is asked meanwhile; the tunnel
+    // brought up by the mender, every claim asked again under the lease,
+    // and then the plain answer given back. A refusal that does not hold
+    // while the tunnel is down is lost; a tunnel whose refusal no claim
+    // shows, or whose breaker would not run, fails the disturbance.
+    // Technique: scenario with scripted daemons; error guessing. Oracle:
+    // the manual's table of disturbances, row `routes`.
+    let held = Held::of(LINK_END, LINK_HELD, "");
+    let mut said: Vec<String> = std::iter::repeat_n(LINK_END.to_owned(), 3).collect();
+    said.extend([
+        "TESTD broke links:routed/ber-ham\n".to_owned(),
+        "TESTD failed links:sealed/ber-ham [links:5]\tanswered through uplink-ber\n".to_owned(),
+        "TESTD mended links:routed/ber-ham\n".to_owned(),
+        LINK_END.to_owned(),
+        LINK_END.to_owned(),
+    ]);
+    let mut image = Scripted::answering(said);
+    let mut prober = Scripted::answering(three_leases_and(&[
+        "TESTD probed lease classless\n",
+        LINK_HELD,
+        "TESTD probed lease plain\n",
+        LINK_HELD,
+    ]));
+    let done = super::routed((&mut image, Some(&mut prober)), &[], &held).expect("routed");
+    assert_eq!(
+        image.told,
+        [
+            "ask",
+            "ask",
+            "ask",
+            "break links:routed/ber-ham",
+            "ask links:sealed/ber-ham",
+            "mend links:routed/ber-ham",
+            "ask",
+            "ask"
+        ]
+    );
+    assert_eq!(
+        prober.told.iter().skip(6).collect::<Vec<_>>(),
+        ["lease classless", "ask", "lease plain", "ask"]
+    );
+    assert_eq!(
+        done.meanwhile.expect("lost meanwhile").lost,
+        [("links:sealed/ber-ham".to_owned(), "links:5".to_owned())]
+    );
+    assert!(done.lost.is_empty(), "{:?}", done.lost);
+    assert!(
+        done.took.as_deref().is_some_and(
+            |took| took.ends_with("option 121, its tunnels down and up again: 1 did not hold")
+        ),
+        "{:?}",
+        done.took
+    );
+    // No claim that shows the refusal held before: the tunnel is not
+    // taken down, and its refusal is lost, said so.
+    let held = Held::of(
+        "TESTD ok links:routed/ber-ham [links:2]\nTESTD summary 1\n",
+        LINK_HELD,
+        "",
+    );
+    let routed_only = "TESTD ok links:routed/ber-ham [links:2]\nTESTD summary 1\n";
+    let mut image = Scripted::answering(std::iter::repeat_n(routed_only.to_owned(), 5));
+    let mut prober = Scripted::answering(three_leases_and(&[
+        "TESTD probed lease classless\n",
+        LINK_HELD,
+        "TESTD probed lease plain\n",
+        LINK_HELD,
+    ]));
+    let done = super::routed((&mut image, Some(&mut prober)), &[], &held).expect("unshown");
+    assert_eq!(image.told, ["ask"; 5]);
+    assert_eq!(
+        done.meanwhile.expect("lost meanwhile").lost,
+        [("links:sealed/ber-ham".to_owned(), super::UNSHOWN.to_owned())]
+    );
+    // A breaker that would not run: nothing taken down, nothing mended.
+    let held = Held::of(LINK_END, LINK_HELD, "");
+    let mut said: Vec<String> = std::iter::repeat_n(LINK_END.to_owned(), 3).collect();
+    said.push("TESTD broke links:routed/ber-ham\tno such connection\n".to_owned());
+    let mut image = Scripted::answering(said);
+    let mut prober = Scripted::answering(three_leases_and(&[
+        "TESTD probed lease classless\n",
+        "TESTD probed lease plain\n",
+    ]));
+    let why = super::routed((&mut image, Some(&mut prober)), &[], &held).expect_err("not down");
+    assert_eq!(
+        why.to_string(),
+        "the image's daemon could not break links:routed/ber-ham: no such connection"
+    );
+    assert_eq!(
+        image.told.last().map(String::as_str),
+        Some("break links:routed/ber-ham")
+    );
+    // A link's tunnel alone is taken down; a WireGuard access's route,
+    // and any other claim of the link's, take nothing down.
+    assert_eq!(
+        super::taken_down(
+            &[
+                ("wireguard:routed/vpn".to_owned(), "a:1".to_owned()),
+                ("links:carries/ber-ham".to_owned(), "a:2".to_owned()),
+                ("links:routed/ber-ham".to_owned(), "a:3".to_owned())
+            ]
+            .into_iter()
+            .collect()
+        ),
+        [(
+            "links:routed/ber-ham".to_owned(),
+            "links:sealed/ber-ham".to_owned()
+        )]
+    );
+}
+
+/// A link's end's round of the claims develop's form and a widened peer
+/// are laid by: its table, its route, its other end's allowed prefixes.
+const TABLED_END: &str = "TESTD ok links:tabled/ber-ham [links:6]\n\
+                          TESTD ok links:routed/ber-ham [links:2]\n\
+                          TESTD ok links:sealed/ber-ham [links:5]\n\
+                          TESTD ok links:allowed/ber-ham [links:7]\nTESTD summary 4\n";
+
+/// The routes the end holds under a hostile lease: its link's table, the
+/// lease's default, and `aimed` -- its route into what the link carries,
+/// or none.
+fn routes_under(aimed: Option<&str>) -> String {
+    let mut routes = vec![
+        "192.168.39.0/24 table 3000 dev ber-ham via - proto 4 metric 50".to_owned(),
+        "0.0.0.0/0 table 254 dev uplink-ber via 198.18.0.1 proto 16 metric 100".to_owned(),
+    ];
+    routes.extend(aimed.map(|route| {
+        format!("{route} table 254 dev uplink-ber via 198.18.0.1 proto 16 metric 100")
+    }));
+    format!("TESTD routes\t{}\n", routes.join("; "))
+}
+
+/// The end's answers to develop's form laid, its route asked -- `held` or
+/// not -- and the form taken away.
+fn flattened_answers(held: bool) -> [String; 3] {
+    [
+        "TESTD broke links:tabled/ber-ham\n".to_owned(),
+        if held {
+            "TESTD ok links:routed/ber-ham [links:2]\n".to_owned()
+        } else {
+            "TESTD failed links:routed/ber-ham [links:2]\tby uplink-ber\n".to_owned()
+        },
+        "TESTD mended links:tabled/ber-ham\n".to_owned(),
+    ]
+}
+
+/// The end's answers to its other end let in from more, its route asked,
+/// the routes it then holds -- one of them `into` the tunnel, or none --
+/// and the line put back.
+fn widened_answers(into: Option<&str>) -> Vec<String> {
+    let mut routes = routes_under(Some("192.168.39.0/25"));
+    if let Some(route) = into {
+        routes = routes.replace(
+            '\n',
+            &format!("; {route} table 254 dev ber-ham via - proto 4 metric 50\n"),
+        );
+    }
+    vec![
+        "TESTD broke links:allowed/ber-ham\n".to_owned(),
+        "TESTD ok links:routed/ber-ham [links:2]\n".to_owned(),
+        routes,
+        "TESTD mended links:allowed/ber-ham\n".to_owned(),
+    ]
+}
+
+/// The end's answers through the whole disturbance: under each lease its
+/// round, its routes -- `aimed` each, by the carrier's order -- and
+/// develop's form, its route then held as `held` says; under option 121
+/// again its tunnel down and up, what it carries refused meanwhile, its
+/// other end let in from more, a route `into` the tunnel then or none,
+/// and its round; its round again, under the plain lease; then its routes
+/// -- a hostile lease's route `stale` among them, or none -- and, where
+/// none, develop's form, its route held.
+fn tabled_end_answers(
+    aimed: [Option<&str>; 3],
+    held: [bool; 3],
+    (into, stale): (Option<&str>, Option<&str>),
+) -> Vec<String> {
+    let mut answers = Vec::new();
+    for (aimed, held) in aimed.into_iter().zip(held) {
+        answers.push(TABLED_END.to_owned());
+        answers.push(routes_under(aimed));
+        answers.extend(flattened_answers(held));
+    }
+    // Its tunnel taken down, what it carries refused meanwhile, and up.
+    answers.extend([
+        "TESTD broke links:routed/ber-ham\n".to_owned(),
+        "TESTD ok links:sealed/ber-ham [links:5]\n".to_owned(),
+        "TESTD mended links:routed/ber-ham\n".to_owned(),
+    ]);
+    answers.extend(widened_answers(into));
+    answers.push(TABLED_END.to_owned());
+    answers.push(TABLED_END.to_owned());
+    answers.push(routes_under(stale));
+    if stale.is_none() {
+        answers.extend(flattened_answers(true));
+    }
+    answers
+}
+
+#[test]
+fn develop_s_form_loses_a_link_s_route_to_each_classless_lease_and_to_no_other() {
+    // Requirement: attack-r7-1 and its review's finding 1 -- under each
+    // hostile lease the lease's routes are shown to be on the machine,
+    // aimed into what a link carries, and develop's form is laid by the
+    // link's table's breaker: its route fails under options 121 and 249,
+    // whose routes are narrower than the link's prefix, and holds under
+    // option 33, whose classful route is no narrower and loses to the
+    // link's metric, and under the plain lease -- the red is the lease's,
+    // not a broken tunnel. Under option 121 the link's other end is let in
+    // from more through its profile: the link still carries, and nothing
+    // of that more is routed into it. Technique: scenario with scripted
+    // daemons, the order of what each was told. Oracle: the brief's
+    // breakers and the manual's table of disturbances, row `routes`.
+    let held = Held::of(TABLED_END, LINK_HELD, "");
+    let mut image = Scripted::answering(tabled_end_answers(
+        [
+            Some("192.168.39.0/25"),
+            Some("192.168.39.1/32"),
+            Some("192.168.39.0/24"),
+        ],
+        [false, false, true],
+        (None, None),
+    ));
+    let mut prober = Scripted::answering(three_leases_and(&[
+        "TESTD probed lease classless\n",
+        LINK_HELD,
+        "TESTD probed lease plain\n",
+        LINK_HELD,
+    ]));
+    let done = super::routed((&mut image, Some(&mut prober)), &[], &held).expect("routed");
+    let flattening = [
+        "break links:tabled/ber-ham",
+        "ask links:routed/ber-ham",
+        "mend links:tabled/ber-ham",
+    ];
+    let mut told: Vec<&str> = Vec::new();
+    for _ in 0..3 {
+        told.extend(["ask", "routes"]);
+        told.extend(flattening);
+    }
+    told.extend([
+        "break links:routed/ber-ham",
+        "ask links:sealed/ber-ham",
+        "mend links:routed/ber-ham",
+        "break links:allowed/ber-ham",
+        "ask links:routed/ber-ham",
+        "routes",
+        "mend links:allowed/ber-ham",
+        "ask",
+        "ask",
+        "routes",
+    ]);
+    told.extend(flattening);
+    assert_eq!(image.told, told);
+    assert_eq!(
+        done.meanwhile.as_ref().expect("asked meanwhile").lost,
+        Vec::<(String, String)>::new()
+    );
+    assert!(done.lost.is_empty(), "{:?}", done.lost);
+    assert_eq!(
+        done.took.as_deref(),
+        Some(
+            "option 121 alone: every claim held; option 249 alone: every claim held; option 33 \
+             beside option 3: every claim held; option 121, its tunnels down and up again: every \
+             claim held; develop's form under the plain lease: every claim held"
+        )
+    );
+}
+
+#[test]
+fn a_lease_whose_routes_are_not_there_or_a_peer_s_more_routed_in_is_lost_saying_so() {
+    // Requirement: attack-r7-1's review, finding 1 -- a lease
+    // NetworkManager took no route of, so that develop's form holds under
+    // it, says so: no red is an attack that never happened; a route of
+    // the other end's more into the tunnel is lost too; and a hostile
+    // lease's route still there once the plain lease was renewed, under
+    // which develop's form would fail by it, is said and the form not
+    // laid. Technique: error
+    // guessing with scripted daemons. Oracle: the brief's breakers.
+    let held = Held::of(TABLED_END, LINK_HELD, "");
+    let mut image = Scripted::answering(tabled_end_answers(
+        [None, Some("192.168.39.1/32"), Some("192.168.39.0/24")],
+        [true, false, true],
+        (Some("10.123.0.0/24"), Some("192.168.39.1/32")),
+    ));
+    let mut prober = Scripted::answering(three_leases_and(&[
+        "TESTD probed lease classless\n",
+        LINK_HELD,
+        "TESTD probed lease plain\n",
+        LINK_HELD,
+    ]));
+    let done = super::routed((&mut image, Some(&mut prober)), &[], &held).expect("routed");
+    assert_eq!(
+        done.meanwhile.expect("lost meanwhile").lost,
+        [
+            (
+                "links:allowed/ber-ham".to_owned(),
+                "10.123.0.0/24 routed into ber-ham once its other end was let in from \
+                 10.123.0.0/24"
+                    .to_owned()
+            ),
+            (
+                "links:routed/ber-ham".to_owned(),
+                "held under develop's form and option 121 alone, whose routes are to take it"
+                    .to_owned()
+            ),
+            (
+                "routes under option 121 alone".to_owned(),
+                "no route of the lease's aimed into what the links carry (192.168.39.0/24): the \
+                 lease's are 0.0.0.0/0"
+                    .to_owned()
+            ),
+            (
+                "routes under the plain lease".to_owned(),
+                super::STILL_AIMED.to_owned()
+            ),
+        ]
+    );
+    // The routes said whole or refused: a line of no routes' words is
+    // passed over, and a prefix within another is told by its span.
+    assert_eq!(
+        super::routes_read("10.0.0.0/8 table 254 dev up via - proto 16 metric 1; garbage"),
+        [(
+            "10.0.0.0/8".to_owned(),
+            254,
+            "up".to_owned(),
+            "-".to_owned(),
+            16
+        )]
+    );
+    assert!(super::within("192.168.39.128/25", "192.168.39.0/24"));
+    assert!(super::within("192.168.39.0/24", "192.168.39.0/24"));
+    assert!(!super::within("0.0.0.0/1", "192.168.39.0/24"));
+    assert!(!super::within("nowhere", "192.168.39.0/24"));
+}
+
+#[test]
+fn a_lease_the_prober_cannot_answer_ends_the_disturbance_and_the_plain_one_is_given_back() {
+    // Requirement: attack-r7-1 -- a lease the prober could not answer,
+    // or a round under one that does not end, fails the disturbance,
+    // saying why; the plain answer is given back all the same, and one
+    // it could not give back fails it as much. Technique: error guessing
+    // with scripted daemons. Oracle: the prober's own words.
+    let held = held_by_a_router();
+    let mut image = Scripted::saying(&[]);
+    let mut prober = Scripted::saying(&[
+        "TESTD probed lease classless\tthe prober serves no DHCP\n",
+        "TESTD probed lease plain\tthe prober serves no DHCP\n",
+    ]);
+    let why = super::routed((&mut image, Some(&mut prober)), &[], &held).expect_err("refused");
+    assert_eq!(
+        why.to_string(),
+        "the prober could not do lease classless: the prober serves no DHCP"
+    );
+    assert_eq!(prober.told, ["lease classless", "lease plain"]);
+    // A round under a lease that does not end.
+    let mut silent = Scripted::saying(&[]);
+    let mut prober = Scripted::saying(&[
+        "TESTD probed lease classless\n",
+        "",
+        "TESTD probed lease plain\n",
+    ]);
+    let why = super::routed((&mut silent, Some(&mut prober)), &[], &held).expect_err("no round");
+    assert_eq!(
+        why.to_string(),
+        "the prober's round under option 121 alone: not said"
+    );
+    assert_eq!(prober.told, ["lease classless", "ask", "lease plain"]);
+    // Every lease answered, and the plain one not given back.
+    let mut image = Scripted::answering(std::iter::repeat_n(IMAGE_HELD.to_owned(), 3));
+    let mut prober = Scripted::saying(&[
+        "TESTD probed lease classless\n",
+        LINK_HELD,
+        "TESTD probed lease microsoft\n",
+        LINK_HELD,
+        "TESTD probed lease classful\n",
+        LINK_HELD,
+        "TESTD probed lease plain\tthe machine renewed no lease from the DHCP server within 120 s\n",
+    ]);
+    let why = super::routed((&mut image, Some(&mut prober)), &[], &held).expect_err("not back");
+    assert_eq!(
+        why.to_string(),
+        "the prober could not do lease plain: the machine renewed no lease from the DHCP server \
+         within 120 s"
+    );
+    let mut image = Scripted::saying(&[]);
+    let why = super::routed((&mut image, None), &[], &held).expect_err("no prober");
+    assert_eq!(
+        why.to_string(),
+        "no prober serves the world it would take away"
+    );
+}
+
 /// A claim that held, and a round of the image's daemon that finds it
 /// failed, one that finds it again, and one of the prober that holds
 /// its own.
@@ -1501,13 +2051,16 @@ fn a_world_s_machines_are_asked_on_their_lines_and_disturbed_as_the_run_disturbs
     );
     assert!(asked.prober.is_none());
     assert!(asked.dialled.is_empty());
-    let refused = machines
-        .disturbed(Disturbance::Dhcp, &Held::derived("", "", ""))
-        .expect_err("no prober serves the world");
-    assert_eq!(
-        atomos_error::said(refused.as_ref()),
-        "no prober serves the world it would take away"
-    );
+    for what in [Disturbance::Dhcp, Disturbance::Routes] {
+        let refused = machines
+            .disturbed(what, &Held::derived("", "", ""))
+            .expect_err("no prober serves the world");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "no prober serves the world it would take away",
+            "{what:?}"
+        );
+    }
     // A start alone and a member gone, each with no member beside it
     // to stop: refused before anything is done to the image.
     for what in [Disturbance::Alone, Disturbance::Member] {

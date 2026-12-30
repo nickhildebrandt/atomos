@@ -529,7 +529,7 @@ pub(crate) fn kept_through_a_reboot(at: &Path) {
     kinds.dedup();
     let mut arguments = vec!["--yes"];
     for left in [
-        "time", "delay", "loss", "cables", "dhcp", "dns", "disk", "reset",
+        "time", "delay", "loss", "cables", "dhcp", "routes", "dns", "disk", "reset",
     ] {
         arguments.extend(["--leave-out", left]);
     }
