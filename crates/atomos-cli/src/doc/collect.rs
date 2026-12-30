@@ -31,8 +31,8 @@ use atomos_config::schema::Config;
 use atomos_doc_model::{
     Answer, Applicability, Claim, Contact, Control, Count, Design, Document, EmergencyContacts,
     Factor, Finding, Language, List, Listing, Machine, MachineClaims, MachineRisk, Part, Parts,
-    Reach, RiskAnalysis, Scale, Severity, Sha512, Site, SoftwareInventory, SystemContext,
-    TestEvidence, Text, Tier,
+    Reach, RiskAnalysis, Scale, ServiceExposure, Severity, Sha512, Site, SoftwareInventory,
+    SystemContext, TestEvidence, Text, Tier,
 };
 use atomos_json::canonical::Integer;
 
@@ -243,13 +243,27 @@ fn machine_risk(
             },
         });
     }
+    let mut services = Vec::new();
+    for exposed in atomos_modules::services::exposures(config)
+        .with_context(|| format!("{name}: the exposure of its services"))?
+    {
+        services.push(ServiceExposure {
+            service: text(&exposed.service, "a service's name")?,
+            ceiling: Count::from(exposed.ceiling.0),
+            ungranted: Count::from(exposed.ungranted.0),
+        });
+    }
     Ok(MachineRisk {
         machine: text(name, "a machine's name")?,
         level: severity(assessment.level),
         factors: List::new(factors).with_context(|| format!("{name}: no factor of its level"))?,
         findings: Listing::of(findings, text(NO_FINDING, "a reason")?),
+        services: Listing::of(services, text(NO_SERVICE, "a reason")?),
     })
 }
+
+/// Why a machine's services are none.
+const NO_SERVICE: &str = "it runs no service of its project's own";
 
 /// Why a finding stands without a severity.
 const NO_IMPACT: &str = "its catalogue entry gives it no impact to weigh";
@@ -540,11 +554,12 @@ mod tests {
     use atomos_config::project::{Instances, Project};
     use atomos_config::risk::Tier;
     use atomos_doc_model::Count;
-    use atomos_doc_model::{Applicability, Part, Reach, Text};
+    use atomos_doc_model::{Applicability, Listing, Part, Reach, ServiceExposure, Text};
 
     use super::{
-        acknowledged, breaker, control, count, emergency_contacts, instances, level, pseudonymous,
-        risk_analysis, severity, system_context, test_evidence, text, tier, unanswered,
+        NO_SERVICE, acknowledged, breaker, control, count, emergency_contacts, instances, level,
+        pseudonymous, risk_analysis, severity, system_context, test_evidence, text, tier,
+        unanswered,
     };
 
     /// A project of two sites with a machine at each, and two emergency
@@ -695,6 +710,77 @@ machines:
             Ok(Part::EmergencyContacts(Applicability::NotApplicable(_)))
         ));
         assert!(refusal(risk_analysis(&[], &[])).contains("no machine to analyse"));
+    }
+
+    /// A machine of a project with a network the internet reaches into,
+    /// `more` after its attachment to it.
+    fn machine(more: &str) -> atomos_config::schema::Config {
+        atomos_config::recommended::on(
+            "networks:\n  - name: uplink\n    internet: exposed\n",
+            &format!("networks:\n  - network: uplink\n{more}"),
+        )
+        .expect("a machine")
+    }
+
+    /// A tunnel its project grants `CAP_NET_ADMIN`.
+    const TUNNEL: &str = "services:\n  - name: tunnel\n    command: [/usr/bin/tunnel]\n    \
+                          capabilities: [CAP_NET_ADMIN]\n";
+
+    /// Verifies: M3.242. Technique: partition. Oracle: specification.
+    /// The risk analysis shows each service of a machine's project with the
+    /// ceiling its unit says and the one it would say granted nothing (the
+    /// owner's F2: what a grant opens, measured and shown) -- a grant of
+    /// `CAP_NET_ADMIN`, whose check systemd weighs 1000 and the ambient
+    /// capabilities' 500, above it -- and of a machine that runs none, why
+    /// there is none. The ceilings are the unit builder's own
+    /// (`atomos_modules::services::exposures`).
+    #[test]
+    fn the_risk_analysis_shows_each_service_s_exposure_and_why_a_machine_has_none() {
+        let tunnel = machine(TUNNEL);
+        let expected = atomos_modules::services::exposures(&tunnel).expect("scored");
+        assert!(expected[0].ceiling > expected[0].ungranted, "{expected:?}");
+        let shown = ServiceExposure {
+            service: text("tunnel", "a service's name").expect("a name"),
+            ceiling: Count::from(expected[0].ceiling.0),
+            ungranted: Count::from(expected[0].ungranted.0),
+        };
+        let listed = |services: Vec<ServiceExposure>| {
+            Listing::of(services, text(NO_SERVICE, "a reason").expect("a reason"))
+        };
+        let machines = [
+            ("gw01".to_owned(), tunnel),
+            ("ws01".to_owned(), machine("")),
+        ];
+        let analysed = risk_analysis(&machines, &[]).expect("analysed");
+        assert!(
+            matches!(
+                &analysed,
+                Part::RiskAnalysis(Applicability::Present(analysis))
+                    if matches!(
+                        analysis.machines.items(),
+                        [granted, none]
+                            if granted.services == listed(vec![shown.clone()])
+                                && none.services == listed(Vec::new())
+                    )
+            ),
+            "{analysed:?}"
+        );
+    }
+
+    /// Verifies: M3.242. Technique: error guessing. Oracle: specification.
+    /// A service whose unit cannot be written cannot be scored either: the
+    /// risk analysis is refused naming the machine, never shown with a
+    /// ceiling the machine's unit does not say -- here a service named as
+    /// root's account, whose unit the unit builder refuses.
+    #[test]
+    fn a_service_whose_unit_cannot_be_written_refuses_the_risk_analysis_naming_its_machine() {
+        let mut rooted = machine(TUNNEL);
+        rooted.services[0].name.value = "root".to_owned();
+        let said = refusal(risk_analysis(&[("gw01".to_owned(), rooted)], &[]));
+        assert!(
+            said.contains("gw01: the exposure of its services") && said.contains("root"),
+            "{said}"
+        );
     }
 
     /// Verifies: REQ-DOCUMENT-7. Technique: partition. Oracle: specification.
