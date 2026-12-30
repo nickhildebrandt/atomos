@@ -4,6 +4,7 @@
 //! publish` and its own read of the machine: a manifest signed following
 //! what the test chooses, and no file of its version.
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_testkit::timeout::Timeout;
 
 use super::{Updated, administrator_key};
@@ -78,7 +79,12 @@ impl Updated {
             },
         )
         .expect("a certificate for the principal");
-        let client = atomos_cryptography::tls::Pinned::new(&pin, &credential).expect("a client");
+        let client = atomos_cryptography::tls::Pinned::new(
+            &pin,
+            &credential,
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client");
         let within = Timeout::Answer.duration();
         let stream = std::net::TcpStream::connect_timeout(
             &std::net::SocketAddr::from(([127, 0, 0, 1], port)),

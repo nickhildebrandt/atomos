@@ -49,6 +49,10 @@ atomos-netlink = { workspace = true }
 # Its command line answered on its streams: `--help` and `--version` on
 # standard output, a refusal on standard error (atomos_output::invoked, §6b).
 atomos-output = { workspace = true }
+# The machine's revocation source, made once in its `main` and renewed on
+# a thread of its own, which its TLS clients judge every chain by
+# (decision 0415).
+atomos-revocation = { workspace = true }
 # The provider's secret, read as systemd hands it (the one credential
 # reader) and held wiped and never printed (decision 0156).
 atomos-secret = { workspace = true }

@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::time::{Duration, SystemTime};
 
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_engine::facility::Release;
 use atomos_engine::facility::{self, Recipes};
 use atomos_engine::index::Catalogue;
@@ -2060,6 +2061,7 @@ fn recipes_alone(
         &sources,
         material,
         None,
+        atomos_oci::fetch::Fetcher::alone(Checked::Not(Unchecked::TestAuthority)),
     )
     .expect("prepared")
     .locked(Some(atomos_engine::lock::Locking {

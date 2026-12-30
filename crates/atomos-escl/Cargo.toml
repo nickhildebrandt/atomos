@@ -33,6 +33,9 @@ atomos-xml = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# What a test's client judges revocation by: nothing, its scanner's
+# certificate is the test's own (decision 0415).
+atomos-cryptography = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The eSCL scanner a test stands up, over HTTP and over TLS.

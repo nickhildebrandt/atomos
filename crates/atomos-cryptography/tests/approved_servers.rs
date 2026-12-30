@@ -7,13 +7,20 @@
 //! its approval goes. A server that does not answer is said, and fails
 //! nothing: the check is of what a server agrees, not whether it is up.
 
+#[path = "common/no_list.rs"]
+mod no_list;
+
 use std::net::{TcpStream, ToSocketAddrs as _};
+use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_cryptography::approved::{APPROVED, Approved};
 use atomos_cryptography::policy::{HIGHEST, MIDDLE};
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_cryptography::tls::{Client, Uninterrupted};
 use atomos_testkit::timeout::Timeout;
+
+use no_list::NoList;
 
 /// How long a server is given to connect and to answer each step: an
 /// answer from the world's.
@@ -59,7 +66,8 @@ fn no_server_atomos_approves_agrees_a_post_quantum_exchange_yet() {
     let mut risen = Vec::new();
     for approved in APPROVED {
         let host = approved.host;
-        let client = Client::machine_for(approved.need).expect("the machine's client for the need");
+        let client = Client::machine_for(approved.need, Checked::By(Arc::new(NoList)))
+            .expect("the machine's client for the need");
         match agreed_at_https(&client, approved) {
             Ok(group) if group == HIGHEST || group == MIDDLE => {
                 risen.push(format!("{host}: {group}"));

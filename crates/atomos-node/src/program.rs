@@ -39,6 +39,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls;
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::notify::{self, Supervisor, Systemd};
@@ -914,7 +915,9 @@ pub fn watched(directory: &Path, out: &mut dyn atomos_journal::Journal) -> Optio
 /// project names, as every server that is not atomos's is -- as the
 /// machine's declared exception for it allows, where one names it
 /// (decision 0066 as amended by D-20261227-1555-8). It reaches no host
-/// until handed one ([`atomos_https::Client::reaching`]).
+/// until handed one ([`atomos_https::Client::reaching`]). The receiver's
+/// chain is judged as `checked` says: the machine's revocation source,
+/// made once in the program's `main`.
 ///
 /// # Errors
 ///
@@ -923,6 +926,7 @@ pub fn watched(directory: &Path, out: &mut dyn atomos_journal::Journal) -> Optio
 pub(crate) fn client(
     (root, outside): (&[u8], bool),
     certified: &tls::Certified,
+    checked: Checked,
 ) -> Result<atomos_https::Client, tls::Error> {
     let root = String::from_utf8_lossy(root);
     if outside {
@@ -931,12 +935,14 @@ pub(crate) fn client(
             &root,
             certified,
             &tls::Exceptions::machine()?,
+            checked,
         );
     }
     atomos_https::Client::trusting_only_presenting(
         atomos_http_agent::policy::NODE,
         &root,
         certified,
+        checked,
     )
 }
 
@@ -957,6 +963,7 @@ pub(crate) fn client(
 pub fn shipper(
     context: &Context,
     out: &mut dyn atomos_journal::Journal,
+    checked: Checked,
 ) -> Result<(Shipper<Https>, PathBuf), Error> {
     let refused = |out: &mut dyn atomos_journal::Journal, error: Error| {
         say(out, Priority::Error, said(&error));
@@ -972,7 +979,7 @@ pub fn shipper(
     let kept = Directory::state(Some(state.as_os_str()))
         .map_err(|error| refused(out, Error::Stateless(error)))?;
     let url = settings.logs();
-    let client = client((&root, settings.outside), &certified)
+    let client = client((&root, settings.outside), &certified, checked)
         .map_err(|error| refused(out, Error::Clientless(error)))?
         .reaching(&url);
     let directory = Path::new(&settings.journal).join(&machine.id);
@@ -1007,13 +1014,15 @@ pub fn shipper(
 
 /// `atomos-node ship-journal`, as its unit runs it: what it exits with,
 /// which is a failure only where it could not start -- once it has, it
-/// ships for as long as the machine runs, or for `rounds`, a test's.
+/// ships for as long as the machine runs, or for `rounds`, a test's. The
+/// receiver's chain is judged as `checked` says ([`shipper`]).
 pub fn ship_journal(
     context: &Context,
     out: &mut dyn atomos_journal::Journal,
     rounds: Option<u64>,
+    checked: Checked,
 ) -> std::process::ExitCode {
-    let Ok((mut shipper, directory)) = shipper(context, out) else {
+    let Ok((mut shipper, directory)) = shipper(context, out, checked) else {
         return std::process::ExitCode::FAILURE;
     };
     let mut watch = watched(&directory, out);
@@ -1034,6 +1043,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
 
+    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
     use atomos_journal::Priority;
     use atomos_journal::file::OBJECT_HEADER;
     use atomos_journal::notify::{self, ALIVE, RESTING, Told};
@@ -1101,6 +1111,12 @@ mod tests {
         fn now(&self) -> Instant {
             Instant::now() + self.moved
         }
+    }
+
+    /// Nothing judged by revocation: every receiver of these tests is the
+    /// test's own, or none is reached.
+    fn unchecked() -> Checked {
+        Checked::Not(Unchecked::TestAuthority)
     }
 
     fn machine() -> Machine {
@@ -1948,7 +1964,7 @@ mod tests {
         assert_ne!(machine.name, "");
         assert_eq!(state, temporary.path().join("state"));
         let mut out = Vec::new();
-        let (shipper, directory) = shipper(&context, &mut out).expect("a shipper");
+        let (shipper, directory) = shipper(&context, &mut out, unchecked()).expect("a shipper");
         assert_eq!(shipper.receiver.url, "https://localhost:1/v1/logs");
         assert_eq!(
             directory,
@@ -1973,7 +1989,7 @@ mod tests {
         // One round, for the program as its unit runs it: its journal's
         // directory is no test's, and nothing of it is sent.
         assert_eq!(
-            ship_journal(&context, &mut Vec::new(), Some(1)),
+            ship_journal(&context, &mut Vec::new(), Some(1), unchecked()),
             std::process::ExitCode::SUCCESS
         );
     }
@@ -1987,7 +2003,7 @@ mod tests {
         // receiver by.
         std::fs::write(at.join("root.pem"), "no certificate").expect("written");
         let mut out = Vec::new();
-        let why = shipper(&whole, &mut out)
+        let why = shipper(&whole, &mut out, unchecked())
             .map(drop)
             .map_err(|error| atomos_error::said(&error))
             .expect_err("refused");
@@ -1996,7 +2012,7 @@ mod tests {
         // A state directory named that is not there: no shipper, said.
         std::fs::remove_dir(at.join("state")).expect("taken away");
         let mut out = Vec::new();
-        let why = shipper(&whole, &mut out)
+        let why = shipper(&whole, &mut out, unchecked())
             .map(drop)
             .map_err(|error| atomos_error::said(&error))
             .expect_err("refused");
@@ -2070,7 +2086,7 @@ mod tests {
         assert!(refused(&whole).contains("telemetry-client cannot be read"));
         let mut out = Vec::new();
         assert_eq!(
-            ship_journal(&whole, &mut out, Some(1)),
+            ship_journal(&whole, &mut out, Some(1), unchecked()),
             std::process::ExitCode::FAILURE
         );
         assert!(String::from_utf8_lossy(&out).starts_with("<3>atomos-node: "));
@@ -2088,7 +2104,9 @@ mod tests {
         let whole = context(at);
         let sampled = |context: &Context| {
             let mut out = Vec::new();
-            let sampler = crate::sampling::sampler(context, at, &mut out, super::client);
+            let sampler = crate::sampling::sampler(context, at, &mut out, |root, certified| {
+                super::client(root, certified, Checked::Not(Unchecked::TestAuthority))
+            });
             (
                 sampler.map(|sampler| sampler.sources),
                 String::from_utf8(out).expect("text"),
@@ -2104,7 +2122,7 @@ mod tests {
             )
         );
         assert_eq!(
-            crate::sampling::ship_metrics(&whole, &mut Vec::new(), Some(1)),
+            crate::sampling::ship_metrics(&whole, &mut Vec::new(), Some(1), unchecked()),
             std::process::ExitCode::FAILURE
         );
         std::fs::write(
@@ -2140,7 +2158,7 @@ mod tests {
         // One reading, as the unit runs it: the machine's providers are no
         // test's, and its receiver is not there, so it is kept.
         assert_eq!(
-            crate::sampling::ship_metrics(&whole, &mut Vec::new(), Some(1)),
+            crate::sampling::ship_metrics(&whole, &mut Vec::new(), Some(1), unchecked()),
             std::process::ExitCode::SUCCESS
         );
         assert_eq!(
@@ -2197,7 +2215,8 @@ mod tests {
             );
             let to = format!("https://localhost:{}", received.address().port());
             let context = context_keyed(temporary.path(), &project, &to, key);
-            let (mut shipper, _) = shipper(&context, &mut Vec::new()).expect("a shipper");
+            let (mut shipper, _) =
+                shipper(&context, &mut Vec::new(), unchecked()).expect("a shipper");
             let outcome = shipper.receiver.sent(&body, 0);
             if taken {
                 assert_eq!(outcome, Outcome::Taken { refused: None });
@@ -2418,7 +2437,8 @@ mod tests {
             .collect();
         let url = "https://127.0.0.1:1/v1/logs";
         let mut https = Https {
-            client: atomos_https::Client::new(atomos_http_agent::policy::NODE).reaching(url),
+            client: atomos_https::Client::new(atomos_http_agent::policy::NODE, unchecked())
+                .reaching(url),
             url: url.to_owned(),
             coding,
         };
@@ -2439,7 +2459,8 @@ mod tests {
     fn the_https_receiver_sends_where_it_is_told() {
         let url = "https://127.0.0.1:1/v1/logs";
         let https = Https {
-            client: atomos_https::Client::new(atomos_http_agent::policy::NODE).reaching(url),
+            client: atomos_https::Client::new(atomos_http_agent::policy::NODE, unchecked())
+                .reaching(url),
             url: url.to_owned(),
             coding: atomos_http::coding::Coding::Zstd,
         };
