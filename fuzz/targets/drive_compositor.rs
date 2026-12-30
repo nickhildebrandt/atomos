@@ -885,9 +885,10 @@ impl Decoding {
 /// The error `atomos_desktop_shell_v1`'s specification refuses `request` with
 /// `words` from a component in `role` with, where it refuses it:
 /// `invalid_value` for `set_overview` shown above 1, or
-/// `set_overview_areas` with an area -- the windows' or the strip's, each
-/// `x, y, width, height` -- of a negative width or height; `unpermitted`
-/// for a choice of the close dialog asked by any other component.
+/// `set_overview_areas` with an area -- the windows', the strip's or the
+/// dock's, each `x, y, width, height` -- of a negative width or height;
+/// `unpermitted` for a choice of the close dialog asked by any other
+/// component.
 fn refused_by_the_shell(
     request: &MessageDesc,
     words: &[u32],
@@ -896,7 +897,7 @@ fn refused_by_the_shell(
     let negative = |at: usize| words.get(at).is_some_and(|word| word.cast_signed() < 0);
     let invalid = match request.name {
         "set_overview" => words.first().is_some_and(|shown| *shown > 1),
-        "set_overview_areas" => [2, 3, 6, 7].into_iter().any(negative),
+        "set_overview_areas" => [2, 3, 6, 7, 10, 11].into_iter().any(negative),
         "wait_for_window" | "force_quit_window" if role != Some(ShellRole::CloseDialog) => {
             return Some(u32::from(atomos_desktop_shell_v1::Error::Unpermitted));
         }

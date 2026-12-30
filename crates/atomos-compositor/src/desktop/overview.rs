@@ -8,9 +8,10 @@
 //!
 //! The shell's overview component draws the search entry, the dock and the
 //! search's results over this, and hands each window's caption to be drawn
-//! with it; it says where the windows and the strip go
-//! ([`Desktop::set_overview_areas`]), and gives the windows' place to its
-//! results while it searches, when they fade out. No window's pixels ever
+//! with it; it says where the windows and the strip go, and where its dock
+//! is ([`Desktop::set_overview_areas`]), and gives the windows' place to
+//! its results while it searches, when they fade out and its dock goes out
+//! below ([`super::dock`]). No window's pixels ever
 //! leave the compositor: the windows are drawn here, scaled into their
 //! slots, never handed to the shell.
 //!
@@ -102,6 +103,7 @@ use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource;
 
 use super::chrome::CLOSE_DIAMETER;
+use super::dock::Dock;
 use super::expose;
 use super::shell::{ShellChange, ShellSurface, WindowNumber};
 use super::transition::{FrameTime, Transition};
@@ -194,6 +196,9 @@ pub(super) struct Overview {
     pub(super) windows_shown: Transition,
     /// Where the workspaces' strip goes.
     pub(super) strip_area: Rectangle<Logical>,
+    /// The component's dock, which comes and goes with the passage and the
+    /// search ([`super::dock`]).
+    pub(super) dock: Dock,
     /// Each window's slot, by its surface.
     pub(super) slots: Vec<(ObjectId, Rectangle<Logical>)>,
     /// The windows whose captions the shell was last told the overview
@@ -326,6 +331,7 @@ impl Default for Overview {
             windows_hidden: false,
             windows_shown: Transition::resting(1.0, Curve::Fade),
             strip_area: Rectangle::default(),
+            dock: Dock::default(),
             slots: Vec::new(),
             captions: Vec::new(),
             highlighted: None,
@@ -728,9 +734,10 @@ impl Desktop {
             overview.departures.clear();
             overview.highlighter = Highlighter::Pointer;
             // The component's search is cleared as it opens: the windows
-            // come shown.
+            // come shown, and the dock comes in with the passage.
             overview.windows_hidden = false;
             overview.windows_shown = Transition::resting(1.0, Curve::Fade);
+            overview.dock.opened(shown_us, passage_us);
         }
         for (_, lift) in &mut overview.lifts {
             lift.go(0.0, shown_us, lift_us);
@@ -1156,12 +1163,14 @@ impl Desktop {
 
     /// Whether any window of the overview moves at the frame being drawn:
     /// lifting or settling, on its way to a slot laid out anew, or fading
-    /// as it departs or comes back.
+    /// as it departs or comes back; or its component's dock, going out or
+    /// coming back for the search.
     pub(super) fn overview_moving(&self) -> bool {
         let at = self.management.frame_us;
         let overview = &self.management.overview;
         overview.lifts.iter().any(|(_, lift)| lift.is_moving(at))
             || overview.windows_shown.is_moving(at)
+            || overview.dock.is_moving(at)
             || overview
                 .moves
                 .iter()
@@ -1170,6 +1179,13 @@ impl Desktop {
                 .departures
                 .iter()
                 .any(|(_, departure)| departure.opacity.is_moving(at))
+    }
+
+    /// Whether the overview's passage moves at `at`, and whether its
+    /// component's dock moves for the search then.
+    pub(super) fn overview_moving_parts(&self, at: i64) -> (bool, bool) {
+        let overview = &self.management.overview;
+        (overview.passage.is_moving(at), overview.dock.is_moving(at))
     }
 
     /// Highlights the window of `window`, or none: the one highlighted
@@ -1211,6 +1227,7 @@ impl Desktop {
     pub(super) fn start_overview_motion(&mut self, frame: FrameTime) {
         let overview = &mut self.management.overview;
         overview.windows_shown.start(frame);
+        overview.dock.start(frame);
         for (_, lift) in &mut overview.lifts {
             lift.start(frame);
         }

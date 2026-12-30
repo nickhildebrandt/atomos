@@ -140,6 +140,14 @@ pub(crate) fn overview_tests() -> Vec<Test> {
             "overview::the_dock_holds_every_app_by_its_name",
             the_dock_holds_every_app_by_its_name,
         ),
+        test(
+            "overview::the_dash_keeps_its_place_and_is_out_of_reach_while_searching",
+            the_dash_keeps_its_place_and_is_out_of_reach_while_searching,
+        ),
+        test(
+            "overview::the_results_paint_nothing_into_the_dash_s_band",
+            the_results_paint_nothing_into_the_dash_s_band,
+        ),
     ]
 }
 
@@ -263,14 +271,16 @@ fn windows_captions_and_the_dock() {
     );
     panel.destroy();
     assert!(!texts(&overview).iter().any(|text| text == "Home"));
-    // The compositor was told the windows' area and the strip's, and the
-    // window takes input only where its widgets are.
+    // The compositor was told the windows' area, the strip's and the
+    // dock's, beneath the windows', and the window takes input only where
+    // its widgets are.
     let areas = overview.areas().unwrap_or_else(|| panic!("no areas"));
     assert!(areas.0.width > 0 && areas.0.height > 0 && areas.1.height > 0);
+    assert!(areas.2.is_some() && areas.2.y >= areas.0.y + areas.0.height);
     assert!(
         asked
             .borrow()
-            .contains(&Request::OverviewAreas(areas.0, areas.1))
+            .contains(&Request::OverviewAreas(areas.0, areas.1, areas.2))
     );
     let region = overview.input_region();
     assert_eq!(region.len(), 3);
@@ -1264,6 +1274,105 @@ fn a_launch_that_fails_is_said() {
     overview.destroy();
 }
 
+/// Verifies: R21.7. Technique: state-transition. Oracle: specification.
+///
+/// The owner's words of 2026-12-29 20:49 on the dock; the specification is
+/// atomos-desktop-shell-v1.xml's `set_overview_areas`.
+///
+/// While the search shows its results, the dash keeps its place in the
+/// layout -- its rectangle told unchanged, by which the compositor moves
+/// it out below -- and takes neither the pointer nor the keyboard's focus,
+/// which Tab never brings there; emptied, it takes both again.
+fn the_dash_keeps_its_place_and_is_out_of_reach_while_searching() {
+    let (state, _asked) = state();
+    let overview = overview(&state);
+    let mut client = Client::new();
+    told_shown(&state, &mut client);
+    until_undrained("the overview shown", || overview.is_visible());
+    until_undrained("the areas told", || {
+        overview.areas().is_some_and(|areas| areas.2.is_some())
+    });
+    let (windows, _, dock) = overview.areas().unwrap_or_else(|| panic!("no areas"));
+    assert!(dock.y >= windows.y + windows.height && dock.y + dock.height <= overview.height());
+    let dash = overview.dash();
+    assert!(dash.can_target() && dash.can_focus());
+    overview.search().set_text("cl");
+    until_undrained("the results in the windows' place", || {
+        overview.areas().is_some_and(|areas| !areas.0.is_some())
+    });
+    let (_, _, searched) = overview.areas().unwrap_or_else(|| panic!("no areas"));
+    assert_eq!(searched, dock);
+    assert!(!dash.can_target() && !dash.can_focus());
+    for _ in 0..24 {
+        let _ = overview.child_focus(gtk::DirectionType::TabForward);
+        let focus = gtk::prelude::GtkWindowExt::focus(&overview);
+        assert!(
+            !focus.is_some_and(|focus| focus.is_ancestor(&dash)),
+            "Tab reached the dash while it is out"
+        );
+    }
+    overview.search().set_text("");
+    until_undrained("the search emptied", || !state.searching());
+    assert!(dash.can_target() && dash.can_focus());
+    assert_eq!(overview.areas().map(|areas| areas.2), Some(dock));
+    overview.destroy();
+}
+
+/// The rows of `overview`'s picture from the logical row `top` down, as
+/// straight RGBA bytes.
+fn rows_from(overview: &Overview, top: i32) -> Vec<u8> {
+    let texture = picture::rendered(overview).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let scale = texture.height() / overview.height();
+    let mut downloader = gtk::gdk::TextureDownloader::new(&texture);
+    downloader.set_format(gtk::gdk::MemoryFormat::R8g8b8a8);
+    let (bytes, stride) = downloader.download_bytes();
+    let first = usize::try_from(top * scale).unwrap_or_else(|_| panic!("a row above the top"));
+    bytes[first * stride..].to_vec()
+}
+
+/// Verifies: R21.7. Technique: boundary. Oracle: specification.
+///
+/// The specification is atomos-desktop-shell-v1.xml's
+/// `set_overview_areas`: the component draws nothing in the band from its
+/// dock's top edge to the output's bottom edge but its dock, which the
+/// compositor moves out below while the results show.
+///
+/// On an output too low for the search's results -- they reach past the
+/// windows' place they are held to -- nothing of them is painted at or
+/// below the dash's top edge: the band is the same as when the search
+/// finds nothing.
+fn the_results_paint_nothing_into_the_dash_s_band() {
+    let (state, _asked) = state();
+    let overview = overview(&state);
+    overview.set_default_size(1024, 300);
+    let mut client = Client::new();
+    told_shown(&state, &mut client);
+    until_undrained("the overview shown", || overview.is_visible());
+    picture::presented(&overview).unwrap_or_else(|error| panic!("{}", said(&error)));
+    until_undrained("the areas told", || {
+        overview.areas().is_some_and(|areas| areas.2.is_some())
+    });
+    let dock = overview
+        .areas()
+        .map_or_else(|| panic!("no dock's area"), |areas| areas.2);
+    let search = overview.search();
+    search.set_text("zzzz");
+    until_undrained("no results", || state.no_results());
+    let found_none = rows_from(&overview, dock.y);
+    search.set_text("s");
+    until_undrained("the search's results", || state.results().n_items() > 2);
+    let view = styled(&overview, "search-results-view");
+    let place = view.parent().unwrap_or_else(|| panic!("no results' place"));
+    let (_, natural, _, _) = view.measure(gtk::Orientation::Vertical, view.width());
+    assert!(
+        natural > place.height(),
+        "the results, {natural} high, fit the windows' place of {}",
+        place.height()
+    );
+    assert!(rows_from(&overview, dock.y) == found_none);
+    overview.destroy();
+}
+
 fn the_areas_are_told_once_per_change() {
     let (state, asked) = state();
     // Laid out before it is ever shown, it has no surface to take input
@@ -1344,7 +1453,7 @@ fn the_strip_shows_for_more_than_two_workspaces() {
     assert!(
         asked
             .borrow()
-            .contains(&Request::OverviewAreas(areas.0, Area::default()))
+            .contains(&Request::OverviewAreas(areas.0, Area::default(), areas.2))
     );
     assert_eq!(overview.input_region().len(), 2);
     // A third workspace: the strip shows, and its area is told.
@@ -1366,7 +1475,7 @@ fn the_strip_shows_for_more_than_two_workspaces() {
     assert!(
         asked
             .borrow()
-            .contains(&Request::OverviewAreas(areas.0, areas.1))
+            .contains(&Request::OverviewAreas(areas.0, areas.1, areas.2))
     );
     assert_eq!(overview.input_region().len(), 3);
     // A search hides it, as gnome-shell's ControlsManager hides its

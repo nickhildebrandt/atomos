@@ -151,9 +151,15 @@ pub trait ShellHandler {
     /// an index past the last workspace, is ignored.
     fn move_window_to_workspace(&mut self, window: u32, index: u32);
 
-    /// The overview's free areas: the windows' and the workspace strip's,
-    /// `None` where it has none.
-    fn set_overview_areas(&mut self, windows: Option<Area>, strip: Option<Area>);
+    /// The overview's free areas, the windows' and the workspace strip's,
+    /// and its component's dock, which the compositor moves; `None` where
+    /// it has none.
+    fn set_overview_areas(
+        &mut self,
+        windows: Option<Area>,
+        strip: Option<Area>,
+        dock: Option<Area>,
+    );
 
     /// A click on the window switcher's entry told by `window`: the
     /// compositor's switcher decides what it does; a number of no window,
@@ -722,10 +728,15 @@ fn handle<D: ShellHandler>(
             strip_y,
             strip_width,
             strip_height,
+            dock_x,
+            dock_y,
+            dock_width,
+            dock_height,
         } => {
             let windows = Area::read(windows_x, windows_y, windows_width, windows_height)?;
             let strip = Area::read(strip_x, strip_y, strip_width, strip_height)?;
-            state.set_overview_areas(windows, strip);
+            let dock = Area::read(dock_x, dock_y, dock_width, dock_height)?;
+            state.set_overview_areas(windows, strip, dock);
         }
         atomos_desktop_shell_v1::Request::ClickSwitcherApplication { window } => {
             state.click_switcher_application(window);

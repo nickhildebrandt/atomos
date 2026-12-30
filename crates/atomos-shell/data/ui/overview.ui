@@ -118,7 +118,14 @@
                        its icons bare and centred (GridSearchResults,
                        search.js:497-515), then each provider's on its card;
                        a section without a result is none. -->
+                  <!-- Held to the windows' place: the results never reach
+                       into the dash's band, which the compositor moves out
+                       below while they show, and keep their room when it
+                       is out, so that nothing of them jumps. -->
                   <object class="GtkBox" id="results_box">
+                    <layout>
+                      <property name="clip-overlay">true</property>
+                    </layout>
                     <property name="orientation">vertical</property>
                     <property name="valign">start</property>
                     <binding name="visible">
