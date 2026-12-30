@@ -148,6 +148,87 @@ One name for all the resolvers, because a public resolver's addresses all prove
 the same one (`dns.quad9.net`, `cloudflare-dns.com`); a list of resolvers of
 different operators over TLS is not a shape the schema has yet.
 
+### When a way out comes back
+
+The rule: **a resolver that failed while the way out was gone is asked again
+within seconds of its return, by Unbound's own probing, wherever nobody can
+say it is back; and where the machine's own Network Manager says it, Unbound
+is told at that moment to forget what it learnt while the way was gone**
+([measurement 0440](../measurements/0440-names-after-the-way-out-returns.md),
+roadmap M5.248).
+
+What Unbound 1.26.3 does by default: each question to a resolver that times
+out, is reset or finds the route unreachable doubles the resolver's timeout in
+the infrastructure cache (`util/rtt.c`, `rtt_lost`), up to
+`infra-cache-max-rtt`, two minutes; from twelve seconds on it asks the
+resolver nothing until a delay as long as that timeout has passed, and at
+the cap nothing until the entry's time is up, `infra-host-ttl`, fifteen
+minutes from its making (`services/cache/infra.c`, `infra_host` and
+`infra_get_lame_rtt`; `iterator/iter_utils.c`, the server's selection; the
+lines in the measurement). With both resolvers so, every name is `SERVFAIL`
+after the way is back: 34 seconds after a minute of refusals, 586 after a
+five-minute cut, in the measurement. `unbound-control reload`
+keeps that cache. A link that goes down does not teach it: a connect with no
+route fails at once and is counted nowhere (`services/outside_network.c`), so
+a cable pulled and put back answers at once.
+
+Two means, each Unbound's own, both written:
+
+- **Probing, in every image** -- `infra-keep-probing: yes` and
+  `infra-cache-max-rtt: 12000`. A resolver counted out of reach is still asked,
+  one question of the clients' at a time, once the probe's delay is past --
+  `(timeout + 1999) / 1000` seconds after its last probe, 13 at the cap of
+  12 seconds -- so a way out back is found by a question soon after. It
+  needs nobody to know the way is back: a black hole behind a modem that
+  keeps its carrier, a machine behind another's router, a resolver that was
+  down itself. Measured, Unbound reloaded as an image's boot reloads it:
+  the first right answer 0.6 s after a minute's hole, 15.9 s where the
+  resolvers refused every connection all along; at most 3.6 connections a
+  second while the way is gone. **12000 is the least cap a reload keeps.**
+  Unbound works out the timeout from which a resolver is probed
+  (`PROBE_MAXRTO`) anew at every start and reload, from the one it had
+  (`util/config_file.c:527-531`, `probe_maxrto`; `:2544`): the cap where
+  that is above it, twelve seconds otherwise. Below 12000, the first reload
+  sets it to twelve seconds, which a timeout held under them never
+  reaches -- a resolver at the cap is asked nothing until its entry ends,
+  15 minutes on, worse than Unbound's defaults; a second reload sets it
+  back. A cap of two seconds answered within 3.0 s where Unbound was never
+  reloaded, and not at all in the image, whose boot reloads it.
+- **Told, where the owner of the way out knows** -- the Network Manager
+  (decision 0121), when a way out's network is configured again, tells Unbound
+  through atomos's own client of its control socket
+  ([decision 0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md)):
+  `flush_infra all`, `flush_requestlist`, `flush_negative`, `flush_bogus` --
+  `flush_negative` beside the three NLnet Labs' `dnssec-trigger` tells it at
+  a wake. Measured (measurement 0440): told `flush_infra all` and
+  `flush_requestlist` alone, the first right answer within 1.4 s in the
+  lab in every form a way died by -- a hole, ICMP unreachable, refused
+  connections, the link lost, a hole and then the link --, 0.25 s at most
+  after five minutes; told all four, in one form alone, the oracle's
+  `told-60` (a minute in which the resolvers refused every connection),
+  within its two seconds. And the failed answers Unbound keeps
+  five seconds a name, and the keys and answers it could not validate a
+  minute, forgotten with it. No timer and no poll: the model's change that
+  brings the way up is the event (`atomos_network_manager::resolver`,
+  REQ-UNBOUND-19). Today's images run Debian's NetworkManager, which tells it
+  nothing; the probing above bounds them.
+
+Both, because neither covers the other: probing alone answers within the
+probe's delay -- up to 15.9 s measured where the resolvers refused the machine,
+and a name asked while the way was gone stays failed its five seconds -- and
+the telling alone needs an owner who knows: nobody knows a black hole has
+closed. The telling counts where the way's owner sees it go and come back:
+a line whose session ends after it died, a lease lost, a laptop that wakes
+or joins another network -- each the Network Manager's way out coming up,
+told the same; and a way out handed another network's lease while it stays
+up, as a laptop that leaves one network for another between two of the
+model's changes, is told as well, where a lease renewed is not. The Network
+Manager's tests hold each: a lease lost and given again, another lease in
+its place, the link down and up as at a wake
+(`atomos-network-manager`, `tests/program.rs`); a wake on hardware was not
+measured. A machine with
+no `dns` block runs no Unbound and asks its router, whose own rule this is.
+
 ### Response policy zones
 
 Wherever it asks upstream, every answer is held to response policy zones
@@ -545,6 +626,7 @@ and the modules against an in-memory image:
 | `private-address` for every network of the machine's or somebody's own, and every other the registries mark not globally reachable that dnsmasq refused; not with an office's resolver, with the reason | Rebinding refused where it is an attack |
 | Every `harden-*` option, `unwanted-reply-threshold` and `aggressive-nsec` said | No default moves them |
 | `ede: yes` and `dns-error-reporting: no` said | The reason for an answer goes to the client that asked, and to nobody else |
+| `infra-keep-probing: yes` and `infra-cache-max-rtt: 12000` | A resolver that failed while the way out was gone is asked again within seconds of its return, after a reload too ([above](#when-a-way-out-comes-back)) |
 | The anchor file, or `module-config: "iterator"` and no anchor | Checked unless the configuration says not |
 | `forward-tls-upstream`, `@853#<name>`, the bundle, TLS 1.3 and the suites; the groups left to the machine's `openssl.cnf`; none of it in the clear | DoT, as the cryptography standard has it; the groups are the machine's, `atomos_cryptography::tls::GROUPS` |
 | When the sandbox refuses to install anything, `unbound.conf` is not written; a tree that will not take a file names it | A configuration for a program that is not there is a file nothing reads |
@@ -576,6 +658,23 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 - `unbound_asks_over_tls_as_the_build_says_or_not_at_all`: the
   [TLS](#over-tls) the build writes, against an upstream of the test's own in
   eight shapes.
+- `unbound_answers_soon_after_its_way_out_returns` (`way_out_returns`):
+  what the build writes, Unbound reloaded once after its start as the
+  image's boot reloads it,
+  over TLS to a world of the test's own across a pair of cards, a client
+  asking a new name five times a second, the way out cut and given back
+  ([above](#when-a-way-out-comes-back)): the first right answer within two
+  seconds of a 10 and a 60 second hole, within the probe's delay, 18 s,
+  where the resolvers refused every connection for a minute -- a debt
+  until the Network Manager's telling ships (M21.27,
+  `ci/test-durations.tsv`); one resolver
+  gone alone, two answers lost at most and every answer right after the
+  return; nothing to port
+  53 and at most four connections a second. The breakers: Unbound's
+  defaults, the mend taken out, answer nothing right in the twenty seconds
+  after the refusing minute, nor does a cap of two seconds, which the
+  reload leaves unprobed; told what the Network Manager tells it, right
+  within two seconds again.
 - `unbound_asks_nothing_in_the_clear_while_its_resolvers_over_tls_are_out_of_reach`
   (`threats`): the club's router, its resolvers over TLS resetting every
   connection and no feed fetched, asked for a name beneath each of its zones
@@ -595,6 +694,23 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
   reached, `dns:nothing_in_the_clear` held, and QEMU's capture of its way
   out, from its first boot through Unbound's start and every claim asked,
   judged by `traffic:encrypted`'s classification with no finding.
+- `way_out_returns::a_router_s_resolver_answers_within_the_probe_s_delay_of_its_way_out_s_return`
+  (QEMU, `atomos-cli`): the wired router, its world the prober, its way out
+  cut three times -- the world's end of the wire unplugged, so that the
+  router keeps its carrier and what it sends reaches nobody, and past the
+  world's minute-long lease loses its address -- for 10, 60
+  and 300 seconds while `dns:answers_for_the_world` is asked all along and
+  fails; each time the wire is back, `networks:up/uplink` asked until the
+  address is back from the world's DHCP server, and from then
+  `dns:answers_for_the_world` held within each cut's own bound: 2 s for
+  the ten-second cut, which keeps the address (the oracle's `hole-10`;
+  0.21 s to 1.02 s in QEMU), and the probe's delay, 18 s (REQ-UNBOUND-23),
+  for the cuts that take the address too, answered whenever the next probe
+  goes -- 2.82 s after five minutes in one run; the two seconds for these
+  come with the Network Manager's telling (M5.248 and M21.27, by
+  2027-01-31; [above](#when-a-way-out-comes-back)). Its breaker:
+  Unbound's defaults, the mend taken out, answer nothing right in the 30 s
+  after the five-minute cut (measurement 0440).
 - `the_names_a_router_answers_fail_from_the_network_while_their_breakers_hold`:
   the router's Unbound across a pair of cards from a client on its network,
   told a lease's name as the service that reads Kea's leases tells it,
@@ -652,7 +768,7 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `hardening:own_unit/unbound.service` | L3 | systemd reads the unit from `/etc/systemd/system/unbound.service`, as `unbound`, reloaded by `/usr/lib/atomos/atomos-unbound-reload`, nothing run before its start or after its stop; none of Debian's units, its helper or its System V script on the machine. Broken by a command run before its start, laid over the unit by a drop-in |
 | `hardening:not_shipped/unbound_control` | L2 | Neither `/usr/sbin/unbound-control`, `/usr/sbin/unbound-control-setup` nor munin's plugin that runs it (`/usr/share/munin/plugins/unbound_munin_`) on the machine: atomos's own client tells Unbound (decision 0313). Broken by a program put where Debian's was, and taken away again |
 | `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` -- over TLS with the name checked, but where `dns.tls_name` is `none` -- answers `198.41.0.4`. Broken by dropping port 53, or 853, to it |
-| `dns:answers_for_the_world` | L4 | The same through this machine's resolver |
+| `dns:answers_for_the_world` | L4 | The same through this machine's resolver, asked anew: what it kept of the name forgotten first (`flush <name>`, through atomos's own client of the control socket, `answers-anew`), so that it holds only where the resolver reaches its servers now. Asked again after each of `atomos test`'s disturbances of a way out (its provider hung up, its cables pulled, the world's resolvers gone), the claim that a way out cut and back leaves the resolver answering ([above](#when-a-way-out-comes-back)) |
 | `dns:validates`, `dns:refuses_forgeries` | L4 | `ad` on an answer; for `bogus.example`, its forged address with checking disabled (the CD bit, RFC 4035, section 3.2.2) and `SERVFAIL` without -- a `SERVFAIL` alone is said by a resolver that reaches nothing as well. Broken by leaving the validator out, for a moment, `module-config: "respip iterator"`: the response policy zones need `respip`, and without it Unbound refuses its configuration |
 | `dns:explains_refusals` | L4 | Where it validates: `bogus.example`, asked as a client asks it, is refused with its reason in the answer, `; EDE: 6 (DNSSEC Bogus)` (RFC 8914, roadmap M5.199) -- which only a resolver that reached the world's forgery and refused it for its signature says. Broken by telling Unbound `ede: no`, its validation kept |
 | `dns:passes_answers_unchecked` | L2 | Where `dns.dnssec: false`: the modules Unbound runs, as `unbound-checkconf -o module-config` reads its configuration, hold no `validator`. Broken by telling it `module-config: "respip validator iterator"` |
