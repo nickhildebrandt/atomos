@@ -20,9 +20,11 @@
 use std::path::Path;
 
 use adw::prelude::*;
+use atomos_desktop_testkit::emitted;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::layout;
 use atomos_desktop_testkit::wait::{drained, until};
+use atomos_desktop_testkit::warnings;
 use atomos_files::window::{SILENT_OPEN_LIMIT, Window};
 use atomos_files_model::location::Location;
 use glib::translate::IntoGlib as _;
@@ -582,15 +584,23 @@ fn moved() {
     assert_eq!(page.title(), "docs");
     assert_eq!(other.title().as_deref(), Some("docs"));
     // A tab dragged out asks libadwaita's create-window for a window.
-    let made = tabs(&window).emit_by_name::<Option<adw::TabView>>("create-window", &[]);
-    let made = made.unwrap_or_else(|| panic!("no window for a tab dragged out"));
+    let _ = warnings::taken();
+    let made = emitted::object::<adw::TabView>(&tabs(&window), "create-window")
+        .unwrap_or_else(|| panic!("no window for a tab dragged out"));
     assert_eq!(made.n_pages(), 0);
     let torn = made
         .root()
         .and_downcast::<Window>()
         .unwrap_or_else(|| panic!("the tabs of no window"));
     assert!(torn.is_visible());
+    // The test's own reference to its tab view outlives the window: an
+    // emission by name, not by the testkit, left the view one reference
+    // short, finalized with the window, and the test's letting go of it a
+    // use of freed memory (2026-12-30).
     torn.destroy();
+    drop(made);
+    drained();
+    assert_eq!(warnings::taken(), Vec::<String>::new());
     // A window that has left its application -- as it does as it closes --
     // makes no other: Move to New Window and Open in New Window leave its
     // tabs and open none.
