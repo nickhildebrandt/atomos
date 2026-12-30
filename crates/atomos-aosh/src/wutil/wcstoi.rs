@@ -1,24 +1,30 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-//! Follows `fish-shell`: `src/wutil/wcstoi.rs`; kept as upstream wrote it.
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/wutil/wcstoi.rs`; its names, errors,
+//! documentation and tests by atomos's rules.
 
-pub use super::Error;
-use crate::prelude::*;
-use num_traits::{NumCast, PrimInt};
-use std::default::Default;
 use std::iter::{Fuse, Peekable};
 
+use num_traits::{NumCast, PrimInt};
+
+use super::Error;
+use crate::prelude::*;
+
+/// An integer read: its magnitude, its sign, and how many characters it took.
+#[derive(Debug, Clone, Copy)]
 struct ParseResult {
     result: u64,
     negative: bool,
     consumed: usize,
 }
 
-#[derive(Copy, Clone, Debug, Default)]
+/// How [`wcstoi_opts`] and [`wcstoi_partial`] read an integer: whether a
+/// negative value of an unsigned type wraps, and the radix.
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Options {
     /// If set, and the requested type is unsigned, then negative values are wrapped
-    /// to positive, as strtoul does.
-    /// For example, strtoul("-2") returns ULONG_MAX - 1.
+    /// to positive, as `strtoul` does.
+    /// For example, `strtoul("-2")` returns `ULONG_MAX - 1`.
     pub wrap_negatives: bool,
 
     /// The radix, or None to infer it.
@@ -43,11 +49,11 @@ impl<Iter: Iterator<Item = char>> CharsIterator<Iter> {
 
     /// Get the next char, incrementing self.consumed.
     fn next(&mut self) -> Option<char> {
-        let res = self.chars.next();
-        if res.is_some() {
+        let next = self.chars.next();
+        if next.is_some() {
             self.consumed += 1;
         }
-        res
+        next
     }
 }
 
@@ -105,11 +111,12 @@ fn parse_radix<Iter: Iterator<Item = char>>(
         radix
     } else if chars.current() == '0' {
         chars.next();
-        leading_zero_result = Some(ParseResult {
+        let zero = ParseResult {
             result: 0,
             negative: false,
             consumed: chars.consumed,
-        });
+        };
+        leading_zero_result = Some(zero);
         match chars.current() {
             'x' | 'X' => {
                 chars.next();
@@ -118,7 +125,7 @@ fn parse_radix<Iter: Iterator<Item = char>>(
             c if c.is_ascii_digit() => 8,
             _ => {
                 // Just a 0.
-                return Ok(leading_zero_result.unwrap());
+                return Ok(zero);
             }
         }
     } else {
@@ -130,8 +137,8 @@ fn parse_radix<Iter: Iterator<Item = char>>(
     let mut result: u64 = 0;
     while let Some(digit) = chars.current().to_digit(radix) {
         result = result
-            .checked_mul(radix as u64)
-            .and_then(|r| r.checked_add(digit as u64))
+            .checked_mul(radix.into())
+            .and_then(|r| r.checked_add(digit.into()))
             .ok_or(Error::Overflow)?;
         chars.next();
     }
@@ -196,11 +203,13 @@ where
         // We wish to check if `val + base` is in the range [0, base), where val is negative.
         // Rewrite this as `base - -val`; this will be in range iff val is at least 1 and less than base.
         assert!(result > 0, "Should never get negative zero");
-        let max_val = Int::max_value().to_u64().unwrap();
+        // Every type of at most 64 bits has its largest value in a u64.
+        let max_val = Int::max_value().to_u64().ok_or(Error::Overflow)?;
         if result > max_val {
             Err(Error::Overflow)
         } else {
-            Ok(Int::from(max_val - result + 1).expect("value should be in range"))
+            // 1 <= max_val - result + 1 <= max_val: in range.
+            Int::from(max_val - result + 1).ok_or(Error::Overflow)
         }
     } else {
         assert!(signed && negative);
@@ -210,27 +219,37 @@ where
             return Ok(Int::min_value());
         }
         <i64 as NumCast>::from(result)
-            .and_then(|r| r.checked_neg())
+            .and_then(i64::checked_neg)
             .and_then(|r| Int::from(r))
             .ok_or(Error::Overflow)
     }
 }
 
 /// Convert the given wide string to an integer.
-/// The semantics here match wcstol():
+/// The semantics here match `wcstol()`:
 ///  - Leading whitespace is skipped.
 ///  - 0 means octal, 0x means hex
 ///  - Leading + is supported.
+///
+/// # Errors
+///
+/// [`Error::Empty`] for an input of white space alone, [`Error::InvalidChar`]
+/// where no digit follows, and [`Error::Overflow`] for a value beyond `Int`.
 pub fn wcstoi<Int, Chars>(src: Chars) -> Result<Int, Error>
 where
     Chars: IntoCharIter,
     Int: PrimInt,
 {
-    wcstoi_impl(src.chars(), Default::default(), &mut 0)
+    wcstoi_impl(src.chars(), Options::default(), &mut 0)
 }
 
 /// Convert the given wide string to an integer using the given radix.
 /// Leading whitespace is skipped.
+///
+/// # Errors
+///
+/// As [`wcstoi`]'s; a negative value of an unsigned type is
+/// [`Error::InvalidChar`] unless `options` asks it to wrap.
 pub fn wcstoi_opts<Int, Chars>(src: Chars, options: Options) -> Result<Int, Error>
 where
     Chars: IntoCharIter,
@@ -240,12 +259,16 @@ where
 }
 
 /// Convert the given wide string to an integer.
-/// The semantics here match wcstol():
+/// The semantics here match `wcstol()`:
 ///  - Leading whitespace is skipped.
 ///  - 0 means octal, 0x means hex
 ///  - Leading + is supported.
 ///
-/// The number of consumed characters is returned in out_consumed.
+/// The number of consumed characters is returned in `out_consumed`.
+///
+/// # Errors
+///
+/// As [`wcstoi_opts`]'s.
 pub fn wcstoi_partial<Int, Chars>(
     src: Chars,
     options: Options,
@@ -258,10 +281,20 @@ where
     wcstoi_impl(src.chars(), options, out_consumed)
 }
 
-/// A historic "enhanced" version of wcstol.
-/// Leading whitespace is ignored (per wcstol).
+/// A historic "enhanced" version of `wcstol`.
+/// Leading whitespace is ignored (per `wcstol`).
 /// Trailing whitespace is also ignored.
 /// Trailing characters other than whitespace are errors.
+///
+/// # Errors
+///
+/// As [`wcstoi`]'s, and [`Error::InvalidChar`] for a character other than
+/// white space after the number.
+///
+/// # Panics
+///
+/// If `radix` is 0, which no caller may pass (the radix is not inferred here), or outside
+/// 2 to 36, which `parse_radix` refuses.
 pub fn fish_wcstol_radix(mut src: &wstr, radix: u32) -> Result<i64, Error> {
     // Unlike wcstol, we do not infer the radix.
     assert!(radix > 0, "radix cannot be 0");
@@ -282,25 +315,34 @@ pub fn fish_wcstol_radix(mut src: &wstr, radix: u32) -> Result<i64, Error> {
     Ok(result)
 }
 
-/// Variant of fish_wcstol_radix which assumes base 10.
+/// Variant of [`fish_wcstol_radix`] which assumes base 10.
+///
+/// # Errors
+///
+/// As [`fish_wcstol_radix`]'s.
 pub fn fish_wcstol(src: &wstr) -> Result<i64, Error> {
     fish_wcstol_radix(src, 10)
 }
 
-/// Variant of fish_wcstol for ints, erroring if it does not fit.
+/// Variant of [`fish_wcstol`] for ints, erroring if it does not fit.
+///
+/// # Errors
+///
+/// As [`fish_wcstol`]'s, and [`Error::Overflow`] for a value beyond `i32`.
 pub fn fish_wcstoi(src: &wstr) -> Result<i32, Error> {
-    let res = fish_wcstol(src)?;
-    if let Ok(val) = res.try_into() {
-        Ok(val)
-    } else {
-        Err(Error::Overflow)
-    }
+    let value = fish_wcstol(src)?;
+    i32::try_from(value).map_err(|_| Error::Overflow)
 }
 
-/// Historic "enhanced" version of wcstoul.
+/// Historic "enhanced" version of `wcstoul`.
 /// Leading minus is considered invalid.
-/// Leading whitespace is ignored (per wcstoul).
+/// Leading whitespace is ignored (per `wcstoul`).
 /// Trailing whitespace is also ignored.
+///
+/// # Errors
+///
+/// As [`fish_wcstol_radix`]'s, and [`Error::InvalidChar`] for a leading
+/// minus.
 pub fn fish_wcstoul(mut src: &wstr) -> Result<u64, Error> {
     // Skip leading whitespace.
     while !src.is_empty() && src.char_at(0).is_whitespace() {
@@ -329,15 +371,29 @@ pub fn fish_wcstoul(mut src: &wstr) -> Result<u64, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use num_traits::PrimInt;
 
-    fn test_min_max<Int: PrimInt + std::fmt::Display + std::fmt::Debug>(min: Int, max: Int) {
+    use super::{
+        Error, Options, fish_wcstoi, fish_wcstol, fish_wcstoul, wcstoi, wcstoi_opts, wcstoi_partial,
+    };
+    use crate::prelude::*;
+
+    /// The unsigned value `strtoul` gives for the negative input `-x`: `x` wrapped modulo 2^64.
+    fn negated_unsigned(x: u64) -> u64 {
+        u64::MAX - x + 1
+    }
+
+    /// Assert that the decimal texts of `min` and `max` read back as themselves.
+    fn min_and_max_read_back<Int: PrimInt + std::fmt::Display + std::fmt::Debug>(
+        min: Int,
+        max: Int,
+    ) {
         assert_eq!(wcstoi(min.to_string().chars()), Ok(min));
         assert_eq!(wcstoi(max.to_string().chars()), Ok(max));
     }
 
     #[test]
-    fn test_signed() {
+    fn signed_integers_read_with_their_radix_prefix_and_sign() {
         let run1 = |s: &str| -> Result<i32, Error> { wcstoi(s.chars()) };
         let run1_rad = |s: &str, radix: u32| -> Result<i32, Error> {
             wcstoi_opts(
@@ -381,22 +437,18 @@ mod tests {
         // This is subtle. "567" in base 8 is "375" in base 10. The final "8" is not converted.
         assert_eq!(run1_rad("5678", 8), Ok(375));
 
-        test_min_max(i8::MIN, i8::MAX);
-        test_min_max(i16::MIN, i16::MAX);
-        test_min_max(i32::MIN, i32::MAX);
-        test_min_max(i64::MIN, i64::MAX);
-        test_min_max(u8::MIN, u8::MAX);
-        test_min_max(u16::MIN, u16::MAX);
-        test_min_max(u32::MIN, u32::MAX);
-        test_min_max(u64::MIN, u64::MAX);
+        min_and_max_read_back(i8::MIN, i8::MAX);
+        min_and_max_read_back(i16::MIN, i16::MAX);
+        min_and_max_read_back(i32::MIN, i32::MAX);
+        min_and_max_read_back(i64::MIN, i64::MAX);
+        min_and_max_read_back(u8::MIN, u8::MAX);
+        min_and_max_read_back(u16::MIN, u16::MAX);
+        min_and_max_read_back(u32::MIN, u32::MAX);
+        min_and_max_read_back(u64::MIN, u64::MAX);
     }
 
     #[test]
-    fn test_unsigned() {
-        fn negu(x: u64) -> u64 {
-            u64::MAX - x + 1
-        }
-
+    fn a_negative_unsigned_integer_wraps_when_asked() {
         let run1 = |s: &str| -> Result<u64, Error> {
             wcstoi_opts(
                 s.chars(),
@@ -415,7 +467,7 @@ mod tests {
                 },
             )
         };
-        assert_eq!(run1("-5"), Ok(negu(5)));
+        assert_eq!(run1("-5"), Ok(negated_unsigned(5)));
         assert_eq!(run1(""), Err(Error::Empty));
         assert_eq!(run1("   \n   "), Err(Error::Empty));
         assert_eq!(run1("0"), Ok(0));
@@ -428,19 +480,19 @@ mod tests {
         assert_eq!(run1("+-0"), Err(Error::InvalidChar));
         assert_eq!(run1("-+0"), Err(Error::InvalidChar));
         assert_eq!(run1("5"), Ok(5));
-        assert_eq!(run1("-5"), Ok(negu(5)));
+        assert_eq!(run1("-5"), Ok(negated_unsigned(5)));
         assert_eq!(run1("123"), Ok(123));
         assert_eq!(run1("+123"), Ok(123));
-        assert_eq!(run1("-123"), Ok(negu(123)));
+        assert_eq!(run1("-123"), Ok(negated_unsigned(123)));
         assert_eq!(run1("123"), Ok(123));
         assert_eq!(run1("+0x123"), Ok(291));
-        assert_eq!(run1("-0x123"), Ok(negu(291)));
+        assert_eq!(run1("-0x123"), Ok(negated_unsigned(291)));
         assert_eq!(run1("+0X123"), Ok(291));
-        assert_eq!(run1("-0X123"), Ok(negu(291)));
+        assert_eq!(run1("-0X123"), Ok(negated_unsigned(291)));
         assert_eq!(run1("+0123"), Ok(83));
-        assert_eq!(run1("-0123"), Ok(negu(83)));
+        assert_eq!(run1("-0123"), Ok(negated_unsigned(83)));
         assert_eq!(run1("  345  "), Ok(345));
-        assert_eq!(run1("  -345  "), Ok(negu(345)));
+        assert_eq!(run1("  -345  "), Ok(negated_unsigned(345)));
         assert_eq!(run1("  x345"), Err(Error::InvalidChar));
         assert_eq!(run1("456x"), Ok(456));
         assert_eq!(run1("456 x"), Ok(456));
@@ -451,11 +503,7 @@ mod tests {
     }
 
     #[test]
-    fn test_wrap_neg() {
-        fn negu(x: u64) -> u64 {
-            u64::MAX - x + 1
-        }
-
+    fn a_negative_unsigned_integer_is_refused_unless_wrapping_is_asked() {
         let run1 = |s: &str, opts: Options| -> Result<u64, Error> { wcstoi_opts(s, opts) };
         let mut opts = Options::default();
         assert_eq!(run1("-123", opts), Err(Error::InvalidChar));
@@ -463,18 +511,18 @@ mod tests {
         assert_eq!(run1("-0", opts), Err(Error::InvalidChar));
 
         opts.wrap_negatives = true;
-        assert_eq!(run1("-123", opts), Ok(negu(123)));
-        assert_eq!(run1("-0x123", opts), Ok(negu(0x123)));
+        assert_eq!(run1("-123", opts), Ok(negated_unsigned(123)));
+        assert_eq!(run1("-0x123", opts), Ok(negated_unsigned(0x123)));
         assert_eq!(run1("-0", opts), Ok(0));
     }
 
     #[test]
-    fn test_partial() {
+    fn a_partial_read_says_how_many_characters_it_took() {
         let run1 = |s: &str| -> (i32, usize) {
             let mut consumed = 0;
-            let res = wcstoi_partial(s, Default::default(), &mut consumed)
+            let value = wcstoi_partial(s, Options::default(), &mut consumed)
                 .expect("Should have parsed an int");
-            (res, consumed)
+            (value, consumed)
         };
 
         assert_eq!(run1("0"), (0, 1));
@@ -494,7 +542,7 @@ mod tests {
     }
 
     #[test]
-    fn test_fish_wcstol() {
+    fn fish_wcstol_takes_surrounding_space_and_refuses_trailing_text() {
         assert_eq!(fish_wcstol(L!("0")), Ok(0));
         assert_eq!(fish_wcstol(L!("10")), Ok(10));
         assert_eq!(fish_wcstol(L!("  10")), Ok(10));
@@ -507,24 +555,24 @@ mod tests {
     }
 
     #[test]
-    fn test_fish_wcstoi() {
+    fn fish_wcstoi_refuses_a_value_beyond_i32() {
         assert_eq!(fish_wcstoi(L!("0")), Ok(0));
         assert_eq!(fish_wcstoi(L!("10")), Ok(10));
         assert_eq!(fish_wcstoi(L!("  10")), Ok(10));
         assert_eq!(fish_wcstoi(L!("  10  ")), Ok(10));
         assert_eq!(fish_wcstoi(L!("-10")), Ok(-10));
         assert_eq!(fish_wcstoi(L!("  +10  ")), Ok(10));
-        assert_eq!(fish_wcstoi(L!("  2147483647  ")), Ok(2147483647));
+        assert_eq!(fish_wcstoi(L!("  2147483647  ")), Ok(2_147_483_647));
         assert_eq!(fish_wcstoi(L!("  2147483648  ")), Err(Error::Overflow));
-        assert_eq!(fish_wcstoi(L!("  -2147483647  ")), Ok(-2147483647));
-        assert_eq!(fish_wcstoi(L!("  -2147483648  ")), Ok(-2147483648));
+        assert_eq!(fish_wcstoi(L!("  -2147483647  ")), Ok(-2_147_483_647));
+        assert_eq!(fish_wcstoi(L!("  -2147483648  ")), Ok(-2_147_483_648));
         assert_eq!(fish_wcstoi(L!("  -2147483649  ")), Err(Error::Overflow));
         assert_eq!(fish_wcstoi(L!("10foo")), Err(Error::InvalidChar));
         assert_eq!(fish_wcstoi(L!("10.5")), Err(Error::InvalidChar));
     }
 
     #[test]
-    fn test_fish_wcstoul() {
+    fn fish_wcstoul_refuses_a_minus_and_trailing_text() {
         assert_eq!(fish_wcstoul(L!("0")), Ok(0));
         assert_eq!(fish_wcstoul(L!("10")), Ok(10));
         assert_eq!(fish_wcstoul(L!(" +10")), Ok(10));
