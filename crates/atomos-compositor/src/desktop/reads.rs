@@ -34,15 +34,18 @@
 //!    as the focus does, whatever the allowance holds, and what it reads
 //!    past what is left is no debt, as nobody waited for that time;
 //! 4. otherwise, every holder whose waiting reads are within its fair
-//!    share, whole, as max-min fairness finds them: the least asking
-//!    first, each while what it asks is within what is left divided among
-//!    the holders not yet taken -- a holder below its share is never
-//!    deferred, what it leaves is the others', and those together never
-//!    take more than is left;
-//! 5. then the rest, the holder read longest ago first, each to its share,
-//!    a tree only where it fits in what is left -- one larger than a whole
-//!    refresh's allowance only when the allowance is whole: a holder whose
-//!    tree does not fit waits, and one read later whose tree does is read.
+//!    share, whole, as max-min fairness -- water-filling -- finds them:
+//!    the least asking first, each while what it asks is within what is
+//!    left divided among the holders not yet taken, and once one asks
+//!    past that, every one after it is past its share too -- a holder
+//!    below its share is never deferred, what it leaves is the others',
+//!    and those together never take more than is left;
+//! 5. then the rest, the holder read longest ago first -- of two asking
+//!    alike, the one read longer ago is never put behind --, each to its
+//!    share, a tree only where it fits in what is left -- one larger than
+//!    a whole refresh's allowance only when the allowance is whole: a
+//!    holder whose tree does not fit waits, and one read later whose tree
+//!    does is read.
 //!
 //! Within a holder, its connection read longest ago comes first, and within
 //! a connection its tree -- a surface with its subsurfaces, read whole or
@@ -240,7 +243,8 @@ pub(super) struct Waiting<H> {
 /// within their fair share are found as max-min fairness finds them: the
 /// least asking first, each whole while what it asks is within what is
 /// left divided among those not yet taken, so that what one asks less is
-/// left to the others.
+/// left to the others; the first that asks past it ends them, and it and
+/// every one after it are read in turn.
 pub(super) fn turn<H: Eq + Hash>(
     waiting: &[Waiting<H>],
     (left, most): (i64, i64),
@@ -293,7 +297,10 @@ pub(super) fn turn<H: Eq + Hash>(
     for (holder, trees, demand) in others {
         let fair = u64::try_from(choosing.left).unwrap_or_default() / remaining.max(1);
         remaining = remaining.saturating_sub(1);
-        if demand <= fair.min(share.saturating_sub(choosing.read_of(holder))) {
+        // Once one asks past its fair share, every one after it, asking
+        // as much or more, is past its own: what the first leaves untaken
+        // is no share of theirs, but the turn's.
+        if heavy.is_empty() && demand <= fair.min(share.saturating_sub(choosing.read_of(holder))) {
             for (index, tree) in trees {
                 choosing.take(index, tree, Debt::Kept);
             }
@@ -301,6 +308,7 @@ pub(super) fn turn<H: Eq + Hash>(
             heavy.push((holder, trees));
         }
     }
+    // Stable: of holders read alike, the less asking first.
     heavy.sort_by_key(|(holder, _)| turns(*holder));
     for (holder, trees) in heavy {
         for (index, tree) in trees {
@@ -997,6 +1005,32 @@ mod tests {
         );
     }
 
+    /// Verifies: M22.434 (the coordinator's ruling of 2026-12-30 on the
+    /// turn's fairness). Technique: scenario -- a frame traced on a build
+    /// VM: three floods of 3840x2160, a share each, read last at the
+    /// desktop's reads 2, 3 and 4, in a whole refresh's allowance of
+    /// 72,751,455 bytes, here in thousandths of a share. Oracle:
+    /// specification (water-filling): the first, asking past the 731 of a
+    /// third, puts the others past theirs too; read in turn, the one read
+    /// longest ago first, two fit -- the turn before read the last two
+    /// and put the first behind.
+    #[test]
+    fn of_holders_asking_alike_the_one_read_longest_ago_is_not_put_behind() {
+        let waiting = [
+            tree(0, (2, 2), 1000, Precedence::Turn),
+            tree(1, (3, 3), 1000, Precedence::Turn),
+            tree(2, (4, 4), 1000, Precedence::Turn),
+        ];
+        let turns = HashMap::from([(0, 2), (1, 3), (2, 4)]);
+        assert_eq!(
+            turn(&waiting, (2193, 2193), SHARE, |holder| turns
+                .get(holder)
+                .copied()
+                .unwrap_or_default()),
+            all(&[0, 1], Debt::Kept)
+        );
+    }
+
     /// Verifies: M22.434. Technique: partition -- a holder's connections
     /// and trees read at different times. Oracle: specification: within a
     /// holder, the connection read longest ago first, then its tree read
@@ -1263,6 +1297,116 @@ mod tests {
                     }
                 }
             }
+
+            /// Verifies: M22.434 (the coordinator's ruling of 2026-12-30 on
+            /// the turn's fairness). Technique: property -- holders of one
+            /// tree each, asking any of seven sizes, below a share to past a
+            /// refresh's allowance, read last at any of eight times, in an
+            /// allowance whole, short or owed. Oracle: invariants of
+            /// water-filling: what is read stays within what is left -- a
+            /// tree larger than a whole refresh's allowance only where the
+            /// frame found it whole --; a holder asking no more than an
+            /// equal share of what is left is read whole; of two asking
+            /// alike, the one read longer ago is never put behind.
+            #[test]
+            fn water_filling_keeps_the_bound_reads_what_fits_whole_and_puts_no_equal_ask_behind(
+                asks in prop::collection::vec(
+                    prop::sample::select(vec![100_u64, 400, 700, 1000, 1500, 2500, 5000]),
+                    2..7,
+                ),
+                read_last in prop::collection::vec(0_u64..8, 7),
+                most in 1000_i64..4 * 1000,
+                short in 0_i64..2 * 1000,
+            ) {
+                let waiting = one_tree_each(&asks);
+                let left = most - short;
+                let chosen = turn(&waiting, (left, most), SHARE, |holder| {
+                    read_last[usize::from(*holder)]
+                });
+                let read: Vec<usize> = chosen
+                    .iter()
+                    .map(|(index, _)| usize::from(waiting[*index].holder))
+                    .collect();
+                let larger = |holder: &usize| i64::try_from(asks[*holder]).expect("small") > most;
+                let within: u64 = read
+                    .iter()
+                    .filter(|holder| !larger(holder))
+                    .map(|holder| asks[*holder])
+                    .sum();
+                prop_assert!(
+                    i64::try_from(within).expect("small") <= left.max(0),
+                    "{read:?} of {asks:?} in {left}"
+                );
+                prop_assert!(read.iter().all(|holder| !larger(holder) || left >= most));
+                let equal = u64::try_from(left.max(0)).expect("positive")
+                    / u64::try_from(asks.len()).expect("few");
+                for (holder, ask) in asks.iter().enumerate() {
+                    if *ask <= equal.min(SHARE) {
+                        prop_assert!(read.contains(&holder), "{holder} of {asks:?} in {left}");
+                    }
+                }
+                for (one, ask) in asks.iter().enumerate() {
+                    for (other, alike) in asks.iter().enumerate() {
+                        if ask == alike && read_last[one] < read_last[other] && read.contains(&other) {
+                            prop_assert!(
+                                read.contains(&one),
+                                "{one} put behind {other}: {read:?} of {asks:?} read last {read_last:?}"
+                            );
+                        }
+                    }
+                }
+            }
+
+            /// Verifies: M22.434 (the coordinator's ruling of 2026-12-30 on
+            /// the turn's fairness). Technique: property -- two to six
+            /// holders of one tree each, every one asking past an equal
+            /// share of a refresh's allowance by any amount, waiting again
+            /// frame after frame, each frame finding the allowance whole.
+            /// Oracle: invariant: every holder is read within as many frames
+            /// as there are holders.
+            #[test]
+            fn every_holder_asking_past_an_equal_share_is_read_within_as_many_frames_as_there_are_holders(
+                holders in 2_usize..7,
+                most in 1000_i64..4 * 1000,
+                more in prop::collection::vec(0_u64..=2 * 1000, 7),
+            ) {
+                let count = u64::try_from(holders).expect("few");
+                let equal = u64::try_from(most).expect("positive") / count;
+                let asks: Vec<u64> = more.iter().take(holders).map(|more| equal + 1 + more).collect();
+                let waiting = one_tree_each(&asks);
+                let mut turns: HashMap<u8, u64> = HashMap::new();
+                for frame in 1..=2 * count {
+                    let chosen = turn(&waiting, (most, most), SHARE, |holder| {
+                        turns.get(holder).copied().unwrap_or_default()
+                    });
+                    for (index, _) in chosen {
+                        turns.insert(waiting[index].holder, frame);
+                    }
+                    if frame >= count {
+                        for holder in waiting.iter().map(|tree| tree.holder) {
+                            let last = turns.get(&holder).copied().unwrap_or_default();
+                            prop_assert!(
+                                frame - last < count,
+                                "holder {holder} of {asks:?} last read at {last}, now {frame}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        /// Holders 0, 1, ... waiting with one tree each, asking `asks`.
+        fn one_tree_each(asks: &[u64]) -> Vec<Waiting<u8>> {
+            asks.iter()
+                .enumerate()
+                .map(|(holder, bytes)| Waiting {
+                    holder: u8::try_from(holder).expect("few"),
+                    connection_read: 0,
+                    read: 0,
+                    bytes: *bytes,
+                    precedence: Precedence::Turn,
+                })
+                .collect()
         }
     }
 }
