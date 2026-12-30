@@ -102,6 +102,15 @@ fn command_asked() {
             "{}: the command's file and folder are not kept: {state:?}",
             if quit { "quit" } else { "last window closed" }
         );
+        for _ in 0..300 {
+            if read_file(&windows, &named).is_some() && shows_folder(&windows, &folder) { break; }
+            glib::MainContext::default().iteration(false);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        eprintln!("DIAG quit={quit} windows={} pages={:?} read={} page={} folder={} started={}",
+            windows.list().len(),
+            super::shown::pages(&windows).iter().map(|p| (p.document().file().map(|f| f.uri().to_string()), p.document().busy(), p.document().char_count())).collect::<Vec<_>>(),
+            read_file(&windows, &named).is_some(), page_of_file(&windows, &named).is_some(), shows_folder(&windows, &folder), windows.session().is_started());
         until("the command's file and folder open", || {
             read_file(&windows, &named).is_some() && shows_folder(&windows, &folder)
         });
