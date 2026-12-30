@@ -229,9 +229,12 @@ pub const CEILING: &str = "X-AtomosExposure";
 
 /// The system services whose `AppArmor` profile is enforced (roadmap M4.9;
 /// decision 0323 as amended 2026-12-29) -- the ARC's sizing, the device
-/// vault's two units (D-20261225-0413-3), and the observer of overlaps, a
+/// vault's two units (D-20261225-0413-3), the observer of overlaps, a
 /// unit that came after the rule that a new unit brings its own profile
-/// (D-20261230-0038-3): each runs under its profile,
+/// (D-20261230-0038-3), and the atomos Network Manager, which holds
+/// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
+/// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
+/// debt row): each runs under its profile,
 /// loaded into the kernel by a unit of its own before it starts
 /// ([`atomos_program_manifest::facts::profile_loader`]) and attached by
 /// `AppArmorProfile=` without `-`, so that it never runs unconfined -- each
@@ -244,17 +247,19 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::vault::RECORD_UNIT,
     crate::schema::vault::KEPT_UNIT,
     crate::schema::networks::OVERLAP_UNIT,
+    crate::machine::NETWORK_MANAGER_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// [`confined_daemons`] lists them: of the parts of that list an enforced
-/// unit comes from -- the device vault's, the observer of overlaps and the
-/// sizing units -- and not the whole list, which every machine's claims and
-/// its hardening module's packages ask this of.
+/// unit comes from -- the device vault's, the observer of overlaps, what
+/// owns the links and the sizing units -- and not the whole list, which
+/// every machine's claims and its hardening module's packages ask this of.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
     units.extend(overlap_observer(config));
+    units.extend(links_owner(config));
     units.extend(sizing(config));
     enforced_among(&units)
 }
@@ -1883,11 +1888,7 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     if config.cluster.is_some() {
         daemons.push(crate::project::AUTHORITIES_UNIT.to_owned());
     }
-    // And what owns the machine's links (decision 0338): NetworkManager, or
-    // the atomos Network Manager on an image of the test world's preview.
-    if !config.networks.is_empty() {
-        daemons.push(Subsystem::of(config).unit().to_owned());
-    }
+    daemons.extend(links_owner(config));
     daemons.extend(radios(config));
     // The resolver, wherever the machine runs one: for the networks it
     // serves, or to ask what its `dns` block names (Q-053).
@@ -1941,6 +1942,13 @@ fn overlap_observer(config: &Config) -> Option<String> {
     config
         .observed_for_overlap()
         .map(|_| crate::schema::networks::OVERLAP_UNIT.to_owned())
+}
+
+/// What owns the machine's links, where it has networks (decision 0338):
+/// NetworkManager, or the atomos Network Manager on an image of the test
+/// world's preview, with its ceiling.
+fn links_owner(config: &Config) -> Option<String> {
+    (!config.networks.is_empty()).then(|| Subsystem::of(config).unit().to_owned())
 }
 
 /// The scan service's unit and its ceiling, where the machine `runs` it

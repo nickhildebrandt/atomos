@@ -1873,7 +1873,8 @@ fn read_congestion_controls(
 /// not, its list cannot be read; the last two with a way out and without). Oracle:
 /// specification (the kernel's `tcp_available_congestion_control`, names
 /// separated by spaces; a route naming one the kernel has not is refused
-/// whole, so the start says where BBR is missing and names none).
+/// whole, so the start says where BBR is missing and names none; a list
+/// that cannot be read is said wherever it is, a notice without a way out).
 #[test]
 fn the_kernel_s_congestion_controls_are_read_at_the_start_and_a_missing_bbr_said() {
     let gateway = gateway().into_plan();
@@ -1907,8 +1908,13 @@ fn the_kernel_s_congestion_controls_are_read_at_the_start_and_a_missing_bbr_said
         "<4>atomos-network-manager: the kernel's TCP congestion controls <path> cannot be read: \
          No such file or directory (os error 2); no route names one\n"
     );
-    // Unreadable with no way out: nothing would name one, nothing said.
+    // Unreadable with no way out: nothing would name one, and what could
+    // not be read is said all the same, as a notice.
     let (found, said) = read_congestion_controls(None, &inward);
     assert_eq!(found, Vec::<String>::new());
-    assert_eq!(said, "");
+    assert_eq!(
+        said,
+        "<5>atomos-network-manager: the kernel's TCP congestion controls <path> cannot be read: \
+         No such file or directory (os error 2); no way out would name one\n"
+    );
 }

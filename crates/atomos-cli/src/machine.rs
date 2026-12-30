@@ -2574,33 +2574,7 @@ mod tests {
         // decision's words.
         use atomos_config::schema::networks::Addressing;
 
-        // The preview router of the QEMU claim (data/machines/previewed),
-        // its uplink's card known by its slot, its LAN's by its address --
-        // but for how versions reach it, which needs the administrator the
-        // QEMU claim's vault admits and is nothing the preview reads.
-        let machine = include_str!("../data/machines/previewed/router.atomos.yaml")
-            .lines()
-            .filter(|line| !line.starts_with("updates:"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let router = || {
-            let mut config = atomos_config::recommended::assembled(
-                atomos_config::project::FILE,
-                include_str!("../data/machines/previewed/atomos.project.yaml"),
-                &[("router", "router.atomos.yaml", &machine)],
-            )
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-            .remove(0);
-            config.machine = Some(atomos_config::machine::Machine {
-                hostname: "router".to_owned(),
-                profiles: Vec::new(),
-                bound: vec!["fibre".to_owned(), "lan".to_owned()],
-                tagged: Vec::new(),
-                bonds: Vec::new(),
-                sockets: Vec::new(),
-            });
-            config
-        };
+        let router = previewed_router;
         super::held_by_the_preview("gw.atomos.yaml", &router()).expect("nothing it lacks");
         let refused = |config: &atomos_config::schema::Config| {
             atomos_error::said(
@@ -2664,6 +2638,175 @@ mod tests {
             },
         });
         assert_eq!(refused(&linked), said("a link between sites", "M21.10 on"));
+    }
+
+    /// The preview router of the QEMU claim (data/machines/previewed), bound:
+    /// its uplink's card known by its slot, its LAN's by its address -- but
+    /// for how versions reach it, which needs the administrator the QEMU
+    /// claim's vault admits and is nothing the preview reads.
+    fn previewed_router() -> atomos_config::schema::Config {
+        let machine = include_str!("../data/machines/previewed/router.atomos.yaml")
+            .lines()
+            .filter(|line| !line.starts_with("updates:"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut config = atomos_config::recommended::assembled(
+            atomos_config::project::FILE,
+            include_str!("../data/machines/previewed/atomos.project.yaml"),
+            &[("router", "router.atomos.yaml", &machine)],
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .remove(0);
+        config.machine = Some(atomos_config::machine::Machine {
+            hostname: "router".to_owned(),
+            profiles: Vec::new(),
+            bound: vec!["fibre".to_owned(), "lan".to_owned()],
+            tagged: Vec::new(),
+            bonds: Vec::new(),
+            sockets: Vec::new(),
+        });
+        config
+    }
+
+    /// A source of a way the preview's enforced profile was not traced on:
+    /// what the refusal names, its row, and the change to the router that
+    /// gives it the way.
+    type Way = (
+        &'static str,
+        &'static str,
+        fn(&mut atomos_config::schema::Config),
+    );
+
+    /// The six ways the network manager's enforced profile was not traced
+    /// on, each with its sources ([`Way`]).
+    fn untraced_ways() -> [(&'static str, Vec<Way>); 6] {
+        use atomos_config::schema::networks::Addressing;
+        use atomos_text_location::Location;
+        use atomos_yaml::Spanned;
+
+        // Each source of a way: what the refusal names, its row, and the
+        // change to the router that gives it the way.
+        let way = |what: &'static str,
+                   row: &'static str,
+                   made: fn(&mut atomos_config::schema::Config)|
+         -> Way { (what, row, made) };
+        [
+            (
+                "a lease",
+                vec![way("an address taken by a lease", "M21.6", |config| {
+                    config.networks[0].address.value = Addressing::Dhcp;
+                })],
+            ),
+            (
+                "Wi-Fi",
+                vec![way("a wireless network", "M21.10 on", |config| {
+                    config.networks[0].wifi = Some(
+                        atomos_yaml::read("ssid: lab\npassphrase: vault:lab-wifi\n")
+                            .expect("a wireless network"),
+                    );
+                })],
+            ),
+            (
+                "PPPoE",
+                vec![way("a PPPoE session", "M21.10 on", |config| {
+                    config.networks[0].address.value = Addressing::Pppoe;
+                })],
+            ),
+            (
+                "WireGuard",
+                vec![
+                    way("a WireGuard access", "M21.10 on", |config| {
+                        config
+                            .wireguard
+                            .push(atomos_config::schema::wireguard::WireGuard {
+                                network: Spanned::new("lan".to_owned(), Location::UNKNOWN),
+                                port: None,
+                                peers: Spanned::new(Vec::new(), Location::UNKNOWN),
+                            });
+                    }),
+                    way("a link between sites", "M21.10 on", |config| {
+                        config.links.push(atomos_config::project::LinkEnd {
+                            name: "sites".to_owned(),
+                            entered: atomos_config::error::Location { line: 1, column: 1 },
+                            entry: "wireguard_sites_router".to_owned(),
+                            address: "10.99.0.1/30".to_owned(),
+                            port: 51820,
+                            port_at: None,
+                            sends: Vec::new(),
+                            keepalive: false,
+                            peer: atomos_config::project::LinkPeer {
+                                name: "branch".to_owned(),
+                                named: atomos_config::error::Location { line: 1, column: 1 },
+                                address: "10.99.0.2".to_owned(),
+                                endpoint: None,
+                                carries: Vec::new(),
+                                key: None,
+                            },
+                        });
+                    }),
+                ],
+            ),
+            (
+                "a VLAN",
+                vec![way("a network arriving tagged", "M21.10 on", |config| {
+                    if let Some(machine) = config.machine.as_mut() {
+                        machine.tagged.push("lan".to_owned());
+                    }
+                })],
+            ),
+            (
+                "a bond",
+                vec![way("a bond of sockets", "M21.10 on", |config| {
+                    if let Some(machine) = config.machine.as_mut() {
+                        machine.bonds.push(atomos_config::machine::Bonded {
+                            network: "lan".to_owned(),
+                            mode: "802.3ad".to_owned(),
+                            sockets: vec![
+                                "52:54:00:00:43:02".to_owned(),
+                                "52:54:00:00:43:03".to_owned(),
+                            ],
+                        });
+                    }
+                })],
+            ),
+        ]
+    }
+
+    #[test]
+    fn the_network_manager_s_preview_refuses_the_six_ways_its_enforced_profile_was_not_traced_on() {
+        // Requirement: roadmap M4.9 as amended 2026-12-30 (the coordinator's
+        // ruling on the atomos Network Manager's enforced profile, condition
+        // 1) -- the profile is traced on what the preview holds alone, so
+        // each of the six ways it was not traced on -- a lease, Wi-Fi,
+        // PPPoE, WireGuard, a VLAN, a bond -- is refused on every image
+        // that installs the service, each named with the row that lifts it;
+        // that row traces and plays the way under the enforced profile in
+        // the same commit (M21.6, M21.10), and changes this list. The
+        // preview is the one build that installs the service
+        // (`Wanted::subsystem`), and every one of its builds is bound here.
+        // Technique: partition -- one machine per way and per source of it
+        // (WireGuard: an access and a link between sites). Oracle: the
+        // refusal's words, by the rows of the roadmap.
+        let ways = untraced_ways();
+        super::held_by_the_preview("gw.atomos.yaml", &previewed_router())
+            .expect("the router holds none of them");
+        for (way, sources) in ways {
+            for (what, row, made) in sources {
+                let mut config = previewed_router();
+                made(&mut config);
+                let refused = super::held_by_the_preview("gw.atomos.yaml", &config)
+                    .map_err(|error| atomos_error::said(error.as_ref()));
+                assert_eq!(
+                    refused,
+                    Err(format!(
+                        "gw.atomos.yaml: --network-manager-preview cannot hold {what} yet: the \
+                         atomos Network Manager builds it with a later row (roadmap {row}), and \
+                         NetworkManager, which would, is not in the image"
+                    )),
+                    "{way}: {what}"
+                );
+            }
+        }
     }
 
     #[test]

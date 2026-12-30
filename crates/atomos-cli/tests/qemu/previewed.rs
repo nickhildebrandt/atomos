@@ -10,7 +10,8 @@
 //! the hardware's enumeration -- the breaker's mend gives it back only once
 //! the service's journal says so at `notice` for that card, the one known
 //! by its slot and the one known by its address --, and given back, made
-//! on the kernel's announcement of it.
+//! on the kernel's announcement of it. The service runs under its
+//! `AppArmor` profile, enforced, through all of it, and is refused nothing.
 
 use atomos_testkit::qemu::workspace;
 
@@ -66,6 +67,16 @@ fn a_router_the_atomos_network_manager_owns_holds_every_claim_and_takes_a_late_c
         "networks:served/lan",
         "firewall:before_the_network",
         "hardening:confined/atomos-network-manager.service",
+        // It runs under its profile, enforced, loaded before it, and that
+        // profile refuses nothing its workflows do (roadmap M4.9): no
+        // service of the router is left unconfined for it.
+        "hardening:apparmor/enforced/atomos-network-manager",
+        "hardening:apparmor/loaded_before/atomos-network-manager.service",
+        "hardening:apparmor/every_process_profiled",
+        "hardening:apparmor/nothing_denied",
+        // An administrator's `ExplainPacket`, which reads the ruleset under
+        // the profile.
+        "tests:a-packet-explained",
     ] {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),
