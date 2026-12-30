@@ -8,7 +8,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
+"Plural-Forms: nplurals=3; plural=(n%10==0 || (n%100>=11 && n%100<=19) ? 2 : n%10==1 && n%100!=11 ? 0 : 1);\n"
 
 #. Preferences Dialog: Section label for scanning settings
 msgid "Scanning"
@@ -105,7 +105,7 @@ msgid "All Pages From _Feeder"
 msgstr "Visas lapas no _padeves"
 
 msgid "_Multiple Pages From Flatbed"
-msgstr "_Vairākas lappuses no plakanvirsmas"
+msgstr "Vairākas _lappuses no plakanvirsmas"
 
 msgid "_Text"
 msgstr "_Teksts"
@@ -113,8 +113,9 @@ msgstr "_Teksts"
 msgid "_Image"
 msgstr "_Attēls"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Document"
-msgstr ""
+msgstr "_Jauns dokuments"
 
 msgctxt "menu"
 msgid "_Reorder Pages"
@@ -143,14 +144,16 @@ msgstr "Galvenā izvēlne"
 msgid "Export"
 msgstr "Eksportēt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scanner"
-msgstr ""
+msgstr "Skeneris"
 
 msgid "Refresh Device List"
 msgstr "Atsvaidzināt ierīču sarakstu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pages"
-msgstr ""
+msgstr "Lapas"
 
 msgid "Rotate Left (counter-clockwise)"
 msgstr "Pagriezt pa kreisi (pretēji pulksteņa rādītāja virzienam)"
@@ -186,102 +189,134 @@ msgstr "Neizdevās saglabāt datni"
 msgid "Unable to encode page %i"
 msgstr "Nevar iekodēt lapu %i"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
-msgstr ""
+msgstr "Skenēšanas pakalpojums nedarbojas. Pārstartējiet datoru; ja skenēšana joprojām neizdodas, lūdziet administratoram pārbaudīt skenēšanas pakalpojumu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
-msgstr ""
+msgstr "Skenēšanas pakalpojums atbildēja veidā, ko Dokumentu skenētājs nesaprot. Aizveriet Dokumentu skenētāju un mēģiniet vēlreiz; ja atkal neizdodas, lūdziet administratoram atjaunināt datoru."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
-msgstr ""
+msgstr "Skeneri vairs neizdevās atrast. Pārbaudiet, vai tas ir ieslēgts un savienots ar šo tīklu, tad atsvaidziniet skeneru sarakstu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
-msgstr ""
+msgstr "Cita persona šajā datorā skenē ar šo skeneri. Mēģiniet vēlreiz, kad tās skenēšana būs beigusies."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
-msgstr ""
+msgstr "Šis skeneris vēl nav apstiprināts. Salīdziniet parādīto pirkstu nospiedumu ar to, kas redzams skenera panelī vai tā tīmekļa lapā, un apstipriniet to tikai tad, ja tie sakrīt."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
-msgstr ""
+msgstr "Šis skeneris uzrāda citu atslēgu nekā iepriekš apstiprinātā. Ja tas tika atiestatīts vai nomainīts, salīdziniet un apstipriniet tā jauno pirkstu nospiedumu; pretējā gadījumā neskenējiet ar to, jo tā vietā var atbildēt cita ierīce."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
-msgstr ""
+msgstr "Šis skeneris nepiedāvā šifrētu savienojumu. Ieslēdziet HTTPS paša skenera iestatījumos vai lūdziet administratoram to atļaut kā izņēmumu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
-msgstr ""
+msgstr "Skeneri nevarēja sasniegt. Pārbaudiet, vai tas ir ieslēgts un savienots ar tīklu, tad mēģiniet vēlreiz. Skenerim, kas piedāvā tikai vecāku šifrēšanu, nepieciešams administratora izņēmums."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
-msgstr ""
+msgstr "Skeneris atbildēja tā, kā nevienam skenerim nevajadzētu. Izslēdziet un atkal ieslēdziet to, tad mēģiniet vēlreiz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
-msgstr ""
+msgstr "Šis skeneris nevar skenēt no turienes. Izvēlieties “Viena lapa”, lai skenētu no stikla, vai “Visas lapas no padeves”, lai skenētu no dokumentu padeves."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
-msgstr ""
+msgstr "Šis skeneris nevar skenēt abas lapas puses. Iestatījumos izvēlieties tikai priekšpusi."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
-msgstr ""
+msgstr "Šis skeneris nepiedāvā pieprasīto krāsu vai izšķirtspēju. Iestatījumos izvēlieties citu izšķirtspēju vai skenējiet kā “Teksts” vai “Attēls”."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
-msgstr ""
+msgstr "Šis skeneris nevar skenēt izvēlēto papīra izmēru. Iestatījumos izvēlieties “Automātiski” vai mazāku izmēru."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
-msgstr ""
+msgstr "Šis skeneris piedāvā lapas tikai formātā, ko nevar izmantot. Izmantojiet citu skeneri."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
-msgstr ""
+msgstr "Skeneris ir aizņemts ar citu darbu. Uzgaidiet, līdz tas beidz, tad skenējiet vēlreiz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
-msgstr ""
+msgstr "Ielieciet lapas dokumentu padevē, tad skenējiet vēlreiz; vai izvēlieties “Viena lapa”, lai skenētu no stikla."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
-msgstr ""
+msgstr "Dokumentu padevē ir iestrēdzis papīrs. Atveriet padevi, izņemiet papīru un skenējiet vēlreiz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder's cover is open. Close it, then scan again."
-msgstr ""
+msgstr "Dokumentu padeves vāks ir atvērts. Aizveriet to, tad skenējiet vēlreiz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
-msgstr ""
+msgstr "Dokumentu padeve neievilka lapas pa vienai. Izlīdziniet kaudzīti, ielieciet to atpakaļ padevē un skenējiet vēlreiz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is calibrating itself. Wait a moment, then scan again."
-msgstr ""
+msgstr "Skeneris kalibrē sevi. Uzgaidiet brīdi, tad skenējiet vēlreiz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner has stopped. Check its panel for a message, then scan again."
-msgstr ""
+msgstr "Skeneris ir apstājies. Pārbaudiet, vai tā panelī ir ziņojums, tad skenējiet vēlreiz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
-msgstr ""
+msgstr "Skeneris ziņo par kļūmi. Pārbaudiet, vai tā panelī ir ziņojums, vai izslēdziet un atkal ieslēdziet to, tad skenējiet vēlreiz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
-msgstr ""
+msgstr "Skenēšana apstājās, jo šis dators netika līdzi. Aizveriet citas programmas un skenējiet vēlreiz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
-msgstr ""
+msgstr "Apstiprinātos skenerus šajā datorā nevar nolasīt, tāpēc neviens skeneris netiek izmantots. Lūdziet administratoram pārbaudīt skenēšanas pakalpojumu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
-msgstr ""
+msgstr "Lapu nevarēja saņemt pilnībā. Skenējiet to vēlreiz, ar zemāku izšķirtspēju, ja tā ir ļoti liela."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a media type the scanner names, such as image/tiff.
 msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
-msgstr ""
+msgstr "Skeneris nosūtīja lapu kā %s, ko Dokumentu skenētājs vēl nevar parādīt. Izmantojiet citu skeneri."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
-msgstr ""
+msgstr "Skeneris nosūtīja bojātu lapu. Skenējiet to vēlreiz; ja tā atkal ir bojāta, izslēdziet un ieslēdziet skeneri."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
-msgstr ""
+msgstr "Lapa ir pārāk liela, lai to paturētu. Skenējiet to vēlreiz ar zemāku izšķirtspēju, ko var izvēlēties iestatījumos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
-msgstr ""
+msgstr "Datni nevarēja ierakstīt. Izvēlieties citu mapi vai atbrīvojiet vietu un saglabājiet vēlreiz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
-msgstr ""
+msgstr "Lapu nevarēja iekodēt izvēlētajā formātā. Izvēlieties citu formātu, piemēram, PNG, un saglabājiet vēlreiz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
-msgstr ""
+msgstr "Pirms dokumenta saglabāšanas ieskenējiet lapu."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Tastatūras īsinājumtaustiņi"
 
 msgid "translator-credits"
 msgstr ""
@@ -310,13 +345,15 @@ msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Galvenā izvēlne"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "Atvērt iestatījumus"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Aizvērt logu"
 
 msgctxt "shortcut window"
 msgid "Close Tab"
@@ -335,103 +372,129 @@ msgstr "_Tastatūras īsinājumtaustiņi"
 msgid "_Help"
 msgstr "_Palīdzība"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos darbvirsmas daļa."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Šai programmai nav nekādas garantijas. Jūs to varat izplatīt un mainīt saskaņā ar licences <a href=\"%1$s\">%2$s</a> noteikumiem."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Licencēts saskaņā ar licenci <a href=\"%1$s\">%2$s</a>. atomos darbvirsma to izmainīja %3$s. gadā, un izmainītā versija ir licencēta saskaņā ar licenci <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Tās licences un autori ir norādīti <a href=\"%s\">tās autortiesību datnē</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s autori"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Vispārīgā Publiskā Licence 2. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Vispārīgā Publiskā Licence 3. versija vai jaunāka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Bibliotēku Vispārīgā Publiskā Licence 2. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Mazākā Vispārīgā Publiskā Licence 2.1. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Mazākā Vispārīgā Publiskā Licence 3. versija vai jaunāka"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache license, 2.0 versija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Rokasgrāmata nav instalēta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Rokasgrāmatu nevarēja atvērt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operācijas"
 
 msgid "Cancel"
 msgstr "Atcelt"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Pabeigts"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Atcelts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d operācija ir beigusies"
+msgstr[1] "%d operācijas ir beigušās"
+msgstr[2] "%d operācijas ir beigušās"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Notiek operācijas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Operācija joprojām notiek"
+msgstr[1] "Operācijas joprojām notiek"
+msgstr[2] "Operācijas joprojām notiek"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Tā var turpināties arī pēc loga aizvēršanas, un paziņojums ziņos, kad tā būs beigusies."
+msgstr[1] "Tās var turpināties arī pēc loga aizvēršanas, un paziņojums ziņos, kad tās būs beigušās."
+msgstr[2] "Tās var turpināties arī pēc loga aizvēršanas, un paziņojums ziņos, kad tās būs beigušās."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Turpināt darbu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Atcelt operāciju"
+msgstr[1] "_Atcelt operācijas"
+msgstr[2] "_Atcelt operācijas"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Atpakaļ"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "Search"
-msgstr ""
+msgstr "Meklēt"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "Location"
-msgstr ""
+msgstr "Vieta"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "View Options"
-msgstr ""
+msgstr "Skatīt opcijas"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Commands"
@@ -483,8 +546,9 @@ msgstr "JPEG (saspiests)"
 msgid "PNG (lossless)"
 msgstr "PNG (bez zudumiem)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Saved"
-msgstr ""
+msgstr "Dokuments saglabāts"
 
 msgid "Save current document?"
 msgstr "Saglabāt šo dokumentu?"
@@ -514,8 +578,9 @@ msgstr "At_celt"
 msgid "_Close"
 msgstr "_Aizvērt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanned document has not been saved"
-msgstr ""
+msgstr "Skenētais dokuments nav saglabāts"
 
 #. Preferences dialog: Label for default resolution in resolution list
 msgid "%d dpi (default)"
@@ -558,12 +623,15 @@ msgstr "Pāra lappuses pagriezt kājām gaisā"
 msgid "Reverse"
 msgstr "Pagriezt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner sends compressed pages only: fine detail may be lost"
-msgstr ""
+msgstr "Šis skeneris sūta tikai saspiestas lapas: smalkas detaļas var zust"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
-msgstr ""
+msgstr "Apstiprināt skeneri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
 msgid ""
 "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
@@ -572,9 +640,15 @@ msgid ""
 "\n"
 "Public key (SHA-256): %3$s"
 msgstr ""
+"Salīdziniet šos pirkstu nospiedumus ar tiem, ko “%1$s” rāda savā panelī vai tīmekļa lapā. Apstipriniet tikai tad, ja kāds no tiem sakrīt.\n"
+"\n"
+"Sertifikāts (SHA-256): %2$s\n"
+"\n"
+"Publiskā atslēga (SHA-256): %3$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "C_onfirm"
-msgstr ""
+msgstr "_Apstiprināt"
 
 msgctxt "shortcut window"
 msgid "Scanning"
@@ -588,71 +662,86 @@ msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Dokumentu pārvaldība"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
-msgstr ""
+msgstr "Ieskenēt vienu lapu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Scan all Pages From Document Feeder"
-msgstr ""
+msgstr "Ieskenēt visas lapas no dokumentu padeves"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Scan Continuously From Flatbed Scanner"
-msgstr ""
+msgstr "Nepārtraukti skenēt no plakanvirsmas skenera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Stop Scan in Progress"
-msgstr ""
+msgstr "Apturēt notiekošo skenēšanu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move Page Left"
-msgstr ""
+msgstr "Pārvietot lapu pa kreisi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move Page Right"
-msgstr ""
+msgstr "Pārvietot lapu pa labi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Rotate Page to the Left (Anti-Clockwise)"
-msgstr ""
+msgstr "Pagriezt lapu pa kreisi (pretēji pulksteņa rādītāja virzienam)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Rotate Page to the Right (Clockwise)"
-msgstr ""
+msgstr "Pagriezt lapu pa labi (pulksteņa rādītāja virzienā)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Delete Page"
-msgstr ""
+msgstr "Dzēst lapu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Start new Document"
-msgstr ""
+msgstr "Sākt jaunu dokumentu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
+msgstr "Saglabāt skenēto dokumentu"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
 msgstr "skenēt;skeneris;plakanvirsma;adf;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
-msgstr ""
+msgstr "Patiešām vienkāršs veids, kā skenēt gan tekstu, gan attēlus. Varat izgriezt attēla nevajadzīgās daļas un pagriezt to, ja tas ir otrādi. Skenējumus var saglabāt kā PDF dokumentu vai kā JPEG vai PNG attēlus."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
-msgstr ""
+msgstr "Šī lietotne skenē caur atomos skenēšanas pakalpojumu no tīkla skeneriem, kas atbalsta eSCL (AirScan)."
 
 msgid "Device to scan from"
 msgstr "Ierīce, no kuras skenēt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service's id of the scanner last scanned from."
-msgstr ""
+msgstr "Skenēšanas pakalpojuma identifikators skenerim, no kura skenēts pēdējoreiz."
 
 msgid "Type of document being scanned"
 msgstr "Skenējamā dokumenta veids"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
-msgstr ""
+msgstr "Skenējamā dokumenta veids. Šis iestatījums nosaka skenēšanas izšķirtspēju un krāsas."
 
 msgid "Width of paper in tenths of a mm"
 msgstr "Papīra platums mm desmitdaļās"
@@ -687,8 +776,9 @@ msgstr "Skenējamās lapas puse."
 msgid "Delay in millisecond between pages"
 msgstr "Aizture milisekundēs starp lappusēm"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When scanning multiple pages, the delay in milliseconds between pages."
-msgstr ""
+msgstr "Skenējot vairākas lapas, aizture milisekundēs starp lapām."
 
 msgid "Directory to save files to"
 msgstr "Direktorijs, kurā saglabāt datnes"
@@ -699,8 +789,9 @@ msgstr "Direktorijs, kurā saglabāt datnes. Pēc noklusējuma datnes tiks glab�
 msgid "File format that is used for saving image files"
 msgstr "Datnes formāts, ko izmantot attēlu datņu saglabāšanai"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MIME type of the format which should be used by default, when saving image files."
-msgstr ""
+msgstr "Formāta MIME tips, ko pēc noklusējuma izmantot, saglabājot attēlu datnes."
 
 msgid "Quality value to use for JPEG compression"
 msgstr "Kvalitātes vērtība, ko izmantot JPEG saspiešanai"

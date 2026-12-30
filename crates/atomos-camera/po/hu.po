@@ -43,23 +43,27 @@ msgstr "Képek"
 msgid "_Picture Format"
 msgstr "Kép_formátum"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Picture _Quality"
-msgstr ""
+msgstr "Képminő_ség"
 
 msgid "Video Recording"
 msgstr "Videofelvétel"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Video Format"
-msgstr ""
+msgstr "_Videoformátum"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Video Q_uality"
-msgstr ""
+msgstr "Videom_inőség"
 
 msgid "_Record Audio"
 msgstr "Hang _felvétele"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "S_ound Quality"
-msgstr ""
+msgstr "_Hangminőség"
 
 # Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "_Microphone"
@@ -159,112 +163,145 @@ msgstr "Fénykép ekkorról: {date}"
 msgid "Recording from {date}"
 msgstr "Felvétel ekkorról: {date}"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: the choice that leaves a setting to the computer.
 msgid "Automatic (recommended)"
-msgstr ""
+msgstr "Automatikus (ajánlott)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "quality step"
 msgid "Smallest"
-msgstr ""
+msgstr "Legkisebb"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "quality step"
 msgid "Small"
-msgstr ""
+msgstr "Kicsi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "quality step"
 msgid "Standard"
-msgstr ""
+msgstr "Normál"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "quality step"
 msgid "High"
-msgstr ""
+msgstr "Magas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "quality step"
 msgid "Best"
-msgstr ""
+msgstr "Legjobb"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Plays on every phone, computer and TV."
-msgstr ""
+msgstr "Minden telefonon, számítógépen és tévén lejátszható."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Plays on most newer devices; older ones cannot play it."
-msgstr ""
+msgstr "A legtöbb újabb eszközön lejátszható; a régebbiek nem tudják lejátszani."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A modern free format; older devices cannot play it."
-msgstr ""
+msgstr "Modern, szabad formátum; a régebbi eszközök nem tudják lejátszani."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A free format most computers and browsers play."
-msgstr ""
+msgstr "Szabad formátum, amelyet a legtöbb számítógép és böngésző lejátszik."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The smallest files; fine detail and fast movement look blocky."
-msgstr ""
+msgstr "A legkisebb fájlok; a finom részletek és a gyors mozgás kockásnak tűnnek."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Small files that still look good on a phone."
-msgstr ""
+msgstr "Kis fájlok, amelyek telefonon még jól mutatnak."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Good quality at a moderate size, right for most videos."
-msgstr ""
+msgstr "Jó minőség mérsékelt méretben, a legtöbb videóhoz megfelelő."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Finer detail for large screens; larger files."
-msgstr ""
+msgstr "Finomabb részletek nagy képernyőkhöz; nagyobb fájlok."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "As close to the original as the format allows; the largest files."
-msgstr ""
+msgstr "Olyan közel az eredetihez, amennyire a formátum engedi; a legnagyobb fájlok."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Enough for speech; music sounds dull."
-msgstr ""
+msgstr "Beszédhez elég; a zene tompán szól."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Clear speech and acceptable music."
-msgstr ""
+msgstr "Tiszta beszéd és elfogadható zene."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Good for speech and music."
-msgstr ""
+msgstr "Beszédhez és zenéhez is jó."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Music with every detail most ears hear."
-msgstr ""
+msgstr "Zene minden részlettel, amelyet a legtöbb fül hall."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Hardly told apart from the original; the largest sound."
-msgstr ""
+msgstr "Alig különböztethető meg az eredetitől; ez foglalja a legtöbb helyet."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The smallest files; edges and skies show blocks."
-msgstr ""
+msgstr "A legkisebb fájlok; az éleken és az égbolton kockák látszanak."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Small files for sending; details soften when you look closely."
-msgstr ""
+msgstr "Kis fájlok küldéshez; közelről nézve a részletek elmosódnak."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Good quality at a moderate size, right for most pictures."
-msgstr ""
+msgstr "Jó minőség mérsékelt méretben, a legtöbb képhez megfelelő."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Fine detail kept; larger files."
-msgstr ""
+msgstr "Megmaradnak a finom részletek; nagyobb fájlok."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Hardly any loss; the largest files."
-msgstr ""
+msgstr "Szinte semmi veszteség; a legnagyobb fájlok."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Opens everywhere; small files with a slight loss of detail."
-msgstr ""
+msgstr "Mindenhol megnyílik; kis fájlok, kevés részletvesztéssel."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No loss of detail at all; much larger files."
-msgstr ""
+msgstr "Egyáltalán nincs részletvesztés; sokkal nagyobb fájlok."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a size, such as "45 MB".
 msgid "About %s a minute"
-msgstr ""
+msgstr "Percenként körülbelül %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a size, such as "2.1 MB".
 msgid "About %s a picture"
-msgstr ""
+msgstr "Képenként körülbelül %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The graphics card does the work, which saves battery"
-msgstr ""
+msgstr "A grafikus kártya végzi a munkát, ami kíméli az akkumulátort"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Little work for the processor"
-msgstr ""
+msgstr "Kis terhelés a processzornak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The processor does the work: a moderate load"
-msgstr ""
+msgstr "A processzor végzi a munkát: mérsékelt terhelés"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The processor does the work: a heavy load that drains the battery faster"
-msgstr ""
+msgstr "A processzor végzi a munkát: nagy terhelés, amely gyorsabban meríti az akkumulátort"
 
 # Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
@@ -476,9 +513,10 @@ msgstr "Vágólapra másolva"
 msgid "Could not open the link"
 msgstr "Nem sikerült megnyitni a hivatkozást"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: a QR code that is one of several parts of a message, such as "Part 2 of 3": %1$s is its number, %2$s how many there are.
 msgid "Part %1$s of %2$s"
-msgstr ""
+msgstr "%1$s. rész, összesen: %2$s"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera is shown"
@@ -488,23 +526,29 @@ msgstr "A kamera képe látható"
 msgid "A video is being recorded"
 msgstr "Videofelvétel van folyamatban"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The largest size up to Full HD at a smooth frame rate."
-msgstr ""
+msgstr "A legnagyobb méret Full HD-ig, egyenletes képkockasebességgel."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sharpest picture; the largest files."
-msgstr ""
+msgstr "A legélesebb kép; a legnagyobb fájlok."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Less sharp than the largest; smaller files."
-msgstr ""
+msgstr "Kevésbé éles, mint a legnagyobb; kisebb fájlok."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The fastest rate the size allows, up to 30 frames a second."
-msgstr ""
+msgstr "A méret által engedett legnagyobb sebesség, legfeljebb 30 képkocka másodpercenként."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The smoothest movement; the largest files."
-msgstr ""
+msgstr "A legegyenletesebb mozgás; a legnagyobb fájlok."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Less smooth movement; smaller files."
-msgstr ""
+msgstr "Kevésbé egyenletes mozgás; kisebb fájlok."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
@@ -633,26 +677,34 @@ msgstr "Képformátum"
 msgid "Whether to save pictures as png or jpeg"
 msgstr "A képek PNG vagy JPEG formátumban legyenek-e mentve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Picture quality"
-msgstr ""
+msgstr "Képminőség"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The quality step a JPEG picture is saved at, or automatic for the recommended one."
-msgstr ""
+msgstr "A JPEG képek mentésének minőségi fokozata, vagy automatikus az ajánlott fokozathoz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Video format"
-msgstr ""
+msgstr "Videoformátum"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The video codec to record in where this computer records and plays it, or automatic for the best one it does."
-msgstr ""
+msgstr "A felvételhez használt videokodek, ahol ez a számítógép rögzíteni és lejátszani is tudja, vagy automatikus a legjobbhoz, amelyre képes."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Video quality"
-msgstr ""
+msgstr "Videominőség"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The quality step a video's picture is recorded at, or automatic for the recommended one."
-msgstr ""
+msgstr "A videók képének rögzítési minőségi fokozata, vagy automatikus az ajánlott fokozathoz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sound quality"
-msgstr ""
+msgstr "Hangminőség"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The quality step a video's sound is recorded at, or automatic for the recommended one."
-msgstr ""
+msgstr "A videók hangjának rögzítési minőségi fokozata, vagy automatikus az ajánlott fokozathoz."

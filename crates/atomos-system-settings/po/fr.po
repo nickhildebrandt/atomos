@@ -376,44 +376,57 @@ msgstr "Niveaux de volume"
 msgid "No Sound Playing"
 msgstr "Aucun son joué"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The level meter could not start"
-msgstr ""
+msgstr "Impossible de démarrer l’indicateur de niveau"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The speaker test could not start"
-msgstr ""
+msgstr "Impossible de démarrer le test des haut-parleurs"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Left"
-msgstr ""
+msgstr "Avant gauche"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Left-of-center"
-msgstr ""
+msgstr "Avant centre gauche"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Center"
-msgstr ""
+msgstr "Avant centre"
 
+# Taken from the catalogue of atomos-sound-recorder, where GNOME's translators translate the same message so.
 msgid "Mono"
-msgstr ""
+msgstr "Mono"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Right-of-center"
-msgstr ""
+msgstr "Avant centre droit"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Front Right"
-msgstr ""
+msgstr "Avant droit"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Side Left"
-msgstr ""
+msgstr "Côté gauche"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Side Right"
-msgstr ""
+msgstr "Côté droit"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rear Left"
-msgstr ""
+msgstr "Arrière gauche"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rear Center"
-msgstr ""
+msgstr "Arrière centre"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rear Right"
-msgstr ""
+msgstr "Arrière droit"
 
 msgid "_Name"
 msgstr "_Nom"

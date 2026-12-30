@@ -2066,7 +2066,7 @@ can test.
 | `atomos-database-terms` | What a workload's database and its migrations are called, said once for the configuration, the modules' migration declarations and atomos-db: a workload's role names, each hyphen an underscore, within PostgreSQL's identifiers; a migration's phase, a contract naming the expand it completes; and the one rule that a contract completes an expand that runs before it |
 | `atomos-db` | What every atomos service shares of its PostgreSQL database (roadmap M5.29): its migrations as data, each marked expand or contract and held to their order, the statements that prepare a database and its roles, every SQLSTATE's answer and retry as one table, the checked jsonb document, and the ledger's tables |
 | `atomos-reactor` | The one engine that moves bytes for atomos's servers and proxies: a thread per processor, each with its own listener and event loop, every connection's buffers and deadlines bounded, TLS without blocking, and datagrams steered to the thread that holds their connection |
-| `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, and the order of the catalogues the C library looks a locale's message up in |
+| `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, and the order of the catalogues the C library looks a locale's message up in; and the desktop's one list of languages, with the one reader of a `LINGUAS` list |
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, command search, layout widths, translations and settings, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
@@ -4296,8 +4296,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-secret-patterns`, `atomos-cargo`, `atomos-cargo-workspace`,
   `atomos-debian`, `atomos-dns`, `atomos-elf` and `atomos-synthetic` are
   leaves, and `atomos-conformance` links leaves alone (`atomos-cargo`,
-  `atomos-cargo-workspace`, `atomos-error`, `atomos-roadmap`,
-  `atomos-xml`). None of
+  `atomos-cargo-workspace`, `atomos-error`, `atomos-gettext`,
+  `atomos-roadmap`, `atomos-xml`). None of
   them links the product, so that the driver compiles in seconds after a
   change of it and builds while a product crate does not, as the commit-msg
   hook needs (decisions 0059 and 0200); the test kit links
@@ -10510,11 +10510,14 @@ why in its body:
 
 A trailer, not prose: a language's code is often an English word ("it",
 "is", "as"). It names exactly what the commit drops, nothing more; an app
-removed whole, its crate with it, drops nothing. Blessing the translations
-after a new message empties `LINGUAS` of every language that does not
-translate it, unless `po/untranslated.tsv` lists it (the desktop's
-rulebook, R9.5); three apps once stopped shipping any language that way,
-their commit silent about it.
+removed whole, its crate with it, drops nothing. Every app's `LINGUAS` is
+written from the desktop's one list of languages, `atomos_gettext::languages`
+(D-20261227-2016; the desktop's rulebook, R9.5), so a language
+leaves only when the list loses it -- by the owner's word -- and the
+commit that changes the list carries a trailer for each app. Before the
+one list, blessing after a new message emptied `LINGUAS` of every
+language that did not translate it, and three apps once stopped shipping
+any language that way, their commit silent about it.
 
 **Enforcement:** the `lint` stage's rule C-COMMIT-1 (`atomos-conformance`)
 fails a conflict's marker in any file of the index. The `commit` stage

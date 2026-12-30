@@ -658,7 +658,7 @@ pub const RULES: &[Rule] = &[
     language::RULE,
     data_places::RULE,
     desktop::CONFORMANCE_RULE,
-    desktop::SHIPPED_RULE,
+    desktop::LANGUAGES_RULE,
     desktop::INSTALLED_RULE,
     desktop::WINDOW_STATE_RULE,
     search::RULE,

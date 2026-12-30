@@ -54,9 +54,10 @@ msgstr "_Razlučivost teksta"
 msgid "_Image Resolution"
 msgstr "_Razlučivost slike"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Title above the compression scale
 msgid "Compression"
-msgstr ""
+msgstr "Sažimanje"
 
 #. Radio button for no crop
 msgid "_None"
@@ -70,9 +71,10 @@ msgstr "A_4"
 msgid "A_5"
 msgstr "A_5"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Radio button for cropping page to A6 size
 msgid "A_6"
-msgstr ""
+msgstr "A_6"
 
 #. Radio button for cropping page to US letter size
 msgid "_Letter"
@@ -92,7 +94,7 @@ msgstr "A_3"
 
 #. Radio button for cropping to custom page size
 msgid "_Custom"
-msgstr "_Prilagođeno"
+msgstr "P_rilagođeno"
 
 #. Menu item to rotate the crop area
 msgid "_Rotate Crop"
@@ -116,53 +118,65 @@ msgstr "_Sliku"
 msgid "_New Document"
 msgstr "_Novi dokument"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "menu"
 msgid "_Reorder Pages"
-msgstr ""
+msgstr "Pre_slaži stranice"
 
 #. Title of scan window
 msgid "Document Scanner"
 msgstr "Skener dokumenta"
 
+# Taken from the catalogue of atomos-clocks, where GNOME's translators translate the same message so.
 #. Tooltip for stop button
 msgid "Stop"
-msgstr ""
+msgstr "Zaustavi"
 
 msgid "S_top"
 msgstr "Z_austavi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan Options"
-msgstr ""
+msgstr "Mogućnosti skeniranja"
 
 msgid "_Scan"
 msgstr "_Skeniraj"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgid "Main Menu"
-msgstr ""
+msgstr "Glavni izbornik"
 
+# Taken from the catalogue of atomos-sound-recorder, where GNOME's translators translate the same message so.
 msgid "Export"
-msgstr ""
+msgstr "Izvoz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scanner"
-msgstr ""
+msgstr "Skener"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Refresh Device List"
-msgstr ""
+msgstr "Osvježi popis uređaja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pages"
-msgstr ""
+msgstr "Stranice"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rotate Left (counter-clockwise)"
-msgstr ""
+msgstr "Zakreni ulijevo (suprotno smjeru kazaljke na satu)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Rotate Right (clockwise)"
-msgstr ""
+msgstr "Zakreni udesno (u smjeru kazaljke na satu)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Crop Selected Page"
-msgstr ""
+msgstr "Obreži odabranu stranicu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Delete Selected Page"
-msgstr ""
+msgstr "Obriši odabranu stranicu"
 
 msgid "Failed to scan"
 msgstr "Neuspjelo skeniranje"
@@ -186,102 +200,134 @@ msgstr "Neuspjelo spremanje datoteke"
 msgid "Unable to encode page %i"
 msgstr "Nemoguće dekôdiranje stranice %i"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
-msgstr ""
+msgstr "Usluga skeniranja nije pokrenuta. Ponovno pokrenite računalo; ako skeniranje i dalje ne uspijeva, zamolite administratora da provjeri uslugu skeniranja."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
-msgstr ""
+msgstr "Usluga skeniranja odgovorila je na način koji Skener dokumenta ne razumije. Zatvorite Skener dokumenta i pokušajte ponovno; ako ponovno ne uspije, zamolite administratora da nadopuni računalo."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
-msgstr ""
+msgstr "Skener nije moguće ponovno pronaći. Provjerite je li uključen i povezan s ovom mrežom, zatim osvježite popis skenera."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
-msgstr ""
+msgstr "Druga osoba na ovom računalu skenira ovim skenerom. Pokušajte ponovno kada završi skeniranje."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
-msgstr ""
+msgstr "Ovaj skener još nije potvrđen. Usporedite prikazani otisak s onim na upravljačkoj ploči skenera ili na njegovoj web stranici i potvrdite ga samo ako su isti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
-msgstr ""
+msgstr "Ovaj skener prikazuje drugačiji ključ od prethodno potvrđenog. Ako je vraćen na zadano ili zamijenjen, usporedite i potvrdite njegov novi otisak; u suprotnom nemojte skenirati njime jer bi umjesto njega mogao odgovarati drugi uređaj."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
-msgstr ""
+msgstr "Ovaj skener ne nudi šifriranu vezu. Uključite HTTPS u postavkama samog skenera ili zamolite administratora da ga dopusti kao iznimku."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
-msgstr ""
+msgstr "Skener nije dostupan. Provjerite je li uključen i povezan s mrežom, zatim pokušajte ponovno. Skeneru koji nudi samo starije šifriranje potrebna je iznimka od administratora."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
-msgstr ""
+msgstr "Skener je odgovorio na način na koji nijedan skener ne bi smio. Isključite ga i ponovno uključite, zatim pokušajte ponovno."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
-msgstr ""
+msgstr "Ovaj skener ne može skenirati odande. Odaberite Jednu stranicu za skeniranje sa stakla ili Sve stranice iz uvlakača za skeniranje iz uvlakača dokumenata."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
-msgstr ""
+msgstr "Ovaj skener ne može skenirati obje strane stranice. U Osobitostima odaberite samo prednju stranu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
-msgstr ""
+msgstr "Ovaj skener ne nudi zatraženu boju ili razlučivost. Odaberite drugu razlučivost u Osobitostima ili skenirajte kao Tekst ili kao Sliku."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
-msgstr ""
+msgstr "Ovaj skener ne može skenirati odabranu veličinu papira. U Osobitostima odaberite Automatska ili manju veličinu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
-msgstr ""
+msgstr "Ovaj skener nudi stranice samo u formatu koji se ne može koristiti. Koristite drugi skener."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
-msgstr ""
+msgstr "Skener je zauzet drugim poslom. Pričekajte da završi, zatim ponovno skenirajte."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
-msgstr ""
+msgstr "Stavite stranice u uvlakač dokumenata, zatim ponovno skenirajte; ili odaberite Jednu stranicu za skeniranje sa stakla."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
-msgstr ""
+msgstr "Papir je zaglavljen u uvlakaču dokumenata. Otvorite uvlakač, uklonite papir i ponovno skenirajte."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder's cover is open. Close it, then scan again."
-msgstr ""
+msgstr "Poklopac uvlakača dokumenata je otvoren. Zatvorite ga, zatim ponovno skenirajte."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
-msgstr ""
+msgstr "Uvlakač dokumenata nije uvlačio stranice jednu po jednu. Poravnajte hrpu, vratite je u uvlakač i ponovno skenirajte."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is calibrating itself. Wait a moment, then scan again."
-msgstr ""
+msgstr "Skener se kalibrira. Pričekajte trenutak, zatim ponovno skenirajte."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner has stopped. Check its panel for a message, then scan again."
-msgstr ""
+msgstr "Skener se zaustavio. Provjerite poruku na njegovoj upravljačkoj ploči, zatim ponovno skenirajte."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
-msgstr ""
+msgstr "Skener javlja kvar. Provjerite poruku na njegovoj upravljačkoj ploči ili ga isključite i ponovno uključite, zatim ponovno skenirajte."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
-msgstr ""
+msgstr "Skeniranje je zaustavljeno jer ovo računalo nije stizalo pratiti. Zatvorite druge programe i ponovno skenirajte."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
-msgstr ""
+msgstr "Potvrđeni skeneri ne mogu se pročitati na ovom računalu pa se ne koristi nijedan skener. Zamolite administratora da provjeri uslugu skeniranja."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
-msgstr ""
+msgstr "Stranicu nije moguće primiti u potpunosti. Ponovno je skenirajte, s nižom razlučivošću ako je vrlo velika."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a media type the scanner names, such as image/tiff.
 msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
-msgstr ""
+msgstr "Skener je poslao stranicu kao %s, što Skener dokumenta još ne može prikazati. Koristite drugi skener."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
-msgstr ""
+msgstr "Skener je poslao oštećenu stranicu. Ponovno je skenirajte; ako je ponovno oštećena, isključite i ponovno uključite skener."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
-msgstr ""
+msgstr "Stranica je prevelika za pohranu. Ponovno je skenirajte s nižom razlučivošću, odabranom u Osobitostima."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
-msgstr ""
+msgstr "Datoteku nije moguće zapisati. Odaberite drugu mapu ili oslobodite malo prostora i ponovno spremite."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
-msgstr ""
+msgstr "Stranicu nije moguće kôdirati u odabranom formatu. Odaberite drugi format, poput PNG-a, i ponovno spremite."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
-msgstr ""
+msgstr "Skenirajte stranicu prije spremanja dokumenta."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Tipkovni prečaci"
 
 msgid "translator-credits"
 msgstr ""
@@ -307,13 +353,15 @@ msgctxt "shortcut window"
 msgid "Main Menu"
 msgstr "Glavni izbornik"
 
+# Taken from the catalogue of atomos-camera, where GNOME's translators translate the same message so.
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "Otvori osobitosti"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Zatvori prozor"
 
 msgctxt "shortcut window"
 msgid "Close Tab"
@@ -330,105 +378,131 @@ msgid "_Keyboard Shortcuts"
 msgstr "_Prečaci tipkovnice"
 
 msgid "_Help"
-msgstr "_Priručnik"
+msgstr "P_riručnik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Dio radnog okruženja atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ovaj program dolazi bez ikakvog jamstva. Smijete ga dijeliti i mijenjati pod uvjetima sljedeće licence: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Licenca: <a href=\"%1$s\">%2$s</a>. Radno okruženje atomos izmijenilo je program %3$s. godine, a izmijenjena inačica licencirana je pod sljedećom licencom: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Licence i autori navedeni su u <a href=\"%s\">datoteci autorskih prava</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autori projekta %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Opća Javna Licenca, inačice 2 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Opća Javna Licenca, inačice 3 ili novija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Opća Javna Licenca za biblioteke, inačice 2 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Manja Opća Javna Licenca, inačice 2.1 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Manja Opća Javna Licenca, inačice 3 ili novija"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache licenca, inačica 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Priručnik nije instaliran"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Priručnik nije moguće otvoriti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Radnje"
 
 msgid "Cancel"
 msgstr "Odustani"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Završeno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancelled"
-msgstr ""
+msgstr "Otkazano"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d radnja je završila"
+msgstr[1] "%d radnje su završile"
+msgstr[2] "%d radnji je završilo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Radnje su u tijeku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Radnja je još u tijeku"
+msgstr[1] "Radnje su još u tijeku"
+msgstr[2] "Radnje su još u tijeku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Može nastaviti s radom nakon zatvaranja prozora, a obavijest će javiti kada završi."
+msgstr[1] "Mogu nastaviti s radom nakon zatvaranja prozora, a obavijest će javiti kada završe."
+msgstr[2] "Mogu nastaviti s radom nakon zatvaranja prozora, a obavijest će javiti kada završe."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Nastavi s radom"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Prekini radnju"
+msgstr[1] "_Prekini radnje"
+msgstr[2] "_Prekini radnje"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Natrag"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "Search"
-msgstr ""
+msgstr "Pretraga"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "Location"
-msgstr ""
+msgstr "Lokacija"
 
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
 msgid "View Options"
-msgstr ""
+msgstr "Mogućnosti prikaza"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Commands"
@@ -442,7 +516,7 @@ msgid "Make a digital copy of your photos and documents"
 msgstr "Napravite digitalnu kopiju svojih fotografija i dokumenata"
 
 msgid "_About Document Scanner"
-msgstr "_O Skeneru dokumenta"
+msgstr "O Skeneru _dokumenta"
 
 msgid "Searching for Scanners…"
 msgstr "Pretraživanje skenera…"
@@ -453,14 +527,17 @@ msgstr "Spremno za skeniranje"
 msgid "No Scanners Detected"
 msgstr "Nema otkrivenih skenera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Please check your scanner is connected and powered on"
-msgstr ""
+msgstr "Provjerite je li skener povezan i uključen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a Single Page"
-msgstr ""
+msgstr "Skeniraj jednu stranicu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan Multiple Pages"
-msgstr ""
+msgstr "Skeniraj više stranica"
 
 msgid "Save As"
 msgstr "Spremi kao"
@@ -480,8 +557,9 @@ msgstr "JPEG (sažeto)"
 msgid "PNG (lossless)"
 msgstr "PNG (bez gubitaka)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Saved"
-msgstr ""
+msgstr "Dokument je spremljen"
 
 msgid "Save current document?"
 msgstr "Spremi trenutni dokument?"
@@ -511,8 +589,9 @@ msgstr "_Odustani"
 msgid "_Close"
 msgstr "_Zatvori"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanned document has not been saved"
-msgstr ""
+msgstr "Skenirani dokument nije spremljen"
 
 #. Preferences dialog: Label for default resolution in resolution list
 msgid "%d dpi (default)"
@@ -555,12 +634,15 @@ msgstr "Okreni parne stranice naopako"
 msgid "Reverse"
 msgstr "Obrnuto"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner sends compressed pages only: fine detail may be lost"
-msgstr ""
+msgstr "Ovaj skener šalje samo sažete stranice: sitni detalji mogu se izgubiti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
-msgstr ""
+msgstr "Potvrda skenera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
 msgid ""
 "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
@@ -569,9 +651,15 @@ msgid ""
 "\n"
 "Public key (SHA-256): %3$s"
 msgstr ""
+"Usporedite ove otiske s onima koje “%1$s” prikazuje na svojoj upravljačkoj ploči ili web stranici. Potvrdite samo ako je jedan od njih isti.\n"
+"\n"
+"Vjerodajnica (SHA-256): %2$s\n"
+"\n"
+"Javni ključ (SHA-256): %3$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "C_onfirm"
-msgstr ""
+msgstr "_Potvrdi"
 
 msgctxt "shortcut window"
 msgid "Scanning"
@@ -585,71 +673,86 @@ msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Upravljanje dokumentima"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
-msgstr ""
+msgstr "Skeniraj jednu stranicu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Scan all Pages From Document Feeder"
-msgstr ""
+msgstr "Skeniraj sve stranice iz uvlakača dokumenata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Scan Continuously From Flatbed Scanner"
-msgstr ""
+msgstr "Neprekidno skeniraj s plošnog skenera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Stop Scan in Progress"
-msgstr ""
+msgstr "Zaustavi skeniranje u tijeku"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move Page Left"
-msgstr ""
+msgstr "Pomakni stranicu ulijevo"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move Page Right"
-msgstr ""
+msgstr "Pomakni stranicu udesno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Rotate Page to the Left (Anti-Clockwise)"
-msgstr ""
+msgstr "Zakreni stranicu ulijevo (suprotno smjeru kazaljke na satu)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Rotate Page to the Right (Clockwise)"
-msgstr ""
+msgstr "Zakreni stranicu udesno (u smjeru kazaljke na satu)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Delete Page"
-msgstr ""
+msgstr "Obriši stranicu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Start new Document"
-msgstr ""
+msgstr "Započni novi dokument"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
+msgstr "Spremi skenirani dokument"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
 msgstr "skeniraj;skener;plosnat;adf;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
-msgstr ""
+msgstr "Vrlo jednostavan način skeniranja teksta i slika. Možete obrezati loše dijelove slike i zakrenuti je ako je pogrešno okrenuta. Skenirane dokumente možete spremiti kao PDF dokument ili kao JPEG ili PNG slike."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
-msgstr ""
+msgstr "Ova aplikacija skenira putem usluge skeniranja atomosa, s mrežnih skenera koji podržavaju eSCL (AirScan)."
 
 msgid "Device to scan from"
 msgstr "Uređaj za skeniranje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service's id of the scanner last scanned from."
-msgstr ""
+msgstr "ID skenera u usluzi skeniranja s kojeg se posljednje skeniralo."
 
 msgid "Type of document being scanned"
 msgstr "Vrsta dokumenat koji se skenira"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
-msgstr ""
+msgstr "Vrsta dokumenta koji se skenira. Ova postavka određuje razlučivost i boje skeniranja."
 
 msgid "Width of paper in tenths of a mm"
 msgstr "Širina papira u desetinkama milimetra"
@@ -684,8 +787,9 @@ msgstr "Stranica lista za skeniranje."
 msgid "Delay in millisecond between pages"
 msgstr "Odgoda u milisekundama između stranica"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When scanning multiple pages, the delay in milliseconds between pages."
-msgstr ""
+msgstr "Pri skeniranju više stranica, odgoda između stranica u milisekundama."
 
 msgid "Directory to save files to"
 msgstr "Mapa za spremanje datoteka"
@@ -696,8 +800,9 @@ msgstr "Mapa za spremanje datoteka. Ako nije postavljeno, koristi se mapa dokume
 msgid "File format that is used for saving image files"
 msgstr "Datotečni format koji se koristi za spremanje slikovnih datoteka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MIME type of the format which should be used by default, when saving image files."
-msgstr ""
+msgstr "MIME vrsta formata koji se zadano koristi pri spremanju slikovnih datoteka."
 
 msgid "Quality value to use for JPEG compression"
 msgstr "Vrijednost kvalitetete pri JPEG sažimanju"

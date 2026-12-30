@@ -17,8 +17,9 @@ msgstr "Prikazani so le prvi zadetki. Za prikaz vseh zadetkov preiščite manjš
 msgid "_Empty Trash"
 msgstr "_Izprazni smeti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Show Current Folder"
-msgstr ""
+msgstr "_Pokaži trenutno mapo"
 
 msgid "Content View"
 msgstr "Pogled vsebine"
@@ -52,8 +53,9 @@ msgstr "_Razveljavi"
 msgid "_Redo"
 msgstr "_Ponovno uveljavi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_View Options"
-msgstr ""
+msgstr "_Možnosti pogleda"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_List View"
@@ -135,11 +137,13 @@ msgstr "Oz_nači z zvezdico"
 msgid "_Unstar"
 msgstr "O_dstrani zvezdico"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Earlier Versions"
-msgstr ""
+msgstr "Pr_ejšnje različice"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Restore to Current _Folder"
-msgstr ""
+msgstr "O_bnovi v trenutno mapo"
 
 msgid "New _Folder"
 msgstr "_Nova mapa"
@@ -623,68 +627,84 @@ msgstr[3] "To bo odprlo %d ločena okna."
 msgid "_Open All"
 msgstr "_Odpri vse"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earlier Versions"
-msgstr ""
+msgstr "Prejšnje različice"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Earlier Versions"
-msgstr ""
+msgstr "Ni prejšnjih različic"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "Earlier versions are kept from %s."
-msgstr ""
+msgstr "Prejšnje različice se hranijo od %s."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No earlier versions have been kept here so far."
-msgstr ""
+msgstr "Tu doslej še ni shranjena nobena prejšnja različica."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earlier versions are not kept here."
-msgstr ""
+msgstr "Prejšnje različice se tu ne hranijo."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earlier versions are shown only of your own files."
-msgstr ""
+msgstr "Prejšnje različice so prikazane le za vaše lastne datoteke."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This is an earlier version. Its own earlier versions are shown where it is now."
-msgstr ""
+msgstr "To je prejšnja različica. Njene lastne prejšnje različice so prikazane na njenem trenutnem mestu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of earlier versions of a file.
 msgid "%d earlier version is not shown: it was not yours to read then."
 msgid_plural "%d earlier versions are not shown: they were not yours to read then."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "%d prejšnjih različic ni prikazanih: takrat jih niste smeli brati."
+msgstr[1] "%d prejšnja različica ni prikazana: takrat je niste smeli brati."
+msgstr[2] "%d prejšnji različici nista prikazani: takrat ju niste smeli brati."
+msgstr[3] "%d prejšnje različice niso prikazane: takrat jih niste smeli brati."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The earlier versions could not be read."
-msgstr ""
+msgstr "Prejšnjih različic ni mogoče prebrati."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Restore"
-msgstr ""
+msgstr "Obnovi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "Restore the version of %s"
-msgstr ""
+msgstr "Obnovi različico z dne %s"
 
+# Taken from the catalogue of atomos-text-editor, where GNOME's translators translate the same message so.
 msgid "Replace"
-msgstr ""
+msgstr "Zamenjaj"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "Replace the file now with the version of %s"
-msgstr ""
+msgstr "Zamenjaj trenutno datoteko z različico z dne %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of files and folders in a folder.
 msgid "%d item"
 msgid_plural "%d items"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "%d predmetov"
+msgstr[1] "%d predmet"
+msgstr[2] "%d predmeta"
+msgstr[3] "%d predmeti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "This folder as it was on %s. Its files are read-only."
-msgstr ""
+msgstr "Mapa, kot je bila dne %s. Njene datoteke so samo za branje."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.
 msgid "Replacing “%s” with an earlier version"
-msgstr ""
+msgstr "Zamenjevanje »%s« s prejšnjo različico"
 
 msgctxt "shortcuts dialog"
 msgid "Actions"

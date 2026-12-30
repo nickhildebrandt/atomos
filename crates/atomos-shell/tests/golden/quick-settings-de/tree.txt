@@ -51,4 +51,4 @@ Window GtkWindow
         ToggleButton GtkToggleButton
           Generic GtkBox
             Img GtkImage
-            Label GtkLabel "Keep Awake" [named]
+            Label GtkLabel "Wach halten" [named]

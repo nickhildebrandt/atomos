@@ -17,8 +17,9 @@ msgstr "Bare de første treffene vises. Søk i en mindre mappe for å se alle tr
 msgid "_Empty Trash"
 msgstr "_Tøm papirkurven"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Show Current Folder"
-msgstr ""
+msgstr "_Vis gjeldende mappe"
 
 msgid "Content View"
 msgstr "Mappe"
@@ -53,8 +54,9 @@ msgstr "_Angre"
 msgid "_Redo"
 msgstr "_Gjør om"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_View Options"
-msgstr ""
+msgstr "_Visningsalternativer"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_List View"
@@ -133,11 +135,13 @@ msgstr "S_tjernemerk"
 msgid "_Unstar"
 msgstr "F_jern stjernemerking"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Earlier Versions"
-msgstr ""
+msgstr "Tidligere ve_rsjoner"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Restore to Current _Folder"
-msgstr ""
+msgstr "Gjenopprett til gjeldende _mappe"
 
 msgid "New _Folder"
 msgstr "Ny _mappe"
@@ -588,64 +592,80 @@ msgstr[1] "Dette vil åpne %d forskjellige faner og vinduer."
 msgid "_Open All"
 msgstr "_Åpne alle"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earlier Versions"
-msgstr ""
+msgstr "Tidligere versjoner"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Earlier Versions"
-msgstr ""
+msgstr "Ingen tidligere versjoner"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "Earlier versions are kept from %s."
-msgstr ""
+msgstr "Tidligere versjoner er bevart fra %s."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No earlier versions have been kept here so far."
-msgstr ""
+msgstr "Ingen tidligere versjoner er bevart her ennå."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earlier versions are not kept here."
-msgstr ""
+msgstr "Tidligere versjoner bevares ikke her."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earlier versions are shown only of your own files."
-msgstr ""
+msgstr "Tidligere versjoner vises bare for dine egne filer."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This is an earlier version. Its own earlier versions are shown where it is now."
-msgstr ""
+msgstr "Dette er en tidligere versjon. Tidligere versjoner av den vises der den ligger nå."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of earlier versions of a file.
 msgid "%d earlier version is not shown: it was not yours to read then."
 msgid_plural "%d earlier versions are not shown: they were not yours to read then."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d tidligere versjon vises ikke: du hadde ikke lesetilgang til den da."
+msgstr[1] "%d tidligere versjoner vises ikke: du hadde ikke lesetilgang til dem da."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The earlier versions could not be read."
-msgstr ""
+msgstr "De tidligere versjonene kunne ikke leses."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Restore"
-msgstr ""
+msgstr "Gjenopprett"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "Restore the version of %s"
-msgstr ""
+msgstr "Gjenopprett versjonen fra %s"
 
+# Taken from the catalogue of atomos-text-editor, where GNOME's translators translate the same message so.
 msgid "Replace"
-msgstr ""
+msgstr "Erstatt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "Replace the file now with the version of %s"
-msgstr ""
+msgstr "Erstatt filen nå med versjonen fra %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of files and folders in a folder.
 msgid "%d item"
 msgid_plural "%d items"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d element"
+msgstr[1] "%d elementer"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "This folder as it was on %s. Its files are read-only."
-msgstr ""
+msgstr "Denne mappen slik den var %s. Filene er skrivebeskyttet."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.
 msgid "Replacing “%s” with an earlier version"
-msgstr ""
+msgstr "Erstatter «%s» med en tidligere versjon"
 
 msgctxt "shortcuts dialog"
 msgid "Actions"

@@ -1,26 +1,3 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The messages new in the port that a language of LINGUAS does not translate yet: context, identifier, the release that translates them.
 # A working state, never an exemption: the list is empty at every release, and atomos-ci's release refuses one that is not (the rulebook, R9.5).
-	_Show Current Folder	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the version banner's button
-	_View Options	new in the port: the primary menu's command that opens the View Options' menu at the narrowest width, where the header gives their button's room to the tab button (R23.3); upstream's "View Options" is the button's tooltip alone, without an access key
-	_Earlier Versions	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the context menus' item
-	Restore to Current _Folder	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the item that copies what is chosen in a folder's version back where the folder is now
-	_Move to New Window	new in the port: the tab menu's item as the rulebook words it for every tabbed app (R23.3), where upstream's says "Move Tab to New _Window"; a catalogue carries a sibling app's translation of the same words, the Text Editor's, else the Calculator's, else the Console's, where one has it
-shortcut window	Show Preferences	new in the port: the kit's one wording of a start-up or common shortcut row; each catalogue carries its translation of the row the kit's replaced, else a sibling app's of the same words, and a language without either leaves it untranslated
-shortcut window	Close Tab	new in the port: the kit's one wording of a start-up or common shortcut row; each catalogue carries its translation of the row the kit's replaced, else a sibling app's of the same words, and a language without either leaves it untranslated
-	Earlier Versions	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the dialog's title
-	No Earlier Versions	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have
-	Earlier versions are kept from %s.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have
-	No earlier versions have been kept here so far.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; it promises no backup, which a machine without a hub never takes (Q-697)
-	Earlier versions are not kept here.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have
-	Earlier versions are shown only of your own files.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have
-	This is an earlier version. Its own earlier versions are shown where it is now.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have
-	%d earlier version is not shown: it was not yours to read then.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have
-	The earlier versions could not be read.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have
-	Restore	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; a version's button, without an access key, which every row would repeat, where upstream says “_Restore From Trash” only of the trash
-	Restore the version of %s	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the Restore button's name for assistive technology
-	Replace	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; a version's button, without an access key, which every row would repeat
-	Replace the file now with the version of %s	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the Replace button's name for assistive technology
-	%d item	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; a folder's version's size, which upstream's catalogues of 52.alpha do not say
-	This folder as it was on %s. Its files are read-only.	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the version banner
-	Replacing “%s” with an earlier version	new in the port: earlier versions of a file from the snapshots of its dataset (roadmap M22.23), a feature GNOME Files does not have; the operation's title

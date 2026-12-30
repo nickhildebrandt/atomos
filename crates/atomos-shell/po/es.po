@@ -67,8 +67,9 @@ msgctxt "System menu in the top bar"
 msgid "System"
 msgstr "Sistema"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep Awake is on"
-msgstr ""
+msgstr "«Mantener activo» está activado"
 
 msgid "Power Off Menu"
 msgstr "Menú Apagar"
@@ -110,8 +111,9 @@ msgstr "Brillo"
 msgid "Do Not Disturb"
 msgstr "No molestar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep Awake"
-msgstr ""
+msgstr "Mantener activo"
 
 #. Translators: This is the time format with full date
 #. plus day used in 24-hour mode. Please keep the under-
@@ -304,13 +306,16 @@ msgstr "Silenciar"
 msgid "Unmute"
 msgstr "Dar voz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
-msgstr ""
+msgstr "«Mantener activo» activado en la configuración rápida"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "Not allowed on this computer"
-msgstr ""
+msgstr "No permitido en este ordenador"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
-msgstr ""
+msgstr "El ordenador no respondió"

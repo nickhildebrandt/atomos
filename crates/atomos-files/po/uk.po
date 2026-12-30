@@ -17,8 +17,9 @@ msgstr "Показано лише перші результати. Шукайт�
 msgid "_Empty Trash"
 msgstr "С_порожнити смітник"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Show Current Folder"
-msgstr ""
+msgstr "_Показати поточну теку"
 
 msgid "Content View"
 msgstr "Перегляд вмісту"
@@ -54,8 +55,9 @@ msgstr "П_овернути"
 msgid "_Redo"
 msgstr "Пов_торити"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_View Options"
-msgstr ""
+msgstr "П_араметри перегляду"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_List View"
@@ -132,11 +134,13 @@ msgstr "Позначити _зірками"
 msgid "_Unstar"
 msgstr "_Скасувати позначення зірками"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Earlier Versions"
-msgstr ""
+msgstr "П_опередні версії"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Restore to Current _Folder"
-msgstr ""
+msgstr "Відновити в поточну _теку"
 
 msgid "New _Folder"
 msgstr "Створити _теку"
@@ -617,68 +621,84 @@ msgstr[3] "Це призведе до відкриття %d окремої вк�
 msgid "_Open All"
 msgstr "_Відкрити все"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earlier Versions"
-msgstr ""
+msgstr "Попередні версії"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Earlier Versions"
-msgstr ""
+msgstr "Немає попередніх версій"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "Earlier versions are kept from %s."
-msgstr ""
+msgstr "Попередні версії зберігаються з моменту: %s."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No earlier versions have been kept here so far."
-msgstr ""
+msgstr "Тут ще не збережено жодної попередньої версії."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earlier versions are not kept here."
-msgstr ""
+msgstr "Тут попередні версії не зберігаються."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Earlier versions are shown only of your own files."
-msgstr ""
+msgstr "Попередні версії показуються лише для ваших власних файлів."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This is an earlier version. Its own earlier versions are shown where it is now."
-msgstr ""
+msgstr "Це попередня версія. Її власні попередні версії показано в її поточному розташуванні."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of earlier versions of a file.
 msgid "%d earlier version is not shown: it was not yours to read then."
 msgid_plural "%d earlier versions are not shown: they were not yours to read then."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "%d попередню версію не показано: тоді ви не мали права її читати."
+msgstr[1] "%d попередні версії не показано: тоді ви не мали права їх читати."
+msgstr[2] "%d попередніх версій не показано: тоді ви не мали права їх читати."
+msgstr[3] "%d попередню версію не показано: тоді ви не мали права її читати."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The earlier versions could not be read."
-msgstr ""
+msgstr "Не вдалося прочитати попередні версії."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Restore"
-msgstr ""
+msgstr "Відновити"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "Restore the version of %s"
-msgstr ""
+msgstr "Відновити версію станом на %s"
 
+# Taken from the catalogue of atomos-text-editor, where GNOME's translators translate the same message so.
 msgid "Replace"
-msgstr ""
+msgstr "Замінити"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "Replace the file now with the version of %s"
-msgstr ""
+msgstr "Замінити поточний файл версією станом на %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of files and folders in a folder.
 msgid "%d item"
 msgid_plural "%d items"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "%d об'єкт"
+msgstr[1] "%d об'єкти"
+msgstr[2] "%d об'єктів"
+msgstr[3] "%d об'єкт"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.
 msgid "This folder as it was on %s. Its files are read-only."
-msgstr ""
+msgstr "Ця тека станом на %s. Її файли доступні лише для читання."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.
 msgid "Replacing “%s” with an earlier version"
-msgstr ""
+msgstr "Заміна «%s» попередньою версією"
 
 msgctxt "shortcuts dialog"
 msgid "Actions"

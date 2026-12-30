@@ -221,10 +221,10 @@ ship. "Open menu" names F10 in the shortcuts dialog; the menu button's
 tooltip and name are the HIG's "Main Menu" (R23.2), a message new in the
 port. The About item is "_About Sound Recorder", with its access key, which
 no upstream catalogue has: the 47 translations of "About Sound Recorder"
-are given up with it. With these choices `po/LINGUAS` lists **36**
-complete languages, which translate the new messages too, as R9.5
-says; which other languages ship is the Calculator's product question
-(M12.7).
+are given up with it. With these choices `po/LINGUAS` listed **36**
+complete languages at the port. *(Amended 2026-12-30, block
+desktoplanguages:)* it names the desktop's languages, `atomos_gettext::languages` (D-20261227-2016; R9.5), each translating every
+message, the new ones too.
 
 ## 9. Dropped, and why
 

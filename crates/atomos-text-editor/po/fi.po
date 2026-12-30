@@ -22,26 +22,33 @@ msgstr "Tuloksia ei löytynyt"
 msgid "Try a different search"
 msgstr "Kokeile eri hakuehtoja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Menu"
-msgstr ""
+msgstr "Kansiovalikko"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Contents"
-msgstr ""
+msgstr "Kansion sisältö"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Could Not Be Read"
-msgstr ""
+msgstr "Kansiota ei voitu lukea"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "Näytä _piilotiedostot"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show _Ignored Files"
-msgstr ""
+msgstr "Näytä _ohitetut tiedostot"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Open in Files"
-msgstr ""
+msgstr "_Avaa tiedostonhallinnassa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Close Folder"
-msgstr ""
+msgstr "_Sulje kansio"
 
 msgid "Document Type"
 msgstr "Asiakirjan tyyppi"
@@ -55,8 +62,9 @@ msgstr "Etsi asiakirjoja"
 msgid "Open New Document"
 msgstr "Avaa uusi asiakirja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open Folder"
-msgstr ""
+msgstr "Avaa kansio"
 
 msgid "No Recent Documents"
 msgstr "Ei viimeisimpiä asiakirjoja"
@@ -98,10 +106,11 @@ msgid "Unsaved document has been restored."
 msgstr "Tallentamaton asiakirja on palautettu."
 
 msgid "Save _As"
-msgstr "Tallenna _nimellä"
+msgstr "Tallenna n_imellä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Close"
-msgstr ""
+msgstr "Sulje"
 
 msgid "Draft Changes Restored"
 msgstr "Luonnoksen muutokset palautettu"
@@ -113,10 +122,11 @@ msgid "_Discard"
 msgstr "_Hylkää"
 
 msgid "_Save"
-msgstr "_Tallenna"
+msgstr "Talle_nna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Loading"
-msgstr ""
+msgstr "Ladataan"
 
 msgid "Go to Line"
 msgstr "Siirry riville"
@@ -183,17 +193,21 @@ msgstr "_Löydä asiakirja-asetukset"
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "Toteuta asetukset käyttäen modelines-lisäosaa, editorconfigia tai järkeviä oletusarvoja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on _Save"
-msgstr ""
+msgstr "Karsi rivien lopun tyhjä tila tall_ennettaessa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
-msgstr ""
+msgstr "Poista välilyönnit ja sarkaimet rivien lopusta; editorconfig-tiedosto päättää omien tiedostojensa osalta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save _Automatically"
-msgstr ""
+msgstr "Tallenna a_utomaattisesti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr ""
+msgstr "Tallenna asiakirjat, joilla on tiedosto, kaksi sekuntia jokaisen muutoksen jälkeen ja kun ikkuna menettää kohdistuksen"
 
 msgid "_Restore Session"
 msgstr "_Palauta istunto"
@@ -274,16 +288,18 @@ msgid "_Case Sensitive"
 msgstr "_Huomioi kirjainkoko"
 
 msgid "Match Whole _Word Only"
-msgstr "Täsmää vain kokonaisiin sanoi_hin"
+msgstr "_Täsmää vain kokonaisiin sanoihin"
 
 msgid "Clear Entry"
 msgstr "Tyhjennä tietue"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Modified"
-msgstr ""
+msgstr "Asiakirjaa on muokattu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
-msgstr ""
+msgstr "Näytä kansio"
 
 msgid "_Open"
 msgstr "_Avaa"
@@ -300,8 +316,9 @@ msgstr "Päävalikko"
 msgid "Document Properties"
 msgstr "Asiakirjan ominaisuudet"
 
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
 msgid "Folder"
-msgstr ""
+msgstr "Kansio"
 
 msgid "Open a Document"
 msgstr "Avaa asiakirja"
@@ -315,8 +332,9 @@ msgstr "_Uusi tyhjä tiedosto"
 msgid "_New Window"
 msgstr "_Uusi ikkuna"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "Uusi _välilehti"
 
 msgid "_Discard Changes"
 msgstr "_Hylkää muutokset"
@@ -325,10 +343,11 @@ msgid "_Find/Replace"
 msgstr "_Etsi/korvaa"
 
 msgid "P_rint"
-msgstr "_Tulosta"
+msgstr "Tulo_sta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "F_ullscreen"
-msgstr ""
+msgstr "_Koko näyttö"
 
 msgid "_Move to New Window"
 msgstr "_Siirrä uuteen ikkunaan"
@@ -337,10 +356,11 @@ msgid "Close _Other Tabs"
 msgstr "Sulje _muut välilehdet"
 
 msgid "_Close"
-msgstr "_Sulje"
+msgstr "S_ulje"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Pikanäppäimet"
 
 msgid "translator-credits"
 msgstr "Jiri Grönroos"
@@ -380,8 +400,9 @@ msgctxt "shortcut window"
 msgid "Quit"
 msgstr "Lopeta"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Asetukset"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Pikanäppäimet"
@@ -389,93 +410,118 @@ msgstr "_Pikanäppäimet"
 msgid "_Help"
 msgstr "_Ohje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Osa atomos-työpöytää."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Tälle ohjelmalle ei anneta minkäänlaista takuuta. Voit jakaa ja muokata sitä lisenssin <a href=\"%1$s\">%2$s</a> ehtojen mukaisesti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Lisenssi: <a href=\"%1$s\">%2$s</a>. atomos-työpöytä muutti ohjelmaa vuonna %3$s, ja muutetun version lisenssi on <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Sen lisenssit ja tekijät on lueteltu <a href=\"%s\">tekijänoikeustiedostossa</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Ohjelman %s tekijät"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public -lisenssi (GPL), versio 2 tai myöhempi"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public -lisenssi (GPL), versio 3 tai myöhempi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public -lisenssi (LGPL), versio 2 tai myöhempi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public -lisenssi (LGPL), versio 2.1 tai myöhempi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public -lisenssi (LGPL), versio 3 tai myöhempi"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache-lisenssi, versio 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Ohjekirjaa ei ole asennettu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Ohjekirjaa ei voitu avata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Toiminnot"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Peru"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Valmis"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Peruttu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d toiminto on päättynyt"
+msgstr[1] "%d toimintoa on päättynyt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Toimintoja on käynnissä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Toiminto on yhä käynnissä"
+msgstr[1] "Toimintoja on yhä käynnissä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Se voi jatkua ikkunan sulkemisen jälkeen, ja ilmoitus kertoo, kun se on päättynyt."
+msgstr[1] "Ne voivat jatkua ikkunan sulkemisen jälkeen, ja ilmoitus kertoo, kun ne ovat päättyneet."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Anna jatkua"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Peru toiminto"
+msgstr[1] "_Peru toiminnot"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Back"
-msgstr ""
+msgstr "_Takaisin"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Näkymävalinnat"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search Commands"
@@ -515,12 +561,14 @@ msgstr "Tunti sitten"
 msgid "Clear File History?"
 msgstr "Tyhjennetäänkö tiedostohistoria?"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could be read only in part and is gone: only the part that was read is saved"
-msgstr ""
+msgstr "Luettiin vain osittain ja on kadonnut: vain luettu osa tallennetaan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "Toimintoa “%s” ei voitu suorittaa"
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -546,14 +594,17 @@ msgstr "Tiedosto: %s"
 msgid "Fullscreen"
 msgstr "Koko näyttö"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
-msgstr ""
+msgstr "Korosta silti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this document’s very long lines"
-msgstr ""
+msgstr "Korostus ei ole käytössä tämän asiakirjan hyvin pitkillä riveillä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
-msgstr ""
+msgstr "Korostus ei ole käytössä tässä suuressa asiakirjassa"
 
 msgid "Just now"
 msgstr "Juuri nyt"
@@ -568,8 +619,9 @@ msgstr "Mac OS Classic (CR)"
 msgid "New Document"
 msgstr "Uusi asiakirja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Next Page"
-msgstr ""
+msgstr "Seuraava sivu"
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "Avoinna olevat asiakirjat sisältävät tallentamattomia muutoksia. Tallentamattomat muutokset häviävät pysyvästi."
@@ -585,21 +637,25 @@ msgstr "Muut asiakirjatyypit"
 msgid "Page %N of %Q"
 msgstr "Sivu %N/%Q"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
 msgid "Page %u of %u"
-msgstr ""
+msgstr "Sivu %u/%u"
 
 msgid "Plain Text"
 msgstr "Raakateksti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Previous Page"
-msgstr ""
+msgstr "Edellinen sivu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print Preview"
-msgstr ""
+msgstr "Tulostuksen esikatselu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
-msgstr ""
+msgstr "Tulostusasetuksia ei säilytetty"
 
 msgid "Reset Zoom"
 msgstr "Palauta mittakaava"
@@ -626,32 +682,40 @@ msgstr "Sarkain"
 msgid "Text Editor"
 msgstr "Tekstimuokkain"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
-msgstr ""
+msgstr "Asiakirjaa ei voitu tulostaa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with why the settings could not be written
 msgid "The document was printed, but its print settings could not be kept: %s"
-msgstr ""
+msgstr "Asiakirja tulostettiin, mutta sen tulostusasetuksia ei voitu säilyttää: %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
-msgstr ""
+msgstr "Tiedoston koko on %s, mikä ylittää tekstimuokkaimen avaaman enimmäiskoon %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
-msgstr ""
+msgstr "Kansiota ei voitu avata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened in Files"
-msgstr ""
+msgstr "Kansiota ei voitu avata tiedostonhallinnassa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The printing system gave no reason"
-msgstr ""
+msgstr "Tulostusjärjestelmä ei kertonut syytä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be saved"
-msgstr ""
+msgstr "Istuntoa ei voitu tallentaa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
 msgid "The unsaved changes of “%s” could not be kept: %s"
-msgstr ""
+msgstr "Asiakirjan “%s” tallentamattomia muutoksia ei voitu säilyttää: %s"
 
 msgid "There are unsaved documents"
 msgstr "Tallentamattomia asiakirjoja"
@@ -659,11 +723,13 @@ msgstr "Tallentamattomia asiakirjoja"
 msgid "This action cannot be undone"
 msgstr "Tätä toimintoa ei voi kumota"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Today"
-msgstr ""
+msgstr "Tänään"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
-msgstr ""
+msgstr "Karsi rivien lopun tyhjä tila"
 
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
@@ -692,8 +758,9 @@ msgstr "Lähennä"
 msgid "Zoom out"
 msgstr "Loitonna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "[FILES…]"
-msgstr ""
+msgstr "[TIEDOSTOT…]"
 
 msgid "_Cancel"
 msgstr "_Peru"
@@ -704,28 +771,33 @@ msgstr "Tyhjenn_ä kaikki"
 msgid "_Discard All"
 msgstr "Hylkää _kaikki"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_More Actions"
-msgstr ""
+msgstr "_Lisää toimintoja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
-msgstr ""
+msgstr "luonnosten luettelo on täynnä; tallenna tai hylkää muita tallentamattomia asiakirjoja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
 msgid "“%s” could be read only in part and is gone: this is the part that was read"
-msgstr ""
+msgstr "“%s” luettiin vain osittain ja on kadonnut: tämä on luettu osa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
 msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
-msgstr ""
+msgstr "Asiakirjaa “%s” ei voitu tallentaa automaattisesti; automaattinen tallennus jatkuu, kun se on tallennettu käsin: %s"
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "Selaa avataksesi asiakirjan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
+msgstr "Avaa kansio selaamalla"
 
 msgctxt "shortcut window"
 msgid "Copy all to clipboard"
@@ -775,9 +847,10 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "Asiakirjat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Duplicate current or selected lines"
-msgstr ""
+msgstr "Monista nykyinen tai valitut rivit"
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -839,9 +912,10 @@ msgctxt "shortcut window"
 msgid "Move to start of previous paragraph"
 msgstr "Siirry edellisen kappaleen alkuun"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move to tab by its number"
-msgstr ""
+msgstr "Siirry välilehteen sen numerolla"
 
 msgctxt "shortcut window"
 msgid "Movements"
@@ -863,9 +937,10 @@ msgctxt "shortcut window"
 msgid "Paste text from clipboard"
 msgstr "Liitä teksti leikepöydältä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Print"
-msgstr ""
+msgstr "Tulosta"
 
 msgctxt "shortcut window"
 msgid "Redo previous command"
@@ -915,9 +990,10 @@ msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Valinnat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Toggle folder pane"
-msgstr ""
+msgstr "Näytä/piilota kansiopaneeli"
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -965,8 +1041,9 @@ msgstr "Uusi ikkuna"
 msgid "Edit text files"
 msgstr "Muokkaa tekstitiedostoja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text Editor is a simple text editor focused on a pleasing default experience."
-msgstr ""
+msgstr "Tekstimuokkain on yksinkertainen tekstimuokkain, joka keskittyy miellyttävään oletuskokemukseen."
 
 msgid "Auto Save Delay"
 msgstr "Automaattitallennuksen viive"
@@ -1049,8 +1126,9 @@ msgstr "Muokkaimessa käytettävä omavalintainen fontti."
 msgid "Discover File Settings"
 msgstr "Löydä tiedostoasetukset"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If enabled, then Text Editor will try to discover file settings from modelines, editorconfig, or per-language defaults."
-msgstr ""
+msgstr "Jos käytössä, tekstimuokkain yrittää selvittää tiedoston asetukset modeline-riveistä, editorconfigista tai kielikohtaisista oletuksista."
 
 msgid "Restore session"
 msgstr "Palauta istunto"
@@ -1061,14 +1139,16 @@ msgstr "Kun tekstimuokkain on käynnissä, palauta edellinen istunto."
 msgid "Keybindings"
 msgstr "Näppäinsidokset"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The keybindings to use within Text Editor."
-msgstr ""
+msgstr "Tekstimuokkaimessa käytettävät näppäinsidokset."
 
 msgid "Last Save Directory"
 msgstr "Viimeisin tallennuskansio"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The directory last used in a save or save-as dialog."
-msgstr ""
+msgstr "Kansio, jota viimeksi käytettiin tallennus- tai tallenna nimellä -ikkunassa."
 
 msgid "Draw Spaces"
 msgstr "Piirrä välilyönnit"
@@ -1079,8 +1159,9 @@ msgstr "Useat erilaiset välilyöntityypit, jotka on mahdollista piirtää muokk
 msgid "Enable Snippets"
 msgstr "Ota tekstileikkeet käyttöön"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Enable the use of snippets registered with GtkSourceView from within the editor."
-msgstr ""
+msgstr "Ota käyttöön GtkSourceViewiin rekisteröityjen tekstileikkeiden käyttö muokkaimessa."
 
 msgid "Line Height"
 msgstr "Rivin korkeus"
@@ -1094,26 +1175,34 @@ msgstr "Korosta vastaavat sulut"
 msgid "Highlight matching brackets and braces."
 msgstr "Korosta vastaavat haka- ja aaltosulkumerkit."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on Save"
-msgstr ""
+msgstr "Karsi rivien lopun tyhjä tila tallennettaessa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
-msgstr ""
+msgstr "Poistetaanko välilyönnit ja sarkaimet jokaisen rivin lopusta, kun asiakirja tallennetaan. Oletuksena pois päältä, koska Markdownin pakotettu rivinvaihto on kaksi välilyöntiä rivin lopussa; .editorconfig-tiedoston trim_trailing_whitespace päättää omien tiedostojensa osalta."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save Automatically"
-msgstr ""
+msgstr "Tallenna automaattisesti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr ""
+msgstr "Tallennetaanko asiakirja, jolla on tiedosto, tiedostoonsa, kun sen luonnos kirjoitetaan viimeisen muutoksen jälkeen (auto-save-delay) ja kun sen ikkuna menettää kohdistuksen. Luonnokset säilytetään joka tapauksessa."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Hidden Files"
-msgstr ""
+msgstr "Näytä piilotiedostot"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows hidden files."
-msgstr ""
+msgstr "Näyttääkö kansiopaneeli piilotiedostot."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Ignored Files"
-msgstr ""
+msgstr "Näytä ohitetut tiedostot"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows the files that .gitignore files ignore."
-msgstr ""
+msgstr "Näyttääkö kansiopaneeli tiedostot, jotka .gitignore-tiedostot ohittavat."

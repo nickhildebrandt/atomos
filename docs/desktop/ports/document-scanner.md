@@ -376,8 +376,8 @@ upstream's 85 `po/*.po` by context and identifier, translated and not fuzzy
 entries only, each header cut to the fields the port keeps and every
 translator named without an address. The template holds upstream's
 messages the port shows, the kit's and the port's own, the 79 the port
-adds among them; the 44 languages of `po/LINGUAS` translate every message,
-as R9.5 says.
+adds among them; the languages of `po/LINGUAS`, the desktop's languages, `atomos_gettext::languages` (D-20261227-2016; R9.5),
+translate every message.
 The messages of the dropped dialogs leave the catalogues with them.
 
 ## 9. Dropped, and why

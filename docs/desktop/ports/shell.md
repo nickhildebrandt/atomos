@@ -432,8 +432,9 @@ never given up); at a session's end its unit is stopped first.
 The catalogues are gnome-shell's and gnome-desktop's own, taken from Debian
 13's compiled catalogues (`gnome-shell-common` 48.7,
 `libgnome-desktop-4-2t64` 44.1), merged into the domain `atomos-shell`
-with its template: 91 languages, of which 45 translate every message
-(`LINGUAS`). Of the desktop shell's own messages, "Workspace %d" and the close
+with its template: 91 languages, of which 45 translated every message
+at the port; `LINGUAS` names the desktop's languages, `atomos_gettext::languages` (D-20261227-2016; R9.5),
+each translating every message. Of the desktop shell's own messages, "Workspace %d" and the close
 dialog's four -- its title, its description, Force Quit and Wait -- are
 gnome-shell's too, and translated where gnome-shell's catalogue has them;
 the accessible

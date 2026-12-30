@@ -428,7 +428,9 @@ Upstream has no other tests. The port adds:
   the translations test's to hold. At the port: 106 catalogues, 42 of them
   complete but for the port's new messages and so in `po/LINGUAS`, German
   among them, each translating the port's new messages too, as R9.5
-  says.
+  says. *(Amended 2026-12-30, block desktoplanguages:)* `po/LINGUAS`
+  names the desktop's languages, `atomos_gettext::languages`, each
+  translating every message.
 
 ## 8. What is dropped, and why
 

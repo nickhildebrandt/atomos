@@ -1,0 +1,1451 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-text-editor\n"
+"Language-Team: Estonian\n"
+"Language: et\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n!=1);\n"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Change Encoding"
+msgstr "Muuda kodeeringut"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search encodings"
+msgstr "Otsi kodeeringuid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "No Results Found"
+msgstr "Tulemusi ei leitud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Try a different search"
+msgstr "Proovi teistsugust otsingut"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Folder Menu"
+msgstr "Kataloogi menüü"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Folder Contents"
+msgstr "Kataloogi sisu"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Folder Could Not Be Read"
+msgstr "Kataloogi polnud võimalik lugeda"
+
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
+msgid "Show _Hidden Files"
+msgstr "Kuva _peidetud failid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Show _Ignored Files"
+msgstr "Kuva _eiratud failid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Open in Files"
+msgstr "_Ava Failides"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Close Folder"
+msgstr "_Sulge kataloog"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Document Type"
+msgstr "Dokumendi tüüp"
+
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
+msgid "Search"
+msgstr "Otsing"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search documents"
+msgstr "Otsi dokumente"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Open New Document"
+msgstr "Ava uus dokument"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Open Folder"
+msgstr "Ava kataloog"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "No Recent Documents"
+msgstr "Hiljutisi dokumente pole"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Recently Used Documents"
+msgstr "Hiljuti kasutatud dokumendid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Could Not Open File"
+msgstr "Faili polnud võimalik avada"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Retry"
+msgstr "_Proovi uuesti"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Open As _Administrator"
+msgstr "Ava _administraatorina"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Invalid Characters Detected"
+msgstr "Tuvastati vigased märgid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "There was an encoding conversion error so a fallback character was used."
+msgstr "Kodeeringu teisendamisel tekkis viga, mistõttu kasutati asendusmärki."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Change _Encoding"
+msgstr "Muuda _kodeeringut"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "File Has Changed on Disk"
+msgstr "Fail on kettal muutunud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The file has been changed by another program."
+msgstr "Faili on muutnud mõni teine programm."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Discard Changes and Reload"
+msgstr "_Hülga muudatused ja laadi uuesti"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Document Restored"
+msgstr "Dokument taastati"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Unsaved document has been restored."
+msgstr "Salvestamata dokument on taastatud."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Save _As"
+msgstr "Salvesta ku_i"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Close"
+msgstr "Sulge"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Draft Changes Restored"
+msgstr "Mustandi muudatused taastati"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Unsaved changes to the document have been restored."
+msgstr "Dokumendi salvestamata muudatused on taastatud."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Discard"
+msgstr "_Hülga"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Save"
+msgstr "_Salvesta"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Loading"
+msgstr "Laadimine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Go to Line"
+msgstr "Mine reale"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Go"
+msgstr "Mine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: Ln is short for "Line Number"
+msgid "Ln"
+msgstr "Rida"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: Col is short for "Column"
+msgid "Col"
+msgstr "Veerg"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Appearance"
+msgstr "Välimus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Custom _Font"
+msgstr "Kohandatud _kirjatüüp"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Display _Line Numbers"
+msgstr "Kuva _reanumbrid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Highlight Current Line"
+msgstr "_Tõsta aktiivne rida esile"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Display _Overview Map"
+msgstr "Kuva _ülevaatekaart"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Line Wrap"
+msgstr "Reamurdmine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Show _Right Margin"
+msgstr "Kuva _parem veeris"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Margin Position"
+msgstr "_Veerise asukoht"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Wrap Lines Automatically (Alt+W)"
+msgstr "_Murra read automaatselt (Alt+W)"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Indentation"
+msgstr "Taane"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A_uto Indentation"
+msgstr "_Automaatne taane"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Character"
+msgstr "_Märk"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Spaces Per _Tab"
+msgstr "Tühikuid _tabeldusmärgis"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Spaces Per _Indent"
+msgstr "Tühikuid _taandes"
+
+# Taken from the catalogue of atomos-system-monitor, where GNOME's translators translate the same message so.
+msgid "Behavior"
+msgstr "Käitumine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Discover Document Settings"
+msgstr "_Tuvasta dokumendi sätted"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Apply settings using modelines, editorconfig, or sensible defaults"
+msgstr "Sätted võetakse modeline-ridadest, editorconfigist või mõistlikest vaikeväärtustest"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Trim Trailing Whitespace on _Save"
+msgstr "Eemalda rea lõpu tühimärgid _salvestamisel"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
+msgstr "Eemaldab ridade lõpust tühikud ja tabeldusmärgid; editorconfig-fail otsustab oma failide eest ise"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Save _Automatically"
+msgstr "Salvesta _automaatselt"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Save documents that have a file two seconds after each change and when the window loses focus"
+msgstr "Failiga dokumendid salvestatakse kaks sekundit pärast iga muudatust ja siis, kui aken kaotab fookuse"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Restore Session"
+msgstr "_Taasta seanss"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Return to your previous session when Text Editor is started"
+msgstr "Tekstiredaktori käivitamisel naastakse eelmisse seanssi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Clear History"
+msgstr "_Tühjenda ajalugu"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "File Name"
+msgstr "Faili nimi"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "Location"
+msgstr "Asukoht"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Open in File Manager"
+msgstr "Ava failihalduris"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Document Type"
+msgstr "_Dokumendi tüüp"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Change Document Type"
+msgstr "Muuda dokumendi tüüpi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Encoding"
+msgstr "_Kodeering"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Line Feed"
+msgstr "_Reavahetus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Statistics"
+msgstr "Statistika"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Lines"
+msgstr "Read"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Words"
+msgstr "Sõnad"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Characters, No Spaces"
+msgstr "Märgid, tühikuteta"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "All Characters"
+msgstr "Kõik märgid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Remove"
+msgstr "Eemalda"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Replace"
+msgstr "Asenda"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Previous Match"
+msgstr "Eelmine vaste"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Next Match"
+msgstr "Järgmine vaste"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search & Replace"
+msgstr "Otsi ja asenda"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Options"
+msgstr "Otsingu valikud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Close Search"
+msgstr "Sulge otsing"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "_Replace"
+msgstr "_Asenda"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "Replace _All"
+msgstr "Asenda _kõik"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Re_gular Expressions"
+msgstr "_Regulaaravaldised"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Case Sensitive"
+msgstr "_Tõstutundlik"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Match Whole _Word Only"
+msgstr "_Ainult terviksõnad"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Clear Entry"
+msgstr "Tühjenda väli"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Document Modified"
+msgstr "Dokumenti on muudetud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Show Folder"
+msgstr "Kuva kataloog"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "_Open"
+msgstr "_Ava"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "New Tab"
+msgstr "Uus kaart"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Leave Fullscreen"
+msgstr "Lahku täisekraanist"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Main Menu"
+msgstr "Peamenüü"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Document Properties"
+msgstr "Dokumendi omadused"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "Folder"
+msgstr "Kataloog"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Open a Document"
+msgstr "Ava dokument"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Loo uus dokument (Ctrl+N) või ava olemasolev (Ctrl+O)"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_New Empty File"
+msgstr "_Uus tühi fail"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_New Window"
+msgstr "_Uus aken"
+
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
+msgid "New _Tab"
+msgstr "Uus k_aart"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Discard Changes"
+msgstr "_Hülga muudatused"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Find/Replace"
+msgstr "_Otsi/asenda"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "P_rint"
+msgstr "_Prindi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "F_ullscreen"
+msgstr "_Täisekraan"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Move to New Window"
+msgstr "_Tõsta uude aknasse"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Close _Other Tabs"
+msgstr "Sulge teised _kaardid"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "_Close"
+msgstr "_Sulge"
+
+# Taken from the catalogue of atomos-system-settings, where GNOME's translators translate the same message so.
+msgid "Keyboard Shortcuts"
+msgstr "Kiirklahvid"
+
+# atomos names no translator here: the message itself, as the kit's translation module says, where nobody is named.
+msgid "translator-credits"
+msgstr "translator-credits"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Print version information and exit"
+msgstr "Versiooniteabe printimine ja väljumine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Üldine"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Kiirklahvid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Kuva abi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Peamenüü"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Kuva eelistused"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Sulge aken"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sulge kaart"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lõpeta"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Preferences"
+msgstr "_Eelistused"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Keyboard Shortcuts"
+msgstr "_Kiirklahvid"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "_Help"
+msgstr "A_bi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Part of the atomos Desktop."
+msgstr "Osa atomos Desktopist."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr "Sellel programmil puudub igasugune garantii. Võid seda jagada ja muuta litsentsi <a href=\"%1$s\">%2$s</a> tingimustel."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr "Litsents: <a href=\"%1$s\">%2$s</a>. atomos Desktop muutis seda aastal %3$s ja muudetud versiooni litsents on <a href=\"%4$s\">%5$s</a>."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr "Selle litsentsid ja autorid on loetletud <a href=\"%s\">autoriõiguse failis</a>."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr "%s autorid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU General Public License, version 2 or later"
+msgstr "GNU General Public License, versioon 2 või uuem"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU General Public License, version 3 or later"
+msgstr "GNU General Public License, versioon 3 või uuem"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU Library General Public License, version 2 or later"
+msgstr "GNU Library General Public License, versioon 2 või uuem"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr "GNU Lesser General Public License, versioon 2.1 või uuem"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr "GNU Lesser General Public License, versioon 3 või uuem"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Apache License, Version 2.0"
+msgstr "Apache License, versioon 2.0"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The manual is not installed"
+msgstr "Juhend pole paigaldatud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The manual could not be opened"
+msgstr "Juhendit polnud võimalik avada"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Operations"
+msgstr "Toimingud"
+
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
+msgid "Cancel"
+msgstr "Loobu"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Finished"
+msgstr "Lõpetatud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Cancelled"
+msgstr "Katkestatud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] "%d toiming on lõppenud"
+msgstr[1] "%d toimingut on lõppenud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Operations are running"
+msgstr "Toimingud on käimas"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] "Toiming on veel käimas"
+msgstr[1] "Toimingud on veel käimas"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] "See võib jätkuda ka pärast akna sulgemist ja selle lõppemisest teatab märguanne."
+msgstr[1] "Need võivad jätkuda ka pärast akna sulgemist ja nende lõppemisest teatab märguanne."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Keep Running"
+msgstr "_Jäta käima"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] "_Katkesta toiming"
+msgstr[1] "_Katkesta toimingud"
+
+# Taken from the catalogue of atomos-files, where GNOME's translators translate the same message so.
+msgid "_Back"
+msgstr "_Tagasi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "View Options"
+msgstr "Vaate valikud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Otsi käske"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
+msgid "%s (%s) - Text Editor"
+msgstr "%s (%s) - Tekstiredaktor"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: %s is replaced with the path on the filesystem
+msgid "%s (Administrator)"
+msgstr "%s (administraator)"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: %s is replaced with the name the document will be saved as
+msgid "%s (new)"
+msgstr "%s (uus)"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: the first %u is replaced with the current position, the second with the number of search results
+msgid "%u of %u"
+msgstr "%u/%u"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A_bout Text Editor"
+msgstr "Tekstiredaktorist _lähemalt"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: %u is the number of years
+msgid "About %u year ago"
+msgid_plural "About %u years ago"
+msgstr[0] "Umbes %u aasta tagasi"
+msgstr[1] "Umbes %u aastat tagasi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "About a year ago"
+msgstr "Umbes aasta tagasi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "An hour ago"
+msgstr "Tund aega tagasi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Clear File History?"
+msgstr "Kas tühjendada failiajalugu?"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Could be read only in part and is gone: only the part that was read is saved"
+msgstr "Õnnestus lugeda vaid osaliselt ja on kadunud: salvestatakse ainult loetud osa"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: %s is what an app offers to do with a file, such as Open in Console
+msgid "Could not run “%s”"
+msgstr "„%s“ käivitamine nurjus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: %s is replaced with the document title
+msgid "Discard Changes to “%s”?"
+msgstr "Kas hüljata „%s“ muudatused?"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Do not restore session at startup"
+msgstr "Ära taasta käivitamisel seanssi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Draft"
+msgstr "Mustand"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: %s is replaced with the title of the draft
+msgid "Draft: %s"
+msgstr "Mustand: %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Failed to save document"
+msgstr "Dokumendi salvestamine nurjus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: %s is replaced with the name of the file
+msgid "File: %s"
+msgstr "Fail: %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Fullscreen"
+msgstr "Täisekraan"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Highlight Anyway"
+msgstr "Tõsta siiski esile"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Highlighting is off for this document’s very long lines"
+msgstr "Selle dokumendi väga pikkade ridade esiletõstmine on välja lülitatud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Highlighting is off for this large document"
+msgstr "Selle suure dokumendi esiletõstmine on välja lülitatud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Just now"
+msgstr "Just praegu"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: the first %u is the line, the second %u the column
+msgid "Ln %u, Col %u"
+msgstr "Rida %u, veerg %u"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Mac OS Classic (CR)"
+msgstr "Mac OS Classic (CR)"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "New Document"
+msgstr "Uus dokument"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Next Page"
+msgstr "Järgmine lehekülg"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
+msgstr "Avatud dokumentides on salvestamata muudatusi. Salvestamata muudatused lähevad jäädavalt kaotsi."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Open provided files in a new window"
+msgstr "Antud failide avamine uues aknas"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Other Document Types"
+msgstr "Muud dokumenditüübid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %N is the current page number, %Q is the total
+#. number of pages (ex. Page 2 of 10)
+msgid "Page %N of %Q"
+msgstr "Lehekülg %N/%Q"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
+msgid "Page %u of %u"
+msgstr "Lehekülg %u/%u"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Plain Text"
+msgstr "Lihttekst"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Previous Page"
+msgstr "Eelmine lehekülg"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Print Preview"
+msgstr "Trükieelvaade"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Print settings not kept"
+msgstr "Printimissätteid ei säilitatud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Reset Zoom"
+msgstr "Lähtesta suurendus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Run a new instance of Text Editor (implies --ignore-session)"
+msgstr "Tekstiredaktori uue isendi käivitamine (hõlmab ka --ignore-session)"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: %s is replaced with the document title
+msgid "Save Changes to “%s”?"
+msgstr "Kas salvestada „%s“ muudatused?"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Save Changes?"
+msgstr "Kas salvestada muudatused?"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Space"
+msgstr "Tühik"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Standard input was requested multiple times. Ignoring request."
+msgstr "Standardsisendit küsiti mitu korda. Päringut eiratakse."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Tab"
+msgstr "Tabeldusmärk"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Text Editor"
+msgstr "Tekstiredaktor"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The document could not be printed"
+msgstr "Dokumenti polnud võimalik printida"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: %s is replaced with why the settings could not be written
+msgid "The document was printed, but its print settings could not be kept: %s"
+msgstr "Dokument prinditi, kuid selle printimissätteid polnud võimalik säilitada: %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
+msgid "The file is %s, larger than the %s the Text Editor opens"
+msgstr "Fail on %s, aga Tekstiredaktor avab kuni %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The folder could not be opened"
+msgstr "Kataloogi polnud võimalik avada"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The folder could not be opened in Files"
+msgstr "Kataloogi polnud võimalik Failides avada"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The printing system gave no reason"
+msgstr "Printimissüsteem ei andnud põhjust"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The session could not be saved"
+msgstr "Seanssi polnud võimalik salvestada"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
+msgid "The unsaved changes of “%s” could not be kept: %s"
+msgstr "„%s“ salvestamata muudatusi polnud võimalik säilitada: %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "There are unsaved documents"
+msgstr "Leidub salvestamata dokumente"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "This action cannot be undone"
+msgstr "Seda toimingut pole võimalik tagasi võtta"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Today"
+msgstr "Täna"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Trim Trailing Whitespace"
+msgstr "Eemalda rea lõpu tühimärgid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Unix/Linux (LF)"
+msgstr "Unix/Linux (LF)"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Unsaved changes will be permanently lost."
+msgstr "Salvestamata muudatused lähevad jäädavalt kaotsi."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "View and edit text files"
+msgstr "Tekstifailide vaatamine ja muutmine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Windows (CR+LF)"
+msgstr "Windows (CR+LF)"
+
+# Taken from the catalogue of atomos-clocks, where GNOME's translators translate the same message so.
+msgid "Yesterday"
+msgstr "Eile"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Zoom In"
+msgstr "Suurenda"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Zoom Out"
+msgstr "Vähenda"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Zoom in"
+msgstr "Suurenda"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Zoom out"
+msgstr "Vähenda"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "[FILES…]"
+msgstr "[FAILID…]"
+
+# Taken from the catalogue of atomos-archive-manager, where GNOME's translators translate the same message so.
+msgid "_Cancel"
+msgstr "_Loobu"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Clear All"
+msgstr "_Tühjenda kõik"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Discard All"
+msgstr "_Hülga kõik"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_More Actions"
+msgstr "_Veel toiminguid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
+msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr "mustandite loend on täis; salvesta või hülga teised salvestamata dokumendid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
+msgid "“%s” could be read only in part and is gone: this is the part that was read"
+msgstr "„%s“ õnnestus lugeda vaid osaliselt ja on kadunud: see on loetud osa"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
+msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
+msgstr "„%s“ automaatne salvestamine nurjus ja jätkub alles pärast käsitsi salvestamist: %s"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Browse to open document"
+msgstr "Sirvi dokumendi avamiseks"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Browse to open folder"
+msgstr "Sirvi kataloogi avamiseks"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Copy all to clipboard"
+msgstr "Kopeeri kõik lõikelauale"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Copy and Paste"
+msgstr "Kopeerimine ja asetamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Copy selected text to clipboard"
+msgstr "Kopeeri valitud tekst lõikelauale"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Cut selected text to clipboard"
+msgstr "Lõika valitud tekst lõikelauale"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Decrement number at cursor"
+msgstr "Vähenda kursori kohal olevat arvu"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph end"
+msgstr "Kustuta kursorist lõigu lõpuni"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph start"
+msgstr "Kustuta kursorist lõigu alguseni"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Delete from cursor to word end"
+msgstr "Kustuta kursorist sõna lõpuni"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Delete from cursor to word start"
+msgstr "Kustuta kursorist sõna alguseni"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Delete the current line"
+msgstr "Kustuta aktiivne rida"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Deletion"
+msgstr "Kustutamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Documents"
+msgstr "Dokumendid"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Duplicate current or selected lines"
+msgstr "Dubleeri aktiivne rida või valitud read"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Editing"
+msgstr "Redigeerimine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Find document by name"
+msgstr "Otsi dokumenti nime järgi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Find/Replace"
+msgstr "Otsi/asenda"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Go to line"
+msgstr "Mine reale"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Increment number at cursor"
+msgstr "Suurenda kursori kohal olevat arvu"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Insert emoji into document"
+msgstr "Lisa dokumenti emoji"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Move current or selected lines down"
+msgstr "Liiguta aktiivne rida või valitud read alla"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Move current or selected lines up"
+msgstr "Liiguta aktiivne rida või valitud read üles"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Move document to new window"
+msgstr "Tõsta dokument uude aknasse"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Move to beginning of document"
+msgstr "Liigu dokumendi algusesse"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Move to end of document"
+msgstr "Liigu dokumendi lõppu"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Move to end of next paragraph"
+msgstr "Liigu järgmise lõigu lõppu"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Move to next tab"
+msgstr "Liigu järgmisele kaardile"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Move to previous tab"
+msgstr "Liigu eelmisele kaardile"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Move to start of previous paragraph"
+msgstr "Liigu eelmise lõigu algusesse"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Move to tab by its number"
+msgstr "Liigu kaardile selle numbri järgi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Movements"
+msgstr "Liikumine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "New document"
+msgstr "Uus dokument"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "New window"
+msgstr "Uus aken"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Open document properties"
+msgstr "Ava dokumendi omadused"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Paste text from clipboard"
+msgstr "Aseta tekst lõikelaualt"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Print"
+msgstr "Prindi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Redo previous command"
+msgstr "Tee eelmine käsk uuesti"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Reorder after next tab"
+msgstr "Tõsta järgmise kaardi järele"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Reorder before previous tab"
+msgstr "Tõsta eelmise kaardi ette"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Reset Zoom"
+msgstr "Lähtesta suurendus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Restore previously closed tab"
+msgstr "Taasta viimati suletud kaart"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Save"
+msgstr "Salvesta"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Save As"
+msgstr "Salvesta kui"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Search and replace within the document"
+msgstr "Otsi ja asenda dokumendis"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Search within the document"
+msgstr "Otsi dokumendist"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Vali kõik"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Select current line"
+msgstr "Vali aktiivne rida"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Selections"
+msgstr "Valimine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Toggle folder pane"
+msgstr "Kuva/peida kataloogipaan"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Toggle overwrite"
+msgstr "Lülita ülekirjutusrežiim sisse/välja"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Toggle text wrapping"
+msgstr "Lülita reamurdmine sisse/välja"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Toggle visibility of insertion caret"
+msgstr "Kuva/peida sisestuskursor"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Undo and Redo"
+msgstr "Tagasivõtmine ja uuestitegemine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Undo previous command"
+msgstr "Võta eelmine käsk tagasi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Windows"
+msgstr "Aknad"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Zoom"
+msgstr "Suurendus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "Suurenda"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "Vähenda"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "write;notepad;"
+msgstr "write;notepad;kirjutamine;märkmik;tekst;redaktor;"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "New Window"
+msgstr "Uus aken"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Edit text files"
+msgstr "Tekstifailide muutmine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Text Editor is a simple text editor focused on a pleasing default experience."
+msgstr "Tekstiredaktor on lihtne tekstiredaktor, mis keskendub meeldivale vaikekogemusele."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Auto Save Delay"
+msgstr "Automaatse salvestamise viivitus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The delay in seconds to wait before auto-saving a draft."
+msgstr "Viivitus sekundites enne mustandi automaatset salvestamist."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Indentation Style"
+msgstr "Taande stiil"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Whether the editor should insert multiple spaces characters instead of tabs."
+msgstr "Kas redaktor peaks tabeldusmärkide asemel lisama mitu tühikut."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Auto Indent"
+msgstr "Automaatne taane"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Automatically indent new lines copying the previous line's indentation."
+msgstr "Uute ridade automaatne taandamine eelmise rea taande järgi."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Tab Width"
+msgstr "Tabeldusmärgi laius"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The number of spaces represented by a tab."
+msgstr "Tabeldusmärgile vastav tühikute arv."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Indent Width"
+msgstr "Taande laius"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The number of spaces to indent or -1 to use tab-width."
+msgstr "Taande tühikute arv või -1, et kasutada tab-width väärtust."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Show Line Numbers"
+msgstr "Reanumbrite kuvamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Whether line numbers should be displayed next to each line."
+msgstr "Kas iga rea kõrval kuvatakse reanumbrit."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Show Right Margin"
+msgstr "Parema veerise kuvamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Whether a margin line should be displayed on the right of the editor."
+msgstr "Kas redaktori paremal küljel kuvatakse veerisejoont."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Right Margin Position"
+msgstr "Parema veerise asukoht"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The position in characters at which the right margin should be displayed."
+msgstr "Asukoht märkides, kus kuvatakse parem veeris."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Show Overview Map"
+msgstr "Ülevaatekaardi kuvamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "If enabled, an overview map of the file will be displayed to the side of the editor."
+msgstr "Kui lubatud, kuvatakse redaktori kõrval faili ülevaatekaart."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Highlight current line"
+msgstr "Aktiivse rea esiletõstmine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "If enabled, the current line will be highlighted."
+msgstr "Kui lubatud, tõstetakse aktiivne rida esile."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Text Wrapping"
+msgstr "Reamurdmine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Whether text should be wrapped."
+msgstr "Kas tekst murtakse ridadeks."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Use System Font"
+msgstr "Süsteemse kirjatüübi kasutamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Whether the default system monospace font should be used."
+msgstr "Kas kasutatakse süsteemi vaikimisi püsisammkirjatüüpi."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Custom Font"
+msgstr "Kohandatud kirjatüüp"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A custom font to use in the editor."
+msgstr "Redaktoris kasutatav kohandatud kirjatüüp."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Discover File Settings"
+msgstr "Failisätete tuvastamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "If enabled, then Text Editor will try to discover file settings from modelines, editorconfig, or per-language defaults."
+msgstr "Kui lubatud, püüab Tekstiredaktor tuvastada failisätted modeline-ridadest, editorconfigist või keelekohastest vaikeväärtustest."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Restore session"
+msgstr "Seansi taastamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "When Text Editor is running, restore the previous session."
+msgstr "Tekstiredaktori töötamisel taastatakse eelmine seanss."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Keybindings"
+msgstr "Klahviseosed"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The keybindings to use within Text Editor."
+msgstr "Tekstiredaktoris kasutatavad klahviseosed."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Last Save Directory"
+msgstr "Viimane salvestuskataloog"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The directory last used in a save or save-as dialog."
+msgstr "Viimati salvestamise või „Salvesta kui“ dialoogis kasutatud kataloog."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Draw Spaces"
+msgstr "Tühimärkide joonistamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The various types of spaces to draw in the editor."
+msgstr "Redaktoris joonistatavad tühimärkide liigid."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Enable Snippets"
+msgstr "Koodijuppide lubamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Enable the use of snippets registered with GtkSourceView from within the editor."
+msgstr "Luba redaktoris GtkSourceView'ga registreeritud koodijuppide kasutamine."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Line Height"
+msgstr "Reakõrgus"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The line height to use for the selected font."
+msgstr "Valitud kirjatüübi reakõrgus."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Highlight Matching Brackets"
+msgstr "Vastavate sulgude esiletõstmine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Highlight matching brackets and braces."
+msgstr "Tõsta esile vastavad sulud ja looksulud."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Trim Trailing Whitespace on Save"
+msgstr "Rea lõpu tühimärkide eemaldamine salvestamisel"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
+msgstr "Kas dokumendi salvestamisel eemaldatakse iga rea lõpust tühikud ja tabeldusmärgid. Vaikimisi väljas, sest Markdowni kõva reavahetus on kaks lõputühikut; .editorconfig-faili trim_trailing_whitespace otsustab oma failide eest."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Save Automatically"
+msgstr "Automaatne salvestamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
+msgstr "Kas failiga dokument salvestatakse sellesse, kui selle mustand kirjutatakse pärast viimast muudatust (auto-save-delay), ja kui selle aken kaotab fookuse. Mustandid säilitatakse igal juhul."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Show Hidden Files"
+msgstr "Peidetud failide kuvamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Whether the folder pane shows hidden files."
+msgstr "Kas kataloogipaanil kuvatakse peidetud faile."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Show Ignored Files"
+msgstr "Eiratud failide kuvamine"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Whether the folder pane shows the files that .gitignore files ignore."
+msgstr "Kas kataloogipaanil kuvatakse faile, mida .gitignore-failid eiravad."

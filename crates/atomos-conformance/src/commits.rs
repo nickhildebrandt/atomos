@@ -602,15 +602,12 @@ fn as_grep_reads(outside: &Regex, message: &str) -> String {
 }
 
 /// The languages a `po/LINGUAS` names, in the order of their bytes, once
-/// each: each line up to a `#`, in words between blanks -- a space, a tab,
-/// a carriage return, a vertical tab or a form feed.
+/// each, as the one reader of the list reads them
+/// ([`atomos_gettext::languages::listed`]).
 #[must_use]
 pub fn languages(linguas: &str) -> Vec<String> {
-    let named: BTreeSet<&str> = linguas
-        .split('\n')
-        .map(|line| line.split_once('#').map_or(line, |(kept, _)| kept))
-        .flat_map(|line| line.split([' ', '\t', '\r', '\u{b}', '\u{c}']))
-        .filter(|word| !word.is_empty())
+    let named: BTreeSet<&str> = atomos_gettext::languages::listed(linguas)
+        .into_iter()
         .collect();
     named.into_iter().map(str::to_owned).collect()
 }
@@ -691,9 +688,10 @@ impl Disagreement {
                     ),
                     Some(format!("named:    {named}")),
                     format!(
-                        "list each message new in the port in po/untranslated.tsv and bless the \
-                         translations again; or, where a language is to go, write the trailer \
-                         \"{LANGUAGES_DROPPED}: {app} {dropped}\" and say why in the body"
+                        "bless the translations again, which writes LINGUAS from the desktop's \
+                         list (atomos_gettext::languages); or, where the owner took a language \
+                         out of that list, write the trailer \"{LANGUAGES_DROPPED}: {app} \
+                         {dropped}\" and say why in the body"
                     ),
                 )
             }
@@ -1388,9 +1386,10 @@ mod tests {
                     finding: drops("fr", "atomos-alpha"),
                     note: Some("named:    nothing".to_owned()),
                     action:
-                        "list each message new in the port in po/untranslated.tsv and bless the \
-                         translations again; or, where a language is to go, write the trailer \
-                         \"Languages-Dropped: atomos-alpha fr\" and say why in the body"
+                        "bless the translations again, which writes LINGUAS from the desktop's \
+                         list (atomos_gettext::languages); or, where the owner took a language \
+                         out of that list, write the trailer \"Languages-Dropped: atomos-alpha \
+                         fr\" and say why in the body"
                             .to_owned(),
                 }]
             );

@@ -673,7 +673,7 @@ port's:
   `encoding-dialog`;
 - translations: `tests/translations.rs` holds the template to the sources,
   every catalogue to the template, `po/untranslated.tsv` to the template's
-  order and `po/LINGUAS` to the complete languages (section 8);
+  order and `po/LINGUAS` to the desktop's languages (section 8);
 - data: `desktop-file-validate` and `appstreamcli validate` as oracles, as
   upstream: **open**, no test runs them yet.
 
@@ -694,6 +694,9 @@ port's:
   sr@latin sv th tr ug uk vi zh_CN zh_TW). Not shipped, translated of the
   269: ab 29, fi 261, hi 230, hr 191, ie 163 (11 fuzzy), is 196, kab 186,
   lv 230, mi 38, mjw 53, ne 222, pa 253 (1 fuzzy), uz 264 (2 fuzzy).
+  *(Amended 2026-12-30, block desktoplanguages:)* `po/LINGUAS` names
+  the desktop's languages, `atomos_gettext::languages` (D-20261227-2016; R9.5), each translating every message; the
+  catalogues of other languages are gone.
 - Messages that go with what is dropped: spell checking ("Check Spelling",
   "Languages", the spelling menu), "Help", the diagnostic data, the macOS
   menu items, `--exit-after-startup`.
@@ -705,7 +708,8 @@ port's:
   "The session could not be saved", "Today", "Move to tab by its number",
   "Print" and "Quit" in the shortcuts context, and the reworded metainfo
   summary ("Text Editor is a simple text editor focused on a pleasing
-  default experience."). Which languages ship is a product question.
+  default experience."). Which languages ship is the owner's, decided
+  for every app at once (D-20261227-2016).
 
 ## 9. Dropped, and why
 
@@ -1383,7 +1387,9 @@ starts the print again with the settings the preview kept.
 ## 12. Product questions
 
 - Spell checking: decided (section 9); it comes with step 4.
-- Which languages ship, and how the new messages get translated.
+- Which languages ship, and how the new messages get translated: decided
+  (D-20261227-2016, R9.5): the desktop's languages, each translated
+  whole.
 - Ctrl+W for closing a tab: settled by R23.3 (section 5).
 - The D items above, each with its recommendation. Items 17 and 66, first
   listed as D, are fixes (a partial load written over its file, a flag
