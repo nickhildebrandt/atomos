@@ -15,14 +15,12 @@ use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
-use atomos_modules::systemd::exposure::{
-    Exposure, Reading, badnesses, exposure, exposure_read, said,
-};
+use atomos_modules::systemd::exposure::{Reading, badnesses, exposure, exposure_read, said};
 
 use common::build;
 use common::files::{InImage, contents, text};
+use common::oracle::{PACKAGED, WRITTEN, differing, scored};
 use common::sandboxes::{Nothing, Recording};
-use common::with_the_packages_groups;
 
 /// A function that makes one of the machines a test builds.
 type Machine = fn() -> atomos_config::schema::Config;
@@ -1632,13 +1630,6 @@ fn debian_s_kernel_has_no_blocked_module_built_in_and_none_needs_one_unlisted() 
     );
 }
 
-/// Where atomos's own units are written, and the drop-ins it lays over a
-/// package's, as the image's tree keys them.
-const WRITTEN: &str = "etc/systemd/system";
-
-/// Where a package's units lie, as the image's tree keys them.
-const PACKAGED: &str = "usr/lib/systemd/system";
-
 /// Every service of `image` whose ceiling atomos wrote -- a unit of its own,
 /// or a package's under its hardening drop-in -- with the texts systemd
 /// reads for it, the unit's own first and the one its ceiling is in last.
@@ -1707,7 +1698,7 @@ fn without_debian_s_text(units: &BTreeSet<String>, fixtures: &std::path::Path) -
 fn every_package_service_an_example_hardens_has_debian_s_text_among_the_fixtures() {
     let mut hardened = BTreeSet::new();
     for machine in &common::every_example_machine() {
-        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        let (_, image) = common::example_in(machine, common::with_the_packages_groups());
         hardened.extend(hardened_packaged(&image));
     }
     // Not vacuous: the examples harden packages' daemons.
@@ -1845,7 +1836,7 @@ fn no_package_service_an_image_runs_calls_a_program_of_procps_s() {
     let mut calling = Vec::new();
     let mut run = BTreeSet::new();
     for machine in &common::every_example_machine() {
-        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        let (_, image) = common::example_in(machine, common::with_the_packages_groups());
         for unit in packaged_services_run(&image) {
             let Ok(own) = std::fs::read_to_string(debian_s_units().join(&unit)) else {
                 without_text.insert(unit);
@@ -1925,7 +1916,7 @@ fn every_unit_an_example_s_modules_write_says_the_ceiling_its_walls_derive() {
     let (mut ceilinged_units, mut unsaid) = (0, Vec::new());
     let mut table = BTreeSet::new();
     for machine in &machines {
-        let (config, image) = common::example_in(machine, with_the_packages_groups());
+        let (config, image) = common::example_in(machine, common::with_the_packages_groups());
         let held = ceilinged(&image);
         for (unit, texts) in &held {
             let own = texts.last().expect("the file with the ceiling");
@@ -1999,139 +1990,6 @@ const CEILINGS_HEADER: &str = "\
 # on M4.116, 2026-12-28).
 ";
 
-/// A unit's score as systemd gives it, and each of its checks' badness by
-/// its field, none where systemd passes it over.
-type Scored = (Exposure, BTreeMap<String, Option<u64>>);
-
-/// What `systemd-analyze security --offline` -- Debian's, pinned (decision
-/// 0077) -- scores each of `units` at, with each check's badness, in a tree of its own holding what
-/// `image` holds of units, atomos's and its packages' with every drop-in,
-/// and each program a unit runs stood in for by an empty file.
-fn scored(image: &Rootfs, units: &[String]) -> BTreeMap<String, Scored> {
-    let temporary = common::oracle::scratch("atomos-exposure-");
-    let root = temporary.path();
-    common::oracle::laid_out(
-        image,
-        &[&format!("{WRITTEN}/"), &format!("{PACKAGED}/")],
-        root,
-    );
-    for path in image.entries().keys() {
-        if !(path.starts_with(&format!("{WRITTEN}/")) || path.starts_with(&format!("{PACKAGED}/")))
-        {
-            continue;
-        }
-        let Some(text) = contents(image, &InImage::keyed(path)) else {
-            continue;
-        };
-        // Each program it runs, there to be found.
-        for line in text.lines().filter(|line| line.starts_with("Exec")) {
-            let Some(program) = line
-                .split_once('=')
-                .and_then(|(_, command)| command.split_whitespace().next())
-                .map(|program| program.trim_start_matches(['-', '+', '!', '@', ':']))
-                .filter(|program| program.starts_with('/'))
-            else {
-                continue;
-            };
-            let program = root.join(program.trim_start_matches('/'));
-            if !program.exists() {
-                std::fs::create_dir_all(program.parent().expect("a directory")).expect("a tree");
-                std::fs::write(&program, b"").expect("the program");
-            }
-        }
-    }
-    let analyse = |json: bool| {
-        let mut command = atomos_testkit::run::pinned("systemd-analyze");
-        command
-            .args(["security", "--offline=true", "--no-pager"])
-            .arg(format!("--root={}", root.display()))
-            .args(units)
-            .env("LANG", "C");
-        if json {
-            // Every column, each check's badness among them.
-            command
-                .arg("--json=short")
-                .env("SYSTEMD_ANALYZE_DEBUG", "1");
-        }
-        let out = command
-            .output()
-            .expect("systemd-analyze runs; the mechanism stage lays the environment out");
-        (
-            String::from_utf8_lossy(&out.stdout).into_owned(),
-            String::from_utf8_lossy(&out.stderr).into_owned(),
-        )
-    };
-    let (said, errors) = analyse(false);
-    let mut scores = BTreeMap::new();
-    for line in said.lines() {
-        let Some(rest) = line.split("Overall exposure level for ").nth(1) else {
-            continue;
-        };
-        let (unit, level) = rest.split_once(": ").expect("a unit and its level");
-        let level = level.split_whitespace().next().expect("a level");
-        let (whole, tenth) = level.split_once('.').expect("one decimal");
-        scores.insert(
-            unit.to_owned(),
-            Exposure(
-                whole.parse::<u32>().expect("a number") * 10
-                    + tenth.parse::<u32>().expect("a number"),
-            ),
-        );
-    }
-    assert_eq!(
-        scores.len(),
-        units.len(),
-        "systemd scored {} of {} units:\n{said}\n{errors}",
-        scores.len(),
-        units.len(),
-    );
-    // Each unit's checks, one table a line in the order asked.
-    let (tables, _) = analyse(true);
-    let tables: Vec<&str> = tables
-        .lines()
-        .filter(|line| line.starts_with('['))
-        .collect();
-    assert_eq!(tables.len(), units.len(), "a table of checks for each unit");
-    units
-        .iter()
-        .zip(tables)
-        .map(|(unit, table)| {
-            let rows: Vec<atomos_json::Value> =
-                atomos_json::from_str(table).expect("systemd's checks as JSON");
-            let checks = rows
-                .iter()
-                .map(|row| {
-                    let field = row["json_field"].as_str().expect("a field").to_owned();
-                    // A check passed over is said as the largest number.
-                    let badness = row["badness"]
-                        .as_u64()
-                        .filter(|badness| *badness != u64::MAX);
-                    (field, badness)
-                })
-                .collect();
-            (unit.clone(), (scores[unit], checks))
-        })
-        .collect()
-}
-
-/// The checks of a unit's whose badness the derivation reads otherwise than
-/// systemd does, each `field=derived/systemd's`, `-` where one passes it
-/// over.
-fn differing(texts: &[&str], checks: &BTreeMap<String, Option<u64>>) -> String {
-    use std::fmt::Write as _;
-    let shown = |badness: Option<u64>| badness.map_or_else(|| "-".to_owned(), |b| b.to_string());
-    badnesses(texts, Reading::Offline)
-        .into_iter()
-        .filter(|(field, derived)| checks.get(*field) != Some(derived))
-        .fold(String::new(), |mut out, (field, derived)| {
-            let systemd = checks
-                .get(field)
-                .map_or_else(|| "?".to_owned(), |b| shown(*b));
-            let _ = write!(out, " {field}={}/{systemd}", shown(derived));
-            out
-        })
-}
-
 /// Verifies: REQ-SEC-152, STD-SEC-32. Requirement: the derivation the
 /// ceiling a unit says is taken from scores the unit's walls as the systemd
 /// every image ships does, so that the running machine holds each unit to
@@ -2160,7 +2018,7 @@ fn systemd_scores_every_unit_of_every_example_as_the_derivation_does() {
     let mut differ = Vec::new();
     let (mut observers, mut places) = (0, 0);
     for machine in &common::every_example_machine() {
-        let (config, image) = common::example_in(machine, with_the_packages_groups());
+        let (config, image) = common::example_in(machine, common::with_the_packages_groups());
         let held = ceilinged(&image);
         // A template is scored by an instance of it.
         let asked: Vec<String> = held
@@ -2375,7 +2233,7 @@ fn a_measured_image_of_every_example_machine_keeps_each_unit_s_mount_namespace_a
 
     let (mut namespaced, mut opened) = (0, 0);
     for machine in &common::every_example_machine() {
-        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        let (_, image) = common::example_in(machine, common::with_the_packages_groups());
         let before = measured::in_a_mount_namespace(&image);
         let mut laid = Rootfs::seeded(image.entries().clone()).expect("the image's tree");
         // Laid over the tree as the measured image's layer lays them, past
@@ -2410,7 +2268,7 @@ fn a_measured_image_of_every_example_machine_keeps_each_unit_s_mount_namespace_a
 #[test]
 fn every_unit_an_example_s_modules_write_is_ordered_after_what_gives_it_a_credential() {
     for machine in &common::every_example_machine() {
-        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        let (_, image) = common::example_in(machine, common::with_the_packages_groups());
         atomos_engine::audit::every_credential_after_its_giver(&image)
             .unwrap_or_else(|error| panic!("{machine}: {}", atomos_error::said(&error)));
     }
@@ -2429,7 +2287,7 @@ fn every_unit_an_example_s_modules_write_is_ordered_after_what_gives_it_a_creden
 fn every_unit_an_example_s_modules_write_loads_each_credential_by_its_path() {
     let asked = atomos_config::schema::update::CREDENTIALS_ASKED;
     for machine in &common::every_example_machine() {
-        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        let (_, image) = common::example_in(machine, common::with_the_packages_groups());
         atomos_engine::audit::no_credential_by_name_but_the_vault(&image)
             .unwrap_or_else(|error| panic!("{machine}: {}", atomos_error::said(&error)));
         for directory in ["/etc/systemd/system", "/usr/lib/systemd/system"] {
@@ -2783,7 +2641,7 @@ fn may_ask_at_a_console(unit: &str) -> bool {
 )]
 fn no_unit_of_an_example_asks_at_a_console_but_for_the_vault_s_passphrase() {
     for machine in &common::every_example_machine() {
-        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        let (_, image) = common::example_in(machine, common::with_the_packages_groups());
         let (_, found) = unordered_after_the_keymap(&image);
         let others: Vec<&String> = found
             .iter()
@@ -2794,7 +2652,10 @@ fn no_unit_of_an_example_asks_at_a_console_but_for_the_vault_s_passphrase() {
     // The breaker: a unit that asks the password agents for a start PIN,
     // laid past the tree's writers as a hand would lay it, is found and is
     // none that may ask.
-    let (_, image) = common::example_in("studio/intranet.atomos.yaml", with_the_packages_groups());
+    let (_, image) = common::example_in(
+        "studio/intranet.atomos.yaml",
+        common::with_the_packages_groups(),
+    );
     let planted = "atomos-start-pin.service";
     let mut entries = image.entries().clone();
     entries.insert(
@@ -2837,14 +2698,17 @@ fn no_unit_of_an_example_asks_at_a_console_but_for_the_vault_s_passphrase() {
 )]
 fn every_unit_an_example_asks_at_a_console_with_starts_after_the_keymap_is_loaded() {
     for machine in &common::every_example_machine() {
-        let (_, image) = common::example_in(machine, with_the_packages_groups());
+        let (_, image) = common::example_in(machine, common::with_the_packages_groups());
         let (unordered, _) = unordered_after_the_keymap(&image);
         assert_eq!(unordered, Vec::<String>::new(), "{machine}");
     }
     // Not vacuous: the studio's intranet asks for its vault's passphrase --
     // its keyring, its early key where its first pool is encrypted, the
     // serial line's agent and systemd's console agent are each found.
-    let (_, image) = common::example_in("studio/intranet.atomos.yaml", with_the_packages_groups());
+    let (_, image) = common::example_in(
+        "studio/intranet.atomos.yaml",
+        common::with_the_packages_groups(),
+    );
     let early = atomos_config::schema::vault::EARLY_UNIT;
     let mut asking = vec![
         "atomos-ask-password-serial.service",
