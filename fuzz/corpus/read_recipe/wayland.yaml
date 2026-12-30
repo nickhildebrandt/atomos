@@ -58,6 +58,8 @@ inputs:
     verified_in: ["meson.build:76-86"]
   - link: expat
     verified_in: ["src/meson.build:29-33"]
+  - run: ninja
+    verified_in: ["meson.build:1-5"]
 profile:
   # Tuning row (M24.55): meson's release configuration, the plan's
   # buildtype release; basebuildplan section 5.2 names no measurement for
