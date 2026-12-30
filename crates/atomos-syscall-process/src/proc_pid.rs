@@ -62,20 +62,28 @@ pub struct Stat {
     pub state: String,
     /// Its process group's ID.
     pub group: u32,
+    /// Its flags, the kernel's `PF_*` of `include/linux/sched.h`.
+    pub flags: u64,
 }
 
 impl Stat {
-    /// The state and the process group a `stat` line says: the first and
-    /// third fields after its name, which is in parentheses and may hold
-    /// any character -- so the fields are counted from the *last* `)`, as
-    /// procps reads them. None where the line holds no such fields.
+    /// The state, the process group and the flags a `stat` line says: the
+    /// first, third and seventh fields after its name, which is in
+    /// parentheses and may hold any character -- so the fields are counted
+    /// from the *last* `)`, as procps reads them. None where the line holds
+    /// no such fields.
     #[must_use]
     pub fn read(written: &str) -> Option<Self> {
         let (_, after) = written.rsplit_once(')')?;
         let mut fields = after.split_whitespace();
         let state = fields.next()?.to_owned();
         let group = fields.nth(1)?.parse().ok()?;
-        Some(Self { state, group })
+        let flags = fields.nth(3)?.parse().ok()?;
+        Some(Self {
+            state,
+            group,
+            flags,
+        })
     }
 }
 
@@ -179,23 +187,27 @@ mod tests {
 
     /// Verifies: REQ-CI-612. Technique: syntax. Oracle: specification.
     /// `proc_pid_stat(5)`: a name with spaces and parentheses, the fields
-    /// after it, a line without them, a group that is no number.
+    /// after it, lines cut before the group and before the flags, a group
+    /// and flags that are no number.
     #[test]
     fn a_stat_line_is_read_from_its_name_s_last_parenthesis() {
         assert_eq!(
-            Stat::read("102 (a (b) c) D 100 77 100 0 -1\n"),
+            Stat::read("102 (a (b) c) D 100 77 100 0 -1 4194372 90 0 0 0\n"),
             Some(Stat {
                 state: "D".to_owned(),
-                group: 77
+                group: 77,
+                flags: 4_194_372
             })
         );
         assert_eq!(
-            Stat::read("7 (x) S 1 7 7\n").map(|stat| stat.group),
-            Some(7)
+            Stat::read("7 (x) S 1 7 7 0 -1 64\n").map(|stat| (stat.group, stat.flags)),
+            Some((7, 64))
         );
         assert_eq!(Stat::read("7 (x)\n"), None);
         assert_eq!(Stat::read("7 (x) S 1\n"), None);
-        assert_eq!(Stat::read("7 (x) S 1 seven 7\n"), None);
+        assert_eq!(Stat::read("7 (x) S 1 seven 7 0 -1 64\n"), None);
+        assert_eq!(Stat::read("7 (x) S 1 7 7 0 -1\n"), None);
+        assert_eq!(Stat::read("7 (x) S 1 7 7 0 -1 x 90\n"), None);
         assert_eq!(Stat::read("no name at all"), None);
     }
 
@@ -226,9 +238,9 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
         for (pid, stat) in [
-            (12, "12 (sh) S 1 12 12\n"),
-            (3, "3 (a (b)) R 12 12 12\n"),
-            (40, "40 (other) S 1 40 40\n"),
+            (12, "12 (sh) S 1 12 12 0 -1 4194560\n"),
+            (3, "3 (a (b)) R 12 12 12 0 -1 4194560\n"),
+            (40, "40 (other) S 1 40 40 0 -1 4194560\n"),
         ] {
             let thread = root
                 .join(pid.to_string())

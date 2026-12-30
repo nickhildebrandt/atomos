@@ -570,48 +570,23 @@ fn a_call_longer_than_the_socket_s_buffer_is_written_whole_as_the_daemon_reads_i
     fake.ended();
 }
 
-/// Verifies: REQ-PIPEWIRE-8. Technique: boundary. Oracle: specification.
+/// Verifies: REQ-PIPEWIRE-8. Technique: boundary. Oracle: specification,
+/// and unix(7): a connect to a socket whose queue stays full waits in
+/// `connect(2)` for room until its bound, and is timed out there.
 #[test]
-fn a_socket_whose_queue_stays_full_is_tried_again_until_the_bound() {
-    use atomos_syscall::fs::OFlags;
-    use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
-
+fn a_socket_whose_queue_stays_full_is_waited_on_until_the_bound() {
     let directory = atomos_testkit::shallow::directory("pipewire-queue")
         .expect("a directory of the test's own");
-    let path = directory.path().join(SOCKET);
-    let address = SocketAddrUnix::new(path.to_str().expect("UTF-8")).expect("short");
-    let socket = || {
-        let socket = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        atomos_syscall::fs::fcntl_setfl(&socket, OFlags::NONBLOCK)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        socket
-    };
-    let listener = socket();
-    atomos_syscall::net::bind(&listener, &address)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    atomos_syscall::net::listen(&listener, 0)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    // Connections never accepted, until the queue says it is full.
-    let mut waiting = Vec::new();
-    loop {
-        let client = socket();
-        match atomos_syscall::net::connect(&client, &address) {
-            Ok(()) => waiting.push(client),
-            Err(Errno::AGAIN) => break,
-            Err(error) => panic!("{}", atomos_error::said(&error)),
-        }
-    }
+    let (_listener, _queued) = atomos_testkit::listening::full(&directory.path().join(SOCKET));
     let opened = File::open(directory.path()).expect("open");
     let within = Duration::from_millis(200);
     let started = std::time::Instant::now();
     let full = Connection::open(opened.as_fd(), SOCKET, &Properties::new(), within);
     assert!(
-        matches!(full, Err(Error::Connect(Errno::AGAIN))),
+        matches!(full, Err(Error::Connect(Errno::TIMEDOUT))),
         "{full:?}"
     );
-    assert!(started.elapsed() >= within, "tried until the bound");
-    drop(waiting);
+    assert!(started.elapsed() >= within, "waited until the bound");
 }
 
 /// Verifies: REQ-PIPEWIRE-8. Technique: boundary. Oracle: specification.
