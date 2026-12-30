@@ -516,9 +516,24 @@ decision that keeps it. The table is written from the register.
   machine can load a policy that lets everything run, at once and without
   a restart. A key in the db can already start any system on that machine;
   the policy adds that it works while the machine runs.
-- **The TPM alone does not protect a machine stolen whole**: it starts, and
-  opens its vault, wherever it is plugged in. Where a machine is not physically
-  secured, a PIN at start closes that gap; it is planned.
+- **A stolen machine starts.** Today a whole stolen machine opens what
+  its TPM opens, a disk taken out of it gives what its pools hold unless a
+  pool is written `encrypted: true`, and a person's data has no key of its
+  own yet. Once 04-encrypteddefault and 39-personkeys have landed, this
+  holds. A whole stolen machine opens what its TPM opens -- the measured
+  start holding out anything changed -- and a person's data stays closed
+  until that person signs in; a reset-and-replay attack on a discrete TPM
+  is not held out. Where a machine's desktop signs a person in at boot, the
+  claim does not hold for that person's data: whoever starts the stolen
+  machine finds that person's session open, and such a session is a
+  finding on every machine. No machine's start asks for a PIN, and no
+  setting makes it ask for one. The data that matters is the persons' and
+  the services' datasets: a person's opens only with that person's login
+  once 39-personkeys (roadmap M6.27) has landed, and the services' open by
+  the TPM, so that a machine starts again by itself after a power cut. The
+  system itself is public, signed and checked, and is not encrypted.
+  [Encryption at rest](../foundations/storage/encryption-at-rest.md#where-atomos-uses-it)
+  says all that atomos claims against theft.
 - **Sealed once, at installation**: a vault that the TPM opens at boot
   opens with the device's own key, made at random as the machine is
   installed. The installation puts the vault's master key, wrapped under

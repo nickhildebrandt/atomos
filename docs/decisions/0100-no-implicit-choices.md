@@ -11,7 +11,9 @@ rewritten (M3.53); the reader, its contract and every example to follow
 (M3.54-M3.57) · **Paragraphs:** §6a, §11b, §11c · **Amended by:**
 [0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md),
 [0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
-(the zone's recommended value)
+(the zone's recommended value);
+D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN) and
+D-20261230-0026 (the coordinator, 2026-12-30: no field of physical access)
 
 ## Context
 
@@ -94,14 +96,18 @@ writes it.
 > file; choices stay always explicit -- the owner's deciding reason being
 > that written values would freeze old standards when atomos improves
 > them. In the standard class: `boot.disks`, `survives`, `encrypted`,
-> `cluster_storage.encrypted` (gone with Ceph, 2026-12-18/20), `vault.pin`
-> and persons' data opened at their login (research `storage-design.md`
-> §6.1). `physical_access` is a fact -- the physical-access protection in
-> force --, declared by the user for every image and
-> refused where absent (Q-585), no longer "assumed open" (decision 0080 as
-> amended). **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): `physical_access` is named as the
-> protection in force, not a place, and "a router" below as a machine that
-> provides a network.
+> `cluster_storage.encrypted` (gone with Ceph, 2026-12-18/20) and
+> persons' data opened at their login (research `storage-design.md`
+> §6.1). **Amended 2026-12-30** (D-20261230-0009, the owner: no machine
+> has a start PIN; D-20261230-0026, the coordinator: `physical_access`
+> goes whole with it; decision 0080 as amended): `vault.pin` left the
+> standard class, and `physical_access`, the fact of the physical-access
+> protection in force that this amendment had declared for every image
+> and refused where absent, is no field: both are refused at their line,
+> naming their decision (roadmap M8.66). **Amended 2026-12-23** (roleout;
+> D-20261223-0828, the owner: a kind of machine cannot be known and
+> nothing is built on it): "a router" below is a machine that provides a
+> network.
 
 ### The choices
 

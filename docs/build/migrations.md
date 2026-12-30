@@ -564,11 +564,13 @@ gap to it; for every unit's window -- a hop of its own, or an exclusive
 pass from its stop to its start -- how many of each of its groups' members
 are out at most meanwhile and whether the group still tolerates one more
 failure ("during node b's window, etcd tolerates no further server failure",
-§2.6; REQ-MIGRATIONS-65); the machines that need a person at every start;
-and the units whose staged manifest expires before their window and is
-pushed again first (decision 0078). Deadlines, windows, caps and the
-accepted outages are handed in until roadmap M9.63 writes them in the
-configuration.
+§2.6; REQ-MIGRATIONS-65); and the units whose staged manifest expires before
+their window and is pushed again first (decision 0078). No machine needs a
+person at its start: none has a start PIN (decision
+[0080](../decisions/0080-physical-access-and-the-pin.md), amended
+2026-12-30), so a machine's restart is planned as any other's. Deadlines,
+windows, caps and the accepted outages are handed in until roadmap M9.63
+writes them in the configuration.
 
 ### Costs and impact
 

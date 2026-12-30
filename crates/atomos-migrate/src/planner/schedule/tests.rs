@@ -507,14 +507,15 @@ fn plan_of(observed: &Observed) -> Plan {
     plan(observed, &modules())
 }
 
-/// Verifies: REQ-MIGRATIONS-69. Technique: partition. Oracle: specification.
+/// Verifies: REQ-MIGRATIONS-69. Technique: partition. Oracle: specification
+/// (decision 0078: a staged manifest expired at its window's start is
+/// pushed again first).
 #[test]
-fn a_machine_with_a_pin_needs_a_person_and_an_expired_staged_manifest_is_pushed_again() {
+fn an_expired_staged_manifest_is_pushed_again_and_one_still_valid_is_not() {
     let observed = fleet(Need::Etcd, 2, 0);
     let plan = plan_of(&observed);
     let costs = costs(0..2, 1000, 0);
     let conditions = Conditions {
-        attended: BTreeSet::from([Unit(1), Unit(7)]),
         staged: BTreeMap::from([
             (Unit(0), Moment::from_seconds(9000)),
             (Unit(1), Moment::from_seconds(9001)),
@@ -529,10 +530,6 @@ fn a_machine_with_a_pin_needs_a_person_and_an_expired_staged_manifest_is_pushed_
     assert_eq!(
         hops(&plan, &timetable, &[0, 1]),
         [(9000, 10_000), (9000, 10_000)]
-    );
-    assert_eq!(
-        timetable.attended(),
-        [(Unit(1), Moment::from_seconds(9000))]
     );
     assert_eq!(timetable.repush(), [Unit(0)]);
 }
