@@ -288,7 +288,7 @@ entered by the block that adds it.
 | [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md) | - | in force | REQ-CLUSTER-125, REQ-IDENTITY-36, REQ-IDENTITY-129, REQ-LOGIN-123, REQ-OBSERVE-206, REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-102, REQ-UPDATE-113, REQ-UPDATE-226, REQ-VAULT-214 |
 | [0422](../decisions/0422-one-standard-for-binding-a-c-library.md) | - | in force | REQ-BINDING-1, REQ-BINDING-2, REQ-BINDING-3, REQ-BINDING-4, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-6178, REQ-SYSCALL-14, REQ-TEST-887 |
 | [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | - | in force | REQ-NET-812, REQ-NET-813, REQ-NET-814, REQ-NET-815, REQ-NET-816, REQ-NET-817, REQ-NET-818, REQ-NET-819, REQ-NET-820, REQ-NET-821, REQ-NET-822, REQ-NET-823, REQ-NET-824, REQ-NET-825, REQ-NET-828, REQ-NET-829 |
-| [0438](../decisions/0438-landing-until-1-0.md) | - | in force | REQ-CI-455, REQ-CI-781, REQ-CI-6152, REQ-CI-6153, REQ-CI-6175 |
+| [0438](../decisions/0438-landing-until-1-0.md) | - | in force | REQ-CI-455, REQ-CI-781, REQ-CI-6152, REQ-CI-6153, REQ-CI-6175, REQ-CI-6202 |
 | [0440](../decisions/0440-one-reader-and-writer-of-a-packet-s-headers.md) | - | in force | REQ-IDS-13, REQ-IDS-14, REQ-IDS-15, REQ-NET-763, REQ-NET-830, REQ-NET-831, REQ-NET-832, REQ-NET-833, REQ-NET-834, REQ-NET-835, REQ-NET-836, REQ-NET-837, REQ-NET-838, REQ-NET-839, REQ-NET-840, REQ-NET-841, REQ-NET-842 |
 | [0443](../decisions/0443-which-memory-gets-huge-pages-what-a-program-asks-for.md) | - | in force | REQ-MODULE-257 |
 | [0450](../decisions/0450-atomos-firewall-the-kernel-owner-of-the-packet-filter.md) | - | in force | REQ-FIREWALL-228, REQ-FIREWALL-229, REQ-FIREWALL-230, REQ-FIREWALL-231, REQ-NETLINK-44 |
@@ -2600,7 +2600,7 @@ entered by the block that adds it.
 | M24.84 | - | in force | REQ-BUILD-719 |
 | M24.96 | - | in force | REQ-BUILD-771 |
 | M22.410 | amended 2026-12-26 | in force | R7.5 |
-| M0.598 | - | in force | REQ-CI-6152, REQ-CI-6153, REQ-CI-6175 |
+| M0.598 | - | in force | REQ-CI-6152, REQ-CI-6153, REQ-CI-6175, REQ-CI-6202 |
 | M0.599 | - | in force | none: the release of 1.0's two conditions, which REQ-CI-6153 and the release pointer hold |
 | M0.616 | - | in force | none: the part before a landing until 1.0 as a job of the repository, not built; its refusal from 1.0 is its own requirement once it is |
 | M3.357 | - | in force | REQ-BUILD-770 |
