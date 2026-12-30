@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error, bail};
 use atomos_engine::material::{Given, Material, Want};
 use atomos_secret::SecretString;
+use atomos_syscall_process::locked::{Locked, Untaken};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// Where a configuration's material is kept when nobody says otherwise.
@@ -142,6 +143,9 @@ pub(crate) const SECURE_BOOT_CERTIFICATE: &str = "secure-boot-db.crt";
 /// it: where the key is not there, `made_by` says what makes it -- for a
 /// build, [`crate::key::secure_boot_db_made_by`].
 ///
+/// Half a pair found is looked at again once the pair's lock is free
+/// ([`secure_boot_waited`]).
+///
 /// # Errors
 ///
 /// If either is not there, or the key cannot be trusted or read.
@@ -149,33 +153,87 @@ pub(crate) fn secure_boot(
     directory: &Path,
     made_by: impl FnOnce() -> String,
 ) -> Result<(SecretString, String), Error> {
+    secure_boot_waited(
+        directory,
+        made_by,
+        crate::vault::LOCK_WAIT,
+        &atomos_monotonic::Monotonic,
+    )
+}
+
+/// [`secure_boot`], a lock waited for up to `wait` on `clock`. Half a pair
+/// found may be one a command is laying this moment, between its two
+/// writes, under [`SECURE_BOOT_LOCK`]: the lock is taken, shared, where it
+/// is there, and the pair looked at again, so that half a pair is said --
+/// with its way out, to delete the half there -- only where no command is
+/// laying it. A whole pair is read under no lock, and no lock file is made
+/// by a read: a keys directory that cannot be written is read as well.
+///
+/// # Errors
+///
+/// As [`secure_boot`]; and a lock another command holds past `wait`.
+fn secure_boot_waited(
+    directory: &Path,
+    made_by: impl FnOnce() -> String,
+    wait: std::time::Duration,
+    clock: &dyn atomos_monotonic::Clock,
+) -> Result<(SecretString, String), Error> {
+    let read = match pair(directory)? {
+        Pair::Half { .. } => {
+            let _laid = shared_if_there(
+                &directory.join(SECURE_BOOT_LOCK),
+                &format!("making the Secure Boot db key in {}", directory.display()),
+                wait,
+                clock,
+            )?;
+            pair(directory)?
+        }
+        read => read,
+    };
+    whole(directory, read, made_by)
+}
+
+/// What the keys directory `directory` holds of the project's Secure Boot
+/// db key pair, read as it is, under no lock.
+enum Pair {
+    /// The key, read as every private key here is, and its certificate.
+    Whole(SecretString, String),
+    /// One half there, the other not.
+    Half {
+        /// The half there.
+        there: PathBuf,
+        /// The half not there.
+        missing: PathBuf,
+    },
+    /// Neither.
+    Neither,
+}
+
+/// The pair in the keys directory `directory`, read ([`Pair`]).
+///
+/// # Errors
+///
+/// The key cannot be trusted or read, or its certificate cannot be read.
+fn pair(directory: &Path) -> Result<Pair, Error> {
     let (key, certificate) = (
         directory.join(SECURE_BOOT_KEY),
         directory.join(SECURE_BOOT_CERTIFICATE),
     );
     let Some(contents) = private(&key)? else {
         if std::fs::symlink_metadata(&certificate).is_ok() {
-            return Err(half_a_pair(&certificate, &key));
+            return Ok(Pair::Half {
+                there: certificate,
+                missing: key,
+            });
         }
-        let left = left_in_machines(directory)?;
-        if !left.is_empty() {
-            bail!(
-                "no Secure Boot db key in {}, the project's keys, and {}",
-                directory.display(),
-                moved_up(&left, directory)
-            );
-        }
-        bail!(
-            "no Secure Boot db key in {}, the project's keys: every machine starts under Secure \
-             Boot, and nothing is built unsigned (Q-405, decision 0063), so `{SECURE_BOOT_KEY}` \
-             and `{SECURE_BOOT_CERTIFICATE}` belong there. {}",
-            directory.display(),
-            made_by()
-        );
+        return Ok(Pair::Neither);
     };
     let read = match std::fs::read_to_string(&certificate) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Err(half_a_pair(&key, &certificate));
+            return Ok(Pair::Half {
+                there: key,
+                missing: certificate,
+            });
         }
         read => read.with_context(|| {
             format!(
@@ -184,7 +242,49 @@ pub(crate) fn secure_boot(
             )
         })?,
     };
-    Ok((contents, read))
+    Ok(Pair::Whole(contents, read))
+}
+
+/// The pair `read` of the keys directory `directory`, where it is whole.
+///
+/// # Errors
+///
+/// Half a pair ([`half_a_pair`]), or neither half: said with the pair
+/// left in a machine's directory, or with what `made_by` says makes it.
+fn whole(
+    directory: &Path,
+    read: Pair,
+    made_by: impl FnOnce() -> String,
+) -> Result<(SecretString, String), Error> {
+    match read {
+        Pair::Whole(key, certificate) => Ok((key, certificate)),
+        Pair::Half { there, missing } => Err(half_a_pair(&there, &missing)),
+        Pair::Neither => Err(no_pair(directory, made_by)),
+    }
+}
+
+/// No half of the pair in the keys directory `directory`: said with the
+/// pair a machine's directory still holds, or with what `made_by` says
+/// makes it.
+fn no_pair(directory: &Path, made_by: impl FnOnce() -> String) -> Error {
+    let left = match left_in_machines(directory) {
+        Ok(left) => left,
+        Err(error) => return error,
+    };
+    if !left.is_empty() {
+        return anyhow::anyhow!(
+            "no Secure Boot db key in {}, the project's keys, and {}",
+            directory.display(),
+            moved_up(&left, directory)
+        );
+    }
+    anyhow::anyhow!(
+        "no Secure Boot db key in {}, the project's keys: every machine starts under Secure \
+         Boot, and nothing is built unsigned (Q-405, decision 0063), so `{SECURE_BOOT_KEY}` \
+         and `{SECURE_BOOT_CERTIFICATE}` belong there. {}",
+        directory.display(),
+        made_by()
+    )
 }
 
 /// Half of the project's Secure Boot db key pair, `there` without
@@ -267,7 +367,8 @@ fn secure_boot_laid(
     let there = |path: &Path| std::fs::symlink_metadata(path).is_ok();
     match (there(&key), there(&certificate)) {
         (true, true) => {
-            let (private, public) = secure_boot(directory, String::new)?;
+            // Read as it is: the lock is this command's own.
+            let (private, public) = whole(directory, pair(directory)?, String::new)?;
             atomos_engine::secure_boot::Signer::new(private.expose_secret(), &public)
                 .with_context(|| {
                     format!(
@@ -811,15 +912,67 @@ pub(crate) fn locked(
     wait: std::time::Duration,
     clock: &dyn atomos_monotonic::Clock,
 ) -> Result<atomos_syscall_process::locked::Locked, Error> {
-    let mut file = std::fs::OpenOptions::new()
+    let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(lock)
         .with_context(|| format!("opening {}", lock.display()))?;
+    waited(
+        (file, lock),
+        doing,
+        (wait, clock),
+        atomos_syscall_process::locked::Locked::try_exclusive,
+    )
+}
+
+/// The lock file at `lock` taken shared, where it is there -- none made
+/// where it is not, as a command that only reads makes no file: held while
+/// what it guards is read, so that it is read as no command holding it
+/// exclusive leaves it midway. Waited for as [`locked`] is. None where
+/// the file is not there: no command ever took it.
+///
+/// # Errors
+///
+/// As [`locked`].
+fn shared_if_there(
+    lock: &Path,
+    doing: &str,
+    wait: std::time::Duration,
+    clock: &dyn atomos_monotonic::Clock,
+) -> Result<Option<atomos_syscall_process::locked::Locked>, Error> {
+    let file = match std::fs::File::open(lock) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        opened => opened.with_context(|| format!("opening {}", lock.display()))?,
+    };
+    waited(
+        (file, lock),
+        doing,
+        (wait, clock),
+        atomos_syscall_process::locked::Locked::try_shared,
+    )
+    .map(Some)
+}
+
+/// How a lock file is taken: shared or exclusive, tried once.
+type Take = fn(std::fs::File) -> Result<Locked, Untaken>;
+
+/// The lock file `file`, opened at `lock`, taken by `take`: tried again
+/// every [`LOCK_POLL`] on `clock` while another command holds it, for
+/// `wait` at most ([`locked`]).
+///
+/// # Errors
+///
+/// It cannot be locked, or another holds it past `wait`.
+fn waited(
+    (mut file, lock): (std::fs::File, &Path),
+    doing: &str,
+    (wait, clock): (std::time::Duration, &dyn atomos_monotonic::Clock),
+    take: Take,
+) -> Result<atomos_syscall_process::locked::Locked, Error> {
     let began = clock.now();
     loop {
-        match atomos_syscall_process::locked::Locked::try_exclusive(file) {
+        match take(file) {
             Ok(held) => return Ok(held),
             Err(atomos_syscall_process::locked::Untaken::Held(again)) => {
                 anyhow::ensure!(
@@ -1628,6 +1781,78 @@ pub(crate) mod tests {
             )),
             "{said}"
         );
+    }
+
+    /// The second of the pair's two writes, as a maker does it, and the
+    /// lock it holds let go after: what a [`LettingGo`] holds.
+    struct Laying<'a> {
+        /// Where the certificate is written.
+        certificate: &'a std::path::Path,
+        /// What it is written with.
+        contents: &'a str,
+        /// The maker's lock, let go once the certificate is written.
+        _held: atomos_syscall_process::locked::Locked,
+    }
+
+    impl Drop for Laying<'_> {
+        fn drop(&mut self) {
+            std::fs::write(self.certificate, self.contents).expect("the second half");
+        }
+    }
+
+    #[test]
+    fn a_pair_being_laid_is_read_whole_once_its_lock_is_let_go_and_never_said_half() {
+        // A build reads the project's keys while `atomos init` lays the
+        // pair, between its two writes: the key there, its certificate not
+        // yet, the lock held. The build waits for the lock and reads the
+        // whole pair; it never tells the person to delete a key being made
+        // (finding folds2-dblock-1). The maker writes the certificate and
+        // lets go at the build's first pause: the build is seen to wait.
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = Directory::new("being-laid");
+        private_dir(&directory);
+        let (key, certificate) = (
+            directory.path.join(SECURE_BOOT_KEY),
+            directory.path.join(SECURE_BOOT_CERTIFICATE),
+        );
+        let lock = directory.path.join(super::SECURE_BOOT_LOCK);
+        let (laid, its) = a_pair();
+        let held = super::locked(&lock, "laying it", Duration::ZERO, &Moved::new()).expect("taken");
+        std::fs::write(&key, laid.expose_secret()).expect("the first half");
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
+        let letting_go = LettingGo::of(Laying {
+            certificate: &certificate,
+            contents: &its,
+            _held: held,
+        });
+        let (read, read_with) = super::secure_boot_waited(
+            &directory.path,
+            String::new,
+            20 * super::LOCK_POLL,
+            &letting_go,
+        )
+        .map_err(|error| atomos_error::said(error.as_ref()))
+        .expect("the whole pair");
+        assert_eq!(
+            (read.expose_secret(), read_with.as_str()),
+            (laid.expose_secret(), its.as_str()),
+            "the pair as it was laid"
+        );
+        assert_eq!(letting_go.waited(), (1, super::LOCK_POLL));
+        // Half a pair no command lays -- its lock free, or never taken -- is
+        // said at once, with its way out, and a read makes no lock file.
+        std::fs::remove_file(&certificate).expect("lost");
+        let clock = Moved::new();
+        let said = super::secure_boot_waited(&directory.path, String::new, Duration::ZERO, &clock)
+            .expect_err("half");
+        assert_eq!(atomos_error::said(said.as_ref()), half(&key, &certificate));
+        std::fs::remove_file(&lock).expect("removed");
+        let said = super::secure_boot_waited(&directory.path, String::new, Duration::ZERO, &clock)
+            .expect_err("half");
+        assert_eq!(atomos_error::said(said.as_ref()), half(&key, &certificate));
+        assert!(!lock.exists(), "a read makes no lock");
+        assert_eq!(clock.passed(), Duration::ZERO, "nothing waited for");
     }
 
     #[test]
