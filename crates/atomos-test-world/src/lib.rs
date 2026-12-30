@@ -110,7 +110,6 @@ pub mod clock;
 pub mod console;
 pub mod coverage;
 pub mod early;
-pub mod handed;
 pub mod patience;
 pub mod refusal;
 pub mod selection;

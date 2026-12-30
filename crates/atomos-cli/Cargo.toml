@@ -286,6 +286,9 @@ atomos-syscall-process = { workspace = true }
 # commands, their statuses and their output where the notation is read
 # (CONTRIBUTING §8).
 atomos-terminal-text = { workspace = true }
+# What a test hands a machine, packed on the host and unpacked in it,
+# its name and its bounds read by both sides from one place.
+atomos-test-handed = { workspace = true }
 # The image a test boots, made from the image that ships with the test
 # fitting declared once (Q-184).
 atomos-test-image = { workspace = true }
