@@ -116,9 +116,17 @@ below follows from that:
   unstable flag (measurement 0182); `ci/tools.tsv` lists both, so that a
   setup for every stage adds them, as it adds every stage's tools. They run
   in the `sanitizers` stage alone, in no tier, on the router's VM by its
-  name (decision 0259 §13; `docs/ci.md`, "The sanitizers"): no tier builds
-  for them, so that what is built for them reaches no other stage and no
-  shipped build (§5's "Shipping"). Each job's breaker, a defect in safe
+  name (decision 0259 §13; `docs/ci.md`, "The sanitizers"): nothing is
+  linked or run for them elsewhere, so that what is built for them reaches
+  no other stage and no shipped build (§5's "Shipping"). What their jobs
+  build is checked for both in stages 2 and 3 alone (`cargo check`, in
+  their own directory), where a change touches what such a build is made
+  by -- a manifest, a build script, a lock, Cargo's configuration, the
+  toolchain's pin or the list of the crates `unsafe` is allowed in -- so
+  that no change lands that breaks their build unseen (the `clippy`
+  stage's `sanitizer-targets`); `.cargo/config.toml` gives both the
+  target's own settings, the very same, which its one reader holds.
+  Each job's breaker, a defect in safe
   Rust planted in a crate of the job's own, proves the runtime runs, writes
   where the job reads and names Rust's frames; it proves no crate under test
   instrumented -- only an `unsafe` fixture would, and D-20261223-0809-4
@@ -11497,7 +11505,7 @@ than after a QEMU boot, and the tiers that run each:
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the links of the code's documentation comments (C-DOCS-8), every module's page and every runbook's sections (C-DOCS-3) and a module's cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), its runtime entries raised once with unique identifiers (C-WARNINGS-2) and each whole (C-WARNINGS-3), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
-| `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) | feature, release |
+| `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6); and, where the change touches what a build for the sanitizers' targets is made by, what their jobs build checked for both (`sanitizer-targets`, §2) | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
 | `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
 | `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them -- a pinned corpus such a target reads laid first, as in `mechanism` | feature |

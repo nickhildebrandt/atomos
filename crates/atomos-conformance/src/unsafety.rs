@@ -542,6 +542,12 @@ fn is_crate_root(path: &str) -> bool {
     })
 }
 
+/// The file [`exception_crates`] reads its list from, by its path from the
+/// repository's root: a change to it changes which crates the sanitizers'
+/// jobs build, which their check in stages 2 and 3 holds a change to
+/// (`atomos_ci::sanitizers::checked`, REQ-CI-6198).
+pub const EXCEPTION_SOURCE: &str = "crates/atomos-conformance/src/unsafety.rs";
+
 /// The crates that hold a granted exception, by their names, in the order
 /// the allowlist lists them: the crate each of its entries is under, one
 /// entry a crate as the roots that carry `deny` hold one a crate -- the crates
@@ -741,11 +747,21 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ALLOWLIST, DENY_ROOTS, ID, LIFTED_ELSEWHERE, LINKED, OUTSIDE, RULE, TEST_ALLOWLIST,
-        UNDENIED, UNFORBIDDEN, UNJUSTIFIED, UNLIFTED, UNUSED, check, counted, is_allow_site,
-        is_allowlisted, is_crate_root, is_justified, lexed,
+        ALLOWLIST, DENY_ROOTS, EXCEPTION_SOURCE, ID, LIFTED_ELSEWHERE, LINKED, OUTSIDE, RULE,
+        TEST_ALLOWLIST, UNDENIED, UNFORBIDDEN, UNJUSTIFIED, UNLIFTED, UNUSED, check, counted,
+        is_allow_site, is_allowlisted, is_crate_root, is_justified, lexed,
     };
     use crate::Tree;
+
+    /// Verifies: REQ-CI-6198. Technique: scenario -- the file this crate's
+    /// list is in. Oracle: the crate's own sources -- the path the list's
+    /// file is named by is this very file's, from the repository's root.
+    #[test]
+    fn the_exceptions_list_is_named_by_the_file_it_is_in() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/unsafety.rs");
+        assert!(path.is_file(), "{}", path.display());
+        assert!(path.ends_with(EXCEPTION_SOURCE), "{}", path.display());
+    }
 
     /// A finding, shortly: its path, line, column and message.
     type Place = (String, usize, usize, String);

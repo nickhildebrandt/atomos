@@ -19,7 +19,9 @@ const LAY: &str = "run --quiet --package atomos-manual-build -- sysroot lay\n";
 /// answers the check and the laying as each run tells it, each saying what
 /// the real one says: the check a note where it ends 0 and the refusal of
 /// a sysroot that is not there otherwise, the laying its note where it
-/// ends 0; the clippy stage's job of its own, which compiles, passes.
+/// ends 0; the clippy stage's job of its own, which compiles, passes; and,
+/// unrecorded, the sanitizers' targets' check: a graph of no package, and
+/// their check passed.
 struct SysrootStandIn {
     fixture: Fixture,
     cargo: PathBuf,
@@ -33,7 +35,11 @@ impl SysrootStandIn {
         let asked = fixture.directory.path().join("asked");
         atomos_testkit::executable::write(
             &cargo,
-            "#!/bin/sh\necho \"$*\" >> \"$FIXTURE_ASKED\"\ncase \"$*\" in\n\
+            "#!/bin/sh\ncase \"$*\" in\n\
+             metadata*) echo '{\"packages\":[],\"workspace_members\":[],\"resolve\":{\"nodes\":[]}}'; \
+             exit 0 ;;\n\
+             check*) exit 0 ;;\nesac\n\
+             echo \"$*\" >> \"$FIXTURE_ASKED\"\ncase \"$*\" in\n\
              *atomos-sysroot-check)\n\
              if [ \"$FIXTURE_CHECKED\" = 0 ]; then echo 'note: the sysroot at /s is its pins' >&2;\n\
              else echo 'error: there is no sysroot at /s' >&2; fi\n\

@@ -255,10 +255,12 @@ fn a_test_is_handed_what_cargo_s_configuration_gives_it_after_what_is_placed() {
     let sysroot = root.path().join("target/sysroot").into_os_string();
     for directory in [root.path(), &krate] {
         let handed = placed(directory, &[], &tier).expect("handed");
-        assert_eq!(handed.len(), 3, "{handed:?}");
+        assert_eq!(handed.len(), 5, "{handed:?}");
         assert_eq!(handed[0], (TIER, OsString::from("release")));
         assert_eq!(handed[1].0, "CFLAGS_x86_64_unknown_linux_gnu");
-        assert_eq!(handed[2], ("ATOMOS_SYSROOT", sysroot.clone()));
+        assert_eq!(handed[2].0, "CFLAGS_x86_64_unknown_linux_gnuasan");
+        assert_eq!(handed[3].0, "CFLAGS_x86_64_unknown_linux_gnutsan");
+        assert_eq!(handed[4], ("ATOMOS_SYSROOT", sysroot.clone()));
     }
     let names: Vec<&str> = placed_names().collect();
     assert_eq!(names[..PLACED.len()], PLACED);
@@ -267,6 +269,8 @@ fn a_test_is_handed_what_cargo_s_configuration_gives_it_after_what_is_placed() {
         [
             LIBRARY_PATH,
             "CFLAGS_x86_64_unknown_linux_gnu",
+            "CFLAGS_x86_64_unknown_linux_gnuasan",
+            "CFLAGS_x86_64_unknown_linux_gnutsan",
             "ATOMOS_SYSROOT"
         ]
     );
@@ -438,6 +442,8 @@ fn a_program_the_driver_starts_is_handed_the_loader_s_path_of_its_build_alone() 
             TIER,
             LIBRARY_PATH,
             "CFLAGS_x86_64_unknown_linux_gnu",
+            "CFLAGS_x86_64_unknown_linux_gnuasan",
+            "CFLAGS_x86_64_unknown_linux_gnutsan",
             "ATOMOS_SYSROOT"
         ]
     );

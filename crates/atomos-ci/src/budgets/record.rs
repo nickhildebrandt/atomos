@@ -37,8 +37,19 @@
 //! without a run; one run of the step within a day on an older tree
 //! passes the daily check, as the record says nothing of the trees stage 3
 //! ran on without it.
+//!
+//! A budget the last run kept no row of is younger than that run, or
+//! unjudged by it: which, the run's own tree says ([`Entered`]). One the
+//! run's tree did not list yet -- added by a commit that landed after the
+//! run began -- waits for its first run, due a day ([`WITHIN`]) after the
+//! commit that added it, as the next day's run is: until then the check
+//! says it waiting and is not red for it; after, red. One the run's tree
+//! listed and the run kept no row of is red at once (assurance-r1 A1,
+//! 2026-12-29: two budgets landed at 16:32 named red by a run that began
+//! at 14:34 on an older tree).
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -63,6 +74,69 @@ pub const WITHIN: Duration = Duration::from_hours(24);
 /// of the machine's clock (CONTRIBUTING §10, "The snapshots, portable
 /// jobs") -- a clock set back a little is no fault of the record.
 pub const AHEAD: Duration = Duration::from_hours(1);
+
+/// Where a budget the last run kept no row of entered the table, against
+/// that run's tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entered {
+    /// The run's tree listed it already: the run was to judge it.
+    Before,
+    /// A commit after the run's tree added it, committed at this second
+    /// since the epoch.
+    After(u64),
+}
+
+/// Where a budget the last run kept no row of entered the table: asked
+/// with the run's tree, by its name, the budget's scope, and how many
+/// budgets of that scope the table lists before it -- a test the table
+/// gives two budgets is kept a row each, and its second may be the younger.
+pub type Entry<'a> = dyn Fn(&str, &str, usize) -> Result<Entered, Untold> + 'a;
+
+/// Why where a budget entered the table cannot be told.
+#[derive(Debug, thiserror::Error)]
+pub enum Untold {
+    /// Git cannot read the table at a revision: the run's tree is no tree
+    /// of the checkout's history, or a commit cannot be read.
+    #[error("{revision} cannot be read")]
+    Unread {
+        /// The revision, the run's tree or a commit.
+        revision: String,
+        /// Why.
+        #[source]
+        source: crate::repository::Error,
+    },
+    /// The table at a revision is out of its form.
+    #[error("{} of {revision} is out of its form", super::LIST)]
+    Unformed {
+        /// The revision.
+        revision: String,
+        /// Why.
+        #[source]
+        source: super::Error,
+    },
+    /// Git cannot list the commits that changed the table.
+    #[error("the commits that changed {} cannot be listed", super::LIST)]
+    Unlisted(#[source] crate::repository::Error),
+    /// No commit of the checkout's history lists the budget: the
+    /// checkout's own change alone does.
+    #[error(
+        "no commit of the checkout's history lists it in {}: it is the checkout's own change",
+        super::LIST
+    )]
+    Uncommitted,
+}
+
+/// A budget younger than the last run, waiting for its first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Waiting {
+    /// Its scope, as the table writes it.
+    pub scope: String,
+    /// When the commit that added it was committed, in seconds since the
+    /// epoch.
+    pub entered: u64,
+    /// When a run is to have judged it: a day after.
+    pub due: u64,
+}
 
 /// What became of an absolute budget in a run of the step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,13 +312,16 @@ pub struct Last {
     pub tree: String,
     /// How many absolute budgets it judged within their bounds.
     pub judged: usize,
+    /// The budgets younger than it, each waiting for its first run within
+    /// its day, in the table's order.
+    pub waiting: Vec<Waiting>,
 }
 
 impl Last {
     /// What the check says of it.
     #[must_use]
     pub fn said(&self) -> String {
-        format!(
+        let mut said = format!(
             "every absolute budget of {} judged within its bound in the last run of the budgets \
              step, {} h ago (at {} s since the epoch) on the tree {}: {}",
             super::LIST,
@@ -252,14 +329,27 @@ impl Last {
             self.ended,
             self.tree,
             self.judged
-        )
+        );
+        for waiting in &self.waiting {
+            // Writing into a String cannot fail.
+            let _ = write!(
+                said,
+                "; {} waits for its first run, due by {} (added at {}, after that run's tree)",
+                waiting.scope,
+                moment(waiting.due),
+                moment(waiting.entered)
+            );
+        }
+        said
     }
 }
 
 /// Every absolute budget of the test `listed` found judged within its
 /// bound in the last run of the step the record `path` holds as `record`,
 /// its rows, at `now`, in seconds since the epoch: the last run, or every
-/// red, in the order of the module's words.
+/// red, in the order of the module's words. A budget the run kept no row
+/// of is asked of `entered`: one younger than the run's tree waits until a
+/// day after the commit that added it.
 ///
 /// # Errors
 ///
@@ -267,12 +357,14 @@ impl Last {
 /// than [`AHEAD`] after `now`, an end more than [`WITHIN`] before `now`,
 /// and each listed budget its rows do not say kept: one whose test's rows
 /// in the run are not all kept, or are fewer than the budgets the table
-/// lists of the test.
+/// lists of the test -- where the run's tree listed it, or its day since
+/// the commit that added it is over, or `entered` cannot tell.
 pub fn found(
     listed: &[Tested],
     path: &Path,
     record: &[Row],
     now: u64,
+    entered: &Entry<'_>,
 ) -> Result<Last, Vec<Unfound>> {
     let Some(step) = record.iter().rev().find(|row| row.name == STEP) else {
         return Err(vec![Unfound::Unrecorded {
@@ -307,6 +399,7 @@ pub fn found(
         .filter(|row| row.when == step.when && row.tree == step.tree)
         .collect();
     let step_passed = Judged::of(&step.result) == Some(Judged::Kept);
+    let mut waiting = Vec::new();
     let mut listed_before: BTreeMap<String, usize> = BTreeMap::new();
     for tested in listed {
         let scope = tested.scope();
@@ -318,6 +411,21 @@ pub fn found(
         let before = listed_before.entry(scope.clone()).or_default();
         let among_its_scope = *before;
         *before += 1;
+        // A budget the run kept no row of: younger than the run, or not
+        // judged by it.
+        if rows.len() <= among_its_scope {
+            match unkept(entered(&step.tree, &scope, among_its_scope), &scope, now) {
+                Some(Ok(waits)) => {
+                    waiting.push(waits);
+                    continue;
+                }
+                Some(Err(red)) => {
+                    unfound.push(red);
+                    continue;
+                }
+                None => {}
+            }
+        }
         let why = match rows.iter().copied().max_by_key(|row| worse(row)) {
             None if step_passed => {
                 "the run kept no row of it: it is no budget the run was to judge".to_owned()
@@ -345,11 +453,113 @@ pub fn found(
             ended,
             age,
             tree: step.tree.clone(),
-            judged: listed.len(),
+            judged: listed.len() - waiting.len(),
+            waiting,
         })
     } else {
         Err(unfound)
     }
+}
+
+/// What becomes, at `now`, of the budget of `scope` the last run kept no
+/// row of, where it `entered` the table: nothing here where the run's
+/// tree listed it -- the run was to judge it --; waiting where a commit
+/// after the tree added it within a day of `now`; red past that day, or
+/// where it cannot be told.
+fn unkept(
+    entered: Result<Entered, Untold>,
+    scope: &str,
+    now: u64,
+) -> Option<Result<Waiting, Unfound>> {
+    let red = |why: String| {
+        Err(Unfound::Unjudged {
+            scope: scope.to_owned(),
+            why,
+        })
+    };
+    match entered {
+        Ok(Entered::Before) => None,
+        Ok(Entered::After(at)) => {
+            let due = at.saturating_add(WITHIN.as_secs());
+            Some(if now <= due {
+                Ok(Waiting {
+                    scope: scope.to_owned(),
+                    entered: at,
+                    due,
+                })
+            } else {
+                red(format!(
+                    "it was added at {}, after the run's tree, and no run has judged it by {}, a \
+                     day after",
+                    moment(at),
+                    moment(due)
+                ))
+            })
+        }
+        Err(untold) => Some(red(format!(
+            "the run kept no row of it, and whether the run's tree listed it cannot be told: {}",
+            atomos_error::said(&untold)
+        ))),
+    }
+}
+
+/// The moment `seconds` since the epoch, as RFC 3339 writes it in UTC, and
+/// the seconds beside it.
+fn moment(seconds: u64) -> String {
+    i64::try_from(seconds)
+        .ok()
+        .and_then(|seconds| jiff::Timestamp::from_second(seconds).ok())
+        .map_or_else(
+            || format!("{seconds} s since the epoch"),
+            |moment| format!("{moment} ({seconds} s since the epoch)"),
+        )
+}
+
+/// [`Entry`] of the repository at `root`, the newest line's checkout: the
+/// run's tree read for the table, and where it did not list the budget,
+/// the commit that added it found among those that changed the table --
+/// the oldest of the newest ones that each list it.
+///
+/// # Errors
+///
+/// Git cannot read the run's tree -- it is no tree of the checkout's
+/// history -- or the commits that changed the table; a table out of its
+/// form at one of them; no commit lists the budget, which the checkout
+/// alone holds.
+pub fn entered(root: &Path, tree: &str, scope: &str, before: usize) -> Result<Entered, Untold> {
+    let listing = |revision: &str| -> Result<usize, Untold> {
+        let read =
+            crate::repository::committed(root, revision, &[super::LIST]).map_err(|source| {
+                Untold::Unread {
+                    revision: revision.to_owned(),
+                    source,
+                }
+            })?;
+        let Some(bytes) = read.file(super::LIST) else {
+            return Ok(0);
+        };
+        let budgets =
+            super::read(&String::from_utf8_lossy(bytes)).map_err(|source| Untold::Unformed {
+                revision: revision.to_owned(),
+                source,
+            })?;
+        Ok(budgets
+            .iter()
+            .filter(|tested| tested.scope() == scope)
+            .count())
+    };
+    if listing(tree)? > before {
+        return Ok(Entered::Before);
+    }
+    let changes = crate::repository::changes(root, super::LIST).map_err(Untold::Unlisted)?;
+    let mut added = None;
+    for (commit, at) in changes {
+        if listing(&commit)? <= before {
+            break;
+        }
+        added = Some(at);
+    }
+    added.map(Entered::After).ok_or(Untold::Uncommitted)
 }
 
 /// How far a budget's `row` in a run is from judged within its bound, so
@@ -385,7 +595,12 @@ fn absolute_budgets(root: &Path) -> Result<Vec<Tested>, Vec<Unfound>> {
 ///
 /// Every red [`found`] finds, or a record that cannot be read or is of an
 /// older form.
-fn in_record(path: &Path, listed: &[Tested], now: SystemTime) -> Result<Last, Vec<Unfound>> {
+fn in_record(
+    path: &Path,
+    listed: &[Tested],
+    now: SystemTime,
+    entry: &Entry<'_>,
+) -> Result<Last, Vec<Unfound>> {
     let unread = |why: String| {
         vec![Unfound::Unread {
             path: path.to_owned(),
@@ -399,11 +614,13 @@ fn in_record(path: &Path, listed: &[Tested], now: SystemTime) -> Result<Last, Ve
             history::HEADER
         )));
     }
-    found(listed, path, &record.kept, history::seconds(now))
+    found(listed, path, &record.kept, history::seconds(now), entry)
 }
 
 /// [`found`] over the table of the repository at `root` and the record at
-/// `path`, both read, at `now`.
+/// `path`, both read, at `now`, the last run's tree the checkout's own --
+/// as where the step ends, reading back the run it kept: every budget the
+/// table lists, the run was to judge ([`Entered::Before`]).
 ///
 /// # Errors
 ///
@@ -411,7 +628,9 @@ fn in_record(path: &Path, listed: &[Tested], now: SystemTime) -> Result<Last, Ve
 /// table that cannot be read or is out of its form, a record that cannot
 /// be read or is of an older form.
 pub fn checked(root: &Path, path: &Path, now: SystemTime) -> Result<Last, Vec<Unfound>> {
-    in_record(path, &absolute_budgets(root)?, now)
+    in_record(path, &absolute_budgets(root)?, now, &|_, _, _| {
+        Ok(Entered::Before)
+    })
 }
 
 /// The step's end: its run `run` kept in the record at `path` and read back
@@ -501,7 +720,12 @@ fn recorded(
     let directory = places
         .directory(&key)
         .map_err(|error| unplaced(atomos_error::said(&error)))?;
-    in_record(&directory.join(FILE), &listed, now)
+    in_record(
+        &directory.join(FILE),
+        &listed,
+        now,
+        &|tree, scope, before| entered(root, tree, scope, before),
+    )
 }
 
 #[cfg(test)]
@@ -513,8 +737,8 @@ mod tests {
     use atomos_directories::Directories;
 
     use super::{
-        AHEAD, FILE, Judged, Judgement, Last, Run, STEP, Unfound, WITHIN, checked, concluded,
-        daily, found, kept, recorded,
+        AHEAD, Entered, FILE, Judged, Judgement, Last, Run, STEP, Unfound, Untold, WITHIN, Waiting,
+        checked, concluded, daily, entered, found, kept, recorded,
     };
     use crate::budgets::tests::{absolute, listed};
     use crate::history::{self, Places, Row};
@@ -573,9 +797,17 @@ mod tests {
     /// What the check finds of the budgets "one" and "two" in `record`, at
     /// [`NOW`]: the last run, or each red said.
     fn found_of_both(record: &[Row]) -> Result<Last, Vec<String>> {
-        let listed = [test_of("one"), test_of("two")];
-        found(&listed, Path::new(PATH), record, NOW)
-            .map_err(|unfound| unfound.iter().map(|red| atomos_error::said(red)).collect())
+        found_of(&[test_of("one"), test_of("two")], record)
+    }
+
+    /// What the check finds of the budgets `listed` at [`NOW`] in the
+    /// record `record`, each budget it kept no row of in the run's tree,
+    /// as each red says itself.
+    fn found_of(listed: &[Tested], record: &[Row]) -> Result<Last, Vec<String>> {
+        found(listed, Path::new(PATH), record, NOW, &|_, _, _| {
+            Ok(Entered::Before)
+        })
+        .map_err(|unfound| unfound.iter().map(|red| atomos_error::said(red)).collect())
     }
 
     /// The red of the budget `name` of [`test_of`] not judged within its
@@ -633,7 +865,8 @@ mod tests {
                 ended: at(3600),
                 age: Duration::from_hours(1),
                 tree: "t".to_owned(),
-                judged: 2
+                judged: 2,
+                waiting: Vec::new(),
             })
         );
         assert_eq!(
@@ -761,14 +994,16 @@ mod tests {
                 .map(|result| record_row(NOW - 60, "t", &test_of("one").scope(), result))
                 .collect();
             rows.push(record_row(NOW - 60, "t", STEP, "ok"));
-            found(&twice, Path::new(PATH), &rows, NOW)
-                .map(|last| last.judged)
-                .map_err(|unfound| {
-                    unfound
-                        .iter()
-                        .map(|red| atomos_error::said(red))
-                        .collect::<Vec<_>>()
-                })
+            found(&twice, Path::new(PATH), &rows, NOW, &|_, _, _| {
+                Ok(Entered::Before)
+            })
+            .map(|last| last.judged)
+            .map_err(|unfound| {
+                unfound
+                    .iter()
+                    .map(|red| atomos_error::said(red))
+                    .collect::<Vec<_>>()
+            })
         };
         assert_eq!(of(&["ok", "ok"]), Ok(2));
         for (first, second, why) in [
@@ -810,8 +1045,7 @@ mod tests {
     fn a_budget_added_to_the_table_alone_is_red_and_only_the_last_whole_run_counts() {
         let mut record = record_of_run(NOW - 7200, &[("one", Judged::Kept), ("two", Judged::Kept)]);
         record.extend(record_of_run(NOW - 3600, &[("one", Judged::Kept)]));
-        let path = Path::new(PATH);
-        assert!(found(&[test_of("one")], path, &record, NOW).is_ok());
+        assert!(found_of(&[test_of("one")], &record).is_ok());
         // The breaker: "two" added to the table alone, judged by a run
         // before the last only.
         let never = unjudged_said(
@@ -835,7 +1069,292 @@ mod tests {
         let mut cut = record.clone();
         cut.push(record_row(NOW - 60, "t", &two, "failed"));
         assert_eq!(found_of_both(&cut), Err(vec![never]));
-        assert!(found(&[test_of("one")], path, &cut, NOW).is_ok());
+        assert!(found_of(&[test_of("one")], &cut).is_ok());
+    }
+
+    /// What the check finds of the budgets "one" and "two" at `now` in a
+    /// run that ended an hour before [`NOW`] and kept a row of "one"
+    /// alone, "two" having entered the table as `entered` says -- `None`
+    /// where that cannot be told: the last run, or each red said. Asked of
+    /// "two" alone, with the run's tree.
+    fn found_where_two_entered(entered: Option<Entered>, now: u64) -> Result<Last, Vec<String>> {
+        let record = record_of_run(NOW - 3600, &[("one", Judged::Kept)]);
+        let asked = std::cell::RefCell::new(Vec::new());
+        let found = found(
+            &[test_of("one"), test_of("two")],
+            Path::new(PATH),
+            &record,
+            now,
+            &|tree: &str, scope: &str, before: usize| {
+                asked
+                    .borrow_mut()
+                    .push((tree.to_owned(), scope.to_owned(), before));
+                entered.ok_or(Untold::Uncommitted)
+            },
+        )
+        .map_err(|unfound| {
+            unfound
+                .iter()
+                .map(|red| atomos_error::said(red))
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(
+            asked.into_inner(),
+            [("t".to_owned(), test_of("two").scope(), 0)]
+        );
+        found
+    }
+
+    /// Verifies: REQ-CI-6141. Technique: boundary value analysis -- a
+    /// budget the last run kept no row of, added after the run's tree:
+    /// during the run, and after it; a second either side of the day after
+    /// its commit, and of the run's own day. Oracle: specification
+    /// (assurance-r1 A1, 2026-12-29) -- it waits for its first run
+    /// until a day after its commit, to the second, said with its due
+    /// time, and is red a second later; the run's own day is red where it
+    /// is over, whatever waits.
+    #[test]
+    fn a_budget_younger_than_the_last_run_waits_a_day_after_its_commit() {
+        let day = WITHIN.as_secs();
+        let stale = |now: u64| {
+            format!(
+                "the last run of the budgets step ended {} h ago, at {} s since the epoch: more \
+                 than a day, so a day passed without the absolute budgets judged",
+                (now - (NOW - 3600)) / 3600,
+                NOW - 3600
+            )
+        };
+        let late = |entered: u64| {
+            unjudged_said(
+                "two",
+                &format!(
+                    "it was added at {}, after the run's tree, and no run has judged it by {}, a \
+                     day after",
+                    super::moment(entered),
+                    super::moment(entered + day)
+                ),
+            )
+        };
+        // Added half an hour before the run ended -- after its tree, in
+        // the hours the run took.
+        let during = NOW - 5400;
+        for now in [NOW, during + day - 1, during + day] {
+            let last = found_where_two_entered(Some(Entered::After(during)), now).expect("waits");
+            assert_eq!(
+                (last.judged, last.waiting.clone()),
+                (
+                    1,
+                    vec![Waiting {
+                        scope: test_of("two").scope(),
+                        entered: during,
+                        due: during + day
+                    }]
+                )
+            );
+            assert!(
+                last.said().ends_with(&format!(
+                    ": 1; test:atomos-a/test/speed/two waits for its first run, due by {} (added \
+                     at {}, after that run's tree)",
+                    super::moment(during + day),
+                    super::moment(during)
+                )),
+                "{}",
+                last.said()
+            );
+        }
+        assert_eq!(
+            found_where_two_entered(Some(Entered::After(during)), during + day + 1),
+            Err(vec![late(during)])
+        );
+        // Added half an hour after the run ended: it waits; at its due
+        // second the run's own day is over, which is red, and it is not.
+        let after = NOW - 1800;
+        assert_eq!(
+            found_where_two_entered(Some(Entered::After(after)), NOW)
+                .map(|last| last.waiting.len()),
+            Ok(1)
+        );
+        assert_eq!(
+            found_where_two_entered(Some(Entered::After(after)), after + day),
+            Err(vec![stale(after + day)])
+        );
+        assert_eq!(
+            found_where_two_entered(Some(Entered::After(after)), after + day + 1),
+            Err(vec![stale(after + day + 1), late(after)])
+        );
+        assert_eq!(
+            super::moment(1_767_000_000),
+            "2025-12-29T09:20:00Z (1767000000 s since the epoch)"
+        );
+        assert_eq!(
+            super::moment(u64::MAX),
+            format!("{} s since the epoch", u64::MAX)
+        );
+    }
+
+    /// Verifies: REQ-CI-6141. Technique: equivalence partitioning -- a
+    /// budget the last run kept no row of that its tree listed, one of no
+    /// answer, a test's second budget added after the run. Oracle:
+    /// specification (assurance-r1 A1, 2026-12-29) -- the first red at once an hour
+    /// after the run, the second red saying why, the third asked as the
+    /// second of its scope and waiting.
+    #[test]
+    fn a_budget_the_run_s_tree_listed_is_red_at_once_and_one_of_no_answer_says_why() {
+        assert_eq!(
+            found_where_two_entered(Some(Entered::Before), NOW),
+            Err(vec![unjudged_said(
+                "two",
+                "the run kept no row of it: it is no budget the run was to judge"
+            )])
+        );
+        assert_eq!(
+            found_where_two_entered(None, NOW),
+            Err(vec![unjudged_said(
+                "two",
+                "the run kept no row of it, and whether the run's tree listed it cannot be \
+                 told: no commit of the checkout's history lists it in ci/budgets.tsv: it is the \
+                 checkout's own change"
+            )])
+        );
+        let record = record_of_run(NOW - 3600, &[("one", Judged::Kept)]);
+        let one = test_of("one").scope();
+        let found = found(
+            &[test_of("one"), test_of("one")],
+            Path::new(PATH),
+            &record,
+            NOW,
+            &|_, scope, before| {
+                assert_eq!((scope, before), (one.as_str(), 1));
+                Ok(Entered::After(NOW - 1800))
+            },
+        );
+        assert_eq!(
+            found.map(|last| (last.judged, last.waiting.len())),
+            Ok((1, 1))
+        );
+    }
+
+    /// Git asked in `root` at the moment `at`, as committer and author,
+    /// which must agree: what it said, trimmed.
+    fn git_at(root: &Path, arguments: &[&str], at: &str) -> String {
+        let said = atomos_testkit::run::Run::new("git")
+            .args(
+                [
+                    "-c",
+                    "user.name=atomos",
+                    "-c",
+                    "user.email=",
+                    "-c",
+                    "commit.gpgsign=false",
+                ]
+                .iter()
+                .chain(arguments),
+            )
+            .env("GIT_COMMITTER_DATE", at)
+            .env("GIT_AUTHOR_DATE", at)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_INDEX_FILE")
+            .current_dir(root)
+            .timeout(atomos_testkit::timeout::Timeout::Start)
+            .output()
+            .expect("asked");
+        assert!(said.status.success(), "git {arguments:?}");
+        String::from_utf8_lossy(&said.stdout).trim().to_owned()
+    }
+
+    /// Verifies: REQ-CI-6141. Technique: scenario -- a repository whose
+    /// first commit has no table, a commit that lays it with one budget, a
+    /// run's tree taken at each, a second budget and a second budget of
+    /// the first test added by later commits; a tree the history does not
+    /// hold; a budget the checkout alone lists; a table out of its form; a
+    /// repository of a tree and no commit. Oracle: Git's own record of the
+    /// commits -- the run's tree's budgets are before it, each later one
+    /// entered when the commit that added it was committed; what Git
+    /// cannot answer for is said so.
+    #[test]
+    fn a_budget_enters_the_table_when_the_commit_that_added_it_was_committed() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        let commit = |rows: Option<&str>, at: &str| {
+            match rows {
+                Some(rows) => listed(root, rows),
+                None => std::fs::write(root.join("README"), at).expect("written"),
+            }
+            git_at(root, &["add", "."], at);
+            git_at(root, &["commit", "-q", "-m", "the table"], at);
+            git_at(root, &["rev-parse", "HEAD^{tree}"], at)
+        };
+        atomos_testkit::repository::made(root, &[]);
+        let (one, two) = (listed_as("one"), listed_as("two"));
+        let untabled = commit(None, "@1600000000 +0000");
+        let tree = commit(Some(&one), "@1700000000 +0000");
+        commit(Some(&format!("{one}{two}")), "@1700007200 +0000");
+        let again = absolute("one-again", "atomos-a/test/speed/one");
+        commit(Some(&format!("{one}{two}{again}")), "@1700010800 +0000");
+        let scope = |name: &str| test_of(name).scope();
+        let said = |entered: Result<Entered, Untold>| {
+            entered.map_err(|untold| atomos_error::said(&untold))
+        };
+        assert_eq!(
+            said(entered(root, &tree, &scope("one"), 0)),
+            Ok(Entered::Before)
+        );
+        assert_eq!(
+            said(entered(root, &tree, &scope("two"), 0)),
+            Ok(Entered::After(1_700_007_200))
+        );
+        assert_eq!(
+            said(entered(root, &tree, &scope("one"), 1)),
+            Ok(Entered::After(1_700_010_800))
+        );
+        // A run's tree before the table was laid lists nothing.
+        assert_eq!(
+            said(entered(root, &untabled, &scope("one"), 0)),
+            Ok(Entered::After(1_700_000_000))
+        );
+        let unknown = said(entered(root, &"0".repeat(40), &scope("two"), 0));
+        assert!(
+            unknown
+                .as_ref()
+                .is_err_and(|why| why.starts_with(&format!("{} cannot be read: ", "0".repeat(40)))),
+            "{unknown:?}"
+        );
+        assert_eq!(
+            said(entered(root, &tree, &scope("three"), 0)),
+            Err(
+                "no commit of the checkout's history lists it in ci/budgets.tsv: it is the \
+                 checkout's own change"
+                    .to_owned()
+            )
+        );
+        // A table out of its form at a commit after the run's tree.
+        commit(
+            Some(&format!("{one}{two}{}", absolute("bad", "no-test"))),
+            "@1700014400 +0000",
+        );
+        let malformed = said(entered(root, &tree, &scope("two"), 0));
+        assert!(
+            malformed
+                .as_ref()
+                .is_err_and(|why| why.starts_with("ci/budgets.tsv of ")
+                    && why.contains(" is out of its form: ")),
+            "{malformed:?}"
+        );
+        // A tree and no commit: the commits that changed the table cannot
+        // be listed.
+        let bare = tempfile::tempdir().expect("a directory");
+        atomos_testkit::repository::made(bare.path(), &[]);
+        listed(bare.path(), &one);
+        git_at(bare.path(), &["add", "."], "@1000000000 +0000");
+        let written = git_at(bare.path(), &["write-tree"], "@1000000000 +0000");
+        let unlisted = said(entered(bare.path(), &written, &scope("two"), 0));
+        assert!(
+            unlisted
+                .as_ref()
+                .is_err_and(|why| why
+                    .starts_with("the commits that changed ci/budgets.tsv cannot be listed: ")),
+            "{unlisted:?}"
+        );
     }
 
     /// Verifies: REQ-CI-6141. Technique: scenario -- a run kept by the
@@ -1114,6 +1633,18 @@ mod tests {
         assert_eq!(
             recorded(root.path(), key(), &named, now).map(|last| last.judged),
             Ok(1)
+        );
+        // A budget the run kept no row of: Git is asked whether the run's
+        // tree listed it, and a checkout that is no repository cannot say.
+        listed(
+            root.path(),
+            &format!("{}{}", listed_as("one"), listed_as("two")),
+        );
+        let untold = reds(recorded(root.path(), key(), &named, now));
+        assert!(
+            untold.as_ref().is_err_and(|reds| reds.len() == 1
+                && reds[0].contains("whether the run's tree listed it cannot be told")),
+            "{untold:?}"
         );
     }
 }

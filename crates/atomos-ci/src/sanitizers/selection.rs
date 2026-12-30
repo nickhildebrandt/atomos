@@ -133,12 +133,15 @@ impl Sanitizer {
 
     /// The toolchain's target that builds with it: a standard library
     /// built with the sanitizer, distributed by rustup with the stable
-    /// release, which needs no unstable flag (measurement 0182; Q-642).
+    /// release, which needs no unstable flag (measurement 0182; Q-642) --
+    /// one of those Cargo's configuration gives the target's settings, as
+    /// its one reader names them
+    /// ([`atomos_cargo::configuration::SANITIZER_TARGETS`]).
     #[must_use]
     pub fn target(self) -> &'static str {
         match self {
-            Self::Address => "x86_64-unknown-linux-gnuasan",
-            Self::Thread => "x86_64-unknown-linux-gnutsan",
+            Self::Address => atomos_cargo::configuration::ADDRESS_SANITIZER,
+            Self::Thread => atomos_cargo::configuration::THREAD_SANITIZER,
         }
     }
 
@@ -507,5 +510,27 @@ mod tests {
             tested(Sanitizer::Thread, &crates),
             ["atomos-syscall", "atomos-time"]
         );
+    }
+
+    /// Verifies: REQ-CI-6198. Technique: inspection of the
+    /// workspace's own Cargo configuration against every sanitizer a job
+    /// runs. Oracle: CONTRIBUTING §2 -- each sanitizer's target is given
+    /// the target's own settings, the very same, by the one reader of the
+    /// file (a target the jobs build for that the file gives nothing would
+    /// build for the oldest x86-64, which `atomos-hardware` refuses), and
+    /// the TPM's libraries in place of the build script that cannot build
+    /// for it.
+    #[test]
+    fn the_workspace_gives_each_sanitizer_s_target_the_target_s_settings() {
+        use atomos_cargo::configuration::{Processor, SANITIZER_TARGETS, read};
+        let settings = read(
+            include_str!("../../../../.cargo/config.toml"),
+            Processor::Any,
+        )
+        .expect("the workspace's configuration reads");
+        assert_eq!(Sanitizer::ALL.map(Sanitizer::target), SANITIZER_TARGETS);
+        assert_eq!(settings.sanitizers, SANITIZER_TARGETS);
+        let overridden: Vec<&str> = settings.tss2.iter().map(|(target, _)| *target).collect();
+        assert_eq!(overridden, SANITIZER_TARGETS);
     }
 }
