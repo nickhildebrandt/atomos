@@ -16,12 +16,10 @@ After=atomos-instance-listener.socket
 Type=exec
 ExecStart=/usr/lib/atomos/atomos-instance-listener
 DynamicUser=yes
-# The thread that accepts, one for each of the 16 connections it answers
-# at once (CONNECTIONS), and as many again: a thread gives its place back
-# before it has ended, and the next connection's thread is made meanwhile.
-# Past that a thread is not made: the connection is closed, its place given
-# back, and that said.
-TasksMax=33
+# One thread: its socket, the 16 connections it answers at once
+# (CONNECTIONS) and their exchanges with the issuer are waited on in one
+# loop, and it makes no thread and starts no process.
+TasksMax=1
 
 # Decided by atomos, not by the service (§12): the baseline every atomos
 # unit has, no device at all, and the one family of socket it makes, the
