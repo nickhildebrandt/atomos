@@ -42,6 +42,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use atomos_journal::entry::FieldName;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::preset::{self, Presets, Rule, Verb};
@@ -54,6 +55,17 @@ use crate::systemfile::SystemFile;
 /// The preset file: named to sort before every other one, in the directory
 /// a vendor's presets are in.
 pub const PRESET: &str = "/usr/lib/systemd/system-preset/00-atomos.preset";
+
+/// What it says at debug of each link the preset takes, as it disables what
+/// the link starts (Q-398), the link in its [`LINK`] field.
+const PRESET_LINK_TAKEN: &str = "a link taken by the preset";
+
+/// What it says at debug of each link a package's script made for everybody
+/// that it takes back (Q-398), the link in its [`LINK`] field.
+const SCRIPT_LINK_TAKEN: &str = "a link of a package's script taken back";
+
+/// The link taken, by its path in the image.
+const LINK: FieldName = FieldName::new("ATOMOS_LINK");
 
 /// `step`, which links units of the machine's own and so decides them
 /// (`decide`), declared to read and write the preset: what it adds its
@@ -308,11 +320,7 @@ pub fn apply(image: &mut Rootfs, units: &BTreeSet<String>) -> Result<Vec<String>
     let applied = preset::apply(image, &presets, units, super::Builder::issued().grant())
         .map_err(unsupported)?;
     for link in &applied.taken {
-        atomos_journal::event!(
-            Debug,
-            &atomos_journal::message::build::PRESET_LINK_TAKEN,
-            "{link}: taken, as the preset disables what it starts (Q-398)"
-        );
+        atomos_journal::event!(Debug, fields = &[(LINK, link.as_str())], PRESET_LINK_TAKEN);
     }
     Ok(applied.taken)
 }
@@ -344,11 +352,7 @@ pub fn take_back_for_people(
         .map(|path| format!("/{path}"))
         .collect();
     for link in &made {
-        atomos_journal::event!(
-            Debug,
-            &atomos_journal::message::build::SCRIPT_LINK_TAKEN,
-            "{link}: taken, as a package's script enabled it for everybody (Q-398)"
-        );
+        atomos_journal::event!(Debug, fields = &[(LINK, link.as_str())], SCRIPT_LINK_TAKEN);
         image
             .remove_unit(link, super::Builder::issued().grant())
             .map_err(|source| Error::tree(ID, format!("taking back {link}"), source))?;
