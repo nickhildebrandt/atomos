@@ -14,7 +14,9 @@
 //! Every machine is decision 0063's one machine type: Q35 with the system
 //! management mode, OVMF built for Secure Boot
 //! ([`crate::SECURE_FIRMWARE`]) on a variable store of the machine's own, a
-//! TPM 2.0 on the CRB interface ([`crate::tpm`]), a serial line and QMP.
+//! TPM 2.0 on the CRB interface ([`crate::tpm`]), a serial line and QMP,
+//! and where a test asks for them two serial lines more, joined to each
+//! other ([`Machine::serial_loop`]).
 //! What tells one machine from another is a field of the record -- its
 //! processor and memory, its disks and the bus each is on, its cards and
 //! the network each is plugged into, what its firmware hands it, where its
@@ -91,7 +93,7 @@
 //! A socket's address holds 107 bytes, which the path of a run's directory
 //! under a deep cache, and a long machine name in it, exceed together
 //! ([`crate::directory`]). So QEMU is started in [`Machine::directory`] and
-//! told every socket by its name there -- its serial line's, QMP's, its
+//! told every socket by its name there -- its serial lines', QMP's, its
 //! TPM's, its cards' and its ports' -- never by its path: a socket that is
 //! not below the directory is refused ([`Error::Socket`]), as is a name
 //! longer than an address holds. Every other file -- a disk, a log, the
@@ -458,6 +460,19 @@ pub struct Machine {
     /// (`atomos_image_names::HARNESS_CONSOLE`). None for a machine read on
     /// its first line alone, a virtual machine's, whose console that is.
     pub harness_line: Option<Serial>,
+    /// Its next two serial lines, after the harness's where it has one --
+    /// `ttyS1` and `ttyS2` to Linux where it has none -- joined as a
+    /// null-modem cable joins two PCs' ports: what the machine writes to
+    /// one it reads from the other, carried by the Unix socket this names
+    /// below its directory, which the one line's end listens on and the
+    /// other's connects to. Their speed is the machine's to set, and QEMU's
+    /// UART does not hold what it sends to it: 96 bytes written at once at
+    /// 9600 baud crossed in 13.5 ms, where the line takes 100 ms (measured
+    /// 2026-12-30; the serial peer's recording in atomos-terminal-input says
+    /// it again each time it is made). A program that is to see a line's
+    /// pace keeps it itself, as the terminal peers' relay does. None for a
+    /// machine without them.
+    pub serial_loop: Option<PathBuf>,
     /// The socket QMP is spoken on, which its buttons and cables are worked
     /// over (`crate::monitor`).
     pub monitor: PathBuf,

@@ -468,6 +468,7 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
             ports: the_gateway_s_ports(),
             display: Display::None,
             monitors: None,
+            serial_loop: None,
             vbe_writes: None,
             measurement: None,
             sound: Sound::None,

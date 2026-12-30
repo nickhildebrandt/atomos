@@ -86,6 +86,7 @@ pub(super) fn bare() -> Machine {
         ports: Vec::new(),
         display: Display::None,
         monitors: None,
+        serial_loop: None,
         vbe_writes: None,
         sound: Sound::None,
         measurement: None,
@@ -424,6 +425,37 @@ fn a_harness_s_line_is_the_second_serial_line_after_the_machine_s_own() {
         )
     );
     assert_eq!(told(&bare()).matches("-serial ").count(), 1);
+}
+
+#[test]
+fn two_serial_lines_more_are_joined_by_one_socket_its_listening_end_told_first() {
+    let looped = Machine {
+        serial_loop: Some(PathBuf::from("/run/m/m,1/loop.sock")),
+        ..bare()
+    };
+    // After the first line, before QMP: the second line's end listens, the
+    // third's connects to it.
+    assert!(
+        told(&looped).contains(
+            "-serial chardev:serial -chardev \
+             socket,id=loop-listening,path=m,,1/loop.sock,server=on,wait=off -serial \
+             chardev:loop-listening -chardev \
+             socket,id=loop-connecting,path=m,,1/loop.sock,server=off -serial \
+             chardev:loop-connecting -chardev socket,id=monitor,"
+        ),
+        "{}",
+        told(&looped)
+    );
+    assert!(!told(&bare()).contains("loop"));
+    // Its socket below the directory, as every socket of the machine's.
+    let elsewhere = Machine {
+        serial_loop: Some(PathBuf::from("/elsewhere/loop.sock")),
+        ..bare()
+    };
+    assert!(matches!(
+        elsewhere.arguments(),
+        Err(Error::Socket(crate::directory::Unaddressed::Outside { .. }))
+    ));
 }
 
 #[test]

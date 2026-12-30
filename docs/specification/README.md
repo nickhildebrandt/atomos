@@ -48,7 +48,7 @@ status, quality, level and verification beside them.
 | SECRETS | A person's Secret Service, its keyring, passwords and passkeys | `REQ-SECRETS-<n>` | [secrets.md](secrets.md) | `atomos-secret-service` |
 | CONFIG | The configuration language, its schema and validation | `REQ-CONFIG-<n>` | [configuration.md](configuration.md) | `atomos-config`, `atomos-yaml`, `atomos-yaml-edit`, `atomos-jinja`, `atomos-template`, `atomos-settings` |
 | TEMPLATE | The template engine: Jinja2's language as atomos renders it, its scopes, folding, escaping and bounds | `REQ-TEMPLATE-<n>` | [template.md](template.md) | `atomos-jinja` |
-| CLI | The command line, and how every tool speaks | `REQ-CLI-<n>` | [command-line.md](command-line.md) | `atomos-cli`, `atomos-output`, `atomos-tui`, `atomos-error`, `atomos-version` |
+| CLI | The command line, and how every tool speaks | `REQ-CLI-<n>` | [command-line.md](command-line.md) | `atomos-cli`, `atomos-output`, `atomos-tui`, `atomos-terminal-input`, `atomos-error`, `atomos-version` |
 | ARG | The one reader of command lines: getopt_long beneath a command tree declared as data, its help, completion and surface | `REQ-ARG-<n>` | [arguments.md](arguments.md) | `atomos-arguments` |
 | OUT | How another's text is shown on a terminal: its escape and its columns | `REQ-OUT-<n>` | [output.md](output.md) | `atomos-output`, `atomos-terminal-text` |
 | BUILD | The build: engine, cache, sandbox, reproducibility | `REQ-BUILD-<n>` | [build.md](build.md) | `atomos-engine`, `atomos-cache`, `atomos-epoch`, `atomos-tree-digest`, `atomos-graph`, `atomos-revision`, `atomos-removal`, `atomos-composition` |
@@ -2672,6 +2672,7 @@ at the rates that measurement assumes.
 | crates/atomos-test-image/src/layer.rs | critical | Q-184; M3.259; REQ-TESTIMAGE-4; REQ-TESTIMAGE-6 | the test's layer over the root, its secrets root's alone; a file laid wrong trusts the world in a shipped image or prints a secret |
 | crates/atomos-test-image/src/lib.rs | critical | Q-184; M3.259; REQ-TESTIMAGE-1; REQ-TESTIMAGE-11 | the test image laid out on the image that ships; a section changed makes what is tested other than what ships |
 | crates/atomos-test-setup/ | minor | [0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md), amended 2026-12-23; [0094](../decisions/0094-one-state-model.md), amended 2026-12-27 | the test's stand-in for atomos Setup, which seals what opens the vault in a test machine's first start and defines atomos's NV indices as Setup does, and the breakers of `updates:recorded` and `updates:anchor_indices`; no image carries it, and a fault fails a test, not a machine |
+| crates/atomos-terminal-input/ | major | REQ-CLI-284; REQ-CLI-285; REQ-CLI-286; REQ-CLI-287; REQ-CLI-288; REQ-CLI-289; REQ-CLI-292 | reads what a terminal sends a program; an error takes a reply for keys or keys for a reply, misreads a key or lets a paste or a control string's text act as typed keys, visibly and recoverably in a program that asks again |
 | crates/atomos-terminal-text/ | major | REQ-OUT-1; REQ-OUT-2; REQ-OUT-3 | shows another's text on a terminal escaped, and measures its columns |
 | crates/atomos-terminal-text/src/columns/ | major | REQ-OUT-3 | the columns of a character by the one width table; an error misaligns what is drawn, visibly |
 | crates/atomos-terminal-text/src/foreign.rs | critical | REQ-OUT-1; REQ-OUT-2 | the one classification and escape of another's text; a character let through raw drives the terminal: moves the cursor, rewrites the screen, sets the title |
@@ -2834,6 +2835,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/sparse.rs | minor | CONTRIBUTING §5d rule 28 | whether two files hold the same bytes, a sparse disk compared a mebibyte at a time for what it holds |
 | crates/atomos-testkit/src/stepped.rs | major | [0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md); CONTRIBUTING §7 | journal files of two boots as the time service records their clocks, for the retention's tests; a fault fails those tests, visibly |
 | crates/atomos-testkit/src/systemd.rs | minor | CONTRIBUTING §7 | systemd-analyze verify of atomos's units |
+| crates/atomos-testkit/src/terminal_peers/ | minor | CONTRIBUTING §7a rule 18 | the real peers' bytes recorded in a Debian machine of the test's own |
 | crates/atomos-testkit/src/timed.rs | minor | CONTRIBUTING §7 | a bound on boot time and its report |
 | crates/atomos-testkit/src/timeout.rs | minor | CONTRIBUTING §5d | a test's timeouts by category |
 | crates/atomos-testkit/src/told.rs | minor | CONTRIBUTING §5d | what a program tells a test through a named pipe |
