@@ -79,6 +79,9 @@ pub(crate) enum Command {
     /// `full`: each place the machine writes to filled until a write is
     /// refused, held a moment, and emptied -- a disturbance (Q-265).
     Full,
+    /// `crash`: every service of the machine's own killed as a crash kills
+    /// it, at once -- a disturbance (roadmap M0.78).
+    Crash,
     /// `air off`, `air on`: the access points the machine's own daemon
     /// stands for, taken off the air and put back -- a disturbance of a
     /// machine that joins a WLAN.
@@ -99,6 +102,11 @@ pub(crate) enum Command {
     /// on an idle router (measurement 0373) -- which the daemon answers
     /// itself once the span is out.
     Woken(String, u64),
+    /// `live <seconds>`: a leg of the long run (roadmap M0.78) -- the
+    /// machine left to itself for that span of its own time, which the
+    /// daemon answers once it has passed, saying how much did by the
+    /// machine's clock.
+    Live(u64),
     /// A test's step's: [`Stepping`] answers it.
     Step(StepCommand),
 }
@@ -236,9 +244,11 @@ pub(crate) fn answered(
         | Command::Back(_)
         | Command::Lease(_)
         | Command::Full
+        | Command::Crash
         | Command::Aired(_)
         | Command::Way(_)
         | Command::Woken(..)
+        | Command::Live(_)
         | Command::Step(_) => String::new(),
     }
 }
@@ -255,6 +265,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             atomos_test_world::answer::ALONE => Some(Command::Alone),
             "quorum" => Some(Command::Quorum),
             "full" => Some(Command::Full),
+            "crash" => Some(Command::Crash),
             "tracked" => Some(Command::ReadOut(ReadOut::Tracked)),
             "memory" => Some(Command::ReadOut(ReadOut::Memory)),
             "network" => Some(Command::ReadOut(ReadOut::Network)),
@@ -272,6 +283,9 @@ pub(crate) fn command(line: &str) -> Option<Command> {
                 unit.to_owned(),
                 crate::woken::span(seconds)?,
             ))
+        }
+        Some((atomos_test_world::lived::VERB, seconds)) => {
+            Some(Command::Live(atomos_test_world::lived::span(seconds)?))
         }
         Some(("at", rest)) => {
             let (network, address) = rest.split_once(' ')?;
@@ -717,6 +731,7 @@ mod tests {
                 Some(Command::Aired(false)),
                 Some(Command::Aired(true)),
                 Some(Command::Full),
+                Some(Command::Crash),
                 Some(Command::Way(std::net::Ipv4Addr::new(9, 9, 9, 9))),
                 Some(Command::ReadOut(ReadOut::Tracked)),
                 Some(Command::ReadOut(ReadOut::Memory)),
@@ -727,6 +742,7 @@ mod tests {
                     places: vec!["/srv/greeter".to_owned()],
                 })),
                 Some(Command::Woken("atomos-node-health.service".to_owned(), 600)),
+                Some(Command::Live(3600)),
                 Some(Command::Step(StepCommand::Mark)),
                 Some(Command::Step(StepCommand::Restart(
                     "readings.service".to_owned()
@@ -850,6 +866,11 @@ mod tests {
             "woken a/b 600",
             "woken .. 600",
             "woken atomos-node-health.service 600 now",
+            "crash now",
+            "live",
+            "live 0",
+            "live 129601",
+            "live 3600 now",
             "at external",
             "at external nowhere",
             "at  203.0.113.3",

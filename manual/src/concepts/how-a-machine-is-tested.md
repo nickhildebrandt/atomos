@@ -550,7 +550,7 @@ what it disturbs:
 
 | Disturbance | What is done | To which machine |
 | --- | --- | --- |
-| `time` | The long run: the machine is left to itself for 45 minutes of the build machine's time, which is some eight hours of its own; then every claim is asked again (see [the long run](#the-long-run-on-the-virtual-clock)) | A machine on the virtual clock |
+| `time` | The long run: thirty-six hours of the machine's own time, lived in legs, one before this disturbance and one before each disturbance after it, each measured by the machine's own clock; after the first, every claim is asked again (see [the long run](#the-long-run-on-the-virtual-clock)) | A machine on the virtual clock |
 | `delay` | Every frame on every wired segment it is on is held 75 ms and up to 50 ms more while every claim is asked; then the links are cleared and every claim is asked again (see [a degraded link](#a-degraded-link)) | A machine on a wire; its WLANs are not degraded |
 | `loss` | Every frame on every wired segment it is on is lost with a chance of one in a hundred while every claim is asked; then the links are cleared and every claim is asked again | A machine on a wire; its WLANs are not degraded |
 | `cables` | Every cable is pulled out, and plugged back after ten seconds | Every machine |
@@ -561,6 +561,7 @@ what it disturbs:
 | `routes` | The DHCP server of every network it joins by DHCP answers three leases in turn, each with routes aimed at what the machine's tunnels carry -- the halves of each prefix, a host route into it, and the two halves of the whole address space, all through the prober: first by option 121 alone, then by option 249 alone, then by option 33 beside the router of option 3. The machine renews each lease, and every claim is asked under it. Under each, the lease's routes have to be on the machine, aimed into what its links carry; and each link's route is asked once more with the link's own table taken away and its prefixes put in the main table, as releases before this one wrote them: it has to fail under options 121 and 249 -- the routes then win -- and hold under option 33, whose routes reach no further than the link's own prefix. Then, by option 121 again, each tunnel is taken down -- its connection, as `nmcli connection down` takes it -- and what it carries has to be refused on every other uplink while it is, before it is brought up; each link's other end is let in from a network the link does not carry, and the link has to carry what it does and route nothing of that network into the tunnel; and every claim is asked again. Then the server answers as it did before, each link's route holds with its own table taken away, and every claim is asked again -- the attack known as TunnelVision, CVE-2024-3661 | A machine that joins a network by DHCP and carries a tunnel |
 | `dns` | The world's resolvers, and the one each such network names, are gone for half a minute, and come back | A machine that joins a network by DHCP or PPPoE |
 | `disk` | Each place it writes to is filled until a write is refused, held full for five seconds and emptied (see [a full disk](#a-full-disk)) | Every machine |
+| `crash` | Every system service of its own crashes, one right after another: each in the base's or the workload's slice, its processes killed by the kernel, not stopped, so that it comes back as its unit's restart says, or does not; a person's session is not crashed. Then every claim is asked again | A machine on the virtual clock, in the long run; and any machine, as a test's step |
 | `member` | Another member of its cluster booted beside it is stopped where it is for a minute while every claim is asked -- two voters of three keep the quorum -- and goes on; the machine's daemon then has to say the quorum is whole again before anything else is done | A member of a cluster, another booted beside it |
 | `alone` | It starts again with every other member of its cluster booted beside it stopped where it is: its start has to reach its targets, `multi-user.target` and `boot-complete.target`, and lay k3s's authorities down, while k3s waits for a quorum, neither failed nor given up. Then one member goes on, and the start's round has to hold every claim that held before but its cluster's, which its daemon leaves and says so; k3s has to have started by the round's end or within the 262 seconds after it that a claim that takes the voter waits for the quorum. Then every member goes on, the quorum whole again, and every claim is asked again. The summary says how many of its cluster's claims were left, and at most how long after the member was back k3s had started | A member of a cluster with every other member booted beside it, none the hub that pulls it |
 | `reset` | Its reset button is pressed: it starts again at once and nothing shuts down, as a machine that lost its power for a moment | Every machine |
@@ -713,11 +714,22 @@ far the machine is behind the build machine, and gives the prober that
 time, which its time servers serve and by which a DHCP flood's budget is
 counted.
 
-The `time` disturbance runs only on the virtual clock. It leaves the machine
-to itself for 45 minutes of the build machine's time, which is some eight
-hours of the machine's own, with the periods of what it renews shortened,
-so that its keyring renews its intermediate certificate every hour. Then
-every claim is asked again.
+The `time` disturbance runs only on the virtual clock. It lives the machine
+through thirty-six hours of its own time, with the periods of what it renews
+shortened, so that its keyring renews its intermediate certificate every
+hour. The hours are shared by every disturbance the run does: before each
+-- the long run's own first -- the machine is left to itself for its share,
+so that every other disturbance meets a machine that has aged, and the
+timers that run meanwhile meet one that was disturbed. Each leg is measured
+by the machine's own clock: its daemon says how much of its time passed,
+which no clock outside it can, as its time leaps while it idles. A leg
+whose time does not pass within a sixth of it of the build machine's --
+the machine aging less than six times as fast -- fails the test, as a run
+of thirty-six hours would not fit the night the release tier runs it in;
+the span is never shortened to fit. The summary's row **The long run** says
+what passed of the machine's own time over every leg, in how much of the
+build machine's, and how many times as fast, and each disturbance's row
+says the leg before it.
 
 ## What crossed the wires
 
