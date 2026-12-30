@@ -198,6 +198,9 @@ atomos-dhcp = { path = "../crates/atomos-dhcp" }
 # (`read_eapol_pdu`), and the authenticator driven over its life
 # (`drive_port_authenticator`, decision 0433).
 atomos-port-access = { path = "../crates/atomos-port-access" }
+# A router pair's member driven over its life on its partner's life signs
+# (`drive_vrrp_router`, decision 0151).
+atomos-vrrp = { path = "../crates/atomos-vrrp" }
 # D-Bus as atomos speaks it (decision 0150): a message, the values of a
 # body, names and signatures, a match rule, a bus's address and the
 # authentication (`read_dbus_message`, `read_dbus_values`,
@@ -3636,6 +3639,10 @@ path = "targets/read_eapol_pdu.rs"
 [[bin]]
 name = "drive_port_authenticator"
 path = "targets/drive_port_authenticator.rs"
+
+[[bin]]
+name = "drive_vrrp_router"
+path = "targets/drive_vrrp_router.rs"
 
 [[bin]]
 name = "check_printer_raster_page"

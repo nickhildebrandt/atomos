@@ -474,10 +474,41 @@ fn wlans(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), Err
     Ok(())
 }
 
-/// Each VRRP group once on its link, within RFC 9568's numbers.
+/// A member's priority and its partner's distinct, each 2 to 254, its
+/// interval within RFC 9568's numbers, one group at least; each group's id
+/// once among them, each virtual address once and none of the machine's
+/// own (decision 0151).
 fn vrrp(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), Error> {
-    let mut seen = BTreeSet::new();
-    for group in &plan.vrrp {
+    let Some(member) = &plan.vrrp else {
+        return Ok(());
+    };
+    let refused = |why| {
+        Err(Error::Unbounded {
+            what: "the machine's VRRP membership".to_owned(),
+            why,
+        })
+    };
+    if !(2..=254).contains(&member.priority) {
+        return refused(
+            "a member's priority is 2 to 254: 0 is an active router's leaving, 1 an ineligible \
+             member's (decision 0151), 255 the owner of the addresses (RFC 9568, section 5.2.4)",
+        );
+    }
+    if !(2..=254).contains(&member.partner) || member.partner == member.priority {
+        return refused(
+            "a partner's priority is 2 to 254 and not the member's own: the two members' \
+             priorities are distinct (decision 0151)",
+        );
+    }
+    if !(1..=4095).contains(&member.interval) {
+        return refused("an interval is 1 to 4095 centiseconds (RFC 9568, section 5.2.7)");
+    }
+    if member.groups.is_empty() {
+        return refused("a member is a member of one group at least");
+    }
+    let mut ids = BTreeSet::new();
+    let mut held = BTreeSet::new();
+    for group in &member.groups {
         let what = || format!("the VRRP group {} on {}", group.id, group.link);
         if !links.contains_key(&group.link) {
             return Err(Error::Undeclared {
@@ -485,8 +516,12 @@ fn vrrp(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), Erro
                 name: group.link.to_string(),
             });
         }
-        if !seen.insert((&group.link, group.id)) {
-            return Err(Error::Twice { what: what() });
+        if !ids.insert(group.id) {
+            return Err(Error::Unbounded {
+                what: what(),
+                why: "a virtual router's id is once among a member's groups, which move together \
+                      and each name a virtual MAC address of their own (decision 0151)",
+            });
         }
         if group.id == 0 {
             return Err(Error::Unbounded {
@@ -494,18 +529,31 @@ fn vrrp(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), Erro
                 why: "a virtual router's id is 1 to 255",
             });
         }
-        if group.priority == 0 || group.priority == 255 {
-            return Err(Error::Unbounded {
-                what: what(),
-                why: "a backup's priority is 1 to 254: 0 is a master's leaving, 255 the owner \
-                      of the addresses (RFC 9568, section 5.2.4)",
-            });
-        }
         if group.addresses.is_empty() {
             return Err(Error::Unbounded {
                 what: what(),
                 why: "a group holds one address at least",
             });
+        }
+        for address in &group.addresses {
+            let what = || format!("the virtual address {address} of {}", what());
+            if plan
+                .addresses
+                .iter()
+                .any(|own| own.link == group.link && own.local.address() == address.address())
+            {
+                return Err(Error::Unbounded {
+                    what: what(),
+                    why: "a virtual address is none of the machine's own on its link: the active \
+                          member would hold it twice, and the backup one its partner holds",
+                });
+            }
+            if !held.insert(address.address()) {
+                return Err(Error::Unbounded {
+                    what: what(),
+                    why: "a virtual address belongs to one virtual router, once",
+                });
+            }
         }
     }
     Ok(())

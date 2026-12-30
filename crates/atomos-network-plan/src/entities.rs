@@ -39,8 +39,10 @@ pub struct Plan {
     pub sessions: Vec<Session>,
     /// The wireless networks the machine joins.
     pub wlans: Vec<Wlan>,
-    /// The VRRP groups the machine is a member of (RFC 9568).
-    pub vrrp: Vec<VrrpGroup>,
+    /// What the machine is as a member of a router pair: its VRRP groups
+    /// and what it holds them by (RFC 9568; decision 0151); none where it
+    /// is no member.
+    pub vrrp: Option<Vrrp>,
     /// The units whose run defers a session's renewal (roadmap M21.33):
     /// the machine's backups, replications and updates, each once.
     pub vetoes: Vec<Veto>,
@@ -352,17 +354,36 @@ pub struct Wlan {
     pub passphrase: SecretReference,
 }
 
+/// What the machine is as a member of a router pair (RFC 9568; decision
+/// 0151): its VRRP groups, which move together, and what it holds all of
+/// them by, once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Vrrp {
+    /// This member's priority, 2 to 254: the highest eligible member is
+    /// active, and 1 is what an ineligible one says.
+    pub priority: u8,
+    /// Its partner's priority, 2 to 254, never its own.
+    pub partner: u8,
+    /// The time between the members' life signs, in centiseconds: 1 to
+    /// 4095 (RFC 9568, section 5.2.7), the same on both members.
+    pub interval: u16,
+    /// The intervals this member is eligible for before it preempts its
+    /// partner (decision 0151, whose default is ten).
+    pub preemption_delay: u16,
+    /// Its groups, one at least.
+    pub groups: Vec<VrrpGroup>,
+}
+
 /// A VRRP group the machine is a member of (RFC 9568).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VrrpGroup {
     /// The link it is on.
     pub link: InterfaceName,
-    /// Its virtual router's id, 1 to 255.
+    /// Its virtual router's id, 1 to 255, once among the member's groups.
     pub id: u8,
-    /// This member's priority, 1 to 254: the highest is the master.
-    pub priority: u8,
-    /// The addresses its master holds.
+    /// The addresses its active member holds.
     pub addresses: Vec<Prefix>,
 }
 

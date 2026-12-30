@@ -10,7 +10,7 @@ use atomos_ip_address::Family;
 use atomos_network_plan::{
     Address, Addressing, Authentication, BondMode, Card, Country, Error, InterfaceName, Link,
     LinkKind, MacvlanMode, Network, Peer, Place, Plan, Renewal, Route, Rule, SecretReference,
-    Session, Span, Veto, VlanId, VrrpGroup, WORLD, WayOut, Wlan, Work, read,
+    Session, Span, Veto, VlanId, Vrrp, VrrpGroup, WORLD, WayOut, Wlan, Work, read,
 };
 use proptest::prelude::{any, proptest};
 
@@ -217,12 +217,17 @@ fn gateway() -> Plan {
             ssid: "Office Guests".to_owned(),
             passphrase: entry("guest_passphrase"),
         }],
-        vrrp: vec![VrrpGroup {
-            link: name("lan"),
-            id: 10,
+        vrrp: Some(Vrrp {
             priority: 200,
-            addresses: vec!["192.168.10.254/24".parse().expect("a prefix")],
-        }],
+            partner: 100,
+            interval: 100,
+            preemption_delay: 10,
+            groups: vec![VrrpGroup {
+                link: name("lan"),
+                id: 10,
+                addresses: vec!["192.168.10.254/24".parse().expect("a prefix")],
+            }],
+        }),
         vetoes: vetoes(),
         country: Some(Country::try_from("DE".to_owned()).expect("a country")),
     }
@@ -544,7 +549,7 @@ fn a_member_of_the_wrong_kind_or_of_no_bond_or_bridge_is_refused() {
         let mut plan = gateway();
         plan.links[port].master = Some(name("lab"));
         if port == 2 {
-            plan.vrrp.clear();
+            plan.vrrp = None;
         }
         read(plan.json().as_bytes()).expect("a bridge's port");
     }
@@ -884,29 +889,152 @@ fn a_wireless_network_that_cannot_be_joined_is_refused() {
     }
 }
 
+/// The plan's membership of a router pair, which the gateway has.
+fn member(plan: &mut Plan) -> &mut Vrrp {
+    plan.vrrp.as_mut().expect("a member of a pair")
+}
+
+/// The plan's VRRP groups.
+fn groups(plan: &mut Plan) -> &mut Vec<VrrpGroup> {
+    &mut member(plan).groups
+}
+
+/// The gateway's second group: id 11 on lan, with an address of its own.
+fn second(plan: &mut Plan) -> VrrpGroup {
+    VrrpGroup {
+        id: 11,
+        addresses: vec!["192.168.10.253/24".parse().expect("a prefix")],
+        ..groups(plan)[0].clone()
+    }
+}
+
+/// Verifies: REQ-NET-859. Technique: boundary (the priorities 1 and 255,
+/// the partner's 1 and the member's own, the intervals 0 and 4096, no
+/// group). Oracle: specification (RFC 9568 sections 5.2.4 and 5.2.7;
+/// decision 0151: priorities 2 to 254 and distinct, held once for all of a
+/// member's groups).
 #[test]
-fn a_vrrp_group_out_of_its_protocol_s_numbers_is_refused() {
-    assert_eq!(
-        refused(|plan| plan.vrrp[0].link = name("nowhere")),
-        "the VRRP group 10 on nowhere names nowhere, which the network plan does not declare"
-    );
-    assert_eq!(
-        refused(|plan| plan.vrrp.push(plan.vrrp[0].clone())),
-        "the network plan declares the VRRP group 10 on lan twice"
-    );
-    assert_eq!(
-        refused(|plan| plan.vrrp[0].id = 0),
-        "the VRRP group 0 on lan: a virtual router's id is 1 to 255"
-    );
-    for priority in [0, 255] {
-        assert!(
-            refused(|plan| plan.vrrp[0].priority = priority).contains("RFC 9568, section 5.2.4"),
+fn a_member_s_numbers_out_of_its_protocol_s_are_refused() {
+    let said = |why: &str| format!("the machine's VRRP membership: {why}");
+    for priority in [1, 255] {
+        assert_eq!(
+            refused(|plan| member(plan).priority = priority),
+            said(
+                "a member's priority is 2 to 254: 0 is an active router's leaving, 1 an \
+                 ineligible member's (decision 0151), 255 the owner of the addresses (RFC 9568, \
+                 section 5.2.4)"
+            ),
             "{priority}"
         );
     }
+    for partner in [1, 200] {
+        assert_eq!(
+            refused(|plan| member(plan).partner = partner),
+            said(
+                "a partner's priority is 2 to 254 and not the member's own: the two members' \
+                 priorities are distinct (decision 0151)"
+            ),
+            "{partner}"
+        );
+    }
+    for interval in [0, 4_096] {
+        assert_eq!(
+            refused(|plan| member(plan).interval = interval),
+            said("an interval is 1 to 4095 centiseconds (RFC 9568, section 5.2.7)"),
+            "{interval}"
+        );
+    }
     assert_eq!(
-        refused(|plan| plan.vrrp[0].addresses.clear()),
+        refused(|plan| groups(plan).clear()),
+        said("a member is a member of one group at least")
+    );
+    for (priority, partner, interval) in [(2, 254, 1), (254, 2, 4_095)] {
+        let mut plan = gateway();
+        member(&mut plan).priority = priority;
+        member(&mut plan).partner = partner;
+        member(&mut plan).interval = interval;
+        assert!(
+            read(plan.json().as_bytes()).is_ok(),
+            "{priority} {interval}"
+        );
+    }
+    let mut plan = gateway();
+    plan.vrrp = None;
+    assert!(read(plan.json().as_bytes()).is_ok(), "no member");
+}
+
+/// Verifies: REQ-NET-859. Technique: boundary (an id of nought),
+/// partition (an id twice on one link and on two). Oracle: specification
+/// (RFC 9568 section 5.2.4; decision 0151: an id once among a member's
+/// groups, one refusal for it wherever the other is).
+#[test]
+fn a_vrrp_group_out_of_its_protocol_s_numbers_is_refused() {
+    assert_eq!(
+        refused(|plan| groups(plan)[0].link = name("nowhere")),
+        "the VRRP group 10 on nowhere names nowhere, which the network plan does not declare"
+    );
+    let once = "a virtual router's id is once among a member's groups, which move together and \
+                each name a virtual MAC address of their own (decision 0151)";
+    assert_eq!(
+        refused(|plan| {
+            let mut again = second(plan);
+            again.id = 10;
+            groups(plan).push(again);
+        }),
+        format!("the VRRP group 10 on lan: {once}")
+    );
+    assert_eq!(
+        refused(|plan| {
+            let mut elsewhere = second(plan);
+            elsewhere.id = 10;
+            elsewhere.link = name("iot");
+            groups(plan).push(elsewhere);
+        }),
+        format!("the VRRP group 10 on iot: {once}")
+    );
+    assert_eq!(
+        refused(|plan| groups(plan)[0].id = 0),
+        "the VRRP group 0 on lan: a virtual router's id is 1 to 255"
+    );
+    assert_eq!(
+        refused(|plan| groups(plan)[0].addresses.clear()),
         "the VRRP group 10 on lan: a group holds one address at least"
+    );
+    let mut plan = gateway();
+    let two = second(&mut plan);
+    groups(&mut plan).push(two);
+    assert!(read(plan.json().as_bytes()).is_ok(), "two groups");
+}
+
+/// Verifies: REQ-NET-859. Technique: partition (a virtual address that is
+/// the machine's own, one held twice in a group and across two). Oracle:
+/// specification (decision 0151: a virtual address is held by one group,
+/// once, and is no member's own on its link).
+#[test]
+fn a_virtual_address_is_held_once_and_is_none_of_the_machine_s_own() {
+    assert_eq!(
+        refused(|plan| groups(plan)[0]
+            .addresses
+            .push("192.168.10.1/24".parse().expect("a prefix"))),
+        "the virtual address 192.168.10.1/24 of the VRRP group 10 on lan: a virtual address is \
+         none of the machine's own on its link: the active member would hold it twice, and the \
+         backup one its partner holds"
+    );
+    assert_eq!(
+        refused(|plan| groups(plan)[0]
+            .addresses
+            .push("192.168.10.254/32".parse().expect("a prefix"))),
+        "the virtual address 192.168.10.254/32 of the VRRP group 10 on lan: a virtual address \
+         belongs to one virtual router, once"
+    );
+    assert_eq!(
+        refused(|plan| {
+            let mut again = second(plan);
+            again.addresses = groups(plan)[0].addresses.clone();
+            groups(plan).push(again);
+        }),
+        "the virtual address 192.168.10.254/24 of the VRRP group 11 on lan: a virtual address \
+         belongs to one virtual router, once"
     );
 }
 
@@ -964,7 +1092,9 @@ proptest! {
     fn whatever_a_plan_s_numbers_it_reads_back_as_written(
         metric in any::<u32>(),
         table in 1u32..,
-        priority in 1u8..=254,
+        priority in 2u8..=254,
+        interval in 1u16..=4_095,
+        preemption_delay in any::<u16>(),
         id in 1u8..,
         vlan in 1u16..=4094,
         suppress in 0u8..=128,
@@ -973,8 +1103,11 @@ proptest! {
         if let Some(way_out) = &mut plan.networks[3].way_out {
             way_out.place = Some(Place { metric, table });
         }
-        plan.vrrp[0].priority = priority;
-        plan.vrrp[0].id = id;
+        member(&mut plan).priority = priority;
+        member(&mut plan).partner = if priority == 2 { 254 } else { priority - 1 };
+        member(&mut plan).interval = interval;
+        member(&mut plan).preemption_delay = preemption_delay;
+        groups(&mut plan)[0].id = id;
         plan.links[3].kind = LinkKind::Vlan {
             parent: name("lan"),
             id: VlanId::try_from(vlan).expect("an id"),
