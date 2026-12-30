@@ -398,15 +398,48 @@ pub struct Config {
     pub cluster: Option<crate::project::Cluster>,
 }
 
+/// Where a filesystem mounted at one path meets a person's home.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Meeting {
+    /// Mounted at the home itself.
+    At,
+    /// Mounted at a directory above it: the home lies on the filesystem,
+    /// as every home lies on one mounted at `/home`.
+    Above,
+    /// Mounted at a directory in it: part of the home lies on the
+    /// filesystem.
+    Below,
+}
+
+/// Where a filesystem mounted at `at` meets `home`: at it, above it or
+/// below it -- each a directory boundary, so that `/home/ad` is beside
+/// `/home/ada`, and `/` above every path -- or nowhere.
+pub(crate) fn meets(at: &str, home: &str) -> Option<Meeting> {
+    let under = |path: &str, top: &str| {
+        top == "/"
+            || path
+                .strip_prefix(top)
+                .is_some_and(|below| below.starts_with('/'))
+    };
+    if at == home {
+        Some(Meeting::At)
+    } else if under(home, at) {
+        Some(Meeting::Above)
+    } else if under(at, home) {
+        Some(Meeting::Below)
+    } else {
+        None
+    }
+}
+
 /// Whether a filesystem mounted at one of `paths` holds `person`'s home: at
-/// the home or at a directory above it -- `/home/ad` is none above
-/// `/home/ada`. A person without a home, a service account, has none held.
+/// the home or at a directory above it ([`meets`]). A person without a
+/// home, a service account, has none held.
 fn holds(paths: &[&str], person: &User) -> bool {
     person.home().is_some_and(|home| {
-        paths.iter().any(|path| {
-            home.strip_prefix(path)
-                .is_some_and(|below| below.is_empty() || below.starts_with('/'))
-        })
+        paths
+            .iter()
+            .any(|path| matches!(meets(path, &home), Some(Meeting::At | Meeting::Above)))
     })
 }
 
@@ -421,27 +454,23 @@ impl Config {
     }
 
     /// Each person whose home a filesystem other than the image's holds,
-    /// in the order `users` declares them: a mount of `mounts` or a dataset
-    /// a pool declares, at the home or at a directory above it, as a
-    /// dataset at `/home` holds every home. The home the image makes is
-    /// hidden under it, and the filesystem's top -- or the home in it, where
-    /// it is not there yet -- is whoever made it, root as often as not: the
-    /// storage module gives each to its person at every start
-    /// ([`mounts::HOMES_OWNED`]), however the filesystem came to be --
-    /// made at the machine's first start, received from a backup, or
-    /// declared since.
+    /// in the order `users` declares them: a dataset a pool declares, at
+    /// the home or at a directory above it, as a dataset at `/home` holds
+    /// every home -- never a mount of `mounts`, which a person's home is
+    /// refused on (D-20261229-1348). The home the image makes is hidden
+    /// under it, and the dataset's top -- or the home in it, where it is
+    /// not there yet -- is root's as ZFS makes it: the storage module
+    /// gives each to its person at every start
+    /// ([`storage::HOMES_OWNED`]), however the dataset came to be -- made
+    /// at the machine's first start, received from a backup, or declared
+    /// since.
     #[must_use]
     pub fn held_homes(&self) -> Vec<&User> {
         let held: Vec<&str> = self
-            .mounts
+            .pools
             .iter()
-            .map(|mount| mount.path.value.as_str())
-            .chain(
-                self.pools
-                    .iter()
-                    .flat_map(|pool| &pool.datasets)
-                    .map(|dataset| dataset.path.value.as_str()),
-            )
+            .flat_map(|pool| &pool.datasets)
+            .map(|dataset| dataset.path.value.as_str())
             .collect();
         self.users
             .iter()
