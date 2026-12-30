@@ -1375,6 +1375,7 @@ mod tests {
             suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
             key_exchange: 1,
             saved: directory.join("clock"),
+            granted: directory.join("granted"),
         }
     }
 
@@ -1506,6 +1507,7 @@ mod tests {
                 marked,
             },
             Bounds::of_the_image(epoch),
+            Box::new(crate::steering::Remembered::default()),
         );
         let mut journal = Recording::default();
         let done = std::thread::scope(|scope| {
