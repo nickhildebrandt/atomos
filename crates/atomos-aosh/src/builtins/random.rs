@@ -341,11 +341,12 @@ mod tests {
         #[test]
         fn help_shows_the_command_s_help() {
             let ran = ran(
-                "function __fish_print_help; echo help for $argv; end; random -h; random --help 1 2",
+                "function __fish_print_help; echo help for $argv; end; random -h; random --help 1 2\
+                 ; set -l answered $status; functions -e __fish_print_help; echo $answered",
             );
             assert_eq!(
                 (ran.output.as_str(), ran.status),
-                ("help for random\nhelp for random\n", 0)
+                ("help for random\nhelp for random\n0\n", 0)
             );
         }
     }
