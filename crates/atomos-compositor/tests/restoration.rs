@@ -13,13 +13,15 @@
 
 mod common;
 
-use atomos_compositor::desktop::{Mode, Side};
+use atomos_compositor::desktop::{Ground, Mode, Side};
 use atomos_compositor::headless;
+use atomos_compositor::input::Event;
 use atomos_compositor::restoration::{
     self, Arrangement, Display, Identity, Layout, Record, keeper,
 };
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::geometry::Point;
+use atomos_wayland::seat::Gesture;
 use atomos_wayland_protocols::xdg_session_management::client::xdg_session_manager_v1::{
     Reason, XdgSessionManagerV1,
 };
@@ -852,7 +854,7 @@ fn laid_on_workspaces(world: &mut World, apps: &[(&str, usize)], focused: usize)
         windows.push(window);
     }
     let id = held(world, &windows[focused]).toplevel.wl_surface().id();
-    world.session.desktop_mut().activate(&id);
+    world.session.desktop_mut().focus(&id, Ground::Input);
     world.pump();
     windows
 }
@@ -887,16 +889,25 @@ fn what_the_person_saw_is_given_back_once_every_window_is_back_and_none_switches
         drawn_as_asked(&mut world, &window, (100, 80));
         back.push(window);
         if back.len() < apps.len() {
-            // No window coming back switches the workspace: the first
-            // workspace's is focused there, the second's are not.
+            // No window coming back switches the workspace, and none takes
+            // the focus by its showing, not even one on the workspace shown:
+            // a window that only names an awaited application looks like
+            // the one the person left (decision 0361, item 7, as amended
+            // 2026-12-29). Awaited, none wants the person's attention.
             assert_eq!(world.session.desktop().workspaces().active(), 0);
-            assert_eq!(focused_app(&world).as_deref(), Some("org.example.Mail"));
+            assert_eq!(focused_app(&world), None);
+            assert_eq!(world.session.desktop().focus_ground(), None);
+            assert!(back.iter().all(|window| !held(&world, window).attention));
         }
     }
     // The last back: the window focused at the end is again, on its
-    // workspace.
+    // workspace, given back.
     assert_eq!(world.session.desktop().workspaces().active(), 1);
     assert_eq!(focused_app(&world).as_deref(), Some("org.example.Notes"));
+    assert_eq!(
+        world.session.desktop().focus_ground(),
+        Some(Ground::Restored)
+    );
     assert_eq!(held(&world, &back[1]).workspace, 1);
     assert_eq!(held(&world, &back[2]).workspace, 1);
 }
@@ -939,16 +950,59 @@ fn a_window_that_never_comes_back_ends_the_wait_at_the_person_s_first_press() {
     drawn_as_asked(&mut world, &notes, (100, 80));
     let other = window_opened(&mut world, "org.example.Notes", None, None);
     drawn_as_asked(&mut world, &other, (100, 80));
-    // One closes while the others are awaited: they are awaited still.
+    // One closes while the others are awaited: they are awaited still, and
+    // none of those back has the focus.
     closed_by_its_client(&mut world, notes);
     assert_eq!(world.session.desktop().workspaces().active(), 0);
-    // The person begins: a window coming back from then on is focused as
-    // any new window is, its workspace shown.
+    assert_eq!(focused_app(&world), None);
+    // The person begins: a window coming back from then on is focused on a
+    // ground alone, as any window shown (R22.88). With none, it shows on
+    // its workspace without the focus, which no window has, and wants the
+    // person's attention.
     world.tap(KEY_A);
     let files = window_opened(&mut world, "org.example.Files", None, None);
     drawn_as_asked(&mut world, &files, (100, 80));
-    assert_eq!(world.session.desktop().workspaces().active(), 1);
+    assert_eq!(world.session.desktop().workspaces().active(), 0);
+    assert_eq!(focused_app(&world), None);
+    assert!(held(&world, &files).attention);
+    // Handed a token, it is focused, its workspace shown.
+    world.launch(&files.surface);
+    world.until_session(
+        |session| session.desktop().workspaces().active() == 1,
+        "the workspace of the window the token raised",
+    );
     assert_eq!(focused_app(&world).as_deref(), Some("org.example.Files"));
+    assert!(!held(&world, &files).attention);
+}
+
+#[test]
+fn a_gesture_begun_is_the_person_s_act_as_a_press_is_and_ends_the_wait() {
+    // One mark of the person's act for every way it begins
+    // (`Desktop::person_acted`): a touchpad's gesture begun ends the wait
+    // for the windows of the last start as a key's press does, so that a
+    // window coming back after it is one shown like any other -- on no
+    // ground of the focus, wanting the person's attention -- and nothing is
+    // given back.
+    let mut world = world_with_a_seat();
+    let apps = [("org.example.Mail", 0), ("org.example.Notes", 0)];
+    let windows = laid_on_workspaces(&mut world, &apps, 1);
+    let record = kept(&mut world);
+    drop(windows);
+    let mut world = world_with_a_seat();
+    world.session.desktop_mut().restore_from(record);
+    let mail = window_opened(&mut world, "org.example.Mail", None, None);
+    drawn_as_asked(&mut world, &mail, (100, 80));
+    // Awaited, it wants no attention.
+    assert!(!held(&world, &mail).attention);
+    world.input(Event::GestureBegin {
+        time_us: world.now_us(),
+        gesture: Gesture::Swipe,
+        fingers: 3,
+    });
+    let notes = window_opened(&mut world, "org.example.Notes", None, None);
+    drawn_as_asked(&mut world, &notes, (100, 80));
+    assert!(held(&world, &notes).attention);
+    assert_eq!(focused_app(&world), None);
 }
 
 #[test]

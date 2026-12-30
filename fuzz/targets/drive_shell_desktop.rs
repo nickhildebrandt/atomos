@@ -65,6 +65,7 @@ fn exercise(data: &[u8]) {
                 app_id: bytes.text(),
                 title: bytes.text(),
                 workspace: bytes.number(),
+                attention: bytes.number(),
             },
             1 => Event::WindowClosed {
                 window: bytes.number(),

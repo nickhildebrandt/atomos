@@ -917,10 +917,11 @@ fn view(world: &World) -> View {
                 (
                     window.number.0,
                     format!(
-                        "{:?} {:?} {}",
+                        "{:?} {:?} {}{}",
                         window.toplevel.app_id().unwrap_or_default(),
                         window.toplevel.title().unwrap_or_default(),
-                        window.workspace
+                        window.workspace,
+                        if window.attention { " attention" } else { "" }
                     ),
                 )
             })
@@ -969,8 +970,9 @@ fn a_component_bound_is_told_the_desktop_and_its_changes_and_is_obeyed() {
     assert_eq!(fold(&told), view(&world));
     assert_eq!(told.last().map(String::as_str), Some("done"));
     assert_eq!(told.iter().filter(|line| *line == "done").count(), 1);
+    // Shown by no act of the person's, it wants the person's attention.
     assert!(
-        told.contains(&"window 1 \"org.example.First\" \"One\" 0".to_owned()),
+        told.contains(&"window 1 \"org.example.First\" \"One\" 0 attention".to_owned()),
         "{told:?}"
     );
 
@@ -980,7 +982,7 @@ fn a_component_bound_is_told_the_desktop_and_its_changes_and_is_obeyed() {
     world.pump();
     assert_eq!(
         told_shell(&mut world, &mut panel),
-        ["window 1 \"org.example.First\" \"Two\" 0", "done"]
+        ["window 1 \"org.example.First\" \"Two\" 0 attention", "done"]
     );
     // A second window shown, then gone: told, then told closed.
     let second = world.shown(60, 40, 0xff00_ff00);
@@ -1800,12 +1802,15 @@ fn a_click_on_the_switcher_s_list_lists_an_application_of_several_windows_or_rai
     let (_seat, _keyboard, _pointer) = world.seat();
     let first = world.window();
     first.toplevel.set_app_id(common::wire("org.example.Text"));
+    world.launch(&first.surface);
     world.show(&first.surface, 100, 80, 0xffff_0000);
     let second = world.window();
     second.toplevel.set_app_id(common::wire("org.example.Text"));
+    world.launch(&second.surface);
     world.show(&second.surface, 90, 70, 0xff00_00ff);
     let other = world.window();
     other.toplevel.set_app_id(common::wire("org.example.Other"));
+    world.launch(&other.surface);
     world.show(&other.surface, 80, 60, 0xff00_ff00);
     let number = |world: &World, window: &Window| held(world, window).number.0;
     let (first_number, second_number, other_number) = (

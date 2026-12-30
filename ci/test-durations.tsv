@@ -1035,7 +1035,7 @@ crates/atomos-update/src/quorum.rs	Duration::from_secs(1)	a standing's age befor
 crates/atomos-ci/src/programs/schedule.rs	Duration::from_secs(1)	the subject: the floor of the shortest a step is given, a setting the plan is judged under, never a wait
 crates/atomos-engine/src/moment.rs	Duration::from_secs(1)	the subject: a moment one second before the epoch, which the writer writes as the epoch, never a wait
 crates/atomos-installer/src/attached.rs	Duration::from_millis(20)	the deadline a wait for the kernel's nodes and udev's links ends by where none comes, the test's subject
-crates/atomos-compositor/tests/gtk.rs	Duration::from_millis(500)	how often the still page's client changes its value, a sample: the pace of a value that changes on its own, by which the commits are counted per sample the client says; the test's subject
+crates/atomos-compositor/tests/gtk/resting_pointer.rs	Duration::from_millis(500)	how often the still page's client changes its value, a sample: the pace of a value that changes on its own, by which the commits are counted per sample the client says; the test's subject
 crates/atomos-cli/src/doctor.rs	Duration::from_nanos(1)	the change times' unit a machine's probe found, which the doctor says
 crates/atomos-engine/src/host.rs	Duration::from_nanos(1)	the change times' unit a probe found, which the sandbox's row says
 crates/atomos-engine/src/sandbox/probe.rs	Duration::from_millis(10)	the change times' unit at the guard's bound, fine enough

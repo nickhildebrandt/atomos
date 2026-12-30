@@ -352,6 +352,7 @@ fn a_window_covered_whole_draws_no_frame_and_its_callback_waits_until_it_is_seen
     );
     region.add(0, 0, width, height);
     cover.surface.set_opaque_region(Some(&region));
+    world.launch(&cover.surface);
     world.show(&cover.surface, width, height, 0xff00_ff00);
     assert_eq!(location(&world, &cover), Some((0, 0)));
     let drawn = world.session.statistics().drawn();
@@ -426,6 +427,7 @@ fn a_surface_s_opaque_region_is_held_to_it_and_built_in_its_order() {
     region.subtract(130, 90, 20, 20);
     region.add(130, 90, 20, 19);
     cover.surface.set_opaque_region(Some(&region));
+    world.launch(&cover.surface);
     world.show(&cover.surface, width, height, 0xff00_ff00);
     let answered = world.told.done.len();
     drawn(&mut world, &beneath.surface);
@@ -957,13 +959,14 @@ fn a_window_without_a_buffer_is_unmapped_and_shown_again_when_it_maps() {
     let mut world = World::new(60_000);
     let handle = world.handle();
     let window = world.window();
+    world.launch(&window.surface);
     let buffer = world.buffer(320, 240, 0xffab_cdef);
     window.surface.attach(Some(&buffer), 0, 0);
     window.surface.damage_buffer(0, 0, 320, 240);
     let _frame = window.surface.frame(&handle, ());
     window.surface.commit();
     world.until(|told| told.done.len() == 1, "the window drawn");
-    // Shown, it is focused, and told so.
+    // Shown, launched with a token, it is focused, and told so.
     world.until(|told| told.configure.is_some(), "the activated configure");
     assert_eq!(world.told.activated.last().map(|(_, on)| *on), Some(true));
     let serial = world.told.configure.take().expect("a serial");

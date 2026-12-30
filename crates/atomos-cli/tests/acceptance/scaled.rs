@@ -289,8 +289,8 @@ pub(crate) fn an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn
     let _opened = drawn(machine, "the Calculator, opened");
     // Closed by its close button, which writes the window it keeps, its
     // unit ended -- an app the person closed stays closed (R22.63) -- and
-    // opened again as a launcher opens it, the pointer parked before it
-    // comes back.
+    // opened again by its name on the session bus, the pointer parked
+    // before it comes back.
     let since = machine.said().lines().count();
     let mut closing = monitor(machine);
     let close = (pixel(scaled(CLOSE.0)), pixel(scaled(CLOSE.1)));
@@ -328,6 +328,13 @@ pub(crate) fn an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn
         "the Calculator was not opened again:\n{}",
         tail(&plain(&heard))
     );
+    // Shown without the focus, as a window an app shows of its own: the
+    // person gives it -- Alt+Tab, which with one app open chooses it -- and
+    // it is held to its reference as she sees it.
+    let _unfocused = drawn(machine, "the Calculator shown again");
+    machine
+        .press_together(&["alt", "tab"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let shown = drawn(machine, "the Calculator at 1.5");
     let window = body(&shown).expect("the Calculator's window");
     println!("the Calculator's window: {logical:?} logical, {window:?} on the monitor");

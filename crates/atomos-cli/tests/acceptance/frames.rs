@@ -191,6 +191,13 @@ pub(crate) fn frames_of_a_session(
         reason = "debt (ci/pauses.tsv): the apps opened given ten seconds to draw and hold still; the event it should wait on instead: the compositor's line of each app's first frame, watched on the serial console as said_times waits"
     )]
     std::thread::sleep(Duration::from_secs(10));
+    // Shown without the focus, every one, as windows apps show of their
+    // own: the person takes the one shown last by Shift+Alt+Tab -- the
+    // application least recently used, as such a window is -- and types
+    // into it, as into the last opened when it took the focus by showing.
+    machine
+        .press_together(&["shift", "alt", "tab"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let started = Instant::now();
     for word in TYPED {
         for letter in word.chars() {

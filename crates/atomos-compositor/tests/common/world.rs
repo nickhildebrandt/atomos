@@ -43,6 +43,7 @@ use atomos_wayland_protocols::text_input::client::{zwp_text_input_manager_v3, zw
 use atomos_wayland_protocols::virtual_keyboard::client::{
     zwp_virtual_keyboard_manager_v1, zwp_virtual_keyboard_v1,
 };
+use atomos_wayland_protocols::xdg_activation::client::xdg_activation_v1;
 use atomos_wayland_protocols::xdg_session_management::client::{
     xdg_session_manager_v1, xdg_session_v1, xdg_toplevel_session_v1,
 };
@@ -276,6 +277,24 @@ pub(crate) struct World<S: Screen = Headless> {
     /// Quit reaches nothing of the machine the test runs on (CONTRIBUTING
     /// §7), whatever unit the test runs in.
     _unplaced: tempfile::TempDir,
+    /// What launches the windows [`World::shown`] shows.
+    launcher: Launcher,
+}
+
+/// What a world's windows are launched by: the shell's launcher, which
+/// starts the app the person chose with a token of its own in
+/// `XDG_ACTIVATION_TOKEN` (the rulebook's R22.88: a window is focused as it
+/// shows for a token, never for showing). A component of its own role, so
+/// that no part of the shell -- the overview's, the bar's -- is served
+/// beside the test's.
+enum Launcher {
+    /// None is needed: the kiosk's program and the greeter are focused as
+    /// their windows show.
+    Unneeded,
+    /// Not yet connected.
+    Unasked,
+    /// The launcher's connection, a component of the shell's.
+    Connected(Box<Guest>),
 }
 
 /// A window of the client: its surface, roles and buffer.
@@ -397,7 +416,9 @@ impl<S: Screen> World<S> {
         });
         let connection = Connection::from_socket(client).expect("a connection");
         let queue = connection.new_event_queue();
-        Self::of_client(session, connection, queue, stepped)
+        let mut world = Self::of_client(session, connection, queue, stepped);
+        world.launcher = Launcher::Unneeded;
+        world
     }
 
     /// `session` made a greeter's, its screen reading `clock`, and a client
@@ -411,7 +432,9 @@ impl<S: Screen> World<S> {
             .expect("the greeter served");
         let connection = Connection::from_socket(client).expect("a connection");
         let queue = connection.new_event_queue();
-        Self::of_client(session, connection, queue, Some(clock))
+        let mut world = Self::of_client(session, connection, queue, Some(clock));
+        world.launcher = Launcher::Unneeded;
+        world
     }
 
     /// `session` and its client on `connection`, introduced -- on
@@ -437,6 +460,7 @@ impl<S: Screen> World<S> {
             stepped,
             unmoved: 0,
             _unplaced: unplaced,
+            launcher: Launcher::Unasked,
         };
         world.introduce();
         world
@@ -757,12 +781,62 @@ impl<S: Screen> World<S> {
         resolving
     }
 
-    /// A window of `width` x `height`, every pixel `pixel`, shown: mapped
-    /// and drawn.
+    /// A window of `width` x `height`, every pixel `pixel`, shown as the
+    /// person launched it: handed the launcher's token before it maps
+    /// ([`World::launch`]), then mapped and drawn -- focused as it shows.
     pub(crate) fn shown(&mut self, width: i32, height: i32, pixel: u32) -> Window {
+        let window = self.window();
+        self.launch(&window.surface);
+        self.show(&window.surface, width, height, pixel);
+        window
+    }
+
+    /// A window of `width` x `height`, every pixel `pixel`, mapped and
+    /// drawn on no ground of the focus's: as a program in the background
+    /// shows one, with no token.
+    pub(crate) fn unasked(&mut self, width: i32, height: i32, pixel: u32) -> Window {
         let window = self.window();
         self.show(&window.surface, width, height, pixel);
         window
+    }
+
+    /// The window of `surface` handed a token of the launcher's, as its client
+    /// hands back the `XDG_ACTIVATION_TOKEN` it was launched with: focused
+    /// as it shows, or at once where it shows already. Nothing where the
+    /// session's windows need none (a kiosk's, a greeter's).
+    pub(crate) fn launch(&mut self, surface: &wl_surface::WlSurface) {
+        let Some(token) = self.launch_token() else {
+            return;
+        };
+        let activation: xdg_activation_v1::XdgActivationV1 = self.bind("xdg_activation_v1", 1);
+        activation.activate(super::wire(&token), surface);
+    }
+
+    /// A token the launcher asked for, as it asks one for an app the
+    /// person starts: a component of the shell's is granted one whenever it
+    /// asks. None where the session's windows need none.
+    pub(crate) fn launch_token(&mut self) -> Option<String> {
+        let mut launcher = match std::mem::replace(&mut self.launcher, Launcher::Unasked) {
+            Launcher::Unneeded => {
+                self.launcher = Launcher::Unneeded;
+                return None;
+            }
+            Launcher::Unasked => Box::new(self.shell(ShellRole::Launcher)),
+            Launcher::Connected(launcher) => launcher,
+        };
+        let token = self.as_guest(&mut launcher, |world| {
+            let activation: xdg_activation_v1::XdgActivationV1 = world.bind("xdg_activation_v1", 1);
+            let asked = activation.get_activation_token(&world.handle(), ());
+            asked.commit();
+            let told = world.told.tokens.len();
+            world.until(
+                |told_now| told_now.tokens.len() > told,
+                "the launcher's token",
+            );
+            world.told.tokens[told].clone()
+        });
+        self.launcher = Launcher::Connected(launcher);
+        Some(token)
     }
 
     /// `surface` given a buffer of `width` x `height`, every pixel
