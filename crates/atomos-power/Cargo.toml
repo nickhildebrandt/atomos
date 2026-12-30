@@ -48,11 +48,8 @@ atomos-event-loop = { workspace = true }
 # What it says, as every program in an image says it, and systemd told it
 # is ready.
 atomos-journal = { workspace = true }
-# A call's parameters and the state the interface carries.
+# The parameters of a reply it sends.
 atomos-json = { workspace = true }
-# Its interface's name, its socket's and its errors', built from atomos's
-# namespace (decision 0319).
-atomos-namespace = { workspace = true }
 # Its command line answered on its streams: its help and its version on
 # standard output, a refusal where the program says it
 # (atomos_output::invoked, §6b).
@@ -61,6 +58,10 @@ atomos-output = { workspace = true }
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).
 atomos-peer = { workspace = true }
+# Its interface, shared with every reader: the description and socket,
+# the profiles, the calls read and the state written (CONTRIBUTING §5d
+# rule 4).
+atomos-power-interface = { workspace = true }
 # The serving loop: its socket's connections accepted and capped, each a
 # source of the loop, the stop signal and systemd told (decision 0136
 # point 2).
@@ -74,9 +75,9 @@ atomos-syscall-process = { workspace = true }
 # The start of poweroff.target, through the one client of systemd's
 # manager.
 atomos-systemd-client = { workspace = true }
-# The interface de.ts13.atomos.Power: Varlink, atomos's own (decision 0136),
-# served on its one server form, which reads every connection's calls and
-# answers the service interface (the `serving` feature).
+# The serving of de.ts13.atomos.Power: Varlink, atomos's own (decision 0136),
+# on its one server form, which reads every connection's calls and answers
+# the service interface (the `serving` feature).
 atomos-varlink = { features = ["serving"], workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068), and what its service interface says it is.
@@ -87,6 +88,9 @@ thiserror = { workspace = true }
 # Supplies laid in a test's sysfs where the kernel lays them, each below
 # its device, so that the power service counts them as the machine's.
 atomos-device-place = { features = ["laying"], workspace = true }
+# The names of systemd's manager, which a test's stand-in answers as
+# (decision 0319).
+atomos-namespace = { workspace = true }
 # The case of a stop signal listed and run with libtest's arguments and
 # output, on the one thread it needs (decision 0104).
 atomos-test-harness = { workspace = true }

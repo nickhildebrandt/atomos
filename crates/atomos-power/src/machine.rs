@@ -18,6 +18,8 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_power_interface::state::Degraded;
+
 /// Where the frequency policies are listed.
 pub const POLICIES: &str = "devices/system/cpu/cpufreq";
 
@@ -144,27 +146,6 @@ pub struct Machine {
     pub lap: bool,
     /// Whether it can say its turbo is off.
     pub turbo: bool,
-}
-
-/// A held-back performance and why, as freedesktop's power-profiles-daemon
-/// words it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Degraded {
-    /// The machine lies on a lap and its firmware holds it cool.
-    Lap,
-    /// The firmware switched the turbo off, for heat.
-    Heat,
-}
-
-impl Degraded {
-    /// The word the interface writes it with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Lap => "lap-detected",
-            Self::Heat => "high-operating-temperature",
-        }
-    }
 }
 
 /// A file's content, its last newline taken off; none where it cannot be
@@ -301,7 +282,7 @@ pub fn bias(number: u32) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::{Degraded, Driver, numbered};
+    use super::{Driver, numbered};
 
     #[test]
     fn a_number_follows_its_prefix_and_nothing_else() {
@@ -320,11 +301,5 @@ mod tests {
         assert!(Driver::named("intel_pstate").preferential());
         assert!(Driver::named("amd-pstate-epp").preferential());
         assert!(!Driver::named("intel_cpufreq").preferential());
-    }
-
-    #[test]
-    fn a_degradation_is_worded_as_power_profiles_daemon_words_it() {
-        assert_eq!(Degraded::Lap.word(), "lap-detected");
-        assert_eq!(Degraded::Heat.word(), "high-operating-temperature");
     }
 }

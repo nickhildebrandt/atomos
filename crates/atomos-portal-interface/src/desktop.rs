@@ -26,3 +26,10 @@ pub const EXISTS: ReverseDomainName =
 /// call that could not be carried out.
 pub const FAILED: ReverseDomainName =
     ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Error.Failed");
+
+/// `org.freedesktop.portal.Error.InvalidArgument`: the specification's
+/// error for an argument the call cannot take.
+pub const INVALID_ARGUMENT: ReverseDomainName = ReverseDomainName::standard(
+    Standard::FreeDesktop,
+    "org.freedesktop.portal.Error.InvalidArgument",
+);

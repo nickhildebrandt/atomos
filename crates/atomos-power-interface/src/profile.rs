@@ -9,12 +9,14 @@ use std::str::FromStr;
 
 /// A power profile: what a person chooses, a program holds, or a low
 /// battery imposes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum Profile {
     /// Less speed for less power: the battery lasts longer and the machine
     /// runs cooler and quieter.
     PowerSaver,
-    /// The machine's own balance, leaning towards saving on battery.
+    /// The machine's own balance, leaning towards saving on battery: the
+    /// profile a machine starts in.
+    #[default]
     Balanced,
     /// Speed first, at the cost of power and heat.
     Performance,

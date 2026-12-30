@@ -14,7 +14,7 @@
 //!   so that a reading that flaps, as a gauge's does near empty, or a
 //!   charger plugged in at the last moment, powers nothing off. The hold
 //!   is `UPower`'s `UP_DAEMON_ACTION_DELAY`, 20 seconds, the time a person
-//!   present reads the warning in ([`crate::interface::State`]'s
+//!   present reads the warning in ([`atomos_power_interface::state::State`]'s
 //!   `poweringOff`) and plugs in.
 //! - **Counted awake, and begun again after a sleep.** The hold counts the
 //!   time the machine is awake ([`Moment::awake`], the monotonic clock),
