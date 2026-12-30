@@ -97,14 +97,16 @@ msgstr "تغيَّر الملف على القرص"
 msgid "The file has been changed by another program."
 msgstr "غيَّر الملف برنامج آخر."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Your changes were not saved: another program changed the file since you opened or saved it."
-msgstr ""
+msgstr "لم تُحفظ تغييراتك: غيَّر برنامج آخر الملف منذ أن فتحته أو حفظته."
 
 msgid "_Discard Changes and Reload"
 msgstr "أ_همل التغييرات وأعِد التحميل"
 
+# Taken from GNOME's evince catalogue (48.1, as Debian 13 ships it).
 msgid "Save a _Copy"
-msgstr ""
+msgstr "احفظ _نسخة"
 
 msgid "Document Restored"
 msgstr "استُعيد المستند"
