@@ -374,25 +374,39 @@ pub struct Verdict {
 
 impl Verdict {
     /// The tests whose failure fails the job, by their names, in the order
-    /// they were judged: each that failed in the stage's own run but one
-    /// judged quarantined, which fails the job no more than a pass does --
-    /// one not run again with why -- and each program that failed naming no
-    /// test or with its run unfinished. A test's child's word is no test of
-    /// the job's, and is not read as one where libtest's frames tell it
-    /// apart ([`log`]).
+    /// they were judged, each with how it is repeated where `repeating`
+    /// says ([`rerun::Repeater::repeated`]): each that failed in the stage's
+    /// own run but one judged quarantined, which fails the job no more than a
+    /// pass does -- one not run again with why -- and each program that
+    /// failed naming no test or with its run unfinished. A test's child's
+    /// word is no test of the job's, and is not read as one where libtest's
+    /// frames tell it apart ([`log`]).
     #[must_use]
-    pub fn failed(&self) -> Vec<program::Failed> {
+    pub fn failed(&self, repeater: &rerun::Repeater<'_>) -> Vec<program::Failed> {
         self.tests
             .iter()
             .filter(|test| test.outcome == "failed" && test.class != Some(Class::Quarantined))
-            .map(|test| program::Failed {
-                krate: test.krate.clone(),
-                program: test.program(),
-                test: test.test.clone(),
-                unrepeated: match test.class {
+            .map(|test| {
+                let unrepeated = match test.class {
                     Some(Class::Unrepeated(why)) => Some(why),
                     _ => None,
-                },
+                };
+                // A name no run of its program asks for -- one its program
+                // does not list, or a check of a program without libtest --
+                // is repeated by no command: a run by it would run nothing.
+                let repeat = match unrepeated {
+                    Some(why @ (Unrepeatable::Unlisted | Unrepeatable::Check)) => {
+                        rerun::Repeat::Unrepeatable(why.to_string())
+                    }
+                    _ => repeater.repeated(test.test.as_deref(), &test.file, test.target.as_ref()),
+                };
+                program::Failed {
+                    krate: test.krate.clone(),
+                    program: test.program(),
+                    test: test.test.clone(),
+                    unrepeated,
+                    repeat,
+                }
             })
             .collect()
     }
@@ -827,6 +841,7 @@ fn not_started(read: &Read, starts: &BTreeMap<String, Recorded>) -> Vec<program:
                 krate: judged.krate,
                 test: None,
                 unrepeated: None,
+                repeat: rerun::Repeat::Unrepeatable(rerun::NEVER_STARTED.to_owned()),
             }
         })
         .collect()
@@ -889,7 +904,7 @@ mod tests {
 
     use super::{
         Asking, Class, Judged, Judging, REPEATED_AT_MOST, REPETITIONS, Recorded, Said,
-        Unrepeatable, Verdict, alone, judge, kept_whole, listed_in, outcome, starts, whole,
+        Unrepeatable, Verdict, alone, judge, kept_whole, listed_in, outcome, rerun, starts, whole,
     };
     use crate::run::Outcome;
 
@@ -1010,6 +1025,7 @@ mod tests {
                     ("CARGO_PKG_NAME".to_owned(), "atomos-files".to_owned()),
                 ]),
                 built: BTreeMap::new(),
+                program_built: None,
                 target: Target::of("test/window"),
             },
         )])
@@ -1150,20 +1166,30 @@ mod tests {
             foreign: Vec::new(),
             not_started: Vec::new(),
         };
-        let named_as = |test: Option<&str>, unrepeated| super::program::Failed {
+        // Of a run that is gone, each named failure is repeated by no
+        // command, said why, and the one that named no test by none either.
+        let failed = verdict.failed(&of_a_gone_run());
+        let gone = repeated_when_gone();
+        let unlisted = Some(Unrepeatable::Unlisted);
+        let not_listed = rerun::Repeat::Unrepeatable(Unrepeatable::Unlisted.to_string());
+        let unnamed = rerun::Repeat::Unrepeatable(
+            "its program failed naming no test; its job's stage runs it again".to_owned(),
+        );
+        let named_as = |test: Option<&str>, unrepeated, repeat| super::program::Failed {
             krate: Some("atomos-files".to_owned()),
             program: "window".to_owned(),
             test: test.map(str::to_owned),
             unrepeated,
+            repeat,
         };
         assert_eq!(
-            verdict.failed(),
+            failed,
             [
-                named_as(Some("closes"), None),
-                named_as(Some("flickers"), None),
-                named_as(Some("resizes"), Some(Unrepeatable::Unlisted)),
-                named_as(Some("reddens"), None),
-                named_as(None, None)
+                named_as(Some("closes"), None, gone.clone()),
+                named_as(Some("flickers"), None, gone.clone()),
+                named_as(Some("resizes"), unlisted, not_listed),
+                named_as(Some("reddens"), None, gone),
+                named_as(None, None, unnamed)
             ]
         );
         let every = [
@@ -1477,7 +1503,7 @@ mod tests {
         assert_eq!(verdict.quarantined, None);
         assert_eq!(
             verdict
-                .failed()
+                .failed(&of_a_gone_run())
                 .into_iter()
                 .map(|failed| (failed.test, failed.unrepeated))
                 .collect::<Vec<_>>(),
@@ -1669,6 +1695,7 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
             directory: "/w".to_owned(),
             environment: BTreeMap::from([("TZ".to_owned(), "UTC".to_owned())]),
             built: BTreeMap::new(),
+            program_built: None,
             target: None,
         };
         let whole = whole(&start, Path::new("/r/repeated")).said();
@@ -2009,6 +2036,7 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
                 directory: "/w".to_owned(),
                 environment: BTreeMap::from([("CARGO_PKG_NAME".to_owned(), package.to_owned())]),
                 built: BTreeMap::new(),
+                program_built: None,
                 target: Target::of(target),
             },
         )
@@ -2071,12 +2099,13 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
                 .collect::<BTreeSet<_>>()
         );
         assert_eq!(
-            verdict.failed(),
+            verdict.failed(&of_a_gone_run()),
             [super::program::Failed {
                 krate: Some("atomos-bus".to_owned()),
                 program: "program".to_owned(),
                 test: Some(failure.to_owned()),
                 unrepeated: None,
+                repeat: repeated_when_gone(),
             }]
         );
         let judged = verdict
@@ -2099,14 +2128,36 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
             own(start).map(|names| names.into_iter().filter(|name| name != failure).collect())
         });
         assert_eq!(
-            unlisted.failed(),
+            unlisted.failed(&of_a_gone_run()),
             [super::program::Failed {
                 krate: Some("atomos-bus".to_owned()),
                 program: "program".to_owned(),
                 test: Some(failure.to_owned()),
                 unrepeated: Some(Unrepeatable::Unlisted),
+                repeat: rerun::Repeat::Unrepeatable(Unrepeatable::Unlisted.to_string()),
             }]
         );
+    }
+
+    /// A repeater of a run that is gone: the failures' names as a run
+    /// names them, each repeated by no command ([`repeated_when_gone`]).
+    fn of_a_gone_run() -> rerun::Repeater<'static> {
+        rerun::Repeater::new(rerun::Repeating {
+            run: Path::new("/nonexistent/ci/1-2"),
+            root: Path::new("/nonexistent"),
+            job: "affected/legacy",
+            via: None,
+        })
+    }
+
+    /// How a named failure of [`of_a_gone_run`] is repeated: by no command,
+    /// said why.
+    fn repeated_when_gone() -> rerun::Repeat {
+        rerun::Repeat::Unrepeatable(format!(
+            "the run /nonexistent/ci/1-2 is gone: a build directory keeps its last {} runs, and \
+             none once it is removed; its programs went with it, and its stage runs the test again",
+            crate::run::KEPT_RUNS
+        ))
     }
 
     /// The name of the test `index` draws: the program's own `own_<n>` for
@@ -2314,7 +2365,7 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
                 },
             );
             let named: Vec<Option<String>> =
-                verdict.failed().into_iter().map(|failed| failed.test).collect();
+                verdict.failed(&of_a_gone_run()).into_iter().map(|failed| failed.test).collect();
             let unnamed = named.iter().filter(|named| named.is_none()).count();
             let names: BTreeSet<String> = named.iter().flatten().cloned().collect();
             // Each failure named once.

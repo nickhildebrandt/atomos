@@ -16,6 +16,14 @@
 //! - [`stale`]: whether a binary its programs start was built again since,
 //!   by another build -- cargo links every build of a crate's binary,
 //!   whatever its features, to one path (`CARGO_BIN_EXE_<name>`);
+//! - [`Recorded::rebuilt`]: whether the program itself was built again
+//!   since -- a later build of its target writes the same path -- so that
+//!   a test run again long after its run (`cargo xtask rerun`) never runs
+//!   another build than the one that failed. Apart from [`stale`]'s: within
+//!   a run no other build writes a test program's path, whose name carries
+//!   its build's hash, features and profile included, while every build of a
+//!   crate's binary writes the one path its tests start; only a later run's
+//!   build of the same target replaces the program itself;
 //! - [`again`]: its programs as cargo starts them handed other arguments,
 //!   so that the groups of a crate that name their tests are asked of cargo
 //!   once.
@@ -50,6 +58,10 @@ pub struct Recorded {
     /// ([`built`]), by the binary's path.
     #[serde(default)]
     pub built: BTreeMap<String, String>,
+    /// Which file the program itself was as it was recorded ([`built`]):
+    /// none only in a recording written by hand.
+    #[serde(default)]
+    pub program_built: Option<String>,
     /// The target of its crate cargo built it from, written `<lib|bin|
     /// test>/<name>` as the lists' one identity of a test names it
     /// ([`Target`]): none until cargo's artifact messages have said it
@@ -106,12 +118,24 @@ pub enum Error {
     },
 }
 
-/// Which file `path` is now: its device and inode, `-` where there is none.
+/// Which file `path` is now: its device, its inode and when it was last
+/// written, to the nanosecond, `-` where there is none. The time beside
+/// the inode, since a file system gives a new file the number of one just
+/// removed -- as a linker's output replaces the build before it -- and the
+/// pair alone would then say the same file.
 #[must_use]
 pub fn built(path: &Path) -> String {
     std::fs::metadata(path).map_or_else(
         |_| "-".to_owned(),
-        |metadata| format!("{}:{}", metadata.dev(), metadata.ino()),
+        |metadata| {
+            format!(
+                "{}:{}:{}.{:09}",
+                metadata.dev(),
+                metadata.ino(),
+                metadata.mtime(),
+                metadata.mtime_nsec()
+            )
+        },
     )
 }
 
@@ -126,19 +150,38 @@ impl Recorded {
         directory: String,
         environment: BTreeMap<String, String>,
     ) -> Self {
-        let built = environment
+        let built_now = environment
             .iter()
             .filter(|(name, _)| name.starts_with(BINARY))
             .map(|(_, binary)| (binary.clone(), built(Path::new(binary))))
             .collect();
+        let program_built = Some(built(&Path::new(&directory).join(&program)));
         Self {
             program,
             arguments,
             directory,
             environment,
-            built,
+            built: built_now,
+            program_built,
             target: None,
         }
+    }
+
+    /// Its program's file: as cargo named it, from the directory it
+    /// started it in.
+    #[must_use]
+    pub fn file(&self) -> PathBuf {
+        Path::new(&self.directory).join(&self.program)
+    }
+
+    /// Whether its program was built again since it was recorded, by
+    /// another build that wrote its path -- or removed -- as
+    /// [`Self::program_built`] says; never for a recording that says not.
+    #[must_use]
+    pub fn rebuilt(&self) -> bool {
+        self.program_built
+            .as_ref()
+            .is_some_and(|then| built(&self.file()) != *then)
     }
 
     /// Its line of a recording: one JSON object, its fields by their names.
@@ -163,6 +206,10 @@ impl Recorded {
             ("environment", map(&self.environment)),
             ("built", map(&self.built)),
         ];
+        let program_built = self
+            .program_built
+            .as_ref()
+            .map(|built| ("program_built", text(built)));
         let target = self
             .target
             .as_ref()
@@ -170,6 +217,7 @@ impl Recorded {
         let mut line = Value::Object(
             fields
                 .into_iter()
+                .chain(program_built)
                 .chain(target)
                 .map(|(name, value)| (name.to_owned(), value))
                 .collect(),
@@ -463,6 +511,47 @@ mod tests {
         assert_eq!(read_back[0].replaced(), vec![binary.display().to_string()]);
         assert_eq!(again(&read_back, &[], &[]), None);
         assert_eq!(built(&directory.path().join("none")), "-");
+    }
+
+    /// Verifies: REQ-CI-6134. Technique: state-transition -- a program
+    /// recorded, untouched, built again at its path, removed; and one whose
+    /// recording says not which file it was. Oracle: observation -- the
+    /// file's device, inode and time of its last write, read back from the
+    /// recording.
+    #[test]
+    fn a_program_built_again_at_its_path_since_it_was_recorded_is_said_rebuilt() {
+        let directory = tempfile::tempdir().expect("the test's own files");
+        let file = directory.path().join("window-01");
+        std::fs::write(&file, "the run's build\n").expect("the test's own files");
+        let recorded = Recorded::new(
+            "window-01".to_owned(),
+            Vec::new(),
+            directory.path().display().to_string(),
+            BTreeMap::new(),
+        );
+        assert_eq!(recorded.file(), file);
+        assert_eq!(recorded.program_built, Some(built(&file)));
+        let path = directory.path().join("recorded");
+        noted(&path, &recorded).expect("the test's own files");
+        let read_back = read(&path).expect("the test's own files");
+        assert_eq!(read_back, std::slice::from_ref(&recorded));
+        assert!(!read_back[0].rebuilt());
+        let next = directory.path().join("window-01.next");
+        std::fs::write(&next, "a later build\n").expect("the test's own files");
+        atomos_syscall_process::replacement::moved(
+            atomos_syscall_process::replacement::Name::path(&next),
+            atomos_syscall_process::replacement::Name::path(&file),
+            atomos_syscall_process::replacement::Existing::Replaced,
+        )
+        .expect("the test's own files");
+        assert!(read_back[0].rebuilt());
+        std::fs::remove_file(&file).expect("the test's own files");
+        assert!(read_back[0].rebuilt());
+        let unsaid = Recorded {
+            program_built: None,
+            ..recorded
+        };
+        assert!(!unsaid.rebuilt());
     }
 
     /// Verifies: REQ-CI-610. Technique: boundary. Oracle: specification.
