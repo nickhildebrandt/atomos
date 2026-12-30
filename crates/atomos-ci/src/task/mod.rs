@@ -2027,6 +2027,23 @@ fn ran(
     }
 }
 
+/// The fuzz stage's campaign, as [`uncounted`] runs it: built into its own
+/// directory below the checkout's root `root` ([`crate::fuzzing::BUILD`]),
+/// for the time the run was asked for ([`crate::fuzzing::SECONDS`]).
+fn fuzzed(root: &Path, log: std::fs::File) -> Outcome {
+    crate::fuzzing::run(
+        &crate::replay::Setting {
+            root: root.to_owned(),
+            build: root.join(crate::fuzzing::BUILD),
+            environment: Vec::new(),
+            jobserver: None,
+            stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        },
+        log,
+        std::env::var(crate::fuzzing::SECONDS).ok().as_deref(),
+    )
+}
+
 /// `work` done as [`ran`] does it, where its stage counts no work.
 fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> Outcome {
     use plan::Work;
@@ -2065,6 +2082,7 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         // ProVerif's models handed to it in a path of the run's own,
         // removed after.
         Work::Models => crate::protocol_models::run(root, &within.run.join("models"), log),
+        Work::Fuzz => fuzzed(root, log),
         Work::Deps(job) => crate::deps::run(
             *job,
             root,
