@@ -12,14 +12,17 @@
 //! - `PINS` (C-ORACLES-1): every package the list names is pinned in the
 //!   lock (`pins`);
 //! - `ASKED` (C-ORACLES-2): an oracle test that asks the environment is
-//!   run by `pinned` groups alone, and a `pinned` group runs one
-//!   (`asked`), read from the crates' call graph (`calls`).
+//!   run by `pinned` groups alone, and a `pinned` group runs one; and every
+//!   test that asks it, a QEMU test among them, is a row of
+//!   `ci/oracles-asked.tsv`, which `cargo xtask generate oracles-asked`
+//!   writes ([`asked::listed`]) -- read from the crates' call graph
+//!   (`calls`).
 //!
 //! The list of the groups is read once, for these, for C-TESTCODE-4 and for
 //! the CI driver's preflight, which traces every program a group needs to
 //! the package that brings it (`atomos_ci::oracle_tools`) ([`groups`]).
 
-mod asked;
+pub mod asked;
 mod calls;
 pub mod groups;
 mod pins;

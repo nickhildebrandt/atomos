@@ -5,11 +5,15 @@
 //! or method, a trait's provided method, a constant or a static -- with
 //! the paths its body names, and which items those resolve to, as far as a
 //! reading without the compiler's name resolution and type inference goes.
-//! C-ORACLES-2 asks of it which oracle tests reach the variable that names
-//! the pinned environment, through the helpers of their own crate and the
-//! test kit's.
+//! C-ORACLES-2 asks of it which test functions reach the variable that
+//! names the pinned environment, through the helpers of their own crate and
+//! the test kit's; each is known by the place of its name, by which the
+//! module walk of the programs names the tests it is
+//! ([`crate::obsolete::inventory::defined`]) -- the one reading
+//! of a test's name, never this one's.
 //!
-//! A file's place in its crate gives its items' module path: under `src/`
+//! A file's place in its crate gives its items' module path, by which a
+//! path in a body is resolved: under `src/`
 //! the library's (or a program's under `src/bin/`), under `tests/` the
 //! test targets' beside it. A test target is a file of `tests/` or a
 //! directory with its `main.rs`, a crate of its own that sees its own
@@ -20,6 +24,10 @@
 //! the module's declaration or as its file's `#![cfg(test)]` -- and an
 //! item of a program, `src/main.rs` or `src/bin/`, only the target that
 //! compiles it can name: never another crate, nor the crate's other side.
+//! Test code, besides, only test code names: a library's function never
+//! calls a helper of its tests, whose method by the same name a value's
+//! call would otherwise be taken for (atomos-modules' `zfs::left_out`,
+//! whose `holds` is no `backup::programs::tests::Machine::holds`).
 //!
 //! A body names an item by a path in an expression, a call's callee, a
 //! method it calls, or a path in a macro's tokens -- `assert!`, `format!`
@@ -109,6 +117,9 @@ pub(crate) struct Item<'t> {
     /// or of a program (`src/main.rs`, `src/bin/`), which no other crate
     /// and no other side of its own links.
     alone: bool,
+    /// Whether it is test code: what a build without `cfg(test)` does not
+    /// compile, so that no item but test code can name it.
+    tested: bool,
     /// What its body names.
     references: Vec<Reference>,
 }
@@ -154,16 +165,18 @@ impl Item<'_> {
     }
 }
 
-/// A test ignored as an oracle: `#[ignore = "an oracle: ..."]`.
+/// A test function: one whose attribute names a test, `#[test]` or a test
+/// framework's (`#[tokio::test]`).
 #[derive(Debug)]
-pub(crate) struct OracleTest {
+pub(crate) struct TestFunction {
     /// Its item.
     pub(crate) item: usize,
-    /// Its name as cargo's filter reads it: its modules within its target,
-    /// and its own.
-    pub(crate) named: String,
-    /// The line and column of its ignore.
+    /// The line and column of its name, by which the module walk knows the
+    /// tests it is ([`crate::obsolete::inventory::defined`]).
     pub(crate) at: (usize, usize),
+    /// The line and column of its ignore, where it is ignored as an oracle
+    /// (`#[ignore = "an oracle: ..."]`).
+    pub(crate) oracle: Option<(usize, usize)>,
 }
 
 /// What a path names, normalised: the items of a crate's side whose path
@@ -204,9 +217,6 @@ struct Place<'t> {
     file: &'t str,
     /// The module of its items, from its side's root.
     module: Vec<String>,
-    /// The module of its tests, from its target's root, as cargo names a
-    /// test.
-    target: Vec<String>,
     /// Whether a path from `crate::` in it names an item's path whole: in a
     /// library's file, whose module paths are the crate's.
     exact: bool,
@@ -243,11 +253,6 @@ fn placed<'t>(tree: &Tree, path: &'t str) -> Option<Place<'t>> {
                 krate,
                 side: Side::Library,
                 file: path,
-                target: segments
-                    .iter()
-                    .skip(if program { 2 } else { 0 })
-                    .cloned()
-                    .collect(),
                 module: segments,
                 exact: !program,
                 unit: "",
@@ -270,7 +275,6 @@ fn placed<'t>(tree: &Tree, path: &'t str) -> Option<Place<'t>> {
                 krate,
                 side: Side::Tests,
                 file: path,
-                target: module.clone(),
                 module,
                 exact: false,
                 unit: own.unwrap_or_default(),
@@ -294,8 +298,8 @@ fn constant_like(name: &str) -> bool {
 pub(crate) struct Index<'t> {
     /// Every item.
     pub(crate) items: Vec<Item<'t>>,
-    /// Every test ignored as an oracle.
-    pub(crate) tests: Vec<OracleTest>,
+    /// Every test function.
+    pub(crate) tests: Vec<TestFunction>,
     /// Each file's `use`s.
     uses: HashMap<&'t str, Uses<'t>>,
     /// The items of each crate by their names.
@@ -310,9 +314,9 @@ pub(crate) struct Index<'t> {
 }
 
 impl<'t> Index<'t> {
-    /// The items of the crates' Rust in `tree`, and the tests `oracle`
-    /// takes for oracles by their ignore's reason; the findings of `rule`
-    /// for a file it cannot read go into `found`.
+    /// The items of the crates' Rust in `tree`, and its test functions,
+    /// those `oracle` takes for oracles by their ignore's reason marked;
+    /// the findings of `rule` for a file it cannot read go into `found`.
     pub(crate) fn read(
         tree: &'t Tree,
         oracle: fn(&str) -> bool,
@@ -358,9 +362,11 @@ impl<'t> Index<'t> {
         // An item of a module of test code another file declares.
         let alone = std::mem::take(&mut index.alone);
         for item in &mut index.items {
-            item.alone |= alone.iter().any(|(krate, side, module)| {
+            let declared = alone.iter().any(|(krate, side, module)| {
                 *krate == item.krate && *side == item.side && item.module.starts_with(module)
             });
+            item.alone |= declared;
+            item.tested |= declared;
         }
         for (at, item) in index.items.iter().enumerate() {
             index
@@ -444,9 +450,19 @@ impl<'t> Index<'t> {
         keys
     }
 
-    /// The items `reference`, of the body of the item `of`, resolves to.
+    /// The items `reference`, of the body of the item `of`, resolves to: of
+    /// test code, only where `of` is test code itself, since a build
+    /// without `cfg(test)` compiles the rest alone.
     fn resolved(&self, of: usize, reference: &Reference) -> Vec<usize> {
         let item = &self.items[of];
+        let mut resolved = self.resolved_by_name(item, reference);
+        resolved.retain(|at| item.tested || !self.items[*at].tested);
+        resolved
+    }
+
+    /// The items `reference`, of the body of `item`, names, test code among
+    /// them.
+    fn resolved_by_name(&self, item: &Item<'t>, reference: &Reference) -> Vec<usize> {
         match reference {
             Reference::OnSelf(name) => self
                 .named(item.krate, name)
@@ -540,7 +556,6 @@ impl<'t> Index<'t> {
             side: item.side,
             file: item.file,
             module: item.module.clone(),
-            target: Vec::new(),
             exact: item.side == Side::Library
                 && item.module.first().is_none_or(|first| first != "bin"),
             unit: item.unit,
@@ -683,6 +698,7 @@ impl Reader<'_, '_> {
             name: crate::syntax::unraw(name),
             method,
             alone: self.tested || program(&self.place),
+            tested: self.tested,
             references: Vec::new(),
         });
         let outer = self.within.replace(at);
@@ -934,12 +950,9 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 .push((self.place.krate, self.place.side, path));
         }
         if module.content.is_some() {
-            let name = crate::syntax::unraw(&module.ident);
-            self.place.module.push(name.clone());
-            self.place.target.push(name);
+            self.place.module.push(crate::syntax::unraw(&module.ident));
             syn::visit::visit_item_mod(self, module);
             self.place.module.pop();
-            self.place.target.pop();
         }
     }
 
@@ -956,23 +969,26 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     }
 
     fn visit_item_fn(&mut self, function: &'ast syn::ItemFn) {
+        // A function in another's body is no test libtest runs, whatever
+        // its attributes say.
+        let nested = self.within.is_some();
         let at = self.item(&function.sig.ident, false, |reader| {
             reader.visit_signature(&function.sig);
             reader.visit_block(&function.block);
         });
-        if function
-            .attrs
-            .iter()
-            .any(|attribute| is_test_function_meta(&attribute.meta))
-            && let Some((reason, place)) = ignore_of(&function.attrs)
-            && (self.oracle)(&reason)
+        if !nested
+            && function
+                .attrs
+                .iter()
+                .any(|attribute| is_test_function_meta(&attribute.meta))
         {
-            let mut named = self.place.target.clone();
-            named.push(crate::syntax::unraw(&function.sig.ident));
-            self.index.tests.push(OracleTest {
+            let oracle = ignore_of(&function.attrs)
+                .filter(|(reason, _)| (self.oracle)(reason))
+                .map(|(_, ignored)| ignored);
+            self.index.tests.push(TestFunction {
                 item: at,
-                named: named.join("::"),
-                at: place,
+                at: place(function.sig.ident.span()),
+                oracle,
             });
         }
     }
@@ -1220,12 +1236,10 @@ mod tests {
     }
 
     /// A file's place, as `placed` gives it: its path, its side, its
-    /// items' module, its tests' module within their target, whether
-    /// `crate::` names a path whole, and its target.
+    /// items' module, whether `crate::` names a path whole, and its target.
     type Placed = (
         &'static str,
         Side,
-        &'static [&'static str],
         &'static [&'static str],
         bool,
         &'static str,
@@ -1233,29 +1247,14 @@ mod tests {
 
     /// Each file's place.
     const PLACES: &[Placed] = &[
-        ("crates/a/src/lib.rs", Side::Library, &[], &[], true, ""),
-        ("crates/a/src/main.rs", Side::Library, &[], &[], true, ""),
-        (
-            "crates/a/src/x/mod.rs",
-            Side::Library,
-            &["x"],
-            &["x"],
-            true,
-            "",
-        ),
-        (
-            "crates/a/src/x/y.rs",
-            Side::Library,
-            &["x", "y"],
-            &["x", "y"],
-            true,
-            "",
-        ),
+        ("crates/a/src/lib.rs", Side::Library, &[], true, ""),
+        ("crates/a/src/main.rs", Side::Library, &[], true, ""),
+        ("crates/a/src/x/mod.rs", Side::Library, &["x"], true, ""),
+        ("crates/a/src/x/y.rs", Side::Library, &["x", "y"], true, ""),
         (
             "crates/a/src/bin/p.rs",
             Side::Library,
             &["bin", "p"],
-            &[],
             false,
             "",
         ),
@@ -1263,7 +1262,6 @@ mod tests {
             "crates/a/src/bin/p/main.rs",
             Side::Library,
             &["bin", "p"],
-            &[],
             false,
             "",
         ),
@@ -1271,14 +1269,12 @@ mod tests {
             "crates/a/src/bin/p/q.rs",
             Side::Library,
             &["bin", "p", "q"],
-            &["q"],
             false,
             "",
         ),
         (
             "crates/a/tests/u.rs",
             Side::Tests,
-            &[],
             &[],
             false,
             "crates/a/tests/u",
@@ -1287,14 +1283,12 @@ mod tests {
             "crates/a/tests/t/main.rs",
             Side::Tests,
             &[],
-            &[],
             false,
             "crates/a/tests/t",
         ),
         (
             "crates/a/tests/t/m.rs",
             Side::Tests,
-            &["m"],
             &["m"],
             false,
             "crates/a/tests/t",
@@ -1303,14 +1297,12 @@ mod tests {
             "crates/a/tests/common/mod.rs",
             Side::Tests,
             &["common"],
-            &["common"],
             false,
             "",
         ),
         (
             "crates/a/tests/common/oracle.rs",
             Side::Tests,
-            &["common", "oracle"],
             &["common", "oracle"],
             false,
             "",
@@ -1336,18 +1328,17 @@ mod tests {
                 .map(|word| (*word).to_owned())
                 .collect::<Vec<_>>()
         };
-        for (path, side, module, target, exact, unit) in PLACES {
+        for (path, side, module, exact, unit) in PLACES {
             let place = placed(&tree, path).expect("a crate's file");
             assert_eq!(
                 (
                     place.krate,
                     place.side,
                     place.module,
-                    place.target,
                     place.exact,
                     place.unit
                 ),
-                ("a", *side, strings(module), strings(target), *exact, *unit),
+                ("a", *side, strings(module), *exact, *unit),
                 "{path}"
             );
         }
@@ -1517,6 +1508,74 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-6084, REQ-CI-6210. Technique: partition (a method
+    /// called on a value whose type's name the file writes, a single name
+    /// of its file and a path ending among the crate's items, each where an
+    /// item of test code alone answers it -- in an inline module, in a
+    /// module its file declares as test code -- named from code outside the
+    /// tests and from test code). Oracle: specification -- a build without
+    /// `cfg(test)` compiles the code outside the tests alone, so that it
+    /// names none of the tests' items; the case of atomos-modules'
+    /// `zfs::left_out`, taken for a caller of its backup tests' `Machine`,
+    /// which listed eleven tests of atomos-manual-build that ask nothing.
+    #[test]
+    fn code_outside_the_tests_names_none_of_their_items() {
+        let mut files = KIT.to_vec();
+        files.extend([
+            (
+                "crates/atomos-a/src/lib.rs",
+                "pub mod zfs;\npub mod backup;\n#[cfg(test)]\nmod probes;\n\
+                 pub fn helped() { helper(); }\n\
+                 pub fn probing(probe: &Probe) { probe.probed(); }\n\
+                 #[cfg(test)]\nmod tests {\n    \
+                 pub fn helper() { atomos_testkit::run::pinned(\"sh\"); }\n    \
+                 fn by_its_helper() { helper(); }\n}\n",
+            ),
+            (
+                "crates/atomos-a/src/zfs.rs",
+                "pub fn left_out(machine: &Machine) -> bool { machine.holds(\"zfs\") }\n\
+                 pub fn ending() { tests::Machine::started(); }\n",
+            ),
+            (
+                "crates/atomos-a/src/backup.rs",
+                "#[cfg(test)]\nmod tests {\n    pub(crate) struct Machine;\n    \
+                 impl Machine {\n        \
+                 pub(crate) fn holds(&self, program: &str) -> bool { Self::started(); true }\n        \
+                 pub(crate) fn started() { atomos_testkit::run::pinned(\"sh\"); }\n    }\n    \
+                 fn by_its_machine(machine: &Machine) { machine.holds(\"zfs\"); }\n}\n",
+            ),
+            (
+                "crates/atomos-a/src/probes.rs",
+                "pub struct Probe;\nimpl Probe {\n    \
+                 pub fn probed(&self) { atomos_testkit::run::pinned(\"sh\"); }\n}\n\
+                 fn by_its_probe(probe: &Probe) { probe.probed(); }\n",
+            ),
+            (
+                "crates/atomos-a/src/main.rs",
+                "fn sysroot_task() { atomos_a::zfs::left_out(); atomos_a::helped(); }\n",
+            ),
+        ]);
+        let tree = tree(&files);
+        let index = indexed(&tree);
+        let reaching: Vec<&str> = [
+            "left_out",
+            "ending",
+            "helped",
+            "probing",
+            "sysroot_task",
+            "by_its_helper",
+            "by_its_machine",
+            "by_its_probe",
+        ]
+        .into_iter()
+        .filter(|name| reaches(&index, name))
+        .collect();
+        assert_eq!(
+            reaching,
+            ["by_its_helper", "by_its_machine", "by_its_probe"]
+        );
+    }
+
     /// Verifies: REQ-CI-6084. Technique: boundary (a path of no segments,
     /// as `use {self as x};` at a crate's root brings one). Oracle:
     /// specification -- no segment names no item.
@@ -1527,7 +1586,6 @@ mod tests {
             side: Side::Library,
             file: "crates/atomos-a/src/lib.rs",
             module: Vec::new(),
-            target: Vec::new(),
             exact: true,
             unit: "",
         };
@@ -1539,12 +1597,14 @@ mod tests {
 
     /// Verifies: REQ-CI-6084. Technique: partition (an oracle in a test
     /// target's module, in a library's tests module; a test ignored for
-    /// another reason, an ignore without `#[test]`, a `#[test]` without an
-    /// ignore, and one whose attributes of a value are a macro's and a
-    /// doc's). Oracle: specification -- libtest's test names, the path of
-    /// its modules within its target and its name.
+    /// another reason, a test not ignored, an ignore without `#[test]`, a
+    /// test whose attributes of a value are a macro's and a doc's, and a
+    /// `#[test]` in another function's body, which libtest never runs).
+    /// Oracle: specification -- a test function is one whose attribute
+    /// names a test, known by the place of its name, and an oracle by its
+    /// ignore's reason.
     #[test]
-    fn an_oracle_test_is_named_as_cargo_s_filter_reads_it() {
+    fn every_test_function_is_read_with_where_it_is_ignored_as_an_oracle() {
         let tree = tree(&[
             (
                 "crates/atomos-a/src/x/y.rs",
@@ -1555,7 +1615,7 @@ mod tests {
             (
                 "crates/atomos-a/tests/t/m.rs",
                 "#[test]\n#[ignore = \"oracle\"]\nfn five() {}\n#[test]\n#[doc = concat!(\"a\")]\n\
-                 #[doc = \"oracle\"]\nfn six() {}\n",
+                 #[doc = \"oracle\"]\nfn six() {}\nfn outer() {\n    #[test]\n    fn inner() {}\n}\n",
             ),
             ("crates/atomos-a/tests/t/main.rs", "mod m;\n"),
         ]);
@@ -1566,14 +1626,20 @@ mod tests {
             "C-ORACLES-2",
             &mut found,
         );
-        let named: Vec<(&str, (usize, usize))> = index
+        let read: Vec<_> = index
             .tests
             .iter()
-            .map(|test| (test.named.as_str(), test.at))
+            .map(|test| (index.items[test.item].name.as_str(), test.at, test.oracle))
             .collect();
         assert_eq!(
-            named,
-            vec![("x::y::tests::one", (4, 5)), ("m::five", (2, 1))]
+            read,
+            vec![
+                ("one", (5, 8), Some((4, 5))),
+                ("two", (8, 8), None),
+                ("four", (12, 8), None),
+                ("five", (3, 4), Some((2, 1))),
+                ("six", (7, 4), None),
+            ]
         );
         assert_eq!(found, Vec::<Finding>::new());
     }
