@@ -206,12 +206,19 @@ fn every_container_s_muxer_takes_every_stream_the_catalogue_says_it_accepts() {
     assert!(checked.len() > Container::ALL.len(), "{checked:?}");
 }
 
-/// The caps `written` in `GStreamer`'s own notation.
-fn caps(written: &str) -> gstreamer::Caps {
+/// GStreamer started, as the camera starts it, before a test makes
+/// anything of it: a buffer is made only once it is (gstreamer-rs refuses
+/// one before), and a test of its own process may run first.
+fn started() {
     atomos_gstreamer::start();
     if let Err(error) = atomos_gstreamer::started() {
         panic!("GStreamer does not start: {}", atomos_error::said(&error));
     }
+}
+
+/// The caps `written` in `GStreamer`'s own notation.
+fn caps(written: &str) -> gstreamer::Caps {
+    started();
     written
         .parse()
         .unwrap_or_else(|error| panic!("{written} is no caps: {}", atomos_error::said(&error)))
@@ -322,6 +329,7 @@ fn answer() -> gstreamer::ClockTime {
 
 /// A frame of `bytes`.
 fn frame_of(bytes: &[u8]) -> gstreamer::Buffer {
+    started();
     gstreamer::Buffer::from_slice(bytes.to_vec())
 }
 
