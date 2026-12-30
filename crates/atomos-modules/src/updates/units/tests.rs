@@ -1883,6 +1883,9 @@ fn the_hardware_is_read_where_it_is_seen_and_shown_the_writer_read_only() {
             "IPAddressDeny=any",
             "PrivatePIDs=yes",
             "WantedBy=multi-user.target",
+            // The kernel's command line, which ProcSubset=pid hides
+            // from it, read by its manager as it starts it.
+            "LoadCredential=kernel-command-line:/proc/cmdline",
         ] {
             assert!(has(&hardware, line), "{line}:\n{hardware}");
         }

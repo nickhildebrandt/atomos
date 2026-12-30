@@ -809,6 +809,7 @@ fn compositor(shown: &Shown<'_>) -> Service {
         screen: Screen::NodesFromLogind,
     });
     manifest.directories.runtime.push(STATE.to_owned());
+    crate::desktop::compositor_reads(&mut manifest);
     // Its group, the program's, enters the runtime directory to connect to
     // the socket, which the compositor makes the group's to write.
     manifest.directories.group_access = GroupAccess::Connect;

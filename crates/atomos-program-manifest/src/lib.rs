@@ -275,6 +275,26 @@ pub struct ProgramManifest {
     /// handed at boot -- a hypervisor's SMBIOS among it -- by name
     /// (`ImportCredential=`): in memory, its alone.
     pub imported_credentials: Vec<String>,
+    /// Files its manager opens for it, read-only, before its walls stand,
+    /// and hands in by name (`OpenFile=<path>:<name>:read-only`,
+    /// `LISTEN_FDNAMES`): the name, and the file's path. The program reads
+    /// the file it was handed, from its start each time, as the one opened
+    /// now -- a file of `/proc` its walls hide among them, whose kernel
+    /// writes it anew at each read.
+    pub open_files: Vec<(String, String)>,
+    /// What it reads of `/proc` beside its own processes, each file by its
+    /// path -- `/proc/cmdline`, a setting under `/proc/sys` -- however it
+    /// is handed it: what `ProcSubset=pid`, which the baseline keeps,
+    /// hides from it. Each is reached through its walls, or its unit is
+    /// refused ([`Walls::proc_unreached`]): its manager reads it for it as
+    /// it starts it, a credential among [`Self::credentials`] read from that
+    /// path -- for what holds for the whole boot, as the credential is a
+    /// copy of the moment --, or opens it for it, a file among
+    /// [`Self::open_files`] at that path, read again as it changes; or its
+    /// case's exception lifts `ProcSubset=` (§15). What `uname(2)`,
+    /// `sysinfo(2)`, CPUID or sysfs answer, or systemd says
+    /// ([`Self::boot_in`]), is read without `/proc`, and is none of it.
+    pub proc_reads: Vec<String>,
     /// The directories its manager makes and hands to it.
     pub directories: Directories,
     /// Paths it may write beside its own directories.
@@ -393,6 +413,8 @@ impl ProgramManifest {
             credentials: Vec::new(),
             optional_credentials: Vec::new(),
             imported_credentials: Vec::new(),
+            open_files: Vec::new(),
+            proc_reads: Vec::new(),
             directories: Directories::default(),
             writable: Vec::new(),
             readable: Vec::new(),

@@ -238,8 +238,10 @@ pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path
         compositor::Listing(&started)
     );
     // What a client's processor budget leaves out, and where from: the
-    // session's control group's stalls; not the processors' times, which
-    // the hardening baseline's `ProcSubset=pid` keeps from the compositor.
+    // session's control group's stalls, and the processors' steal from
+    // `/proc/stat`, which the baseline's `ProcSubset=pid` hides and the
+    // unit's manager opens for the compositor before its walls stand
+    // (REQ-COMPOSITOR-24).
     let charged = compositor::first(&started, &COMPOSITOR_CLIENT_CHARGING).unwrap_or_else(|| {
         panic!(
             "the compositor said not what it charges\n{}",
@@ -253,7 +255,7 @@ pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path
             .strip_suffix("/memory.pressure")
     });
     assert!(
-        charged.field(&STEAL_FROM).is_empty() && stalls.len() == 1 && measured.is_some(),
+        charged.field(&STEAL_FROM) == ["/proc/stat"] && stalls.len() == 1 && measured.is_some(),
         "the compositor charges {charged:?}"
     );
     // The cases of a single message first, the bounds that take the

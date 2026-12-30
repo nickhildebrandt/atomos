@@ -343,6 +343,10 @@ mod emergency;
 // of its protocol (roadmap M15.115, CONTRIBUTING §7 rule 18).
 #[path = "qemu/sssd.rs"]
 mod sssd;
+// What NetworkManager reads and writes of the kernel under its drop-in
+// (the brief procsubset, item 2).
+#[path = "qemu/networks_read.rs"]
+mod networks_read;
 
 // The atomos Network Manager's preview: a router whose links it owns,
 // every claim held, a card come late made on the kernel's announcement

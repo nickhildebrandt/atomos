@@ -187,10 +187,11 @@ pub fn declared(config: &Config) -> Declared {
 /// whoever installs reads them; and it reads the console, where a person
 /// confirms the erasure of what a disk holds by the machine's name typed
 /// out (`atomos_installer::erasure`) -- its own PID namespace's first
-/// process, it takes no signal the console's keys send. Done, the machine starts again
-/// ([`restart`]) -- from the
-/// disks it wrote, first in the firmware's boot order; failed, it stays in
-/// Setup, the reason said.
+/// process, it takes no signal the console's keys send. Its manager hands
+/// it the kernel's command line, which its `ProcSubset=pid` hides
+/// ([`atomos_hardware::vulnerability::COMMAND_LINE_HANDED`]). Done, the
+/// machine starts again ([`restart`]) -- from the disks it wrote, first in
+/// the firmware's boot order; failed, it stays in Setup, the reason said.
 fn service() -> Service {
     let mut program = ProgramManifest::new(
         SERVICE,
@@ -223,6 +224,14 @@ fn service() -> Service {
     // holds, by the machine's name typed out (realuse-r4-1).
     program.standard_input = Input::Console;
     program.limits.time = Some(INSTALL_LIMIT.to_owned());
+    // The kernel's command line -- whether it was started with
+    // mitigations=off, which decides a processor's flaw the kernel says --,
+    // hidden from it by ProcSubset=pid and handed to it by its manager.
+    program.proc_reads = vec![atomos_hardware::vulnerability::COMMAND_LINE.to_owned()];
+    program.credentials = vec![(
+        atomos_hardware::vulnerability::COMMAND_LINE_HANDED.to_owned(),
+        atomos_hardware::vulnerability::COMMAND_LINE.to_owned(),
+    )];
     let mut service = Service::declared(program).in_layer(Layer::Agent).with(
         SETUP_TARGET,
         "a machine started from atomos Setup's medium is installed as it reaches its setup",

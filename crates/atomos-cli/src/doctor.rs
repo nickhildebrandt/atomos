@@ -163,7 +163,9 @@ fn found(
             Ok::<_, anyhow::Error>((requirements, acknowledged, image))
         })
         .transpose()?;
-    let inventory = Inventory::of(root, &processor).context("reading this machine's hardware")?;
+    let command_line = atomos_hardware::vulnerability::command_line_under(root);
+    let inventory = Inventory::of(root, Some(&command_line), &processor)
+        .context("reading this machine's hardware")?;
     let (judgement, said) =
         image
             .as_ref()
@@ -649,6 +651,9 @@ pub(crate) mod tests {
         put("sys/block/vda/size", b"134217728\n");
         put("sys/block/vda/removable", b"0\n");
         atomos_testkit::disks::plain_queue(root, "sys/block/vda");
+        // The command line its kernel was started with, which a flaw the
+        // kernel says unmitigated is read beside.
+        put("proc/cmdline", b"BOOT_IMAGE=/vmlinuz quiet\n");
     }
 
     /// The firmware under `root` with Secure Boot in `state`, as its two
@@ -1331,7 +1336,8 @@ pub(crate) mod tests {
         assert_eq!(needs.image.running, Running::Another);
         // One processor, of the one recommended: the acknowledgement of a
         // machine below it answers nothing, and the hold refuses it.
-        let inventory = Inventory::of(&root, &processor()).expect("read");
+        let command_line = atomos_hardware::vulnerability::command_line_under(&root);
+        let inventory = Inventory::of(&root, Some(&command_line), &processor()).expect("read");
         let judgement = judged(&needs.requirements, Some(&needs.image), &inventory);
         assert_eq!(
             held(&judgement, &inventory, &needs.acknowledged),

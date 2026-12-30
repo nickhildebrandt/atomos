@@ -409,7 +409,12 @@ impl Inventory {
     }
 
     /// What the machine whose root is `root` has, its processor answering
-    /// as `processor` says ([`Processor::detected`] on a machine).
+    /// as `processor` says ([`Processor::detected`] on a machine), and the
+    /// kernel's command line at `command_line`, `None` where the reader was
+    /// handed none: [`crate::vulnerability::COMMAND_LINE`] below the root,
+    /// where the whole of `/proc` is seen, or the file a unit's manager
+    /// read from there for it, since `ProcSubset=pid` hides it from the
+    /// unit.
     ///
     /// # Errors
     ///
@@ -417,7 +422,11 @@ impl Inventory {
     /// read: a machine whose hardware is not known is never judged to meet
     /// a requirement. The processor's flaws are a reading of their own,
     /// which says where they could not be read ([`Reading::Unread`]).
-    pub fn of(root: &Path, processor: &Processor) -> Result<Self, Unread> {
+    pub fn of(
+        root: &Path,
+        command_line: Option<&Path>,
+        processor: &Processor,
+    ) -> Result<Self, Unread> {
         let secure_boot = secure_boot(root)?;
         let graphics = crate::graphics::cards(root)?;
         let platform = [
@@ -454,7 +463,7 @@ impl Inventory {
             secure_boot,
             disks: crate::disk::disks(root)?,
             ports: ports(&root.join(INTERFACES))?,
-            flaws: crate::vulnerability::read(root, &signs),
+            flaws: crate::vulnerability::read(root, command_line, &signs),
             graphics,
         })
     }
@@ -1023,6 +1032,17 @@ pub(crate) mod tests {
     use crate::disk::tests::plain;
     use crate::fact::{Known, Reading};
 
+    /// What the machine whose root is `root` has, read as one that sees
+    /// the whole of `/proc` reads it: the kernel's command line under the
+    /// root.
+    fn read_under_its_root(root: &Path, processor: &Processor) -> Result<Inventory, Unread> {
+        Inventory::of(
+            root,
+            Some(&crate::vulnerability::command_line_under(root)),
+            processor,
+        )
+    }
+
     /// What the processor of every test machine offers, a machine of its
     /// own.
     fn processor() -> Processor {
@@ -1244,7 +1264,7 @@ pub(crate) mod tests {
     #[test]
     fn a_machine_is_read_as_its_kernel_shows_it() {
         let root = machine();
-        let read = Inventory::of(root.path(), &processor())
+        let read = read_under_its_root(root.path(), &processor())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             read,
@@ -1308,7 +1328,7 @@ pub(crate) mod tests {
         put(at, "sys/class/tpm/tpm0/tpm_version_major", "1\n");
         std::fs::remove_dir_all(at.join("sys/kernel/iommu_groups/0")).expect("removed");
         std::fs::remove_dir_all(at.join("sys/class/misc")).expect("removed");
-        let read = Inventory::of(at, &processor()).expect("read");
+        let read = read_under_its_root(at, &processor()).expect("read");
         for lacking in [
             Capability::Tpm2,
             Capability::Uefi,
@@ -1324,7 +1344,7 @@ pub(crate) mod tests {
         std::fs::remove_dir_all(at.join("sys/block")).expect("removed");
         std::fs::remove_dir_all(at.join("sys/class/net")).expect("removed");
         std::fs::remove_dir_all(at.join("sys/kernel/iommu_groups")).expect("removed");
-        let read = Inventory::of(at, &processor()).expect("read");
+        let read = read_under_its_root(at, &processor()).expect("read");
         assert!(read.disks.is_empty() && read.ports.is_empty());
     }
 
@@ -1332,11 +1352,11 @@ pub(crate) mod tests {
     fn secure_boot_off_or_in_setup_mode_is_had_and_said() {
         let root = machine();
         put(root.path(), super::SECURE_BOOT[0], b"\x06\0\0\0\0");
-        let read = Inventory::of(root.path(), &processor()).expect("read");
+        let read = read_under_its_root(root.path(), &processor()).expect("read");
         assert_eq!(read.secure_boot, SecureBoot::Off);
         assert!(read.had().contains(&Capability::SecureBoot));
         put(root.path(), super::SECURE_BOOT[1], b"\x06\0\0\0\x01");
-        let read = Inventory::of(root.path(), &processor()).expect("read");
+        let read = read_under_its_root(root.path(), &processor()).expect("read");
         assert_eq!(read.secure_boot, SecureBoot::SetupMode);
     }
 
@@ -1365,7 +1385,7 @@ pub(crate) mod tests {
         ] {
             let root = machine();
             put(root.path(), path, contents);
-            let error = Inventory::of(root.path(), &processor()).expect_err(path);
+            let error = read_under_its_root(root.path(), &processor()).expect_err(path);
             assert!(matches!(error, Unread::Malformed { .. }), "{path}");
             assert!(
                 error.to_string().contains(named),
@@ -1386,7 +1406,7 @@ pub(crate) mod tests {
             } else {
                 std::fs::remove_file(&at).expect("removed");
             }
-            let error = Inventory::of(root.path(), &processor()).expect_err(gone);
+            let error = read_under_its_root(root.path(), &processor()).expect_err(gone);
             assert!(matches!(error, Unread::File { .. }), "{gone}");
             assert!(
                 error.to_string().ends_with("cannot be read"),
@@ -1406,7 +1426,7 @@ pub(crate) mod tests {
                 std::fs::remove_file(&at).expect("removed");
                 std::fs::create_dir_all(&at).expect("made");
             }
-            let error = Inventory::of(root.path(), &processor()).expect_err(listed);
+            let error = read_under_its_root(root.path(), &processor()).expect_err(listed);
             assert!(matches!(error, Unread::File { .. }), "{listed}");
             assert!(
                 error.to_string().contains(listed),
@@ -1419,7 +1439,7 @@ pub(crate) mod tests {
         std::fs::remove_file(root.path().join("sys/devices/system/cpu/online")).expect("removed");
         std::fs::create_dir_all(root.path().join("sys/devices/system/cpu/online")).expect("made");
         assert!(matches!(
-            Inventory::of(root.path(), &processor()),
+            read_under_its_root(root.path(), &processor()),
             Err(Unread::File { .. })
         ));
     }
@@ -1427,7 +1447,7 @@ pub(crate) mod tests {
     #[test]
     fn an_inventory_is_recorded_and_read_back_line_for_line() {
         let root = machine();
-        let read = Inventory::of(root.path(), &processor()).expect("read");
+        let read = read_under_its_root(root.path(), &processor()).expect("read");
         let lines = read.lines();
         assert_eq!(
             lines,
@@ -1473,7 +1493,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_inventory_is_shown_a_dimension_a_row_never_rounded_past_it() {
-        let read = Inventory::of(machine().path(), &processor()).expect("read");
+        let read = read_under_its_root(machine().path(), &processor()).expect("read");
         assert_eq!(
             read.rows(),
             [
@@ -1919,7 +1939,7 @@ pub(crate) mod tests {
         if !Path::new("/sys/devices/system/memory/block_size_bytes").is_file() {
             return;
         }
-        let read = Inventory::of(Path::new("/"), &Processor::detected())
+        let read = read_under_its_root(Path::new("/"), &Processor::detected())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(read.memory > 0 && read.cores > 0, "{read:?}");
         assert!(

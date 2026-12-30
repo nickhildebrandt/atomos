@@ -230,6 +230,9 @@ profile "atomos-update-hardware" {
   # RuntimeDirectory=atomos-update-hardware
   /run/atomos-update-hardware/ rwkl,
   /run/atomos-update-hardware/** rwkl,
+  # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
+  /run/credentials/atomos-update-hardware.service/ r,
+  /run/credentials/atomos-update-hardware.service/* r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -1121,6 +1124,7 @@ KillSignal=SIGKILL
 User=root
 Group=root
 PrivatePIDs=yes
+LoadCredential=kernel-command-line:/proc/cmdline
 RuntimeDirectory=atomos-update-hardware
 RuntimeDirectoryPreserve=yes
 
