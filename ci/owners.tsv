@@ -121,6 +121,14 @@ method	atomos_syscall::fs::fchmodat2	crates/atomos-syscall/tests/processes/secco
 # test daemon's claim `desktop:fonts/mapped` is to ask it on the image's own
 # (the coordinator's ruling of 2026-12-29 on SC-20).
 method	atomos_syscall::userfaultfd::Userfaultfd::open	crates/atomos-syscall/tests/processes/system.rs	where-depended	opens a userfaultfd, through which a process fills the pages of the ranges it registers: the tests that hold atomos-syscall-process's SC-20 to the kernel alone, never a program of an image but the test daemon (§3)
+# The effective set of a thread that holds a capability permitted is made
+# by one way, set_effective_capabilities: emptied before the thread reads
+# what another sends it, raised for the steps that take the capability
+# alone and lowered again on every way out (decision 0139 as amended,
+# D-20261227-1526-6). The search feed raises CAP_SYS_ADMIN for its group
+# and its marks alone (coretech-r75); the call's own tests ask it each in a
+# child of its own.
+method	atomos_syscall::thread::set_effective_capabilities	crates/atomos-search-feed/src/service.rs,crates/atomos-syscall/tests/processes/thread.rs	where-depended	makes a capability effective or not: the search feed's, for its marks alone and none while it reads its peer, and the call's own tests (decision 0139, D-20261227-1526-6)
 # A test's directory is a tempfile::TempDir, removed when the test ends and
 # made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
 # rule 31, decision 0052). Code outside the tests that needs the system's

@@ -322,6 +322,7 @@ fn a_refusal_of_what_was_asked_is_the_peer_s_and_a_step_of_the_service_s_own_is_
             Side::Own,
         ),
         (Error::Varlink(connection::Error::Socket(errno)), Side::Own),
+        (Error::Lowered(errno), Side::Own),
         (Error::Shed(errno), Side::Own),
         (Error::Exchange(errno), Side::Own),
         (
