@@ -218,6 +218,7 @@ fn chunk_line() -> impl Strategy<Value = Vec<u8>> {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
+    /// Verifies: REQ-HTTP-11. Technique: differential, property. Oracle: reference (httparse).
     #[test]
     fn a_chunk_s_line_this_reader_takes_httparse_takes_alike(line in chunk_line()) {
         // The line, its end, an empty trailer section for a size of none,
@@ -246,6 +247,7 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-HTTP-6. Technique: differential, property. Oracle: reference (httparse).
     #[test]
     fn a_request_this_reader_takes_httparse_takes_alike(
         input in prop_oneof![bytes(b"GET /"), bytes(b"POST /a HTTP/1.1\r\n"), bytes(b"")],
@@ -278,6 +280,7 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-HTTP-6. Technique: differential, property. Oracle: reference (httparse).
     #[test]
     fn a_response_this_reader_takes_httparse_takes_alike(
         input in prop_oneof![bytes(b"HTTP/1.1 200"), bytes(b"HTTP/1.0 404 Not Found\r\n"), bytes(b"")],
@@ -310,6 +313,8 @@ const HEADS: [&[u8]; 3] = [
     b"HTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: 162030\r\nContent-Type: application/octet-stream\r\nLast-Modified: Tue, 22 Dec 2026 08:12:31 GMT\r\nETag: \"278ee-62f1e8c5a3b40\"\r\nAccept-Ranges: bytes\r\nAge: 1834\r\nDate: Thu, 24 Dec 2026 04:40:12 GMT\r\nVia: 1.1 varnish, 1.1 varnish\r\nX-Served-By: cache-fra-etou8220123-FRA, cache-fra-etou8220099-FRA\r\nX-Cache: HIT, HIT\r\n\r\n",
 ];
 
+/// Verifies: REQ-HTTP-6. Technique: differential. Oracle: reference (httparse reads each head
+/// to the same length).
 #[test]
 #[ignore = "a measurement: run it with --ignored when this reader or httparse changes"]
 fn this_reader_and_httparse_read_the_same_heads_at_a_measured_speed() {

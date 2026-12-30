@@ -299,6 +299,7 @@ mod tests {
 
     // The reading of a host and a port is atomos-uri's, its tables there
     // (crates/atomos-uri/src/authority.rs); here HTTP's rules on top.
+    /// Verifies: REQ-HTTP-15. Technique: partition. Oracle: specification.
     #[test]
     fn an_authority_drops_its_scheme_s_port_alone() {
         for (written, canonical) in [
@@ -323,6 +324,7 @@ mod tests {
         assert_eq!(Scheme::Http.word(), "http");
     }
 
+    /// Verifies: REQ-HTTP-15. Technique: syntax, partition, boundary. Oracle: specification.
     #[test]
     fn an_authority_that_is_no_host_and_port_is_refused_with_its_cause() {
         for (written, why) in [
@@ -384,6 +386,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-HTTP-5, REQ-HTTP-15. Technique: partition. Oracle: specification.
     #[test]
     fn every_form_is_read_by_the_methods_that_take_it() {
         // Partition of RFC 9112 section 3.2's four forms and the methods
@@ -470,6 +473,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-HTTP-31. Technique: partition. Oracle: specification.
     #[test]
     fn every_refusal_names_its_rule() {
         let malformed = Target::read("GET", "http://127.1/")

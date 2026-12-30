@@ -644,6 +644,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-HTTP-8. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_length_s_bytes_are_the_content_and_nothing_after_it() {
         let (content, taken, decoder) =
@@ -666,6 +667,7 @@ mod tests {
         assert!(decoder.ended());
     }
 
+    /// Verifies: REQ-HTTP-11, REQ-HTTP-12. Technique: syntax, partition. Oracle: specification.
     #[test]
     fn chunks_are_read_to_the_last_and_their_trailers_kept_apart() {
         let input = b"4\r\nWiki\r\n5;name=value;q=\"a \\\"b\\\"\"\r\npedia\r\n0\r\nExpires: never\r\n\r\nNEXT";
@@ -684,6 +686,8 @@ mod tests {
         assert_eq!((content.len(), decoder.ended()), (10, true));
     }
 
+    /// Verifies: REQ-HTTP-13, REQ-HTTP-11. Technique: exhaustive, metamorphic.
+    /// Oracle: relation (a byte at a time reads as the whole).
     #[test]
     fn every_beginning_of_chunks_is_waited_for() {
         let input = b"4;a=b\r\nWiki\r\n0\r\nX: y\r\n\r\n";
@@ -710,6 +714,7 @@ mod tests {
         assert_eq!((content.as_slice(), decoder.ended()), (&b"Wiki"[..], true));
     }
 
+    /// Verifies: REQ-HTTP-11, REQ-HTTP-12. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn every_malformed_chunk_is_refused_where_it_stands() {
         // Partition of RFC 9112 section 7.1's faults, and the classes the
@@ -819,6 +824,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-HTTP-14, REQ-HTTP-11, REQ-HTTP-12. Technique: boundary.
+    /// Oracle: specification.
     #[test]
     fn the_limits_hold_at_their_boundaries() {
         let limits = MessageLimits {
@@ -882,6 +889,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-HTTP-9. Technique: partition. Oracle: specification.
     #[test]
     fn a_content_to_the_close_ends_there_and_no_other_does() {
         let (content, taken, mut decoder) =
@@ -904,6 +912,7 @@ mod tests {
         assert_eq!(ended.close(), Ok(()));
     }
 
+    /// Verifies: REQ-HTTP-11. Technique: syntax. Oracle: specification.
     #[test]
     fn chunk_extensions_are_held_to_their_grammar() {
         for good in [
@@ -932,6 +941,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-HTTP-13, REQ-HTTP-12. Technique: partition.
+    /// Oracle: relation (the written content reads back whole).
     #[test]
     fn content_is_written_as_its_framing_frames_it_and_reads_back() {
         let mut out = Vec::new();
@@ -992,6 +1003,7 @@ mod tests {
         assert_eq!(written, b"");
     }
 
+    /// Verifies: REQ-HTTP-11, REQ-HTTP-13. Technique: boundary. Oracle: specification.
     #[test]
     fn a_size_is_written_in_its_fewest_hexadecimal_digits() {
         for (value, written) in [
@@ -1007,6 +1019,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-HTTP-31. Technique: partition. Oracle: specification.
     #[test]
     fn every_refusal_names_what() {
         for why in [

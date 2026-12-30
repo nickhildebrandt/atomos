@@ -97,6 +97,7 @@ fn fields_of(lines: &[(&str, &str)]) -> Fields {
 }
 
 // Ports ureq-proto 0.7.2: body.rs content_length_single_values, content_length_must_be_digits, content_length_repeats_must_agree
+/// Verifies: REQ-HTTP-8. Technique: partition, boundary. Oracle: specification.
 #[test]
 fn a_length_is_one_field_of_decimal_digits_alone_leading_zeros_and_all() {
     // Partition: no field; one number -- zero, with leading zeros, with
@@ -139,6 +140,7 @@ fn a_length_is_one_field_of_decimal_digits_alone_leading_zeros_and_all() {
 }
 
 // Ports ureq-proto 0.7.2: body.rs request_reader_rejects_codings_other_than_chunked
+/// Verifies: REQ-HTTP-8. Technique: partition. Oracle: specification.
 #[test]
 fn chunked_alone_is_the_one_coding_that_frames_a_request() {
     // Partition: chunked in any case alone; a coding before it, after it,
@@ -157,6 +159,7 @@ fn chunked_alone_is_the_one_coding_that_frames_a_request() {
 }
 
 // Ports ureq-proto 0.7.2: chunk.rs test_dechunk_size, test_dechunk_size_meta, test_dechunk_size_not_meta
+/// Verifies: REQ-HTTP-11. Technique: boundary. Oracle: specification.
 #[test]
 fn a_chunk_s_line_is_taken_only_once_it_has_ended() {
     // Boundary: every beginning of a chunk's line, with an extension or
@@ -199,7 +202,67 @@ fn a_chunk_s_line_is_taken_only_once_it_has_ended() {
     }
 }
 
+// Ports ureq-proto 0.7.3: chunk.rs test_dechunk_size_padding
+/// Verifies: REQ-HTTP-11. Technique: syntax, partition. Oracle: specification.
+///
+/// Partition of the padding around a chunk's size: none, leading zeros, an
+/// extension, white space before an extension's `;` (RFC 9112 section
+/// 7.1.1's BWS) -- read -- and white space before the size, after it
+/// without an extension, or both -- refused. Upstream's client reads the
+/// second class too, for servers that pad; atomos has one decoder for both
+/// sides and refuses it (decision 0395 point 4), as upstream's server does,
+/// so the port asserts the refusal: its client's case of commit 074f1a9,
+/// `" 5\t"` and `" 0 "`, among them.
+#[test]
+fn a_chunk_s_size_is_read_from_its_line_s_start_and_white_space_only_before_a_semicolon() {
+    for line in ["5", "05", "5;a=b", "5 ;a=b", "5 \t; a"] {
+        assert_eq!(
+            dechunked(format!("{line}\r\nhello\r\n0\r\n\r\n").as_bytes()),
+            Ok(b"hello".to_vec()),
+            "{line:?}"
+        );
+    }
+    for line in [" 5", "\t5", "5 ", "5\t", " 5 ;a=b"] {
+        assert_eq!(
+            dechunked(format!("{line}\r\nhello\r\n0\r\n\r\n").as_bytes()),
+            Err(Malformed::ChunkLine),
+            "{line:?}"
+        );
+    }
+    assert_eq!(
+        dechunked(b" 5\t\r\nhello\r\n 0 \r\n\r\n"),
+        Err(Malformed::ChunkLine)
+    );
+}
+
+// Ports ureq-proto 0.7.3: chunk.rs test_dechunk_size_malformed
+/// Verifies: REQ-HTTP-11. Technique: syntax, partition. Oracle: specification.
+///
+/// Partition of the lines that are no chunk size, each refused for its
+/// own reason: nothing, white space or an extension where the digits
+/// belong, a sign, a radix's prefix, a second number, a byte past ASCII
+/// before the digits -- no size -- and a line feed alone anywhere in the
+/// line.
+#[test]
+fn a_chunk_s_line_without_a_size_of_digits_at_its_start_is_refused() {
+    for line in ["", " ", ";a", "+5", "-5", "0x5", "5 5", "\u{a0}5"] {
+        assert_eq!(
+            dechunked(format!("{line}\r\nhello\r\n0\r\n\r\n").as_bytes()),
+            Err(Malformed::ChunkLine),
+            "{line:?}"
+        );
+    }
+    for line in ["\n5", "5\n", "5;a\nb"] {
+        assert_eq!(
+            dechunked(format!("{line}\r\nhello\r\n0\r\n\r\n").as_bytes()),
+            Err(Malformed::BareLineFeed),
+            "{line:?}"
+        );
+    }
+}
+
 // Ports ureq-proto 0.7.2: chunk.rs test_dechunk_data, test_dechunk_one_chunk_at_a_time
+/// Verifies: REQ-HTTP-11, REQ-HTTP-13. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_chunk_s_data_and_its_end_are_read_as_they_come_one_chunk_at_a_time() {
     // State transition per reading: data, the data's end, the last chunk,
@@ -238,6 +301,7 @@ fn a_chunk_s_data_and_its_end_are_read_as_they_come_one_chunk_at_a_time() {
 }
 
 // Ports ureq-proto 0.7.2: body.rs chunked_finish_requires_buffer_capacity
+/// Verifies: REQ-HTTP-13. Technique: boundary. Oracle: specification.
 #[test]
 fn an_empty_piece_ends_no_chunked_content_and_its_end_is_written_once() {
     // Upstream writes the end by an empty piece, given room for it; here an
@@ -254,6 +318,7 @@ fn an_empty_piece_ends_no_chunked_content_and_its_end_is_written_once() {
 }
 
 // Ports ureq-proto 0.7.2: parser.rs ensure_no_half_response
+/// Verifies: REQ-HTTP-2, REQ-HTTP-14. Technique: boundary. Oracle: specification.
 #[test]
 fn a_head_past_its_limit_of_fields_is_refused_and_never_read_in_part() {
     // Boundary: room for none, one, and both fields.
@@ -276,6 +341,7 @@ fn a_head_past_its_limit_of_fields_is_refused_and_never_read_in_part() {
 }
 
 // Ports ureq-proto 0.7.2: parser.rs error_on_invalid_status_code, boundary_status_codes_parse
+/// Verifies: REQ-HTTP-1. Technique: boundary. Oracle: specification.
 #[test]
 fn a_status_from_one_hundred_to_five_hundred_and_ninety_nine_is_read_and_no_other() {
     // Boundary: the first and last status RFC 9110 section 15 defines, one
@@ -296,6 +362,7 @@ fn a_status_from_one_hundred_to_five_hundred_and_ninety_nine_is_read_and_no_othe
 }
 
 // Ports ureq-proto 0.7.2: parser.rs error_on_too_long_header_name
+/// Verifies: REQ-HTTP-2. Technique: boundary. Oracle: specification.
 #[test]
 fn a_field_s_name_is_read_to_its_line_s_limit_and_refused_one_byte_past_it() {
     // Boundary: a name that fills its line, and one a byte longer; upstream
@@ -320,6 +387,7 @@ fn a_field_s_name_is_read_to_its_line_s_limit_and_refused_one_byte_past_it() {
 }
 
 // Ports ureq-proto 0.7.2: parser.rs error_on_invalid_authority
+/// Verifies: REQ-HTTP-3, REQ-HTTP-5, REQ-HTTP-15. Technique: partition. Oracle: specification.
 #[test]
 fn a_target_with_a_byte_no_uri_holds_is_refused_and_no_form_its_method_takes_either() {
     // Partition: a `"` -- no byte of a URI (RFC 3986 section 2) -- refused
@@ -343,6 +411,7 @@ fn a_target_with_a_byte_no_uri_holds_is_refused_and_no_form_its_method_takes_eit
 }
 
 // Ports ureq-proto 0.7.2: ext.rs has_is_case_insensitive, has_finds_element_in_list, has_across_repeated_lines, has_no_partial_or_wrong_header_match, has_expect_100_is_case_insensitive
+/// Verifies: REQ-HTTP-7. Technique: partition. Oracle: specification.
 #[test]
 fn a_listed_element_is_found_in_any_case_in_any_field_of_its_name_and_nowhere_else() {
     // Partition of RFC 9110 section 5.6.1's lists: one element in another
@@ -416,6 +485,8 @@ fn a_listed_element_is_found_in_any_case_in_any_field_of_its_name_and_nowhere_el
     }
 }
 
+/// Verifies: REQ-HTTP-13. Technique: partition, metamorphic.
+/// Oracle: relation (a byte at a time reads as the whole).
 #[test]
 fn a_content_reads_the_same_whole_and_a_byte_at_a_time_by_each_framing() {
     // Partition of the delimitations; metamorphic over the input's
@@ -465,6 +536,7 @@ fn a_content_reads_the_same_whole_and_a_byte_at_a_time_by_each_framing() {
     }
 }
 
+/// Verifies: REQ-HTTP-8, REQ-HTTP-11, REQ-HTTP-13. Technique: partition. Oracle: specification.
 #[test]
 fn a_reading_names_where_its_content_lies_in_its_input_and_copies_nothing() {
     // Each piece's range lies within the bytes it took, past the framing
@@ -511,6 +583,7 @@ fn a_reading_names_where_its_content_lies_in_its_input_and_copies_nothing() {
     );
 }
 
+/// Verifies: REQ-HTTP-12. Technique: partition. Oracle: specification.
 #[test]
 fn trailers_are_kept_apart_from_the_content_and_frame_nothing() {
     // Fields of a trailer section are never merged into the head (RFC 9110
@@ -541,6 +614,7 @@ fn trailers_are_kept_apart_from_the_content_and_frame_nothing() {
     assert_eq!(none, Fields::default());
 }
 
+/// Verifies: REQ-HTTP-12. Technique: partition. Oracle: specification.
 #[test]
 fn a_trailer_that_frames_routes_or_rules_the_connection_is_refused_read_or_written() {
     // Partition: each field that frames a message, rules its connection or
@@ -584,6 +658,7 @@ fn a_trailer_that_frames_routes_or_rules_the_connection_is_refused_read_or_writt
     }
 }
 
+/// Verifies: REQ-HTTP-11, REQ-HTTP-12, REQ-HTTP-14. Technique: boundary. Oracle: specification.
 #[test]
 fn the_content_s_limits_hold_at_their_boundaries() {
     // Boundary of each limit: at it read, one past it refused -- a length
@@ -627,6 +702,8 @@ fn the_content_s_limits_hold_at_their_boundaries() {
     );
 }
 
+/// Verifies: REQ-HTTP-9, REQ-HTTP-11, REQ-HTTP-12, REQ-HTTP-14. Technique: partition, syntax.
+/// Oracle: specification.
 #[test]
 fn every_malformed_framing_is_refused_by_its_own_variant_wherever_it_stands() {
     // Partition of RFC 9112 section 7's faults, a line ended or not yet,
@@ -685,6 +762,7 @@ fn every_malformed_framing_is_refused_by_its_own_variant_wherever_it_stands() {
     assert_eq!(cut.read(b"Wiki"), Err(Malformed::Truncated));
 }
 
+/// Verifies: REQ-HTTP-11. Technique: syntax, partition. Oracle: specification.
 #[test]
 fn a_chunk_s_size_is_read_in_either_case_and_its_extensions_by_their_grammar() {
     // Partition of RFC 9112 section 7.1.1's extensions: a name alone, white
@@ -718,6 +796,7 @@ fn a_chunk_s_size_is_read_in_either_case_and_its_extensions_by_their_grammar() {
     assert_eq!(digits, [Err(Malformed::ChunkEnd), Ok(15), Ok(15)]);
 }
 
+/// Verifies: REQ-HTTP-8, REQ-HTTP-12, REQ-HTTP-13. Technique: partition. Oracle: specification.
 #[test]
 fn content_is_written_as_its_framing_frames_it_and_never_past_its_length() {
     // Partition of the writer's framings and ends: chunks with trailers,
@@ -771,6 +850,7 @@ fn content_is_written_as_its_framing_frames_it_and_never_past_its_length() {
     assert_eq!(out, b"hellohelx");
 }
 
+/// Verifies: REQ-HTTP-31. Technique: partition. Oracle: specification.
 #[test]
 fn every_refusal_says_what_it_refuses() {
     for (why, says) in [
@@ -985,6 +1065,8 @@ const CONTENT_RULES: &[ContentRule] = &[
     ),
 ];
 
+/// Verifies: REQ-HTTP-9, REQ-HTTP-11, REQ-HTTP-12, REQ-HTTP-14. Technique: syntax, partition.
+/// Oracle: specification.
 #[test]
 fn hyper_s_rules_of_decoding_a_content_are_held_to_the_strict_reading() {
     for &(id, delimitation, input, expected) in CONTENT_RULES {
@@ -997,6 +1079,7 @@ fn hyper_s_rules_of_decoding_a_content_are_held_to_the_strict_reading() {
     }
 }
 
+/// Verifies: REQ-HTTP-11, REQ-HTTP-12, REQ-HTTP-14. Technique: boundary. Oracle: specification.
 #[test]
 fn hyper_s_limits_of_a_content_are_held_by_atomos_s_own() {
     // Boundary of each limit, at it and one past it: the extensions over
@@ -1056,6 +1139,7 @@ fn hyper_s_limits_of_a_content_are_held_by_atomos_s_own() {
     }
 }
 
+/// Verifies: REQ-HTTP-14. Technique: boundary. Oracle: specification.
 #[test]
 fn a_content_to_the_close_is_held_to_the_length_limit() {
     // MessageLimits::length bounds every content: a length and chunks, and
@@ -1078,6 +1162,7 @@ fn a_content_to_the_close_is_held_to_the_length_limit() {
     assert_eq!(long.read(b"x"), Err(Malformed::Long { most: 8 }));
 }
 
+/// Verifies: REQ-HTTP-11, REQ-HTTP-14. Technique: boundary. Oracle: specification.
 #[test]
 fn a_chunk_s_extensions_are_counted_from_its_size_s_last_digit() {
     // MessageLimits::extension counts each chunk's extensions from its
@@ -1125,9 +1210,22 @@ fn failed(why: &dyn std::error::Error) -> TestCaseError {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
+    // Ports ureq-proto 4c4ba58 (main, after 0.7.3): its client's and server's
+    // tests of a chunked body written while the output was full.
+    /// Verifies: REQ-HTTP-13. Technique: property, metamorphic. Oracle: relation (a
+    /// round trip, the same whatever the cuts).
+    ///
+    /// Upstream's encoder, writing into a caller's slice, ended a chunked
+    /// body with its last chunk when the slice was full and data still
+    /// came; atomos's writes into a growing `Vec` and writes nothing for no
+    /// data, so a content written in any pieces -- empty ones drawn as
+    /// often as others -- reads back whole.
     #[test]
     fn any_content_written_by_its_framing_reads_back_the_same_in_any_splits(
-        pieces in proptest::collection::vec(proptest::collection::vec(any::<u8>(), 0..64), 0..8),
+        pieces in proptest::collection::vec(
+            prop_oneof![Just(Vec::new()), proptest::collection::vec(any::<u8>(), 1..64)],
+            0..8,
+        ),
         trailers in proptest::collection::vec((trailer_name(), value()), 0..4),
         chunked in any::<bool>(),
         cuts in proptest::collection::vec(any::<proptest::sample::Index>(), 0..8),

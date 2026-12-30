@@ -135,7 +135,9 @@ atomos-instance-listener = { path = "../crates/atomos-instance-listener" }
 # tests (`read_ci_test_log`, decision 0259 §9), the sanitizers'
 # reports, their runs' record and their finds (`read_sanitizer_report`,
 # `read_sanitizer_finds`, decision 0259 §10), and what the coverage
-# stage's settlement reads (`read_coverage`, measurement 0243).
+# stage's settlement reads (`read_coverage`, measurement 0243), and what
+# the selection of tests by the functions they ran reads
+# (`read_selection_inputs`, roadmap M0.614).
 atomos-ci = { path = "../crates/atomos-ci" }
 # A person's software's coverage, LCOV's tracefile and V8's JSON, as the
 # coverage run of `atomos test` reads them (`read_lcov`, `read_v8_coverage`;
@@ -291,6 +293,9 @@ atomos-fat = { path = "../crates/atomos-fat" }
 # The append form of a program's state, its records read raw and with
 # each CRC-32C taken anew (`read_appended`, §5d rule 52).
 atomos-append = { path = "../crates/atomos-append" }
+# A shell pattern matched against a name as every pattern of atomos is
+# (`check_shell_pattern`, roadmap M0.560).
+atomos-fnmatch = { path = "../crates/atomos-fnmatch" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 # What an image declares its installation lays out, which atomos Setup's
@@ -2535,6 +2540,10 @@ name = "list_git_index"
 path = "targets/list_git_index.rs"
 
 [[bin]]
+name = "read_selection_inputs"
+path = "targets/read_selection_inputs.rs"
+
+[[bin]]
 name = "read_ci_command"
 path = "targets/read_ci_command.rs"
 
@@ -3385,6 +3394,10 @@ path = "targets/drive_acme_server.rs"
 [[bin]]
 name = "check_tsv_table"
 path = "targets/check_tsv_table.rs"
+
+[[bin]]
+name = "check_shell_pattern"
+path = "targets/check_shell_pattern.rs"
 
 [[bin]]
 name = "read_user_directories"
