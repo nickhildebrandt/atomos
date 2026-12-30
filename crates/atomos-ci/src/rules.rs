@@ -1015,7 +1015,9 @@ mod tests {
         (
             "docs/specification/sources.md",
             "# Sources\n\n| Source | Newest amendment | Status | Yields |\n| --- | --- | --- | --- |\n\
-             | Q-1 | - | in force | none: a fixture |\n",
+             | Q-1 | - | in force | none: a fixture |\n\n## Cited standards\n\n\
+             | Standard | Edition | State | Checked |\n| --- | --- | --- | --- |\n\
+             | RFC 9846 | 2026-07 | current | 2026-12-01 |\n",
         ),
         (
             "crates/atomos-modules/src/time.rs",

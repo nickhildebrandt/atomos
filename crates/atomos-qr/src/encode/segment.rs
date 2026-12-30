@@ -4,7 +4,7 @@
 //! rather than a panic, the structured append header, and the ECI designator
 //! taken from a character set rather than any number are atomos's own.
 //!
-//! The segments of a symbol's data written (ISO/IEC 18004:2015 sections
+//! The segments of a symbol's data written (ISO/IEC 18004:2024 sections
 //! 7.4 and 8): each a four-bit mode indicator, a character count whose
 //! length the mode and the version decide, and its characters -- the same
 //! modes, counts and character set the reader reads them by.
@@ -127,7 +127,7 @@ impl Segment {
         }
     }
 
-    /// The structured append header of `part` (section 8.2): its place and
+    /// The structured append header of `part` (sections 8.1 to 8.3): its place and
     /// the parts less one in four bits each, the message's parity in
     /// eight. It is the first segment of a symbol's data, or none.
     ///
@@ -245,7 +245,7 @@ mod tests {
     /// Verifies: REQ-QR-9. Technique: partition. Oracle: specification.
     #[test]
     fn a_numeric_segment_writes_the_standard_s_example() {
-        // ISO/IEC 18004:2015 section 7.4.4: "01234567" at version 1 is
+        // ISO/IEC 18004:2024 section 7.4.4: "01234567" at version 1 is
         // 0001 0000001000 0000001100 0101011001 1000011.
         let segment = Segment::numeric(b"01234567").expect("digits");
         assert_eq!(
@@ -306,7 +306,7 @@ mod tests {
     /// Verifies: REQ-QR-9. Technique: boundary. Oracle: specification.
     #[test]
     fn a_structured_append_header_holds_place_parts_and_parity() {
-        // Section 8.2: the fourth of sixteen parts, parity 0x5A: 0011
+        // Sections 8.1 to 8.3: the fourth of sixteen parts, parity 0x5A: 0011
         // 0011 1111 01011010.
         let part = Part {
             index: 3,

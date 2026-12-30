@@ -113,7 +113,7 @@ of application protocols, never an address family.
 | `fcm` | Google's push notification service | tcp/5228 | tcp/5228 | push | Firebase Cloud Messaging | ordinary |
 | `dns` | DNS | udp/53, tcp/53 | tcp/53, udp/53 | infrastructure | RFC 1035, RFC 7766 | no business there: DNS, which the internet uses to amplify floods at others with forged questions |
 | `dhcp` | DHCP | udp/67 | tcp/67, udp/67, tcp/68, udp/68 | infrastructure | RFC 2131 | no business there: DHCP, which hands out a network's addresses and has nobody to serve outside it |
-| `dhcpv6` | DHCPv6 | udp/547 | tcp/546, udp/546, tcp/547, udp/547 | infrastructure | RFC 8415 | no business there: DHCPv6, which hands out a network's addresses and has nobody to serve outside it |
+| `dhcpv6` | DHCPv6 | udp/547 | tcp/546, udp/546, tcp/547, udp/547 | infrastructure | RFC 9915 | no business there: DHCPv6, which hands out a network's addresses and has nobody to serve outside it |
 | `ntp` | NTP | udp/123 | tcp/123, udp/123 | infrastructure | RFC 5905 | no business there: a clock, which the internet uses to amplify floods at others with forged questions |
 | `ntske` | NTS's key establishment | tcp/4460 | tcp/4460 | infrastructure | RFC 8915 | no business there: a clock's key establishment, which only the clients of the network's own clock need |
 | `postgresql` | PostgreSQL's frontend and backend protocol | tcp/5432 | tcp/5432, udp/5432 | database | PostgreSQL's protocol | no business there: a database, against which the internet's scanners try every password and every flaw anybody has found |

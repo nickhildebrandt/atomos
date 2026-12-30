@@ -16,13 +16,14 @@
 //! columns after the id and the requirement, its source, status, quality
 //! key, level and verification (`rulebook`).
 //!
-//! This module is the book's one reader: the three rules of this crate that
-//! hold the book (`pages`, `levels`, `sources`) and the
+//! This module is the book's one reader: the four rules of this crate that
+//! hold the book (`pages`, `levels`, `sources`, `cited`) and the
 //! [`requirements`] the traceability check (M0.131) reads are all read
 //! here. The words a cell may hold are CONTRIBUTING's own -- the quality
 //! keys of §7a rule 13's table and the techniques of rule 6's -- read from
 //! the tree, so that the book and the rules it follows are never two lists.
 
+pub mod cited;
 pub(crate) mod levels;
 pub(crate) mod pages;
 pub(crate) mod rulebook;
@@ -38,8 +39,8 @@ pub(crate) const DIRECTORY: &str = "docs/specification/";
 /// The README: the areas and the levels by path.
 pub(crate) const README: &str = "docs/specification/README.md";
 
-/// The inventory of sources.
-pub(crate) const SOURCES: &str = "docs/specification/sources.md";
+/// The inventory of sources, and of the standards the book cites.
+pub const SOURCES: &str = "docs/specification/sources.md";
 
 /// The rules the book follows.
 pub(crate) const CONTRIBUTING: &str = "CONTRIBUTING.md";
@@ -306,7 +307,8 @@ impl Reference {
     /// Whether it names a record: a decision or a measurement, a question,
     /// an entry of decided.md, a roadmap row, a paragraph of CONTRIBUTING,
     /// the rulebook or an escape, or links to one of the files that hold
-    /// them -- not a requirement, a path of code or another page.
+    /// them -- not a requirement, a path of code, a standard or another
+    /// page.
     pub(crate) fn is_record(&self) -> bool {
         match self {
             Self::Requirement(_) | Self::Path(_) => false,
@@ -504,6 +506,18 @@ pub(crate) struct Index<'t> {
     requirements: BTreeSet<String>,
 }
 
+/// The ids of the rows of the roadmap's milestones `tree` holds: what a
+/// reference to a row resolves against, and what carries a move.
+pub(crate) fn milestones(tree: &Tree) -> BTreeSet<String> {
+    text(tree, atomos_roadmap::PATH).map_or_else(BTreeSet::new, |text| {
+        atomos_roadmap::rows(&text)
+            .into_iter()
+            .filter(|row| row.part == atomos_roadmap::Part::Milestones)
+            .map(|row| row.id.to_owned())
+            .collect()
+    })
+}
+
 /// The first cells of the table rows of the text at `path` above
 /// where the tree holds it.
 fn first_cells(tree: &Tree, path: &str) -> BTreeSet<String> {
@@ -541,13 +555,7 @@ impl<'t> Index<'t> {
             tree,
             questions: first_cells(tree, "docs/QUESTIONS.md"),
             decided: headings("docs/planning/decided.md", "## "),
-            rows: text(tree, atomos_roadmap::PATH).map_or_else(BTreeSet::new, |text| {
-                atomos_roadmap::rows(&text)
-                    .into_iter()
-                    .filter(|row| row.part == atomos_roadmap::Part::Milestones)
-                    .map(|row| row.id.to_owned())
-                    .collect()
-            }),
+            rows: milestones(tree),
             sections: heading_words(CONTRIBUTING, "## "),
             subsections: headings(CONTRIBUTING, "### "),
             escapes: first_cells(tree, "docs/escapes.md"),

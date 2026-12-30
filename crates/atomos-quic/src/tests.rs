@@ -1011,7 +1011,7 @@ mod handshake {
     /// Verifies: REQ-QUIC-8. Technique: scenario. Oracle: relation.
     ///
     /// Both ends of a connection export the same keying material for the same
-    /// label and context (RFC 8446 section 7.5).
+    /// label and context (RFC 9846 section 7.5).
     #[test]
     fn both_ends_export_the_same_keying_material_for_the_same_label_and_context() {
         const LABEL: &str = "test_label";

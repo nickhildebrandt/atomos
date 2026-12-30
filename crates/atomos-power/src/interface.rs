@@ -164,7 +164,7 @@ fn is_application(name: &str) -> bool {
 }
 
 /// Whether `character` is not shown as itself, or breaks the line: every
-/// character of Unicode 16's general categories Cf (format), Zl and Zp
+/// character of Unicode 18.0's general categories Cf (format), Zl and Zp
 /// (line and paragraph separator), and of its property
 /// `Default_Ignorable_Code_Point` (DerivedCoreProperties.txt) -- the
 /// bidirectional controls, invisible joiners, the Hangul fillers, the

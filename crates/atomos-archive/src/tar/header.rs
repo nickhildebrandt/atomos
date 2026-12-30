@@ -83,7 +83,7 @@ mod tests {
     use super::{Block, most};
 
     /// A written block holds each field where ustar puts it, and its
-    /// checksum sums it: POSIX.1-2001's ustar Interchange Format -- the
+    /// checksum sums it: POSIX.1-2024's ustar Interchange Format -- the
     /// fields' places, octal numbers ended by a NUL, the checksum the
     /// unsigned sum of the block with its own field counted as spaces.
     #[test]

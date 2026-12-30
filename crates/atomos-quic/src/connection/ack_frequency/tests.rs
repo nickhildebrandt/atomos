@@ -6,7 +6,8 @@
 //! The tests of the ACK delay asked of the peer: never below the peer's
 //! `min_ack_delay`, even where that lies above the round trip; and of the
 //! `ACK_FREQUENCY` frames the peer sends: an old one ignored, one asking a
-//! delay below the timer's granularity refused.
+//! delay below the timer's granularity refused, and one asking 2^14
+//! milliseconds or more refused too, a test of atomos's own.
 
 use crate::connection::ack_frequency::AckFrequencyState;
 use crate::connection::spaces::PacketSpace;
@@ -121,4 +122,28 @@ fn an_ack_delay_asked_below_the_timer_granularity_is_a_protocol_violation() {
         Ok(true)
     );
     assert_eq!(state.max_ack_delay, TIMER_GRANULARITY);
+}
+
+/// Verifies: REQ-QUIC-18. Technique: boundary. Oracle: specification.
+///
+/// A delay asked of 2^14 milliseconds or more is a `PROTOCOL_VIOLATION`
+/// (draft-ietf-quic-ack-frequency-14 section 4); the frame counts it in
+/// microseconds, so 16,384,000 is the first refused, and the microsecond
+/// below it is taken.
+#[test]
+fn an_ack_delay_asked_of_two_to_the_fourteen_milliseconds_or_more_is_a_protocol_violation() {
+    let mut state = AckFrequencyState::new(Duration::from_millis(25));
+    let mut pending_acks = PacketSpace::new(Instant::now()).pending_acks;
+    assert_eq!(
+        state.ack_frequency_received(&ack_frequency_frame(0, 16_383_999), &mut pending_acks),
+        Ok(true)
+    );
+    assert_eq!(state.max_ack_delay.as_micros(), 16_383_999);
+    assert_eq!(
+        state
+            .ack_frequency_received(&ack_frequency_frame(1, 16_384_000), &mut pending_acks)
+            .map_err(|error| error.code),
+        Err(TransportErrorCode::PROTOCOL_VIOLATION)
+    );
+    assert_eq!(state.max_ack_delay.as_micros(), 16_383_999);
 }

@@ -27,7 +27,7 @@
 //! OpenSSL keeps the pre-shared key's own mode without a key exchange
 //! (`psk_ke`) off unless asked (`SSL_OP_ALLOW_NO_DHE_KEX`, which this module
 //! never sets), so every handshake is `psk_dhe_ke`: the key and a fresh key
-//! exchange together (RFC 8446 section 4.2.9).
+//! exchange together (RFC 9846 section 4.3.9).
 //!
 //! # The callbacks
 //!
@@ -70,7 +70,7 @@ pub enum Role {
 }
 
 /// The TLS 1.3 cipher suite a context negotiates, its only one: the one
-/// AES-256-GCM with SHA-384 (RFC 8446 appendix B.4), which a QUIC
+/// AES-256-GCM with SHA-384 (RFC 9846 appendix B.4), which a QUIC
 /// connection's packets are then protected with (RFC 9001 section 5.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CipherSuite {
@@ -94,7 +94,7 @@ impl CipherSuite {
     }
 
     /// The length of its hash's output, which a pre-shared key of the suite
-    /// is bound to (RFC 8446 section 4.2.11).
+    /// is bound to (RFC 9846 section 4.3.11).
     fn hash_length(self) -> c_int {
         match self {
             CipherSuite::Aes256GcmSha384 => 48,
@@ -197,7 +197,7 @@ pub enum Progress {
 #[derive(Debug, thiserror::Error)]
 #[error("the QUIC handshake failed{}: {errors}", .alert.map_or_default(|alert| format!(" with the alert {alert}")))]
 pub struct HandshakeFailed {
-    /// The TLS alert (RFC 8446 section 6), which QUIC sends as the error
+    /// The TLS alert (RFC 9846 section 6), which QUIC sends as the error
     /// code 0x0100 plus it (RFC 9001 section 4.8).
     pub alert: Option<u8>,
     /// OpenSSL's errors.
@@ -619,7 +619,7 @@ impl QuicTls {
     /// or is complete. Once complete, it reads the messages TLS sends after a
     /// handshake. One call takes one level's bytes, as QUIC hands them on once
     /// it has decrypted a packet: TLS 1.3 refuses a message that spans a change
-    /// of keys (RFC 8446 section 5.1), and so does OpenSSL, as a record it was
+    /// of keys (RFC 9846 section 5.1), and so does OpenSSL, as a record it was
     /// lent across a change of level is never released.
     ///
     /// # Errors
@@ -722,7 +722,7 @@ impl QuicTls {
 
     /// `SSL_export_keying_material()` (`openssl/tls1.h`): fills `out` with
     /// keying material exported from the session under `label` and `context`
-    /// (RFC 8446 section 7.5, [`SslRef::export_keying_material`]) -- once the
+    /// (RFC 9846 section 7.5, [`SslRef::export_keying_material`]) -- once the
     /// handshake is complete, and refused before: OpenSSL alone would export at
     /// a server as soon as its own Finished is written, before the client's
     /// Finished was read and checked.

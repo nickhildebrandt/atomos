@@ -915,10 +915,11 @@ mod tests {
 
     /// Verifies: REQ-CI-26. Technique: partition. Oracle: reference.
     /// The digest is the first sixteen hexadecimal digits of the SHA-256 of
-    /// the text: FIPS 180-4's known answer for "abc", and the empty text's.
+    /// the text: FIPS 180-2's known answer for "abc" (B.1; 180-4 prints none),
+    /// and the empty text's.
     #[test]
     fn the_digest_is_sha_256_s_first_sixteen_digits() {
-        // FIPS 180-4's "abc", and the empty text's, in the order asked.
+        // FIPS 180-2's "abc", and the empty text's, in the order asked.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let made = directory.path().join("digests");
         assert_eq!(

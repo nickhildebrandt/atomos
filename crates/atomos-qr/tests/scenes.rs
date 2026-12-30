@@ -96,7 +96,7 @@ fn a_damaged_symbol_is_mended_by_reed_solomon() {
 /// Verifies: REQ-QR-4. Technique: scenario, partition (the copy around
 /// the top left pattern covered dark, as by a finger, and light, as by a
 /// sticker; the other copy covered). Oracle: specification (ISO/IEC
-/// 18004:2015 7.9: the format information in two copies).
+/// 18004:2024 7.9: the format information in two copies).
 #[test]
 fn a_symbol_with_one_copy_of_its_format_covered_reads() {
     let symbol = Symbol::fixture("version-02-quartile-alphanumeric");
@@ -466,7 +466,7 @@ fn any_symbol() -> impl Strategy<Value = Written> {
 }
 
 /// The most bytes one byte segment of `version` holds at `level` (ISO/IEC
-/// 18004:2015 table 3: a count of eight bits to version 9, of sixteen
+/// 18004:2024 table 3: a count of eight bits to version 9, of sixteen
 /// from version 10).
 fn bytes_held(version: u8, level: ErrorCorrectionLevel) -> usize {
     let count = if version < 10 { 8 } else { 16 };
@@ -797,7 +797,7 @@ fn an_outer_code_not_read_around_an_inner_one_read_is_not_said() {
 
 /// Verifies: REQ-QR-4. Technique: scenario, partition (the timing
 /// pattern along row 6 scratched dark, and the one along column 6).
-/// Oracle: specification (ISO/IEC 18004:2015 6.3.5: two timing patterns;
+/// Oracle: specification (ISO/IEC 18004:2024 5.3.5: two timing patterns;
 /// the later passes take a symbol whose other one is damaged).
 #[test]
 fn a_symbol_with_one_timing_pattern_scratched_reads() {
@@ -824,7 +824,7 @@ fn a_symbol_with_one_timing_pattern_scratched_reads() {
 
 /// Verifies: REQ-QR-4, REQ-QR-7. Technique: scenario (found by the
 /// property of two symbols side by side, run for 100 000 cases). Oracle:
-/// specification (ISO/IEC 18004:2015 6.3.5: a timing pattern alternates
+/// specification (ISO/IEC 18004:2024 5.3.5: a timing pattern alternates
 /// module by module).
 #[test]
 fn two_large_symbols_turned_by_half_a_turn_side_by_side_are_both_read() {
@@ -872,7 +872,7 @@ fn two_large_symbols_turned_by_half_a_turn_side_by_side_are_both_read() {
 /// Verifies: REQ-QR-4, REQ-QR-7. Technique: scenario (found by the
 /// property of two symbols side by side, run for 100 000 cases, and kept
 /// in `tests/scenes.proptest-regressions`). Oracle: specification (ISO/IEC
-/// 18004:2015 6.3.5: a symbol has two timing patterns).
+/// 18004:2024 5.3.5: a symbol has two timing patterns).
 #[test]
 fn two_symbols_turned_by_half_a_turn_at_the_frame_s_edge_are_both_read() {
     // Versions 39 at level Q and 23 at level H, turned by half a turn,

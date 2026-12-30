@@ -392,7 +392,7 @@ mod tests {
         assert_ne!(other_identity, identity);
     }
 
-    /// The generator of P-256 (FIPS 186-4, D.1.2.3): a point on the curve.
+    /// The generator of P-256 (SP 800-186, 3.2.1.3): a point on the curve.
     fn generator() -> (Vec<u8>, Vec<u8>) {
         let hex = |text: &str| {
             (0..text.len())

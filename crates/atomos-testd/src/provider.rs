@@ -1147,7 +1147,7 @@ pub(crate) mod tests {
             "{answered}"
         );
         // A request in the clear: what a TLS server says to what is no
-        // handshake is an alert, if anything (RFC 8446 section 6).
+        // handshake is an alert, if anything (RFC 9846 section 6).
         let clear = bound("127.0.0.1:0");
         let to = clear.listener.local_addr().expect("its address");
         std::thread::spawn(move || clear.serve());
@@ -1537,7 +1537,7 @@ pub(crate) mod tests {
         let mut back = Vec::new();
         let _ = client.read_to_end(&mut back);
         // What a TLS server says to what is no handshake is an alert, if
-        // anything (RFC 8446 section 6): never a DNS message's length.
+        // anything (RFC 9846 section 6): never a DNS message's length.
         assert!(back.is_empty() || back.first() == Some(&21), "{back:?}");
     }
 

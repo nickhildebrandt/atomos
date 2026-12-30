@@ -622,7 +622,7 @@ fn a_key_exchange_s_refusals_are_its_error_records() {
 /// answer or an Error record, and after nothing else. A client that closes
 /// in the midst of its request is told nothing: what comes after its own
 /// closure, read off the socket itself, is the end of the connection, no
-/// `close_notify` before it. Judged by the ruling and RFC 8446 section 6.1.
+/// `close_notify` before it. Judged by the ruling and RFC 9846 section 6.1.
 #[test]
 fn a_request_cut_short_by_the_client_s_closure_is_answered_with_no_closure() {
     let world = World::new(Some(&keeping(0)), ROTATED_EVERY);

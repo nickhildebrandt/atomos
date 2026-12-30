@@ -203,7 +203,7 @@ impl Errno {
     /// Whether the number says a directory that is not empty, as a call
     /// that replaces or removes one answers -- `rename(2)` onto it,
     /// `rmdir(2)`, `unlinkat(2)` with `AT_REMOVEDIR`: `EEXIST` or
-    /// `ENOTEMPTY`, POSIX.1-2017 allowing either for `rename(2)` and
+    /// `ENOTEMPTY`, POSIX.1-2024 allowing either for `rename(2)` and
     /// `rmdir(2)` alike (XFS answers a rename the first, ext4 and tmpfs the
     /// second). The one rule every caller reads it by, so that none takes
     /// one number for the refusal and the other for a failure.
@@ -249,7 +249,7 @@ impl std::fmt::Debug for Errno {
 }
 
 /// The numbers a call that replaces or removes a directory that is not
-/// empty fails with: `rename(2)` and `rmdir(2)` in POSIX.1-2017 name both,
+/// empty fails with: `rename(2)` and `rmdir(2)` in POSIX.1-2024 name both,
 /// and a file system answers either.
 const NOT_EMPTY: [Errno; 2] = [Errno::EXIST, Errno::NOTEMPTY];
 

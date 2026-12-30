@@ -510,8 +510,9 @@ mod tests {
     // name, key -- in the forms a person compares -- whether it is held,
     // and its page's length and SHA-256, so that the test knows each
     // scanner and its page. Technique: partition -- a scanner with a key
-    // and one without. Oracle: specification -- FIPS 180-4's digest of
-    // "abc", and the forms atomos-cryptography writes a key in.
+    // and one without. Oracle: specification -- FIPS 180-2's digest of
+    // "abc" (B.1; 180-4 prints none), and the forms atomos-cryptography writes
+    // a key in.
     #[test]
     fn a_scanner_standing_is_said_with_its_key_and_its_page_s_digest() {
         let named = Named {

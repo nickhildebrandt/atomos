@@ -613,7 +613,7 @@ fn the_zone_is_the_one_whose_soa_the_server_answers_with() {
 }
 
 /// What the client says first to the zone's primary, for the zone's question
-/// and for the update alike: a TLS handshake record (RFC 8446 section 5.1:
+/// and for the update alike: a TLS handshake record (RFC 9846 section 5.1:
 /// type 22, a legacy version of 3.x) -- the server here hears the record
 /// whole and answers in the clear, as a primary without TLS on the port
 /// would, and is told nothing more and said as holding no TLS (equivalence

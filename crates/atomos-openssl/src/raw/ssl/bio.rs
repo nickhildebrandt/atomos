@@ -19,7 +19,7 @@
 //! The BIO says whether its stream ended (`BIO_CTRL_EOF`): OpenSSL asks
 //! where a read brought nothing and is not to be retried, and only from
 //! the answer tells a stream that ended without the peer's `close_notify`
-//! -- a truncation, which RFC 8446 section 6.1 makes every peer announce
+//! -- a truncation, which RFC 9846 section 6.1 makes every peer announce
 //! against -- from one that failed (`SSL_R_UNEXPECTED_EOF_WHILE_READING`,
 //! `SSL_get_error(3)`). A BIO that does not answer would leave every end of
 //! its stream reading as a failure with no cause.

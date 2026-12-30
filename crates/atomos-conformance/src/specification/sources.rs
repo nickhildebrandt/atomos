@@ -26,6 +26,10 @@
 //!   the yields of that record's row, and every requirement a row yields
 //!   names the row's record, or for a paragraph of CONTRIBUTING its
 //!   section, in its Source.
+//!
+//! The section `## Cited standards` holds the table of the standards the
+//! book cites, which is no table of sources: C-SPEC-6 reads it
+//! (`cited`), and this rule every other table of the inventory.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -232,7 +236,12 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let mut findings = Vec::new();
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     let mut rows: BTreeMap<Reference, (usize, BTreeSet<&str>)> = BTreeMap::new();
-    let all = tables(&inventory);
+    // The table of cited standards is C-SPEC-6's.
+    let cited = super::cited::section(&inventory).unwrap_or_default();
+    let all: Vec<_> = tables(&inventory)
+        .into_iter()
+        .filter(|table| !cited.contains(&table.header.line))
+        .collect();
     for table in &all {
         if !table.is(&HEADER) {
             findings.push(found(
@@ -426,6 +435,8 @@ pub(crate) const RULE: Rule = Rule {
             "| CONTRIBUTING §7a \"Kinds\" | - | in force | REQ-VAULT-1 |\n",
             "| [0030](../decisions/0030-a-later-vault.md) | - | in force | none: a study with no product outcome |\n",
             "| [CONTRIBUTING, the test strategy](../../CONTRIBUTING.md) | - | in force | none: the paragraph a section's rows name |\n",
+            "\n## Cited standards\n\n| Standard | Edition | State | Checked |\n| --- | --- | --- | --- |\n",
+            "| RFC 9846 | 2026-07 | current | 2026-12-30 |\n",
         )
     )],
 };

@@ -83,7 +83,7 @@ type Pass = (f64, Evidence, Timing);
 /// patterns do ([`Placement::has_both_timing_patterns`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Timing {
-    /// Both, as a symbol has two (ISO/IEC 18004:2015 6.3.5): the first
+    /// Both, as a symbol has two (ISO/IEC 18004:2024 5.3.5): the first
     /// pass, so that the reading's refinements go first to groups a
     /// symbol's two timing patterns join, before those whose second line
     /// runs through data -- a pattern of a symbol with finder-like shapes
@@ -118,7 +118,7 @@ struct Neighbour {
 /// takes no pattern from it --, and a pattern on the modules of a symbol
 /// found joins no group said not read, nor is one said whose modules cover
 /// a finder pattern of a symbol found: the standard keeps a quiet zone of
-/// four modules around each symbol (ISO/IEC 18004:2015 6.3.8), so such a
+/// four modules around each symbol (ISO/IEC 18004:2024 5.3.8), so such a
 /// pattern is a finder-like shape of the symbol's data. A group that reads
 /// is a symbol wherever it lies -- a code printed inside another, as
 /// "double" codes are, reads through the outer one's correction.
@@ -789,8 +789,8 @@ mod tests {
     }
 
     /// Verifies: REQ-QR-4. Technique: scenario (the kept case of
-    /// `tests/round_trip.rs`). Oracle: specification (ISO/IEC 18004:2015
-    /// 6.3.5: no timing pattern runs between the shapes; 6.3.8: no other
+    /// `tests/round_trip.rs`). Oracle: specification (ISO/IEC 18004:2024
+    /// 5.3.5: no timing pattern runs between the shapes; 5.3.8: no other
     /// symbol lies on a symbol's modules).
     #[test]
     fn the_kept_case_reads_as_one_symbol_and_its_shapes_make_none() {
@@ -817,7 +817,7 @@ mod tests {
 
     /// Verifies: REQ-QR-4. Technique: partition (a symbol's three
     /// patterns, the patterns on its modules, and the evidence asked).
-    /// Oracle: specification (ISO/IEC 18004:2015 6.3.8: no other symbol
+    /// Oracle: specification (ISO/IEC 18004:2024 5.3.8: no other symbol
     /// lies on a symbol's modules; a symbol that reads is one).
     #[test]
     fn a_pattern_on_a_symbol_found_joins_only_a_group_that_must_read() {
@@ -860,7 +860,7 @@ mod tests {
     }
 
     /// Verifies: REQ-QR-4. Technique: scenario. Oracle: specification
-    /// (ISO/IEC 18004:2015 6.3.8: no other symbol lies on a symbol's
+    /// (ISO/IEC 18004:2024 5.3.8: no other symbol lies on a symbol's
     /// modules).
     #[test]
     fn the_shapes_of_a_symbol_s_data_join_no_group_once_it_is_said_not_read() {
@@ -898,7 +898,7 @@ mod tests {
     /// Verifies: REQ-QR-4. Technique: partition (a group whose modules
     /// cover a pattern of a symbol found, and the same group with none
     /// found; said not read, and read). Oracle: specification (ISO/IEC
-    /// 18004:2015 6.3.8: no other symbol lies on a symbol's modules; a
+    /// 18004:2024 5.3.8: no other symbol lies on a symbol's modules; a
     /// symbol that reads is one).
     #[test]
     fn a_group_said_not_read_is_not_taken_over_a_pattern_of_a_symbol_found_and_one_read_is() {

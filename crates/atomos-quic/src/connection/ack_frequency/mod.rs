@@ -128,7 +128,8 @@ impl AckFrequencyState {
     /// # Errors
     ///
     /// A `PROTOCOL_VIOLATION` where the delay asked is below the timer
-    /// granularity, this end's `min_ack_delay`.
+    /// granularity, this end's `min_ack_delay`, or is 2^14 milliseconds or
+    /// more (draft-ietf-quic-ack-frequency-14 section 4).
     pub(super) fn ack_frequency_received(
         &mut self,
         frame: &AckFrequency,
@@ -149,6 +150,11 @@ impl AckFrequencyState {
                 "Requested Max Ack Delay in ACK_FREQUENCY frame is less than min_ack_delay",
             ));
         }
+        if max_ack_delay >= MAX_ACK_DELAY_LIMIT {
+            return Err(TransportError::PROTOCOL_VIOLATION(
+                "Requested Max Ack Delay in ACK_FREQUENCY frame is 2^14 ms or more",
+            ));
+        }
         self.max_ack_delay = max_ack_delay;
 
         pending_acks.set_ack_frequency_params(frame);
@@ -156,6 +162,12 @@ impl AckFrequencyState {
         Ok(true)
     }
 }
+
+/// The first delay no `max_ack_delay` may be: 2^14 milliseconds (RFC 9000
+/// section 18.2). An `ACK_FREQUENCY` frame carries its Requested Max Ack
+/// Delay in microseconds, and one of this or more is a `PROTOCOL_VIOLATION`
+/// (draft-ietf-quic-ack-frequency-14 section 4).
+const MAX_ACK_DELAY_LIMIT: Duration = Duration::from_millis(1 << 14);
 
 /// The largest relative difference between the `max_ack_delay` asked last
 /// and the one wanted now before a new one is asked, where the peer has the

@@ -141,7 +141,7 @@ pub enum Standard {
     /// `acmeIdentifier`, the qualifying data `device-attest-01`'s
     /// attestation is made over -- not in what is hashed.
     AcmeKeyAuthorization,
-    /// RFC 8446, section 4.4.1: a TLS 1.3 handshake's transcript hash, the
+    /// RFC 9846, section 4.1: a TLS 1.3 handshake's transcript hash, the
     /// digest of its messages so far -- the empty transcript's included,
     /// which a pre-shared key's binder key is expanded over (section 7.1)
     /// -- under a suite whose hash is SHA-256 ([`transcript`]).
@@ -456,7 +456,7 @@ pub fn tpm(hash: Sha2, of: TpmDigest, bytes: &[u8]) -> Vec<u8> {
     }
 }
 
-/// RFC 8446, section 4.4.1: a TLS 1.3 handshake's transcript hash, the
+/// RFC 9846, section 4.1: a TLS 1.3 handshake's transcript hash, the
 /// digest of `messages` by the hash of its suite, `suite`, at once:
 /// [`Standard::Tls13Transcript`] where that is SHA-256, the same digest by
 /// SHA-384 or SHA-512 where the suite names one -- as the link's suite does
@@ -890,7 +890,7 @@ mod tests {
         assert_eq!(out.len(), 8 + large.len() + 6);
     }
 
-    /// FIPS 180-2's examples, B.1 and B.2, and the empty input's.
+    /// FIPS 180-2's examples, B.1 and B.2 (180-4 prints none), and the empty input's.
     const KNOWN: [(&[u8], &str); 3] = [
         (
             b"",
@@ -943,8 +943,8 @@ mod tests {
 
     /// Verifies: a TLS 1.3 transcript hash is taken by its suite's hash.
     /// Technique: known answer, each hash a suite names, over the empty
-    /// transcript and three bytes. Oracle: FIPS 180-2's SHA-256 (B.1 and the
-    /// empty input's) and FIPS 180-4's SHA-384 and SHA-512 of the same.
+    /// transcript and three bytes. Oracle: FIPS 180-2's examples for "abc"
+    /// (B.1, D.1, C.1; 180-4 prints none) and the empty input's digests.
     #[test]
     fn a_transcript_is_hashed_by_its_suite_s_hash() {
         use crate::policy::Digest;
@@ -1238,7 +1238,7 @@ mod tests {
     fn a_framed_digest_is_the_sha256_of_each_field_after_its_length() {
         // Technique: known answer; oracle: the framing as specified --
         // every field, the domain first, as its length in eight bytes, least
-        // significant first, then its bytes -- fed to FIPS 180-2's SHA-256.
+        // significant first, then its bytes -- fed to FIPS 180-4's SHA-256.
         let mut written = Vec::new();
         for field in [&b"atomos test"[..], b"ab", b"", b"c"] {
             written.extend_from_slice(&(field.len() as u64).to_le_bytes());
@@ -1333,7 +1333,7 @@ mod tests {
         }
     }
 
-    /// FIPS 180-2's "abc" under each other digest here, and RFC 1321's.
+    /// FIPS 180-2's "abc" (180-4 prints none) under each other digest here, and RFC 1321's.
     #[test]
     fn every_other_digest_gives_its_known_answer_for_abc() {
         for (digest, expected, word) in [
@@ -1391,7 +1391,7 @@ mod tests {
     /// Technique: known answer, FIPS 180-2's example C.1, and a breaker --
     /// the same pin over other bytes; oracle: FIPS 180-2's SHA-512, which a
     /// content digest of SHA-512 and a pin read back both are, and a pin
-    /// that names "abc" and nothing else.
+    /// that names "abc" and nothing else. FIPS 180-4 prints no examples.
     #[test]
     fn a_sha512_of_content_and_a_pin_give_fips_180_2_s_known_answer() {
         let expected = "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a\
@@ -1407,7 +1407,7 @@ mod tests {
 
     /// Each checksum's known answers: RFC 1321's suite (A.5) for MD5, and
     /// FIPS 180-2's examples (B.1, B.2; A.1, A.2 for SHA-1; C.1, C.2 for
-    /// SHA-512) with the empty input's for the SHA family.
+    /// SHA-512; FIPS 180-4 prints none) with the empty input's for the SHA family.
     const CHECKSUMS: [(Checksum, &[u8], &str); 11] = [
         (Checksum::Md5, b"", "d41d8cd98f00b204e9800998ecf8427e"),
         (Checksum::Md5, b"abc", "900150983cd24fb0d6963f7d28e17f72"),

@@ -588,7 +588,7 @@ const WHOLE: &str = concat!(
     "| :--- | --- | --- | --- | --- | ---: |\n",
     "| Kernel interfaces | epoll | [decision 0001](../decisions/0001-a.md) | io_uring (0001), `poll(2)` | none | 2026-12-24 |\n",
     "| Storage and compression | squashfs | [measurement 0002](../measurements/0002-b.md#answer), Q-3 | EROFS (0002 and Q-3) | M1.2 | 2026-12-24 |\n",
-    "| TLS and HTTP | TLS 1.3 | Q-3 | TLS 1.2 (RFC 8446) | none | 2026-12-24 |\n",
+    "| TLS and HTTP | TLS 1.3 | Q-3 | TLS 1.2 (RFC 5246) | none | 2026-12-24 |\n",
     "| Network | cubic | none | BBR | M1.2, M1.3 | 2026-12-24 |\n",
     "| Journal and logs | journald | Q-3 | syslog | none | 2026-12-24 |\n",
     "| Image format and updates | slots | Q-3 | deltas | none | 2026-12-24 |\n",

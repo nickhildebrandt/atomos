@@ -23,10 +23,18 @@ of 2026-12-26 on train M's finding: the tickets taken out again -- see the
 two amendments after it; block tlscontext, 2026-12-26 (adoptedoptimise, the
 owner's rule of 2026-12-26 12:00): a context starts from no store and takes
 no compressed certificate, and the machine's roots are looked up by their
-hashed names -- see the amendment before the last; and the owner's ruling
+hashed names -- see [its
+amendment](#amendment-2026-12-26-block-tlscontext-what-a-context-starts-from);
+the owner's ruling
 D-20261224-1413-3, carried by block trustedlistport: a fourth class of the
 binding's algorithms,
-`Verified` -- see the last amendment
+`Verified` -- see [its
+amendment](#amendment-2026-12-28-block-trustedlistport-what-is-verified-and-never-made);
+and the coordinator's ruling of 2026-12-29 16:17 on norms-r1 (D1): the
+closure's departure from RFC 9846 section 6.1 named, the cut kept, and
+the proof no longer citing the clause as support -- see [the
+amendment of
+2026-12-30](#amendment-2026-12-30-block-normeditions2-the-edition-of-rfc-9846-and-where-the-closure-departs-from-it)
 
 ## Context
 
@@ -389,11 +397,14 @@ record layer never learnt that its stream had ended, and reported
 `SSL_ERROR_SYSCALL` with an empty queue, which the binding read as the end.
 With the BIO answering `BIO_CTRL_EOF`, OpenSSL itself reports every such cut
 as `SSL_R_UNEXPECTED_EOF_WHILE_READING` (SSL_get_error(3), OpenSSL 3.0 and
-later). RFC 8446 section 6.1: each party must send `close_notify` before it
-closes its write side; an end without it is the truncation the alert
-exists to expose. The update report's receiver read such a stream to its
-end (`atomos-cli`, `publish/receiver.rs`), and updates are security under
-Q-643.
+later). RFC 9846 section 6.1 (RFC 8446's, when this was written) gives the
+alert its meaning: unless a party has sent an error alert, it sends
+`close_notify` before it closes its write side, so an end without either is
+the truncation the alert exists to expose. The clause gives the alert its
+meaning and does not support the closure rule below, which departs from it
+where a connection fails (amendment of 2026-12-30). The update report's
+receiver read such a stream to its end (`atomos-cli`,
+`publish/receiver.rs`), and updates are security under Q-643.
 
 **The rule, at its root, in `atomos-openssl`.** The stream's BIO answers
 `BIO_CTRL_EOF` once a read of its stream brought nothing. OpenSSL's
@@ -804,3 +815,62 @@ under OS-3, as every setter of a key's context before it, and the fence
 test lists the three `Verified` rows by name. ECDSA's signature is written
 in DER by `atomos-cryptography`'s own writer in safe Rust, so that
 `ECDSA_SIG_*` stays outside the binding.
+
+## Amendment (2026-12-30, block normeditions2): the edition of RFC 9846, and where the closure departs from it
+
+**The edition.** RFC 9846 (July 2026) obsoletes RFC 8446 as TLS 1.3's
+specification, and atomos cites the newest edition (block normeditions).
+This record's citations of RFC 8446 by section read in RFC 9846 as follows;
+each keeps its number:
+
+- The proof in the amendment of 2026-12-23, "RFC 8446 section 6.1": RFC
+  9846 section 6.1, "Closure Alerts". Corrected in place, below.
+- The oracle of that amendment's tests, "RFC 8446 sections 5.2 and 6.1":
+  RFC 9846 sections 5.2, "Record Payload Protection", and 6.1. Left as
+  written. It judges the reader -- the peer's `close_notify` alone reads as
+  the end, and every other end is `Truncated` -- which is what section 6.1
+  gives the alert to mean, and the test itself
+  (`crates/atomos-openssl/src/raw/ssl/tests.rs`, `mod end`) names RFC 9846
+  already.
+- The tickets' amendment of 2026-12-25, "RFC 8446 appendix C.4": RFC 9846
+  appendix C.4, now titled "Client and Server Tracking Prevention", whose
+  rule that a server issues a new ticket with every connection is
+  unchanged. Left as written; the code it describes was taken out on
+  2026-12-26.
+
+**The closure departs from RFC 9846 section 6.1.** The clause requires
+each party to send `close_notify` before it closes its write side of the
+connection, unless it has sent an error alert already. The rule of the
+writers in the coordinator's ruling of 2026-12-23 22:42 (with D-20261223-1551,
+the amendment of 2026-12-23 above) closes "after a complete message, an
+answer or an error record, and after nothing else": a connection that
+failed after its handshake, or a peer that left before its message ended,
+is dropped with no alert at all, neither `close_notify` nor an error alert.
+Where OpenSSL finds the fault itself, in the handshake or in a record it
+cannot open, it sends its own error alert as before; the departure is the
+end atomos's code chooses. It has two reasons. OpenSSL 3.5 has no public
+call that sends an error alert after the handshake: the alert functions of
+its `ssl.h` (3.5.10) name an alert and send none. And a `close_notify`
+would present a cut as a whole end, which the strict reader above takes
+for the complete stream. By the coordinator's ruling of 2026-12-29 16:17
+on norms-r1 (D1), the cut is kept, as the safer end: the peer reads it as
+`Truncated`, never as complete. The alternative, binding OpenSSL's
+internal alert path (about a day), would take into the binding a function
+OpenSSL's headers do not offer, where this record binds a listed set of
+symbols from them. What it costs: a peer cannot tell from the end whether
+atomos's side failed or the network cut the connection; both read as a
+truncation.
+
+**Corrected in place.** The proof's sentence in the amendment of
+2026-12-23 read: "RFC 8446 section 6.1: each party must send
+`close_notify` before it closes its write side; an end without it is the
+truncation the alert exists to expose." It cited as support the clause the
+closure rule departs from, and now reads: "RFC 9846 section 6.1 (RFC
+8446's, when this was written) gives the alert its meaning: unless a party
+has sent an error alert, it sends `close_notify` before it closes its
+write side, so an end without either is the truncation the alert exists
+to expose. The clause gives the alert its meaning and does not support the
+closure rule below, which departs from it where a connection fails
+(amendment of 2026-12-30)." No other sentence of this record cites section
+6.1 for the closure: the tests' oracle above judges the reader, and the
+rule of the writers cites no clause.

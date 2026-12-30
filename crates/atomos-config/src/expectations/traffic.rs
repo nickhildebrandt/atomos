@@ -238,7 +238,7 @@ impl Clear {
             Self::Ssdp => SSDP,
             Self::Igmp => Row {
                 id: "igmp",
-                protocol: "IGMP membership reports (RFC 3376, RFC 2236), to a group of \
+                protocol: "IGMP membership reports (RFC 9776, RFC 2236), to a group of \
                            224.0.0.0/24",
                 reason: "how a machine tells the link's switches which link-local groups it \
                          listens to -- multicast DNS's among them -- sent with a time to live \

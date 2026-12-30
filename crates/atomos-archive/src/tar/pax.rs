@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A pax extended header's records written (POSIX.1-2001, `pax`'s "pax
+//! A pax extended header's records written (POSIX.1-2024, `pax`'s "pax
 //! Extended Header"): each `<length> <keyword>=<value>\n`, its length
 //! counting the whole record, its own digits included.
 
@@ -22,7 +22,7 @@ mod tests {
     use super::record;
 
     /// A record's length is its own byte count, its digits included, at
-    /// every width where a digit more changes it: POSIX.1-2001's pax
+    /// every width where a digit more changes it: POSIX.1-2024's pax
     /// Extended Header, whose length field is "the decimal length of the
     /// extended header record in octets, including the trailing newline".
     #[test]

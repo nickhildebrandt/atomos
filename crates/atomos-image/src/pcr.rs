@@ -180,7 +180,7 @@ pub enum Error {
 
 /// `pcr` of the SHA-256 bank extended with `digest`: SHA-256 of the old
 /// value followed by the digest, `PCRnew = H(PCRold || digest)`, as the TPM
-/// 2.0 Library Specification (Part 1, revision 1.83, clause 17.2, "Extend of
+/// 2.0 Library Specification (Part 1, version 185, clause 14.2, "Extend of
 /// a PCR") defines the one way a PCR changes but its reset. The one extend
 /// of atomos's: what the stub measures of a UKI into PCR 11 here, and what
 /// `atomos-attestation` replays of a firmware's event log and predicts of

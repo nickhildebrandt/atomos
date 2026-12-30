@@ -6,7 +6,7 @@
 //! macro.
 //!
 //! The Galois field GF(2^8) a QR code's Reed-Solomon codes count in
-//! (ISO/IEC 18004:2015 section 7.5.2): the polynomials over GF(2) of degree
+//! (ISO/IEC 18004:2024 section 7.5.2): the polynomials over GF(2) of degree
 //! below eight, reduced modulo the primitive polynomial
 //! x^8 + x^4 + x^3 + x^2 + 1, whose root alpha, the element 2, generates
 //! the 255 nonzero elements. Addition is the exclusive or of the bits;

@@ -10,8 +10,8 @@ use std::fmt;
 use crate::payload::{Part, Payload};
 use crate::versions;
 
-/// The error correction level of a symbol (ISO/IEC 18004:2015 section
-/// 5.3.8): how many of its codewords are spent on correcting the others.
+/// The error correction level of a symbol (ISO/IEC 18004:2024 section
+/// 7.5.1): how many of its codewords are spent on correcting the others.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ErrorCorrectionLevel {
     /// L: about seven per cent of the codewords recoverable.
@@ -92,7 +92,7 @@ pub struct Code {
     /// from behind, which the standard does not define and readers take.
     pub mirrored: bool,
     /// Whether it was read light on dark, its reflectance reversed (section
-    /// 6.2): a symbol shown on a dark screen or printed in negative.
+    /// 5.2): a symbol shown on a dark screen or printed in negative.
     pub inverted: bool,
     /// How many of its codewords were in error and corrected: nought for a
     /// symbol read clean, up to its blocks' capacity -- the margin left.
@@ -161,7 +161,7 @@ mod tests {
     /// Verifies: REQ-QR-3. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_capacity_is_the_numeric_capacity_of_table_seven() {
-        // ISO/IEC 18004:2015 table 7, numeric characters.
+        // ISO/IEC 18004:2024 table 7, numeric characters.
         let table = [
             (1, [41, 34, 27, 17]),
             (7, [370, 293, 207, 154]),

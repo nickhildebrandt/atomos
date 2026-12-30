@@ -195,7 +195,7 @@ in the log with a path of a few dozen hashes.
 - [RFC 2104](https://www.rfc-editor.org/rfc/rfc2104), *HMAC -- Keyed-Hashing
   for Message Authentication*
 - [RFC 6962](https://www.rfc-editor.org/rfc/rfc6962), *Certificate
-  Transparency*, its Merkle tree and audit paths
+  Transparency*, its Merkle tree and audit paths (the same in RFC 9162)
 - [Merkle 1987](https://link.springer.com/chapter/10.1007/3-540-48184-2_32),
   *A Digital Signature Based on a Conventional Encryption Function*,
   CRYPTO 1987, the hash tree

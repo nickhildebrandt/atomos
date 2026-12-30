@@ -22,7 +22,7 @@ use crate::{Bounds, Phase};
 /// The most parts one vectored send hands the kernel.
 const PARTS_A_SEND: usize = 64;
 
-/// The most bytes of a TLS record (RFC 8446 section 5.1): what one write
+/// The most bytes of a TLS record (RFC 9846 section 5.1): what one write
 /// over TLS gathers.
 pub(crate) const RECORD: usize = 16 << 10;
 

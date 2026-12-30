@@ -497,7 +497,7 @@ impl TransportParameters {
             // https://www.rfc-editor.org/rfc/rfc9000.html#section-4.6-2
             || self.initial_max_streams_bidi.0 > MAX_STREAM_COUNT
             || self.initial_max_streams_uni.0 > MAX_STREAM_COUNT
-            // https://www.ietf.org/archive/id/draft-ietf-quic-ack-frequency-08.html#section-3-4
+            // https://www.ietf.org/archive/id/draft-ietf-quic-ack-frequency-14.html#section-3-4
             || self.min_ack_delay.is_some_and(|min_ack_delay| {
                 // min_ack_delay uses microseconds, whereas max_ack_delay uses milliseconds
                 min_ack_delay.0 > self.max_ack_delay.0.saturating_mul(1_000)
@@ -635,7 +635,7 @@ pub(crate) enum TransportParameterId {
     // https://www.rfc-editor.org/rfc/rfc9287.html#section-3
     GreaseQuicBit = 0x2AB2,
 
-    // https://datatracker.ietf.org/doc/html/draft-ietf-quic-ack-frequency#section-10.1
+    // https://datatracker.ietf.org/doc/html/draft-ietf-quic-ack-frequency-14#section-11.1
     MinAckDelayDraft07 = 0xFF04_DE1B,
 }
 

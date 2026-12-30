@@ -1260,7 +1260,7 @@ impl<'de, R: Read<'de>> de::Deserializer<'de> for &mut Deserializer<R> {
     /// whether the bytes represent a valid UTF-8 string.
     ///
     /// The relevant part of the JSON specification is Section 8.2 of [RFC
-    /// 7159]:
+    /// 8259]:
     ///
     /// > When all the strings represented in a JSON text are composed entirely
     /// > of Unicode characters (however escaped), then that JSON text is
@@ -1278,7 +1278,7 @@ impl<'de, R: Read<'de>> de::Deserializer<'de> for &mut Deserializer<R> {
     /// > might return different values for the length of a string value or even
     /// > suffer fatal runtime exceptions.
     ///
-    /// [RFC 7159]: https://tools.ietf.org/html/rfc7159
+    /// [RFC 8259]: https://tools.ietf.org/html/rfc8259
     ///
     /// The behavior of `atomos_json` is specified to fail on non-UTF-8 strings
     /// when deserializing into Rust UTF-8 string types such as String, and

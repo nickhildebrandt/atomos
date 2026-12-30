@@ -1139,7 +1139,7 @@ mod tests {
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
     fn the_kernel_s_crypto_api_hashes_what_it_is_sent() {
-        // FIPS 180-2's first example.
+        // FIPS 180-2's first example (FIPS 180-4 prints none).
         let socket = super::socket(AddressFamily::ALG, SocketType::SEQPACKET, None).expect("made");
         super::bind(
             &socket,

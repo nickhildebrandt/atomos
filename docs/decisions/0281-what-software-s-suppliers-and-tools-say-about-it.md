@@ -302,3 +302,18 @@ refused.
   memory is bounded by its entries and not its bytes alone (the
   precondition the review of M4.104 set).
 
+## Amendment (2026-12-30, block normeditions2): CSAF 2.0 and 2.1
+
+R2's "CSAF 2.0 read from named suppliers' providers" now reads **CSAF 2.0
+and 2.1**. OASIS published CSAF 2.1 (Committee Specification 01,
+2026-11-09), and its section 7.4 moves a provider from 2.0 to 2.1 through
+a transition in which it serves both: its 2.0 provider metadata at
+`/.well-known/csaf/v2.0/provider-metadata.json`, its 2.1 provider metadata
+at `/.well-known/csaf/v2.1/provider-metadata.json`, and at
+`/.well-known/csaf/provider-metadata.json` the 2.0 one until the
+roll-over date and the 2.1 one after it, 2.0 no longer maintained once the
+transition ends. A reader of 2.0 alone would lose a supplier at the end of
+its transition. CSAF stays read and never written (Q3 (a)), and read only
+from named suppliers' providers (Q1, Q5). Nothing of it is built yet: the
+reader stays roadmap M4.109's.
+

@@ -1502,7 +1502,7 @@ mod tests {
         // transports, against a table written from the protocols (oracle:
         // whether a client proves itself before it is served -- SSH's user
         // authentication, RFC 4252; WireGuard's static keys, its whitepaper
-        // section 5; TLS's client certificate, RFC 8446 section 4.4.2, for
+        // section 5; TLS's client certificate, RFC 9846 section 4.5.1, for
         // the receiver and the failover; none in DNS, RFC 1035, DHCP, RFC
         // 2131, NTP, RFC 5905, or NTS's key exchange, which proves the
         // server alone, RFC 8915 section 4; and not on every path of a

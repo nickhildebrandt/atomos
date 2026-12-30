@@ -4,7 +4,7 @@
 //! counts in is atomos's own.
 //!
 //! Reed-Solomon error correction of one block of codewords (ISO/IEC
-//! 18004:2015 section 7.5.2): its syndromes -- the block read as a
+//! 18004:2024 section 7.5.2): its syndromes -- the block read as a
 //! polynomial, evaluated at alpha^0 to alpha^(n - 1) for its n error
 //! correction codewords --, the error locator found from them by
 //! Berlekamp-Massey, its roots by a Chien search, and each error's value

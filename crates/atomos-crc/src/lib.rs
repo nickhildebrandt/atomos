@@ -10,7 +10,7 @@
 //!
 //! - [`IEEE`], 0xEDB88320 (IEEE 802.3): what a GUID partition table, a PNG
 //!   chunk and a ZIP member are checked with;
-//! - [`CASTAGNOLI`], 0x82F63B78 (RFC 3720's CRC-32C): what btrfs checksums
+//! - [`CASTAGNOLI`], 0x82F63B78 (RFC 7143's CRC-32C): what btrfs checksums
 //!   its blocks and hashes its names with -- its one user, the btrfs
 //!   writer, a stand-in that roadmap M19.12 removes, and this polynomial
 //!   with it unless another user has come by then.

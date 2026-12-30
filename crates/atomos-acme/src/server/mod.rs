@@ -517,13 +517,24 @@ impl Server {
         outcome: Result<(), Problem>,
         now: Timestamp,
     ) -> Result<(), Unsettled> {
-        let mut record = store
+        let record = store
             .challenge(name)
             .ok_or(Unsettled::Unknown("challenge"))?;
-        record.status = record
-            .status
-            .settled(outcome.is_ok())
-            .map_err(Unsettled::Undrawn)?;
+        Self::settle(store, name, record, outcome, now).map_err(Unsettled::Undrawn)
+    }
+
+    /// Settles the challenge `name`, whose `record` is in hand, as
+    /// validated or failed with the problem, at `now`, by its state's
+    /// diagram; its authorization follows. The one way a challenge settles,
+    /// whether the validation's work ends it or its answer does.
+    fn settle(
+        store: &mut dyn Store,
+        name: &str,
+        mut record: ChallengeRecord,
+        outcome: Result<(), Problem>,
+        now: Timestamp,
+    ) -> Result<(), Undrawn> {
+        record.status = record.status.settled(outcome.is_ok())?;
         match outcome {
             Ok(()) => record.validated = Some(now),
             Err(problem) => record.error = Some(problem),
@@ -1077,24 +1088,30 @@ impl Server {
                 format!("the authorization is {}", authorization.status.word()),
             ));
         }
-        record.status = record
-            .status
-            .answered()
-            .map_err(|undrawn| Problem::new(Kind::Malformed, said(&undrawn)))?;
-        let attestation =
-            if record.kind == ChallengeKind::DeviceAttest01 {
-                let answer: AttestationAnswer = read("an attestation", signed.payload())?;
-                let object = decode_url(&answer.att_obj).map_err(|_| {
-                    Problem::new(Kind::Malformed, "the attestation object is not base64url")
-                })?;
-                Some(attestation::read(&object).map_err(|refused| {
-                    Problem::new(Kind::BadAttestationStatement, said(&refused))
-                })?)
-            } else {
-                let _: atomos_json::Map<String, atomos_json::Value> =
-                    read("a challenge's answer", signed.payload())?;
-                None
-            };
+        record.status = record.status.answered().map_err(undrawn)?;
+        let attestation = if record.kind == ChallengeKind::DeviceAttest01 {
+            let answer: AttestationAnswer = read("an attestation", signed.payload())?;
+            let object = decode_url(&answer.att_obj).map_err(|_| {
+                Problem::new(Kind::Malformed, "the attestation object is not base64url")
+            })?;
+            match attestation::read(&object) {
+                Ok(object) => Some(object),
+                // An attestation that fails makes the challenge invalid,
+                // its problem kept on it (draft-ietf-acme-device-attest-10
+                // section 5), and with it its authorization (RFC 8555
+                // section 7.1.6): it is answered no more.
+                Err(refused) => {
+                    let problem = Problem::new(Kind::BadAttestationStatement, said(&refused));
+                    Self::settle(store, name, record, Err(problem.clone()), now)
+                        .map_err(undrawn)?;
+                    return Err(problem);
+                }
+            }
+        } else {
+            let _: atomos_json::Map<String, atomos_json::Value> =
+                read("a challenge's answer", signed.payload())?;
+            None
+        };
         let work = Work::Validate(Validation {
             challenge: name.to_owned(),
             account: account.to_owned(),
@@ -1317,6 +1334,12 @@ fn fetched(signed: &Unverified) -> Result<(), Problem> {
             "this resource is only read: by a POST-as-GET, its payload empty",
         ))
     }
+}
+
+/// The problem of a step its resource's state does not allow: a challenge
+/// answered again, or one no answer has drawn to processing.
+fn undrawn(step: Undrawn) -> Problem {
+    Problem::new(Kind::Malformed, said(&step))
 }
 
 /// The problem of a resource of `what` not found.

@@ -7,7 +7,7 @@
 //! writes archives and must decode none -- the Archive Manager's engine
 //! (decision 0114) -- depends on this one alone and cannot name a reader.
 //!
-//! - [`tar`]: written as POSIX.1-2001's ustar, with a pax header before a
+//! - [`tar`]: written as POSIX.1-2024's ustar, with a pax header before a
 //!   member only where ustar cannot hold what it is; the kinds of member
 //!   and the header's layout.
 //! - [`zip`]: PKWARE's APPNOTE 6.3.10, written deflated or stored, in

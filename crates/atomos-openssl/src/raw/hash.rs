@@ -460,7 +460,8 @@ mod tests {
     /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn the_sha_family_answers_fips_180_s_known_answers_for_abc() {
-        // FIPS 180-4's examples, the message "abc".
+        // FIPS 180-2's examples, the message "abc" (A.1, B.1, D.1, C.1; SHA-224's
+        // from its change notice; 180-4 prints none).
         for (algorithm, size, expected) in [
             (
                 MessageDigest::sha1(),

@@ -16,7 +16,7 @@ use crate::policy;
 pub const LENGTH: usize = 32;
 
 /// The length of the link's pre-shared key: SHA-384's, the hash of its one
-/// suite (RFC 8446 section 4.2.11).
+/// suite (RFC 9846 section 4.3.11).
 pub(crate) const PSK_LENGTH: usize = 48;
 
 /// The labels of the derivations, one per use.
