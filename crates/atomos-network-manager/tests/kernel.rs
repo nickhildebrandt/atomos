@@ -124,6 +124,13 @@ fn cabled_with(cards: &[&str]) {
         "proto",
         "static",
     ]);
+    // The wire whose both ends are up has its carrier at once, but its
+    // state is written by the kernel's link watch after, in its own time:
+    // what a test reads of the links after this is read once both ends
+    // transmit, as the kernel announces it.
+    for end in ["lan_a", "lan_a_peer"] {
+        atomos_testkit::card::transmitting(end).expect("the wire's end transmits");
+    }
 }
 
 /// The gateway's links, as `ip` reads them: each of its kind, on and in

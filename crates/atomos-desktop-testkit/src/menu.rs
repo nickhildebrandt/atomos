@@ -311,6 +311,12 @@ fn stateful(window: &gtk::Window, action: &str) -> bool {
 /// last item's distance to the menu's lower edge other than its first
 /// item's to the upper one. Its items are the menu items it draws, a
 /// submenu's while that is shown.
+///
+/// A reading, which waits for nothing, so that a frame's callback may make
+/// it: the menu is read once a frame has laid it out since it was mapped
+/// ([`crate::wait::next_frame`]). A menu is mapped before the frame that
+/// allocates it, and until then it is 0 pixels high, which this says as a
+/// menu cut.
 #[must_use]
 pub fn context_violations(menu: &gtk::PopoverMenu) -> Vec<String> {
     let mut found = Vec::new();

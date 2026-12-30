@@ -13,20 +13,27 @@
 //! before, a hang left only what its tests had said (train A's coverage
 //! hang of 2026-12-26 left argument lists alone).
 //!
-//! **Bounded, never failing.** The reading runs in a thread of its own and
-//! is waited for [`BOUND`] at most: a process stuck in the kernel can hold
-//! a lock that reading some of its files waits for, and a record must not
-//! hang where the program it records did. What it had read by then is
-//! said, and that it was cut. A file that cannot be read -- the process
-//! ended meanwhile, or `/proc` refuses it -- is said with why, and never
-//! fails the record. A thread names itself (`PR_SET_NAME`), and a program
+//! **Bounded, never failing.** The reading runs in a thread of its own,
+//! which is waited for until the kernel has held it [`BOUND`] -- neither
+//! on a processor nor waiting for one, as its own account under `/proc`
+//! says: a process stuck in the kernel can hold a lock that reading some
+//! of its files waits for, and a record must not hang where the program
+//! it records did. A reader a loaded machine keeps waiting for a processor
+//! is no such reader: its record is read whole, however long the walk of
+//! `/proc` takes (before, the bound was the wall clock's, and cut the
+//! record of a test's own group at a load of 200 and more with nothing of
+//! it read). What it had read by its bound is said, and that it was cut.
+//! A file that cannot be read -- the process ended meanwhile, or `/proc`
+//! refuses it -- is said with why, and never fails the record. A thread names itself (`PR_SET_NAME`), and a program
 //! writes what it likes: a name's control characters are said escaped,
 //! and each line the program said is said after `  > `, so that nothing
 //! of theirs makes a line of the step's log that its reader
 //! ([`crate::verdict`]) takes for a result.
 
 use std::fmt::Write as _;
+use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom};
+use std::os::unix::fs::FileExt as _;
 use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -36,8 +43,9 @@ use atomos_syscall_process::process::Pid;
 
 use crate::deadline::Deadline;
 
-/// How long the record of the processes may take: a hang is ended the
-/// moment its record is read, and the record waits for no process.
+/// How long the reader of the processes may be held in the kernel, neither
+/// on a processor nor waiting for one: a hang is ended the moment its
+/// record is read, and the record waits for no lock of a process.
 pub const BOUND: Duration = Duration::from_secs(2);
 
 /// How many of the last lines the program said the record keeps.
@@ -104,19 +112,153 @@ fn reader() -> std::thread::Builder {
     std::thread::Builder::new().name("stacks".to_owned())
 }
 
+/// The state of the thread that opens it, as the kernel says it
+/// (`proc_pid_stat(5)`).
+const STATE: &str = "/proc/thread-self/stat";
+
+/// The time the thread that opens it ran on a processor and waited for
+/// one, as the kernel counts it: the first two numbers of its line, in
+/// nanoseconds (`proc_pid_schedstat(5)`).
+const SCHEDULED: &str = "/proc/thread-self/schedstat";
+
+/// What the reader says: first its account, then the record's lines.
+enum Said {
+    /// Its own account, which its first act opens: none where the kernel
+    /// keeps none.
+    Account(Option<Account>),
+    /// A line of the record.
+    Line(String),
+}
+
+/// The kernel's account of the reader's thread, its [`STATE`] and its
+/// [`SCHEDULED`], opened by the reader and read by the record.
+struct Account {
+    /// Its [`STATE`].
+    state: File,
+    /// Its [`SCHEDULED`].
+    scheduled: File,
+}
+
+impl Account {
+    /// The account of the thread that calls it: none where the kernel
+    /// keeps none.
+    fn own() -> Option<Self> {
+        Some(Self {
+            state: File::open(STATE).ok()?,
+            scheduled: File::open(SCHEDULED).ok()?,
+        })
+    }
+
+    /// What [`held`] says of the thread now: none where it has ended and
+    /// nothing of it can be read. Its state is read first, so that a
+    /// thread said held was so as its time was read, but for a wait begun
+    /// between the two reads.
+    fn held(&self) -> Option<Duration> {
+        let state = read_at_start(&self.state)?;
+        let scheduled = read_at_start(&self.scheduled)?;
+        held(&state, &scheduled)
+    }
+}
+
+/// A file of `/proc` read from its start, as it is now; none where it
+/// cannot be read.
+fn read_at_start(file: &File) -> Option<String> {
+    let mut bytes = [0_u8; 1024];
+    let length = file.read_at(&mut bytes, 0).ok()?;
+    Some(String::from_utf8_lossy(&bytes[..length]).into_owned())
+}
+
+/// The time a [`SCHEDULED`] line says its thread ran on a processor and
+/// waited for one, in all, as the one reader of the line reads it
+/// ([`proc_pid::Scheduled`]): none where the line holds no such numbers.
+fn scheduled(line: &str) -> Option<Duration> {
+    let scheduled = proc_pid::Scheduled::read(line)?;
+    Some(scheduled.ran.saturating_add(scheduled.waited))
+}
+
+/// Of a thread whose [`STATE`] says `state` and whose [`SCHEDULED`] says
+/// `scheduled`: where it is held -- in the kernel, neither on a processor
+/// nor waiting for one -- the time it ran and waited to run, in all, every
+/// wait of a held thread counted, since it ran after each; none where it
+/// is on a processor or waiting for one (`R`), whose wait is not counted
+/// until it runs, or where either line holds no such fields.
+fn held(state: &str, scheduled: &str) -> Option<Duration> {
+    if Stat::read(state)?.state == "R" {
+        return None;
+    }
+    self::scheduled(scheduled)
+}
+
+/// How long the reader has been held, from the moment its account was
+/// heard: the time since, less what it spent on a processor or waiting
+/// for one meanwhile, as the kernel counts it -- so that a reader a loaded
+/// machine keeps waiting is not counted held, one a lock holds is. Without
+/// an account, the time since.
+struct Held {
+    /// The reader's account: none where the kernel keeps none.
+    account: Option<Account>,
+    /// When its account was heard.
+    since: Instant,
+    /// What it had spent on a processor or waiting for one by then.
+    scheduled: Duration,
+}
+
+impl Held {
+    /// The count of the reader whose account `account` is, from now.
+    fn from(account: Option<Account>) -> Self {
+        let scheduled = account
+            .as_ref()
+            .and_then(|account| scheduled(&read_at_start(&account.scheduled)?))
+            .unwrap_or_default();
+        Self {
+            account,
+            since: Instant::now(),
+            scheduled,
+        }
+    }
+
+    /// How long the reader has been held so far: none while it is on a
+    /// processor or waiting for one, or once it has ended.
+    fn so_far(&self) -> Option<Duration> {
+        let scheduled = match &self.account {
+            Some(account) => account.held()?.saturating_sub(self.scheduled),
+            None => Duration::ZERO,
+        };
+        Some(self.since.elapsed().saturating_sub(scheduled))
+    }
+}
+
+/// How long the record waits for its reader next, held `so_far` of its
+/// `bound`: the rest of the bound; the whole bound again where it is not
+/// held, on a processor or waiting for one, or has ended; none where the
+/// bound is reached, and the record is cut.
+fn left(bound: Duration, so_far: Option<Duration>) -> Option<Duration> {
+    match so_far {
+        Some(so_far) => bound.checked_sub(so_far).filter(|left| !left.is_zero()),
+        None => Some(bound),
+    }
+}
+
 /// The lines `reading` says, a line each call, read in a thread `threads`
-/// makes and gathered for `bound` at most: where it has not ended by then,
-/// the lines it said, and that the record was cut there; where no thread
-/// could be made, that the processes could not be read, and why.
+/// makes and gathered until that thread has been held for `bound` -- in
+/// the kernel, neither on a processor nor waiting for one ([`Held`]): where
+/// it has not ended by then, the lines it said, and that the record was
+/// cut there; where no thread could be made, that the processes could not
+/// be read, and why. A reader a loaded machine keeps waiting is waited
+/// for, one a lock holds is not.
 fn recorded(
     threads: std::thread::Builder,
     bound: Duration,
     reading: impl FnOnce(&dyn Fn(String)) + Send + 'static,
 ) -> String {
-    let (said, heard) = mpsc::channel::<String>();
+    let (said, heard) = mpsc::channel::<Said>();
     // Never joined: a reader the kernel holds in a read ends when it lets
-    // go, and the record does not wait for it.
-    let started = threads.spawn(move || reading(&|line| drop(said.send(line))));
+    // go, and the record does not wait for it. Its first act opens its
+    // account, which reads nothing of another process and waits for none.
+    let started = threads.spawn(move || {
+        drop(said.send(Said::Account(Account::own())));
+        reading(&|line| drop(said.send(Said::Line(line))));
+    });
     if let Err(error) = started {
         return format!(
             "the processes could not be read: no thread to read them in: {}\n",
@@ -124,22 +266,38 @@ fn recorded(
         );
     }
     let mut record = String::new();
-    let until = Instant::now() + bound;
+    let mut held: Option<Held> = None;
     loop {
-        match heard.recv_timeout(until.saturating_duration_since(Instant::now())) {
-            Ok(line) => {
+        let wait = held.as_ref().map(|held| left(bound, held.so_far()));
+        let next = match wait {
+            // Until its account is heard, the reader has read nothing.
+            None => heard
+                .recv()
+                .map_err(|_| mpsc::RecvTimeoutError::Disconnected),
+            // Past its bound, what it said by then is taken, and where it
+            // has ended meanwhile, the record is whole.
+            Some(wait) => heard.recv_timeout(wait.unwrap_or_default()),
+        };
+        let cut = match next {
+            Ok(Said::Account(account)) => {
+                held = Some(Held::from(account));
+                false
+            }
+            Ok(Said::Line(line)) => {
                 record.push_str(&line);
                 record.push('\n');
+                false
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => return record,
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                let _ = writeln!(
-                    record,
-                    "the record was cut at its bound of {}: what it had not read by then is missing",
-                    atomos_output::duration(bound)
-                );
-                return record;
-            }
+            Err(mpsc::RecvTimeoutError::Timeout) => wait == Some(None),
+        };
+        if cut {
+            let _ = writeln!(
+                record,
+                "the record was cut at its bound of {}: what it had not read by then is missing",
+                atomos_output::duration(bound)
+            );
+            return record;
         }
     }
 }
@@ -226,7 +384,10 @@ mod tests {
     use atomos_syscall_process::proc_pid::Stat;
     use atomos_syscall_process::process::Pid;
 
-    use super::{BOUND, LAST_LINES, TAIL, last_lines, read, reader, record, recorded};
+    use super::{
+        BOUND, Held, LAST_LINES, TAIL, held, last_lines, left, read, reader, record, recorded,
+        scheduled,
+    };
     use crate::deadline::{Basis, Deadline};
 
     /// The lines [`read`] says of `group` under `root`, gathered.
@@ -372,8 +533,8 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-612. Technique: boundary. Oracle: specification.
-    /// The record is bounded: a reader that has not ended by its bound --
-    /// of nothing, the reader waiting for good, so that nothing it says
+    /// The record is bounded: a reader the kernel has held for its bound
+    /// -- of nothing, the reader waiting for good, so that nothing it says
     /// races the bound -- is no longer waited for, and the record says it
     /// was cut.
     #[test]
@@ -387,6 +548,76 @@ mod tests {
             said,
             "the record was cut at its bound of 0.0 s: what it had not read by then is missing\n"
         );
+    }
+
+    /// Verifies: REQ-CI-612. Technique: boundary. Oracle: specification.
+    /// A reader on a processor or waiting for one is not held: one that
+    /// works twice the record's bound on the wall's clock is waited for,
+    /// and its record is whole -- as a walk of `/proc` on a loaded machine
+    /// is, which the wall's clock cut at a load of 200 (the flakes stage's
+    /// round of 2026-12-28 at load 347, and 3813 of 5120 copies of
+    /// `the_record_reads_the_kernel_s_tree_and_the_program_s_log` on
+    /// atomos-build12 at loads of 200 to 413).
+    #[test]
+    fn a_reader_on_a_processor_past_its_bound_is_waited_for() {
+        let said = recorded(reader(), BOUND, move |said| {
+            // Works, never waits, for two bounds of the wall's clock.
+            let began = std::time::Instant::now();
+            while began.elapsed() < 2 * BOUND {
+                std::hint::spin_loop();
+            }
+            said("read whole".to_owned());
+        });
+        assert_eq!(said, "read whole\n");
+    }
+
+    /// Verifies: REQ-CI-612. Technique: partition. Oracle: specification
+    /// (`proc_pid_stat(5)`, and the kernel's line of a thread's time,
+    /// [`super::SCHEDULED`]). A thread is held
+    /// where its state is any but `R`, and then its time on a processor
+    /// and waiting for one is the sum of its line's first two numbers;
+    /// lines without those fields say nothing.
+    #[test]
+    fn a_thread_is_held_where_it_is_neither_on_a_processor_nor_waiting_for_one() {
+        // Its time on a processor and waiting for one, in nanoseconds, as
+        // its line says them.
+        let (ran, waited): (u64, u64) = (5, 7);
+        let time = format!("{ran} {waited} 1\n");
+        assert_eq!(
+            held("7 (x) S 1 7 7\n", &time),
+            Some(Duration::from_nanos(ran + waited))
+        );
+        assert_eq!(
+            held("7 (x) D 1 7 7\n", &time),
+            Some(Duration::from_nanos(ran + waited))
+        );
+        assert_eq!(held("7 (x) R 1 7 7\n", &time), None);
+        assert_eq!(held("7 (x)\n", &time), None);
+        assert_eq!(held("7 (x) S 1 7 7\n", ""), None);
+        assert_eq!(scheduled("5"), None);
+        assert_eq!(scheduled("x 7"), None);
+        assert_eq!(scheduled("5 x"), None);
+        assert_eq!(
+            scheduled(&format!("{} 1 1", u64::MAX)).map(|time| time.as_nanos()),
+            Some(u128::from(u64::MAX) + 1)
+        );
+    }
+
+    /// Verifies: REQ-CI-612. Technique: boundary. Oracle: specification.
+    /// The record waits for the rest of its bound where its reader is
+    /// held, the whole bound again where it is not, and no more at the
+    /// bound and past it; without an account of the reader, every moment
+    /// since it was heard counts held.
+    #[test]
+    fn the_record_waits_the_rest_of_its_bound_and_none_past_it() {
+        let quarter = BOUND / 4;
+        assert_eq!(left(BOUND, None), Some(BOUND));
+        assert_eq!(left(BOUND, Some(quarter)), Some(3 * quarter));
+        assert_eq!(left(BOUND, Some(BOUND)), None);
+        assert_eq!(left(BOUND, Some(3 * BOUND)), None);
+        let unaccounted = Held::from(None);
+        let so_far = unaccounted.so_far().expect("counted");
+        assert!(so_far <= unaccounted.since.elapsed(), "{so_far:?}");
     }
 
     /// Verifies: REQ-CI-612. Technique: error guessing. Oracle:

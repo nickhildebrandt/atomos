@@ -230,7 +230,7 @@ pub fn serve(
         .insert_source(
             Accepting::new(accepting, SOCKET),
             move |accepted, held: &mut Held| match accepted {
-                Accepted::Connection(mut stream) => match give(&mut stream, &mut held.giving) {
+                Accepted::Connection(stream) => match answered(stream, &mut held.giving) {
                     Ok(said) => {
                         held.saying.push(Saying::Given(said));
                         let until = held_until(held.until, &held.giving, Instant::now());
@@ -410,6 +410,18 @@ fn give(stream: &mut UnixStream, giving: &mut Giving) -> Result<String, Refused>
     shared(stream, giving, &judged)
 }
 
+/// [`give`] on `stream`, which then ends for the asker at once, whatever
+/// else holds the connection: a close alone ends it only once no other
+/// descriptor of it is open -- one a child forked before the close holds
+/// until its exec -- and the asker reads on until then; a shutdown is the
+/// socket's, every descriptor's. shutdown(2) of a Unix stream socket
+/// refuses only a way that is none of its three.
+fn answered(mut stream: UnixStream, giving: &mut Giving) -> Result<String, Refused> {
+    let given = give(&mut stream, giving);
+    let _ = stream.shutdown(std::net::Shutdown::Both);
+    given
+}
+
 /// [`give`] to a caller `judged`: the one user, in one of the two units,
 /// asking for its own share.
 fn shared(
@@ -544,8 +556,8 @@ mod tests {
     use atomos_vault::UnlockKey;
 
     use super::{
-        Giving, HELD_FOR_THE_KEYRING, KEYRING_UNIT, PATIENCE, SOCKET, Unopened, fetch, held_until,
-        opened, serve,
+        Giving, HELD_FOR_THE_KEYRING, KEYRING_UNIT, PATIENCE, SOCKET, Unopened, answered, fetch,
+        held_until, opened, serve,
     };
     use crate::wrapped::Kept;
 
@@ -715,6 +727,40 @@ mod tests {
                         )),
             "{said:?}"
         );
+    }
+
+    /// Requirement: what the early unit gives ends at once for the unit
+    /// that asked (the module's comment: each is given once). Technique:
+    /// breaker -- the early unit's end of the connection held open by a
+    /// second descriptor of it, as a child another thread forked holds
+    /// every descriptor of the process until it executes its program.
+    /// Oracle: the asker's read of what it is given to its end, within an
+    /// answer's time.
+    #[test]
+    fn what_is_given_ends_for_its_asker_though_another_descriptor_holds_the_connection() {
+        use std::io::Read as _;
+        let processes = tempfile::tempdir().expect("a directory");
+        atomos_testkit::peers::placed(
+            processes.path(),
+            std::process::id(),
+            &format!("/system.slice/{KEYRING_UNIT}"),
+        );
+        let (unit, asker) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        let held = unit.try_clone().expect("a second descriptor");
+        let mut giving = Giving {
+            key: None,
+            unlock: Some(UnlockKey::unsealed(&[7; 32]).expect("32 bytes")),
+            user: atomos_syscall::process::getuid().as_raw(),
+            processes: processes.path().to_owned(),
+        };
+        answered(unit, &mut giving)
+            .unwrap_or_else(|why| panic!("nothing given: {}", atomos_error::said(&why)));
+        let mut given = Vec::new();
+        super::Uninterrupted::new(asker, Timeout::Answer.duration())
+            .read_to_end(&mut given)
+            .expect("its end, the other descriptor still open");
+        assert_eq!(given, [7; 32]);
+        drop(held);
     }
 
     /// Requirement: what the early unit holds past its deadline is said to

@@ -17,8 +17,9 @@
 //! [`atomos_syscall_process::temporary`]), and so are the locks held on
 //! them ([`atomos_syscall_process::locked`]); the calls this module shares
 //! with the replacement -- `openat`, `mkdirat`, `linkat`, `unlinkat`,
-//! `fstatfs`, `syncfs` -- it makes through
-//! [`atomos_syscall_process::file`], where each is made once.
+//! `fstatfs`, `syncfs` -- and `utimensat`, which the CI's driver sets a
+//! file's times by, it makes through [`atomos_syscall_process::file`],
+//! where each is made once.
 //!
 //! A `*at` call takes the directory a relative name is looked up in: an
 //! open descriptor, or [`CWD`], the working directory. `CWD` is no
@@ -386,10 +387,9 @@ pub fn utimensat(
     times: &Timestamps,
     flags: AtFlags,
 ) -> Result<(), Errno> {
-    let times = [times.last_access.raw(), times.last_modification.raw()];
-    path.with_c_str(|path| {
-        raw::fs::utimensat(directory.raw_directory(), path, &times, flags.bits())
-    })
+    let times =
+        [times.last_access, times.last_modification].map(|time| (time.tv_sec, time.tv_nsec));
+    path.with_c_str(|path| file::utimensat(directory.at(), path, times, flags.bits()))
 }
 
 /// The major number of a device number, as `major(3)` takes it.

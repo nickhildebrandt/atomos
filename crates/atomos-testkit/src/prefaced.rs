@@ -12,14 +12,26 @@
 //! a thread of its own; the relay stops taking connections when it is
 //! dropped, its listener closed by the time the drop returns -- without
 //! waiting for one still being relayed, which ends on its own.
+//!
+//! Its listener takes no connection from the drop on, whoever holds a copy
+//! of it: it is a listener of atomos-device-simulator's `port` on a port the
+//! kernel picks, and the drop shuts it (`port::shut`, CONTRIBUTING.md §5d
+//! rule 37) -- a `shutdown(2)` of its reading, which is the socket's, not a
+//! descriptor's, and ends the accept its thread waits in. A close alone
+//! would not: a program another test starts holds a copy of every
+//! descriptor from its fork until it executes (rule 36), and a listener so
+//! held still takes connections; nor would a connection of the relay's own
+//! to wake it, which a port given up meanwhile would take to whatever took
+//! it since.
 
 use std::io::Write as _;
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_device_simulator::port;
 
 use crate::timeout::Timeout;
 
@@ -29,6 +41,9 @@ use crate::timeout::Timeout;
 pub struct Prefaced {
     address: SocketAddr,
     stop: Arc<AtomicBool>,
+    /// The relay's listener, a copy of the one its thread takes the
+    /// connections on, whose listening the drop ends.
+    listening: TcpListener,
     /// The thread that takes the connections, and holds the listener.
     taking: Option<JoinHandle<()>>,
 }
@@ -46,8 +61,10 @@ impl Prefaced {
         reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
     )]
     pub fn start(upstream: u16, preface: Vec<u8>) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
+        let listener = port::listener(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+            .expect("a port on the loopback");
         let address = listener.local_addr().expect("the port it was given");
+        let listening = listener.try_clone().expect("its listener, shared");
         let stop = Arc::new(AtomicBool::new(false));
         let preface = Arc::new(preface);
         let taking = std::thread::spawn({
@@ -70,6 +87,7 @@ impl Prefaced {
         Self {
             address,
             stop,
+            listening,
             taking: Some(taking),
         }
     }
@@ -84,12 +102,14 @@ impl Prefaced {
 impl Drop for Prefaced {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        // The listener is waiting for a connection; this is the one it gets,
-        // and with it the word to stop. Its thread ends, and closes it, once
-        // it has read the word. Where that connection could not be made,
-        // the listener waits on, and is left to the process's end.
-        let woken = TcpStream::connect(self.address).is_ok();
-        let _ = self.taking.take().filter(|_| woken).map(JoinHandle::join);
+        // Its listening ends here, every copy's (the module's words): the
+        // listener's wait for a connection ends, and with it its thread reads
+        // the word to stop, ends, and closes it. A listener the kernel would
+        // not shut -- it shuts a listening socket without fail -- cannot be
+        // woken: its thread is left to the process's end rather than waited
+        // for.
+        let shut = port::shut(&self.listening).is_ok();
+        let _ = self.taking.take().filter(|_| shut).map(JoinHandle::join);
     }
 }
 
@@ -121,8 +141,10 @@ fn passed(mut from: Uninterrupted<TcpStream>, mut to: TcpStream) {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read as _, Write as _};
+    use std::io::{ErrorKind, Read as _, Write as _};
     use std::net::{TcpListener, TcpStream};
+
+    use atomos_device_simulator::port::Kept;
 
     use super::Prefaced;
     use crate::listening::Transport;
@@ -153,6 +175,43 @@ mod tests {
             assert_eq!(heard, [&b"first:"[..], asked].concat());
         }
         echoing.join().expect("the server");
+    }
+
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test asks the copy of a dropped relay's listener whether it still listens; it \
+                  takes no connection (decision 0381)"
+    )]
+    fn once_dropped_it_takes_no_more_connections() {
+        // Its port kept beside it (`port::Kept`), so that no other socket
+        // is given it once the relay is gone, and a copy of its listener
+        // held, as a program another test starts holds one from its fork
+        // until it executes (§5d rule 36): once the relay is dropped, a
+        // connection to its port is refused, and the copy takes none -- its
+        // accept is answered EINVAL, a socket that does not listen.
+        let server = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let upstream = server.local_addr().expect("its address").port();
+        let relay = Prefaced::start(upstream, Vec::new());
+        let kept = Kept::beside(relay.address).expect("its port kept");
+        let copy = relay.listening.try_clone().expect("a copy of its listener");
+        drop(relay);
+        let refused = TcpStream::connect(kept.address()).expect_err("refused");
+        assert_eq!(
+            refused.kind(),
+            ErrorKind::ConnectionRefused,
+            "{}",
+            atomos_error::said(&refused)
+        );
+        copy.set_nonblocking(true)
+            .expect("the copy asked without waiting");
+        let unlistened = copy.accept().expect_err("no connection taken");
+        assert_eq!(
+            unlistened.kind(),
+            ErrorKind::InvalidInput,
+            "{}",
+            atomos_error::said(&unlistened)
+        );
     }
 
     #[test]

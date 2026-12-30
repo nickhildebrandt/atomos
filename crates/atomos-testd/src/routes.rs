@@ -313,8 +313,9 @@ fn judged(asked: &Asked<'_>, found: &KernelRoute, leaving: Option<&str>) -> Resu
 }
 
 /// The route the kernel's rules and tables find for `lookup`, asked on a
-/// socket of this call's.
-fn looked_up(lookup: &Lookup) -> Result<KernelRoute, String> {
+/// socket of this call's: a `routed` claim's lookups, and the way out
+/// testd's line is asked (`crate::way`).
+pub(crate) fn looked_up(lookup: &Lookup) -> Result<KernelRoute, String> {
     let socket = netlink(ROUTE).map_err(|error| atomos_error::said(&error))?;
     let mut requests = Requests::default();
     let request = requests.framed(

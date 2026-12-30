@@ -6,7 +6,8 @@
 //! their threads (`proc_pid(5)`): the processes of a group, the threads of a
 //! process, and a thread's files -- its name (`comm`), its `stat`, where it
 //! waits (`wchan`), the system call it is in (`syscall`) and its kernel
-//! stack (`stack`) -- each as the kernel wrote it, read where `/proc` lets
+//! stack (`stack`) -- each as the kernel wrote it, and a thread's time on a
+//! processor and waiting for one (`schedstat`) as its line says it, read where `/proc` lets
 //! the caller's own user read it and the kernel's answer said where not.
 //! The CI's test runner reads them of a program its deadline cut, before
 //! the first signal (roadmap M0.465).
@@ -20,6 +21,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// A file of a thread's directory, `<root>/<pid>/task/<tid>/<file>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,6 +76,33 @@ impl Stat {
         let state = fields.next()?.to_owned();
         let group = fields.nth(1)?.parse().ok()?;
         Some(Self { state, group })
+    }
+}
+
+/// What a thread's `schedstat` line says (`proc_pid(5)`, the kernel's
+/// `Documentation/scheduler/sched-stats.rst`): the time it ran on a
+/// processor and the time it waited on a run queue for one, each the
+/// line's number of nanoseconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Scheduled {
+    /// Its time on a processor, the line's first number.
+    pub ran: Duration,
+    /// Its time waiting for a processor, the line's second number.
+    pub waited: Duration,
+}
+
+impl Scheduled {
+    /// The times a `schedstat` line says: its first two numbers, in
+    /// nanoseconds. None where the line holds no such numbers.
+    #[must_use]
+    pub fn read(written: &str) -> Option<Self> {
+        let mut numbers = written.split_whitespace().map(str::parse::<u64>);
+        let ran = numbers.next()?.ok()?;
+        let waited = numbers.next()?.ok()?;
+        Some(Self {
+            ran: Duration::from_nanos(ran),
+            waited: Duration::from_nanos(waited),
+        })
     }
 }
 
@@ -146,7 +175,7 @@ pub fn thread_file(
 mod tests {
     use std::path::Path;
 
-    use super::{Stat, ThreadFile, of_group, thread_file, threads};
+    use super::{Scheduled, Stat, ThreadFile, of_group, thread_file, threads};
 
     /// Verifies: REQ-CI-612. Technique: syntax. Oracle: specification.
     /// `proc_pid_stat(5)`: a name with spaces and parentheses, the fields
@@ -168,6 +197,24 @@ mod tests {
         assert_eq!(Stat::read("7 (x) S 1\n"), None);
         assert_eq!(Stat::read("7 (x) S 1 seven 7\n"), None);
         assert_eq!(Stat::read("no name at all"), None);
+    }
+
+    /// Verifies: REQ-CI-612. Technique: syntax. Oracle: specification.
+    /// `schedstat`: its first two numbers in nanoseconds, the third
+    /// passed over; a line short of them or holding no number there.
+    #[test]
+    fn a_schedstat_line_is_read_as_its_first_two_numbers() {
+        let nanoseconds =
+            |scheduled: Scheduled| (scheduled.ran.as_nanos(), scheduled.waited.as_nanos());
+        assert_eq!(Scheduled::read("5 7 1\n").map(nanoseconds), Some((5, 7)));
+        assert_eq!(
+            Scheduled::read(&format!("{} 0 1", u64::MAX)).map(nanoseconds),
+            Some((u128::from(u64::MAX), 0))
+        );
+        assert_eq!(Scheduled::read("5"), None);
+        assert_eq!(Scheduled::read("x 7"), None);
+        assert_eq!(Scheduled::read("5 x"), None);
+        assert_eq!(Scheduled::read(""), None);
     }
 
     /// Verifies: REQ-CI-612. Technique: partition. Oracle: specification.

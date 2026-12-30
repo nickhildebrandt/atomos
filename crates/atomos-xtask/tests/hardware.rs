@@ -1306,8 +1306,8 @@ fn capture(case: &Case, more: &[&str]) -> (Option<i32>, String, String) {
 }
 
 /// A directory outside every Git repository, where a capture may be kept:
-/// the system's temporary directory, as `CARGO_TARGET_TMPDIR` is inside
-/// the checkout, where the driver refuses to keep one.
+/// the system's temporary directory, as `CARGO_TARGET_TMPDIR` may lie
+/// inside the checkout, where the driver refuses to keep one.
 fn private() -> tempfile::TempDir {
     tempfile::Builder::new()
         .prefix("atomos-captures-")
@@ -1468,13 +1468,27 @@ fn a_capture_whose_archive_is_not_taken_away_on_the_machine_is_kept_and_its_row_
 #[test]
 fn a_capture_that_cannot_be_kept_privately_or_whole_fails_and_is_taken_away_on_the_machine() {
     // Kept by default under the user's state, which the case lays out in
-    // its directory inside the checkout: a repository, refused.
+    // its directory, made a repository of its own here: refused, the
+    // repository named -- wherever the target directory lies.
     let case = Case::new("old");
+    let said = Run::new("git")
+        .args(["init", "-q"])
+        .current_dir(case.directory.path())
+        .output()
+        .expect("git ran");
+    assert!(said.status.success(), "git init: {said:?}");
     case.set("archive", "the archive's bytes");
     case.set("record", &capture_record("recorded", 19));
     let (status, _, errors) = capture(&case, &[]);
     assert_eq!(status, Some(1), "{errors}");
-    assert!(errors.contains("inside the Git repository at"), "{errors}");
+    let repository = std::fs::canonicalize(case.directory.path()).expect("resolved");
+    assert!(
+        errors.contains(&format!(
+            "inside the Git repository at {}:",
+            repository.display()
+        )),
+        "{errors}"
+    );
     assert!(
         case.log()
             .contains("rm -f -- /run/atomos-hardware-harness/capture-power.tar"),
