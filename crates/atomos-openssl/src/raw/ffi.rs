@@ -1792,8 +1792,8 @@ unsafe extern "C" {
     /// OpenSSL's `EVP_MAC_fetch`, declared in `<openssl/evp.h>`.
     pub fn EVP_MAC_fetch(
         libctx: *mut OSSL_LIB_CTX,
-        algorithm: *const ::std::os::raw::c_char,
-        properties: *const ::std::os::raw::c_char,
+        algorithm: *const ::core::ffi::c_char,
+        properties: *const ::core::ffi::c_char,
     ) -> *mut EVP_MAC;
     /// OpenSSL's `EVP_MAC_free`, declared in `<openssl/evp.h>`.
     pub fn EVP_MAC_free(mac: *mut EVP_MAC);
@@ -1806,23 +1806,23 @@ unsafe extern "C" {
     /// OpenSSL's `EVP_MAC_init`, declared in `<openssl/evp.h>`.
     pub fn EVP_MAC_init(
         ctx: *mut EVP_MAC_CTX,
-        key: *const ::std::os::raw::c_uchar,
+        key: *const ::core::ffi::c_uchar,
         keylen: usize,
         params: *const OSSL_PARAM,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_MAC_update`, declared in `<openssl/evp.h>`.
     pub fn EVP_MAC_update(
         ctx: *mut EVP_MAC_CTX,
-        data: *const ::std::os::raw::c_uchar,
+        data: *const ::core::ffi::c_uchar,
         datalen: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_MAC_final`, declared in `<openssl/evp.h>`.
     pub fn EVP_MAC_final(
         ctx: *mut EVP_MAC_CTX,
-        out: *mut ::std::os::raw::c_uchar,
+        out: *mut ::core::ffi::c_uchar,
         outl: *mut usize,
         outsize: usize,
-    ) -> ::std::os::raw::c_int;
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_get_id`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_get_id(pkey: *const EVP_PKEY) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_get_bits`, declared in `<openssl/evp.h>`.
