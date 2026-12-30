@@ -410,8 +410,9 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-time-retain-journal.service` | the machine's | journal | by its timer |  |
 | `atomos-time-serve.service` | the machine's | time | at every boot, `multi-user.target`; by its socket | the clock is served to the networks from the start |
 | `atomos-time-steer.service` | the machine's | time | by its socket |  |
+| `atomos-time-synchronised.service` | the machine's | time | at every boot, `multi-user.target` | what waits for a synchronised clock is started when the time service says so |
 | `atomos-time-wait.service` | the machine's | time | at every boot, `multi-user.target` | time-sync.target is reached once the clock is set, which the boot's timers wait for |
-| `atomos-time.service` | the machine's | time | at every boot, `multi-user.target` | the clock is kept for as long as the machine runs |
+| `atomos-time.service` | the machine's | time | at every boot, `multi-user.target`; by its socket | the clock is kept for as long as the machine runs |
 | `atomos-trim-data.service` | the machine's | storage | by its timer |  |
 | `atomos-trim-system.service` | the machine's | storage | by its timer |  |
 | `atomos-update-brake-clock.service` | the machine's | updates | when another unit or a program asks for it |  |

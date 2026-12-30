@@ -581,7 +581,10 @@ const HELD: &str = "the minimum version this machine's TPM holds is of ";
 
 /// The lines a machine `said` from systemd's start of the check of the
 /// minimum to the check's verdict ([`HELD`]) that end a wait for the clock
-/// (`crate::clocked::A_WAIT_ENDED`): none where the check called no wait.
+/// (`crate::clocked::A_WAIT_ENDED`), as a program that waits said them
+/// (`crate::clocked::THE_WAITS_SAYERS`) -- never systemd's line of the
+/// waiter's unit, whose description says the words of a wait: none where
+/// the check called no wait.
 /// Read up to the verdict, which the check says after any wait it called,
 /// never up to systemd's end of its unit, which the console may show
 /// before the check's own last lines (the effect run of pin a474931de2,
@@ -592,17 +595,28 @@ fn waits_before_the_verdict(said: &str) -> Vec<&str> {
         .skip_while(|line| !line.contains(&started))
         .take_while(|line| !line.contains(HELD))
         .filter(|line| {
-            crate::clocked::A_WAIT_ENDED
+            crate::clocked::THE_WAITS_SAYERS
                 .iter()
-                .any(|wait| line.contains(wait))
+                .any(|sayer| line.contains(sayer))
+                && crate::clocked::A_WAIT_ENDED
+                    .iter()
+                    .any(|wait| line.contains(wait))
         })
         .collect()
 }
 
 /// What sets the clock, kept from starting while the machine runs without
-/// a time server: the time service and its wait, which would hold
-/// `time-sync.target`.
-const CLOCK_KEEPERS: [&str; 2] = ["atomos-time.service", "atomos-time-wait.service"];
+/// a time server: the time service -- its socket with it, which would
+/// start it at the first question of its interface and, the service
+/// skipped, end that question unanswered, the time service there but
+/// failing at its start, where the raise's wait is to find none at all
+/// and wait for it as before the interface (D-20261224-1329-4) -- and its
+/// wait, which would hold `time-sync.target`.
+const CLOCK_KEEPERS: [&str; 3] = [
+    "atomos-time.socket",
+    "atomos-time.service",
+    "atomos-time-wait.service",
+];
 
 /// The drop-in the test lays over each unit it sets aside, read after the
 /// image's own.

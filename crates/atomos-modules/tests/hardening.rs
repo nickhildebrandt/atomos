@@ -633,7 +633,12 @@ fn the_step_says_which_of_the_two_it_is() {
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
-    let steps = plan::steps_of(&plan, atomos_modules::hardening::ID);
+    // Beside the one loader's step, which every machine has for the waiter
+    // of the clock synchronised (D-20261230-0038-3).
+    let steps: Vec<_> = plan::steps_of(&plan, atomos_modules::hardening::ID)
+        .into_iter()
+        .filter(|planned| !planned.step.inputs.contains_key("enforced"))
+        .collect();
     assert_eq!(steps.len(), 1);
     assert_eq!(
         steps[0].step.summary,
@@ -649,7 +654,10 @@ fn the_step_says_which_of_the_two_it_is() {
 ///
 /// Where a unit is enforced, the module plans a step of its own that lays
 /// the one loader of the enforced profiles, naming exactly the profiles
-/// the claims ask enforced there; where none is, no such step.
+/// the claims ask enforced there; where none is, no such step. Every
+/// machine runs the waiter of the clock synchronised enforced
+/// (D-20261230-0038-3): one without a pool loads its profile alone, one
+/// with a pool the ARC's beside it.
 #[test]
 fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
     for example in common::every_example_machine() {
@@ -680,14 +688,17 @@ fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
          path: /srv\n",
     );
     let registry = atomos_modules::registry().expect("it registers");
-    for (config, loads) in [(&pooled, true), (&consumer(), false)] {
+    for (config, enforced) in [
+        (&pooled, &["atomos-time-synchronised", "atomos-zfs-arc"][..]),
+        (&consumer(), &["atomos-time-synchronised"][..]),
+    ] {
         let plan = plan::derive(config, &registry, &Auxiliary::new()).expect("a plan");
         let steps = plan::steps_of(&plan, atomos_modules::hardening::ID);
         let loading: Vec<_> = steps
             .iter()
             .filter(|planned| planned.step.inputs.contains_key("enforced"))
             .collect();
-        assert_eq!(loading.len(), usize::from(loads), "{} steps", steps.len());
+        assert_eq!(loading.len(), 1, "{} steps", steps.len());
         for planned in loading {
             assert_eq!(
                 planned.step.summary,
@@ -701,7 +712,7 @@ fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
                 planned.step.inputs.get("enforced"),
                 Some(&profiles.join(" "))
             );
-            assert_eq!(profiles, ["atomos-zfs-arc"]);
+            assert_eq!(profiles, enforced);
         }
     }
 }
