@@ -526,6 +526,10 @@ fn a_step_of_a_module_with_no_legacy_part_is_refused_and_nothing_runs() {
     };
     let answering = Answering::default();
     let mut image = Rootfs::new();
+    let registry = atomos_modulekit::registry::Registry::new(Vec::new(), |_| {
+        atomos_modulekit::registry::Derived::new([1; 32], false)
+    })
+    .expect("registered");
     let refused = super::ran(
         &Declaring,
         &planned,
@@ -534,6 +538,7 @@ fn a_step_of_a_module_with_no_legacy_part_is_refused_and_nothing_runs() {
         (
             &atomos_modulekit::sources::Sources::new(std::path::PathBuf::new()),
             &[],
+            &registry,
         ),
         (&answering, None),
         &atomos_modulekit::written::Written::default(),
