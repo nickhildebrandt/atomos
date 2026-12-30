@@ -21,7 +21,7 @@
 use core::ops::RangeInclusive;
 
 use crate::object::Error;
-use crate::reader::Reader;
+use crate::reader::SyntaxReader;
 
 /// A date and time with its offset from UT (section 7.9.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -52,7 +52,7 @@ impl DateTime {
     /// [`Error::Date`] at the first byte that breaks section 7.9.4's form,
     /// naming what should stand there.
     pub fn read(bytes: &[u8]) -> Result<Self, Error> {
-        let mut reader = Reader::new(bytes);
+        let mut reader = SyntaxReader::new(bytes);
         expect(&mut reader, "the prefix D:", |reader| {
             reader.forward_tag(b"D:")
         })?;
@@ -99,9 +99,9 @@ impl DateTime {
 /// `read`'s answer at the reader, or the refusal that names `expected`
 /// at the reader's place.
 fn expect<'a, T>(
-    reader: &mut Reader<'a>,
+    reader: &mut SyntaxReader<'a>,
     expected: &'static str,
-    read: impl FnOnce(&mut Reader<'a>) -> Option<T>,
+    read: impl FnOnce(&mut SyntaxReader<'a>) -> Option<T>,
 ) -> Result<T, Error> {
     let offset = reader.offset();
     read(reader).ok_or(Error::Date { offset, expected })
@@ -111,7 +111,7 @@ fn expect<'a, T>(
 /// digit follows), and a refusal that names `expected` where it is
 /// present but out of `range`.
 fn field(
-    reader: &mut Reader<'_>,
+    reader: &mut SyntaxReader<'_>,
     range: RangeInclusive<u8>,
     absent: u8,
     expected: &'static str,
@@ -125,7 +125,7 @@ fn field(
 }
 
 /// Two decimal digits at the reader, as their value.
-fn two_digits(reader: &mut Reader<'_>) -> Option<u8> {
+fn two_digits(reader: &mut SyntaxReader<'_>) -> Option<u8> {
     let tens = reader.eat(|byte| byte.is_ascii_digit())?;
     let units = reader.eat(|byte| byte.is_ascii_digit())?;
     Some((tens - b'0') * 10 + (units - b'0'))

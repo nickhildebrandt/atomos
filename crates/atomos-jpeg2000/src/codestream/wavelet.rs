@@ -11,33 +11,33 @@
 //! irreversible lifting steps (F.3.8.1 and F.3.8.2) and the symmetric
 //! extension of F.3.7.
 
-use atomos_budget::Budget;
+use atomos_budget::{Budget, HeldVec};
 
 use super::header::Wavelet;
 use super::rectangle::Rectangle;
 use super::structure::{Decomposition, Storage};
 use crate::Error;
-use crate::held::{Held, spend_rows};
+use crate::work::spend_rows;
 
 /// The buffers of the transform, kept from tile to tile.
 #[derive(Debug)]
 pub(crate) struct WaveletBuffers {
     /// The transform's result.
-    pub(crate) output: Held<f32>,
+    pub(crate) output: HeldVec<f32>,
     /// The rectangle of `output`.
     pub(crate) rectangle: Rectangle,
-    scratch: Held<f32>,
-    row: Held<f32>,
+    scratch: HeldVec<f32>,
+    row: HeldVec<f32>,
 }
 
 impl WaveletBuffers {
     /// Empty buffers drawing on `budget`.
     pub(crate) fn new(budget: &Budget) -> Self {
         Self {
-            output: Held::new(budget),
+            output: HeldVec::new(budget),
             rectangle: Rectangle::from_edges(0, 0, 0, 0),
-            scratch: Held::new(budget),
-            row: Held::new(budget),
+            scratch: HeldVec::new(budget),
+            row: HeldVec::new(budget),
         }
     }
 }
@@ -77,13 +77,13 @@ pub(crate) fn apply(
 
     let Some(last) = decompositions.last() else {
         buffers.output.clear();
-        buffers.output.extend_from_slice(budget, ll_coefficients)?;
+        buffers.output.extend_from_slice(ll_coefficients)?;
         buffers.rectangle = ll.rectangle;
         return Ok(());
     };
     let row_length = last.rectangle.width() as usize + 4;
     if buffers.row.len() < row_length {
-        buffers.row.resize(budget, row_length, 0.0)?;
+        buffers.row.resize(row_length, 0.0)?;
     }
 
     // Start with the buffer that makes the last level land in `output`.
@@ -114,7 +114,7 @@ pub(crate) fn apply(
 /// into `output`.
 fn filter_2d(
     input: &[f32],
-    output: &mut Held<f32>,
+    output: &mut HeldVec<f32>,
     decomposition: &Decomposition,
     wavelet: Wavelet,
     storage: &Storage<'_>,
@@ -126,7 +126,7 @@ fn filter_2d(
     spend_rows(budget, width as u64, height as u64)?;
     // Interleaving writes every sample, so what was there is not cleared.
     output.truncate(width * height);
-    output.resize(budget, width * height, 0.0)?;
+    output.resize(width * height, 0.0)?;
     if width == 0 || height == 0 {
         return Ok(());
     }

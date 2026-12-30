@@ -51,7 +51,7 @@ impl<'a> BitReader<'a> {
     ///
     /// # Errors
     ///
-    /// [`Error::UnexpectedEnd`] when fewer are left; the reader is then at
+    /// [`Error::Truncated`] when fewer are left; the reader is then at
     /// the end of the data.
     pub(crate) fn consume(&mut self, bits: u32) -> Result<(), Error> {
         let position = self
@@ -88,7 +88,7 @@ impl<'a> BitReader<'a> {
         self.position = position.min(end);
         self.refill();
         if position > end {
-            Err(Error::UnexpectedEnd)
+            Err(Error::Truncated)
         } else {
             Ok(())
         }

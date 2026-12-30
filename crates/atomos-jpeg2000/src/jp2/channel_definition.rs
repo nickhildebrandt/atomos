@@ -6,11 +6,11 @@
 //! The channel definition box (T.800 I.5.3.6): for each channel, whether
 //! it is a colour or an opacity, and which colour it is.
 
-use atomos_budget::Budget;
+use atomos_budget::{Budget, HeldVec};
 
 use crate::Error;
-use crate::held::{Held, spend, wide};
-use crate::reader::BitReader;
+use crate::reader::CodestreamReader;
+use crate::work::{spend, wide};
 
 /// A channel's definition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,15 +24,15 @@ pub(crate) struct ChannelDefinition {
 
 /// Reads a channel definition box: N, then Cn, Typ and Asoc for each
 /// channel, the channels 0 to N - 1 each once.
-pub(crate) fn read(data: &[u8], budget: &Budget) -> Result<Held<ChannelDefinition>, Error> {
-    let mut reader = BitReader::new(data);
+pub(crate) fn read(data: &[u8], budget: &Budget) -> Result<HeldVec<ChannelDefinition>, Error> {
+    let mut reader = CodestreamReader::new(data);
     let count = usize::from(reader.read_u16().ok_or(Error::BrokenBox)?);
     if count == 0 || reader.tail().unwrap_or_default().len() < count * 6 {
         return Err(Error::BrokenBox);
     }
-    let mut definitions = Held::new(budget);
+    let mut definitions = HeldVec::new(budget);
     spend(budget, wide(count))?;
-    definitions.make_room(budget, count)?;
+    definitions.make_room(count)?;
     for _ in 0..count {
         let channel = reader.read_u16().ok_or(Error::BrokenBox)?;
         let opacity = match reader.read_u16() {
@@ -45,14 +45,11 @@ pub(crate) fn read(data: &[u8], budget: &Budget) -> Result<Held<ChannelDefinitio
             Some(u16::MAX) | None => return Err(Error::BrokenBox),
             Some(colour) => colour,
         };
-        definitions.push(
-            budget,
-            ChannelDefinition {
-                channel,
-                opacity,
-                association,
-            },
-        )?;
+        definitions.push(ChannelDefinition {
+            channel,
+            opacity,
+            association,
+        })?;
     }
     definitions.sort_by_key(|definition| definition.channel);
     if definitions
