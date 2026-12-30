@@ -1937,7 +1937,6 @@ fn assembled(
 ) -> Result<Assembled, Error> {
     let (recorded, locking) = (prepared.recorded.take(), prepared.locking.take());
     let fetcher = prepared.fetcher.take().unwrap_or_default();
-    let reaching = prepared.reaching.take();
     let (material, asked, plan, aux) = (
         prepared.material,
         prepared.asked,
@@ -1956,7 +1955,7 @@ fn assembled(
     // names no mirror of the release's, among the candidates of its own
     // place (decision 0357). Nothing is raced by a build that installs
     // nothing, nor by one from a record, which takes snapshot.debian.org's.
-    let setting = reaching.filter(|_| recorded.is_none());
+    let setting = prepared.reaching.take().filter(|_| recorded.is_none());
     let reach = reach::Reach::of(setting, (registry, cache), &fetcher, plan.installs());
     let taken = (recorded.as_ref(), locking.as_ref());
     let mut supply = reach.supplied(taken, (registry, cache), &plan, &files, (progress, at))?;
