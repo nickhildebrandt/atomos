@@ -46,6 +46,7 @@ mod accuracy;
 mod attributes;
 mod beneath;
 mod binaries;
+pub mod bindings;
 mod blessing;
 pub mod budgets;
 mod cargo_lock;

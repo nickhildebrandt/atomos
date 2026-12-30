@@ -136,13 +136,12 @@ impl Cipher {
         algorithm: &CStr,
     ) -> Result<Self, ErrorStack> {
         let kept = Self::kept(slot, algorithm)?;
-        // SAFETY: OS-3: the kept cipher is live for the program. OS-4, OS-5:
-        // the reference `up_ref` adds is the new owner's, freed once by its
-        // drop; a failed `up_ref` aborts (`check_up_ref`).
-        unsafe {
-            check_up_ref(ffi::EVP_CIPHER_up_ref(kept.as_ptr()));
-            Ok(Cipher::from_ptr(kept.as_ptr()))
-        }
+        // SAFETY: OS-3: the kept cipher is live for the program; a failed
+        // `up_ref` aborts (`check_up_ref`).
+        check_up_ref(unsafe { ffi::EVP_CIPHER_up_ref(kept.as_ptr()) });
+        // SAFETY: OS-4, OS-5: the reference `up_ref` added is the new
+        // owner's, freed once by its drop.
+        Ok(unsafe { Cipher::from_ptr(kept.as_ptr()) })
     }
 
     /// The cipher `slot` keeps, fetched by the name `algorithm` into it
@@ -167,14 +166,12 @@ impl Cipher {
         // the end of the call; no property query (null). OS-4: a null
         // answer is refused by `cvt_p` before the owner takes the reference
         // the fetch hands over.
-        unsafe {
-            let cipher = cvt_p(ffi::EVP_CIPHER_fetch(
-                ptr::null_mut(),
-                algorithm.as_ptr(),
-                ptr::null(),
-            ))?;
-            Ok(Cipher::from_ptr(cipher))
-        }
+        let cipher = cvt_p(unsafe {
+            ffi::EVP_CIPHER_fetch(ptr::null_mut(), algorithm.as_ptr(), ptr::null())
+        })?;
+        // SAFETY: OS-4: checked for null above, and the call hands its one
+        // reference over to the owner made here.
+        Ok(unsafe { Cipher::from_ptr(cipher) })
     }
 }
 

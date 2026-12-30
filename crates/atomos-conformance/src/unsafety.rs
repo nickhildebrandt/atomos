@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! §3: `unsafe` only in the seven exceptions' `raw` modules, each use under
-//! a `// SAFETY:` comment, the lint lifted exactly once on each, and every
-//! other crate forbidding it.
+//! §3: `unsafe` only in the binding crates' `raw` modules and the one
+//! test-only module ([`TEST_ALLOWLIST`]), each use under a `// SAFETY:`
+//! comment, the lint lifted exactly once on each, and every other crate
+//! forbidding it.
 //!
 //! Every crate root -- a `src/lib.rs` or `src/main.rs` -- carries
-//! `#![forbid(unsafe_code)]`, but the roots of the seven exceptions' crates
-//! (§15.1), which carry `#![deny(unsafe_code)]`: `forbid` cannot be lifted
-//! from inside the crate, and each holds one module that must lift it
+//! `#![forbid(unsafe_code)]`, but the roots of the binding crates (§3's
+//! table, decision 0422, read from [`crate::bindings`]; §15.1), which
+//! carry `#![deny(unsafe_code)]`: `forbid` cannot be lifted from inside
+//! the crate, and each holds one module that must lift it
 //! (Q-004). `deny` can be lifted anywhere, so the strength `forbid` would
 //! give is this rule's: the lint is lifted only on the allowed sites -- the
 //! exceptions' `raw.rs`, or the `mod.rs` of a `raw/` directory -- and once
@@ -53,68 +55,49 @@ const ID: &str = "C-UNSAFE-1";
 /// project's targets, every file its manifest builds.
 const PLACES: &[&str] = crate::RUST_SOURCES;
 
-/// Where `unsafe` may be written, the granted exceptions (§3, §15.1): a
-/// file, or every file under a directory -- an entry ending in `/`.
-/// atomos-syscall's module of system calls, `raw/`, its one
-/// `allow(unsafe_code)` on its `mod.rs` (the owner's decision A-2 of
-/// 2026-12-18, decision 0125); atomos-graphics' module of foreign calls into
-/// Mesa (the owner's graphics exception of 2026-12-18, decision 0113);
-/// atomos-textdomain's of foreign calls into the C library's gettext (the
-/// owner's of 2026-12-20, decision 0120); atomos-multiprecision's of
-/// foreign calls into GMP, MPFR and MPC (the owner's of 2026-12-20,
-/// decision 0131); atomos-giac's one foreign call into Giac (the owner's of
-/// 2026-12-20, Q-601, decision 0204); atomos-openssl's module of calls
-/// into OpenSSL, the adopted rust-openssl's safe layer and its generated
-/// declarations together, a directory as atomos-syscall's is (the owner's
-/// of 2026-12-22, decision 0261; exception OS); and atomos-zfs's module of
-/// foreign calls into OpenZFS's libzfs, `libzfs_core` and libnvpair,
-/// `raw/`, its generated binding beside the module that calls it (the
-/// owner's of 2026-12-22, evening item 6.1, decision 0054). atomos-syscall's exception
-/// covers the crate beneath it, atomos-syscall-process, whose `raw/` is
-/// part of atomos-syscall's moved there with its SAFETY comments unchanged
-/// (decision 0200): the same calls and the same `unsafe` in one more place,
-/// no exception of its own; and atomos-pam's module of calls into
-/// Linux-PAM, the part of atomos-syscall's moved out of it so that the
-/// login daemon alone links the library (decision 0039, roadmap M4.131),
-/// its declarations generated as atomos-openssl's are. Adding a path here
-/// is a visible diff.
-const ALLOWLIST: &[&str] = &[
-    "crates/atomos-syscall/src/raw/",
-    "crates/atomos-graphics/src/raw.rs",
-    "crates/atomos-textdomain/src/raw.rs",
-    "crates/atomos-multiprecision/src/raw.rs",
-    "crates/atomos-syscall-process/src/raw/",
-    "crates/atomos-giac/src/raw.rs",
-    "crates/atomos-openssl/src/raw/",
-    "crates/atomos-pam/src/raw/",
-    "crates/atomos-zfs/src/raw/",
-];
+/// Where `unsafe` may be written: each binding crate's `raw` module, a
+/// file, or every file under a directory -- an entry ending in `/` --, as
+/// the table of binding crates names it ([`crate::bindings::CRATES`],
+/// decision 0422): the one list every stage that judges `unsafe` reads, so
+/// that a crate granted there is granted here. The C library's crate
+/// atomos-syscall-process holds part of atomos-syscall's exception, moved
+/// there with its SAFETY comments unchanged (decision 0200), and atomos-pam
+/// the part that links Linux-PAM (decision 0039, roadmap M4.131): each a row
+/// of its own. Adding a crate there is a visible diff.
+fn allowlist() -> &'static [String] {
+    static LIST: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(|| {
+        crate::bindings::CRATES
+            .iter()
+            .map(crate::bindings::BindingCrate::module)
+            .collect()
+    });
+    &LIST
+}
 
 /// The one test-only exception (§3): atomos-wayland's differential test's
 /// binding of libwayland-server, a module of that test's tree that loads
 /// the library with `dlopen(3)` -- no dependency of a shipped crate (the
 /// coordinator's grant of 2026-12-27 under the owner's D-20261227-1526-33;
-/// roadmap M22.5). It lifts the lint in its own file, as an exception's
-/// `raw.rs` does; it is of no crate's root, so no root of
-/// [`DENY_ROOTS`] goes with it. Adding a path here is a visible diff.
+/// roadmap M22.5). It lifts the lint in its own file, as a binding crate's
+/// `raw` module does; it is of no crate's root, so no root of
+/// [`deny_roots`] goes with it. Adding a path here is a visible diff.
 pub(crate) const TEST_ALLOWLIST: &[&str] =
     &["crates/atomos-wayland/tests/wire_refusals/libwayland.rs"];
 
-/// The crate roots that carry `deny` in place of `forbid`: a crate that
-/// holds an exception's module cannot carry `forbid` and still hold it,
-/// `forbid` being deliberately not liftable from inside the crate (Q-004).
-/// This rule supplies the strength the attribute would have had.
-const DENY_ROOTS: &[&str] = &[
-    "crates/atomos-syscall/src/lib.rs",
-    "crates/atomos-graphics/src/lib.rs",
-    "crates/atomos-textdomain/src/lib.rs",
-    "crates/atomos-multiprecision/src/lib.rs",
-    "crates/atomos-syscall-process/src/lib.rs",
-    "crates/atomos-giac/src/lib.rs",
-    "crates/atomos-openssl/src/lib.rs",
-    "crates/atomos-pam/src/lib.rs",
-    "crates/atomos-zfs/src/lib.rs",
-];
+/// The crate roots that carry `deny` in place of `forbid`, the binding
+/// crates' (the table's): a crate that holds a `raw` module cannot carry
+/// `forbid` and still hold it, `forbid` being deliberately not liftable from
+/// inside the crate (Q-004). This rule supplies the strength the attribute
+/// would have had.
+fn deny_roots() -> &'static [String] {
+    static LIST: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(|| {
+        crate::bindings::CRATES
+            .iter()
+            .map(crate::bindings::BindingCrate::root)
+            .collect()
+    });
+    &LIST
+}
 
 /// The levels that lift a lint.
 const LIFTS: &[&str] = &["allow", "expect"];
@@ -124,37 +107,25 @@ const LIFTS: &[&str] = &["allow", "expect"];
 const SPACE: [char; 5] = [' ', '\t', '\u{b}', '\u{c}', '\r'];
 
 /// What a root without `forbid` is told.
-const UNFORBIDDEN: &str = "must carry #![forbid(unsafe_code)]: add it at the crate root; only \
-                           atomos-syscall (and atomos-syscall-process beneath it and \
-                           atomos-pam beside it), atomos-graphics, atomos-textdomain, \
-                           atomos-multiprecision, atomos-giac, atomos-openssl and atomos-zfs \
-                           are exempt, and they use deny";
+const UNFORBIDDEN: &str = "must carry #![forbid(unsafe_code)]: add it at the crate root; only the \
+                           binding crates of \u{a7}3's table (decision 0422) are exempt, and they \
+                           use deny";
 
 /// What an exception's root without `deny` is told.
 const UNDENIED: &str = "must carry #![deny(unsafe_code)] (Q-004)";
 
 /// What a file that lifts the lint off the allowed sites is told.
-const LIFTED_ELSEWHERE: &str = "lifts the unsafe lint (\u{a7}3 permits that only in the seven \
-                                exceptions' allowlisted modules, on atomos-syscall's, \
-                                atomos-syscall-process's, atomos-pam's and atomos-openssl's \
-                                raw/mod.rs, \
-                                atomos-graphics' raw.rs, atomos-textdomain's raw.rs, \
-                                atomos-multiprecision's raw.rs, atomos-giac's raw.rs and \
-                                atomos-zfs's raw/mod.rs): a system \
-                                call belongs in atomos-syscall's \
-                                raw module (or atomos-syscall-process's, beneath it), a call \
-                                into Linux-PAM in atomos-pam's, a call into Mesa in \
-                                atomos-graphics' raw module, a call into the C \
-                                library's gettext in atomos-textdomain's, one into GMP, MPFR or \
-                                MPC in atomos-multiprecision's, the call into Giac in \
-                                atomos-giac's, a call into OpenSSL in atomos-openssl's, one \
-                                into OpenZFS's libraries in atomos-zfs's, and the test-only \
-                                binding of libwayland-server in atomos-wayland's \
+const LIFTED_ELSEWHERE: &str = "lifts the unsafe lint (\u{a7}3 permits that only on the `raw` \
+                                module of a binding crate of its table -- its raw.rs, or its \
+                                raw/mod.rs --, decision 0422): a call into a C library belongs \
+                                in the raw module of the crate that binds it, a system call in \
+                                atomos-syscall's (or atomos-syscall-process's, beneath it), and \
+                                the test-only binding of libwayland-server in atomos-wayland's \
                                 tests/wire_refusals/libwayland.rs, not here";
 
 /// What an `unsafe` outside the exceptions' modules is told.
-const OUTSIDE: &str = "uses unsafe outside the seven exceptions' allowlisted modules and the one \
-                       test-only module (\u{a7}3, \u{a7}15)";
+const OUTSIDE: &str = "uses unsafe outside the binding crates' raw modules and the one test-only \
+                       module (\u{a7}3, \u{a7}15)";
 
 /// What an `unsafe` without a `// SAFETY:` comment above it is told.
 const UNJUSTIFIED: &str = "unsafe without a preceding // SAFETY: comment: state the precondition, \
@@ -176,9 +147,9 @@ const LINKED: &str = "is a symbolic link, which the compiler follows and the rul
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}3",
-    holds: "unsafe only in the seven exceptions' raw modules, each use under a // SAFETY: \
+    holds: "unsafe only in the binding crates' raw modules, each use under a // SAFETY: \
             comment, the lint lifted exactly once on each, every other crate root forbidding it \
-            and the exceptions' denying it",
+            and the binding crates' denying it",
     // A security invariant (measurement 0182): no unaudited unsafe code,
     // the property of §3 itself.
     class: Class::Security,
@@ -526,40 +497,48 @@ fn is_crate_root(path: &str) -> bool {
     })
 }
 
-/// The crates that hold a granted exception, by their names, in the order
-/// the allowlist lists them: the crate each of its entries is under, one
-/// entry a crate as the roots that carry `deny` hold one a crate -- the crates
-/// whose `unsafe` the sanitizers' runs test (decision 0259 §10; roadmap
-/// M0.135), read from the one list that grants it.
+/// The binding crates, by their names, in the order of their table
+/// ([`crate::bindings::CRATES`], decision 0422) -- the crates whose
+/// `unsafe` and whose C libraries the sanitizers' runs test (decision 0259
+/// §10; roadmap M0.135), read from the one list that grants it.
 #[must_use]
 pub fn exception_crates() -> Vec<&'static str> {
-    ALLOWLIST
+    crate::bindings::CRATES
         .iter()
-        .filter_map(|entry| entry.strip_prefix("crates/")?.split('/').next())
+        .map(crate::bindings::BindingCrate::name)
         .collect()
 }
 
-/// Whether `path` may hold `unsafe`: a file of [`ALLOWLIST`] or
+/// The entries that may hold `unsafe`: [`allowlist`], then
+/// [`TEST_ALLOWLIST`].
+fn allowed() -> impl Iterator<Item = &'static str> {
+    allowlist()
+        .iter()
+        .map(String::as_str)
+        .chain(TEST_ALLOWLIST.iter().copied())
+}
+
+/// Whether `path` may hold `unsafe`: a file of [`allowlist`] or
 /// [`TEST_ALLOWLIST`], or one under a directory of it.
 fn is_allowlisted(path: &str) -> bool {
-    ALLOWLIST.iter().chain(TEST_ALLOWLIST).any(|entry| {
+    allowed().any(|entry| {
         if entry.ends_with('/') {
             path.starts_with(entry)
         } else {
-            path == *entry
+            path == entry
         }
     })
 }
 
-/// Whether `path` may lift the lint: a file of [`ALLOWLIST`] or
+/// Whether `path` may lift the lint: a file of [`allowlist`] or
 /// [`TEST_ALLOWLIST`], or the `mod.rs` of a directory of it, whose inner
 /// attribute covers the files under it.
 fn is_allow_site(path: &str) -> bool {
-    ALLOWLIST.iter().chain(TEST_ALLOWLIST).any(|entry| {
+    allowed().any(|entry| {
         if entry.ends_with('/') {
             path.strip_prefix(entry) == Some("mod.rs")
         } else {
-            path == *entry
+            path == entry
         }
     })
 }
@@ -599,7 +578,7 @@ fn finding(path: &str, (line, column): (usize, usize), message: &str) -> Finding
 fn file(path: &str, text: &str, counted: &Counted) -> Vec<Finding> {
     let mut findings = Vec::new();
     if is_crate_root(path) {
-        if DENY_ROOTS.contains(&path) {
+        if deny_roots().iter().any(|root| root == path) {
             if !counted.denies {
                 findings.push(finding(path, (0, 0), UNDENIED));
             }
@@ -725,8 +704,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ALLOWLIST, DENY_ROOTS, ID, LIFTED_ELSEWHERE, LINKED, OUTSIDE, RULE, TEST_ALLOWLIST,
-        UNDENIED, UNFORBIDDEN, UNJUSTIFIED, UNLIFTED, UNUSED, check, counted, is_allow_site,
+        ID, LIFTED_ELSEWHERE, LINKED, OUTSIDE, RULE, TEST_ALLOWLIST, UNDENIED, UNFORBIDDEN,
+        UNJUSTIFIED, UNLIFTED, UNUSED, allowlist, check, counted, deny_roots, is_allow_site,
         is_allowlisted, is_crate_root, is_justified, lexed,
     };
     use crate::Tree;
@@ -1080,41 +1059,21 @@ mod tests {
         ] {
             assert!(!is_allow_site(path), "{path}");
         }
-        // An invariant of the two lists: each exception's crate denies at
-        // its root, and no other crate does.
-        let crates = |paths: &[&str]| -> Vec<String> {
-            let mut names: Vec<String> = paths
-                .iter()
-                .map(|path| {
-                    crate::domains::in_crate(path)
-                        .expect("a crate")
-                        .folder
-                        .to_owned()
-                })
-                .collect();
-            names.sort();
-            names
-        };
-        assert_eq!(crates(ALLOWLIST), crates(DENY_ROOTS));
-        assert!(DENY_ROOTS.iter().all(|root| is_crate_root(root)));
+        // Each binding crate's root is a crate root the rule reads.
+        assert!(deny_roots().iter().all(|root| is_crate_root(root)));
     }
 
     /// Verifies: REQ-CI-791. Technique: equivalence partitioning -- a
-    /// crate of one path and of a directory alike. Oracle: the crates of
-    /// the exceptions are the crates the granted paths are under, each
-    /// once, as the roots that carry `deny` name them, [`DENY_ROOTS`],
-    /// written apart from the list.
+    /// crate of one path and of a directory alike. Oracle: CONTRIBUTING §3's
+    /// table of binding crates -- the C library's crate and OpenSSL's among
+    /// the exceptions' crates, atomos-graphics' module a file and
+    /// atomos-zfs' a directory.
     #[test]
-    fn the_exceptions_crates_are_the_crates_their_paths_are_under() {
-        let mut named = super::exception_crates();
-        named.sort_unstable();
-        let mut roots: Vec<&str> = DENY_ROOTS
-            .iter()
-            .map(|root| root.split('/').nth(1).expect("a crate"))
-            .collect();
-        roots.sort_unstable();
-        assert_eq!(named, roots);
+    fn the_exceptions_crates_are_the_table_s_and_their_modules_its_files_and_directories() {
+        let named = super::exception_crates();
         assert!(named.contains(&"atomos-syscall") && named.contains(&"atomos-openssl"));
+        assert!(allowlist().contains(&"crates/atomos-graphics/src/raw.rs".to_owned()));
+        assert!(allowlist().contains(&"crates/atomos-zfs/src/raw/".to_owned()));
     }
 
     /// Verifies: REQ-CI-24. Technique: partition -- the test-only module, a
@@ -1138,7 +1097,7 @@ mod tests {
                 "{beside}"
             );
         }
-        assert!(!DENY_ROOTS.contains(&"crates/atomos-wayland/src/lib.rs"));
+        assert!(!deny_roots().contains(&"crates/atomos-wayland/src/lib.rs".to_owned()));
         assert_eq!(
             found(&[
                 (
