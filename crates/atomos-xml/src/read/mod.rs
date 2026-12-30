@@ -10,6 +10,8 @@ mod attributes;
 mod declaration;
 mod namespaces;
 mod references;
+
+pub use references::reference;
 mod tokens;
 
 use std::borrow::Cow;
