@@ -136,14 +136,19 @@ pub(crate) fn the_prober_goes_without_the_package_tooling(at: &Path) {
     );
 }
 
-/// What the prober is handed, written into `at`: the gateway's claims, its
-/// networks and the world it expects, as its test image carries them, and
-/// which of the prober's cards is on which wire. Answers the claims, for what was asked to be compared
-/// with.
+/// What the prober is handed, written into `at`, each file by the name it
+/// is handed under: the gateway's claims, its networks and the world it
+/// expects, as its test image carries them, which of the prober's cards is
+/// on which wire, and the world's zone, its certificate and its
+/// certificate's key ([`the_world_handed`]). Answers the claims, for what
+/// was asked to be compared with.
 pub(crate) fn handed_to_the_prober(
     at: &Path,
     gateway: &Path,
-) -> (Vec<atomos_config::expectations::Expectation>, [PathBuf; 6]) {
+) -> (
+    Vec<atomos_config::expectations::Expectation>,
+    Vec<(&'static str, PathBuf)>,
+) {
     use atomos_config::expectations::{derive, wire};
     // Bound as its build binds it: what a port carries is a bound machine's
     // to claim alone (`ingress:dhcp_alone`).
@@ -171,7 +176,7 @@ pub(crate) fn handed_to_the_prober(
         .iter()
         .map(|(id, check)| format!("{id}\t4\tthe test:-\t{check}\n"))
         .collect();
-    let ([world, zone, clock], read) = the_world_handed(at, &config);
+    let (world, read) = the_world_handed(at, &config);
     assert!(
         read.resolvers
             .iter()
@@ -183,17 +188,23 @@ pub(crate) fn handed_to_the_prober(
         "the gateway fetches no DNS threat feed, and this round asks for one"
     );
     let files = [
-        handed(at, "claims", &(wire::write(&claims) + &untrue.concat())),
-        handed(
-            at,
-            "networks",
-            &wire::networks(&config).expect("the networks written"),
+        (
+            "claims",
+            handed(at, "claims", &(wire::write(&claims) + &untrue.concat())),
         ),
-        world,
-        handed(at, "wires", &wires.concat()),
-        zone,
-        clock,
-    ];
+        (
+            "networks",
+            handed(
+                at,
+                "networks",
+                &wire::networks(&config).expect("the networks written"),
+            ),
+        ),
+        ("wires", handed(at, "wires", &wires.concat())),
+    ]
+    .into_iter()
+    .chain(world)
+    .collect();
     (claims, files)
 }
 
@@ -206,8 +217,11 @@ pub(crate) fn handed_to_the_prober(
 /// signed for the run as `atomos test` signs them, with its certificate,
 /// for every time server, every feed's host and every name a resolver
 /// proves over TLS (RFC 7858), so that the machine's upstream answers as
-/// the resolver it pins. The files `world`, `zone` and `clock`, and the
-/// world as the prober reads it.
+/// the resolver it pins. The files `world` and `zone`, and `certificate`
+/// and `certificate-key` where the world serves anything over TLS, each by
+/// the name it is handed under -- as `atomos test` hands them, none of the
+/// two where the world serves nothing over TLS -- and the world as the
+/// prober reads it.
 ///
 /// # Panics
 ///
@@ -217,7 +231,10 @@ pub(crate) fn handed_to_the_prober(
 pub(crate) fn the_world_handed(
     at: &Path,
     config: &atomos_config::schema::Config,
-) -> ([PathBuf; 3], atomos_config::expectations::wire::World) {
+) -> (
+    Vec<(&'static str, PathBuf)>,
+    atomos_config::expectations::wire::World,
+) {
     use atomos_config::expectations::wire;
     let expected = wire::world(config);
     let read = wire::world_read(&expected).expect("the machine's world");
@@ -232,9 +249,13 @@ pub(crate) fn the_world_handed(
         .iter()
         .filter_map(|resolver| resolver.proven.clone())
         .collect();
-    let signed =
-        atomos_engine::world::signed_naming(std::time::SystemTime::now(), &served, &[], &proven)
-            .expect("the world, signed");
+    let signed = atomos_test_image::world::signed_naming(
+        std::time::SystemTime::now(),
+        &served,
+        &[],
+        &proven,
+    )
+    .expect("the world, signed");
     let feeds: String = read
         .feeds
         .iter()
@@ -248,14 +269,17 @@ pub(crate) fn the_world_handed(
             fed.page("")
         })
         .collect();
-    (
-        [
-            handed(at, "world", &(expected + &feeds)),
-            handed(at, "zone", &signed.zone),
-            handed(at, "clock", &signed.clock),
-        ],
-        read,
-    )
+    let files = [("world", expected + &feeds), ("zone", signed.zone)]
+        .into_iter()
+        .chain(signed.certified.into_iter().flat_map(|certified| {
+            [
+                ("certificate", certified.certificate),
+                ("certificate-key", certified.key.expose_secret().to_owned()),
+            ]
+        }))
+        .map(|(name, text)| (name, handed(at, name, &text)))
+        .collect();
+    (files, read)
 }
 
 /// The prober built in `world_at`, alone in a project of its own: the image
@@ -287,7 +311,7 @@ pub(crate) fn the_world(
 ) -> machine::Machine {
     use atomos_config::expectations::wire;
     let config = assembled(machine);
-    let ([world, zone, clock], _) = the_world_handed(world_at, &config);
+    let (world, _) = the_world_handed(world_at, &config);
     let handed: Vec<Handed> = [
         ("claims", handed(world_at, "claims", "")),
         (
@@ -298,7 +322,6 @@ pub(crate) fn the_world(
                 &wire::networks(&config).expect("the networks written"),
             ),
         ),
-        ("world", world),
         (
             "wires",
             handed(
@@ -307,10 +330,9 @@ pub(crate) fn the_world(
                 &format!("{way_out}\t{its_card}\tuntagged\n"),
             ),
         ),
-        ("zone", zone),
-        ("clock", clock),
     ]
     .into_iter()
+    .chain(world)
     .map(|(name, file)| Handed {
         name: name.to_owned(),
         file,
@@ -454,4 +476,36 @@ pub(crate) fn the_prober_asked_every_one(
         "only {} claim(s) are asked from a network",
         from_a_network.len()
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PROBER_CONFIGURATION, alone_in_a_project, assembled, the_world_handed};
+
+    /// Verifies: Q-150, the files `atomos test` hands the prober (its
+    /// `handing::handed`). Technique: partition (a world that serves
+    /// nothing over TLS). Oracle: specification (docs/boot/testd.md, "As
+    /// the prober": `certificate` and `certificate-key` where the world
+    /// serves any over TLS).
+    /// The prober's own world -- a machine that declares no network keeps
+    /// time from no server and forwards to no resolver -- is handed its
+    /// world and its zone, and no certificate, as `atomos test` hands it.
+    #[test]
+    fn a_world_that_serves_nothing_over_tls_is_handed_no_certificate() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-handed-world-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let machine = alone_in_a_project(temporary.path(), PROBER_CONFIGURATION);
+        let (files, read) = the_world_handed(temporary.path(), &assembled(&machine));
+        assert!(
+            read.clocks.is_empty() && read.resolvers.is_empty() && read.feeds.is_empty(),
+            "{read:?}"
+        );
+        let names: Vec<&str> = files.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, ["world", "zone"]);
+        for (name, file) in &files {
+            assert!(file.is_file(), "{name} handed as {}", file.display());
+        }
+    }
 }

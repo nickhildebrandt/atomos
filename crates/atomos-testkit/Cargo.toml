@@ -316,6 +316,10 @@ atomos-pppoe = { workspace = true }
 # The provider's simulated access concentrator a guest's line dials, on the
 # host, its card on QEMU's datagram network (Q-157).
 atomos-provider-simulator = { workspace = true }
+# The test world's certificate for the loopback and its authority, signed
+# as `atomos test` signs them: what a test that has no project of its own
+# is received over TLS by (src/received.rs).
+atomos-test-image = { workspace = true }
 # The firmware's names of its variables, which the guest beside another
 # system reads its boot entries back by.
 atomos-uefi-variables = { workspace = true }
