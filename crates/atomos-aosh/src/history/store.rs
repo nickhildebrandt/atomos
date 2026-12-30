@@ -1576,7 +1576,7 @@ pub(super) mod tests {
         fn fish_s_sample_files_and_bash_s_history_are_read_as_fish_reads_them() {
             let directory = directory();
             let clock = TestClock::new();
-            let samples = crate::env::config_paths::workspace_root().join("tests");
+            let samples = crate::env::config_paths::workspace_root().join("tests/fixtures/history");
             let install = |name: &str| {
                 std::fs::copy(
                     samples.join(name),

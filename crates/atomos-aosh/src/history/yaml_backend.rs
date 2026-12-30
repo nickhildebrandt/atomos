@@ -596,7 +596,7 @@ mod tests {
             let read = |name: &str| {
                 std::fs::read(
                     crate::env::config_paths::workspace_root()
-                        .join("tests")
+                        .join("tests/fixtures/history")
                         .join(name),
                 )
                 .unwrap()

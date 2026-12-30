@@ -263,7 +263,8 @@ mod tests {
         fn an_empty_file_and_one_of_fish_1_x_are_refused() {
             assert!(loaded(b"").is_err());
             let sample = std::fs::read(
-                crate::env::config_paths::workspace_root().join("tests/history_sample_fish_1_x"),
+                crate::env::config_paths::workspace_root()
+                    .join("tests/fixtures/history/history_sample_fish_1_x"),
             )
             .unwrap();
             let error = loaded(&sample).err().unwrap();
