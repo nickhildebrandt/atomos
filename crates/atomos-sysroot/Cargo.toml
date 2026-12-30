@@ -9,7 +9,7 @@ rust-version.workspace = true
 description = "The sysroot atomos's programs link against: the libraries atomos builds itself, pinned by the SHA-256 of every file, checked where a build script links them and by `atomos-sysroot-check` before anything compiles, and laid by `cargo xtask setup`; a library alone, so that a build script may link it"
 
 [package.metadata.atomos]
-domain = "tools"
+domain = "foundation"
 
 [package.metadata.atomos.origin]
 kind = "own"

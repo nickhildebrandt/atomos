@@ -9,7 +9,7 @@ rust-version.workspace = true
 description = "squashfs, initramfs and UKI encoders"
 
 [package.metadata.atomos]
-domain = "build"
+domain = "foundation"
 
 [package.metadata.atomos.origin]
 kind = "own"

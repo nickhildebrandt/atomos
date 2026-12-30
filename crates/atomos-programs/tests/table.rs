@@ -48,7 +48,7 @@ const TABLE: &str = "crates/atomos-programs/src/table.rs";
 
 /// The table as the release's shell steps read it (`ci/release-flags.sh`),
 /// a program a line.
-const LINES: &str = "crates/atomos-programs/programs.tsv";
+const LINES: &str = "crates/atomos-programs/data/programs.tsv";
 
 /// A manifest of the workspace, read.
 fn read(path: &Path) -> Manifest {

@@ -9,7 +9,7 @@ rust-version.workspace = true
 description = "What the time service and the build that sets it up share (decisions 0207 and 0367): where the build writes the service's configuration"
 
 [package.metadata.atomos]
-domain = "machine"
+domain = "foundation"
 
 [package.metadata.atomos.origin]
 kind = "own"

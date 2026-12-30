@@ -6,7 +6,7 @@
 //! SHA-256 and the address it was taken from, and which operations atomos
 //! serves -- every other one of the model is refused by name.
 //!
-//! The pins are one YAML file beside the files, `model/pins.yaml` in
+//! The pins are one YAML file beside the files, `data/model/pins.yaml` in
 //! `atomos-s3`:
 //!
 //! ```yaml
@@ -49,10 +49,10 @@ use crate::documentation::writable;
 use crate::model::{self, Model};
 
 /// Where the pins are, in the crate the code is generated into.
-pub const PINS: &str = "model/pins.yaml";
+pub const PINS: &str = "data/model/pins.yaml";
 
 /// Where the pinned files are, in the crate the code is generated into.
-pub const MODEL: &str = "model";
+pub const MODEL: &str = "data/model";
 
 /// The files the code is generated from, and the operations served.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -74,7 +74,7 @@ pub struct Pins {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pinned {
-    /// Its name in `model/`.
+    /// Its name in `data/model/`.
     pub file: String,
     /// Where it was taken from.
     pub url: String,
