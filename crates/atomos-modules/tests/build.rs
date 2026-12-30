@@ -483,10 +483,7 @@ fn the_kernel_s_settings_are_written_by_their_realiser_and_refused_in_the_asker_
     )
     .expect("written");
     let entry = rootfs.entry("/etc/sysctl.d/50-mine.conf").expect("written");
-    assert_eq!(
-        (entry.mode, entry.owner),
-        (0o644, atomos_modulekit::rootfs::Owner::ROOT)
-    );
+    assert_eq!((entry.mode, entry.owner), (0o644, Owner::ROOT));
     assert_eq!(
         String::from_utf8_lossy(rootfs.read("/etc/sysctl.d/50-mine.conf").expect("a file")),
         format!(
@@ -501,13 +498,16 @@ fn the_kernel_s_settings_are_written_by_their_realiser_and_refused_in_the_asker_
     for (said, what) in [
         (
             refused(parameter(ASKER, "-kernel.sysrq", "0")),
-            "a kernel parameter's key",
+            "a kernel parameter's key \"-kernel.sysrq\"",
         ),
         (
             refused(parameter(ASKER, "kernel.sysrq", "0\n1")),
             "a kernel parameter's value",
         ),
-        (refused(loaded(ASKER, "zfs.ko")), "a kernel module's name"),
+        (
+            refused(loaded(ASKER, "zfs.ko")),
+            "a kernel module's name \"zfs.ko\"",
+        ),
         (
             refused(options(ASKER, "zfs", "a=1\\")),
             "a kernel module's options",

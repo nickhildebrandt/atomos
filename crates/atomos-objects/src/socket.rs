@@ -123,11 +123,7 @@ impl Port {
     ///
     /// [`Invalid`] for any other text.
     pub fn read(text: &str) -> Result<Self, Invalid> {
-        let refused = |why| Invalid {
-            text: text.to_owned(),
-            what: "port",
-            why,
-        };
+        let refused = |why| Invalid { what: "port", why };
         let (transport, number) = text
             .split_once('/')
             .ok_or_else(|| refused("it is not (tcp|udp)/<number>"))?;
@@ -213,7 +209,6 @@ impl Endpoint {
     pub fn ipv6(address: Ipv6Addr, only: bool) -> Result<Self, Invalid> {
         if only && address.to_ipv4_mapped().is_some() {
             return Err(Invalid {
-                text: format!("[{address}];v6only"),
                 what: "socket address",
                 why: "an IPv4-mapped address is never bound by a socket that takes IPv6 alone",
             });
@@ -338,7 +333,6 @@ impl InetSocket {
         };
         let refused = |why| {
             Err(Invalid {
-                text: format!("inet:{socket}"),
                 what: "socket key",
                 why,
             })
@@ -448,7 +442,6 @@ impl SocketPath {
     /// or is longer than 107 bytes in its normal form.
     pub fn read(text: &str) -> Result<Self, Invalid> {
         let refused = |why| Invalid {
-            text: text.to_owned(),
             what: "socket path",
             why,
         };
@@ -482,7 +475,6 @@ impl AbstractName {
         let line = Line::read(text)?;
         if text.is_empty() || text.len() > 107 {
             return Err(Invalid {
-                text: text.to_owned(),
                 what: "abstract socket name",
                 why: "it is empty or longer than 107 bytes",
             });
@@ -594,7 +586,6 @@ impl SocketKey {
     /// [`Invalid`] for a text that spells no key.
     pub fn read(text: &str) -> Result<Self, Invalid> {
         let refused = |why| Invalid {
-            text: text.to_owned(),
             what: "socket key",
             why,
         };
@@ -1048,11 +1039,8 @@ mod tests {
         assert_eq!(v6(specific, true), v6(specific, false), "one bind, one key");
         assert!(!v6(mapped, false).only());
         assert_eq!(
-            Endpoint::ipv6(mapped, true).map_err(|error| (error.text, error.why)),
-            Err((
-                "[::ffff:192.0.2.1];v6only".to_owned(),
-                "an IPv4-mapped address is never bound by a socket that takes IPv6 alone"
-            ))
+            Endpoint::ipv6(mapped, true).map_err(|error| error.why),
+            Err("an IPv4-mapped address is never bound by a socket that takes IPv6 alone")
         );
         for (text, why) in [
             (
@@ -1102,12 +1090,8 @@ mod tests {
             let bare = format!("inet:host:udp/5353:[{address}]");
             let on = format!("{bare};device=eth0");
             assert_eq!(
-                SocketKey::read(&bare).map_err(|error| (error.text, error.why)),
-                if scoped {
-                    Err((bare.clone(), refused))
-                } else {
-                    Ok(key(&bare))
-                },
+                SocketKey::read(&bare).map_err(|error| error.why),
+                if scoped { Err(refused) } else { Ok(key(&bare)) },
                 "{address}"
             );
             assert_eq!(key(&on).to_string(), on);

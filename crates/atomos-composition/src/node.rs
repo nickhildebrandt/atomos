@@ -724,7 +724,6 @@ impl<'t> Reader<'t> {
         Ok(match namespace {
             Namespace::Path => {
                 Interface::Path(self.valid(NormalPath::read(key).map_err(|error| Invalid {
-                    text: error.text,
                     what: "path",
                     why: error.why,
                 }))?)

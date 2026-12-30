@@ -82,8 +82,8 @@ fn path_of(directory: KernelDirectory, instance: &Instance) -> NormalPath {
 /// # Errors
 ///
 /// The refusal `placed` gives a resource, and [`Refusal::Unmet`] for two
-/// different resources of one key, naming both: a file holds one value of
-/// a key.
+/// different resources of one key, naming the key, never the values, which
+/// may hold a secret (C-SECRET-1): a file holds one value of a key.
 pub(crate) fn realised(
     instance: &Instance,
     resources: &[Resource],
@@ -98,11 +98,9 @@ pub(crate) fn realised(
             && *first != resource
         {
             return Err(Refusal::Unmet(format!(
-                "{} holds one value of {}, and two are declared: {} and {}",
+                "{} holds one value of {}, and two different ones are declared",
                 path_of(placed.directory, instance),
                 placed.object,
-                first.canonical(),
-                resource.canonical()
             )));
         }
         lines.insert(placed.object, (resource, placed.line));

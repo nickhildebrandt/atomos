@@ -6,13 +6,20 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1): a line and a column in characters for the person who has the file open, a byte offset and a stretch of bytes for the program, and the index of a text's lines that says the one as the other"
+description = "Where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1): a line and a column in characters for the person who has the file open, a byte offset and a stretch of bytes for the program, and the index of a text's lines that says the one as the other; and the kind of a value a type refused, which a refusal names in place of the value"
 
 [package.metadata.atomos]
 domain = "foundation"
 
 [package.metadata.atomos.origin]
 kind = "own"
+
+[dependencies]
+# serde's `Unexpected`, what a refusing type was handed, read for its kind
+# alone (`ValueKind`): the interface atomos-json and atomos-yaml share, from
+# serde_core alone -- no derive, no std (decision 0248 as amended
+# 2026-12-28).
+serde_core = { workspace = true }
 
 [lints]
 workspace = true

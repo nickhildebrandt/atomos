@@ -100,7 +100,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-roadmap` | the one reader of the roadmap, by whose rows the repository's rules end a list's debt and date its grants | `jiff` |
 | `atomos-xml` | the one XML reader, by which the repository's rules read the XML files they hold, the settings' and the search's | `atomos-text-location`; `memchr`, `thiserror` |
 | `atomos-compositor-interface` | the compositor's frame records ([decision 0225](0225-the-fluidity-harness.md)), which the fluidity harness reads | `atomos-json`; `serde`, `thiserror` |
-| `atomos-text-location` | where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1) | nothing |
+| `atomos-text-location` | where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1) | `serde_core` |
 | `atomos-catalogue` | the shape of the catalogue of findings and the one severity ([decision 0154](0154-one-taxonomy-of-findings.md)), which `atomos-output` says every finding as an entry of | nothing |
 | `atomos-terminal-text` | text as a terminal shows it, escaped so that what others wrote cannot drive it, by which `atomos-output` writes | nothing |
 | `atomos-namespace` | the one namespace every name atomos coins is in (decision 0319), whose names the table of programs is spelled with | nothing |

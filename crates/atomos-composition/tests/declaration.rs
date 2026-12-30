@@ -12,6 +12,8 @@
 mod common;
 #[path = "common/instance.rs"]
 mod instance;
+#[path = "common/kernel_settings.rs"]
+mod kernel_settings;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
@@ -22,8 +24,8 @@ use atomos_composition::resource::{
     Opening, Output, Owner, Owns, Piece, Setting, Start, Structured, Sysctl, Tmpfiles, Unit, Value,
 };
 use atomos_composition::{
-    Builder, Catalogue, Claim, Declared, Derivation, Error, Footprint, Frame, Grants, NoCatalogue,
-    Node, Place, Provenance, Read, Resolved, Resource, ResourceKind,
+    Builder, Catalogue, Claim, Declared, Derivation, Error, Footprint, Frame, Grants, Node, Place,
+    Provenance, Read, Resolved, Resource, ResourceKind,
 };
 use atomos_graph::Relation;
 use atomos_objects::{
@@ -1253,108 +1255,129 @@ fn a_catalogue_is_written_in_its_order_with_each_provenance() {
     assert_eq!(frame("account", "render").to_string(), "account/render");
 }
 
-/// Verifies: REQ-RESOURCE-13. Technique: syntax, each production mutated
-/// once. Oracle: specification.
+/// Where and why `text` is refused as a catalogue: its line, its column,
+/// the path and why.
+fn catalogue_refused(text: &str) -> Result<(), (u64, u64, String, String)> {
+    Catalogue::read(text)
+        .map(drop)
+        .map_err(|error| (error.at.line(), error.at.column(), error.path, error.why))
+}
+
+/// The catalogue of one declaration, `declared` its line.
+fn catalogue_of(declared: &str) -> String {
+    format!("atomos-catalogue\ndeclarations 1\n{declared}")
+}
+
+/// Verifies: REQ-RESOURCE-13, REQ-RESOURCE-85. Technique: syntax, each
+/// production of the file mutated once. Oracle: specification -- each
+/// refusal of a line as a whole at its first column, a line missing where
+/// the text ends.
 #[test]
-fn a_text_that_is_no_catalogue_is_refused_naming_its_line() {
+fn a_text_that_is_no_catalogue_is_refused_at_the_line_it_breaks() {
     let line = "(sysctl net.ipv4.ip_forward 1)\t(hardening/hardening)\n";
-    let head = "atomos-catalogue\ndeclarations 1\n";
     let two =
         |first: &str, second: &str| format!("atomos-catalogue\ndeclarations 2\n{first}{second}");
+    let header = "it is not \"atomos-catalogue\"";
+    let count = "it is not \"declarations <n>\"";
+    let ends = "the catalogue ends before its last declaration";
+    let order = "it does not follow the line before it in the catalogue's order";
     let cases = [
-        (String::new(), 1, "it is not \"atomos-catalogue\""),
+        (String::new(), 1, header),
+        ("atomos-catalogue 2\n".to_owned(), 1, header),
+        ("atomos-catalogue\n".to_owned(), 2, count),
+        ("atomos-catalogue\ndeclarations 01\n".to_owned(), 2, count),
+        ("atomos-catalogue\ndeclarations 1".to_owned(), 2, count),
+        (catalogue_of(""), 3, ends),
+        (catalogue_of(line.trim_end()), 3, ends),
         (
-            "atomos-catalogue 2\n".to_owned(),
-            1,
-            "it is not \"atomos-catalogue\"",
-        ),
-        (
-            "atomos-catalogue\n".to_owned(),
-            2,
-            "it is not \"declarations <n>\"",
-        ),
-        (
-            "atomos-catalogue\ndeclarations 01\n".to_owned(),
-            2,
-            "it is not \"declarations <n>\"",
-        ),
-        (
-            "atomos-catalogue\ndeclarations 1".to_owned(),
-            2,
-            "it is not \"declarations <n>\"",
-        ),
-        (
-            head.to_owned(),
-            3,
-            "the catalogue ends before its last declaration",
-        ),
-        (
-            format!("{head}{}", line.trim_end()),
-            3,
-            "the catalogue ends before its last declaration",
-        ),
-        (
-            format!("{head}(sysctl a 1)\n"),
+            catalogue_of("(sysctl a 1)\n"),
             3,
             "it is not <resource>\\t<provenance>",
         ),
+        (two(line, line), 4, order),
+        (two(line, "(group render allocated)\t(a/b)\n"), 4, order),
         (
-            format!("{head}(sysctl a 1)\t()\n"),
-            3,
-            "\"()\" is no provenance: it names no module instance",
-        ),
-        (
-            format!("{head}(sysctl a 1)\t(x)\n"),
-            3,
-            "\"x\" is no frame: it is not module/instance",
-        ),
-        (
-            format!("{head}(sysctl a 1)\t(a/b) \n"),
-            3,
-            "\"(a/b) \" is no term: something follows the term",
-        ),
-        (
-            format!("{head}(sysctl net/ipv4/x 1)\t(a/b)\n"),
-            3,
-            "(sysctl net/ipv4/x 1) is not the resource's one spelling",
-        ),
-        (
-            format!("{head}(sysctl a)\t(a/b)\n"),
-            3,
-            "(sysctl a) has too few fields",
-        ),
-        (
-            two(line, line),
-            4,
-            "it does not follow the line before it in the catalogue's order",
-        ),
-        (
-            two(line, "(group render allocated)\t(a/b)\n"),
-            4,
-            "it does not follow the line before it in the catalogue's order",
-        ),
-        (
-            format!("{head}{line}x\n"),
+            catalogue_of(&format!("{line}x\n")),
             4,
             "something follows the last declaration",
         ),
     ];
-    for (text, at, why) in cases {
-        let refused = Catalogue::read(&text).map_err(|error| (error.line, error.why));
-        assert_eq!(refused, Err((at, why.to_owned())), "{text:?}");
+    for (text, line, why) in cases {
+        assert_eq!(
+            catalogue_refused(&text),
+            Err((line, 1, String::new(), why.to_owned())),
+            "{text:?}"
+        );
     }
-    // A kind no word of the closed set names: the words are its kinds'.
-    let words = ResourceKind::EVERY.map(ResourceKind::word).join(", ");
-    assert_eq!(
-        Catalogue::read(&format!("{head}(script a)\t(a/b)\n")),
-        Err(NoCatalogue {
-            line: 3,
-            why: format!("script is none of the words {words}")
-        })
-    );
     assert_eq!(
         Catalogue::read("").map_err(|error| error.to_string()),
-        Err("line 1 of the catalogue cannot be read: it is not \"atomos-catalogue\"".to_owned())
+        Err(
+            "the catalogue cannot be read: line 1, column 1: it is not \"atomos-catalogue\""
+                .to_owned()
+        )
+    );
+}
+
+/// Verifies: REQ-RESOURCE-13, REQ-RESOURCE-85. Technique: syntax, each
+/// part of a declaration mutated once. Oracle: specification -- each
+/// refusal at the column of the part it refuses, with its path, and never
+/// what the text holds there.
+#[test]
+fn a_declaration_that_is_no_catalogue_s_is_refused_at_its_part() {
+    let words = ResourceKind::EVERY.map(ResourceKind::word).join(", ");
+    let cases = [
+        (
+            "(sysctl a 1)\t()\n",
+            14,
+            "",
+            "the value is no provenance: it names no module instance".to_owned(),
+        ),
+        (
+            "(sysctl a 1)\t(x)\n",
+            15,
+            "[0]",
+            "the value is no frame: it is not module/instance".to_owned(),
+        ),
+        (
+            "(sysctl a 1)\t(a/b) \n",
+            19,
+            "",
+            "no term: something follows the term".to_owned(),
+        ),
+        (
+            "(sysctl net/ipv4/x 1)\t(a/b)\n",
+            12,
+            "",
+            "the resource is not written in its one spelling".to_owned(),
+        ),
+        (
+            "(sysctl a)\t(a/b)\n",
+            1,
+            "sysctl",
+            "too few fields: 1, where 2 written".to_owned(),
+        ),
+        // A kind no word of the closed set names: the words are its kinds'.
+        (
+            "(script a)\t(a/b)\n",
+            1,
+            "",
+            format!("a word that is none of the words {words}"),
+        ),
+    ];
+    for (declared, column, path, why) in cases {
+        assert_eq!(
+            catalogue_refused(&catalogue_of(declared)),
+            Err((3, column, path.to_owned(), why)),
+            "{declared:?}"
+        );
+    }
+    assert_eq!(
+        Catalogue::read(&catalogue_of("(sysctl a 1)\t(x)\n")).map_err(|error| error.to_string()),
+        Err(
+            "the catalogue cannot be read: line 3, column 15, at [0]: the value is no frame: it \
+             is not module/instance"
+                .to_owned()
+        )
     );
 }
 
@@ -1377,10 +1400,14 @@ fn paths() -> impl Strategy<Value = NormalPath> {
     prop::sample::select(vec!["/", "/etc/a", "/lib/b", "/srv/a b", "/x(y)"]).prop_map(path)
 }
 
-fn values() -> impl Strategy<Value = Value> {
+/// The lines a drawn resource holds: [`line_texts`], or a choice that
+/// holds a secret where a line stands (`withheld`).
+type Lines = BoxedStrategy<Line>;
+
+fn values(lines: Lines) -> impl Strategy<Value = Value> {
     prop::collection::vec(
         prop_oneof![
-            line_texts().prop_map(Piece::Text),
+            lines.prop_map(Piece::Text),
             names().prop_map(Piece::Uid),
             names().prop_map(Piece::Gid),
         ],
@@ -1389,17 +1416,18 @@ fn values() -> impl Strategy<Value = Value> {
     .prop_map(Value)
 }
 
-fn structured() -> impl Strategy<Value = Structured> {
+fn structured(lines: Lines) -> impl Strategy<Value = Structured> {
+    let keys = lines.clone();
     prop_oneof![
-        line_texts().prop_map(Form::Text),
+        lines.prop_map(Form::Text),
         prop_oneof![Just(0), Just(-1), Just(i64::MIN), Just(i64::MAX)].prop_map(Form::Integer),
         any::<bool>().prop_map(Form::Boolean),
     ]
     .prop_map(structured_of)
-    .prop_recursive(3, 8, 3, |inner| {
+    .prop_recursive(3, 8, 3, move |inner| {
         prop_oneof![
             prop::collection::vec(inner.clone(), 0..=2).prop_map(Form::List),
-            prop::collection::btree_map(line_texts(), inner, 0..=2).prop_map(Form::Map),
+            prop::collection::btree_map(keys.clone(), inner, 0..=2).prop_map(Form::Map),
         ]
         .prop_map(structured_of)
     })
@@ -1415,8 +1443,10 @@ fn owners() -> impl Strategy<Value = Owner> {
     (names(), names()).prop_map(|(user, group)| Owner { user, group })
 }
 
-fn sections()
--> impl Strategy<Value = BTreeMap<SectionName, Vec<(atomos_objects::DirectiveName, Value)>>> {
+fn sections(
+    lines: &Lines,
+) -> impl Strategy<Value = BTreeMap<SectionName, Vec<(atomos_objects::DirectiveName, Value)>>> + use<>
+{
     prop::collection::btree_map(
         prop::sample::select(vec!["Unit", "Service"]).prop_map(section),
         prop::collection::vec(
@@ -1425,7 +1455,7 @@ fn sections()
                     atomos_objects::DirectiveName::read(text)
                         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
                 }),
-                values(),
+                values(lines.clone()),
             ),
             0..=2,
         ),
@@ -1575,19 +1605,28 @@ fn objects() -> BoxedStrategy<Object> {
 
 /// A resource of every kind, from small choices: often equal, and every
 /// variant of every field reached.
+fn drawn_resources() -> BoxedStrategy<Resource> {
+    drawn_resources_of(&line_texts().boxed())
+}
+
+/// A resource of every kind, as [`drawn_resources`] draws it, whose every
+/// line is one of `lines`.
 #[expect(
     clippy::too_many_lines,
     reason = "one generator per kind of the closed set, read best whole"
 )]
-fn drawn_resources() -> BoxedStrategy<Resource> {
+fn drawn_resources_of(lines: &Lines) -> BoxedStrategy<Resource> {
     let contents = prop_oneof![
-        prop::collection::vec(values(), 0..=2).prop_map(Content::Lines),
+        prop::collection::vec(values(lines.clone()), 0..=2).prop_map(Content::Lines),
         (
             prop::sample::select(vec![Format::Json, Format::KeyValue]),
-            structured()
+            structured(lines.clone())
         )
             .prop_map(|(format, value)| Content::Structured { format, value }),
-        (prop::collection::vec(line_texts(), 0..=2), structured())
+        (
+            prop::collection::vec(lines.clone(), 0..=2),
+            structured(lines.clone())
+        )
             .prop_map(|(source, values)| Content::Template { source, values }),
         projects().prop_map(Content::Project),
         names().prop_map(Content::Download),
@@ -1600,7 +1639,7 @@ fn drawn_resources() -> BoxedStrategy<Resource> {
     ];
     let settings = prop_oneof![
         Just(Setting::Load),
-        line_texts().prop_map(Setting::Options),
+        lines.clone().prop_map(Setting::Options),
         Just(Setting::Block),
     ];
     prop_oneof![
@@ -1628,8 +1667,9 @@ fn drawn_resources() -> BoxedStrategy<Resource> {
                 replaces
             }
         )),
-        (units(), sections()).prop_map(|(name, sections)| Resource::Unit(Unit { name, sections })),
-        (targets(), names(), sections()).prop_map(|(target, name, sections)| {
+        (units(), sections(lines))
+            .prop_map(|(name, sections)| Resource::Unit(Unit { name, sections })),
+        (targets(), names(), sections(lines)).prop_map(|(target, name, sections)| {
             Resource::DropIn(DropIn {
                 target,
                 name,
@@ -1657,7 +1697,7 @@ fn drawn_resources() -> BoxedStrategy<Resource> {
                 })
             }),
         (names(), identifiers()).prop_map(|(name, gid)| Resource::Group(Group { name, gid })),
-        (prop::sample::select(vec!["a.b", "a/b", "c"]), line_texts()).prop_map(|(key, value)| {
+        (prop::sample::select(vec!["a.b", "a/b", "c"]), lines.clone()).prop_map(|(key, value)| {
             Resource::Sysctl(Sysctl {
                 key: SysctlKey::read(key)
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
@@ -1700,7 +1740,7 @@ fn drawn_resources() -> BoxedStrategy<Resource> {
         (
             aggregates(),
             prop::collection::btree_set(paths(), 0..=2),
-            structured()
+            structured(lines.clone())
         )
             .prop_map(|(aggregate, paths, parameters)| Resource::Owns(Owns {
                 aggregate,
@@ -1711,7 +1751,7 @@ fn drawn_resources() -> BoxedStrategy<Resource> {
             paths(),
             prop::sample::select(vec![Format::Json, Format::KeyValue]),
             names(),
-            line_texts()
+            lines.clone()
         )
             .prop_map(|(path, format, key, value)| Resource::Edit(Edit {
                 path,
@@ -1732,14 +1772,14 @@ fn drawn_resources() -> BoxedStrategy<Resource> {
             }),
         (
             paths(),
-            prop::collection::vec(line_texts(), 0..=2),
+            prop::collection::vec(lines.clone(), 0..=2),
             prop::collection::btree_map(
                 prop::sample::select(vec!["A", "_b"]).prop_map(|text| Variable::read(text)
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))),
-                line_texts(),
+                lines.clone(),
                 0..=2
             ),
-            prop::collection::vec(line_texts(), 0..=1),
+            prop::collection::vec(lines.clone(), 0..=1),
             prop::collection::btree_set(
                 prop_oneof![
                     paths().prop_map(Output::Path),
@@ -2069,9 +2109,10 @@ fn a_structured_value_as_deep_as_it_may_be_reads_back_and_a_deeper_one_is_refuse
         .unwrap_or_else(|| panic!("{canonical} is no owner's text"));
     let deeper = format!("(owns firewall () (map (k {inner})))");
     assert_eq!(
-        Resource::read(&deeper).map_err(|error| error.why),
+        Resource::read(&deeper).map_err(|error| error.to_string()),
         Err(
-            "\"21 levels\" is no structured value: its lists and maps nest deeper than 20"
+            "line 1, column 19, at owns.parameters: the value is no structured value: its lists \
+             and maps nest deeper than 20"
                 .to_owned()
         )
     );
@@ -2248,3 +2289,8 @@ proptest! {
 // composition through one view, held to its resource's footprint.
 #[path = "declaration/realisation.rs"]
 mod realisation;
+
+// What a refusal withholds (REQ-RESOURCE-85): no part of a secret a
+// declaration holds, wherever it stands.
+#[path = "declaration/withheld.rs"]
+mod withheld;

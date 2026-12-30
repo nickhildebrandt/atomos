@@ -693,10 +693,10 @@ fn a_set_of_a_kind_realised_alone_is_each_alone_and_joined_and_one_kind_one_real
     let (file, ..) = example(ResourceKind::File);
     assert_eq!(
         set(&[directory.clone(), file.clone()]).map_err(|error| atomos_error::said(&error)),
-        Err(format!(
-            "{} is no resource of the kind directory, the set's",
-            file.canonical()
-        ))
+        Err(
+            "a resource of the kind file is no resource of the kind directory, the set's"
+                .to_owned()
+        )
     );
     assert_eq!(
         directories().realise_set(

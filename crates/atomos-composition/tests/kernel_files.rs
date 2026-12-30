@@ -11,18 +11,21 @@
 
 #[path = "common/instance.rs"]
 mod instance;
+#[path = "common/kernel_settings.rs"]
+mod kernel_settings;
 
 use std::collections::BTreeSet;
 
 use atomos_composition::realise::{Body, Nothing, Patch, Refusal};
 use atomos_composition::realisers::Realisers;
-use atomos_composition::resource::{KernelModule, Mode, Setting, Sysctl};
+use atomos_composition::resource::{Mode, Setting};
 use atomos_composition::{Resource, ResourceKind, header};
-use atomos_objects::{KernelDirectory, Line, ModuleName, NormalPath, SysctlKey};
+use atomos_objects::{KernelDirectory, Line, NormalPath};
 use proptest::prelude::{Strategy, prop, prop_assert_eq, prop_oneof, proptest};
 use proptest::test_runner::TestCaseError;
 
 use instance::instance;
+use kernel_settings::{module, parameter};
 
 /// The kinds of the kernel's settings, each realised a set at a time.
 const KERNEL: [ResourceKind; 2] = [ResourceKind::Sysctl, ResourceKind::KernelModule];
@@ -30,22 +33,6 @@ const KERNEL: [ResourceKind; 2] = [ResourceKind::Sysctl, ResourceKind::KernelMod
 /// A text a validated type takes, or a panic naming why not.
 fn valid<T, E: std::error::Error>(read: impl Fn(&str) -> Result<T, E>, text: &str) -> T {
     read(text).unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)))
-}
-
-/// The parameter `key` set to `value`.
-fn parameter(key: &str, value: &str) -> Resource {
-    Resource::Sysctl(Sysctl {
-        key: valid(SysctlKey::read, key),
-        value: valid(Line::read, value),
-    })
-}
-
-/// The module `name` with `setting`.
-fn module(name: &str, setting: Setting) -> Resource {
-    Resource::KernelModule(KernelModule {
-        name: valid(ModuleName::read, name),
-        setting,
-    })
 }
 
 /// The options `options`.
@@ -261,12 +248,8 @@ fn a_module_s_presence_and_its_options_are_two_objects_and_two_values_of_one_con
             "m",
             &[none.clone(), one.clone()]
         ),
-        format!(
-            "/etc/modprobe.d/m.conf holds one value of kmod:bonding#options, and two are \
-             declared: {} and {}",
-            none.canonical(),
-            one.canonical()
-        )
+        "/etc/modprobe.d/m.conf holds one value of kmod:bonding#options, and two different \
+         ones are declared"
     );
     // A parameter's two values alike.
     let why = unmet(
@@ -293,11 +276,8 @@ fn what_a_file_s_line_cannot_say_is_refused_naming_it() {
             "m",
             &[module("zfs", Setting::Load), blocked.clone()]
         ),
-        format!(
-            "{} is no line of m's kmod files: a module is kept from loading however it is \
-             asked for by the kernel's command line alone (module_blacklist=)",
-            blocked.canonical()
-        )
+        "the blocking of the module cramfs is no line of m's kmod files: a module is kept from \
+         loading however it is asked for by the kernel's command line alone (module_blacklist=)"
     );
     // A resource of another kind: refused before any realiser is asked
     // (each realiser's own refusal of it, asked straight, is its unit
@@ -315,7 +295,7 @@ fn what_a_file_s_line_cannot_say_is_refused_naming_it() {
             asked(kind, "f", std::slice::from_ref(&resource)),
             Err(Refusal::Mixed {
                 kind,
-                resource: resource.canonical()
+                found: resource.kind()
             }),
             "{kind:?}"
         );

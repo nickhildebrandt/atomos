@@ -240,7 +240,11 @@ const fn kernel_grant() -> KernelGrant {
 /// vocabulary refuses.
 pub fn parameter(module: ModuleId, key: &str, value: &str) -> Result<Resource, Error> {
     Ok(Resource::Sysctl(Sysctl {
-        key: SysctlKey::read(key).map_err(Error::vocabulary(module, "a kernel parameter's key"))?,
+        // A key names a setting and holds no secret: said in the module's
+        // sentence, as the vocabulary's refusal says no text.
+        key: SysctlKey::read(key).map_err(|refusal| {
+            Error::vocabulary(module, format!("a kernel parameter's key {key:?}"))(refusal)
+        })?,
         value: Line::read(value)
             .map_err(Error::vocabulary(module, "a kernel parameter's value"))?,
     }))
@@ -276,8 +280,9 @@ pub fn options(module: ModuleId, name: &str, options: &str) -> Result<Resource, 
 /// The kernel module `name` with `setting`, as `module` names it.
 fn kernel_module(module: ModuleId, name: &str, setting: Setting) -> Result<Resource, Error> {
     Ok(Resource::KernelModule(KernelModule {
-        name: ModuleName::read(name)
-            .map_err(Error::vocabulary(module, "a kernel module's name"))?,
+        name: ModuleName::read(name).map_err(|refusal| {
+            Error::vocabulary(module, format!("a kernel module's name {name:?}"))(refusal)
+        })?,
         setting,
     }))
 }
@@ -456,9 +461,10 @@ mod tests {
         .expect_err("refused");
         assert_eq!(
             super::unwritable(ModuleId::new("updates"))(refused).to_string(),
-            "updates: a file of settings cannot be written: project \"office\\n\" is no setting \
-             a line holds: a name of lower-case letters, digits and `_`, and a value that is not \
-             empty, holds no control character and begins and ends with no space"
+            "updates: a file of settings cannot be written: the setting project and its value \
+             are no setting a line holds: a name of lower-case letters, digits and `_`, and a \
+             value that is not empty, holds no control character and begins and ends with no \
+             space"
         );
     }
 }
