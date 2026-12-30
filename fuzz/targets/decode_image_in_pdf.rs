@@ -2,16 +2,22 @@
 
 //! Verifies: REQ-PDF-25, REQ-PDF-17, REQ-PDF-18.
 //!
-//! A JPEG as a PDF's `DCTDecode` stream, decoded through the syntax by
-//! atomos-pdf-image's codec, as the interpreter decodes an image: the first
-//! byte chooses the stream's `/ColorTransform` (none, 0 or 1), the number of
-//! components the image's colour space states (none, 1, 2, 3 or 4) and
-//! whether the image is drawn small; the next four bytes the image
-//! dictionary's `/Width` and `/Height`, the drawn size from them; the rest
-//! is the JPEG. The decode ends in an image or none, never in a panic or a
-//! loop; the image's samples are its layout's and held by its reservation;
-//! nothing is allocated beyond the document's budget of 8 MiB but 64 MiB of
-//! slack, the process's address space limited so; and every byte drawn
+//! An image stream of a PDF decoded through the syntax by atomos-pdf-image's
+//! codec, as the interpreter decodes an image: the first byte chooses the
+//! filter -- `DCTDecode`, `JPXDecode`, `CCITTFaxDecode` or `JBIG2Decode`
+//! (its page alone, no `/JBIG2Globals`, which only an indirect stream
+//! carries) -- by its two low bits, and the components the image's colour
+//! space states by the rest; the second the filter's parameters -- for a
+//! JPEG `/ColorTransform` (none, 0 or 1), for a fax `/K` (negative, 0 or
+//! positive), `/EndOfLine`, `/EncodedByteAlign`, `/EndOfBlock` and
+//! `/BlackIs1`, and for every filter whether the image is drawn small --;
+//! the next
+//! four bytes the image dictionary's `/Width` and `/Height`, which a fax
+//! states as its `/Columns` and `/Rows` too; the rest is the stream's
+//! data. The decode ends in an image or none, never in a panic or a loop;
+//! the image's samples are its layout's and held by its reservation;
+//! nothing is allocated beyond the document's budget of 8 MiB but 64 MiB
+//! of slack, the process's address space limited so; and every byte drawn
 //! from the budget comes back once everything is dropped.
 //!
 //! Checksums: none.
@@ -28,30 +34,49 @@ const BYTES: u64 = 8 << 20;
 /// The document's work units of one run.
 const WORK: u64 = 1 << 20;
 
-/// One run: the bytes as the stream's parameters, the image's attributes
-/// and the JPEG.
+/// The stream's entries the two choosing bytes make: its filter and the
+/// filter's parameters.
+fn entries(filter: u8, choice: u8, width: u32, height: u32) -> String {
+    let bit = |mask: u8| if choice & mask == 0 { "false" } else { "true" };
+    match filter % 4 {
+        0 => {
+            let transform = [
+                "",
+                "/DP << /ColorTransform 0 >>",
+                "/DP << /ColorTransform 1 >>",
+            ][usize::from(choice & 0x03) % 3];
+            format!("/F /DCT {transform} ID ")
+        }
+        1 => "/F /JPXDecode ID ".to_owned(),
+        2 => format!(
+            "/F /CCF /DP << /K {} /EndOfLine {} /EncodedByteAlign {} /EndOfBlock {} \
+             /BlackIs1 {} /Columns {width} /Rows {height} >> ID ",
+            [-1, 0, 1][usize::from(choice & 0x03) % 3],
+            bit(0x04),
+            bit(0x08),
+            bit(0x10),
+            bit(0x20),
+        ),
+        _ => "/F /JBIG2Decode ID ".to_owned(),
+    }
+}
+
+/// One run: the bytes as the filter, its parameters, the image's
+/// attributes and the stream's data.
 fn exercise(data: &[u8]) {
-    let Some((&choice, rest)) = data.split_first() else {
+    let Some((&[filter, choice, size @ ..], stream)) = data.split_first_chunk::<6>() else {
         return;
     };
-    let Some(([width_high, width_low, height_high, height_low], jpeg)) =
-        rest.split_first_chunk::<4>()
-    else {
-        return;
-    };
-    let transform = [
-        "",
-        "/DP << /ColorTransform 0 >>",
-        "/DP << /ColorTransform 1 >>",
-    ][usize::from(choice & 0x03) % 3];
-    let entries = format!("/F /DCT {transform} ID ");
-    let width = u32::from(u16::from_be_bytes([*width_high, *width_low]));
-    let height = u32::from(u16::from_be_bytes([*height_high, *height_low]));
+    let [width_high, width_low, height_high, height_low] = size;
+    let width = u32::from(u16::from_be_bytes([width_high, width_low]));
+    let height = u32::from(u16::from_be_bytes([height_high, height_low]));
+    let entries = entries(filter, choice, width, height);
+    let bilevel = matches!(filter % 4, 2 | 3);
     let attributes = ImageAttributes {
         width,
         height,
-        bits_per_component: Some(8),
-        components: [None, Some(1), Some(2), Some(3), Some(4)][usize::from(choice >> 2 & 0x07) % 5],
+        bits_per_component: Some(if bilevel { 1 } else { 8 }),
+        components: [None, Some(1), Some(2), Some(3), Some(4)][usize::from(filter >> 2) % 5],
         ..ImageAttributes::default()
     };
     let budget = Budget::new(BudgetLimits {
@@ -69,7 +94,7 @@ fn exercise(data: &[u8]) {
         } else {
             decoder.drawn_at(width / 3 + 1, height / 5 + 1)
         };
-        let outcome = Stream::new(jpeg, dictionary).decode(&context, Some(&decoder));
+        let outcome = Stream::new(stream, dictionary).decode(&context, Some(&decoder));
         if let Ok(image) = outcome.into_image() {
             let layout = image.description.layout;
             let row = u64::from(layout.width)
@@ -128,7 +153,7 @@ fn limit_address_space() {
                 .ok()
             });
     if limited.is_none() {
-        eprintln!("decode_dct_in_pdf: the address space could not be limited");
+        eprintln!("decode_image_in_pdf: the address space could not be limited");
         std::process::exit(3);
     }
 }

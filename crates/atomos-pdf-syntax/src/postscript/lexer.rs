@@ -28,14 +28,14 @@ use atomos_budget::Budget;
 use crate::object::BYTES_A_WORK_UNIT;
 use crate::postscript::error::Error;
 use crate::postscript::procedure;
-use crate::postscript::reader::Reader;
+use crate::postscript::reader::ProgramReader;
 use crate::postscript::token::{self, Lexeme, Token};
 
 /// A lexer over the bytes of a PostScript program: a `CMap`, or a Type 4
 /// function's body.
 #[derive(Debug, Clone)]
 pub struct Lexer<'a> {
-    reader: Reader<'a>,
+    reader: ProgramReader<'a>,
     budget: Budget,
     /// The bytes read and not yet spent as work: less than a unit's.
     unspent: usize,
@@ -45,11 +45,11 @@ impl<'a> Lexer<'a> {
     /// A lexer at the start of `bytes`, spending `budget`'s work.
     #[must_use]
     pub fn new(bytes: &'a [u8], budget: &Budget) -> Self {
-        Self::from_reader(Reader::at(bytes, 0), budget)
+        Self::from_reader(ProgramReader::at(bytes, 0), budget)
     }
 
     /// A lexer from where `reader` is, as a procedure's tokens begin.
-    pub(crate) fn from_reader(reader: Reader<'a>, budget: &Budget) -> Self {
+    pub(crate) fn from_reader(reader: ProgramReader<'a>, budget: &Budget) -> Self {
         Self {
             reader,
             budget: budget.clone(),

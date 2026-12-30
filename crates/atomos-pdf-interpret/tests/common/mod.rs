@@ -9,7 +9,7 @@
 use std::fmt::Write as _;
 use std::sync::Arc;
 
-use atomos_budget::{Budget, Held, Limits as BudgetLimits, Resource};
+use atomos_budget::{Budget, Limits as BudgetLimits, Resource, Stored};
 use atomos_paint::list::{Item, Kind};
 use atomos_pdf_font::Fonts;
 use atomos_pdf_font::substitute::SystemFonts;
@@ -109,7 +109,7 @@ pub(crate) fn interpreted_with(
     pdf: &Pdf,
     purpose: Purpose,
     context: Context,
-) -> Arc<Held<Interpretation>> {
+) -> Arc<Stored<Interpretation>> {
     let fonts = Fonts::new(context.clone(), Arc::new(SystemFonts::empty()));
     let document = Arc::new(Document::read(pdf.bytes(), context).expect("the test's file reads"));
     interpret(&document, &fonts, 0, purpose).expect("the file has its page")
@@ -117,7 +117,7 @@ pub(crate) fn interpreted_with(
 
 /// `pdf`'s page interpreted for the screen, with its document, which its
 /// images' sources decode from while it lives.
-pub(crate) fn interpreted_document(pdf: &Pdf) -> (Arc<Document>, Arc<Held<Interpretation>>) {
+pub(crate) fn interpreted_document(pdf: &Pdf) -> (Arc<Document>, Arc<Stored<Interpretation>>) {
     let context = context();
     let fonts = Fonts::new(context.clone(), Arc::new(SystemFonts::empty()));
     let document = Arc::new(Document::read(pdf.bytes(), context).expect("the test's file reads"));
@@ -127,7 +127,7 @@ pub(crate) fn interpreted_document(pdf: &Pdf) -> (Arc<Document>, Arc<Held<Interp
 }
 
 /// `pdf`'s page interpreted for the screen.
-pub(crate) fn interpreted(pdf: &Pdf) -> Arc<Held<Interpretation>> {
+pub(crate) fn interpreted(pdf: &Pdf) -> Arc<Stored<Interpretation>> {
     interpreted_with(pdf, Purpose::Display, context())
 }
 
@@ -191,7 +191,7 @@ pub(crate) fn interpreted_within(
     pdf: &Pdf,
     resource: Resource,
     left: u64,
-) -> Option<Arc<Held<Interpretation>>> {
+) -> Option<Arc<Stored<Interpretation>>> {
     let budget = Budget::new(BudgetLimits {
         bytes: 1 << 40,
         work: 1 << 40,
