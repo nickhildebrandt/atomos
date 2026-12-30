@@ -1333,6 +1333,13 @@ fn a_refusing_breaker_is_its_scripts_and_the_refusal_it_provokes() {
 }
 
 #[test]
+fn the_devices_translated_claim_is_its_kind_alone() {
+    // Oracle: docs/boot/testd.md's `devices-translated`, which takes no
+    // field: what it asks is the machine's, not the image's.
+    assert!(write(&[claim(Check::DevicesTranslated)]).ends_with("\tdevices-translated\n"));
+}
+
+#[test]
 fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
     // Requirement: decision 0148, amended 2026-12-26 -- what an attack
     // takes is its first field, and a breaker that takes the voter says so
@@ -1899,6 +1906,7 @@ fn of_the_machine() -> Vec<Check> {
             networks: Vec::new(),
         },
         Check::MachineIdKept,
+        Check::DevicesTranslated,
         Check::UdfMountedReadOnly {
             directory: String::new(),
         },

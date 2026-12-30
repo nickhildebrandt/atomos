@@ -81,6 +81,7 @@ mod held;
 mod horizon;
 mod ingress;
 mod io_uring;
+mod iommu;
 mod isolation;
 mod journal;
 mod manager;

@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     Accelerator, BLOCK, Bus, Capture, Card, Credential, Disk, Display, End, Format, Handed,
-    Identity, Network, Place, Port, Processor, Reboot, Serial, Sound, Start, Written, mebibytes,
+    Identity, Iommu, Network, Place, Port, Processor, Reboot, Serial, Sound, Start, Written,
+    mebibytes,
 };
 use atomos_qemu::tpm::Tpm;
 use atomos_qemu::verdict::Verdict;
@@ -468,7 +469,8 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
             ports: the_gateway_s_ports(),
             display: Display::None,
             monitors: None,
-            vbe_writes: None,
+            traced: None,
+            iommu: Iommu::None,
             measurement: None,
             sound: Sound::None,
         }

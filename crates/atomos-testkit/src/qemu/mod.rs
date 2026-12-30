@@ -277,7 +277,8 @@ pub fn described(workspace: &Path) -> machine::Machine {
         ports: Vec::new(),
         display: Display::OF_A_MACHINE,
         monitors: None,
-        vbe_writes: None,
+        traced: None,
+        iommu: machine::Iommu::None,
         sound: Sound::None,
         measurement: None,
     }
@@ -361,7 +362,7 @@ pub fn beside(file: &Path, bus: Bus, n: usize) -> Disk {
         format: Format::Raw,
         bus,
         serial: match bus {
-            Bus::Virtio => None,
+            Bus::Virtio | Bus::Bridged => None,
             Bus::Sata => Some(serial_number(&format!("ATOMOS-SATA-{n}"))),
             Bus::Nvme => Some(serial_number(&format!("ATOMOS-NVME-{n}"))),
             Bus::Usb => Some(serial_number(&format!("ATOMOS-USB-{n}"))),
