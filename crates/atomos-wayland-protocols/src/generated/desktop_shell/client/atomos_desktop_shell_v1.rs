@@ -292,14 +292,31 @@ pub enum Request {
         /// the workspace's index
         index: u32,
     },
-    /// where the overview's windows and workspaces go
+    /// where the overview's windows, workspaces and dock go
     ///
     /// ```text
     /// The rectangles of the output, in its logical coordinates, that the
     /// overview's component leaves free: the one the windows are laid out
-    /// in, and the one of the workspace strip. A rectangle of no width or
-    /// no height is none. A negative width or height is the error
-    /// invalid_value.
+    /// in, and the one of the workspace strip; and the one of its own
+    /// surface that holds its dock. A rectangle of no width or no height
+    /// is none. A negative width or height is the error invalid_value.
+    ///
+    /// The compositor moves the dock: the band of the component's surface
+    /// from the dock's top edge to the output's bottom edge comes in from
+    /// below as the overview opens and goes out below as it is left, with
+    /// the windows' passage, and goes out below while the windows' area is
+    /// none -- the component's search shows its results -- and comes back
+    /// when it is given an area again. The band takes the pointer's motion
+    /// only resting in its place while the overview shows: out of sight it
+    /// is not drawn, and moving, or going out as the overview is left, the
+    /// pointer moves over it unseen. A press on the band coming in reaches
+    /// the component at the point where the band comes to rest; a press on
+    /// the band going out reaches no one. The band goes out as the overview
+    /// is left only from a surface the component keeps mapped meanwhile.
+    /// The component draws nothing in the band but its dock, and keeps the
+    /// dock's place in its layout while it searches. With no dock's
+    /// rectangle, the component's surface is drawn whole, and nothing of it
+    /// moves.
     /// ```
     SetOverviewAreas {
         /// the windows' area, from the left
@@ -318,6 +335,14 @@ pub enum Request {
         strip_width: i32,
         /// the workspace strip's height
         strip_height: i32,
+        /// the dock, from the left
+        dock_x: i32,
+        /// the dock, from the top
+        dock_y: i32,
+        /// the dock's width
+        dock_width: i32,
+        /// the dock's height
+        dock_height: i32,
     },
     /// a click on an application in the window switcher
     ///
@@ -778,6 +803,10 @@ impl Proxy for AtomosDesktopShellV1 {
                 strip_y,
                 strip_width,
                 strip_height,
+                dock_x,
+                dock_y,
+                dock_width,
+                dock_height,
             } => {
                 (
                     7,
@@ -790,6 +819,10 @@ impl Proxy for AtomosDesktopShellV1 {
                         Argument::Int(strip_y),
                         Argument::Int(strip_width),
                         Argument::Int(strip_height),
+                        Argument::Int(dock_x),
+                        Argument::Int(dock_y),
+                        Argument::Int(dock_width),
+                        Argument::Int(dock_height),
                     ]
                         .into_iter()
                         .collect(),
@@ -1051,14 +1084,31 @@ impl AtomosDesktopShellV1 {
             );
     }
 
-    /// where the overview's windows and workspaces go
+    /// where the overview's windows, workspaces and dock go
     ///
     /// ```text
     /// The rectangles of the output, in its logical coordinates, that the
     /// overview's component leaves free: the one the windows are laid out
-    /// in, and the one of the workspace strip. A rectangle of no width or
-    /// no height is none. A negative width or height is the error
-    /// invalid_value.
+    /// in, and the one of the workspace strip; and the one of its own
+    /// surface that holds its dock. A rectangle of no width or no height
+    /// is none. A negative width or height is the error invalid_value.
+    ///
+    /// The compositor moves the dock: the band of the component's surface
+    /// from the dock's top edge to the output's bottom edge comes in from
+    /// below as the overview opens and goes out below as it is left, with
+    /// the windows' passage, and goes out below while the windows' area is
+    /// none -- the component's search shows its results -- and comes back
+    /// when it is given an area again. The band takes the pointer's motion
+    /// only resting in its place while the overview shows: out of sight it
+    /// is not drawn, and moving, or going out as the overview is left, the
+    /// pointer moves over it unseen. A press on the band coming in reaches
+    /// the component at the point where the band comes to rest; a press on
+    /// the band going out reaches no one. The band goes out as the overview
+    /// is left only from a surface the component keeps mapped meanwhile.
+    /// The component draws nothing in the band but its dock, and keeps the
+    /// dock's place in its layout while it searches. With no dock's
+    /// rectangle, the component's surface is drawn whole, and nothing of it
+    /// moves.
     /// ```
     #[expect(
         clippy::too_many_arguments,
@@ -1074,6 +1124,10 @@ impl AtomosDesktopShellV1 {
         strip_y: i32,
         strip_width: i32,
         strip_height: i32,
+        dock_x: i32,
+        dock_y: i32,
+        dock_width: i32,
+        dock_height: i32,
     ) {
         let Some(backend) = self.backend.upgrade() else {
             return;
@@ -1091,6 +1145,10 @@ impl AtomosDesktopShellV1 {
                     strip_y,
                     strip_width,
                     strip_height,
+                    dock_x,
+                    dock_y,
+                    dock_width,
+                    dock_height,
                 },
                 None,
             );

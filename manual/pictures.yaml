@@ -46,8 +46,8 @@ pictures:
     caption: "Without a battery, a backlight or anything for the power menu to offer, those parts are left out, not shown unusable."
   - id: shell-overview-search
     source: crates/atomos-shell/tests/golden/overview-search/window.png
-    alt: "The overview searched for cl: the search entry holds cl, Clocks is the one result below it, and the dock stays at the bottom."
-    caption: "Typing narrows the results to the apps whose names match, and Enter starts the first, here Clocks."
+    alt: "The overview searched for cl, as the shell draws it: the search entry holds cl, Clocks is the one result below it, and the dock lies at the bottom."
+    caption: "Typing narrows the results to the apps whose names match, and Enter starts the first, here Clocks. The picture shows the shell's layer alone: on the screen, the dock has slid out below while you search."
   - id: shell-switcher
     source: crates/atomos-shell/tests/golden/switcher/window.png
     alt: "The window switcher: the icons of Music, Clocks and Files in a row, each named below it, Clocks highlighted."

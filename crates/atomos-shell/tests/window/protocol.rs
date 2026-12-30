@@ -158,8 +158,14 @@ impl ShellHandler for Server {
         self.asked.push(format!("move {window} to {index}"));
     }
 
-    fn set_overview_areas(&mut self, windows: Option<ServerArea>, strip: Option<ServerArea>) {
-        self.asked.push(format!("areas {windows:?} {strip:?}"));
+    fn set_overview_areas(
+        &mut self,
+        windows: Option<ServerArea>,
+        strip: Option<ServerArea>,
+        dock: Option<ServerArea>,
+    ) {
+        self.asked
+            .push(format!("areas {windows:?} {strip:?} {dock:?}"));
     }
 
     fn click_switcher_application(&mut self, window: u32) {
@@ -414,6 +420,12 @@ fn every_request_arrives() {
                 height: 400,
             },
             Area::default(),
+            Area {
+                x: 300,
+                y: 520,
+                width: 424,
+                height: 80,
+            },
         ),
     ] {
         shell.request(&request);
@@ -429,7 +441,8 @@ fn every_request_arrives() {
             "close 5",
             "workspace 2",
             "move 4 to 1",
-            "areas Some(Area { x: 0, y: 100, width: 1024, height: 400 }) None",
+            "areas Some(Area { x: 0, y: 100, width: 1024, height: 400 }) None \
+             Some(Area { x: 300, y: 520, width: 424, height: 80 })",
         ]
     );
     assert!(!lost.get());
@@ -474,7 +487,11 @@ fn an_ended_connection() {
         width: -1,
         height: 10,
     };
-    shell.request(&Request::OverviewAreas(negative, Area::default()));
+    shell.request(&Request::OverviewAreas(
+        negative,
+        Area::default(),
+        Area::default(),
+    ));
     world.pumped_until("the connection's end heard", Timeout::Answer, |_| {
         lost.get()
     });

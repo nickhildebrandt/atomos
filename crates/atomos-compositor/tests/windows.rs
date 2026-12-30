@@ -1012,6 +1012,7 @@ fn the_shell_is_told_the_windows_the_focus_and_the_workspaces_and_is_obeyed() {
     desktop.set_overview_areas(
         Rectangle::new(Point::new(0, 40), Size::new(320, 160)),
         Rectangle::new(Point::new(0, 0), Size::new(320, 36)),
+        Rectangle::default(),
     );
     let thumbnails = desktop.thumbnails();
     assert_eq!(thumbnails.len(), 3);
@@ -1024,12 +1025,8 @@ fn the_shell_is_told_the_windows_the_focus_and_the_workspaces_and_is_obeyed() {
         }),
         "{changes:?}"
     );
-    let second_id = desktop
-        .windows()
-        .iter()
-        .find(|window| window.number == WindowNumber(2))
-        .map(|window| window.toplevel.wl_surface().id())
-        .expect("the second window");
+    let second_id = held(&world, &second).toplevel.wl_surface().id();
+    let desktop = world.session.desktop();
     assert!(
         desktop
             .overview_slot(&second_id)
@@ -1112,7 +1109,7 @@ fn requests_for_a_window_gone_or_unknown_and_for_what_is_change_nothing() {
         .expect("a workspace there is");
     // The areas the overview has already are no change.
     let none = Rectangle::new(Point::new(0, 0), Size::new(0, 0));
-    desktop.set_overview_areas(none, none);
+    desktop.set_overview_areas(none, none, none);
     assert_eq!(desktop.take_shell_changes(), []);
     assert_eq!(desktop.workspaces().count(), MINIMUM_WORKSPACES);
     assert_eq!(desktop.active(), Some(&kept_id));
@@ -1446,15 +1443,21 @@ fn the_strip_shows_a_workspace_clicked_and_a_window_moved_away_leaves_its_slot()
     desktop.set_overview_areas(
         windows,
         Rectangle::new(Point::new(0, 300), Size::new(320, 36)),
+        Rectangle::default(),
     );
     assert_eq!(desktop.thumbnails(), []);
-    desktop.set_overview_areas(windows, Rectangle::new(Point::new(0, 0), Size::new(4, 36)));
+    desktop.set_overview_areas(
+        windows,
+        Rectangle::new(Point::new(0, 0), Size::new(4, 36)),
+        Rectangle::default(),
+    );
     assert_eq!(desktop.thumbnails(), []);
     overview_settled(&mut world, true);
     let desktop = world.session.desktop_mut();
     desktop.set_overview_areas(
         windows,
         Rectangle::new(Point::new(0, 0), Size::new(320, 36)),
+        Rectangle::default(),
     );
     let thumbnails = desktop.thumbnails();
     assert_eq!(thumbnails.len(), 3);
@@ -1610,15 +1613,16 @@ fn a_window_retitled_again_and_again_holds_one_change_and_none_while_unbound() {
     assert_eq!(desktop.take_shell_changes(), []);
 }
 
-/// Asks the overview's areas `windows` and `strip` of a desktop with a
-/// window and its overview open, then draws it and presses at `x`, `y`:
-/// every place it reckons stays on the output, and nothing ends it.
+/// Asks the overview's areas `windows` and `strip`, and `strip` again as
+/// its dock's, of a desktop with a window and its overview open, then
+/// draws it and presses at `x`, `y`: every place it reckons stays on the
+/// output, and nothing ends it.
 fn ask_areas(windows: Rectangle<Logical>, strip: Rectangle<Logical>, x: f64, y: f64) {
     let mut world = World::new(60_000);
     let _window = world.shown(100, 80, RED);
     let desktop = world.session.desktop_mut();
     desktop.set_overview(true);
-    desktop.set_overview_areas(windows, strip);
+    desktop.set_overview_areas(windows, strip, strip);
     let output = Rectangle::new(Point::new(0, 0), Size::new(320, 240));
     for thumbnail in desktop.thumbnails() {
         assert_eq!(thumbnail.intersection(output), Some(thumbnail));
