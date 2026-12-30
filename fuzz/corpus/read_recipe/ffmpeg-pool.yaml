@@ -7,12 +7,13 @@
 # carries it (decision 0118: the consent); one build for every such image
 # (decision 0318). Its components are the component list's, build pool.
 #
-# The source is FFmpeg's signed release tarball, verified by its release
-# signing key FCF986EA15E6E293A5644F10B4322F04D67658D8 (RSA; ffmpeg.org's
-# ffmpeg-devel.asc), signature made 2026-11-20T00:18:20Z. Beside it
-# ffmpeg.org publishes ffmpeg-9.1.tar.xz.pq.asc, two OpenPGP version-6
-# signatures of a post-quantum key, which atomos's verifier does not read;
-# the RSA signature is the one verified. The three builds -- ffmpeg,
+# The source is FFmpeg's release tarball, held by atomos's own SHA-256:
+# its signature by the release signing key
+# FCF986EA15E6E293A5644F10B4322F04D67658D8 is an RSA key of 2048 bits,
+# below what atomos's verifier counts, and ffmpeg.org's
+# ffmpeg-9.1.tar.xz.pq.asc, two OpenPGP version-6 signatures of a
+# post-quantum key, is not read yet (`unsigned:` below; brief
+# 03-ffmpegpqsignature). The three builds -- ffmpeg,
 # ffmpeg-pool, ffmpeg-corpus -- are of this one release and differ only by
 # their switches and their components.
 #
@@ -42,12 +43,9 @@ source:
   url: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
   sha256: 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
   size: 12557532
-  signature:
-    url: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz.asc
-    over: file
-    key:
-      file: ffmpeg.asc
-      sha256: fa61c53d7ebf10e4e2c6d3d5f635455d04a5a2846027cec11767d5cdbe39b371
+  unsigned:
+    reason: "ffmpeg.org signs ffmpeg-9.1.tar.xz with its release signing key FCF986EA15E6E293A5644F10B4322F04D67658D8 (ffmpeg-devel.asc), an RSA key of 2048 bits, signature made 2026-11-20T00:18:20Z; atomos's verifier counts RSA keys of 3072 bits and more alone (the cryptography standard of 2026-12-13; D-20261225-0925 allows 2048 for Secure Boot alone), so that signature is not counted (the coordinator, 2026-12-30, on mediacodec's fix report). The pin is atomos's own SHA-256; gpg verified the RSA signature good over the same bytes on 2026-12-30. ffmpeg.org's ffmpeg-9.1.tar.xz.pq.asc, two OpenPGP version-6 signatures, is not read yet (brief 03-ffmpegpqsignature)."
+    announced: https://ffmpeg.org/releases/
 watch:
   listing: https://ffmpeg.org/releases/
   fixes_in: point

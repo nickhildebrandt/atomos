@@ -129,6 +129,13 @@ const TLS_1_2_ALONE: Measured = Measured {
     agreed: "TLS 1.2 alone, its key agreed by ECDHE",
 };
 
+/// The measurement of 2026-12-30 of a server that agrees X25519 and no
+/// post-quantum exchange (OpenSSL 3.5's client, the group asked alone).
+const X25519_ALONE_SINCE_30: Measured = Measured {
+    on: "2026-12-30",
+    agreed: "X25519 alone, under TLS 1.3",
+};
+
 /// What holds a recipe's download: the digest it pins, and its publisher's
 /// signature where one is published.
 const PINNED: &str = "the SHA-256 digest its recipe pins, and its publisher's signature where one \
@@ -204,6 +211,42 @@ pub const APPROVED: &[Approved] = &[
             agreed: "X25519 alone, under TLS 1.3, with each of the ten mirrors forty requests \
                      were redirected to",
         },
+    },
+    Approved {
+        host: "ftp.osuosl.org",
+        mirrors: false,
+        need: Need::Build,
+        allows: Allowance::Tls12,
+        fetched: "the release archives and signatures of Xiph.Org's libraries the base line \
+                  builds -- libogg, libvorbis, opus and libtheora: downloads.xiph.org, which \
+                  agrees X25519MLKEM768, redirects each to the Open Source Lab of Oregon State \
+                  University, Xiph's one mirror, and offers no other (no mirror list, no \
+                  metalink). Tried on 2026-12-30 and not serving: Xiph's GitLab, \
+                  gitlab.xiph.org, which agrees X25519MLKEM768, links its releases back to \
+                  downloads.xiph.org and holds only archives of tags, which lack the generated \
+                  build files the release archives carry; GitHub's xiph releases hold libogg's \
+                  and libvorbis's archives byte for byte but not opus's, and github.com agrees \
+                  X25519 alone. Approved until Xiph's own source agrees X25519MLKEM768",
+        held: PINNED,
+        measured: Measured {
+            on: "2026-12-30",
+            agreed: "TLS 1.2 alone, its key agreed by ECDHE; TLS 1.3 refused",
+        },
+    },
+    Approved {
+        host: "dri.freedesktop.org",
+        mirrors: false,
+        need: Need::Build,
+        allows: Allowance::ClassicalKeyAgreement,
+        fetched: "libdrm's release archive and its signature. Tried on 2026-12-30 and not \
+                  serving: freedesktop.org's GitLab, gitlab.freedesktop.org, which agrees \
+                  X25519MLKEM768, has no release of libdrm, only archives of its tags, which \
+                  are other bytes than the signed release archive; www.x.org, which agrees \
+                  X25519MLKEM768, redirects to xorg.freedesktop.org, which agrees X25519 \
+                  alone and holds no libdrm. Approved until dri.freedesktop.org or another \
+                  source of the release agrees X25519MLKEM768",
+        held: PINNED,
+        measured: X25519_ALONE_SINCE_30,
     },
     Approved {
         host: "production.cloudflare.docker.com",
@@ -334,6 +377,29 @@ mod tests {
             approved(Need::Build, "www.mpfr.org"),
             Some(Allowance::Tls12)
         );
+        // The sources of FFmpeg's libraries the sysroot builds (roadmap
+        // M24.8): Xiph's mirror, and freedesktop.org's for libdrm.
+        assert_eq!(
+            approved(Need::Build, "ftp.osuosl.org"),
+            Some(Allowance::Tls12)
+        );
+        assert_eq!(
+            approved(Need::Build, "dri.freedesktop.org"),
+            Some(Allowance::ClassicalKeyAgreement)
+        );
+        assert_eq!(approved(Need::Build, "downloads.xiph.org"), None);
+        // Each names the publisher's other sources tried and why none
+        // serves, and until when it holds (the coordinator, 2026-12-30
+        // 18:45, on coretech-r97 item 4).
+        for host in ["ftp.osuosl.org", "dri.freedesktop.org"] {
+            let entry = (APPROVED.iter())
+                .find(|entry| entry.host == host)
+                .expect("listed");
+            assert!(
+                entry.fetched.contains("Tried on") && entry.fetched.contains("Approved until"),
+                "{host}"
+            );
+        }
         assert_eq!(approved(Need::Feeds, "github.com"), None);
         assert_eq!(approved(Need::Build, "urlhaus-api.abuse.ch"), None);
         assert_eq!(

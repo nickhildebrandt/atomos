@@ -10,9 +10,11 @@
 //! A root of its own, `target/sysroot` beneath the workspace, whatever
 //! target directory cargo builds into (the variable [`VARIABLE`], which
 //! `.cargo/config.toml` sets for every build), laid out as an image lays the
-//! same files: the libraries in [`LIBRARIES`], their headers under
-//! `usr/include`, their pkg-config files in
-//! `usr/lib/x86_64-linux-gnu/pkgconfig`. It is made of **components**, each
+//! same files: the libraries in one of [`LIBRARIES`] -- Debian's multiarch
+//! place for a component built in a Debian environment's layout, the base
+//! line's `usr/lib` for one built by the line's recipes --, their headers
+//! under `usr/include`, their pkg-config files in `pkgconfig` beside the
+//! libraries. It is made of **components**, each
 //! the result of one recipe of the build facility, by the step an image's
 //! build runs: OpenZFS's userland first, built by the same recipe, from the
 //! same release, held to the same signature and key, with the same
@@ -113,9 +115,12 @@ pub const VARIABLE: &str = "ATOMOS_SYSROOT";
 /// The command that lays the sysroot.
 pub const SETUP: &str = "cargo xtask setup";
 
-/// Where the sysroot's libraries are, below it: Debian's multiarch place,
-/// where an image puts them.
-pub const LIBRARIES: &str = "usr/lib/x86_64-linux-gnu";
+/// Where the sysroot's libraries are, below it, in the order a library is
+/// looked for: Debian's multiarch place, where a component built in a
+/// Debian environment's layout puts them (OpenZFS's userland), and the base
+/// line's own, `/usr/lib` (its layout's `libraries`), where a component
+/// built by the line's recipes puts them (FFmpeg).
+pub const LIBRARIES: [&str; 2] = ["usr/lib/x86_64-linux-gnu", "usr/lib"];
 
 /// The directory below a build script's `OUT_DIR` the linker is pointed at.
 pub const LINKED: &str = "sysroot-libraries";
@@ -185,15 +190,18 @@ pub fn components() -> Result<Vec<Pin>, Unlinkable> {
 /// or a libtool file: atomos links dynamically, one copy per library (§3).
 #[must_use]
 pub fn is_development(path: &str) -> bool {
-    if path.starts_with("usr/include/") {
-        return true;
-    }
-    let Some(name) = path
-        .strip_prefix(LIBRARIES)
-        .and_then(|rest| rest.strip_prefix('/'))
-    else {
-        return false;
-    };
+    path.starts_with("usr/include/")
+        || LIBRARIES.iter().any(|libraries| {
+            path.strip_prefix(libraries)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .is_some_and(is_development_below_libraries)
+        })
+}
+
+/// Whether `name`, a path below a directory of [`LIBRARIES`], is laid: a
+/// shared library or a link to one directly in it, or a pkg-config file
+/// directly in its `pkgconfig`.
+fn is_development_below_libraries(name: &str) -> bool {
     match name.strip_prefix("pkgconfig/") {
         Some(file) => {
             !file.contains('/')
@@ -216,6 +224,15 @@ pub fn is_development(path: &str) -> bool {
 #[must_use]
 pub fn linked_name(library: &str, sha256: &[u8; 32]) -> String {
     format!("lib{library}-{}.so", hex::encode(sha256))
+}
+
+/// The file's name of `path` where it lies directly in `libraries`, a
+/// directory of [`LIBRARIES`]: a library, or a link to one, the loader asks
+/// for by that name.
+fn library_name<'a>(path: &'a str, libraries: &str) -> Option<&'a str> {
+    path.strip_prefix(libraries)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .filter(|name| !name.contains('/'))
 }
 
 /// What a build script says to cargo to link `libraries` -- `zfs` for
@@ -263,19 +280,22 @@ pub fn directives(
     atomos_removal::taken_away(&linked)?;
     std::fs::create_dir_all(&linked).map_err(made)?;
     for pin in components {
-        for path in pin.entries.keys() {
-            said.push(format!(
-                "cargo:rerun-if-changed={}",
-                sysroot.join(path).display()
-            ));
-            let Some(name) = path
-                .strip_prefix(LIBRARIES)
-                .and_then(|rest| rest.strip_prefix('/'))
-                .filter(|name| !name.contains('/'))
-            else {
-                continue;
-            };
-            std::os::unix::fs::symlink(sysroot.join(path), linked.join(name)).map_err(made)?;
+        said.extend(
+            (pin.entries.keys())
+                .map(|path| format!("cargo:rerun-if-changed={}", sysroot.join(path).display())),
+        );
+        // A name a component lays in two directories is the one the loader
+        // finds first, as `Pin::library` takes it: multiarch's.
+        let mut named = std::collections::BTreeSet::new();
+        for libraries in LIBRARIES {
+            for (path, name) in (pin.entries.keys())
+                .filter_map(|path| library_name(path, libraries).map(|name| (path, name)))
+            {
+                if named.insert(name) {
+                    std::os::unix::fs::symlink(sysroot.join(path), linked.join(name))
+                        .map_err(made)?;
+                }
+            }
         }
     }
     for (name, file) in &files {
@@ -459,7 +479,39 @@ mod tests {
             "usr/lib/x86_64-linux-gnu/zfs.so",
             "usr/sbin/zpool",
             "usr/lib/systemd/system/zfs-zed.service",
-            LIBRARIES,
+            LIBRARIES[0],
+            LIBRARIES[1],
+        ] {
+            assert!(!is_development(path), "{path} is not laid");
+        }
+    }
+
+    #[test]
+    fn the_line_s_usr_lib_is_taken_as_multiarch_is() {
+        // Requirement: a component the line's recipes build lays its
+        // libraries and pkg-config files in the line's `/usr/lib`
+        // (atomos_base_line::BASE's layout; mediacodec, the FFmpeg
+        // component). Technique: equivalence classes of a line recipe's
+        // result's paths. Oracle: §3, dynamic linking only, as for
+        // multiarch.
+        for path in [
+            "usr/include/libavcodec/avcodec.h",
+            "usr/lib/libavcodec.so",
+            "usr/lib/libavcodec.so.63",
+            "usr/lib/libavcodec.so.63.24.100",
+            "usr/lib/pkgconfig/libavcodec.pc",
+        ] {
+            assert!(is_development(path), "{path} is laid");
+        }
+        for path in [
+            "usr/lib/libz_rs.a",
+            "usr/lib/libvorbis.la",
+            "usr/lib/pkgconfig/nested/libavcodec.pc",
+            "usr/lib/pkgconfig/README",
+            "usr/lib/systemd/libsystemd-shared.so",
+            "usr/lib/x86_64-linux-gnu/nested/libz.so",
+            "usr/share/ffmpeg/examples/demux.c",
+            "usr/bin/ffmpeg",
         ] {
             assert!(!is_development(path), "{path} is not laid");
         }

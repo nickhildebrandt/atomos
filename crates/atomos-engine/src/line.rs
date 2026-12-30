@@ -144,6 +144,18 @@ pub struct Grounds<'a> {
     pub module_certificate: Option<CertificateFile<'a>>,
 }
 
+impl Grounds<'_> {
+    /// The compilers every recipe of the line is keyed by: the official
+    /// Clang and Rust, and `gcc`, the GCC the toolchain built.
+    fn compilers(&self, gcc: Digest) -> Compilers {
+        Compilers {
+            clang: self.clang,
+            gcc,
+            rust: self.rust,
+        }
+    }
+}
+
 /// The certificate a kernel's modules are trusted by, as it is given to a
 /// run: who issued it, and its file -- of which the key names the digest
 /// ([`key::ModuleCertificate`]).
@@ -482,6 +494,7 @@ pub fn run(
         realise,
     };
     let toolchain = job.toolchain()?;
+    let compilers = grounds.compilers(toolchain.digests.output);
     let graph = &planned.graph;
     let levels = planned.levels();
     let grant = u64::from(GRANT.min(grounds.jobs.max(1)));
@@ -528,12 +541,12 @@ pub fn run(
                             .map(|made| (named, made.clone()))
                     })
                     .collect();
-                let (ended, toolchain) = (&ended, &toolchain);
+                let (ended, toolchain, compilers) = (&ended, &toolchain, &compilers);
                 out += 1;
                 scope.spawn(atomos_journal::event::inherited(move || {
                     let result =
                         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match work {
-                            Work::Recipe(recipe) => job.recipe(recipe, toolchain, &made),
+                            Work::Recipe(recipe) => job.recipe(recipe, compilers, &made),
                             Work::Proof(proof) => job.proof(proof, toolchain, &made),
                         }))
                         .unwrap_or_else(|_| {
@@ -608,6 +621,196 @@ impl<'a> Work<'a> {
             )),
         }
     }
+}
+
+/// What a part of the line is built on without the line's grounds: a
+/// Debian environment whose own compilers -- its Clang, its Rust -- compile
+/// every recipe of the part ([`part`]).
+#[derive(Debug, Clone, Copy)]
+pub struct Alone<'a> {
+    /// The environment the recipes' programs run in, its compilers among
+    /// them.
+    pub environment: &'a Rootfs,
+    /// The environment's own LLVM -- its Clang and its tools, as its
+    /// release lays them below one directory -- laid where the line lays the
+    /// official release ([`LLVM`]), where a plan and the runner find them.
+    pub llvm: &'a Rootfs,
+    /// Its two digests: what it holds, and its description.
+    pub digests: Environment,
+    /// The identity of its compilers, which every recipe's key names in the
+    /// place of the line's official Clang, Rust and GCC.
+    pub compiler: Digest,
+    /// The tokens there are: how many programs may run at once.
+    pub jobs: u32,
+}
+
+/// Recipes of the line built without its toolchain: `names` and every
+/// recipe they read, each after what it reads, each by its own plan, key and
+/// hold as [`run`] builds it, on `alone`'s environment, whose own compilers
+/// compile it, its LLVM laid where the official release is. It is how the
+/// project's sysroot lays a library the line builds (`atomos-sysroot`,
+/// roadmap M24.8) while the line itself cannot yet run: its official Clang
+/// and Rust and its toolchain are the grounds' assembly (roadmap M24.4).
+/// The keys differ from the line's by the compilers, so a result of one is
+/// never taken for the other's.
+///
+/// # Errors
+///
+/// [`Failure::Unknown`] for a name or an input of no recipe of the line;
+/// [`Failure::Cyclic`] for recipes built from themselves; and the first
+/// recipe not made, as [`run`] says it.
+pub fn part(
+    definition: Definition<'_>,
+    names: &[&str],
+    alone: &Alone<'_>,
+    cache: &Cache,
+    releases: &(dyn Fn(&Recipe) -> Result<Releases, Unmade> + Sync),
+    realise: &dyn Realiser,
+) -> Result<Built, Failure> {
+    let order = ordered(definition.recipes, names)?;
+    let grounds = Grounds {
+        environment: alone.environment,
+        digests: alone.digests,
+        clang: alone.compiler,
+        rust: alone.compiler,
+        llvm: alone.llvm,
+        protocol: atomos_recipe_runner::protocol(),
+        jobs: alone.jobs,
+        module_certificate: None,
+    };
+    let realising = |realisation: &Realisation<'_>| realise.realised(realisation);
+    let job = Job {
+        definition,
+        grounds: &grounds,
+        cache,
+        releases,
+        realise: &realising,
+    };
+    let compilers = Compilers {
+        clang: alone.compiler,
+        gcc: alone.compiler,
+        rust: alone.compiler,
+    };
+    let mut built = Built::new();
+    for recipe in order {
+        let inputs: Vec<(String, Made)> = (recipe.inputs.iter())
+            .filter_map(|input| {
+                let read = input.recipe.to_string();
+                built
+                    .get(&Item::Recipe(read.clone()))
+                    .map(|made| (read, made.clone()))
+            })
+            .collect();
+        let made = job.recipe(recipe, &compilers, &inputs)?;
+        built.insert(Item::Recipe(recipe.name.to_string()), made);
+    }
+    Ok(built)
+}
+
+/// What carries a recipe's plan out for a part of the line ([`part`]): the
+/// build sandbox, or a test's stand-in.
+pub trait Realiser: Sync {
+    /// `realisation` carried out.
+    ///
+    /// # Errors
+    ///
+    /// As [`crate::sandbox::Sandbox::realise`].
+    fn realised(&self, realisation: &Realisation<'_>) -> Result<Realised, crate::sandbox::Error>;
+}
+
+impl Realiser for crate::sandbox::Sandbox {
+    fn realised(&self, realisation: &Realisation<'_>) -> Result<Realised, crate::sandbox::Error> {
+        self.realise(realisation)
+    }
+}
+
+impl<F> Realiser for F
+where
+    F: Fn(&Realisation<'_>) -> Result<Realised, crate::sandbox::Error> + Sync,
+{
+    fn realised(&self, realisation: &Realisation<'_>) -> Result<Realised, crate::sandbox::Error> {
+        self(realisation)
+    }
+}
+
+/// `names` and every recipe of `recipes` they read, each after every recipe
+/// it reads, in a depth-first walk of their inputs in the order each recipe
+/// declares them.
+fn ordered<'a>(recipes: &'a [Recipe], names: &[&str]) -> Result<Vec<&'a Recipe>, Failure> {
+    let by_name: BTreeMap<&str, &Recipe> = (recipes.iter())
+        .map(|recipe| (recipe.name.as_str(), recipe))
+        .collect();
+    let find = |name: &str| {
+        by_name
+            .get(name)
+            .copied()
+            .ok_or_else(|| Failure::Unknown(name.to_owned()))
+    };
+    let mut order: Vec<&Recipe> = Vec::new();
+    for name in names {
+        // The walk's path: each recipe and how many of its inputs are
+        // taken; a recipe met again on it is built from itself.
+        let mut path: Vec<(&Recipe, usize)> = vec![(find(name)?, 0)];
+        while let Some((recipe, taken)) = path.pop() {
+            if order.iter().any(|done| done.name == recipe.name) {
+                continue;
+            }
+            let Some(input) = recipe.inputs.iter().nth(taken) else {
+                order.push(recipe);
+                continue;
+            };
+            path.push((recipe, taken + 1));
+            let read = find(input.recipe.as_str())?;
+            if path.iter().any(|(walked, _)| walked.name == read.name) {
+                return Err(Failure::Cyclic(read.name.to_string()));
+            }
+            path.push((read, 0));
+        }
+    }
+    Ok(order)
+}
+
+/// Why the destinations of a part of the line are no one tree.
+#[derive(Debug, thiserror::Error)]
+pub enum Unjoined {
+    /// Two recipes lay one path, not a directory of both.
+    #[error("two recipes lay /{0}")]
+    Twice(String),
+    /// The destinations together are no tree, or one the line's checked
+    /// door refuses: a unit in systemd's directories among them.
+    #[error("the recipes' destinations together")]
+    Tree(#[source] atomos_modulekit::rootfs::Error),
+}
+
+/// Every destination of `built` as one tree, as a part of the line
+/// ([`part`]) lays them together: each recipe's files beside those of every
+/// recipe it reads. A directory several lay is one directory.
+///
+/// # Errors
+///
+/// [`Unjoined::Twice`] for any other path two recipes lay, which one would
+/// hide; [`Unjoined::Tree`] for entries that are no tree together.
+pub fn destinations(built: &Built) -> Result<Rootfs, Unjoined> {
+    let mut entries: BTreeMap<String, atomos_modulekit::rootfs::Entry> = BTreeMap::new();
+    for made in built.values() {
+        for (path, entry) in made.realised.destination.entries() {
+            if let Some(before) = entries.insert(path.clone(), entry.clone())
+                && !(matches!(before.content, Content::Directory)
+                    && matches!(entry.content, Content::Directory))
+            {
+                return Err(Unjoined::Twice(path.clone()));
+            }
+        }
+    }
+    // Put in path order, each through the tree's checked door: a
+    // directory before what is in it, and a hard link after the file it
+    // names, which the sandbox reads back as the first of its names.
+    let mut tree = Rootfs::new();
+    for (path, entry) in entries {
+        tree.put(&format!("/{path}"), entry)
+            .map_err(Unjoined::Tree)?;
+    }
+    Ok(tree)
 }
 
 /// Where each node's thread says it ended: the node the list started,
@@ -738,12 +941,12 @@ impl<'a> Job<'a> {
         self.kept(&item, &key, build, None)
     }
 
-    /// A recipe of the line, built in `toolchain` and keyed by what it
+    /// A recipe of the line, compiled by `compilers` and keyed by what it
     /// reads: `inputs`, each input's made artefact, in its recipe's order.
     fn recipe(
         &self,
         recipe: &Recipe,
-        toolchain: &Made,
+        compilers: &Compilers,
         inputs: &[(String, Made)],
     ) -> Result<Made, Failure> {
         let item = Item::Recipe(recipe.name.to_string());
@@ -751,9 +954,9 @@ impl<'a> Job<'a> {
             .map(|(name, made)| (name.clone(), made.digests))
             .collect();
         // A recipe's programs run on the Debian environment, which is its
-        // environment's part of the key; the toolchain it is keyed by as
-        // GCC, which the toolchain built. Once a recipe builds against the
-        // toolchain's root, that root joins its environment.
+        // environment's part of the key; its compilers are the run's (on
+        // the line, the toolchain's GCC among them). Once a recipe builds
+        // against the toolchain's root, that root joins its environment.
         let environment = self.grounds.digests;
         // The certificate a kernel's key names, and its file by the same
         // digest: what the build is handed is what the key says.
@@ -765,18 +968,13 @@ impl<'a> Job<'a> {
             };
             (keyed, sha256, given.pem)
         });
-        let compilers = Compilers {
-            clang: self.grounds.clang,
-            gcc: toolchain.digests.output,
-            rust: self.grounds.rust,
-        };
         let keyed = key::keyed(
             recipe,
             self.definition.line,
             &Given {
                 protocol: &self.grounds.protocol,
                 environment: &environment,
-                compilers: &compilers,
+                compilers,
                 inputs: &digests,
                 module_certificate: certificate.as_ref().map(|(keyed, _, _)| keyed),
             },
