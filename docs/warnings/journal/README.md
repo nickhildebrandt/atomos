@@ -410,6 +410,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`ssh-host-key-sealing-allowed`](#ssh-host-key-sealing-allowed) | `atomos-init` | The SSH host key made at this start may be sealed |
 | [`ssh-host-key-not-sealed`](#ssh-host-key-not-sealed) | `atomos-init` | The SSH host key made at this start was not sealed |
 | [`ssh-host-key-sealed`](#ssh-host-key-sealed) | `atomos-init` | The machine's SSH host key is sealed to its TPM |
+| [`ssh-host-key-made-anew`](#ssh-host-key-made-anew) | `atomos-init` | The first SSH host key is sealed where a record named another |
 | [`ssh-host-key-unopened`](#ssh-host-key-unopened) | `atomos-init` | The machine's SSH host key did not open, and is kept |
 | [`instance-listener-misused`](#instance-listener-misused) | `atomos-instance-listener` | The instance channel's listener was given arguments it does not take, and ended |
 | [`instance-listener-not-handed`](#instance-listener-not-handed) | `atomos-instance-listener` | The instance channel's listener was handed no one socket, and ended |
@@ -5800,11 +5801,11 @@ Nothing.
 
 ### What it says
 
-A start that had no sealed SSH host key to open made one, and it was not sealed to the TPM and put on the ESP: the machine has no TPM, PCR 12 could not be read, the boot was configured from outside its image, PID 1 handed a sealed key on at this start, or the sealing did not end. The entry says which. The key made at this start is served until the machine stops, and the next start makes another: a client is shown a new identity after every start until one seals.
+A start that found no sealed SSH host key on the ESP made one, and it was not sealed to the TPM and put on the ESP: the machine has no TPM, the boot was configured from outside its image, the version is on trial, a sealed key is on the ESP already, the installation's mark that a key is to be made is not there, or the sealing did not end. The entry says which. A key is served only once it is sealed, so this start offers no SSH, and no identity a client saw is lost.
 
 ### What to do
 
-Do as the entry says of its cause: switch the TPM on, or start without a command line, add-on or credential from outside the image. The next start that seals a key keeps it.
+Do as the entry says of its cause: switch the TPM on, or start without a command line from outside the image. A version on trial needs nothing: without SSH its trial is not passed and the machine falls back, and the next start that is no version's on trial seals its key and serves it.
 
 ## ssh-host-key-sealed
 
@@ -5812,11 +5813,23 @@ Do as the entry says of its cause: switch the TPM on, or start without a command
 
 ### What it says
 
-The SSH host key made at this start is sealed to the TPM and kept on the ESP, and every later start opens it. Where a sealed key that PID 1 refused lay there, the new key replaced it. The first key replaced is set aside at EFI/atomos/ssh/host.old and never written over, and the entry names where.
+The SSH host key made at the installation's first start -- which found no sealed key on the ESP, and the mark every disk atomos installs carries -- is sealed to its TPM and kept on the ESP, its record beside it: its public half and the state it is sealed in. The mark is taken away, so that no later start makes a key. The entry names the public half, which a client is shown and `ssh-keygen -l` gives the fingerprint of. Every later start opens it, and no start replaces it.
 
 ### What to do
 
-Nothing, where this start was the machine's first. Where the entry says a sealed key was set aside, a client that knew the machine is shown another identity: find out who put the refused file on the ESP, and take host.old away once the change is known to be real.
+Compare the key with the one a client is shown on its first connection, and admit it to the project (`atomos ssh admit`).
+
+## ssh-host-key-made-anew
+
+**The first SSH host key is sealed where a record named another.** · Said by `atomos-init` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ea3463730bd74f7ed5944f0c9a4b65ea`
+
+### What it says
+
+The installation's mark that a key is to be made and no sealed SSH host key were on the ESP at this start, but the record of another key lay at its place: the sealing of the installation's first start was cut between its record and its key, and that key was never served -- or someone who held the disk, the ESP being unsigned, took the machine's key away and put the mark back. The key made at this start is sealed. The entry names the key the record named, where it reads, and the new one (roadmap M4.276, D-20261227-1526-11: nothing is made silently).
+
+### What to do
+
+Where the machine served the key the record named, find out who held its disk. Then admit the new key to the project (`atomos ssh admit`), so that clients trust it.
 
 ## ssh-host-key-unopened
 
@@ -5824,7 +5837,7 @@ Nothing, where this start was the machine's first. Where the entry says a sealed
 
 ### What it says
 
-The SSH host key sealed on the ESP did not open at this start. It is kept as it is, and no key is made in its place: a changed identity said by nobody is what an attack looks like (roadmap M4.276). So this start offers no SSH. The entry says why, as far as the machine can read it -- no TPM, the file refused as damaged or sealed otherwise than atomos seals, another TPM or this one cleared, another Secure Boot state, a boot configured from outside its image, or none of those -- and the kept key's fingerprint, where its record says it.
+The SSH host key sealed on the ESP did not open at this start. It is kept as it is, and no key is made in its place: a changed identity said by nobody is what an attack looks like (roadmap M4.276). So this start offers no SSH. The entry says why, as far as the machine can read it -- no TPM, the file refused as damaged or sealed otherwise than atomos seals, another TPM or this one cleared, another Secure Boot state, a boot configured from outside its image, or none of those -- and the kept key's public half, where its record says it.
 
 ### What to do
 

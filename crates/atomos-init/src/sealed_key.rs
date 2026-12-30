@@ -18,8 +18,16 @@
 //! on to be opened only where it is sealed exactly as atomos's unit seals
 //! it: to the TPM by the image's PCR public key for PCR 11, and to PCR 7
 //! and PCR 12 by their SHA-256 values. Anything else is refused and said:
-//! nothing opens it, the machine makes a new key, and that is sealed in its
-//! place.
+//! nothing opens it, and no key is made in its place (roadmap M4.276).
+//!
+//! **A key is made once, at the installation's first start.** Every disk
+//! atomos lays out carries the installation's mark beside where the key
+//! goes ([`Kept::mark`], `atomos_image::disk::HOST_KEY_TO_MAKE`); the
+//! sealing takes it away once the key is put. A start that finds no sealed
+//! key and the mark leaves [`Kept::to_make`], which the units that make and
+//! seal a key ask; one that finds neither makes nothing -- the machine had
+//! a key, or its ESP lost both -- and says so ([`Handed::Missing`]). So no
+//! start makes a key where one was ever kept, whatever is lost.
 //!
 //! What this does not stop, and no reading of a header can: a credential
 //! sealed exactly so by someone who could seal to this machine's TPM -- who
@@ -59,9 +67,14 @@ pub struct Kept {
     /// Where why a credential was refused is left, under the new root, one
     /// line: what the claims say.
     pub refused: &'static str,
-    /// Where it is left, under the new root, that the ESP kept none: a first
-    /// boot -- a boot that left none of the three said nothing of it.
-    pub none: &'static str,
+    /// Where it is left, under the new root, that a key is to be made at
+    /// this start: the ESP keeps none, and the installation's mark -- a
+    /// boot that left none of the three made and sealed nothing.
+    pub to_make: &'static str,
+    /// The installation's mark on the ESP that a key is to be made, below
+    /// where the running machine mounts it: laid with every disk atomos
+    /// lays out, taken away by the sealing once the key is put.
+    pub mark: &'static str,
 }
 
 /// The SSH host key of a machine whose vault keeps none: the ssh module's
@@ -71,7 +84,8 @@ pub const HOST_KEY: Kept = Kept {
     sealed: "EFI/atomos/ssh/host.tpm",
     handed: "run/atomos-init/ssh-host-key.tpm",
     refused: "run/atomos-init/ssh-host-key-refused",
-    none: "run/atomos-init/ssh-host-key-none",
+    to_make: "run/atomos-init/ssh-host-key-to-make",
+    mark: "EFI/atomos/ssh/host.new",
 };
 
 /// The largest credential read: a sealed host key is a kibibyte and a half
@@ -183,7 +197,8 @@ impl std::fmt::Display for Pcrs {
 }
 
 /// Why a credential is not handed on to be opened: each a way it is not
-/// sealed as atomos seals it, said as the reason a boot makes a new key.
+/// sealed as atomos seals it, said as the reason the key is kept unopened
+/// and no key is made in its place.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Refusal {
     /// The file could not be read.
@@ -373,9 +388,12 @@ fn sextet(byte: u8) -> Option<u8> {
 /// What came of the sealed secret on the ESP.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Handed {
-    /// The ESP keeps none -- a first boot, or a machine that seals none --
-    /// and [`Kept::none`] says so.
-    Nothing,
+    /// The ESP keeps none, and the installation's mark says one is to be
+    /// made -- the installation's first start -- and [`Kept::to_make`] says
+    /// so.
+    ToMake,
+    /// The ESP keeps none, and no mark: nothing is left, and no key is made.
+    Missing,
     /// It is sealed as atomos seals it, and handed on to be opened.
     Handed,
     /// It is not, and why is left for the claim.
@@ -398,8 +416,9 @@ pub enum Error {
 /// The secret `kept` seals on the ESP mounted at `esp`, held to the image's
 /// PCR public key that [`crate::policy::hand`] handed into `root`: copied
 /// to [`Kept::handed`] where it is sealed as atomos seals it, why it is not
-/// written to [`Kept::refused`] where it is not, and [`Kept::none`] written
-/// where the ESP keeps none.
+/// written to [`Kept::refused`] where it is not, and, where the ESP keeps
+/// none, [`Kept::to_make`] written where the installation's mark is there
+/// and nothing where it is not -- or where whether it is cannot be told.
 ///
 /// # Errors
 ///
@@ -416,11 +435,15 @@ pub fn hand(esp: &Path, root: &Path, kept: &Kept) -> Result<Handed, Error> {
         Err(refusal) => Err(refusal),
     };
     match verdict {
-        Ok(None) => {
-            let said = format!("the ESP keeps no sealed {}\n", kept.what);
-            left(&root.join(kept.none), said.as_bytes(), 0o444)?;
-            Ok(Handed::Nothing)
+        Ok(None) if std::fs::symlink_metadata(esp.join(kept.mark)).is_ok() => {
+            let said = format!(
+                "the ESP keeps no sealed {}, and the installation's mark says one is to be made\n",
+                kept.what
+            );
+            left(&root.join(kept.to_make), said.as_bytes(), 0o444)?;
+            Ok(Handed::ToMake)
         }
+        Ok(None) => Ok(Handed::Missing),
         Ok(Some(file)) => {
             left(&root.join(kept.handed), &file, 0o400)?;
             Ok(Handed::Handed)
@@ -453,6 +476,39 @@ pub fn held_to_the_policy(file: &[u8], policy_key: &Path) -> Result<(), Refusal>
             why: atomos_error::said(&why),
         }),
     }
+}
+
+/// The installation's mark at `mark` taken away, and its directory synced
+/// so that the removal is on the disk: whether there was one.
+///
+/// # Errors
+///
+/// What the kernel said where it could not be taken away, or the
+/// directory not synced.
+pub fn unmarked(mark: &Path) -> Result<bool, std::io::Error> {
+    match std::fs::remove_file(mark) {
+        Ok(()) => {}
+        Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(why) => return Err(why),
+    }
+    std::fs::File::open(mark.parent().unwrap_or(Path::new("/")))
+        .and_then(|directory| directory.sync_all())
+        .map(|()| true)
+}
+
+/// The installation's mark of `kept` on the ESP mounted at `esp` taken
+/// away, where PID 1 handed on the sealed key that lies there: a sealing cut
+/// after it put the key and before it took the mark away finished, or a key
+/// put beside a new installation's mark, so that no later loss of the key
+/// reads as the installation's first start. Never beside a key refused: a
+/// key is served only once its sealing took the mark away, so one refused
+/// beside it was never served. Whether there was one.
+///
+/// # Errors
+///
+/// Those of [`unmarked`].
+pub fn settled(esp: &Path, kept: &Kept) -> Result<bool, std::io::Error> {
+    unmarked(&esp.join(kept.mark))
 }
 
 /// `contents` written to `path` at `mode`, its directory made: nothing half

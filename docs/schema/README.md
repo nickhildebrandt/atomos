@@ -1229,8 +1229,9 @@ Three things follow from the block that nothing in it asks for:
   would have the same ones; they are removed, and this machine makes its own —
   one, Ed25519 — on its first boot. A machine with a pool keeps it in the
   device vault, and so **says how its vault opens**: SSH and a pool
-  without a `vault:` block are refused. A machine with no pool makes a new key
-  at every boot and says so ([the first boot](../planning/the-first-boot.md)).
+  without a `vault:` block are refused. A machine with no pool seals it to its
+  TPM on its ESP at its installation's first start, and never makes another
+  ([the first boot](../planning/the-first-boot.md)).
 
 ## WireGuard joins a network, it never makes one
 

@@ -469,15 +469,22 @@ fn staged(esp: &mut Editor<'_>, files: &Files<'_>) -> Result<(), atomos_fat::edi
 }
 
 /// Every file of `files` put in place, each before what starts it: the
-/// settings and the machine's ID, the version's UKI, systemd-boot under
-/// `EFI/atomos/`, and the fallback path's last -- what was there before
-/// becomes `EFI/atomos/previous.efi`, by its clusters, and the one that was
-/// that given back.
+/// settings and the machine's ID, the installation's mark that the
+/// machine's SSH host key is to be made, the version's UKI, systemd-boot
+/// under `EFI/atomos/`, and the fallback path's last -- what was there
+/// before becomes `EFI/atomos/previous.efi`, by its clusters, and the one
+/// that was that given back.
+///
+/// The mark is laid as on every disk atomos installs
+/// ([`disk::HOST_KEY_TO_MAKE`]): installing is installing anew, whose first
+/// start makes a key where none is sealed on the ESP, and a start that
+/// opens a key sealed there takes the mark away (roadmap M4.276).
 fn committed(esp: &mut Editor<'_>, files: &Files<'_>) -> Result<(), atomos_fat::edit::Error> {
     esp.renamed(STAGED_SETTINGS, super::SETTINGS_ON_THE_ESP, None)?;
     if files.id.is_some() {
         esp.renamed(STAGED_ID, atomos_init::esp::ID_FILE, None)?;
     }
+    esp.put(disk::HOST_KEY_TO_MAKE, disk::HOST_KEY_TO_MAKE_SAYS)?;
     esp.renamed(STAGED_UKI, files.uki.0, None)?;
     esp.renamed(STAGED_LOADER, LOADER_ON_THE_ESP, None)?;
     if files.fallback {
@@ -1019,7 +1026,7 @@ pub(crate) mod tests {
     use atomos_output::Output;
 
     use super::{
-        Entry, Files, Ours, Plan, Starting, esp_read_back, finished, installed, prepared,
+        Entry, Files, Ours, Plan, Starting, disk, esp_read_back, finished, installed, prepared,
         slots_read_back, table_read_back, told, written,
     };
     use crate::assignment::Assigned;
@@ -1210,6 +1217,12 @@ pub(crate) mod tests {
             Some(b"hostname: laptop\n".to_vec())
         );
         assert_eq!(read("EFI/ATOMOS/MACHINE.ID").expect("made").len(), 33);
+        // The installation's mark: its first start makes the SSH host key
+        // (roadmap M4.276).
+        assert_eq!(
+            read(disk::HOST_KEY_TO_MAKE),
+            Some(disk::HOST_KEY_TO_MAKE_SAYS.to_vec())
+        );
         assert_eq!(
             read("EFI/BOOT/BOOTX64.EFI"),
             Some(windows),
@@ -1853,8 +1866,9 @@ pub(crate) mod tests {
             assert_eq!(read(staged), None, "{staged}");
         }
         // The previous one's 1946 clusters given back; the UKI's 2037 and
-        // the four other new files' taken, and EFI/Linux's.
-        assert_eq!(esp.clusters() - esp.in_use(), 1143 + 1946 - 2037 - 5);
+        // the four other new files' taken, and EFI/Linux's; and the
+        // installation's mark and its directory, EFI/atomos/ssh.
+        assert_eq!(esp.clusters() - esp.in_use(), 1143 + 1946 - 2037 - 5 - 2);
     }
 
     /// The laptop's ESP on `disk` taken out on its own into `to`, as its
@@ -2021,8 +2035,9 @@ pub(crate) mod tests {
     #[test]
     fn an_esp_too_small_even_so_is_refused_before_a_byte_is_written() {
         // Exact in clusters: the previous UKI's 1946 given back, the new
-        // files take 96 more -- with 95 free refused, with 96 installed.
-        for (left, fits) in [(95, false), (96, true)] {
+        // files take 98 more -- the installation's mark and its directory
+        // among them -- with 97 free refused, with 98 installed.
+        for (left, fits) in [(97, false), (98, true)] {
             let directory = tempfile::tempdir().expect("a directory");
             let (place, settings) = laptop(
                 directory.path(),
@@ -2045,8 +2060,8 @@ pub(crate) mod tests {
             }
             assert_eq!(
                 done.expect_err("no room").to_string(),
-                "the EFI System Partition has 95 free clusters of 4096 bytes, and installing \
-                 takes 96 more at its most -- each new file written whole before what it \
+                "the EFI System Partition has 97 free clusters of 4096 bytes, and installing \
+                 takes 98 more at its most -- each new file written whole before what it \
                  replaces is given back, and what EFI/atomos/previous.efi held given back \
                  first: nothing has been written. Make room on it, or install onto a disk of \
                  its own"

@@ -64,8 +64,10 @@
 //!   machine whose vault keeps none -- one with no pool -- keeps it sealed
 //!   to its TPM, on the ESP it booted from (decision 0065): opened into
 //!   `/etc/ssh` before `sysinit.target` at every boot, or made there and
-//!   sealed on a boot that has none -- never sealed over the one PID 1 handed
-//!   on, opened or not -- and systemd reads it from there for the agent. One
+//!   sealed on a boot whose ESP keeps none, and served only once sealed --
+//!   never over one the ESP keeps, opened or not: a key that does not open
+//!   is said and kept (roadmap M4.276) -- and systemd reads it from there
+//!   for the agent. One
 //!   way of signing on every machine, and on none a host key that changes at
 //!   every boot -- which would teach its administrators to accept a changed
 //!   key, the one warning SSH has against an impostor. Debian's unit runs under
@@ -116,8 +118,9 @@ use atomos_config::expectations::{
     SSH_CLIENT_CONFIGURATION, SSH_CLIENT_POLICY, SSH_CLIENT_TRANSPORT, SSH_HOST_CERTIFICATE,
     SSH_HOST_KEY, SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY,
     SSH_HOST_KEY_HANDED, SSH_HOST_KEY_KEEP, SSH_HOST_KEY_OPEN, SSH_HOST_KEY_OPENED_SAID,
-    SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED_NOW, SSH_HOST_KEY_SEALING_ALLOWED, SSH_KNOWN_HOSTS,
-    SSH_POLICY, SSH_REVOKED_HOSTS, SSH_SERVER_CONFIGURATION, SSH_SFTP, SshDirective,
+    SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED_NOW, SSH_HOST_KEY_SEALING_ALLOWED, SSH_HOST_KEY_TO_MAKE,
+    SSH_KNOWN_HOSTS, SSH_POLICY, SSH_REVOKED_HOSTS, SSH_SERVER_CONFIGURATION, SSH_SFTP,
+    SshDirective,
 };
 use atomos_config::layers::Layer;
 use atomos_config::openings::SSH_PORT;
@@ -650,30 +653,38 @@ fn install_the_server(build: &mut Build<'_>, step: &Step, kept: bool) -> Result<
 
 /// Debian's unit that makes the host key, as this image runs it: on a boot
 /// that has none -- one whose vault holds none, or, where the TPM keeps it,
-/// one PID 1 handed no sealed key on at: a first start, or a key it
-/// refused, never one whose sealed key did not open (roadmap M4.278) --
-/// Ed25519 alone, saying what keeps the key, handing it to the vault where
-/// that does, and under the baseline.
+/// one at which PID 1 found no sealed key on the ESP and the installation's
+/// mark: the installation's first start, never one whose sealed key did not
+/// open, was refused or is gone (roadmap M4.278, M4.276) -- Ed25519 alone, saying what keeps the key, handing it to the
+/// vault where that does, and under the baseline.
 fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
     use atomos_config::schema::vault::{KEEP, KEPT, PROGRAM};
     let held = format!("!{KEPT}/{ED25519}");
+    let (setup, outside) = systemd::outside_setup();
     let mut asked = vec![
         // The packaged unit's two others, asked again.
         ("ConditionPathIsReadWrite", "/etc/ssh"),
         ("ConditionPathIsSymbolicLink", "!/etc/ssh"),
         ("ConditionPathExists", "!/etc/ssh/ssh_host_ed25519_key"),
     ];
-    let handed = format!("!{SSH_HOST_KEY_HANDED}");
     if kept {
         // Made once: never while the vault holds one.
         asked.push(("ConditionPathExists", held.as_str()));
     } else {
-        // Never while PID 1 handed a sealed key on (roadmap M4.278): the
-        // machine's, opened or not. Where it did not open -- another TPM,
-        // another Secure Boot state, or an opening that did not end -- the
-        // start offers no SSH rather than another identity, and is no
-        // start passed on trial (ssh.service a check of the boot's).
-        asked.push(("ConditionPathExists", handed.as_str()));
+        // Only where PID 1 found no sealed key on the ESP and the
+        // installation's mark, and said so before systemd started: never
+        // while one is there, opened or not, refused or not (roadmap M4.278,
+        // M4.276) -- the machine's -- and never where one was ever kept: a
+        // key gone from the ESP is said, and no other made in its place. Where it
+        // did not open -- another TPM, another Secure Boot state, a file
+        // damaged, or an opening that did not end -- the start offers no
+        // SSH rather than another identity, and is no start passed on
+        // trial (ssh.service a check of the boot's). Where PID 1 could not
+        // say, nothing is made either. And never in atomos Setup, whose
+        // start neither seals a key nor serves one (decision 0260): making
+        // and sealing a key belong to the installation.
+        asked.push(("ConditionPathExists", SSH_HOST_KEY_TO_MAKE));
+        asked.push((setup.as_str(), outside.as_str()));
     }
     systemd::condition(
         image,
@@ -835,9 +846,21 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
     })
     .in_layer(Layer::Trust);
     // Once the key exists: opened from the TPM before `sysinit.target` or
-    // made this boot, or -- where the vault keeps it -- held by the keyring,
-    // whose vault it then waits for as its credential says.
+    // made this boot and sealed, or -- where the vault keeps it -- held by
+    // the keyring, whose vault it then waits for as its credential says.
     agent.after = vec![KEYGEN.to_owned()];
+    if !kept {
+        // A key made at this start is served once it is sealed, never
+        // before: a start cut while it seals served nothing, so no
+        // identity anybody saw is lost with it; and one whose sealing is
+        // refused -- no TPM, a boot configured from outside its image, a
+        // version on trial -- serves none (roadmap M4.276). Where the key
+        // was opened, the sealing's conditions skip it, which holds the
+        // agent back from nothing.
+        let seal = format!("{SSH_HOST_KEY_SEAL}.service");
+        agent.after.push(seal.clone());
+        agent.requires.push(seal);
+    }
     agent.before = vec![UNIT.to_owned()];
     if kept {
         // The key is the device vault's: where that is refused at this
@@ -940,7 +963,12 @@ fn keep_the_key(image: &mut Rootfs) -> Result<(), Error> {
 /// kept on the ESP it booted from, beside its machine ID (decision 0065).
 ///
 /// Two units of atomos's own, each as root ([`Root::HostKey`]) with the TPM
-/// alone of the devices, no socket and no capability:
+/// alone of the devices, no capability and no socket. A key is made once in
+/// a machine's life, at the installation's first start: every disk atomos
+/// lays out carries the installation's mark on its ESP, which the sealing
+/// takes away once the key is put, and PID 1 says a key is to be made only
+/// where it finds no sealed key and the mark ([`SSH_HOST_KEY_TO_MAKE`]) --
+/// a key gone from the ESP is said, never made anew (roadmap M4.276):
 ///
 /// - **One opens it**, at every boot PID 1 handed it on at: before
 ///   `sysinit.target`, the one moment the image's signed PCR policy opens
@@ -950,16 +978,20 @@ fn keep_the_key(image: &mut Rootfs) -> Result<(), Error> {
 ///   [`SSH_HOST_KEY_HANDED`], never the ESP's file: the ESP is not signed,
 ///   `systemd-creds` opens a credential however the credential says it is
 ///   sealed, and PID 1 hands on only one sealed exactly as the other unit
-///   seals it (`atomos_init::sealed_key`) -- one it refused, said on the
-///   console, is never opened, and the machine makes a new key. One that
+///   seals it (`atomos_init::sealed_key`) -- one it refused is never opened,
+///   and is kept, said on the console as a key that does not open. One that
 ///   does not open -- another TPM, another Secure Boot state, a command
 ///   line from outside the image -- fails, said on the console: Debian's
-///   unit makes no key while one was handed on, so that start offers no SSH
+///   unit makes no key where the ESP keeps one, so that start offers no SSH
 ///   rather than another identity, and the sealed key stays the machine's
 ///   ([`make_the_key`], [`sealing`]; roadmap M4.278). Once it stopped,
 ///   `atomos-init` asks whether the key is in place, and where it is not,
-///   says in the journal that this start offers no SSH and the next step:
-///   start the machine again (M4.281).
+///   says in the journal and on the console why -- the cause it can read,
+///   the kept key's public half -- that this start offers no SSH, and the
+///   next step that cause names: never a restart where the cause stays at
+///   every start (a db or dbx update, another TPM), whose step is
+///   installing anew until the person's act of 06-setupacts
+///   (`atomos_init::host_identity`, M4.276, M4.281).
 /// - **The other seals one made at this boot** ([`sealing`]): once Debian's
 ///   unit has made it, which leaves the public half beside it and an opened
 ///   key does not, `atomos-init` says whether PCR 12 holds noughts -- the
@@ -967,11 +999,14 @@ fn keep_the_key(image: &mut Rootfs) -> Result<(), Error> {
 ///   image's policy key for PCR 11 and to PCR 7 and PCR 12 by their values,
 ///   into the unit's own runtime directory, and `atomos-init` puts it on the
 ///   ESP in one process (`atomos_init::sealing`): the sealing proven, the
-///   key it replaces set aside as `ssh/host.old` where nothing is set aside
-///   yet, the new one put in its place by the one replacement, the public
-///   half taken away. A machine with no TPM, or whose ESP is not mounted,
-///   fails it at every boot, said on the console: its key lasts until it
-///   stops.
+///   installation's mark there, the start shown to be no version's on
+///   trial, its record put beside it, the key put by the one replacement
+///   where no sealed key is -- never over one -- the mark taken away, and
+///   the public half taken away, said with the new key's public half, and
+///   as a warning with the old one's where a record lay without its key. The host key agent starts after it and needs it: a key is served
+///   only once it is sealed. A machine with
+///   no TPM, or whose ESP is not mounted, fails it, said on the console,
+///   and offers no SSH.
 ///
 /// With them decision 0065's barrier, as the first units that open a sealed
 /// secret bring it ([`systemd::hold_the_pcr_barrier`]). The host key agent
@@ -1126,20 +1161,29 @@ fn sealing(name: &str) -> Service {
     // Its directory there before its sandbox is: `ReadWritePaths=` names it.
     seal.requires = vec![format!("{SSH_HOST_KEY_DIRECTORY_UNIT}.service")];
     // A key made at this boot: Debian's unit writes its public half beside
-    // it, and a key opened from the TPM has none. Never where PID 1 handed a
-    // sealed key on to be opened: that key is the machine's, opened or not
-    // (roadmap M24.79 as amended 2026-12-28, M4.278). Debian's unit makes
-    // none there either, so nothing is there to seal; the condition holds
-    // the sealing to the same file all the same, as a key put in /etc/ssh
-    // by anything else is no key of this start's to keep. What PID 1 left
-    // before systemd started decides, which no unit's state does; and
-    // `atomos-init` asks it again itself before it puts anything on the ESP.
+    // it, and a key opened from the TPM has none. Only where PID 1 found no
+    // sealed key on the ESP and the installation's mark: one there is the
+    // machine's, opened or not, refused or not, and one gone was the
+    // machine's too (roadmap M24.79 as amended 2026-12-28, M4.278, M4.276). Debian's unit makes none elsewhere either, so nothing is
+    // there to seal; the condition holds the sealing to the same file all
+    // the same, as a key put in /etc/ssh by anything else is no key of this
+    // start's to keep. What PID 1 left before systemd started decides,
+    // which no unit's state does; and `atomos-init` asks the ESP again
+    // itself, and refuses to put a key where one is or where the mark is
+    // not, before it puts anything there.
+    // Never in atomos Setup, whose PCRs the seal is not bound to (decision
+    // 0260), as Debian's unit makes no key there either. This condition
+    // alone keeps Setup out: the unit shows `atomos-init` no
+    // `/proc/cmdline` (`ProcSubset=pid`), so it cannot tell Setup's start
+    // itself -- a counted one it reads as not known, and refuses; an
+    // uncounted one as uncounted.
     seal.conditions = vec![
         ("ConditionPathExists".to_owned(), format!("{MADE}.pub")),
         (
             "ConditionPathExists".to_owned(),
-            format!("!{SSH_HOST_KEY_HANDED}"),
+            SSH_HOST_KEY_TO_MAKE.to_owned(),
         ),
+        systemd::outside_setup(),
     ];
     seal
 }

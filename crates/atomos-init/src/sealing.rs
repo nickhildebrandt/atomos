@@ -11,16 +11,18 @@
 //! `PrivatePIDs=yes` as done while its process still runs, and starts the
 //! unit's next command beside it (roadmap M24.79 as amended 2026-12-28; the
 //! study earlydone, rows D6 and D7). Steps that are commands of their own
-//! -- a sync, the old key set aside, the rename, a sync, the public half
-//! taken away -- may then overtake one another: the rename before the copy
-//! that sets the old key aside, the sync after the rename. Here they are
-//! one process's, in one order, so no step can start before the one before
-//! it ended. And the process proves itself what it acts on, before it acts
-//! ([`proven`]): that PCR 12 still holds noughts -- a PCR is only ever
-//! extended, so noughts now were noughts when the key was sealed -- that
-//! PID 1 handed no sealed key on at this start, whose place a key made at
-//! this start never takes (roadmap M4.278: a start that did not open the
-//! machine's key serves one of its own, never kept), and that the
+//! -- the record written, the rename, a sync, the public half taken away
+//! -- may then overtake one another: the sealed key before its record, the
+//! sync after the rename. Here they are one process's, in one order, so no
+//! step can start before the one before it ended. And the process proves
+//! itself what it acts on, before it acts ([`proven`]): that PCR 12 still
+//! holds noughts -- a PCR is only ever extended, so noughts now were
+//! noughts when the key was sealed -- that PID 1 handed no sealed key on at
+//! this start and none is on the ESP, whose place a key made at this start
+//! never takes (roadmap M4.278, M4.276), that the installation's mark says
+//! a key is to be made ([`sealed_key::Kept::mark`]: a key is made at the
+//! installation's first start alone, never where one was ever kept), that
+//! the start is no version's on trial, and that the
 //! credential the sealing left is there, whole, sealed as atomos
 //! seals it to the image's PCR public key, as PID 1 holds a key to before
 //! it hands it on at the next start ([`crate::sealed_key::held_to_the_policy`]).
@@ -33,33 +35,51 @@
 //! takes away as it stops, and `/run` is gone with every start: a
 //! credential there is this start's.
 //!
-//! **The order** ([`Step::ORDER`]). Cut after any step -- a stop's
-//! `SIGKILL`, a power cut -- the ESP keeps the old sealed key or the new,
-//! never none, and what is set aside is a whole key or nothing. Before the
-//! first, what a cut left of a write is taken away ([`swept`]): FAT has no
-//! `O_TMPFILE`, so the replacement writes under a name of its own
-//! ([`STAGING_PREFIX`]) before it renames, and a cut in between leaves that
-//! file.
+//! **Never over a sealed key.** A start puts a key on the ESP only where
+//! none is there: the one replacement refuses a sealed key in its place
+//! ([`Existing::Refused`]), whoever wrote it meanwhile, so that no start
+//! replaces the machine's identity -- a key that does not open is said and
+//! kept (roadmap M4.276, `crate::host_identity`). And never on a start
+//! that is not settled ([`crate::esp::trial::Running::settled`]): a version
+//! on trial, whose try may be rolled back, never changes what the machine
+//! is.
 //!
-//! 1. [`Step::SetAside`]: the sealed key a new one replaces copied to
-//!    [`REPLACED`] where nothing is set aside yet, never written over
-//!    ([`Existing::Refused`]) -- the first key replaced is kept, so that
-//!    opens that fail again and again keep the machine's first identity,
-//!    and the administrator takes it away where the change was real;
+//! **The order** ([`Step::ORDER`]). Cut after any step -- a stop's
+//! `SIGKILL`, a power cut -- the ESP keeps no sealed key and the
+//! installation's mark, or the new key whole beside its record; a start
+//! that finds no key and the mark makes one again, and no key was served
+//! before it was sealed (`ssh.service` starts after the sealing,
+//! `docs/modules/ssh.md`). A cut between the key put and the mark taken
+//! away leaves both: the next start opens the key, and PID 1 takes the
+//! mark away then ([`sealed_key::settled`]), so that no later loss of the
+//! key reads as a first start. Before the first, what a cut left of a
+//! write is taken away ([`swept`]): FAT has no `O_TMPFILE`, so the
+//! replacement writes under a name of its own ([`STAGING_PREFIX`]) before
+//! it renames, and a cut in between leaves that file.
+//!
+//! 1. [`Step::Recorded`]: the record of the key put beside its place
+//!    ([`crate::host_identity::RECORD`]) -- its public half, PCR 7 and the
+//!    storage root key it is sealed under -- first, so that the sealed key
+//!    is never on the ESP without it;
 //! 2. [`Step::Put`]: the new credential put at the sealed key's place by the
-//!    one replacement (§5d rule 52): written beside it, synced, renamed
-//!    over it, the directory synced -- FAT renames nothing atomically, and
-//!    a rename cut short finds the new file whole;
-//! 3. [`Step::Marked`]: the public half Debian's unit left beside the key
+//!    one replacement (§5d rule 52), refused where a sealed key is there:
+//!    written beside it, synced, renamed, synced again under its name --
+//!    FAT fills a renamed file's entry only when the file is written back --
+//!    and the directory synced; FAT renames nothing atomically, and a rename
+//!    cut short finds the new file whole;
+//! 3. [`Step::Made`]: the installation's mark taken away, and the
+//!    directory synced: from here on no start makes a key on this ESP;
+//! 4. [`Step::Marked`]: the public half Debian's unit left beside the key
 //!    taken away, which the unit's condition asks: a key made at this
 //!    start, not sealed yet.
 
-use std::fs::File;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::replacement::{Attributes, Existing, STAGING_PREFIX, replace};
 
+use crate::esp::trial::Running;
+use crate::host_identity::{self, Record};
 use crate::sealed_key::{self, Refusal};
 
 /// PCR 12 as the kernel reads it: what configured this boot from outside
@@ -76,19 +96,27 @@ pub const RUNTIME_DIRECTORY: &str = "atomos-ssh-host-key-seal";
 /// in [`RUNTIME_DIRECTORY`].
 pub const SEALED_NOW: &str = "/run/atomos-ssh-host-key-seal/host.tpm";
 
-/// Where the sealed key a new one replaced is set aside on the ESP, below
-/// where the running machine mounts it: the first one replaced, an
-/// eight-and-three name beside [`sealed_key::HOST_KEY`]'s.
-pub const REPLACED: &str = "EFI/atomos/ssh/host.old";
-
 /// The public half Debian's `sshd-keygen` writes beside a key it made.
 pub const PUBLIC: &str = "/etc/ssh/ssh_host_ed25519_key.pub";
+
+/// The unit that seals a key made at the installation's first start, as
+/// the ssh module writes it into an image whose vault keeps no host key,
+/// below the root: PID 1 says that no key is made where none is on the ESP
+/// only in an image that seals one.
+pub const SEALING_UNIT: &str = "etc/systemd/system/atomos-ssh-host-key-seal.service";
 
 /// The places the sealing's last act reads and writes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Places {
     /// PCR 12 as the kernel reads it ([`PCR_12`]).
     pub pcr_12: PathBuf,
+    /// PCR 7 as the kernel reads it ([`host_identity::PCR_7`]), which the
+    /// record says the key was sealed to.
+    pub pcr_7: PathBuf,
+    /// The TPM's storage root key's public area
+    /// ([`host_identity::STORAGE_KEY`]), which the record says the key was
+    /// sealed under.
+    pub storage_key: PathBuf,
     /// The image's PCR public key, as `atomos-init` handed it on.
     pub policy_key: PathBuf,
     /// Where PID 1 hands on the sealed key it found on the ESP to be opened
@@ -98,10 +126,19 @@ pub struct Places {
     pub sealed_now: PathBuf,
     /// The sealed key on the ESP, which PID 1 hands on at the next start.
     pub sealed: PathBuf,
-    /// Where the sealed key a new one replaced is set aside ([`REPLACED`]).
-    pub replaced: PathBuf,
+    /// The record beside it ([`host_identity::RECORD`]).
+    pub record: PathBuf,
+    /// The installation's mark that a key is to be made
+    /// ([`sealed_key::Kept::mark`]).
+    pub mark: PathBuf,
     /// The public half of the key made at this start ([`PUBLIC`]).
     pub public: PathBuf,
+    /// What PID 1 left of the record beside a sealed key it handed on
+    /// ([`host_identity::RECORDED`]).
+    pub recorded: PathBuf,
+    /// The root the boot is read under ([`Running::of`]): `/` on a
+    /// machine.
+    pub root: PathBuf,
 }
 
 impl Places {
@@ -119,25 +156,44 @@ impl Places {
         let esp = Path::new(crate::esp::RUNNING_AT);
         Self {
             pcr_12: PathBuf::from(PCR_12),
+            pcr_7: PathBuf::from(host_identity::PCR_7),
+            storage_key: PathBuf::from(host_identity::STORAGE_KEY),
             policy_key: Path::new("/")
                 .join(crate::policy::TO)
                 .join(crate::policy::FILES[1]),
             handed: Path::new("/").join(sealed_key::HOST_KEY.handed),
             sealed_now: PathBuf::from(SEALED_NOW),
             sealed: esp.join(sealed_key::HOST_KEY.sealed),
-            replaced: esp.join(REPLACED),
+            record: esp.join(host_identity::RECORD),
+            mark: esp.join(sealed_key::HOST_KEY.mark),
             public: PathBuf::from(PUBLIC),
+            recorded: Path::new("/").join(host_identity::RECORDED),
+            root: PathBuf::from("/"),
+        }
+    }
+
+    /// What [`host_identity::Unopened::read`] reads of these.
+    #[must_use]
+    pub fn identity(&self) -> host_identity::Places {
+        host_identity::Places {
+            pcr_7: self.pcr_7.clone(),
+            pcr_12: self.pcr_12.clone(),
+            storage_key: self.storage_key.clone(),
+            recorded: self.recorded.clone(),
         }
     }
 }
 
 /// Why no host key is sealed at this boot, which the sealing's check says
 /// before the sealing and its last act again before it acts: the key made
-/// at this start lasts until the machine stops.
+/// at this start is never served unsealed.
 #[derive(Debug, thiserror::Error)]
 pub enum Unsealable {
     /// PCR 12 is not there: the machine has no TPM.
-    #[error("this machine has no TPM to seal its SSH host key to: the key lasts until it stops")]
+    #[error(
+        "this machine has no TPM to seal its SSH host key to: the key made at this start is not \
+         sealed, and the machine offers no SSH"
+    )]
     NoTpm {
         /// What the kernel said.
         #[source]
@@ -145,8 +201,8 @@ pub enum Unsealable {
     },
     /// PCR 12 is there and cannot be read.
     #[error(
-        "PCR 12 cannot be read at {}, so the SSH host key is not sealed: it lasts until the \
-         machine stops",
+        "PCR 12 cannot be read at {}, so the SSH host key made at this start is not sealed, and \
+         the machine offers no SSH",
         pcr_12.display()
     )]
     Unread {
@@ -160,8 +216,9 @@ pub enum Unsealable {
     /// only at a boot configured from outside the image as this one was.
     #[error(
         "PCR 12 holds {value}, not noughts: this boot configured the kernel from outside its \
-         image, and the SSH host key is not sealed to it (decision 0065): it lasts until the \
-         machine stops"
+         image, and the SSH host key is not sealed to it (decision 0065), so the machine offers \
+         no SSH; a start without a command line, add-on or credential from outside its image \
+         seals one"
     )]
     Configured {
         /// What PCR 12 holds, as the kernel says it.
@@ -227,6 +284,34 @@ pub enum Failure {
         #[source]
         why: io::Error,
     },
+    /// A sealed key is on the ESP: the machine's, opened or not, which no
+    /// start replaces.
+    #[error(
+        "a sealed key is on the ESP at {}: no start replaces it -- one that does not open is said \
+         and kept -- and the key made at this start is not sealed",
+        .0.display()
+    )]
+    Kept(PathBuf),
+    /// Whether a sealed key is on the ESP cannot be told: not shown to be
+    /// absent, so taken as there.
+    #[error(
+        "whether a sealed key is on the ESP cannot be told at {}, so the key made at this start \
+         is not sealed",
+        path.display()
+    )]
+    KeptUnknown {
+        /// The sealed key's place.
+        path: PathBuf,
+        /// What the kernel said.
+        #[source]
+        why: io::Error,
+    },
+    /// The start may not change what the machine is.
+    #[error(
+        "{0}, and such a start changes nothing of what the machine is: the key made at this start \
+         is not sealed, and the machine offers no SSH until a start not on trial seals one"
+    )]
+    Unsettled(Running),
     /// The sealing left no credential: it has not finished, or it failed.
     #[error(
         "the sealing left no credential at {}: systemd-creds has not finished, or sealed \
@@ -246,6 +331,20 @@ pub enum Failure {
         #[source]
         refusal: Refusal,
     },
+    /// What the record of the key says could not be read: the public half,
+    /// or a PCR.
+    #[error(
+        "{} could not be read for the record of the key, so the key made at this start is not \
+         sealed",
+        path.display()
+    )]
+    Unread {
+        /// What was read.
+        path: PathBuf,
+        /// What the kernel said, or what it held.
+        #[source]
+        why: io::Error,
+    },
     /// What a cut left of a write could not be taken away.
     #[error(
         "what a sealing cut short left in {} could not be taken away, and the sealed key stays as \
@@ -259,25 +358,22 @@ pub enum Failure {
         #[source]
         why: io::Error,
     },
-    /// The sealed key a new one replaces could not be set aside.
+    /// The record of the key could not be put beside its place.
     #[error(
-        "the sealed key at {} could not be set aside at {}; it stays as it was, and the new key is \
-         not sealed",
-        sealed.display(),
-        replaced.display()
+        "the record of the key could not be put at {}, and the key made at this start is not \
+         sealed",
+        record.display()
     )]
-    NotSetAside {
-        /// The sealed key.
-        sealed: PathBuf,
-        /// Where it was to be set aside.
-        replaced: PathBuf,
+    NotRecorded {
+        /// The record's place.
+        record: PathBuf,
         /// What the kernel said.
         #[source]
         why: io::Error,
     },
     /// The new credential could not be put in place.
     #[error(
-        "the new key could not be put at {}, and the sealed key there stays as it was",
+        "the new key could not be put at {}, and is not sealed",
         sealed.display()
     )]
     NotPut {
@@ -286,6 +382,61 @@ pub enum Failure {
         /// What the kernel said.
         #[source]
         why: io::Error,
+    },
+    /// The installation's mark is not on the ESP: a key is made at the
+    /// installation's first start alone, never where one was ever kept.
+    #[error(
+        "the installation's mark that a key is to be made is not at {}: no start but the \
+         installation's first makes a key, and the key made at this start is not sealed",
+        .0.display()
+    )]
+    Unmarked(PathBuf),
+    /// Whether the installation's mark is on the ESP cannot be told.
+    #[error(
+        "whether the installation's mark that a key is to be made is at {} cannot be told, so the \
+         key made at this start is not sealed",
+        path.display()
+    )]
+    UnmarkedUnknown {
+        /// The mark's place.
+        path: PathBuf,
+        /// What the kernel said.
+        #[source]
+        why: io::Error,
+    },
+    /// The installation's mark could not be taken away once the key was
+    /// put.
+    #[error(
+        "the key is sealed at {}, and the installation's mark at {} could not be taken away: \
+         the next start that opens the key takes it away",
+        sealed.display(),
+        mark.display()
+    )]
+    NotMade {
+        /// The sealed key.
+        sealed: PathBuf,
+        /// The mark.
+        mark: PathBuf,
+        /// What the kernel said.
+        #[source]
+        why: io::Error,
+    },
+    /// A step stopped where a record lay without its sealed key: the key
+    /// the record named is said with the failure, as the record may
+    /// already name the key made at this start (D-20261227-1526-11).
+    #[error(
+        "the installation's mark and no sealed SSH host key were on the ESP at this start, and \
+         the record left at {} {lost}",
+        record.display()
+    )]
+    Lost {
+        /// Where the record lay.
+        record: PathBuf,
+        /// What it said of the key it named.
+        lost: Lost,
+        /// Why the step stopped.
+        #[source]
+        failure: Box<Failure>,
     },
     /// The public half could not be taken away.
     #[error(
@@ -305,29 +456,43 @@ pub enum Failure {
 }
 
 /// A credential the sealing left at this start, proven to be put on the
-/// ESP ([`proven`]): what each [`Step`] is given, so that no step acts on
-/// one unproven.
+/// ESP ([`proven`]), with its record: what each [`Step`] is given, so that
+/// no step acts on one unproven.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Proven {
     /// The credential as `systemd-creds` wrote it: sealed to the TPM, so
     /// no secret.
     written: Vec<u8>,
+    /// Its record: its public half, and the state it is sealed in.
+    record: Record,
 }
 
 /// The credential the sealing left at `places`, proven to be put on the
 /// ESP: no sealed key handed on at this start, and a credential there --
 /// both asked first, as each holds whatever the TPM and PCR 12: what a
 /// sealing counted done before it wrote leaves is said as that on every
-/// machine, the sealing unit's first command having said the rest --, then
-/// PCR 12 noughts ([`allowed`]) and the credential sealed as atomos seals
-/// it to the image's PCR public key.
+/// machine, the sealing unit's first command having said the rest --; no
+/// sealed key on the ESP, the installation's mark there, and a start that
+/// may change what the machine is ([`Running::settled`]); then PCR 12
+/// noughts ([`allowed`]), the
+/// credential sealed as atomos seals it to the image's PCR public key, and
+/// its record read: the public half without its comment, PCR 7, and the
+/// storage root key where systemd left it.
 ///
 /// # Errors
 ///
-/// [`Failure::Unsealable`], [`Failure::Handed`] where PID 1 handed a sealed
-/// key on, [`Failure::HandedUnknown`] where that cannot be told,
-/// [`Failure::NothingSealed`] where no credential is there, and
-/// [`Failure::Refused`] where it cannot be read or is not sealed so.
+/// [`Failure::Handed`] where PID 1 handed a sealed key on,
+/// [`Failure::HandedUnknown`] where that cannot be told,
+/// [`Failure::NothingSealed`] where no credential is there,
+/// [`Failure::Kept`] where a sealed key is on the ESP,
+/// [`Failure::KeptUnknown`] where that cannot be told,
+/// [`Failure::Unmarked`] where the installation's mark is not there,
+/// [`Failure::UnmarkedUnknown`] where that cannot be told,
+/// [`Failure::Unsettled`] where the start is on trial, a counted one of
+/// Setup's where the command line reads, or not
+/// known, [`Failure::Unsealable`], [`Failure::Refused`] where the
+/// credential cannot be read or is not sealed so, and [`Failure::Unread`]
+/// where the public half or PCR 7 does not read.
 pub fn proven(places: &Places) -> Result<Proven, Failure> {
     match std::fs::symlink_metadata(&places.handed) {
         Err(why) if why.kind() == io::ErrorKind::NotFound => {}
@@ -347,48 +512,151 @@ pub fn proven(places: &Places) -> Result<Proven, Failure> {
     let credential = sealed_key::read(&places.sealed_now)
         .map_err(refused)?
         .ok_or_else(|| Failure::NothingSealed(places.sealed_now.clone()))?;
+    no_sealed_key(places)?;
+    match std::fs::symlink_metadata(&places.mark) {
+        Ok(_) => {}
+        Err(why) if why.kind() == io::ErrorKind::NotFound => {
+            return Err(Failure::Unmarked(places.mark.clone()));
+        }
+        Err(why) => {
+            return Err(Failure::UnmarkedUnknown {
+                path: places.mark.clone(),
+                why,
+            });
+        }
+    }
+    let running = Running::of(&places.root);
+    if !running.settled() {
+        return Err(Failure::Unsettled(running));
+    }
     allowed(&places.pcr_12)?;
     sealed_key::held_to_the_policy(&credential, &places.policy_key).map_err(refused)?;
     Ok(Proven {
         written: credential,
+        record: recorded(places)?,
     })
+}
+
+/// That no sealed key is at `places`' sealed key's place.
+///
+/// # Errors
+///
+/// [`Failure::Kept`] where one is, [`Failure::KeptUnknown`] where that
+/// cannot be told.
+fn no_sealed_key(places: &Places) -> Result<(), Failure> {
+    match std::fs::symlink_metadata(&places.sealed) {
+        Err(why) if why.kind() == io::ErrorKind::NotFound => Ok(()),
+        Ok(_) => Err(Failure::Kept(places.sealed.clone())),
+        Err(why) => Err(Failure::KeptUnknown {
+            path: places.sealed.clone(),
+            why,
+        }),
+    }
+}
+
+/// The record of the key made at this start, read at `places`.
+fn recorded(places: &Places) -> Result<Record, Failure> {
+    let unread = |path: &Path, why| Failure::Unread {
+        path: path.to_owned(),
+        why,
+    };
+    let invalid = |path: &Path, what: &str| {
+        unread(
+            path,
+            io::Error::new(io::ErrorKind::InvalidData, format!("it holds no {what}")),
+        )
+    };
+    let public =
+        std::fs::read_to_string(&places.public).map_err(|why| unread(&places.public, why))?;
+    // Its type and its key; the comment after them, `root@` and the name
+    // of the start's moment, is no part of what it is.
+    let key = public
+        .split_whitespace()
+        .take(2)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let pcr_7 = std::fs::read_to_string(&places.pcr_7).map_err(|why| unread(&places.pcr_7, why))?;
+    let pcr_7 = hex::decode(pcr_7.trim_end().to_ascii_lowercase())
+        .ok()
+        .and_then(|digest| <[u8; 32]>::try_from(digest).ok())
+        .ok_or_else(|| invalid(&places.pcr_7, "SHA-256 digest"))?;
+    let storage_key = match std::fs::read(&places.storage_key) {
+        Ok(storage_key) => Some(storage_key),
+        Err(why) if why.kind() == io::ErrorKind::NotFound => None,
+        Err(why) => return Err(unread(&places.storage_key, why)),
+    };
+    let record = Record {
+        key,
+        pcr_7,
+        storage_key,
+    };
+    // Held to the form a start reads it in, so that none is put that a
+    // start would not read.
+    Record::read(record.to_text().as_bytes()).map_err(|_| invalid(&places.public, "SSH public key"))
 }
 
 /// A step of the sealing's last act, in [`Step::ORDER`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
-    /// The sealed key a new one replaces set aside, where nothing is yet.
-    SetAside,
+    /// The record of the key put beside its place.
+    Recorded,
     /// The new credential put at the sealed key's place.
     Put,
+    /// The installation's mark taken away: no start makes a key here again.
+    Made,
     /// The public half of the key made at this start taken away.
     Marked,
 }
 
 impl Step {
     /// The order the steps are taken in, the one [`keep`] takes.
-    pub const ORDER: [Self; 3] = [Self::SetAside, Self::Put, Self::Marked];
+    pub const ORDER: [Self; 4] = [Self::Recorded, Self::Put, Self::Made, Self::Marked];
 
     /// This step taken at `places` with `proven`: whether it changed
-    /// anything -- a key set aside, the credential put, the public half
-    /// taken away -- or found it done.
+    /// anything -- the record put, the credential put, the mark or the
+    /// public half taken away -- or found it done.
     ///
     /// # Errors
     ///
-    /// [`Failure::NotSetAside`], [`Failure::NotPut`] or
-    /// [`Failure::NotMarked`], by the step, where the file system refused.
+    /// [`Failure::NotRecorded`], [`Failure::NotPut`], [`Failure::NotMade`]
+    /// or [`Failure::NotMarked`], by the step, where the file system refused,
+    /// and [`Failure::Kept`] where a sealed key is in the new one's place.
     pub fn take(self, places: &Places, proven: &Proven) -> Result<bool, Failure> {
         match self {
-            Self::SetAside => set_aside(places),
-            Self::Put => replace(
+            // A record a sealing cut short left, of a key never put, is
+            // replaced: no sealed key is there to have it -- asked again
+            // here, as one put there since the act looked keeps its record.
+            Self::Recorded => no_sealed_key(places).and_then(|()| {
+                replace(
+                    &places.record,
+                    Attributes::masked(0o600),
+                    Existing::Replaced,
+                    |mut file| file.write_all(proven.record.to_text().as_bytes()),
+                )
+                .map(|()| true)
+                .map_err(|why| Failure::NotRecorded {
+                    record: places.record.clone(),
+                    why,
+                })
+            }),
+            Self::Put => match replace(
                 &places.sealed,
                 Attributes::masked(0o600),
-                Existing::Replaced,
+                Existing::Refused,
                 |mut file| file.write_all(&proven.written),
-            )
-            .map(|()| true)
-            .map_err(|why| Failure::NotPut {
+            ) {
+                Ok(()) => Ok(true),
+                Err(why) if why.kind() == io::ErrorKind::AlreadyExists => {
+                    Err(Failure::Kept(places.sealed.clone()))
+                }
+                Err(why) => Err(Failure::NotPut {
+                    sealed: places.sealed.clone(),
+                    why,
+                }),
+            },
+            Self::Made => sealed_key::unmarked(&places.mark).map_err(|why| Failure::NotMade {
                 sealed: places.sealed.clone(),
+                mark: places.mark.clone(),
                 why,
             }),
             Self::Marked => match std::fs::remove_file(&places.public) {
@@ -401,38 +669,6 @@ impl Step {
                 }),
             },
         }
-    }
-}
-
-/// [`Step::SetAside`]: the sealed key copied to [`Places::replaced`] where
-/// there is one and nothing is set aside, never over a key set aside
-/// before -- also not one set aside meanwhile -- and the sealed key left
-/// in place, so that a cut leaves it where it was.
-fn set_aside(places: &Places) -> Result<bool, Failure> {
-    let failed = |why| Failure::NotSetAside {
-        sealed: places.sealed.clone(),
-        replaced: places.replaced.clone(),
-        why,
-    };
-    let mut sealed = match File::open(&places.sealed) {
-        Ok(sealed) => sealed,
-        Err(why) if why.kind() == io::ErrorKind::NotFound => return Ok(false),
-        Err(why) => return Err(failed(why)),
-    };
-    match std::fs::symlink_metadata(&places.replaced) {
-        Ok(_) => return Ok(false),
-        Err(why) if why.kind() == io::ErrorKind::NotFound => {}
-        Err(why) => return Err(failed(why)),
-    }
-    match replace(
-        &places.replaced,
-        Attributes::masked(0o600),
-        Existing::Refused,
-        |mut file| io::copy(&mut sealed, &mut file).map(|_| ()),
-    ) {
-        Ok(()) => Ok(true),
-        Err(why) if why.kind() == io::ErrorKind::AlreadyExists => Ok(false),
-        Err(why) => Err(failed(why)),
     }
 }
 
@@ -472,55 +708,108 @@ pub fn swept(places: &Places) -> Result<bool, Failure> {
     Ok(any)
 }
 
-/// What the sealing's last act did: the key sealed at this start kept, and
-/// whether the sealed key it replaced was set aside.
+/// What the sealing's last act did: the key sealed at this start kept,
+/// its record beside it, said with its public half -- and, where a record
+/// lay at its place without a sealed key, the key that record named.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kept {
     /// Where the key is sealed.
     pub sealed: PathBuf,
-    /// Where the key it replaced was set aside, where it was.
-    pub set_aside: Option<PathBuf>,
+    /// Where its record is.
+    pub record: PathBuf,
+    /// The public half of the key sealed: its type and its key in base64.
+    pub key: String,
+    /// What a record left without its key said, where one lay there.
+    pub lost: Option<Lost>,
+}
+
+/// A record found at its place with no sealed key beside it, where the
+/// installation's mark says no key was kept yet: the record of a key a
+/// first start's sealing never put, cut between its record and its key --
+/// or, where someone who held the disk took the machine's key away and put
+/// the mark back, the key the machine had.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Lost {
+    /// The key the record names, its public half.
+    Named(String),
+    /// The record did not read: why.
+    Unread(String),
+}
+
+impl std::fmt::Display for Lost {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Named(old) => write!(out, "names {old}"),
+            Self::Unread(why) => write!(
+                out,
+                "does not read ({why}), so the key it named is not known"
+            ),
+        }
+    }
 }
 
 impl std::fmt::Display for Kept {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let sealed = self.sealed.display();
-        match &self.set_aside {
-            Some(replaced) => write!(
-                out,
-                "the SSH host key made at this start is sealed at {sealed}, and the sealed key it \
-                 replaced is set aside at {}",
-                replaced.display()
-            ),
+        let (sealed, record, new) = (self.sealed.display(), self.record.display(), &self.key);
+        match &self.lost {
             None => write!(
                 out,
-                "the SSH host key made at this start is sealed at {sealed}"
+                "the SSH host key made at this start, {new}, is sealed at {sealed}, its record \
+                 beside it at {record}"
             ),
+            Some(old) => {
+                write!(
+                    out,
+                    "the installation's mark and no sealed SSH host key were on the ESP at this \
+                     start, and the record left at {record} {old}: the key made at this start, \
+                     {new}, is sealed at {sealed}, its record beside it. Where the sealing of the \
+                     machine's first start was cut before it put the key that record names, that \
+                     key was never served; where it was not, someone who held the disk took the \
+                     machine's key away and put the installation's mark back, and a client that \
+                     knew this machine is shown another identity"
+                )
+            }
         }
     }
 }
 
-/// The sealing's last act at `places`: the credential [`proven`], what a
-/// cut left [`swept`], then every [`Step`] in [`Step::ORDER`], each after
-/// the one before ended.
+/// The sealing's last act at `places`: the credential [`proven`], a record
+/// left without its key read, what a cut left [`swept`], then every
+/// [`Step`] in [`Step::ORDER`], each after the one before ended.
 ///
 /// # Errors
 ///
-/// Those of [`proven`] and [`swept`], before the sealed key changed, and
-/// of [`Step::take`], where a step stopped: the ESP's sealed key then the
-/// old or the new.
+/// Those of [`proven`] and of [`swept`],
+/// before the ESP changed, and of [`Step::take`], where a step stopped: the
+/// ESP then keeps no sealed key, or the new one -- within
+/// [`Failure::Lost`], naming the lost key, where a record lay without its
+/// key.
 pub fn keep(places: &Places) -> Result<Kept, Failure> {
     let proven = proven(places)?;
+    let lost = match Record::at(&places.record) {
+        Ok(None) => None,
+        // The record of this very key: a keep of this start's cut after
+        // its record, taken again -- nothing lost.
+        Ok(Some(record)) if record.key == proven.record.key => None,
+        Ok(Some(record)) => Some(Lost::Named(record.key)),
+        Err(why) => Some(Lost::Unread(atomos_error::said(&why))),
+    };
     swept(places)?;
-    let mut set_aside = None;
     for step in Step::ORDER {
-        if step.take(places, &proven)? && step == Step::SetAside {
-            set_aside = Some(places.replaced.clone());
-        }
+        step.take(places, &proven).map_err(|failure| match &lost {
+            Some(lost) => Failure::Lost {
+                record: places.record.clone(),
+                lost: lost.clone(),
+                failure: Box::new(failure),
+            },
+            None => failure,
+        })?;
     }
     Ok(Kept {
         sealed: places.sealed.clone(),
-        set_aside,
+        record: places.record.clone(),
+        key: proven.record.key,
+        lost,
     })
 }
 
@@ -535,7 +824,8 @@ pub enum Opening {
     /// No key is in place: the sealed key did not open at this start, or
     /// its opening was cut -- systemd 257 may count `systemd-creds` done
     /// while it still opens and stop the unit under it (roadmap M24.79) --
-    /// and nothing made one in its place (roadmap M4.278).
+    /// and nothing made one in its place (roadmap M4.278): why is
+    /// [`crate::host_identity::Unopened`]'s.
     NotOpened,
 }
 
@@ -551,21 +841,6 @@ impl Opening {
     }
 }
 
-impl std::fmt::Display for Opening {
-    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Opened => write!(out, "the SSH host key sealed on the ESP is in place"),
-            Self::NotOpened => write!(
-                out,
-                "the SSH host key sealed on the ESP did not open at this start, and is kept: no \
-                 key is made in its place, and this start offers no SSH. Start the machine \
-                 again: the start that opens the key serves it again. Where no start opens it, \
-                 the machine's TPM or its Secure Boot state changed since the key was sealed"
-            ),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -576,7 +851,14 @@ mod tests {
     fn the_running_machine_s_places_are_the_esp_s_and_the_handed_policy_s() {
         let places = Places::running();
         assert_eq!(places.sealed, Path::new("/efi/EFI/atomos/ssh/host.tpm"));
-        assert_eq!(places.replaced, Path::new("/efi/EFI/atomos/ssh/host.old"));
+        assert_eq!(places.record, Path::new("/efi/EFI/atomos/ssh/host.rec"));
+        assert_eq!(places.mark, Path::new("/efi/EFI/atomos/ssh/host.new"));
+        assert_eq!(places.pcr_7, Path::new("/sys/class/tpm/tpm0/pcr-sha256/7"));
+        assert_eq!(
+            places.storage_key,
+            Path::new("/run/systemd/tpm2-srk-public-key.tpm2b_public")
+        );
+        assert_eq!(places.root, Path::new("/"));
         assert_eq!(
             places.policy_key,
             Path::new("/run/systemd/tpm2-pcr-public-key.pem")
