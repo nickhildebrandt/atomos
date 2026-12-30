@@ -181,6 +181,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-installer | yes | yes | yes | yes |
 | atomos-jinja | yes | yes | yes | yes |
 | atomos-journal | yes | yes | yes | yes |
+| atomos-journal-export | yes | no -- pure readers over bytes, held by its unit tests and by its callers' integration tests and oracles: journald's own export and native datagrams read back by atomos-journal's, journalctl's by atomos-node's | yes | yes |
 | atomos-keyring | yes | yes | yes | yes |
 | atomos-ledger | yes | yes | yes | yes |
 | atomos-machine-ledger | yes | no -- one library over a log's store: its log written, opened again and read beside its writer by its unit tests over a directory store, and the planner reads it in atomos-migrate's | yes | yes |

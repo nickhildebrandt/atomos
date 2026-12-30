@@ -176,6 +176,9 @@ thiserror = { workspace = true }
 # A capture's archive read back as GNU tar would read it: atomos's own
 # reader (decision 0135).
 atomos-archive-read = { workspace = true }
+# A claim's entry, read back from its datagram as the one entry it holds by
+# the one reader of its framing (roadmap M7.114).
+atomos-journal-export = { workspace = true }
 # The crashes of a power cut, injected at each step of the writers' one
 # replacement (CONTRIBUTING.md §5d rule 52).
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }
