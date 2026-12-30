@@ -201,7 +201,7 @@ fn laid_out_and_written(
         .iter()
         .map(|machine| [&machine.built.image, &machine.built.verity])
         .collect();
-    let menu = Menu::of(&carried);
+    let menu = Menu::of(&carried)?;
     let medium = atomos_image::installer::Medium {
         sector: onto.sector(),
         guid: atomos_image::gpt::Guid::from_bytes(drawn()?),
@@ -697,7 +697,7 @@ fn read_back(written: &std::fs::File, at: &Path, carried: &[Carried<'_>]) -> Res
             .find(|(name, _)| name.eq_ignore_ascii_case(path))
             .map(|(_, contents)| contents.as_slice())
     };
-    let menu = atomos_image::installer::Menu::of(carried);
+    let menu = atomos_image::installer::Menu::of(carried)?;
     let loader = carried.first().map(|first| first.loader);
     if file(atomos_image::disk::BOOT_FILE) != loader
         || file(atomos_image::installer::LOADER_CONF) != Some(menu.conf.as_bytes())

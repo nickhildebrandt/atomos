@@ -968,12 +968,10 @@ fn a_test_image_s_setup_has_the_test_s_line_and_keeps_it_under_a_policy() {
     assert!(carried_in(&signed, Section::PcrSignature, 0).is_ok());
     assert!(carried_in(&signed, Section::PcrSignature, setup).is_err());
     for image in [&tested, &signed] {
-        let release = carried_in(image, Section::OsRelease, setup).expect("Setup's");
-        assert!(
-            !release
-                .split(|byte| *byte == b'\n')
-                .any(|line| line.starts_with(b"ID=") || line.starts_with(b"IMAGE_ID=")),
-            "Setup's release keeps no sort key"
+        assert_eq!(
+            carried_in(image, Section::OsRelease, setup).expect("Setup's"),
+            carried(image, Section::OsRelease).expect("the image's"),
+            "Setup's release is the image's own"
         );
     }
     // A test image names no key, and so no key signs a policy over it.

@@ -14,6 +14,7 @@
 mod common;
 
 use atomos_image::disk::{self, BOOT_DISK, Data, ESP, Layout, SYSTEM, VERITY};
+use atomos_image::entries::{self, Version};
 use atomos_image::gpt::Kind;
 use atomos_image::sector::Size;
 use atomos_image::verity;
@@ -513,7 +514,7 @@ fn a_version_names_its_boot_image_and_is_read_back_from_the_name() {
     );
     assert_eq!(
         disk::boot_image("20261209t0130z"),
-        "EFI/Linux/atomos_20261209t0130z.efi"
+        "EFI/ATOMOS/atomos_20261209t0130z.efi"
     );
     assert_eq!(
         disk::version_of("atomos_20261209t0130z"),
@@ -530,11 +531,17 @@ fn a_version_names_its_boot_image_and_is_read_back_from_the_name() {
 }
 
 #[test]
-fn a_disk_s_esp_holds_the_boot_loader_the_version_s_uki_and_the_installation_s_mark_alone() {
+fn a_disk_s_esp_holds_the_boot_loader_the_version_s_uki_its_entries_its_default_and_its_mark_alone()
+{
     // Decision 0078, amended 2026-12-23: the version is inside the signed
-    // UKI, so the ESP a build lays holds systemd-boot and the UKI under its
-    // version's name -- and the installation's mark, as every disk with a
-    // system in its slot (roadmap M4.276) -- and nothing beside them.
+    // UKI, so the ESP a build lays holds systemd-boot, the UKI under its
+    // version's name, and nothing beside them but the version's two
+    // entries that start it (roadmap M8.32): the system's, which counts
+    // nothing as a build lays it, and atomos Setup's, each as
+    // `atomos_image::entries` writes it -- systemd-boot's settings, whose
+    // default names the system entries alone (REQ-BOOT-239) -- and the
+    // installation's mark, as every disk with a system in its slot
+    // (roadmap M4.276).
     let image = vec![5; 4096];
     let written = verity::write(&image, [7; 32]).expect("held");
     let uki = atomos_testkit::uki::of_version("20261209t0130z", "the build's");
@@ -569,6 +576,7 @@ fn a_disk_s_esp_holds_the_boot_loader_the_version_s_uki_and_the_installation_s_m
     );
     let mut files: Vec<(String, Vec<u8>)> = esp.files.clone();
     files.sort();
+    let version = Version::new("20261209t0130z").expect("a moment");
     let mut wanted = vec![
         (disk::BOOT_FILE.to_owned(), loader.to_vec()),
         (disk::boot_image("20261209t0130z"), uki.clone()),
@@ -576,9 +584,33 @@ fn a_disk_s_esp_holds_the_boot_loader_the_version_s_uki_and_the_installation_s_m
             disk::HOST_KEY_TO_MAKE.to_owned(),
             disk::HOST_KEY_TO_MAKE_SAYS.to_vec(),
         ),
+        (
+            entries::path(version, entries::Kind::System),
+            entries::installed(version, entries::Kind::System).into_bytes(),
+        ),
+        (
+            entries::path(version, entries::Kind::Setup),
+            entries::installed(version, entries::Kind::Setup).into_bytes(),
+        ),
+        (
+            entries::LOADER_CONF.to_owned(),
+            entries::loader_conf().into_bytes(),
+        ),
     ];
     wanted.sort();
     assert_eq!(files, wanted);
+}
+
+/// Verifies: atomos-image lays the UKIs and the entries where atomos-init
+/// and the updater read them. Technique: equivalence of the two crates'
+/// names. Oracle: FAT matches a name in any case, so the UKIs' directory
+/// is one however it is spelled; the entries' is spelled as systemd-boot
+/// reads it.
+#[test]
+fn the_image_lays_the_ukis_and_entries_where_atomos_init_reads_them() {
+    assert!(disk::BOOT_IMAGES.eq_ignore_ascii_case(atomos_init::esp::BOOT_IMAGES));
+    assert_eq!(entries::ENTRIES, atomos_init::esp::ENTRIES);
+    assert_eq!(entries::ENDING, atomos_init::esp::boot_count::ENDING);
 }
 
 #[test]
@@ -730,11 +762,18 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
     );
 
     // The ESP: mtools, pointed at its offset, reads systemd-boot back at the
-    // fallback path and the version's UKI under `EFI/Linux/`, byte for byte.
-    let esp = format!("{}@@{}", path(&raw), placed.esp.0 * 512);
+    // fallback path, the version's UKI under `EFI/atomos/` and its system
+    // entry, byte for byte.
+    mtools_reads_the_esp_s_files(&format!("{}@@{}", path(&raw), placed.esp.0 * 512), &uki);
+}
+
+/// What mtools, pointed at the ESP at `esp` (`<disk>@@<offset>`), reads
+/// back: systemd-boot at the fallback path, `uki` under `EFI/atomos/` and
+/// the version's system entry, byte for byte.
+fn mtools_reads_the_esp_s_files(esp: &str, uki: &[u8]) {
     let read = ran(
         atomos_testkit::run::pinned("mtype"),
-        &["-i", &esp, "::EFI/BOOT/BOOTX64.EFI"],
+        &["-i", esp, "::EFI/BOOT/BOOTX64.EFI"],
     );
     assert_eq!(
         read, b"MZ, systemd-boot",
@@ -742,9 +781,19 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
     );
     let read = ran(
         atomos_testkit::run::pinned("mtype"),
-        &["-i", &esp, "::EFI/Linux/atomos_20261209t0130z.efi"],
+        &["-i", esp, "::EFI/ATOMOS/atomos_20261209t0130z.efi"],
     );
     assert_eq!(read, uki, "systemd-boot would start something else");
+    let read = ran(
+        atomos_testkit::run::pinned("mtype"),
+        &["-i", esp, "::loader/entries/atomos_20261209t0130z.conf"],
+    );
+    let version = Version::new("20261209t0130z").expect("a moment");
+    assert_eq!(
+        read,
+        entries::installed(version, entries::Kind::System).into_bytes(),
+        "systemd-boot would list something else"
+    );
 }
 
 /// What `partx` says of a disk with a system in slot A: the ESP, the two
@@ -1530,7 +1579,7 @@ fn sfdisk_and_mtools_read_a_boot_disk_of_4096_byte_sectors_as_a_kernel_would() {
     assert_eq!(
         run(
             "mtype",
-            &["-i", &esp, "::EFI/Linux/atomos_20261209t0130z.efi"]
+            &["-i", &esp, "::EFI/ATOMOS/atomos_20261209t0130z.efi"]
         ),
         b"MZ, the UKI"
     );

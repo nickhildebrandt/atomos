@@ -40,6 +40,7 @@
 use atomos_fat::write as fat;
 
 use crate::disk::{self, ALIGNMENT, BOOT_FILE, Error, aligned, derived};
+use crate::entries::{self, Act, ENTRIES, Entry, Unversioned, Version};
 use crate::gpt::{self, Guid, Kind, Partition, Table};
 use crate::sector;
 use crate::sparse::Extent;
@@ -51,10 +52,7 @@ use crate::sparse::Extent;
 pub const MENU: &str = "menu-force";
 
 /// Where systemd-boot reads its settings on the ESP.
-pub const LOADER_CONF: &str = "loader/loader.conf";
-
-/// Where the menu's entries are, one file a machine.
-pub const ENTRIES: &str = "loader/entries";
+pub const LOADER_CONF: &str = crate::entries::LOADER_CONF;
 
 /// Where the machines' UKIs and settings are, a directory a machine
 /// ([`directory`]).
@@ -101,16 +99,19 @@ pub struct Menu {
 
 impl Menu {
     /// The menu of `carried`.
-    #[must_use]
-    pub fn of(carried: &[Carried<'_>]) -> Self {
-        Self {
+    ///
+    /// # Errors
+    ///
+    /// [`Unversioned`] for a machine whose version is none.
+    pub fn of(carried: &[Carried<'_>]) -> Result<Self, Unversioned> {
+        Ok(Self {
             conf: loader_conf(carried.first().map_or("", |first| first.machine)),
             entries: carried
                 .iter()
                 .enumerate()
                 .map(|(number, carried)| entry_text(number + 1, carried.machine, carried.version))
-                .collect(),
-        }
+                .collect::<Result<_, _>>()?,
+        })
     }
 }
 
@@ -199,23 +200,20 @@ pub fn loader_conf(first: &str) -> String {
     format!("timeout {MENU}\ndefault {}\n", entry_id(first))
 }
 
-/// The entry of `machine`'s `version`, the `number`th on the medium, as the
-/// Boot Loader Specification's first type writes one: titled by the
-/// machine and atomos Setup, sorted by its place in the project --
-/// systemd-boot otherwise sorts entries by their names, backwards -- its
-/// UKI started as an EFI program, which the firmware holds to the db as it
-/// loads it, in atomos Setup's profile: the load options `@1`, which
-/// systemd's stub reads as the profile to start before it reads, or under
-/// Secure Boot drops, any other option (decision 0260), and which
-/// systemd-boot measures into PCR 12, so that nothing sealed to the system
-/// opens.
-fn entry_text(number: usize, machine: &str, version: &str) -> String {
-    format!(
-        "title atomos Setup: {machine}\nsort-key atomos-{number:03}\nversion {version}\nefi \
-         /{}\noptions @{}\n",
-        boot_image(machine, version),
-        crate::pcr::SETUP_PROFILE
-    )
+/// The entry of `machine`'s `version`, the `number`th on the medium, as
+/// every entry atomos writes is written ([`entries::text`]): titled by the
+/// act -- atomos Setup installing the machine over its disks -- and the
+/// version, sorted by its place in the project -- systemd-boot otherwise
+/// sorts entries by their names, backwards -- its UKI started in atomos
+/// Setup's profile.
+fn entry_text(number: usize, machine: &str, version: &str) -> Result<String, Unversioned> {
+    Ok(entries::text(&Entry {
+        act: Act::Install { machine },
+        version: Version::new(version)?,
+        sort_key: &format!("atomos-{number:03}"),
+        efi: &boot_image(machine, version),
+        profile: crate::pcr::SETUP_PROFILE,
+    }))
 }
 
 /// The names of the `number`th machine's two partitions, from one.
@@ -321,7 +319,7 @@ pub fn lay_out<'a>(medium: &Medium<'a>) -> Result<Laid<'a>, Error> {
     let esp = fat::written(
         files
             .iter()
-            .map(|(path, contents)| (path.as_str(), *contents)),
+            .map(|(path, contents)| (path.as_str(), std::borrow::Cow::Borrowed(*contents))),
         fat::Layout {
             hidden: u32::try_from(placed.esp.0).unwrap_or(u32::MAX),
             sectors: u32::try_from(placed.esp.1).unwrap_or(u32::MAX),

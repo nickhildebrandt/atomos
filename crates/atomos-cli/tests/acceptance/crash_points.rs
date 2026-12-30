@@ -649,7 +649,7 @@ pub(crate) fn flipped(disk: &Path, at: u64) {
 pub(crate) const STARTED_FROM: [&str; 4] = [
     atomos_image::disk::BOOT_IMAGES,
     "loader",
-    atomos_image::installer::ENTRIES,
+    atomos_image::entries::ENTRIES,
     "EFI/BOOT",
 ];
 

@@ -3,10 +3,10 @@
 //! The minimum version a machine's TPM holds, stage 3 (decision 0078, as
 //! amended 2026-12-23): a release of a day before it refused though newer
 //! than the version that runs; a version on trial below it, and an older
-//! UKI renamed to a newer version's name -- held to the version its own
-//! image says, never to its name -- each never marked good and started
-//! again at once; an older UKI started uncounted under a name systemd-boot
-//! does not count, its own older version said below the minimum and its
+//! version's entry renamed to a newer version's name -- held to the version
+//! its own image says, never to its name -- each never marked good and
+//! started again at once; an older version started uncounted by an entry
+//! under a name systemd-boot does not count, its own older version said below the minimum and its
 //! check failing; a check failing on both versions leaving the machine
 //! where it is, said; a TPM whose owner another system set named, by atomos
 //! Setup's act and the minimum's reader; a counter ahead of the clock

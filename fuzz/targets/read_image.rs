@@ -9,10 +9,10 @@
 //! allocation the file asked for -- and so are its profiles, each measured
 //! as the stub measures it started in that profile (roadmap M8.24), and the
 //! entries systemd-boot's menu makes of it as a UKI and as a `.conf`,
-//! ranked and titled by the one model of the menu (roadmap M9.84) -- the
-//! same of what a disk's reader reads of it for the menu as of the whole;
-//! and the release its stub names in its `.sdmagic`, read as the image check
-//! reads it (roadmap M4.304).
+//! ranked, chosen by a `default` pattern and titled by the one model of the
+//! menu (roadmap M9.84 and M8.32) -- the same of what a disk's reader reads
+//! of it for the menu as of the whole; and the release its stub names in
+//! its `.sdmagic`, read as the image check reads it (roadmap M4.304).
 //!
 //! Checksums: the one-byte checksum of a FAT long name over its 8.3 alias, a
 //! mismatch dropping the long name.
@@ -36,6 +36,7 @@ fn exercise(data: &[u8]) {
         ("EFI/Linux/atomos_1.efi", overlay),
         ("EFI/Linux/atomos_2+1-1.efi", beneath),
         ("loader/entries/atomos_3.conf", data),
+        ("loader/loader.conf", data),
     ]);
     menu(data);
     let _ = atomos_image::pcr::policy_of(data);
@@ -62,7 +63,11 @@ fn menu(data: &[u8]) {
     );
     let shown = titles(&menu);
     assert_eq!(shown.len(), menu.len());
-    let _ = started(&menu, |_, _| true);
+    let _ = started(&menu, None, |_, _| true);
+    // The settings' `default`, any pattern, matched as systemd-boot matches
+    // it against every ID of the menu.
+    let pattern = String::from_utf8_lossy(data);
+    let _ = started(&menu, Some(&pattern), |_, _| false);
     // What the menu reads of a UKI on a disk, a part at a time, makes the
     // entries the whole makes (roadmap M9.84).
     let part = atomos_image::uki::menu_part(data.len() as u64, |at, into: &mut [u8]| {

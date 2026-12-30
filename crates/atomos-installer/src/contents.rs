@@ -715,7 +715,7 @@ pub(crate) mod tests {
                 ("EFI/ATOMOS/MACHINE.ID".to_owned(), ID.to_vec()),
                 ("EFI/ATOMOS/SETTINGS.YML".to_owned(), settings.to_vec()),
                 (
-                    format!("EFI/Linux/atomos_{VERSION}.efi"),
+                    format!("EFI/ATOMOS/atomos_{VERSION}.efi"),
                     uki_of(VERSION, &PROJECT),
                 ),
             ]),
@@ -1106,7 +1106,8 @@ pub(crate) mod tests {
                 disk: disk_of("box"),
             }
         };
-        let in_linux = |name: &str, uki: Vec<u8>| (format!("EFI/Linux/{name}"), uki);
+        let in_linux =
+            |name: &str, uki: Vec<u8>| (format!("{}/{name}", atomos_image::disk::BOOT_IMAGES), uki);
         let laid = esp(vec![
             in_linux("atomos_20261229t1000z+2-1.efi", uki_of(VERSION, &PROJECT)),
             in_linux(
@@ -1472,7 +1473,7 @@ pub(crate) mod tests {
             Size::Bytes512,
             &Laid::Table {
                 esp: Some(vec![(
-                    "EFI/Linux/atomos_x.efi".to_owned(),
+                    "EFI/ATOMOS/atomos_x.efi".to_owned(),
                     uki_of(VERSION, &PROJECT),
                 )]),
                 beside: Kind::LinuxData,
@@ -1491,7 +1492,7 @@ pub(crate) mod tests {
                         b"hostname: box\n".to_vec(),
                     ),
                     (
-                        format!("EFI/Linux/atomos_{VERSION}.efi"),
+                        format!("EFI/ATOMOS/atomos_{VERSION}.efi"),
                         uki_of(VERSION, &ANOTHER),
                     ),
                 ]),

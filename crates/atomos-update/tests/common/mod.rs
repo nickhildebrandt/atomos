@@ -285,29 +285,11 @@ pub(crate) fn uki(line: &str) -> Vec<u8> {
 }
 
 /// The `os-release` the build writes into the image of `version` that
-/// declares `declared`: the machine's name, `gw`, its version, and the
-/// digest of its declaration (decision 0078, amended 2026-12-23).
+/// declares `declared`: its version, and the digest of its declaration
+/// (decision 0078, amended 2026-12-23).
 pub(crate) fn os_release(version: &str, declared: &Declared) -> String {
     format!(
-        "NAME=\"atomos\"\nIMAGE_ID=gw\n{}",
-        fields_of(version, declared)
-    )
-}
-
-/// The `.osrel` the build makes of [`os_release`] for the UKI's system:
-/// without the machine's name and sorted by the one sort key of every
-/// image, `ID=atomos` (REQ-BOOT-257, `atomos_engine::deliver::SORT_KEY`).
-pub(crate) fn osrel(version: &str, declared: &Declared) -> String {
-    format!(
-        "NAME=\"atomos\"\n{}ID=atomos\n",
-        fields_of(version, declared)
-    )
-}
-
-/// What the image of `version` says of itself that declares `declared`.
-fn fields_of(version: &str, declared: &Declared) -> String {
-    format!(
-        "IMAGE_VERSION={version}\n{}={}\n",
+        "NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION={version}\n{}={}\n",
         atomos_brake::declaration::FIELD,
         atomos_hexadecimal::encode(declared.declaration().digest())
     )
@@ -320,17 +302,14 @@ fn fields_of(version: &str, declared: &Declared) -> String {
 /// of it ([`atomos_testkit::uki`]) -- signed with the project's key, as the
 /// build signs it ([`signed_as_built`]).
 pub(crate) fn image_uki(root_hash: &[u8; 32], version: &str, declared: &Declared) -> Vec<u8> {
-    image_uki_saying(root_hash, &osrel(version, declared))
-}
-
-/// The UKI of the image verified against `root_hash` whose `.osrel` says
-/// `release`, as [`image_uki`] makes one.
-pub(crate) fn image_uki_saying(root_hash: &[u8; 32], release: &str) -> Vec<u8> {
     let line = format!(
         "roothash={} systemd.verity_root_options=superblock=false",
         atomos_hexadecimal::encode(root_hash)
     );
-    signed_as_built(atomos_testkit::uki::with_release(release, &line))
+    signed_as_built(atomos_testkit::uki::with_release(
+        &os_release(version, declared),
+        &line,
+    ))
 }
 
 /// `uki`, one of [`atomos_testkit::uki`]'s, signed with the project's key
@@ -345,20 +324,12 @@ fn signed_as_built(mut uki: Vec<u8>) -> Vec<u8> {
 }
 
 /// The UKI of the version that runs, [`RUNNING`]: its `.osrel` says the
-/// version, under the one sort key of every image, `ID=atomos` ([`osrel`]),
-/// which systemd-boot ranks by before the version, and its command line
-/// names [`RUNNING_ROOT`].
+/// version, under the image's own name, `IMAGE_ID`, which every version of
+/// one machine's says alike ([`os_release`]), and its command line names
+/// [`RUNNING_ROOT`].
 pub(crate) fn running_uki() -> Vec<u8> {
-    running_uki_saying(&format!(
-        "NAME=\"atomos\"\nIMAGE_VERSION={RUNNING}\nID=atomos\n"
-    ))
-}
-
-/// The UKI of the version that runs, as [`running_uki`] makes one, its
-/// `.osrel` saying `release`.
-pub(crate) fn running_uki_saying(release: &str) -> Vec<u8> {
     atomos_testkit::uki::with_release(
-        release,
+        &format!("NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION={RUNNING}\n"),
         &format!(
             "quiet roothash={} systemd.verity_root_options=superblock=false",
             atomos_hexadecimal::encode(RUNNING_ROOT)
@@ -820,16 +791,16 @@ impl Machine {
         self.write(atomos_update::release::FILE, text);
     }
 
-    /// The file systemd-boot counts this boot's try in, `file` -- a UKI's
-    /// file name -- as efivarfs gives its `LoaderBootCountPath`: none where
-    /// `file` is none, the boot not counted.
+    /// The file systemd-boot counts this boot's try in, `file` -- a system
+    /// entry's file name -- as efivarfs gives its `LoaderBootCountPath`:
+    /// none where `file` is none, the boot not counted.
     pub(crate) fn counted_in(&self, file: Option<&str>) {
         let variable = format!(
             "{}/{}",
             atomos_update::machine::EFIVARS,
             atomos_init::slot::LOADER_BOOT_COUNT_PATH
         );
-        let entry = file.map(|file| format!("\\EFI\\Linux\\{file}"));
+        let entry = file.map(|file| format!("\\loader\\entries\\{file}"));
         let Some(entry) = entry else {
             let _ = std::fs::remove_file(self.path(&variable));
             return;
@@ -927,6 +898,13 @@ impl Machine {
             atomos_image::admission::SIGNERS.trim_start_matches('/'),
             atomos_testkit::secure_boot::PROJECT.pem(),
         );
+        self.entries_of(RUNNING, "");
+        // The ESP atomos's own, as its installation laid it out: systemd-boot's
+        // default names system entries alone.
+        self.write(
+            &format!("efi/{}", atomos_image::entries::LOADER_CONF),
+            atomos_image::entries::loader_conf(),
+        );
         // The system it was verified against, as the kernel shows the
         // identifier atomos-init made the verified root with.
         self.booted(&RUNNING_ROOT);
@@ -938,7 +916,25 @@ impl Machine {
                 &format!("efi/{}", disk::boot_image(version)),
                 b"MZ, the version before's UKI",
             );
+            self.entries_of(version, "");
         }
+    }
+
+    /// The two entries of `version` on the ESP as an update put them in
+    /// place (`atomos_image::entries::installed`): atomos Setup's, and the
+    /// system's, `count` -- `+3-0`, a count systemd-boot left, or nothing,
+    /// marked good -- in its name.
+    pub(crate) fn entries_of(&self, version: &str, count: &str) {
+        use atomos_image::entries::{self, Kind, Version};
+        let named = Version::new(version).expect("a moment");
+        self.write(
+            &format!("efi/{}/atomos_{version}{count}.conf", entries::ENTRIES),
+            entries::installed(named, Kind::System),
+        );
+        self.write(
+            &format!("efi/{}", entries::path(named, Kind::Setup)),
+            entries::installed(named, Kind::Setup),
+        );
     }
 
     /// The brake's ledger on the ESP holding the publish of `version` as

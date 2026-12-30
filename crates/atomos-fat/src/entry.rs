@@ -31,8 +31,8 @@ pub const END: u8 = 0x00;
 /// zero. What `mkfs.fat --invariant` writes: the same on every volume, so
 /// that two builds of one disk are the same bytes, and a date the firmware's
 /// FAT driver takes, where it refuses to rename an entry whose date is none
-/// -- month and day zero -- as systemd-boot renames a UKI to count its tries
-/// (EDK2's `FatSetInfo`).
+/// -- month and day zero -- as systemd-boot renames an entry to count its
+/// tries (EDK2's `FatSetInfo`).
 pub const DATE: u16 = 1 << 5 | 1;
 
 /// A directory entry, as atomos writes one: its eleven characters as they

@@ -212,15 +212,16 @@ fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_ev
     a_seal_that_does_not_read(&at, &sealed);
 }
 
-/// The version `sealed`'s second, laid on its ESP as on trial: renamed with
-/// three tries, as the writer lays a version it wrote; and the name it has
-/// there, with `count`.
+/// The version `sealed`'s second, laid on its ESP as on trial: its system
+/// entry renamed with three tries, as the writer lays a version it wrote
+/// (roadmap M8.32); and the name the entry has there, with `count`.
 fn on_trial(sealed: &Sealed) -> impl Fn(&str) -> String + '_ {
     let named = move |count: &str| {
         format!(
-            "::/{}/atomos_{}{count}.efi",
-            atomos_image::disk::BOOT_IMAGES,
-            sealed.second.version
+            "::/{}/atomos_{}{count}{}",
+            atomos_image::entries::ENTRIES,
+            sealed.second.version,
+            atomos_image::entries::ENDING
         )
     };
     on_the_esp(
@@ -242,10 +243,11 @@ fn on_trial(sealed: &Sealed) -> impl Fn(&str) -> String + '_ {
 /// status declared its success, no unit fails, and the version is marked
 /// good: a changed measured state is the machine's, never the version's
 /// (the coordinator's ruling of 2026-12-24) -- systemd marks the boot good,
-/// `updates:blessed` holds, and the UKI is left on the ESP under its own
-/// name, uncounted, the one atomos Setup is the second profile of
-/// (`@setup`, decision 0260), from which `atomos machine recover-vault`
-/// recovers the vault (M8.24). Powered off, its stop is held up by nothing
+/// `updates:blessed` holds, and the version's system entry is left on the
+/// ESP under its own name, uncounted, beside atomos Setup's entry of the
+/// same UKI, which starts its second profile (`options @1`, decision 0260,
+/// roadmap M8.32) and from which `atomos machine recover-vault` recovers
+/// the vault (M8.24). Powered off, its stop is held up by nothing
 /// it started (measurement 0358).
 fn another_secure_boot_state(at: &Path, sealed: &Sealed) {
     let named = on_trial(sealed);
@@ -258,8 +260,8 @@ fn another_secure_boot_state(at: &Path, sealed: &Sealed) {
         "recover it through atomos Setup, `atomos machine recover-vault` (M8.24)",
         // What needs a secret is skipped, not failed.
         "unmet condition check ConditionPathExists=/run/atomos-keyring/give",
-        // On trial, and marked good: systemd's unit that renames the UKI
-        // runs only where the boot was counted.
+        // On trial, and marked good: systemd's unit that renames the
+        // system entry runs only where the boot was counted.
         "Finished systemd-bless-boot.service",
         "TESTD ok vault:not_opened_stops_itself/tpm ",
         // Up, and never halted (decision 0152 §7).

@@ -272,8 +272,13 @@ are installed beside, so the trial is made of what it runs.
   try counted (`atomos-rollback-trial+1.conf`), onto the ESP the loader
   started from. The entry is the running UKI with the image's own command
   line and `atomos.rollback-trial` added, under the image's sort key and a
-  version above every one. systemd-boot starts it first and counts its try
-  off. With Secure Boot off the stub hands the kernel that line;
+  version above every one. The program then names it the loader's next
+  start alone (`LoaderEntryOneShot` = `atomos-rollback-trial.conf`;
+  amended 2026-12-28, roadmap M8.32: an ESP atomos owns names its system
+  entries as loader.conf's `default`, which the trial's ID does not match);
+  where the firmware does not take the variable, the entry is taken away
+  again and nothing is armed. systemd-boot starts the trial and counts its
+  try off. With Secure Boot off the stub hands the kernel that line;
   atomos-init refuses a line that departs from the image's own (decision
   0102), and on a counted boot it starts the machine again a minute later.
   systemd-boot then starts the version the machine ran. No version is
@@ -295,7 +300,9 @@ are installed beside, so the trial is made of what it runs.
     its device numbers: nothing mounted over it sends the entry elsewhere.
   - The fallback is the version that runs now. The loader is told to
     start nothing in particular: no `LoaderEntryDefault` or
-    `LoaderEntryOneShot`, no `default` in its `loader.conf`. The first of
+    `LoaderEntryOneShot`, no `default` in its `loader.conf` but atomos's
+    own, which names every version's system entry
+    (`atomos_image::entries::DEFAULT`, roadmap M8.32). The first of
     the entries it listed this boot (`LoaderEntries`, in its menu's order)
     is the running UKI, and no UKI or entry came onto the ESP since.
   - No trial is left from an earlier run.

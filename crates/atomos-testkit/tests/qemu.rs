@@ -67,10 +67,10 @@ mod drivers;
 #[path = "qemu/setup.rs"]
 mod setup;
 
-// atomos Setup started while a version is on trial, its boot-counting try
-// given back (roadmap M8.32): a seam of its own.
-#[path = "qemu/setup_try.rs"]
-mod setup_try;
+// atomos Setup's entry of its own beside a counted version's system entry
+// (roadmap M8.32): a seam of its own.
+#[path = "qemu/setup_entry.rs"]
+mod setup_entry;
 
 // The version before's atomos Setup from the boot menu, where this version
 // cannot start (D-20261224-1352): a seam of its own.
@@ -198,6 +198,8 @@ struct Parts {
     stub: Vec<u8>,
     loader: Vec<u8>,
     fsck_fat: Vec<u8>,
+    bless_boot: Vec<u8>,
+    shared: Vec<u8>,
 }
 
 /// The package whose dependency is the kernel an image of the release gets.
@@ -216,6 +218,18 @@ const STUB: (&str, &str) = (
 /// Where systemd-boot is in the stub's package: what the firmware starts on
 /// a disk whose system is in a slot, and which starts the UKI.
 const LOADER: &str = "usr/lib/systemd/boot/efi/systemd-bootx64.efi";
+
+/// The package `systemd-bless-boot` is in, and where in it: what marks a
+/// counted boot good on an image, run by a probe as the image runs it.
+const BLESS_BOOT: (&str, &str) = ("systemd-boot", "usr/lib/systemd/systemd-bless-boot");
+
+/// The package systemd's private library is in, and where in it: the one
+/// `systemd-bless-boot` is linked against, of the same build, which a
+/// program of systemd's needs exactly -- Debian 13's systemd, 257.
+const SHARED: (&str, &str) = (
+    "libsystemd-shared",
+    "usr/lib/x86_64-linux-gnu/systemd/libsystemd-shared-257.so",
+);
 
 /// The package `fsck.fat` is in, and where in it.
 const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
@@ -372,6 +386,20 @@ impl Parts {
             .remove("busybox")
             .unwrap_or_default();
 
+        let one = |(package, path): (&str, &str)| {
+            archive
+                .files(
+                    &root,
+                    package,
+                    package,
+                    &[(package.to_owned(), path.to_owned())],
+                )
+                .remove(package)
+                .unwrap_or_default()
+        };
+        let bless_boot = one(BLESS_BOOT);
+        let shared = one(SHARED);
+
         Self {
             kernel,
             release,
@@ -380,6 +408,8 @@ impl Parts {
             stub: boot.remove("stub").unwrap_or_default(),
             loader: boot.remove("loader").unwrap_or_default(),
             fsck_fat,
+            bless_boot,
+            shared,
         }
     }
 

@@ -188,7 +188,8 @@ mod tests {
     use atomos_image::load_option::{LoadOption, Node};
 
     use super::super::tests::{
-        SECTORS, a_disk_beside_another_system, atomos_s_entry, no_firmware, their_entry, uefi,
+        LAPTOP_ESP, SECTORS, WHOLE, a_disk_beside_another_system, a_laptop_s_disk, atomos_s_entry,
+        built_as_the_laptop_s, laptop, no_firmware, prepared_here, their_entry, uefi, variable,
         variable_written,
     };
     use super::super::{Ours, Plan};
@@ -438,5 +439,103 @@ mod tests {
             matches!(&starting.entry, Some(Entry::Here(option, _, _, Ok(1))) if *option == named),
             "{starting:?}"
         );
+    }
+
+    /// Verifies: REQ-BOOT-240 (roadmap M8.32) on the test laptop as
+    /// docs/planning/the-laptop-desktop.md has it -- Windows on the internal
+    /// disk, its ESP and its boot entry its own; atomos's ESP on the USB
+    /// disk, which the firmware started this time by its own entry for the
+    /// disk, `Boot0003`, first in its order, handing it vendor data.
+    /// Installed: Windows' entry and the firmware's byte for byte, their
+    /// order kept behind atomos's own entry, and on atomos's ESP no
+    /// `loader.conf` and no Setup entry (review of setupentrylay, finding
+    /// 3). Technique: scenario, the firmware's variables in a directory.
+    /// Oracle: specification -- UEFI 2.10 §3.1.3 `Boot####` and `BootOrder`.
+    #[test]
+    fn on_the_laptop_windows_entry_and_its_place_in_the_boot_order_stay_as_they_were() {
+        use atomos_image::gpt::Guid;
+        use atomos_image::load_option::HardDrive;
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let (place, settings) = laptop(at, "users:\n  - name: nick\n    service: false\n");
+        let disk = at.join("disk.raw");
+        a_laptop_s_disk(&disk, 1143);
+        // Windows Boot Manager on the internal disk's ESP, another GUID.
+        let windows = LoadOption {
+            description: "Windows Boot Manager".to_owned(),
+            path: vec![
+                Node::pci_root(0),
+                Node::pci(6, 0),
+                Node::HardDrive(HardDrive::of_a_gpt(
+                    1,
+                    Guid::from_bytes([0x57; 16]),
+                    2048,
+                    532_480,
+                )),
+                Node::File(r"\EFI\Microsoft\Boot\bootmgfw.efi".to_owned()),
+            ],
+            ..atomos_s_entry()
+        }
+        .bytes()
+        .expect("small");
+        // The firmware's own for the USB disk, naming its ESP, with its data.
+        let usb = LoadOption {
+            attributes: atomos_image::load_option::ACTIVE,
+            description: "USB Hard Drive (UEFI) - SanDisk Portable SSD".to_owned(),
+            path: vec![
+                Node::pci_root(0),
+                Node::pci(20, 0),
+                Node::HardDrive(HardDrive::of_a_gpt(
+                    1,
+                    Guid::from_bytes([1; 16]),
+                    LAPTOP_ESP.0,
+                    LAPTOP_ESP.1,
+                )),
+            ],
+            beyond: Vec::new(),
+            optional: atomos_image::load_option::MADE_BY_THE_FIRMWARE.to_vec(),
+        }
+        .bytes()
+        .expect("small");
+        let efivars = at.join("efivars");
+        std::fs::create_dir(&efivars).expect("made");
+        variable_written(&efivars, "Boot0000", &windows);
+        variable_written(&efivars, "Boot0003", &usb);
+        variable_written(&efivars, "BootOrder", &[3, 0, 0, 0]);
+        variable_written(&efivars, "BootCurrent", &[3, 0]);
+        let (uki_at, ..) = built_as_the_laptop_s(at);
+        let mut ready = prepared_here(&place, &settings, &disk);
+        ready.device = true;
+        ready.starting = of(
+            (&ready.plan, &ready.ours),
+            (&disk, true, (8, 0)),
+            &uefi(&efivars),
+            (at, &at.join("no.crt")),
+        )
+        .expect("this machine's");
+        super::super::finished(
+            ready,
+            &uki_at,
+            (true, at),
+            &atomos_output::Output::new(false),
+        )
+        .expect("installed");
+        let held = |name: &str| variable(&efivars, name).map(|held| held[4..].to_vec());
+        assert_eq!(held("Boot0000"), Some(windows), "Windows' entry");
+        assert_eq!(held("Boot0003"), Some(usb), "the firmware's entry");
+        // atomos's entry under the first free number, first; the order
+        // before behind it, as it was.
+        assert!(held("Boot0001").is_some(), "atomos's entry");
+        assert_eq!(held("BootOrder"), Some(vec![1, 0, 3, 0, 0, 0]));
+        let file = File::open(&disk).expect("opened");
+        let esp = atomos_fat::edit::Editor::open(&file, LAPTOP_ESP.0 * 512, LAPTOP_ESP.1 * 512)
+            .expect("FAT32");
+        let read = |path: &str| esp.file(path, WHOLE).expect("read");
+        assert_eq!(read("loader/loader.conf"), None);
+        assert_eq!(
+            read("loader/entries/atomos_20261209t0130z-setup.conf"),
+            None
+        );
+        assert!(read("loader/entries/atomos_20261209t0130z.conf").is_some());
     }
 }

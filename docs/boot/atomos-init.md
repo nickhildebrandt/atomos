@@ -133,7 +133,6 @@ work that moves it:
 | What | Where it goes |
 | --- | --- |
 | The kernel's command line held to the image's own, the copy in the initramfs | `28-pid1cmdline` |
-| Setup's try given back (`setup_try.rs`) | `06-setupentry` |
 | The sealed secrets checked and handed (`sealed_key.rs`) | `06-setupseals`, and `04-hostkeytpm1` item 4 |
 | The repair of the ESP's names after a power cut, in place before it is mounted | for the meantime: until `60-espcommit`'s transactional writer leaves no half-written state to repair and `64-bootheal`'s one way of healing takes what damage remains |
 | `/etc/hostid` and the ESP mounted again at `/efi` (B4-07, B4-09) | `28-pid1hostesp` |
@@ -300,17 +299,21 @@ of clusters; taking either away through the kernel's FAT driver gives back
 clusters the other still names. Before the ESP is first mounted, the init
 opens it as the partition it is, with the FAT editor `atomos install
 --beside` writes with (`atomos_fat::edit`), and of each set of names in
-`EFI/Linux/` whose entries point at one chain forgets all of atomos's but
-one: its entry and its long name's pieces taken away, the clusters kept.
-Kept is the file systemd-boot counts this boot in (`LoaderBootCountPath`);
-else, where the version it started (`LoaderEntrySelected`) counted
-nothing, that version's uncounted UKI -- a mark of good cut short; else the
-UKI with the fewest tries left; else an update's staged copy, in any case
-and under its alias too; else a UKI renamed aside (`.doubled`). A set
+`loader/entries/` and in `EFI/atomos/` whose entries point at one chain
+forgets all of atomos's but one: its entry and its long name's pieces taken
+away, the clusters kept. Kept is the file systemd-boot counts this boot in
+(`LoaderBootCountPath`); else, where the version it started
+(`LoaderEntrySelected`) counted nothing, that version's uncounted system
+entry -- a mark of good cut short; else the system entry with the fewest
+tries left; else an update's staged copy of a UKI, in any case and under
+its alias too; else a UKI renamed aside (`.doubled`). A set
 holding a name that is not atomos's is left as it is. A staged copy left
 under its alias alone on its clusters -- its long name cut short as it was
 written -- is taken away, its clusters given back: the update writes
-nothing while one is there. Run at every start,
+nothing while one is there. So is an install's staged entry
+(`loader/entries/SYSTEM.NEW`, which `atomos install --beside` writes before
+it renames it in place) left alone on its clusters by a cut between the
+renames, which would keep every later update from writing. Run at every start,
 it finds nothing on a clean ESP and writes nothing; what it forgets is
 said, a name it cannot forget is said and keeps no other set from being
 repaired, and an ESP it cannot read is mounted as it is, said. A
@@ -332,16 +335,17 @@ image's link to it, and nothing writes a file of its own there: what
 `hostnamectl` shows, what an update protects (`%A`) and what `atomos-update`
 reads as the version that runs are the signed image's words ([decision
 0078](../decisions/0078-the-tpm-anchored-minimum-version.md), as amended
-2026-12-23). The UKI systemd-boot started is named `atomos_<version>.efi`
-with the same moment, with the boots it counts where it is on trial --
-`+<left>` or `+<left>-<done>`, decimal -- and, where systemd-boot started a
-profile of the UKI other than the first, the profile's `ID=` after an `@`,
-or its number where it has none: atomos Setup's `atomos_<version>.efi@setup`.
-systemd-boot says which it started in its EFI variable
-`LoaderEntrySelected`. Only a name exactly so is a version's: one that
-begins as one and is not -- `atomos_<version>+x.efi`, whose suffix
-systemd-boot does not strip, or a `.conf` entry, which starts whatever file
-it names -- names none. `atomos-init` reads that name only to tell which UKI
+2026-12-23). The entry systemd-boot started is one of the two atomos
+writes for each version in `loader/entries/` (roadmap M8.32): the system's,
+whose ID is `atomos_<version>.conf` with the same moment -- its file named
+with the boots it counts where it is on trial, `+<left>` or
+`+<left>-<done>`, decimal, which systemd-boot leaves out of the ID -- or
+atomos Setup's, `atomos_<version>-setup.conf`, which counts nothing. Both
+start the version's one UKI, `EFI/atomos/atomos_<version>.efi`. systemd-boot
+says which it started in its EFI variable `LoaderEntrySelected`. Only an ID
+exactly so is a version's: one that begins as one and is not --
+`atomos_<version>+x.conf`, whose suffix systemd-boot does not strip, a
+`.efi` UKI it found by itself, or a profile's `@<ID>` -- names none. `atomos-init` reads that name only to tell which UKI
 on the ESP it started where it [repairs the ESP](#the-esp-repaired-before-it-is-mounted),
 never as the version the machine runs.
 
@@ -865,80 +869,40 @@ runs it again, nor where no version on the ESP has a try left, as the init
 does not start the machine again then. PID 1, the generator and the
 updater read the boot's state on trial by one type and one reader,
 `atomos_init::esp::trial::Trial::of`, over the names each lists in
-`EFI/Linux` -- PID 1 by its own FAT reader before the ESP is mounted, the
+`loader/entries` -- PID 1 by its own FAT reader before the ESP is mounted, the
 others through the mount -- so that one listing gives one answer. A
 counted boot whose state is not known is on trial for PID 1 and the
 generator where it may be: an ESP that does not read is taken to have a
 try left, and a file counted in that the reader refuses -- no version's
-UKI under a count -- is counted all the same, on trial where a version's
-UKI keeps a try. `atomos-update trial` decides nothing on either and
-fails, said, so that its unit holds the machine where it is.
+system entry under a count -- is counted all the same, on trial where a
+version's system entry keeps a try. `atomos-update trial` decides nothing on either and fails,
+said, so that its unit holds the machine where it is.
 
-**atomos Setup's start is no try of the version** ([decision
-0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md),
-roadmap M8.32). Setup is the second profile of the version's one UKI, so
-systemd-boot counts a start of it as a try of that version, renaming the
-file as for any start -- and Setup never reaches `boot-complete.target`,
-so nothing marks it good. Where the kernel's line is Setup's and the entry
-counts its tries, the init gives the try back once the ESP is mounted at
-`/efi`, before systemd: the file `LoaderBootCountPath` names is renamed
-back to the count before systemd-boot's start, through the kernel's FAT
-driver, and the directory synced. Setup's boot is not on trial either: no
-drop-in of a trial is laid over its units, and where the init cannot
-finish a Setup start it stops where the person who chose Setup sees why,
-rather than start the machine again into the version's next try.
-
-```
-atomos-init: atomos Setup gave back the try systemd-boot counted for its start:
-         EFI/Linux/atomos_20261213t0000z+1-2.efi is atomos_20261213t0000z+2-1.efi
-         again, the count it had before
-```
+**atomos Setup's start is no try of the version** (roadmap M8.32, decision
+[0260 as amended 2026-12-28](../decisions/0260-atomos-setup-the-uki-s-second-profile.md#amendment-2026-12-28-setup-reached-by-an-entry-of-its-own)).
+Setup is the second profile of the version's one UKI, started by an entry
+of its own, `atomos_<version>-setup.conf` with the options `@1`, whose name
+carries no count: systemd-boot renames nothing for its start and sets no
+`LoaderBootCountPath`, so there is nothing to give back, and the version's
+trial goes on as it was. Setup's boot is not on trial either: no drop-in of
+a trial is laid over its units.
 
 The count is one state machine, `atomos_init::esp::boot_count`, which every
 reader of a count in atomos reads it through -- the init, the update's
 writer and the disk reader of `atomos test` -- each transition the rename
-of the party that makes it:
+of the party that makes it, on the version's system entry:
 
 | Transition | Who | From | To |
 | --- | --- | --- | --- |
 | written | an update puts a version in place, or ranks the running one below it | uncounted | `+3-0`, `+1` |
-| started | systemd-boot, as it starts either profile | `+L-D` | `+(L-1)-(D+1)`, `L` no lower than nought |
+| started | systemd-boot, as it starts the system's entry | `+L-D` | `+(L-1)-(D+1)`, `L` no lower than nought |
 | blessed | `systemd-bless-boot good` | `+L-D` | uncounted |
 | failed | `systemd-bless-boot bad`, which atomos never runs | `+L-D` | `+0-D`, `+0` where `D` is nought |
-| given back | the init, at Setup's start | `+L-D` | the count before the start |
 
-The give-back is worked out from the name alone: with tries left after the
-start, one more try and one fewer done; with none left, one try where the
-done count is a number of tries atomos gives a version -- three, or the
-fallback's one -- as a version reaches `+0-<tries>` at its last, and none
-otherwise. The one name two states share, `+0-3`, is read as a new
-version's last try, so the fallback out of its try and started twice more
-is given one; no give-back leaves more tries than a version had, or one.
 The variable is read as systemd's own programs read it, each `\` a `/`,
 by the one reader the ESP's repair uses too (`slot::counted_file`): the
 file is the name after the last separator, in the directory before it,
-and only a file in `/EFI/Linux` is a version's. A try that cannot be
-given back is said as a warning, and Setup runs; the warning says whether
-a try was counted: kept where the file was renamed by the start and is not
-renamed back -- the ESP not mounted, the name already there -- not known
-where the variable does not read, and none where it names no start, no
-UKI or a file outside `/EFI/Linux`. A Setup start that stops before the ESP
-is mounted -- the root or its overlay refused -- gives nothing back: after
-why it stopped, the init says that the try stays counted, naming the file,
-and the machine stops for the person who chose Setup.
-
-```
-atomos-init: atomos Setup stopped before it gave back the try systemd-boot
-         counted for its start, so the try stays counted:
-         /EFI/Linux/atomos_20261213t0000z+2-1.efi has one fewer than before
-         Setup started
-```
-
- A power cut in the rename leaves both names,
-which the next start makes one, keeping the one with fewer tries: a
-give-back cut short is one not made. That next start counts nothing, as
-systemd-boot cannot rename the name it starts to the other, which is there:
-its boot is not on trial -- as after a cut rename of systemd-boot's own.
+and only a file in `/loader/entries` is a version's entry.
 
 **A panic starts the machine again too**, on every boot: right after
 `/proc` is mounted the init sets `kernel.panic` to ten seconds, the value

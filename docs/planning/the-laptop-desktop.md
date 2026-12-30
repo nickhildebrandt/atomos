@@ -37,7 +37,9 @@ steps below were run under the former name, `laptop.atomos.yaml` and
 - **atomos's disk is `sda`**, a USB SanDisk Portable SSD of 931.5 GiB:
   - `sda1`, the ESP of 2 GiB, which atomos owns: systemd-boot at the
     fallback path `EFI/BOOT/BOOTX64.EFI` and under `EFI/atomos/`, the UKIs
-    under `EFI/Linux/`;
+    under `EFI/Linux/` (an installation since roadmap M8.32, 2026-12-28,
+    puts each UKI under `EFI/atomos/` and the entries that start it in
+    `loader/entries/`);
   - `sda2`, btrfs labelled `atomos-work`, mounted at `/srv/work`: the
     release key's sealed credentials, the hardware tests' results, the GPT
     and ESP backups;
@@ -214,7 +216,8 @@ undone; none is taken before the one before it has been read back.
    them -- writes slot A, and writes onto the ESP the settings,
    systemd-boot under `EFI/atomos/` and at the fallback path, the one there
    before kept as `EFI/atomos/previous.efi`, and the new UKI under
-   `EFI/Linux/`; the old UKI and the runner's slot stay where they are,
+   `EFI/atomos/` with its two entries in `loader/entries/` (roadmap M8.32);
+   the old UKI and the runner's slot stay where they are,
    untouched, the system running from them. The command is given **without
    `--for-another-machine`**: the laptop starts from `sda` -- its firmware
    started it from that ESP, and its root is there -- so the disk is this

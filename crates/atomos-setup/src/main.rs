@@ -726,7 +726,7 @@ mod tests {
                 .path()
                 .join(atomos_init::esp::EFIVARS.trim_start_matches('/'))
                 .join(atomos_init::slot::LOADER_ENTRY_SELECTED),
-            &crate::started::tests::variable("atomos_20261223t0900z.efi@setup"),
+            &crate::started::tests::variable("atomos_20261223t0900z-setup.conf"),
         );
         let settings = said(run(root.path(), &BTreeMap::new()).expect_err("no settings"));
         assert!(
@@ -897,7 +897,13 @@ mod tests {
             "hostname: another\n",
         );
         let esp = &laid.esp;
-        std::fs::remove_dir_all(esp.join(atomos_init::esp::BOOT_IMAGES)).expect("gone");
+        // The installed version's UKI taken away by its name: the directory
+        // holds the machine's ID beside it.
+        std::fs::remove_file(
+            esp.join(atomos_init::esp::BOOT_IMAGES)
+                .join("atomos_20261223t0900z.efi"),
+        )
+        .expect("gone");
         crate::started::tests::made(
             &esp.join(atomos_image::installer::boot_image("box", "20261223t0900z")),
             &laid.uki,
@@ -1559,7 +1565,7 @@ mod tests {
         let mut setup = super::Setup::new(
             directory.path().to_path_buf(),
             (
-                "atomos_20261223t0900z.efi@setup".to_owned(),
+                "atomos_20261223t0900z-setup.conf".to_owned(),
                 "20261223t0900z".to_owned(),
             ),
             (&output, &said, &nobody),
@@ -1584,7 +1590,7 @@ mod tests {
         );
         let mut expected = vec![7, 0, 0, 0];
         expected.extend(
-            "atomos_20261223t0900z.efi@setup\0"
+            "atomos_20261223t0900z-setup.conf\0"
                 .encode_utf16()
                 .flat_map(u16::to_le_bytes),
         );
@@ -1593,7 +1599,7 @@ mod tests {
         let mut nowhere = super::Setup::new(
             directory.path().join("nothing"),
             (
-                "atomos_20261223t0900z.efi@setup".to_owned(),
+                "atomos_20261223t0900z-setup.conf".to_owned(),
                 "20261223t0900z".to_owned(),
             ),
             (&output, &said, &nobody),
@@ -1607,7 +1613,7 @@ mod tests {
         let mut left = super::Setup::new(
             directory.path().to_path_buf(),
             (
-                "atomos_20261223t0900z.efi@setup".to_owned(),
+                "atomos_20261223t0900z-setup.conf".to_owned(),
                 "20261223t0900z".to_owned(),
             ),
             (&output, &theirs, &nobody),

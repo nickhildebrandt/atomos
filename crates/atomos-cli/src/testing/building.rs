@@ -629,8 +629,9 @@ fn kept_runs(root: &Path, now: std::time::SystemTime, passed: Option<&[u8]>) {
 }
 
 /// A disk around a UKI, for a machine to start from: an ESP with the
-/// build's systemd-boot at the fallback path and the UKI under `EFI/Linux/`,
-/// named for its version, the system in slot A, `data` -- a virtual
+/// build's systemd-boot at the fallback path and the UKI under
+/// `EFI/atomos/`, named for its version, with its two entries in
+/// `loader/entries/` (`atomos_image::entries`), the system in slot A, `data` -- a virtual
 /// machine's pools, partitions of its own disk -- and beside it `listed`,
 /// the partitions the machine may create its pools on, where it has any
 /// (Q-370): laid out by the one layout the installer lays every disk out by
@@ -686,8 +687,8 @@ pub(super) fn laid_in(image: &Path) -> Result<atomos_image::sector::Size, Error>
 /// `uki` in place of the UKI it starts and `members` in place of the list of
 /// its pools' members ([`atomos_image::overlay`]). The machine has one disk,
 /// as it has once installed: its firmware names the ESP of the disk its
-/// slot is on, systemd-boot starts and counts the version under its name
-/// there, and `systemd-bless-boot` marks it good at `/efi` -- never a second
+/// slot is on, systemd-boot starts the version by its system entry there,
+/// counting its tries in the entry's name, and `systemd-bless-boot` marks it good at `/efi` -- never a second
 /// disk beside the image's, which holds no slot, and by whose ESP
 /// `atomos-init` would refuse the image's slot as another machine's
 /// (decision 0067). The image is QEMU's backing file, opened read-only:
@@ -1074,7 +1075,7 @@ pub(super) mod tests {
         assert_eq!(
             read.started,
             Some(atomos_image::read::Started {
-                name: "atomos_20261214t0900z.efi".to_owned(),
+                name: "atomos_20261214t0900z.conf".to_owned(),
                 loader: b"MZ, systemd-boot".to_vec(),
             })
         );
@@ -1204,10 +1205,23 @@ pub(super) mod tests {
             atomos_testkit::uki::of_version("20261215t0900z", "the update's"),
             atomos_testkit::uki::of_version("20261215t0900z", "the test image"),
         );
-        let updated = [atomos_fat::write::File {
-            path: "EFI/Linux/atomos_20261215t0900z+3-0.efi",
-            contents: &update,
-        }];
+        // An update put in place beside it, as the writer puts one: its UKI
+        // and its system entry with all three tries to count.
+        let version = atomos_image::entries::Version::new("20261215t0900z").expect("a version");
+        let (uki_at, entry) = (
+            atomos_image::disk::boot_image(version.as_str()),
+            atomos_image::entries::installed(version, atomos_image::entries::Kind::System),
+        );
+        let updated = [
+            atomos_fat::write::File {
+                path: &uki_at,
+                contents: &update,
+            },
+            atomos_fat::write::File {
+                path: "loader/entries/atomos_20261215t0900z+3-0.conf",
+                contents: entry.as_bytes(),
+            },
+        ];
         let disk = temporary.path().join("prober.qcow2");
         atomos_image::disk::write(
             &atomos_image::disk::Layout {
@@ -1231,10 +1245,12 @@ pub(super) mod tests {
         assert_eq!(own.uki, update, "the update, which the firmware starts");
         let started = read.started.expect("started by systemd-boot");
         assert_eq!(Some(&started), own.started.as_ref());
-        // The UKI systemd-boot 257 starts: the newest version its `.osrel`
-        // says, before any count (decision 0067 as amended 2026-12-24) --
-        // the update put beside the version that runs, counting its tries.
-        assert_eq!(started.name, "atomos_20261215t0900z+3-0.efi");
+        // The entry systemd-boot 257 starts: of the versions' system
+        // entries with a try left, the newest's -- each says atomos's one
+        // sort key and its version (`atomos_image::entries`) -- so the
+        // update put beside the version the build wrote, its boot counter
+        // with it.
+        assert_eq!(started.name, "atomos_20261215t0900z+3-0.conf");
         assert_eq!(
             started.loader, b"MZ, systemd-boot",
             "the loader at the fallback path"

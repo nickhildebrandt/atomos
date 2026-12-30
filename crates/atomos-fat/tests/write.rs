@@ -435,9 +435,11 @@ fn two_names_that_differ_only_in_case_are_one_name_asked_for_twice() {
 #[test]
 #[ignore = "an oracle: needs the pinned mtools, and the mechanism stage runs it"]
 fn mtools_reads_long_names_beside_their_aliases() {
-    // Decision 0061: each version's UKI under `EFI/Linux/`, which takes a
-    // long name, two of them sharing the first six letters of their alias,
-    // beside the fallback path's 8.3 one.
+    // Decision 0061: names of the form a version's files take on an ESP --
+    // here UKIs under `EFI/Linux/`, where systemd-boot reads them; atomos's
+    // own lie under `EFI/ATOMOS/` and `loader/entries/` and are spelled
+    // alike -- each a long name, two of them sharing the first six letters
+    // of their alias, beside the fallback path's 8.3 one.
     let first = b"MZ, the first version".to_vec();
     let second = vec![0x44; 9000];
     let image = write(
