@@ -1631,8 +1631,12 @@ fn the_program_says_whether_it_is_the_schedule_of_a_checkout() {
 }
 
 /// Verifies: REQ-CI-18. Technique: equivalence partitions -- a stage that
-/// passes, one that fails, one that cannot start. Oracle: specification --
-/// the stage's script handed the stage, the exit code, the status said.
+/// ends red, one that cannot start; a stage that passes is the unit
+/// test's (`atomos_ci::schedule`'s
+/// `a_stage_s_job_runs_under_the_release_its_checkout_pins_or_not_at_all`),
+/// as no stage a job names passes in a checkout of the test's own. Oracle:
+/// specification -- the stage's own job and its refusal said, the exit
+/// code, the status said.
 #[test]
 fn a_stage_s_job_runs_the_ci_here_and_says_how_it_ended() {
     let home = Home::new();
@@ -1645,21 +1649,15 @@ fn a_stage_s_job_runs_the_ci_here_and_says_how_it_ended() {
         ("ATOMOS_CI_HISTORY", history.to_str().expect("a UTF-8 path")),
         ("ATOMOS_CI_CORES", "4"),
     ];
+    // The fuzz stage, the driver's own job: the test's checkout holds no
+    // fuzz target, so the stage runs and ends red, and the job with it.
     let said = home.run(&["schedule", "run", "fuzzing"], &environment, &[]);
-    assert_eq!(said.code, Some(0), "{}", said.all);
-    assert!(said.all.contains("== fuzz"), "{}", said.all);
-    let said = home.run(
-        &["schedule", "run", "fuzzing"],
-        &[
-            environment[0],
-            environment[1],
-            environment[2],
-            environment[3],
-            ("FIXTURE_FAIL", "1"),
-        ],
-        &[],
-    );
     assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains("fuzz/campaign") && said.all.contains("the index holds no fuzz target"),
+        "{}",
+        said.all
+    );
     assert!(
         said.all.contains("cargo xtask test fuzz ended with status"),
         "{}",
