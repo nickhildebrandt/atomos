@@ -296,7 +296,7 @@ fn prefixes_an_entry(path: &wstr, require_dir: bool, ctx: &OperationContext<'_>)
         if ctx.check_cancel() {
             return false;
         }
-        if (!require_dir || entry.is_dir()) && string_prefixes_string(fragment, &entry.name) {
+        if (!require_dir || entry.is_dir()) && string_prefixes_string(fragment, entry.name()) {
             return true;
         }
     }

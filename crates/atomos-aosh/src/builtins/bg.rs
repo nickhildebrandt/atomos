@@ -35,7 +35,7 @@ fn send_to_bg(
         }
 
         let job = &jobs[job_pos];
-        streams.err.appendln(&sprintf!(
+        streams.error.appendln(&sprintf!(
             "Send job %s '%s' to background",
             job.job_id().to_wstring(),
             job.command()

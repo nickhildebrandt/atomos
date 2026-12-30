@@ -939,11 +939,11 @@ pub fn test(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) ->
     let result = expression.evaluate(streams, &mut evaluation_errors);
     if !evaluation_errors.is_empty() {
         for evaluation_error in evaluation_errors {
-            streams.err.appendln(&evaluation_error);
+            streams.error.appendln(&evaluation_error);
         }
         // The backtrace, but not the "see help" message: this is no wrong
         // use of the options.
-        streams.err.append(&parser.current_line());
+        streams.error.append(&parser.current_line());
         return Err(STATUS_INVALID_ARGS);
     }
 

@@ -194,7 +194,7 @@ fn process_input(
 ) -> Ending {
     let mut first_key_seen = false;
     let mut recent = vec![];
-    streams.err.appendln("Press a key:\n");
+    streams.error.appendln("Press a key:\n");
 
     let mut handoff = TtyHandoff::new(|| {});
     handoff.enable_tty_protocols();
@@ -216,12 +216,12 @@ fn process_input(
             recent.push(typed.key);
             match verdict(&recent, exit_characters()) {
                 Verdict::Exit => {
-                    streams.err.appendln("\nExiting at your request.");
+                    streams.error.appendln("\nExiting at your request.");
                     break;
                 }
                 Verdict::Warn(letter) => {
                     streams
-                        .err
+                        .error
                         .appendln(&sprintf!("Press ctrl-%c again to exit", letter));
                 }
                 Verdict::Go => {}
@@ -268,16 +268,16 @@ fn setup_and_process_keys(
 
     if opts.continuous {
         let [interrupt, end_of_file] = exit_characters();
-        streams.err.append(L!("\n"));
+        streams.error.append(L!("\n"));
         streams
-            .err
+            .error
             .appendln("To terminate this program type \"exit\" or \"quit\" in this window,");
-        streams.err.appendln(&sprintf!(
+        streams.error.appendln(&sprintf!(
             "or press ctrl-%c or ctrl-%c twice in a row.",
             control_letter(interrupt),
             control_letter(end_of_file)
         ));
-        streams.err.appendln(L!("\n"));
+        streams.error.appendln(L!("\n"));
     }
 
     process_input(streams, opts.continuous, opts.verbose, queue)

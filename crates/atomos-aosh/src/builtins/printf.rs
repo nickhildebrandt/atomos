@@ -60,12 +60,12 @@
 
 use std::ffi::c_int;
 
+use atomos_aosh_printf::locale::{EN_US_LOCALE, Locale};
 use atomos_aosh_printf::{Arg, ToArg, sprintf_locale};
 use atomos_aosh_widestring::{decode_byte_from_char, encode_byte_to_char};
 
 use super::prelude::*;
 use crate::builtins;
-use crate::locale::{Locale, get_numeric_locale};
 use crate::wutil::{
     self,
     wcstod::wcstod,
@@ -209,17 +209,7 @@ impl RawStringToScalarType for f64 {
         end: &mut &'a wstr,
     ) -> Result<Self, wutil::Error> {
         let mut consumed: usize = 0;
-        let mut result = wcstod(s, locale.decimal_point, &mut consumed);
-        if result.is_ok() && consumed == s.chars().count() {
-            *end = s.slice_from(consumed);
-            return result;
-        }
-        // The conversion using the user's locale failed. That may be due to the string not being a
-        // valid floating point value. It could also be due to the locale using different separator
-        // characters than the normal english convention. So try again by forcing the use of a locale
-        // that employs the english convention for writing floating point numbers.
-        consumed = 0;
-        result = wcstod(s, '.', &mut consumed);
+        let result = wcstod(s, locale.decimal_point, &mut consumed);
         if result.is_ok() {
             *end = s.slice_from(consumed);
         }
@@ -518,7 +508,7 @@ impl State<'_, '_> {
         }
 
         // Each line of an error ends in its newline.
-        error.write_to(self.streams.err);
+        error.write_to(self.streams.error);
 
         // We set the exit code to error, because one occurred,
         // but we don't do an early exit so we still print what we can.
@@ -687,7 +677,7 @@ pub fn printf(_parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr])
         exit_code: Ok(SUCCESS),
         early_exit: false,
         buff: WString::new(),
-        locale: get_numeric_locale(),
+        locale: EN_US_LOCALE,
     };
     loop {
         let args_used = state.print_formatted(format, arguments);
@@ -755,7 +745,7 @@ mod tests {
                 "[   ab][ab   ][ab][   42][00042][+5][ 5][0xff][010]"
             );
             assert_eq!(printed("printf '[%c][%3c][%s]' hello x"), "[h][  x][]");
-            assert_eq!(printed("printf \"%'d\" 1000"), "1000");
+            assert_eq!(printed("printf \"%'d\" 1000"), "1,000");
         }
 
         /// Verifies: REQ-SHELL-224. Technique: boundary. Oracle: specification.

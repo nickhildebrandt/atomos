@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-//! Follows `fish-shell`: `src/wutil/hex_float.rs`; kept as upstream wrote it.
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/wutil/hex_float.rs`; its error named by its
+//! condition, its parser cut into named steps, and its names, documentation and
+//! tests by atomos's rules.
+
+use std::iter::Peekable;
 
 /*
  * Implementation of hex float parsing.
@@ -32,28 +36,22 @@
  * Hex digits may be lowercase or uppercase. The exponent is a power of 2.
  */
 
-/// Error type for failing to parse a hexadecimal floating-point number.
-/// Only syntax errors may occur.
-#[derive(Debug, PartialEq, Clone, Copy)]
-pub struct SyntaxError;
+/// A text that is no hexadecimal floating-point number: the only way
+/// reading one fails, as it is a matter of syntax alone.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Malformed;
 
-/// Parses a hexadecimal floating-point number from a character iterator.
+/// Reads a hexadecimal floating-point number, with an optional sign, from
+/// `chars`; `decimal_separator` is the character that separates the fraction
+/// (a period, as a rule).
 ///
-/// # Arguments
-///
-/// * `chars` - An iterator over characters representing the hexadecimal float.
-/// * `decimal_sep` - The character to indicate the decimal (probably a period).
-///
-/// # Returns
-///
-/// A `Result` containing either:
-/// - A tuple of the parsed floating-point number (`f64`) and the number of characters consumed (`usize`), or
-/// - A `SyntaxError` if the parsing fails.
-pub fn parse_hex_float(
+/// The number and how many characters it took, or [`Malformed`] where no
+/// `0x` prefix, no hexadecimal digit or no digit after an exponent's `p`
+/// stands.
+pub(super) fn parse_hex_float(
     chars: impl Iterator<Item = char>,
-    decimal_sep: char,
-) -> Result<(f64, usize), SyntaxError> {
-    const F64_EXP_BIAS: i32 = 1023;
+    decimal_separator: char,
+) -> Result<(f64, usize), Malformed> {
     let mut chars = chars.peekable();
     let mut consumed = 0;
     // Parse sign?
@@ -64,48 +62,29 @@ pub fn parse_hex_float(
         }
         _ => false,
     };
-    // Make a value of 1.0 or -1.0 for later.
-    let sign = if negative { -1.0 } else { 1.0 };
 
     // Parse hex prefix.
     match (chars.next(), chars.next()) {
         (Some('0'), Some('x' | 'X')) => consumed += 2,
-        _ => return Err(SyntaxError),
+        _ => return Err(Malformed),
     }
 
-    // We must have at least one digit.
-    let mut seen_digits = false;
+    let mut mantissa = Mantissa {
+        bits: 0,
+        shift: 64,
+        seen_digits: false,
+    };
 
     // Skip leading 0s.
     while chars.next_if_eq(&'0').is_some() {
         consumed += 1;
-        seen_digits = true;
+        mantissa.seen_digits = true;
     }
-
-    // Start constructing the mantissa.
-    // We move from most to least significant bits, and discard digits after we have fully
-    // populated a u64. Note we don't distinguish between digits before and after the decimal
-    // as that is handled by the exponent.
-    let mut mantissa: u64 = 0;
-    let mut shift = 64;
-    let mut add_digit = |digit: u32| {
-        debug_assert!(digit < 16);
-        seen_digits = true;
-        // Ignore digits if we would shift them out of range; that indicates excess precision.
-        if shift > 0 {
-            shift -= 4;
-            mantissa |= u64::from(digit) << shift;
-        }
-    };
 
     // Parse digits before the decimal.
     // Record the number of digits before the decimal to inform the exponent.
     let consumed_before_decimal = consumed;
-    while let Some(d) = chars.peek().and_then(|c| c.to_digit(16)) {
-        consumed += 1;
-        add_digit(d);
-        chars.next();
-    }
+    consumed += mantissa.read_digits(&mut chars);
 
     // Record the number of digits before the decimal (if any), saturating.
     let decimal_point_pos: i32 = (consumed - consumed_before_decimal)
@@ -114,59 +93,119 @@ pub fn parse_hex_float(
 
     // Optionally parse a decimal and another sequence.
     // If we have no decimal, pretend it's here anyways.
-    if chars.next_if_eq(&decimal_sep).is_some() {
+    if chars.next_if_eq(&decimal_separator).is_some() {
         consumed += 1;
-        while let Some(d) = chars.peek().and_then(|c| c.to_digit(16)) {
-            consumed += 1;
-            add_digit(d);
-            chars.next();
-        }
+        consumed += mantissa.read_digits(&mut chars);
     }
 
     // Must have at least one.
-    if !seen_digits {
-        return Err(SyntaxError);
+    if !mantissa.seen_digits {
+        return Err(Malformed);
     }
 
     // Try parsing the explicit exponent.
     // Saturate it - if it's huge we'll just end up returning inf.
     let mut explicit_exp: i32 = 0;
-    if matches!(chars.peek(), Some('p' | 'P')) {
-        chars.next();
+    if chars.next_if(|c| matches!(c, 'p' | 'P')).is_some() {
         consumed += 1;
-        // Exponent sign?
-        let negative = match chars.peek() {
-            Some('+' | '-') => {
-                consumed += 1;
-                chars.next() == Some('-')
-            }
-            _ => false,
-        };
-        // Decimal digit sequence.
-        let before = consumed;
-        while let Some(d) = chars.peek().and_then(|c| c.to_digit(10)) {
-            explicit_exp = explicit_exp.saturating_mul(10).saturating_add(d as i32);
+        let (exponent, length) = read_exponent(&mut chars).ok_or(Malformed)?;
+        explicit_exp = exponent;
+        consumed += length;
+    }
+
+    Ok((
+        compose(negative, mantissa.bits, decimal_point_pos, explicit_exp),
+        consumed,
+    ))
+}
+
+/// The mantissa of a hexadecimal float as its digits are read.
+///
+/// We move from most to least significant bits, and discard digits after we
+/// have fully populated a u64. Note we don't distinguish between digits
+/// before and after the decimal as that is handled by the exponent.
+struct Mantissa {
+    /// The digits read so far, from the most significant bit down.
+    bits: u64,
+    /// How many bits below the last digit are still free.
+    shift: u32,
+    /// Whether a digit was read: we must have at least one.
+    seen_digits: bool,
+}
+
+impl Mantissa {
+    /// Reads the hexadecimal digits at the start of `chars` into the
+    /// mantissa, and says how many it took.
+    fn read_digits<I: Iterator<Item = char>>(&mut self, chars: &mut Peekable<I>) -> usize {
+        let mut consumed = 0;
+        while let Some(digit) = chars.peek().and_then(|c| c.to_digit(16)) {
             consumed += 1;
+            self.add_digit(digit);
             chars.next();
         }
-        // Need at least one digit.
-        if consumed == before {
-            return Err(SyntaxError);
-        }
-        // Negating a non-negative value cannot overflow.
-        if negative {
-            explicit_exp = -explicit_exp;
+        consumed
+    }
+
+    /// Adds one hexadecimal digit below the ones read before.
+    fn add_digit(&mut self, digit: u32) {
+        debug_assert!(digit < 16);
+        self.seen_digits = true;
+        // Ignore digits if we would shift them out of range; that indicates excess precision.
+        if self.shift > 0 {
+            self.shift -= 4;
+            self.bits |= u64::from(digit) << self.shift;
         }
     }
+}
+
+/// Reads a binary exponent's optional sign and its decimal digits after its
+/// `p` or `P`: the exponent, saturated, and how many characters it took, or
+/// none where no digit stands.
+fn read_exponent<I: Iterator<Item = char>>(chars: &mut Peekable<I>) -> Option<(i32, usize)> {
+    let mut consumed = 0;
+    // Exponent sign?
+    let negative = match chars.peek() {
+        Some('+' | '-') => {
+            consumed += 1;
+            chars.next() == Some('-')
+        }
+        _ => false,
+    };
+    // Decimal digit sequence.
+    let before = consumed;
+    let mut exponent: i32 = 0;
+    while let Some(digit) = chars.peek().and_then(|c| c.to_digit(10)) {
+        exponent = exponent
+            .saturating_mul(10)
+            .saturating_add(digit.cast_signed());
+        consumed += 1;
+        chars.next();
+    }
+    // Need at least one digit.
+    if consumed == before {
+        return None;
+    }
+    // Negating a non-negative value cannot overflow.
+    Some((if negative { -exponent } else { exponent }, consumed))
+}
+
+/// The float of the sign `negative`, the mantissa's leading 64 bits
+/// `mantissa`, the number of hexadecimal digits before the decimal
+/// `decimal_point_pos` and the explicit binary exponent `explicit_exp`,
+/// rounded half to even.
+fn compose(negative: bool, mantissa: u64, decimal_point_pos: i32, mut explicit_exp: i32) -> f64 {
+    const F64_EXP_BIAS: i32 = 1023;
+    // Make a value of 1.0 or -1.0 for later.
+    let sign = if negative { -1.0 } else { 1.0 };
 
     // Handle a zero mantissa.
     if mantissa == 0 {
-        return Ok((0.0f64.copysign(sign), consumed));
+        return 0.0f64.copysign(sign);
     }
 
-    // Normalize to leading 1.
-    let zeros = mantissa.leading_zeros() as i32;
-    mantissa <<= zeros;
+    // Normalise to a leading 1.
+    let zeros = mantissa.leading_zeros().cast_signed();
+    let mut mantissa = mantissa << zeros;
 
     // Round the mantissa, halfways to even.
     // There are 53 bits in the mantissa (counting implicit 1, which we still have),
@@ -178,8 +217,8 @@ pub fn parse_hex_float(
     if rounding_bits > halfway || (rounding_bits == halfway && (mantissa & (1 << trim)) != 0) {
         // Round the mantissa up.
         // If it overflows, then increase the exponent's magnitude by 1, and set the mantissa to 1.
-        mantissa = if let Some(m) = mantissa.checked_add(1 << trim) {
-            m
+        mantissa = if let Some(rounded) = mantissa.checked_add(1 << trim) {
+            rounded
         } else {
             explicit_exp = explicit_exp.saturating_add(1);
             1
@@ -197,7 +236,7 @@ pub fn parse_hex_float(
 
     // Handle infinity.
     if exponent > 1023 {
-        return Ok((f64::INFINITY.copysign(sign), consumed));
+        return f64::INFINITY.copysign(sign);
     }
 
     // If the decimal is less than the minimum for normals, then record the
@@ -208,7 +247,8 @@ pub fn parse_hex_float(
 
     debug_assert!((-1022..=1023).contains(&exponent));
     debug_assert!(remaining_exp <= 0);
-    let biased_exp: u64 = (exponent + F64_EXP_BIAS).try_into().unwrap();
+    // The exponent lies in -1022..=1023, so the biased one in 1..=2046.
+    let biased_exp = u64::from((exponent + F64_EXP_BIAS).cast_unsigned());
 
     // Construct the float as sign, exponent, mantissa.
     // Trim implicit 1 and excess precision from mantissa.
@@ -221,24 +261,24 @@ pub fn parse_hex_float(
         f *= 2.0f64.powi(remaining_exp);
     }
 
-    Ok((f, consumed))
+    f
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{SyntaxError, parse_hex_float};
+    use super::{Malformed, parse_hex_float};
 
-    // Helper to parse a float, expecting to succeed and consume the entire string.
+    /// Parse a float, expecting to succeed and consume the entire string.
     fn parse(input: &str) -> f64 {
-        let res = parse_hex_float(input.chars(), '.')
-            .unwrap_or_else(|_| panic!("Failed to parse {}", input));
+        let parsed = parse_hex_float(input.chars(), '.')
+            .unwrap_or_else(|_| panic!("Failed to parse {input}"));
         // We expect to consume the entire string.
-        assert_eq!(res.1, input.len());
-        res.0
+        assert_eq!(parsed.1, input.len());
+        parsed.0
     }
 
     #[test]
-    fn test_parse_hex_float_rounding() {
+    fn a_mantissa_beyond_53_bits_rounds_half_to_even() {
         // Helper to get the first float before a float.
         let nextbefore = |f: f64| f64::from_bits(f.to_bits() - 1);
         assert_eq!(parse("0x1.FFFFFFFFFFFFFp0"), nextbefore(2.0));
@@ -271,7 +311,7 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_hex_float_valid() {
+    fn each_hex_float_reads_as_its_value() {
         assert_eq!(parse("0x0"), 0.0);
         assert_eq!(parse("0X0"), 0.0);
         assert_eq!(parse("0X000"), 0.0);
@@ -321,11 +361,11 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_hex_float_length() {
+    fn a_hex_float_ends_before_its_first_foreign_character() {
         let parse_len = |input: &str| {
-            let res = parse_hex_float(input.chars(), '.')
-                .unwrap_or_else(|_| panic!("Failed to parse {}", input));
-            res.1
+            let parsed = parse_hex_float(input.chars(), '.')
+                .unwrap_or_else(|_| panic!("Failed to parse {input}"));
+            parsed.1
         };
         assert_eq!(parse_len("0x0ZZZ"), 3);
         assert_eq!(parse_len("0x1.p1ZZZZ"), 6);
@@ -333,15 +373,15 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_hex_float_errors() {
-        assert_eq!(parse_hex_float("".chars(), '.'), Err(SyntaxError));
-        assert_eq!(parse_hex_float("0xZ".chars(), '.'), Err(SyntaxError));
-        assert_eq!(parse_hex_float("1A3P1.1p2".chars(), '.'), Err(SyntaxError));
-        assert_eq!(parse_hex_float("1A3G.1p2".chars(), '.'), Err(SyntaxError));
+    fn a_text_without_prefix_or_digit_is_malformed() {
+        assert_eq!(parse_hex_float("".chars(), '.'), Err(Malformed));
+        assert_eq!(parse_hex_float("0xZ".chars(), '.'), Err(Malformed));
+        assert_eq!(parse_hex_float("1A3P1.1p2".chars(), '.'), Err(Malformed));
+        assert_eq!(parse_hex_float("1A3G.1p2".chars(), '.'), Err(Malformed));
     }
 
     #[test]
-    fn test_parse_hex_float_signed_zero() {
+    fn a_zero_keeps_its_sign() {
         let z1 = parse_hex_float("0x0p0".chars(), '.').unwrap().0;
         let z2 = parse_hex_float("-0x0p0".chars(), '.').unwrap().0;
         assert_eq!(z1, 0.0);
@@ -351,7 +391,7 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_hex_floats_saturating_exp() {
+    fn an_exponent_beyond_the_range_saturates_to_infinity() {
         // Huge and positive (negative) exponents give us inf (-inf).
         assert_eq!(parse("0x1p999999"), f64::INFINITY);
         assert_eq!(parse("-0x1p999999"), -f64::INFINITY);
@@ -374,7 +414,7 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_hex_float_denormals() {
+    fn an_exponent_below_the_normals_gives_a_subnormal() {
         assert_eq!(parse("0x1p-1022"), f64::MIN_POSITIVE);
         assert_eq!(parse("0x1p-1023"), f64::MIN_POSITIVE / 2.0);
         assert_eq!(parse("0x1p-1024"), f64::MIN_POSITIVE / 4.0);

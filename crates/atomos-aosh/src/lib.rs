@@ -32,7 +32,6 @@ pub const AOSH_VERSION: &str = env!("AOSH_VERSION");
 #[macro_use]
 pub mod common;
 
-#[macro_use]
 pub mod wutil;
 
 pub mod abbrs;

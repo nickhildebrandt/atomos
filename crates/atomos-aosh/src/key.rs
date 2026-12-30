@@ -20,6 +20,7 @@ use atomos_aosh_widestring::{
 
 use crate::flog::FloggableDebug;
 use crate::reader::get_terminal_mode_on_startup;
+use crate::sprintf;
 use crate::wutil::fish_wcstoul;
 
 /// The character a named key is kept as: one of a run of the private use
