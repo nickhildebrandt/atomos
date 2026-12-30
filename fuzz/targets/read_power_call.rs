@@ -2,7 +2,7 @@
 
 //! What reaches the power service on its socket (§7: every parser
 //! boundary; decision 0202): a connection's bytes, its messages apart by
-//! NUL, each read by `atomos_power::interface::read` -- what any user of
+//! NUL, each read by `atomos_power_interface::call::read` -- what any user of
 //! the machine may send the process that writes its processor's knobs.
 //!
 //! What reads is a call within every bound the interface states, and the
@@ -10,7 +10,7 @@
 //!
 //! Checksums: none.
 
-use atomos_power::interface::{APPLICATION, Called, REASON, Request, read};
+use atomos_power_interface::call::{APPLICATION, Called, REASON, Request, read};
 use atomos_varlink::message::{self, Message};
 
 /// The bounds a request read holds to.

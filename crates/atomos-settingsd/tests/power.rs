@@ -3,17 +3,18 @@
 //! The daemon's reader of `de.ts13.atomos.Power` held to the power service's
 //! own code (decision 0215, the coordinator's decision 4 of settingsd1's
 //! fix round): every state below is written by `atomos_power::interface`
-//! from the service's own policy -- no copy of its schema -- and read by
+//! from the service's own policy, in atomos-power-interface's form -- no copy of its schema -- and read by
 //! `Power::of`, so that a field the service renames or retypes fails here.
 
 use atomos_json::{Map, Value};
 use atomos_power::critical::{AGAIN, Critical, HOLD, Moment};
 use atomos_power::gauge::Gauged;
-use atomos_power::interface::{State, refusal};
-use atomos_power::machine::Degraded;
-use atomos_power::policy::{Hold, Policy, Refused};
-use atomos_power::profile::Profile;
+use atomos_power::interface::state;
+use atomos_power::policy::{Hold, Policy};
 use atomos_power::supply::{Battery, Supply};
+use atomos_power_interface::Refusal;
+use atomos_power_interface::profile::Profile;
+use atomos_power_interface::state::Degraded;
 use atomos_settingsd::power::{Malformed, Power, Saver, Warning};
 
 /// A supply on mains or not, with a battery at `percent` (none where it
@@ -29,8 +30,8 @@ fn supply(mains: bool, percent: Option<u8>, charging: bool) -> Supply {
 /// The parameters of the reply the service sends of `policy`, as
 /// `GetState` and `Subscribe` both carry it.
 fn replied(policy: &Policy) -> Map<String, Value> {
-    State::of(policy, &[], &[], false, false, &Gauged::UNKNOWN)
-        .wire()
+    state(policy, &[], &[], false, false, &Gauged::UNKNOWN)
+        .reply()
         .parameters
 }
 
@@ -88,7 +89,7 @@ fn a_battery_draining_beside_a_weak_charger_is_on_battery_and_warned_of() {
         assert!(supply.outside && !supply.mains, "{supply:?}");
         let mut critical = Critical::new(HOLD, AGAIN);
         critical.read(supply, Moment::BOOT);
-        let state = State::of(
+        let state = state(
             &Policy::new(Profile::Balanced, Profile::ALL.to_vec(), supply),
             &[],
             &[],
@@ -96,7 +97,7 @@ fn a_battery_draining_beside_a_weak_charger_is_on_battery_and_warned_of() {
             critical.powering_off(),
             &Gauged::UNKNOWN,
         );
-        Power::of(&state.wire().parameters)
+        Power::of(&state.reply().parameters)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
     for (percent, warning) in [
@@ -212,7 +213,7 @@ fn the_service_s_power_off_is_read_as_the_action_s_warning_and_its_end_as_none()
     critical.read(empty, Moment::BOOT);
     let policy = Policy::new(Profile::Balanced, Profile::ALL.to_vec(), empty);
     let held = Power::of(
-        &State::of(
+        &state(
             &policy,
             &[],
             &[],
@@ -220,7 +221,7 @@ fn the_service_s_power_off_is_read_as_the_action_s_warning_and_its_end_as_none()
             critical.powering_off(),
             &Gauged::UNKNOWN,
         )
-        .wire()
+        .reply()
         .parameters,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -230,7 +231,7 @@ fn the_service_s_power_off_is_read_as_the_action_s_warning_and_its_end_as_none()
     critical.read(plugged, Moment::BOOT);
     let policy = Policy::new(Profile::Balanced, Profile::ALL.to_vec(), plugged);
     let called_off = Power::of(
-        &State::of(
+        &state(
             &policy,
             &[],
             &[],
@@ -238,7 +239,7 @@ fn the_service_s_power_off_is_read_as_the_action_s_warning_and_its_end_as_none()
             critical.powering_off(),
             &Gauged::UNKNOWN,
         )
-        .wire()
+        .reply()
         .parameters,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -255,7 +256,7 @@ fn the_rest_of_the_state_is_passed_over() {
         Profile::ALL.to_vec(),
         supply(false, Some(30), false),
     );
-    let parameters = State::of(
+    let parameters = state(
         &policy,
         &[Degraded::Lap, Degraded::Heat],
         &[],
@@ -263,7 +264,7 @@ fn the_rest_of_the_state_is_passed_over() {
         false,
         &Gauged::UNKNOWN,
     )
-    .wire()
+    .reply()
     .parameters;
     let power =
         Power::of(&parameters).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -273,10 +274,10 @@ fn the_rest_of_the_state_is_passed_over() {
 #[test]
 fn an_error_the_service_answers_carries_no_state() {
     for refused in [
-        Refused::NotOffered(Profile::Performance),
-        Refused::NotHeld(Profile::Balanced),
+        Refusal::NotOffered(Profile::Performance),
+        Refusal::NotHeld(Profile::Balanced),
     ] {
-        let reply = refusal(refused);
+        let reply = refused.reply();
         assert!(reply.error.is_some(), "{reply:?}");
         assert!(!reply.continues);
         assert_eq!(Power::of(&reply.parameters), Err(Malformed::Field("state")));
@@ -349,17 +350,17 @@ fn a_state_of_another_shape_is_refused_by_its_field() {
 fn the_daemon_asks_where_and_what_the_service_serves() {
     assert_eq!(
         atomos_settingsd::power::SOCKET,
-        atomos_power::program::SOCKET
+        atomos_power_interface::SOCKET
     );
     assert_eq!(
         atomos_settingsd::power::INTERFACE,
-        atomos_power::interface::INTERFACE
+        atomos_power_interface::INTERFACE
     );
     assert_eq!(
         atomos_settingsd::power::SUBSCRIBE,
-        format!("{}.Subscribe", atomos_power::interface::INTERFACE)
+        format!("{}.Subscribe", atomos_power_interface::INTERFACE)
     );
-    let description = atomos_power::interface::DEFINITION.description();
+    let description = atomos_power_interface::DEFINITION.description();
     assert!(
         description.contains("method Subscribe() -> (state: State)"),
         "the service's interface names Subscribe"

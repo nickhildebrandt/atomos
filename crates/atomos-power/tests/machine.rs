@@ -12,9 +12,10 @@ mod common;
 
 use std::path::Path;
 
-use atomos_power::machine::{Degraded, Driver, Machine, Policy};
-use atomos_power::profile::Profile;
+use atomos_power::machine::{Driver, Machine, Policy};
 use atomos_power::row::{Applied, Outcome, Setting, apply, followed, offered, own, row};
+use atomos_power_interface::profile::Profile;
+use atomos_power_interface::state::Degraded;
 use proptest::prelude::*;
 
 /// The values of `row` at the files whose place ends in `name`.

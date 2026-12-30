@@ -98,6 +98,9 @@ use atomos_error::said;
 use atomos_event_loop::{Generic, Interest, PostAction, Readiness};
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
+use atomos_power_interface::SOCKET;
+use atomos_power_interface::profile::Profile;
+use atomos_power_interface::state::State;
 use atomos_serving::{Ended, Served, Serving};
 use atomos_syscall::net::Waiting as Blocking;
 use atomos_syscall::net::netlink::uevent::{self, Matcher, Unheard};
@@ -110,17 +113,13 @@ use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::critical::{self, Critical, Moment};
 use crate::gauge::{self, Flow, Gauge, Gauged, Reading};
-use crate::interface::State;
+use crate::interface;
 use crate::machine::{self, Machine};
 use crate::policy::{Battery, Policy, Turn};
 use crate::poweroff;
-use crate::profile::Profile;
 use crate::row::{self, Applied, Setting};
 use crate::server::{self, Server, Stream};
 use crate::supply::{self, Supply};
-
-/// The service's socket, `de.ts13.atomos.Power`, in its runtime directory.
-pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-power", "Power");
 
 /// Where the profile the person chose is kept across restarts, in the
 /// directory the image carries for it, made once as the image is laid.
@@ -657,7 +656,7 @@ impl Service {
 
     /// The state the interface says.
     fn state(&self) -> State {
-        State::of(
+        interface::state(
             &self.policy,
             &self.machine.degraded(&self.places.sysfs),
             self.written
