@@ -30,6 +30,10 @@
 //! Its lines are made as each line ends ([`Log::lines`]): a line reaches
 //! the log in more than one write -- a UART's, a byte at a time -- and one
 //! read before its end is no line yet.
+//!
+//! Whether the machine halted ([`HALTED`], [`Log::halted`]) is read in each
+//! line as it ends: its kernel's last line, after which it says nothing
+//! more while QEMU goes on running it.
 
 use std::borrow::Cow;
 use std::convert::Infallible;
@@ -57,6 +61,11 @@ pub enum Ending {
     Deadline,
 }
 
+/// What Linux says last when the machine halts rather than powers off --
+/// `systemctl halt`, or a unit's `FailureAction=halt` -- after which nothing
+/// more is said and QEMU, not asked to end, goes on running it.
+pub const HALTED: &str = "reboot: System halted";
+
 /// A machine's serial line's log, followed as QEMU writes it.
 #[derive(Debug)]
 pub struct Log {
@@ -72,6 +81,8 @@ pub struct Log {
     /// How many of [`Self::bytes`] are whole lines: up to the end of the
     /// last line ended.
     lines: usize,
+    /// Whether its whole lines hold [`HALTED`].
+    halted: bool,
 }
 
 /// What a log's watch told since it was last asked, beside what was
@@ -112,6 +123,7 @@ impl Log {
             watch,
             bytes: Vec::new(),
             lines: 0,
+            halted: false,
         };
         log.read()?;
         Ok(log)
@@ -165,7 +177,15 @@ impl Log {
         else {
             return Ok(false);
         };
-        self.lines = before + end + 1;
+        let end = before + end + 1;
+        // Looked for from where the whole lines ended, less what of the
+        // marker could lie before it: each byte is looked at about once.
+        let from = self.lines.saturating_sub(HALTED.len());
+        self.halted = self.halted
+            || self.bytes[from..end]
+                .windows(HALTED.len())
+                .any(|window| window == HALTED.as_bytes());
+        self.lines = end;
         Ok(true)
     }
 
@@ -351,6 +371,12 @@ impl Log {
     pub fn lines(&self) -> Cow<'_, str> {
         String::from_utf8_lossy(&self.bytes[..self.lines])
     }
+
+    /// Whether the machine halted: [`HALTED`] in its whole lines.
+    #[must_use]
+    pub fn halted(&self) -> bool {
+        self.halted
+    }
 }
 
 /// The loop's error, as the log's: the kernel's answer where it refused a
@@ -401,7 +427,7 @@ mod tests {
     use atomos_syscall_process::replacement::{self, Attributes, Existing};
     use atomos_testkit::run::Kept;
 
-    use super::{Ending, Log};
+    use super::{Ending, HALTED, Log};
 
     /// How long a wait that its event ends is given at the most: far beyond
     /// the moment the event comes (the harness's category, §5d rule 35).
@@ -744,6 +770,29 @@ mod tests {
         assert_eq!(log.appended(log.len()), b"");
         assert_eq!(log.since(usize::MAX), "");
         assert_eq!(log.path(), path);
+        qemu.stopped();
+    }
+
+    /// State transition: the halt is the kernel's line once it has ended,
+    /// however the reads cut it, and never before.
+    #[test]
+    fn the_halt_is_heard_once_its_line_has_ended() {
+        let (_directory, path, mut log) = made();
+        let mut qemu = qemu();
+        let (say, written) = writer(&path);
+        let said = format!("[ 2.5] {HALTED}\n");
+        let (cut, rest) = said.split_at(12);
+        for piece in [cut, rest.trim_end_matches('\n')] {
+            say.send(piece.as_bytes().to_vec())
+                .expect("the writer listens");
+            written.recv().expect("written");
+            log.read().expect("read");
+            assert!(!log.halted(), "no line ended");
+        }
+        say.send(b"\n".to_vec()).expect("the writer listens");
+        written.recv().expect("written");
+        assert!(log.read().expect("read"));
+        assert!(log.halted());
         qemu.stopped();
     }
 
