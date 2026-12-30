@@ -589,7 +589,7 @@ impl Machine {
     /// The version the machine runs: the one its image says in
     /// `/usr/lib/os-release` ([`crate::release`]), which the build wrote and
     /// dm-verity verifies against the root hash of the UKI's signed command
-    /// line -- the same as the UKI's signed `.osrel` -- never the name of a
+    /// line -- the version the UKI's signed `.osrel` says too -- never the name of a
     /// file on the ESP (decision 0078, amended 2026-12-23).
     ///
     /// # Errors

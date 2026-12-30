@@ -27,7 +27,9 @@ roadmap M4.41, M4.16; noted 2026-12-24);
 roadmap M9.84 (2026-12-27: one model of systemd-boot's order; the rename
 to `+1` taken out); the coordinator's ruling of 2026-12-27 (coretech-r30 R3: the
 manifest verified, then read) and his rulings of 2026-12-28 02:47 (one
-reader, the project's side verified first too)
+reader, the project's side verified first too); roadmap M9.105 (2026-12-30:
+every image's system sorted by one key, and the writer's new version asked
+to rank first)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -372,6 +374,28 @@ reader, the project's side verified first too)
 > out of tries is no trial" below holds for a listing where no version
 > counts none, as one `systemd-bless-boot
 > bad` leaves.
+>
+> **Amended 2026-12-30** (roadmap M9.105, the block fixedsortkey; the
+> coordinator's brief of 05:38, found by QA on the test laptop's round
+> r24, the escape ledger's ESC-21): **every image's system is sorted by
+> one key, and the writer asks the model whether the new version starts
+> first.** systemd-boot compares the sort key before the version, and the
+> sort key was the `.osrel`'s `IMAGE_ID`, the machine's name: a machine
+> renamed to a name later in the alphabet started its old version before
+> the new one for ever. Every image's UKI now carries, as its system's
+> `.osrel`, the image's `os-release` without every line systemd-boot takes a
+> sort key from and `ID=atomos` after it
+> (`atomos_engine::deliver::SORT_KEY`, REQ-BOOT-257); the image's own
+> `/usr/lib/os-release` keeps `IMAGE_ID`, the machine's name. Before a byte
+> is written, the writer ranks the new UKI's system, named as it puts it
+> in place, against its own atomos Setup and every entry of the running
+> version's UKI by `atomos_image::boot_entries::compare`, and refuses a
+> version that would not come first, naming the entry before it and both
+> sort keys, or one whose system is no entry at all (REQ-BOOT-258,
+> `update-ranked-behind`). A machine whose running image was built before this
+> amendment, named before `atomos` in the alphabet, is so refused every
+> newer version, and is installed anew: no compatibility before 1.0.
+>
 > **Amended 2026-12-27** (verifybeforeparse; the coordinator's ruling R3
 > of coretech-r30, REQ-SIGN-215): **the manifest is verified, then
 > read.** The writer reads it whole, at most 64 KiB, and holds its lines

@@ -37,6 +37,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::booted::tail;
 use crate::acceptance::building::{
     SIGNED_CONFIGURATION, around_with, built, enrolled_firmware, output, shipped, signed_as_built,
+    signed_by_db,
 };
 use crate::acceptance::slots::on_the_esp;
 use crate::acceptance::vm::changed_in_its_project;
@@ -58,13 +59,29 @@ const BUILT: &str = "{built}";
 
 /// One UKI on the ESP, as a case writes it: its name below `EFI/Linux` --
 /// [`BUILT`] the build's version -- what its `.osrel` says, `IMAGE_VERSION`
-/// (the image's own version where none is given) and `VERSION_ID`, and the
-/// word its command line is told apart by.
+/// (the image's own version where none is given) and `VERSION_ID`, the
+/// word its command line is told apart by, the machine's name its image
+/// says as `IMAGE_ID` where one is given, and how it is signed.
 struct Written<'a> {
     name: &'a str,
     image_version: Option<&'a str>,
     version_id: &'a str,
     word: &'a str,
+    machine: Option<&'a str>,
+    signed: Signed,
+}
+
+/// How a case's UKI is signed: as the build lays every UKI out and signs it
+/// (`signed_as_built`), its `.osrel` laid out again with the one sort key
+/// every image's system has (`atomos_engine::deliver::SORT_KEY`); or alone
+/// with the db key (`signed_by_db`), its `.osrel` as written -- the
+/// machine's name its sort key, as every image's was before (the escape
+/// ledger's ESC-21): a breaker's, and a machine's running version built
+/// before.
+#[derive(Clone, Copy)]
+enum Signed {
+    AsBuilt,
+    Alone,
 }
 
 /// An ESP as a case lays it out: the image's own UKI, and its copy beside
@@ -90,12 +107,16 @@ fn of_two_ukis_the_later_moment_built_by_the_earlier_release_is_the_one_systemd_
             image_version: None,
             version_id: "9",
             word: "built",
+            machine: None,
+            signed: Signed::AsBuilt,
         },
         copy: Written {
             name: "atomos_20991231t2359z.efi",
             image_version: Some(LATER),
             version_id: "1",
             word: "later",
+            machine: None,
+            signed: Signed::AsBuilt,
         },
         copy_first: false,
     });
@@ -114,12 +135,16 @@ fn a_uki_named_later_whose_osrel_says_an_earlier_moment_is_not_the_one_systemd_b
             image_version: None,
             version_id: "1",
             word: "built",
+            machine: None,
+            signed: Signed::AsBuilt,
         },
         copy: Written {
             name: "atomos_20991231t2359z.efi",
             image_version: Some(EARLIER),
             version_id: "9",
             word: "renamed",
+            machine: None,
+            signed: Signed::AsBuilt,
         },
         copy_first: false,
     });
@@ -142,12 +167,16 @@ fn of_two_ukis_of_one_moment_the_later_name_starts_though_it_counts_its_boots() 
             image_version: None,
             version_id: "1",
             word: "uncounted",
+            machine: None,
+            signed: Signed::AsBuilt,
         },
         copy: Written {
             name: "atomos_20991231t2359z+3.efi",
             image_version: None,
             version_id: "1",
             word: "counted",
+            machine: None,
+            signed: Signed::AsBuilt,
         },
         copy_first: false,
     });
@@ -165,12 +194,16 @@ fn of_two_ukis_of_one_moment_the_later_name_starts_though_the_other_counts_none(
             image_version: None,
             version_id: "1",
             word: "counted",
+            machine: None,
+            signed: Signed::AsBuilt,
         },
         copy: Written {
             name: "atomos_20991231t2359z.efi",
             image_version: None,
             version_id: "1",
             word: "uncounted",
+            machine: None,
+            signed: Signed::AsBuilt,
         },
         copy_first: false,
     });
@@ -198,12 +231,16 @@ fn of_one_version_and_name_counted_and_uncounted_the_first_the_directory_lists_s
                 image_version: None,
                 version_id: "1",
                 word: "uncounted",
+                machine: None,
+                signed: Signed::AsBuilt,
             },
             copy: Written {
                 name: "atomos_{built}+3.efi",
                 image_version: None,
                 version_id: "1",
                 word: "counted",
+                machine: None,
+                signed: Signed::AsBuilt,
             },
             copy_first,
         });
@@ -225,16 +262,139 @@ fn of_one_version_one_with_no_tries_left_starts_after_the_uncounted_though_liste
             image_version: None,
             version_id: "1",
             word: "uncounted",
+            machine: None,
+            signed: Signed::AsBuilt,
         },
         copy: Written {
             name: "atomos_20991231t2359z+0-3.efi",
             image_version: None,
             version_id: "1",
             word: "spent",
+            machine: None,
+            signed: Signed::AsBuilt,
         },
         copy_first: true,
     });
     assert_eq!(started, "uncounted", "the one with tries left");
+}
+
+/// A machine renamed between two versions, as the test laptop was: the
+/// newer version, put in place by an update on trial (`+3-0`) or out of
+/// tries (`+0-3`), of the machine's new name, later in the alphabet, and
+/// the version before, uncounted, of its old name -- listed first, as the
+/// ESP it was installed on lists it -- each signed as `signed` says.
+fn renamed_later(newer: &'static str, signed: Signed) -> Pair<'static> {
+    Pair {
+        own: Written {
+            name: newer,
+            image_version: None,
+            version_id: "1",
+            word: "newer",
+            machine: Some("qa-hp650g10"),
+            signed,
+        },
+        copy: Written {
+            name: "atomos_19700101t0000z.efi",
+            image_version: Some(EARLIER),
+            version_id: "1",
+            word: "before",
+            machine: Some("laptop"),
+            signed,
+        },
+        copy_first: true,
+    }
+}
+
+/// Verifies: REQ-BOOT-257. Technique: scenario. Oracle: observation. Escape: ESC-21.
+#[test]
+fn a_machine_renamed_later_in_the_alphabet_starts_its_newer_version_on_trial() {
+    // The update of a renamed machine, its UKIs as the build lays them out:
+    // each image's own `os-release` says its machine's name, and its
+    // system's `.osrel` says the one sort key, `atomos`, so that the
+    // version alone decides. Oracle: systemd-boot itself.
+    let started = started_of(&renamed_later("atomos_{built}+3-0.efi", Signed::AsBuilt));
+    assert_eq!(started, "newer", "the newer version, on trial");
+}
+
+/// Verifies: REQ-BOOT-257. Technique: scenario. Oracle: observation.
+#[test]
+fn a_machine_renamed_later_in_the_alphabet_falls_back_to_its_version_before() {
+    // The same machine once the newer version used up its tries: the
+    // version before starts, second after the newer. A sort key of the
+    // machine's name would start it too, so this case holds the fall back,
+    // not ESC-21; its breaker is the case below. Oracle: systemd-boot
+    // itself.
+    let started = started_of(&renamed_later("atomos_{built}+0-3.efi", Signed::AsBuilt));
+    assert_eq!(
+        started, "before",
+        "the version before, the newer out of tries"
+    );
+}
+
+/// Verifies: REQ-BOOT-257. Technique: scenario. Oracle: observation. Escape: ESC-21.
+#[test]
+fn a_sort_key_of_the_machine_s_name_starts_a_machine_renamed_later_on_its_version_before() {
+    // The breaker of the two above: the UKIs signed as they are written,
+    // each `.osrel` saying its machine's name as `IMAGE_ID`, which
+    // systemd-boot takes as the sort key before `ID` and compares before
+    // the version -- the version before starts, though the newer has its
+    // tries. Oracle: systemd-boot itself.
+    let started = started_of(&renamed_later("atomos_{built}+3-0.efi", Signed::Alone));
+    assert_eq!(started, "before", "the old name's version, sorted first");
+}
+
+/// The first update of a machine named `machine` after every image was
+/// sorted by one key: the newer version, put in place on trial (`+3-0`),
+/// as the build lays it out now -- sorted by `atomos` -- and the version
+/// that runs, uncounted, built before: signed alone, its `.osrel` sorted by
+/// the machine's name, `IMAGE_ID` -- listed first, as the ESP it was
+/// installed on lists it. The transition every machine installed before
+/// crosses; a rename comes only from an ESP laid by hand, as the updater
+/// refuses a manifest of another machine's name (`Refusal::Elsewhere`).
+fn first_update_after_one_sort_key(machine: &'static str) -> Pair<'static> {
+    Pair {
+        own: Written {
+            name: "atomos_{built}+3-0.efi",
+            image_version: None,
+            version_id: "1",
+            word: "newer",
+            machine: Some(machine),
+            signed: Signed::AsBuilt,
+        },
+        copy: Written {
+            name: "atomos_19700101t0000z.efi",
+            image_version: Some(EARLIER),
+            version_id: "1",
+            word: "before",
+            machine: Some(machine),
+            signed: Signed::Alone,
+        },
+        copy_first: true,
+    }
+}
+
+/// Verifies: REQ-BOOT-257, REQ-BOOT-258. Technique: scenario. Oracle: observation. Escape: ESC-21.
+#[test]
+fn a_machine_named_after_atomos_starts_its_first_version_sorted_by_one_key() {
+    // `laptop` sorts after `atomos`: the newer version, sorted by
+    // `atomos`, ranks before the running one, sorted by `laptop` -- as
+    // the writer's `ranked_first` lets it through. Oracle: systemd-boot
+    // itself, and atomos's model of its menu agreeing (`started_of`).
+    let started = started_of(&first_update_after_one_sort_key("laptop"));
+    assert_eq!(started, "newer", "the newer version, on trial");
+}
+
+/// Verifies: REQ-BOOT-257, REQ-BOOT-258. Technique: scenario. Oracle: observation. Escape: ESC-21.
+#[test]
+fn a_machine_named_before_atomos_would_start_its_version_built_before_one_sort_key() {
+    // `aardvark` sorts before `atomos`: the running version, sorted by
+    // `aardvark`, ranks before the newer, though the newer has its tries
+    // -- what the writer's `ranked_first` refuses before writing, the
+    // machine to be installed anew (decision 0067, amended 2026-12-30).
+    // Oracle: systemd-boot itself, and atomos's model of its menu
+    // agreeing (`started_of`).
+    let started = started_of(&first_update_after_one_sort_key("aardvark"));
+    assert_eq!(started, "before", "the running version, sorted first");
 }
 
 /// Verifies: REQ-BOOT-216. Technique: scenario. Oracle: observation.
@@ -272,6 +432,8 @@ fn atomos_test_of_a_disk_of_two_versions_tests_the_one_systemd_boot_starts() {
                 image_version: Some(EARLIER),
                 version_id: "1",
                 word: "before",
+                machine: None,
+                signed: Signed::AsBuilt,
             },
         ),
     );
@@ -394,8 +556,14 @@ fn laid_out<'a>(at: &Path, pair: &Pair<'a>) -> (PathBuf, &'a str) {
         )
     };
     let (own, copy) = (place(pair.own.name), place(pair.copy.name));
-    let first = signed_as_built(at, &restated(&tested, &pair.own));
-    let second = signed_as_built(at, &restated(&tested, &pair.copy));
+    let signed = |written: &Written<'_>| {
+        let restated = restated(&tested, written);
+        match written.signed {
+            Signed::AsBuilt => signed_as_built(at, &restated),
+            Signed::Alone => signed_by_db(&at.join("keys"), restated),
+        }
+    };
+    let (first, second) = (signed(&pair.own), signed(&pair.copy));
     let disk = at.join("ranked.qcow2");
     let kept = at.join("copy.efi");
     std::fs::write(&kept, &second).expect("the copy kept beside the disk");
@@ -469,7 +637,8 @@ fn word_told(said: &str) -> Option<&str> {
 }
 
 /// `tested`, a test image, laid out again with its `.osrel`'s
-/// `IMAGE_VERSION` and `VERSION_ID` as `written` says and its command line
+/// `IMAGE_VERSION` and `VERSION_ID` as `written` says -- and the machine's
+/// name as its `IMAGE_ID` where `written` names one -- and its command line
 /// told by `written`'s word -- every other section of its base its own,
 /// byte for byte; its profiles and its policy are given it again as it is
 /// signed ([`signed_as_built`]).
@@ -495,6 +664,10 @@ fn restated(tested: &[u8], written: &Written<'_>) -> Vec<u8> {
         })
         .collect();
     assert_eq!(said, (true, true), "the image's os-release:\n{release}");
+    let release = match written.machine {
+        Some(machine) => format!("{release}IMAGE_ID={machine}\n"),
+        None => release,
+    };
     let line = std::str::from_utf8(carried(Section::Cmdline)).expect("a command line of text");
     let line = format!("{} {TOLD}{}", line.trim_end(), written.word);
     let payloads: Vec<Payload<'_>> = [

@@ -1767,3 +1767,211 @@ fn every_profile_of_an_image_s_uki_says_its_id_and_title_and_nothing_more() {
         );
     }
 }
+
+/// What the `identity` module says of an image of the machine `name`, as it
+/// writes `/usr/lib/os-release` (decision 0300, point 11): atomos's name
+/// and ID, the release that built it, and the machine's name as
+/// `IMAGE_ID`.
+fn identity_of(name: &str) -> String {
+    let release = atomos_config::os_release::VERSION;
+    format!(
+        "NAME=\"{0}\"\nID={0}\nVERSION_ID={release}\nPRETTY_NAME=\"{1}\"\nIMAGE_ID={name}\n",
+        atomos_config::os_release::NAME,
+        atomos_config::os_release::pretty_name(release)
+    )
+}
+
+/// The UKI a build makes of the machine `name` at `version`: the image's
+/// `os-release` the identity module's ([`identity_of`]), its version
+/// stamped as the build stamps it ([`deliver::stated`]), laid out as
+/// every image's UKI is -- unsigned, as signing changes no section.
+fn machine_s(name: &str, version: &str) -> Vec<u8> {
+    let mut image = bootable(CAPABLE);
+    image
+        .write("/usr/lib/os-release", identity_of(name).as_bytes(), 0o644)
+        .expect("what it says it is");
+    deliver::stated(&mut image, version, None).expect("its version stated");
+    uki(&image, b"the root", false).expect("an image")
+}
+
+/// The menu systemd-boot makes of an ESP an update left -- `running`, the
+/// version that runs, counting no boots, and `newer` put in place beside it
+/// on trial, three tries to count, as the writer names it -- each entry by
+/// the version its `.osrel` says and its profile, in the menu's order
+/// (`atomos_image::read::menu_of`, the one model of the menu).
+fn menu_of_an_update(running: (&[u8], &str), newer: (&[u8], &str)) -> Vec<(String, u32)> {
+    let images = atomos_image::disk::BOOT_IMAGES;
+    let named = [
+        atomos_image::disk::boot_image(running.1),
+        format!(
+            "{images}/{}+3-0.efi",
+            atomos_image::disk::version_name(newer.1)
+        ),
+    ];
+    let files = [(named[0].as_str(), running.0), (named[1].as_str(), newer.0)];
+    let menu = atomos_image::read::menu_of(&files);
+    assert!(
+        matches!(
+            atomos_image::boot_entries::started(&menu, |_, _| false),
+            Ok(Some(_))
+        ),
+        "a first entry the directory's order does not decide"
+    );
+    menu.into_iter()
+        .map(|entry| (entry.version.unwrap_or_default(), entry.profile))
+        .collect()
+}
+
+/// A machine's name as an operator writes one (S-NAME-1): a letter, then
+/// letters, digits and hyphens, not ending in a hyphen.
+const NAMED: &str = "[a-z]([a-z0-9-]{0,14}[a-z0-9])?";
+
+proptest::proptest! {
+    // Fewer than the tier's count: each case lays out six UKIs, a pair
+    // for each of three orders of the names, and the names' classes --
+    // before, after and the same -- are few.
+    #![proptest_config(atomos_testkit::properties::with_cases(24))]
+
+    /// Verifies: REQ-BOOT-257, REQ-BOOT-18. Technique: property. Oracle: invariant. Escape: ESC-21.
+    #[test]
+    fn a_machine_s_newer_version_starts_first_and_the_one_before_next_whatever_it_is_named(
+        one in NAMED,
+        other in NAMED,
+        before in 0u64..4_000_000_000,
+        later in 1u64..100_000_000,
+    ) {
+        // Two versions of a machine, the newer put in place
+        // by an update, of any two names -- each as the version before and
+        // as the newer, so that a rename to a name later in the alphabet
+        // and one to an earlier are both reached, and one name kept.
+        // Oracle: the newer system first, the one before next, and every
+        // version's atomos Setup after both, whatever the names.
+        let moment = |seconds: u64| {
+            atomos_engine::moment::versioned(
+                std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds),
+            )
+        };
+        let (running, newer) = (moment(before), moment(before + later * 60));
+        for (was, is) in [(&one, &other), (&other, &one), (&one, &one)] {
+            let menu = menu_of_an_update(
+                (&machine_s(was, &running), &running),
+                (&machine_s(is, &newer), &newer),
+            );
+            proptest::prop_assert_eq!(
+                &menu[..2],
+                &[(newer.clone(), 0), (running.clone(), 0)][..],
+                "{} renamed {}: {:?}", was, is, menu
+            );
+            proptest::prop_assert!(
+                menu[2..].iter().all(|(_, profile)| *profile == atomos_image::pcr::SETUP_PROFILE),
+                "{:?}", menu
+            );
+            proptest::prop_assert_eq!(menu.len(), 4);
+        }
+    }
+}
+
+/// Verifies: REQ-BOOT-257. Technique: partition. Oracle: specification. Escape: ESC-21.
+#[test]
+fn a_sort_key_of_the_machine_s_name_would_start_a_machine_renamed_later_on_its_old_version() {
+    // The breaker of the property above: the UKIs' `.osrel`
+    // the image's own `os-release` as it is, the machine's name its
+    // `IMAGE_ID` and so the sort key, as every image's was -- the test
+    // laptop's, renamed from `laptop` to `qa-hp650g10`: its old version
+    // first, before the newer, which would never start by itself.
+    let release =
+        |name: &str, version: &str| format!("{}IMAGE_VERSION={version}\n", identity_of(name));
+    let (running, newer) = ("20261228t2118z", "20261229t2352z");
+    let keyed =
+        |name: &str, version: &str| atomos_testkit::uki::with_release(&release(name, version), "");
+    let menu = menu_of_an_update(
+        (&keyed("laptop", running), running),
+        (&keyed("qa-hp650g10", newer), newer),
+    );
+    assert_eq!(menu[0], (running.to_owned(), 0), "{menu:?}");
+    // The same images as the build lays them out: the newer first.
+    let menu = menu_of_an_update(
+        (&machine_s("laptop", running), running),
+        (&machine_s("qa-hp650g10", newer), newer),
+    );
+    assert_eq!(menu[0], (newer.to_owned(), 0), "{menu:?}");
+    // And the image's own os-release keeps the machine's name, for
+    // whoever on the running system asks which machine it is; the UKI's
+    // says the one sort key instead.
+    let shipped = machine_s("qa-hp650g10", newer);
+    let said = String::from_utf8(
+        carried(&shipped, Section::OsRelease)
+            .expect("the system's")
+            .to_vec(),
+    )
+    .expect("text");
+    assert!(!said.contains("IMAGE_ID"), "{said}");
+    let system = atomos_image::boot_entries::of_uki("atomos_1.efi", &shipped)
+        .into_iter()
+        .next()
+        .expect("the system's entry");
+    assert_eq!(
+        system.sort_key.as_deref(),
+        Some(deliver::SORT_KEY),
+        "{said}"
+    );
+    // Titled as the image is, `atomos <release>`.
+    assert_eq!(
+        system.title,
+        Some(atomos_config::os_release::pretty_name(
+            atomos_config::os_release::VERSION
+        )),
+        "{said}"
+    );
+    assert!(said.contains(&format!("IMAGE_VERSION={newer}\n")), "{said}");
+}
+
+/// Verifies: REQ-INSTALL-91, REQ-BOOT-257. Technique: partition. Oracle: specification.
+#[test]
+fn an_installer_medium_s_menu_ranks_its_machines_in_the_project_s_order_whatever_their_names() {
+    // The medium's entries are its `.conf` files, each sorted by its place
+    // in the project (`sort-key atomos-001` onwards), and the machines'
+    // UKIs lie under `EFI/atomos/<machine>/`, which systemd-boot makes no
+    // entry of: the one sort key of every image's system changes nothing
+    // of its menu. Machines named against the alphabet, the first the
+    // latest name.
+    let version = "20261229t2352z";
+    let machines = ["zz-last", "mm", "aa-first"];
+    let ukis: Vec<Vec<u8>> = machines
+        .iter()
+        .map(|machine| machine_s(machine, version))
+        .collect();
+    let carried: Vec<atomos_image::installer::Carried<'_>> = machines
+        .iter()
+        .zip(&ukis)
+        .map(|(machine, uki)| atomos_image::installer::Carried {
+            machine,
+            uki,
+            version,
+            loader: b"MZ, systemd-boot",
+            settings: b"",
+            image: 0,
+            verity: 0,
+        })
+        .collect();
+    let menu = atomos_image::installer::Menu::of(&carried);
+    let paths: Vec<(String, String)> = machines
+        .iter()
+        .map(|machine| {
+            (
+                atomos_image::installer::boot_image(machine, version),
+                atomos_image::installer::entry(machine),
+            )
+        })
+        .collect();
+    let mut files: Vec<(&str, &[u8])> = Vec::new();
+    for (((uki_path, entry_path), uki), entry) in paths.iter().zip(&ukis).zip(&menu.entries) {
+        files.push((uki_path, uki));
+        files.push((entry_path, entry.as_bytes()));
+    }
+    let ranked: Vec<String> = atomos_image::read::menu_of(&files)
+        .into_iter()
+        .map(|entry| entry.file)
+        .collect();
+    assert_eq!(ranked, ["zz-last.conf", "mm.conf", "aa-first.conf"]);
+}
