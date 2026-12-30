@@ -2,12 +2,9 @@
 
 //! A symbolic icon's SVG as its outlines, read as GTK 4.18 draws a
 //! symbolic icon (`gtk_make_symbolic_pixbuf_from_data`), by atomos's one
-//! XML reader (`atomos-xml`) and kurbo's path data and shapes.
-//!
-//! kurbo is the one reader of path data the tree has, as pdf-font reads
-//! its outlines with it. It is a debt: kurbo leaves with the processor's
-//! drawing, and block geometryadopt, which brings atomos's own geometry,
-//! carries this reader onto it, so that no second way stays.
+//! XML reader (`atomos-xml`), the one reader of SVG's path data
+//! (`atomos-svg`) and the one plane geometry (`atomos-geometry`, decision
+//! 0423 point 5), whose shapes and transforms these are.
 //!
 //! GTK lays a style sheet over the file: every `rect`, `circle` and `path`
 //! is filled, whatever its own fill says, and a shape of the class
@@ -48,14 +45,14 @@
 //! A design of a side that is no whole pixel -- a few of Adwaita's legacy
 //! icons are 16.007 pixels high -- is drawn into the nearest whole side,
 //! as GTK draws an icon into the size it is asked for. An arc of path data
-//! is made cubic curves by kurbo, within a tenth of a unit of the file's
-//! own coordinates.
+//! is made cubic curves by `atomos-svg`, within a tenth of a unit of the
+//! file's own coordinates.
 
 use std::path::Path;
 
+use atomos_geometry::{Affine, BezPath, Circle, Ellipse, PathEl, Rect, RoundedRect, Shape as _};
 use atomos_icon_pack::{FillRule, Layer, Point, Role, Segment, Symbolic, UNITS_PER_PIXEL};
 use atomos_xml::{Bounds, Element, Spaces};
-use kurbo::{Affine, BezPath, Circle, Ellipse, PathEl, Rect, RoundedRect, Shape as _};
 
 use super::Error;
 
@@ -739,8 +736,7 @@ fn outline(shape: &Element<Space>) -> Result<Option<BezPath>, String> {
             if data.trim().is_empty() {
                 return Ok(None);
             }
-            BezPath::from_svg(data)
-                .map_err(|error| format!("its path data: {}", atomos_error::said(&error)))?
+            path_data(data)?
         }
         "rect" => {
             let (x, y, width, height) = (at("x")?, at("y")?, at("width")?, at("height")?);
@@ -783,6 +779,30 @@ fn outline(shape: &Element<Space>) -> Result<Option<BezPath>, String> {
     Ok(Some(path))
 }
 
+/// The tolerance an arc of path data is made cubic curves within, in the
+/// file's own coordinates.
+const ARC_TOLERANCE: f64 = 0.1;
+
+/// The bound a symbolic icon's path data is read and made a path within:
+/// a work unit a command and an element, and their bytes. A design of the
+/// theme's holds some hundred commands; a path past this is no icon.
+const PATH_DATA: atomos_budget::Limits = atomos_budget::Limits {
+    bytes: 1 << 24,
+    work: 1 << 20,
+};
+
+/// `data`, a `d` attribute, read whole and made a path: a refusal, even
+/// past commands SVG 2 would draw before it, refuses the icon.
+fn path_data(data: &str) -> Result<BezPath, String> {
+    let budget = atomos_budget::Budget::new(PATH_DATA);
+    let read = atomos_svg::read(data, &budget)
+        .map_err(|error| format!("its path data: {}", atomos_error::said(&error)))?;
+    let (path, _bytes) = read
+        .converted(ARC_TOLERANCE, &budget)
+        .map_err(|error| format!("its path data: {}", atomos_error::said(&error)))?;
+    Ok(path)
+}
+
 /// `alpha`, from nought to one, as a byte.
 #[expect(
     clippy::cast_possible_truncation,
@@ -795,7 +815,7 @@ fn byte(alpha: f64) -> u8 {
 
 /// The segments of `outline`, in units of a design pixel.
 fn segments(outline: &BezPath) -> Result<Vec<Segment>, &'static str> {
-    let point = |point: kurbo::Point| -> Result<Point, &'static str> {
+    let point = |point: atomos_geometry::Point| -> Result<Point, &'static str> {
         Ok(Point {
             x: units(point.x)?,
             y: units(point.y)?,

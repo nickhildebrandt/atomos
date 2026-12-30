@@ -22,7 +22,7 @@
 //! build a list larger than the budget stops where it is.
 
 use atomos_budget::{Exhausted, Reservation};
-use atomos_paint::kurbo::{Affine, BezPath};
+use atomos_geometry::{Affine, BezPath};
 use atomos_paint::list::colour::ColourSpace;
 use atomos_paint::list::{
     Blend, DisplayList, FillRule, Group, Item, Kind, NESTING, Provenance, SoftMask,

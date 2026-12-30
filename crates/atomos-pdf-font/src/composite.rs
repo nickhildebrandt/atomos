@@ -34,6 +34,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use atomos_geometry::Vec2;
 use atomos_pdf_syntax::diagnostic::{Code, Diagnostic};
 use atomos_pdf_syntax::object::keys::{
     BASE_FONT, CID_TO_GID_MAP, CIDSYSTEMINFO, DESCENDANT_FONTS, DW, DW2, ENCODING, FONT_DESC,
@@ -41,7 +42,6 @@ use atomos_pdf_syntax::object::keys::{
     SUPPLEMENT, USE_CMAP, W, W2,
 };
 use atomos_pdf_syntax::object::{self, Array, Dictionary, Name, Object, Stream};
-use kurbo::Vec2;
 
 use crate::cmap::{BfString, CMap, CMapName, CharacterCollection, Cid, CidFamily, WritingMode};
 use crate::descriptor::Described;
