@@ -15,7 +15,9 @@
 //! version before. On a member of a cluster, a pod that asks for
 //! `RuntimeDefault` runs under k3s's containerd's profile, and the kernel
 //! holds no profile but that and the image's enforced one (the review's
-//! decision 1, 2026-12-30; measurement 0400).
+//! decision 1, 2026-12-30; measurement 0400). And the observer of overlaps,
+//! a named exception of D-20261230-1133, measured in a pair of starts of
+//! the linked example's Berlin gateway, enforced and not.
 
 #![expect(
     clippy::print_stderr,
@@ -24,7 +26,9 @@
 
 use atomos_program_manifest::facts::{PARSER, POLICY_PROFILES, PROFILES};
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_testkit::qemu::{
+    asked, booted_from, card, credential, described, enclosing, plain, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{THE_FLAGSHIP_ATTACKS, atomos_test_told};
@@ -578,6 +582,230 @@ fn what_loading_an_enforced_profile_costs_the_boot_is_measured_in_pairs() {
                 .power_off(Timeout::Boot.duration())
                 .unwrap_or_else(|why| panic!("{why}"));
         }
+    }
+}
+
+/// The observer of overlaps, which runs where a leased way out sits beside
+/// a tunnel that carries prefixes: the first unit to join the enforced list
+/// beside the loader's own, a named exception of D-20261230-1133.
+const OVERLAP: &str = atomos_config::schema::networks::OVERLAP_UNIT;
+
+/// The linked example's Berlin gateway, as the paired boots start it: its
+/// way out leased, both links ending on it, so that the observer runs; and
+/// root let in over SSH from its network, by the key its build makes.
+const BERLIN: &str = "gw-berlin.atomos.yaml";
+
+/// Root over SSH on Berlin's network, added to the gateway for the paired
+/// boots alone: how the test reads systemd's moments of the start.
+const BERLIN_ROOT_OVER_SSH: &str =
+    "\nssh:\n  reachable_from: [lan-ber]\n  users:\n    - user: root\n      keys: [generate]\n";
+
+/// Where Berlin's gateway stands on its network, which it provides: the
+/// first address of the range its project gives `lan-ber`.
+fn on_lan_ber() -> atomos_qemu::machine::StaticAddress {
+    atomos_qemu::machine::StaticAddress::new(std::net::Ipv4Addr::new(192, 168, 38, 1), 24)
+        .expect("an address QEMU's network can stand beside")
+}
+
+/// The linked project copied into `at` with its vault, Berlin's gateway
+/// given root over SSH -- acknowledged -- and built for a test: the
+/// project's directory, and the gateway's own passphrase.
+fn berlin_built(at: &std::path::Path) -> (std::path::PathBuf, String) {
+    let project = with_its_vault(
+        crate::acceptance::projects::LINKED,
+        &[
+            atomos_config::project::FILE,
+            BERLIN,
+            "gw-hamburg.atomos.yaml",
+            "gw-munich.atomos.yaml",
+        ],
+        &at.join("linked"),
+    );
+    let configuration = project.join(BERLIN);
+    let fixture = std::fs::read_to_string(&configuration).expect("the fixture");
+    std::fs::write(&configuration, format!("{fixture}{BERLIN_ROOT_OVER_SSH}"))
+        .expect("the gateway, given root over SSH");
+    crate::common::administrator::acknowledging(
+        &project,
+        BERLIN,
+        &[crate::common::administrator::Acknowledged {
+            warning: "root-over-ssh",
+            because: "the test reads systemd's moments of the start as root, by the key its build made",
+        }],
+    );
+    crate::acceptance::building::signing_keys(&project.join("keys"));
+    crate::acceptance::building::built_answering(
+        &project,
+        &configuration.display().to_string(),
+        (true, None),
+        &[PASSPHRASE],
+    );
+    let own = crate::acceptance::kept::vault_secret(&project, "machines/gw-berlin/passphrase");
+    (project, own)
+}
+
+/// Berlin's gateway built in `project` started from its disk, with what
+/// QEMU keeps of this start in `workspace`: on its own network, where its
+/// SSH is forwarded, and on QEMU's own as its way out, whose DHCP leases it
+/// an address. The machine and the port its SSH is reached at.
+fn berlin_started(
+    project: &std::path::Path,
+    workspace: &std::path::Path,
+    own: &str,
+) -> (atomos_testkit::qemu::Machine, u16) {
+    let vault = crate::acceptance::kept::machine_vault(project, "gw-berlin");
+    std::fs::create_dir_all(workspace).expect("a directory for the start");
+    crate::acceptance::kept::with_ssh_forwarded_to(Some(on_lan_ber()), |network| {
+        atomos_testkit::qemu::Machine::start(
+            &crate::acceptance::building::enrolled_firmware(&project.join("keys"), project),
+            workspace,
+            &crate::acceptance::building::on_what_it_needs(
+                project,
+                atomos_qemu::machine::Machine {
+                    disks: vec![booted_from(&crate::acceptance::building::started_from(
+                        project,
+                    ))],
+                    cards: vec![
+                        card("52:54:00:00:38:01", Some(0x10), network),
+                        card(
+                            "52:54:00:00:38:02",
+                            Some(0x11),
+                            atomos_qemu::machine::Network::User {
+                                forwards: vec![],
+                                address: None,
+                            },
+                        ),
+                    ],
+                    // Beside its passphrase, the image's key the stand-in for
+                    // atomos Setup installs its vault with at the first start
+                    // (D-20261224-0120).
+                    credentials: vec![
+                        credential("atomos.vault", own),
+                        crate::acceptance::building::setup_credential(project, &vault, own),
+                    ],
+                    ports: vec![asked(workspace)],
+                    directory: enclosing(&[project, workspace]),
+                    ..described(workspace)
+                },
+            ),
+        )
+    })
+}
+
+/// What the paired boots lay for the boot with the observer unenforced:
+/// its loader running nothing, and the unit naming no profile -- as
+/// [`unenforced`] lays them for the ARC's sizing unit.
+fn overlap_unenforced() -> Vec<Laid> {
+    let loader = atomos_config::expectations::profile_loader_unit(OVERLAP);
+    vec![
+        Laid::file(
+            &format!("/etc/systemd/system/{loader}.d/50-atomos-measured.conf"),
+            0o644,
+            b"[Service]\nExecStart=\nExecStart=/bin/true\n".to_vec(),
+        )
+        .expect("a place"),
+        Laid::file(
+            &format!("/etc/systemd/system/{OVERLAP}.d/50-atomos-measured.conf"),
+            0o644,
+            b"[Service]\nAppArmorProfile=\n".to_vec(),
+        )
+        .expect("a place"),
+    ]
+}
+
+/// Measures: what loading the observer of overlaps' enforced profile costs
+/// the start of the machine it runs on (D-20261230-1133 as amended
+/// 2026-12-30 18:50: its paired-boot run; measurement 0576). Technique: one build of the
+/// linked example's Berlin gateway, started once as built and once with
+/// the profile's loading taken out ([`overlap_unenforced`]). Enforced, the
+/// observer's claims hold -- its profile enforced, loaded before it, the
+/// unit running -- and nothing is refused; unenforced, its profile is not
+/// enforced and the unit runs all the same. Printed as `MEASURED overlap`:
+/// the way, the loader's run, when the unit, the local file systems and
+/// the machine's start were reached, in microseconds of the boot.
+#[test]
+#[ignore = "a measurement: run it with --ignored when the observer of overlaps' enforced profile is asked to show what it costs a start (D-20261230-1133)"]
+fn what_the_observer_of_overlaps_profile_costs_the_start_is_measured_in_a_pair() {
+    let at = workspace();
+    let (project, own) = berlin_built(&at);
+    let configuration = project.join(BERLIN);
+    let unenforced = overlap_unenforced();
+    let loader = atomos_config::expectations::profile_loader_unit(OVERLAP);
+    let profile = OVERLAP.trim_end_matches(".service");
+    let claims = [
+        format!("hardening:apparmor/enforced/{profile}"),
+        format!("hardening:apparmor/loaded_before/{OVERLAP}"),
+        format!("hardening:running/{OVERLAP}"),
+    ];
+    for (way, laid) in [("enforced", &[][..]), ("unenforced", &unenforced[..])] {
+        crate::acceptance::building::laying(&project, &configuration, laid);
+        let (mut machine, port) = berlin_started(&project, &at.join(way), &own);
+        let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+        // Enforced, every claim of the observer's holds; unenforced, its
+        // profile is not, and the unit runs all the same.
+        let held = |claim: &str| said.contains(&format!("TESTD ok {claim} "));
+        if way == "enforced" {
+            for claim in &claims {
+                assert!(held(claim), "{claim} did not hold:\n{}", tail(&said));
+            }
+        } else {
+            assert!(!held(&claims[0]), "{way}: {}:\n{}", claims[0], tail(&said));
+            assert!(held(&claims[2]), "{way}: {}:\n{}", claims[2], tail(&said));
+        }
+        let root = project.join("keys/ssh-root");
+        root_logs_in(&machine, port, &root);
+        let unit = properties_of(
+            (port, &root),
+            OVERLAP,
+            &[
+                "ActiveState",
+                "AppArmorProfile",
+                "ActiveEnterTimestampMonotonic",
+            ],
+        );
+        assert_eq!(
+            (
+                unit["ActiveState"].as_str(),
+                unit["AppArmorProfile"].as_str()
+            ),
+            ("active", if way == "enforced" { profile } else { "" }),
+            "{way}: {OVERLAP}: {unit:?}"
+        );
+        if way == "enforced" {
+            let denied = as_root(
+                port,
+                &root,
+                "journalctl --boot --no-pager --output=cat | grep -F 'apparmor=\"DENIED\"' || true",
+            );
+            assert!(
+                denied.trim().is_empty(),
+                "AppArmor refused something in the boot:\n{denied}"
+            );
+        }
+        let ran = properties_of(
+            (port, &root),
+            &loader,
+            &[
+                "ExecMainStartTimestampMonotonic",
+                "ExecMainExitTimestampMonotonic",
+            ],
+        );
+        let reached = |unit: &str| {
+            properties_of((port, &root), unit, &["ActiveEnterTimestampMonotonic"])
+                ["ActiveEnterTimestampMonotonic"]
+                .clone()
+        };
+        eprintln!(
+            "MEASURED overlap {way} loader {} {} unit {} local-fs {} multi-user {}",
+            ran["ExecMainStartTimestampMonotonic"],
+            ran["ExecMainExitTimestampMonotonic"],
+            unit["ActiveEnterTimestampMonotonic"],
+            reached("local-fs.target"),
+            reached("multi-user.target"),
+        );
+        machine
+            .power_off(Timeout::Boot.duration())
+            .unwrap_or_else(|why| panic!("{why}"));
     }
 }
 
