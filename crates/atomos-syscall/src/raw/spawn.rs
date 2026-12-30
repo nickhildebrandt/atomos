@@ -5,8 +5,8 @@
 //! rustix starts no program (decision 0139).
 //!
 //! A program started as a child: the C library's `pidfd_spawn(3)`, the
-//! descriptor actions its child takes before it executes the program, and
-//! the signal state it starts with.
+//! descriptor actions its child takes before it executes the program, the
+//! signal state it starts with, and the process group it starts in.
 
 use std::ffi::CStr;
 use std::os::fd::{FromRawFd as _, OwnedFd};
@@ -38,11 +38,16 @@ unsafe extern "C" {
     ) -> libc::c_int;
 }
 
-/// What the child does to its table of descriptors before it executes the
-/// program, in order: `dup2(2)`, `close(2)`, and every descriptor from a
-/// number on closed (`close_range(2)`).
+/// What the child does before it executes the program, in order: the
+/// terminal's foreground given to its process group (`tcsetpgrp(3)`), and to
+/// its table of descriptors `dup2(2)`, `close(2)`, and every descriptor from
+/// a number on closed (`close_range(2)`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum FileAction {
+    /// The terminal at this number made the foreground of the child's
+    /// group, with every signal blocked: a child of a background group is
+    /// not stopped by `SIGTTOU` for it.
+    Foreground(libc::c_int),
     /// `from` copied to `to`, which loses close-on-exec.
     Duplicate {
         /// The child's descriptor copied.
@@ -76,6 +81,9 @@ impl FileActions {
             // the C library checks each number before it records it.
             returned(unsafe {
                 match *action {
+                    FileAction::Foreground(terminal) => {
+                        libc::posix_spawn_file_actions_addtcsetpgrp_np(pointer, terminal)
+                    }
                     FileAction::Duplicate { from, to } => {
                         libc::posix_spawn_file_actions_adddup2(pointer, from, to)
                     }
@@ -100,26 +108,31 @@ impl Drop for FileActions {
 }
 
 /// `posix_spawnattr_t`, initialised to the child's signal state -- no
-/// signal blocked, every signal's action the default -- and destroyed when
-/// dropped (SC-13).
+/// signal blocked, the signals of a set at their default -- and its process
+/// group, and destroyed when dropped (SC-13).
 struct Attributes(libc::posix_spawnattr_t);
 
 impl Attributes {
-    /// The attributes a child of atomos's starts with.
-    fn clean() -> Result<Self, Errno> {
+    /// The attributes a child of atomos's starts with: no signal blocked,
+    /// those of `defaulted` at their default, in the process group `group`
+    /// -- a new one it leads for nought -- where one is given.
+    fn clean(group: Option<libc::pid_t>, defaulted: &libc::sigset_t) -> Result<Self, Errno> {
         let mut raw: libc::posix_spawnattr_t = zeroed();
         // SAFETY: SC-13 -- as `FileActions::of`.
         returned(unsafe { libc::posix_spawnattr_init(&raw mut raw) })?;
         let mut owned = Self(raw);
         let mut none: libc::sigset_t = zeroed();
-        let mut every: libc::sigset_t = zeroed();
-        // SAFETY: SC-4 -- two `sigset_t`s the calls fill, borrowed for them;
-        // they cannot fail for a valid pointer.
+        // SAFETY: SC-4 -- a `sigset_t` the call fills, borrowed for it; it
+        // cannot fail for a valid pointer.
         unsafe {
             libc::sigemptyset(&raw mut none);
-            libc::sigfillset(&raw mut every);
         }
-        let flags = libc::POSIX_SPAWN_SETSIGMASK | libc::POSIX_SPAWN_SETSIGDEF;
+        let grouped = if group.is_some() {
+            libc::POSIX_SPAWN_SETPGROUP
+        } else {
+            0
+        };
+        let flags = libc::POSIX_SPAWN_SETSIGMASK | libc::POSIX_SPAWN_SETSIGDEF | grouped;
         let flags = libc::c_short::try_from(flags).map_err(|_| Errno::INVAL)?;
         // SAFETY: SC-13 -- the initialised object, owned here; the sets are
         // read, borrowed for the calls.
@@ -130,9 +143,13 @@ impl Attributes {
             ))?;
             returned(libc::posix_spawnattr_setsigdefault(
                 &raw mut owned.0,
-                &raw const every,
+                defaulted,
             ))?;
             returned(libc::posix_spawnattr_setflags(&raw mut owned.0, flags))?;
+            returned(libc::posix_spawnattr_setpgroup(
+                &raw mut owned.0,
+                group.unwrap_or(0),
+            ))?;
         }
         Ok(owned)
     }
@@ -157,7 +174,10 @@ fn vector(strings: &[&CStr]) -> Vec<*mut libc::c_char> {
 
 /// `pidfd_spawn(3)`: the program at `path` started as a child with
 /// `arguments` and `environment` alone, after `actions`, with no signal
-/// blocked and every one at its default; a pidfd of it, close-on-exec.
+/// blocked and those of `defaulted` at their default, in the process group
+/// `group` --
+/// a new one it leads for nought -- where one is given; a pidfd of it,
+/// close-on-exec.
 ///
 /// The one function here that makes several calls: the C library's two
 /// objects are initialised, filled, handed to the call and destroyed, a
@@ -167,9 +187,11 @@ pub(crate) fn spawn(
     arguments: &[&CStr],
     environment: &[&CStr],
     actions: &[FileAction],
+    group: Option<libc::pid_t>,
+    defaulted: &libc::sigset_t,
 ) -> Result<OwnedFd, Errno> {
     let actions = FileActions::of(actions)?;
-    let attributes = Attributes::clean()?;
+    let attributes = Attributes::clean(group, defaulted)?;
     let arguments = vector(arguments);
     let environment = vector(environment);
     let mut pidfd: libc::c_int = -1;
@@ -177,8 +199,9 @@ pub(crate) fn spawn(
     // call; SC-13 for the two initialised objects, borrowed; SC-2 -- every
     // descriptor an action names is the child's copy of one the caller
     // borrows for this call, and the actions act on the child's table
-    // alone, never on this process's; SC-5 for the pidfd, which the C
-    // library writes on success alone.
+    // alone, never on this process's -- the terminal's foreground is the
+    // child's group's, its own; SC-5 for the pidfd, which the C library
+    // writes on success alone.
     returned(unsafe {
         pidfd_spawn(
             &raw mut pidfd,
@@ -223,13 +246,15 @@ mod tests {
     /// Verifies: SC-13
     #[test]
     fn an_action_on_a_negative_number_is_refused_before_any_child() {
+        let every = crate::signal::SignalSet::every().raw().expect("a set");
         for action in [
+            FileAction::Foreground(-1),
             FileAction::Duplicate { from: -1, to: 3 },
             FileAction::Close(-1),
             FileAction::CloseFrom(-1),
         ] {
             assert_eq!(
-                spawn(c"/bin/true", &[c"true"], &[], &[action]).map(drop),
+                spawn(c"/bin/true", &[c"true"], &[], &[action], None, &every).map(drop),
                 Err(Errno::BADF),
                 "{action:?}"
             );
