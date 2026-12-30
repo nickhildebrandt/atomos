@@ -12,10 +12,18 @@
 //! clear to the end of the screen -- and a clock. Every line is cut a column
 //! short of the terminal's width, so that none of them wraps and the board
 //! is always as many rows as it has lines.
+//!
+//! Where nothing is drawn, the same clock keeps the running steps' time for
+//! a log: a step still running after thirty seconds is said there, its
+//! place, its name and how long it has run, and again at each later bound
+//! ([`bound`]), so that a log of a run that hangs names the step that hangs
+//! (decision 0028, 2026-12-30; CLI-126). The clock runs only while the board
+//! has a step to keep the time of: a display with none starts no thread and
+//! wakes nobody.
 
 use std::fmt::Write as _;
 use std::io::Write;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -25,6 +33,73 @@ use crate::look::{self, Look};
 /// How often the indicator and the times move.
 const TICK: Duration = Duration::from_millis(100);
 
+/// The bounds a step that still runs is said at where nothing is drawn,
+/// counted from its start: thirty seconds, a minute, two, four and eight.
+const BOUNDS: [Duration; 5] = [
+    Duration::from_secs(30),
+    Duration::from_mins(1),
+    Duration::from_mins(2),
+    Duration::from_mins(4),
+    LAST,
+];
+
+/// The last of [`BOUNDS`].
+const LAST: Duration = Duration::from_mins(8);
+
+/// How far apart the bounds after [`LAST`] are.
+const LATER: Duration = Duration::from_mins(10);
+
+/// The `passed`th bound of a running step, counting from nought: one of
+/// [`BOUNDS`], and after the last of them every [`LATER`] -- 18 min, 28 min
+/// -- so that a log of a healthy run stays as short as its finished steps,
+/// and one of a run that hangs grows by a line every ten minutes.
+fn bound(passed: usize) -> Duration {
+    BOUNDS.get(passed).copied().unwrap_or_else(|| {
+        // Past every one of them: the first after them is the first later.
+        let after = u32::try_from(passed.saturating_sub(BOUNDS.len() - 1)).unwrap_or(u32::MAX);
+        LAST.saturating_add(LATER.saturating_mul(after))
+    })
+}
+
+/// The time the board keeps, and whether a thread of the board's own turns
+/// it: the machine's monotonic clock, which it does ([`Clock::system`]); or,
+/// in a test, the test's own, which the test sets, and turns itself or
+/// leaves to the board's thread.
+#[derive(Clone)]
+pub(crate) struct Clock {
+    read: Arc<dyn Fn() -> Instant + Send + Sync>,
+    turns_itself: bool,
+}
+
+impl Clock {
+    /// The machine's monotonic clock, turned by the board's own thread.
+    pub(crate) fn system() -> Self {
+        Self {
+            read: Arc::new(Instant::now),
+            turns_itself: true,
+        }
+    }
+
+    /// A test's own clock: what `read` says, the board turned by its own
+    /// thread where `turns_itself`, and by the test alone
+    /// ([`Board::turn`]) where not.
+    #[cfg(test)]
+    pub(crate) fn of(
+        read: impl Fn() -> Instant + Send + Sync + 'static,
+        turns_itself: bool,
+    ) -> Self {
+        Self {
+            read: Arc::new(read),
+            turns_itself,
+        }
+    }
+
+    /// What the clock reads now.
+    pub(crate) fn now(&self) -> Instant {
+        (self.read)()
+    }
+}
+
 /// A line on the board, as [`Board::add`] answers it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Id(u64);
@@ -32,13 +107,16 @@ pub(crate) struct Id(u64);
 /// What a line on the board shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Line {
-    /// A running step: its place, its name, since when, and how many bytes of
-    /// how many it has moved, if it moves bytes.
+    /// A running step: its place, its name, since when, how many bytes of
+    /// how many it has moved, if it moves bytes -- and, where nothing is
+    /// drawn, how many of its bounds it has run past: each said, but those
+    /// a late turn of the clock passed at once, which it said once.
     Step {
         place: String,
         name: String,
         since: Instant,
         bytes: Option<(u64, u64)>,
+        passed: usize,
     },
     /// What the step above it is doing now.
     Doing(String),
@@ -47,8 +125,70 @@ pub(crate) enum Line {
 /// The board, drawn on a terminal, or nothing at all where there is none.
 pub(crate) struct Board {
     shared: Arc<Mutex<State>>,
-    stop: Arc<AtomicBool>,
-    ticker: Mutex<Option<JoinHandle<()>>>,
+    /// Whether it is drawn, and its clock: the state's, read without it.
+    drawn: bool,
+    clock: Clock,
+    /// The ticker, while the board has a line to move or a step to keep the
+    /// time of: started with the first and stopped with the last, so that a
+    /// display with none -- a test program's, a command that says only what
+    /// it found -- starts no thread and wakes nobody. Held while a line is
+    /// added or taken off, so that whether one runs follows the lines; taken
+    /// before the state, which the ticker takes alone.
+    ticker: Mutex<Option<Ticker>>,
+}
+
+/// The one thread that turns the board's clock: drawn, the next frame each
+/// [`TICK`]; where nothing is drawn, the line of each step that has run past
+/// its next bound, at that bound.
+struct Ticker {
+    /// Sent when a step is added, whose first bound may come before the one
+    /// waited for, and when a question gave the board back; dropped to stop
+    /// the thread, whose wait ends at once.
+    nudge: Sender<()>,
+    thread: JoinHandle<()>,
+}
+
+impl Ticker {
+    /// The thread started; none where the system gives none -- a limit of
+    /// its tasks reached -- for a status line is no reason to stop a
+    /// command: the board goes on unturned, and asks again with its next
+    /// line.
+    fn start(shared: Arc<Mutex<State>>) -> Option<Self> {
+        let (nudge, nudged) = std::sync::mpsc::channel::<()>();
+        std::thread::Builder::new()
+            .name("output-clock".to_owned())
+            .spawn(move || {
+                // An animation's period, or the bound a step will run past
+                // next: each a time that no event marks. Turned at it, or
+                // when nudged, until the board is done with it, which ends
+                // the wait at once.
+                let mut wait = locked(&shared).wait();
+                while nudged.recv_timeout(wait) != Err(RecvTimeoutError::Disconnected) {
+                    wait = locked(&shared).turn();
+                }
+            })
+            .ok()
+            .map(|thread| Self { nudge, thread })
+    }
+
+    /// Turned now: a step was added, or the board given back. A thread that
+    /// is gone has nothing to hear it.
+    fn nudged(&self) {
+        let _ = self.nudge.send(());
+    }
+
+    /// Stopped, and its thread ended: nothing of it writes after this.
+    fn stop(self) {
+        drop(self.nudge);
+        // A ticker that panicked has nothing left to write either.
+        let _ = self.thread.join();
+    }
+}
+
+/// The board's state, taken: nothing that holds it can panic, and a
+/// poisoned lock is still the state.
+fn locked(shared: &Mutex<State>) -> MutexGuard<'_, State> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl std::fmt::Debug for Board {
@@ -72,16 +212,19 @@ struct State {
     paused: bool,
     drawn: bool,
     look: Look,
+    clock: Clock,
     out: Box<dyn Write + Send>,
     width: Box<dyn Fn() -> usize + Send>,
 }
 
 impl Board {
-    /// A board on `out`, `width()` columns wide -- drawn when `drawn`, and
-    /// otherwise only ever the lines said above it.
+    /// A board on `out`, `width()` columns wide, keeping the time by `clock`
+    /// -- drawn when `drawn`, and otherwise only ever the lines said above
+    /// it and the running steps' bounds.
     pub(crate) fn new(
         drawn: bool,
         look: Look,
+        clock: Clock,
         out: Box<dyn Write + Send>,
         width: Box<dyn Fn() -> usize + Send>,
     ) -> Self {
@@ -93,50 +236,64 @@ impl Board {
             paused: false,
             drawn,
             look,
+            clock: clock.clone(),
             out,
             width,
         }));
-        let stop = Arc::new(AtomicBool::new(false));
-        let ticker = drawn.then(|| {
-            let (shared, stop) = (Arc::clone(&shared), Arc::clone(&stop));
-            std::thread::spawn(move || {
-                while !stop.load(Ordering::Acquire) {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "the indicator's next frame and the time it shows, drawn each \
-                                  tick: an animation's period, which no event marks"
-                    )]
-                    std::thread::sleep(TICK);
-                    let mut state = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                    if !state.paused && !state.lines.is_empty() {
-                        state.frame = state.frame.wrapping_add(1);
-                        state.draw();
-                    }
-                }
-            })
-        });
         Self {
             shared,
-            stop,
-            ticker: Mutex::new(ticker),
+            drawn,
+            clock,
+            ticker: Mutex::new(None),
         }
     }
 
+    fn ticker(&self) -> MutexGuard<'_, Option<Ticker>> {
+        self.ticker.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether a ticker runs now, for a test to read.
+    #[cfg(test)]
+    pub(crate) fn ticking(&self) -> bool {
+        self.ticker().is_some()
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
-        // Nothing that holds it can panic; a poisoned lock is still the state.
-        self.shared.lock().unwrap_or_else(PoisonError::into_inner)
+        locked(&self.shared)
+    }
+
+    /// What the board's clock reads now: the time a step begins and ends by.
+    pub(crate) fn now(&self) -> Instant {
+        self.clock.now()
+    }
+
+    /// Whether the board is drawn on a terminal.
+    pub(crate) fn drawn(&self) -> bool {
+        self.drawn
     }
 
     /// Put a line on the board: at its foot, or right under `after`.
     pub(crate) fn add(&self, line: Line, after: Option<Id>) -> Id {
-        let mut state = self.state();
-        let id = Id(state.next);
-        state.next += 1;
-        let at = after
-            .and_then(|after| state.lines.iter().position(|(id, _)| *id == after))
-            .map_or(state.lines.len(), |at| at + 1);
-        state.lines.insert(at, (id, line));
-        state.draw();
+        let mut ticker = self.ticker();
+        // Drawn, every line moves; where not, a step's time is kept.
+        let start = (self.drawn || matches!(line, Line::Step { .. })) && self.clock.turns_itself;
+        let id = {
+            let mut state = self.state();
+            let id = Id(state.next);
+            state.next += 1;
+            let at = after
+                .and_then(|after| state.lines.iter().position(|(id, _)| *id == after))
+                .map_or(state.lines.len(), |at| at + 1);
+            state.lines.insert(at, (id, line));
+            state.draw();
+            id
+        };
+        match ticker.as_ref() {
+            None if start => *ticker = Ticker::start(Arc::clone(&self.shared)),
+            // Its first bound may come before the one waited for.
+            Some(running) if start && !self.drawn => running.nudged(),
+            _ => {}
+        }
         id
     }
 
@@ -159,26 +316,35 @@ impl Board {
             .map(|(_, line)| line.clone())
     }
 
+    /// The clock turned by hand, as the ticker turns it: what a test with a
+    /// clock of its own does after it set the time.
+    #[cfg(test)]
+    pub(crate) fn turn(&self) -> Duration {
+        self.state().turn()
+    }
+
     /// Take a line off the board.
     pub(crate) fn remove(&self, id: Id) {
-        let mut state = self.state();
-        state.lines.retain(|(line, _)| *line != id);
-        state.draw();
+        let mut ticker = self.ticker();
+        let empty = {
+            let mut state = self.state();
+            state.lines.retain(|(line, _)| *line != id);
+            state.draw();
+            state.lines.is_empty()
+        };
+        if empty && let Some(running) = ticker.take() {
+            running.stop();
+        }
     }
 
     /// A line said above the board, once, as it is.
     pub(crate) fn above(&self, text: &str) {
-        let mut state = self.state();
-        let mut out = state.home();
-        out.push_str(text);
-        out.push('\n');
-        state.on_screen = 0;
-        state.write(&out);
-        state.draw();
+        self.state().above(text);
     }
 
     /// Do something with the board off the screen -- ask a question -- and
-    /// put it back afterwards.
+    /// put it back afterwards: nothing is drawn or said while it is asked,
+    /// and a step that ran past a bound meanwhile is said once it is back.
     pub(crate) fn suspended<R>(&self, work: impl FnOnce() -> R) -> R {
         {
             let mut state = self.state();
@@ -188,9 +354,15 @@ impl Board {
             state.write(&out);
         }
         let answer = work();
-        let mut state = self.state();
-        state.paused = false;
-        state.draw();
+        let ticker = self.ticker();
+        {
+            let mut state = self.state();
+            state.paused = false;
+            state.draw();
+        }
+        if let Some(running) = ticker.as_ref() {
+            running.nudged();
+        }
         answer
     }
 }
@@ -198,14 +370,9 @@ impl Board {
 impl Drop for Board {
     /// The ticker stops, and nothing of the board is left on the screen.
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-        let ticker = self
-            .ticker
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
+        let ticker = self.ticker().take();
         if let Some(ticker) = ticker {
-            let _ = ticker.join();
+            ticker.stop();
         }
         let mut state = self.state();
         let out = state.home();
@@ -230,6 +397,91 @@ impl State {
         out
     }
 
+    /// A line said above the board, once, as it is, and the board drawn
+    /// again under it.
+    fn above(&mut self, text: &str) {
+        let mut out = self.home();
+        out.push_str(text);
+        out.push('\n');
+        self.on_screen = 0;
+        self.write(&out);
+        self.draw();
+    }
+
+    /// The clock's turn, at the time it reads: drawn, the indicator's next
+    /// frame and the times; where nothing is drawn, the line of each step
+    /// that has run past its next bound -- none while a question has the
+    /// board. Answers how long until the next turn: [`State::wait`].
+    fn turn(&mut self) -> Duration {
+        let now = self.clock.now();
+        if self.drawn {
+            if !self.paused && !self.lines.is_empty() {
+                self.frame = self.frame.wrapping_add(1);
+                self.draw();
+            }
+            return self.wait();
+        }
+        if self.paused {
+            return self.wait();
+        }
+        let width = (self.width)();
+        let mut said = Vec::new();
+        for (_, line) in &mut self.lines {
+            let Line::Step {
+                place,
+                name,
+                since,
+                passed,
+                ..
+            } = line
+            else {
+                continue;
+            };
+            let ran = now.saturating_duration_since(*since);
+            // Past it, not at it: a step that ends at a bound says its end
+            // alone. A clock that turns late -- the process stopped, or
+            // starved of the processor -- says the time it reads once, and
+            // the bounds it missed not.
+            if ran <= bound(*passed) {
+                continue;
+            }
+            while ran > bound(*passed) {
+                *passed += 1;
+            }
+            said.push(running(self.look, place, name, ran, width));
+        }
+        for line in said {
+            self.above(&line);
+        }
+        self.wait()
+    }
+
+    /// How long until the clock's next turn, by the time it reads: drawn, a
+    /// [`TICK`]; where nothing is drawn, until the soonest bound of a
+    /// running step -- and while none runs, or a question has the board,
+    /// until it is nudged: [`Duration::MAX`], which a wait takes for no end.
+    fn wait(&self) -> Duration {
+        if self.drawn {
+            return TICK;
+        }
+        if self.paused {
+            return Duration::MAX;
+        }
+        let now = self.clock.now();
+        self.lines
+            .iter()
+            .filter_map(|(_, line)| match line {
+                Line::Step { since, passed, .. } => Some(
+                    since
+                        .checked_add(bound(*passed))
+                        .map_or(Duration::MAX, |at| at.saturating_duration_since(now)),
+                ),
+                Line::Doing(_) => None,
+            })
+            .min()
+            .unwrap_or(Duration::MAX)
+    }
+
     /// The board drawn again, as it is now.
     fn draw(&mut self) {
         if !self.drawn || self.paused {
@@ -239,10 +491,11 @@ impl State {
         // wraps.
         let width = (self.width)().saturating_sub(1);
         let spinner = look::SPINNER[self.frame % look::SPINNER.len()];
+        let now = self.clock.now();
         let lines: Vec<String> = self
             .lines
             .iter()
-            .map(|(_, line)| rendered(self.look, line, spinner, width))
+            .map(|(_, line)| rendered(self.look, line, spinner, now, width))
             .collect();
         let mut out = self.home();
         out.push_str(&lines.join("\n"));
@@ -262,16 +515,29 @@ impl State {
     }
 }
 
-/// A line as the terminal shows it, `width` columns at most.
-fn rendered(look: Look, line: &Line, spinner: &str, width: usize) -> String {
+/// The line a log is told a step that still runs by, once it has `ran` past
+/// a bound: its place, its name whole, and at the end of the line `still
+/// running after` and how long it has run, `width` wide -- as a finished
+/// step's line, with no mark, for it has not finished.
+fn running(look: Look, place: &str, name: &str, ran: Duration, width: usize) -> String {
+    look::spread(
+        &format!("   {} {name}", look.dim(place)),
+        &look.dim(&format!("still running after {}", look::duration(ran))),
+        width,
+    )
+}
+
+/// A line as the terminal shows it at `now`, `width` columns at most.
+fn rendered(look: Look, line: &Line, spinner: &str, now: Instant, width: usize) -> String {
     match line {
         Line::Step {
             place,
             name,
             since,
             bytes,
+            ..
         } => {
-            let took = look::duration(since.elapsed());
+            let took = look::duration(now.saturating_duration_since(*since));
             let right = match bytes {
                 Some((done, total)) => {
                     format!("{} of {}  {took}", look::size(*done), look::size(*total))
@@ -301,11 +567,102 @@ fn rendered(look: Look, line: &Line, spinner: &str, width: usize) -> String {
 pub(crate) mod tests {
     use std::io::Write;
     use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+    use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
-    use super::{Board, Line, TICK};
+    use super::{Board, Clock, Id, Line, TICK};
     use crate::kept::Buffer;
     use crate::look::Look;
+
+    /// A line's handle as the board gives one, for a test that makes a
+    /// step's phase by hand.
+    pub(crate) fn id(number: u64) -> Id {
+        Id(number)
+    }
+
+    /// The `passed`th bound of a running step ([`super::bound`]), for a
+    /// test of a route to set its clock by.
+    pub(crate) fn bound(passed: usize) -> Duration {
+        super::bound(passed)
+    }
+
+    /// The least a turn of a test's own clock moves it on, as a real turn
+    /// takes time; and the moment past a bound a test sets its clock to.
+    pub(crate) const MOMENT: Duration = Duration::from_millis(1);
+
+    /// A clock of a test's own ([`Clock::of`]), and what sets it: by the
+    /// time since it was made.
+    pub(crate) struct Hand {
+        start: Instant,
+        at: Arc<Mutex<Instant>>,
+    }
+
+    impl Hand {
+        /// The clock, at its start, and its hand: the board turned by the
+        /// test alone.
+        pub(crate) fn new() -> (Clock, Self) {
+            Self::made(false, None)
+        }
+
+        /// [`Hand::new`], the board turned by its own thread, and each read
+        /// of the clock told on the channel returned: the thread's turns.
+        fn turned_by_the_board() -> (Clock, Self, Receiver<()>) {
+            let (read, reads) = std::sync::mpsc::channel();
+            let (clock, hand) = Self::made(true, Some(read));
+            (clock, hand, reads)
+        }
+
+        fn made(turns_itself: bool, read: Option<Sender<()>>) -> (Clock, Self) {
+            let start = Instant::now();
+            let at = Arc::new(Mutex::new(start));
+            let reading = Arc::clone(&at);
+            let clock = Clock::of(
+                move || {
+                    let now = *reading.lock().expect("the clock");
+                    // A test that no longer listens has its answer already.
+                    let _ = read.as_ref().map(|read| read.send(()));
+                    now
+                },
+                turns_itself,
+            );
+            (clock, Self { start, at })
+        }
+
+        /// The clock set to `after` its start.
+        pub(crate) fn set(&self, after: Duration) {
+            *self.at.lock().expect("the clock") = self.start + after;
+        }
+
+        /// What the clock reads now: where a step it keeps begins.
+        fn now(&self) -> Instant {
+            *self.at.lock().expect("the clock")
+        }
+
+        /// How long after its start the clock reads.
+        fn read(&self) -> Duration {
+            self.at
+                .lock()
+                .expect("the clock")
+                .duration_since(self.start)
+        }
+    }
+
+    /// The board turned by hand as its own thread turns it, until `until`
+    /// after the clock's start: after each turn the clock set on by the
+    /// wait the turn answered -- a millisecond at the least, the time a
+    /// turn takes -- and at `until` turned once more.
+    pub(crate) fn turned(board: &Board, hand: &Hand, until: Duration) {
+        loop {
+            let wait = board.turn().max(MOMENT);
+            let next = hand.read().saturating_add(wait);
+            if next >= until {
+                hand.set(until);
+                board.turn();
+                return;
+            }
+            hand.set(next);
+        }
+    }
 
     /// The screen a terminal shows after `bytes`: what is on each row, the
     /// controls the board writes carried out and colour left out.
@@ -365,6 +722,7 @@ pub(crate) mod tests {
         let board = Board::new(
             true,
             Look::new(false),
+            Clock::system(),
             Box::new(kept.clone()),
             Box::new(move || width),
         );
@@ -393,11 +751,18 @@ pub(crate) mod tests {
 
     /// [`board`], each of its writes told on the channel returned.
     fn told_board(width: usize) -> (Board, Buffer, Receiver<()>) {
+        told(true, Clock::system(), width)
+    }
+
+    /// A board drawn or not, on `clock`, each of its writes told on the
+    /// channel returned.
+    fn told(drawn: bool, clock: Clock, width: usize) -> (Board, Buffer, Receiver<()>) {
         let kept = Buffer::default();
         let (writes, told) = std::sync::mpsc::channel();
         let board = Board::new(
-            true,
+            drawn,
             Look::new(false),
+            clock,
             Box::new(Told {
                 kept: kept.clone(),
                 writes,
@@ -407,12 +772,24 @@ pub(crate) mod tests {
         (board, kept, told)
     }
 
+    /// The last line `kept` holds.
+    fn last(kept: &Buffer) -> String {
+        let said = String::from_utf8(kept.bytes()).expect("text");
+        said.lines().last().unwrap_or_default().to_owned()
+    }
+
     fn step(name: &str) -> Line {
+        step_since(name, Instant::now())
+    }
+
+    /// A running step's line, begun at `since`.
+    fn step_since(name: &str, since: Instant) -> Line {
         Line::Step {
             place: "[3/9]".to_owned(),
             name: name.to_owned(),
-            since: Instant::now(),
+            since,
             bytes: None,
+            passed: 0,
         }
     }
 
@@ -529,6 +906,7 @@ pub(crate) mod tests {
         let board = Board::new(
             false,
             Look::new(false),
+            Clock::system(),
             Box::new(kept.clone()),
             Box::new(|| 80),
         );
@@ -536,5 +914,272 @@ pub(crate) mod tests {
         board.above("a line");
         drop(board);
         assert_eq!(String::from_utf8_lossy(&kept.bytes()), "a line\n");
+    }
+
+    /// Verifies: REQ-CLI-290. Technique: boundary. Oracle: specification
+    /// (decision 0028, 2026-12-30).
+    ///
+    /// The bounds a running step is said at, from its start: thirty
+    /// seconds, a minute, two, four and eight, then every ten minutes after
+    /// the eighth; however many a step runs past, the next is later.
+    #[test]
+    fn a_step_is_said_at_thirty_seconds_one_two_four_eight_minutes_then_every_ten() {
+        assert_eq!(
+            (0..8).map(bound).collect::<Vec<_>>(),
+            [
+                Duration::from_secs(30),
+                Duration::from_mins(1),
+                Duration::from_mins(2),
+                Duration::from_mins(4),
+                Duration::from_mins(8),
+                Duration::from_mins(18),
+                Duration::from_mins(28),
+                Duration::from_mins(38),
+            ]
+        );
+        assert!(
+            bound(usize::MAX) >= bound(1_000),
+            "however many are passed, the next is no sooner, and nothing overflows"
+        );
+    }
+
+    /// A board where nothing is drawn, on a clock of the test's own, its
+    /// lines kept.
+    fn logged(clock: Clock) -> (Board, Buffer) {
+        let kept = Buffer::default();
+        let board = Board::new(
+            false,
+            Look::new(false),
+            clock,
+            Box::new(kept.clone()),
+            Box::new(|| crate::look::PLAIN_WIDTH),
+        );
+        (board, kept)
+    }
+
+    /// Verifies: REQ-CLI-290. Technique: boundary. Oracle: specification.
+    ///
+    /// A clock that turns late -- a process stopped through the bounds of
+    /// 30 s, 1, 2 and 4 min -- says the time it reads once, at five minutes,
+    /// and the bound after it next.
+    #[test]
+    fn a_clock_that_turns_late_says_the_time_it_reads_once() {
+        let (clock, hand) = Hand::new();
+        let (board, kept) = logged(clock);
+        let id = board.add(step_since("Build OpenZFS 2.4.5", hand.now()), None);
+        hand.set(bound(3) + bound(1));
+        let wait = board.turn();
+        let said = String::from_utf8(kept.bytes()).expect("text");
+        assert_eq!(said.lines().count(), 1, "{said}");
+        assert!(said.starts_with("   [3/9] Build OpenZFS 2.4.5 "), "{said}");
+        assert!(
+            said.ends_with(" still running after 5 min 00 s\n"),
+            "{said}"
+        );
+        assert!(
+            matches!(board.line(id), Some(Line::Step { passed: 4, .. })),
+            "its bounds up to four minutes passed"
+        );
+        assert_eq!(
+            wait,
+            bound(4).saturating_sub(bound(3) + bound(1)),
+            "eight minutes next"
+        );
+    }
+
+    /// Verifies: REQ-CLI-290. Technique: partition. Oracle: specification.
+    ///
+    /// Where nothing is drawn, the bounds are a step's own: a line under
+    /// it, what it is doing now, has none and is never said, and the next
+    /// turn is the step's next bound.
+    #[test]
+    fn what_a_step_does_now_has_no_bound_of_its_own() {
+        let (clock, hand) = Hand::new();
+        let (board, kept) = logged(clock);
+        let id = board.add(step_since("Build OpenZFS 2.4.5", hand.now()), None);
+        board.add(
+            Line::Doing("checking for kernel interfaces".to_owned()),
+            Some(id),
+        );
+        turned(&board, &hand, bound(0) + MOMENT);
+        let said = String::from_utf8(kept.bytes()).expect("text");
+        assert_eq!(said.lines().count(), 1, "{said}");
+        assert!(said.ends_with(" still running after 30.0 s\n"), "{said}");
+        assert_eq!(
+            board.turn(),
+            bound(1).saturating_sub(bound(0) + MOMENT),
+            "a minute next"
+        );
+    }
+
+    /// Verifies: REQ-CLI-16. Technique: partition. Oracle: specification.
+    ///
+    /// A drawn step's time is the board's clock's, as a log's bounds are.
+    #[test]
+    fn a_drawn_step_shows_the_time_of_the_board_s_clock() {
+        let (clock, hand) = Hand::new();
+        let kept = Buffer::default();
+        let board = Board::new(
+            true,
+            Look::new(false),
+            clock,
+            Box::new(kept.clone()),
+            Box::new(|| 60),
+        );
+        board.add(step_since("Squash the root filesystem", hand.now()), None);
+        assert!(!board.ticking(), "a test's own clock is turned by the test");
+        hand.set(bound(1) + bound(0));
+        assert_eq!(board.turn(), TICK, "drawn, the next turn is a tick away");
+        let screen = seen(&kept);
+        assert!(screen[0].ends_with(" 1 min 30 s"), "{screen:?}");
+    }
+
+    /// Verifies: REQ-CLI-290. Technique: fault-injection. Oracle:
+    /// specification.
+    ///
+    /// Standard error a pipe its reader closed -- `atomos build 2>&1 |
+    /// head -3` -- refuses every line, the kernel's EPIPE: the step's time
+    /// is still kept and each bound still turned, the four of five minutes,
+    /// and the step ends as any does, with nothing to stop the command.
+    #[test]
+    fn a_pipe_its_reader_closed_stops_neither_the_clock_nor_the_step() {
+        let (clock, hand) = Hand::new();
+        let (reader, writer) = std::io::pipe().expect("a pipe");
+        drop(reader);
+        let board = Board::new(
+            false,
+            Look::new(false),
+            clock,
+            Box::new(writer),
+            Box::new(|| crate::look::PLAIN_WIDTH),
+        );
+        let id = board.add(step_since("Build OpenZFS 2.4.5", hand.now()), None);
+        turned(&board, &hand, bound(3) + bound(1));
+        assert!(matches!(board.line(id), Some(Line::Step { passed: 4, .. })));
+        board.remove(id);
+        assert_eq!(board.line(id), None);
+    }
+
+    /// Verifies: REQ-CLI-290. Technique: state-transition. Oracle:
+    /// specification.
+    ///
+    /// Where nothing is drawn, the machine's clock is turned by a thread
+    /// while a step runs and by none before or after, and a run whose steps
+    /// end in time writes no line of its own.
+    #[test]
+    fn where_nothing_is_drawn_one_thread_keeps_the_time_while_a_step_runs() {
+        let (board, kept) = logged(Clock::system());
+        assert!(!board.ticking(), "no step, no thread");
+        let first = board.add(step("Build OpenZFS 2.4.5"), None);
+        assert!(board.ticking(), "started with the first step");
+        let second = board.add(step("Build the kernel"), None);
+        assert!(board.ticking(), "a thread keeps the second");
+        board.remove(first);
+        assert!(board.ticking(), "a step still runs");
+        board.remove(second);
+        assert!(!board.ticking(), "stopped with the last");
+        drop(board);
+        assert_eq!(kept.bytes(), b"", "every step ended in time");
+    }
+
+    /// Verifies: REQ-CLI-290. Technique: state-transition. Oracle:
+    /// specification.
+    ///
+    /// While a question has the board, nothing is said of a step that runs
+    /// past a bound, and the clock waits to be given the board back; once
+    /// it is, the step is said by the time the clock reads then.
+    #[test]
+    fn a_step_that_runs_past_a_bound_while_a_question_is_asked_is_said_after_it() {
+        let (clock, hand) = Hand::new();
+        let (board, kept) = logged(clock);
+        board.add(step_since("Open the vault", hand.now()), None);
+        let waited = board.suspended(|| {
+            hand.set(bound(0) + MOMENT);
+            board.turn()
+        });
+        assert_eq!(waited, Duration::MAX, "until the board is given back");
+        assert_eq!(kept.bytes(), b"", "nothing said while it was asked");
+        hand.set(bound(0) + bound(0) / 2);
+        board.turn();
+        let said = String::from_utf8(kept.bytes()).expect("text");
+        assert!(said.ends_with(" still running after 45.0 s\n"), "{said}");
+    }
+
+    /// Verifies: REQ-CLI-290. Technique: state-transition. Oracle:
+    /// specification.
+    ///
+    /// Where nothing is drawn, the board's own thread says a step at its
+    /// bound; and a step added while the thread waits for another's later
+    /// bound -- the first's eighteenth minute, nine away -- is said at its
+    /// own first, the thread nudged by its adding, not when the first's
+    /// bound wakes it.
+    #[test]
+    fn the_board_s_thread_says_a_step_added_at_its_own_bound() {
+        let (clock, hand, _reads) = Hand::turned_by_the_board();
+        let (board, kept, told) = told(false, clock, crate::look::PLAIN_WIDTH);
+        let begun = hand.now();
+        hand.set(bound(4) + bound(1));
+        board.add(step_since("Build OpenZFS 2.4.5", begun), None);
+        // A minute at most, `Timeout::Start`'s, for a thread to be
+        // scheduled: never a bound the code under test answers within.
+        assert_eq!(told.recv_timeout(TICK * 600), Ok(()), "said by the thread");
+        assert!(
+            last(&kept).ends_with(" still running after 9 min 00 s"),
+            "{:?}",
+            last(&kept)
+        );
+        let past = hand
+            .now()
+            .checked_sub(bound(0) + MOMENT)
+            .expect("nine minutes past the clock's start");
+        board.add(step_since("Fetch the firmware", past), None);
+        assert_eq!(
+            told.recv_timeout(TICK * 600),
+            Ok(()),
+            "said at once: the thread was nudged"
+        );
+        assert!(
+            last(&kept).contains("Fetch the firmware")
+                && last(&kept).ends_with(" still running after 30.0 s"),
+            "{:?}",
+            last(&kept)
+        );
+    }
+
+    /// Verifies: REQ-CLI-290. Technique: state-transition. Oracle:
+    /// specification.
+    ///
+    /// Where nothing is drawn, the board's own thread, turned while a
+    /// question has the board, says nothing and waits; given the board
+    /// back, it is nudged, and says the step that ran past a bound
+    /// meanwhile.
+    #[test]
+    fn the_board_s_thread_says_after_a_question_what_ran_past_a_bound() {
+        let (clock, hand, reads) = Hand::turned_by_the_board();
+        let (board, kept, told) = told(false, clock, crate::look::PLAIN_WIDTH);
+        let begun = hand.now();
+        hand.set(bound(4) + bound(1));
+        board.add(step_since("Open the vault", begun), None);
+        assert_eq!(told.recv_timeout(TICK * 600), Ok(()), "said by the thread");
+        let turned_while_asked = board.suspended(|| {
+            while reads.try_recv().is_ok() {}
+            hand.set(bound(5) + MOMENT);
+            // Added while asked, it nudges the thread, which turns: it
+            // reads the clock, says nothing and waits to be nudged again.
+            board.add(step_since("Read the vault's key", hand.now()), None);
+            reads.recv_timeout(TICK * 600)
+        });
+        assert_eq!(turned_while_asked, Ok(()), "the thread turned");
+        assert_eq!(
+            told.recv_timeout(TICK * 600),
+            Ok(()),
+            "said once the board is back: the thread was nudged"
+        );
+        assert!(
+            last(&kept).contains("Open the vault")
+                && last(&kept).ends_with(" still running after 18 min 00 s"),
+            "{:?}",
+            last(&kept)
+        );
     }
 }

@@ -193,3 +193,28 @@ tells a person to run -- its `Next` section's, a check's remedy -- is a
 block of its own under the line that says what it does, laid out as it is
 and never wrapped (the same review, finding 2): a command is there to be
 copied, and one longer than the terminal runs past its edge whole.
+
+**2026-12-30** (block longsteps, for the coordinator's intake; the
+coordinator's ruling of 2026-12-28 between 04-outputforms' item 4 and
+the draft of CLI-126, roadmap M3.375). Where nothing is drawn, a step is
+still one line, written as it ends, and a step that ends within thirty
+seconds is nothing more -- but a step that still runs after thirty
+seconds writes one line, its place, its name and how long it has run:
+`[23/50] Build OpenZFS 2.4.5 ...  still running after 30.0 s`, with no
+mark, for it has not finished; the next at a minute, two, four and eight,
+then every ten minutes after the eighth (18, 28, ...). So a log of a
+healthy run is as short as it was, and one that hangs names the step that
+hangs: a build from an empty cache wrote no line for the seven minutes of
+OpenZFS (clarity rounds 49 and 50). No line at a step's start. The bounds
+count from the step's start, never from its last logged line, and are
+kept by the clock that draws a running step on a terminal -- the board's,
+whose one thread runs only while a step runs -- so a step that logs
+nothing under `--verbose` is said all the same, and no second timer
+stands beside it. A step that ends at a bound writes its end alone; a
+clock that turns late -- the process stopped, or starved of the
+processor -- says the time it reads once; while a question has the
+terminal nothing is said, and a step that ran past a bound meanwhile is
+said once it is answered. A step begun before its route is known is said
+by the place it has then, `[1]`, and by its place on the route once it is
+planned. The line goes to standard error like a finished step's, under
+`--json` too; a standard error its reader closed stops nothing.

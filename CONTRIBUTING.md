@@ -8752,6 +8752,13 @@ installing a machine — not for one of them.
   on without it and its answer says what it lacks, ends `no answer after`
   its time, in the colour of a warning (`Route::ask`): `failed` and the
   colour of a failure stand only where the command fails with the step.
+- *(Added 2026-12-30, block longsteps, for the coordinator's intake:)*
+  **without a terminal, a step that takes long says so while it runs**:
+  one line when it still runs after 30 s -- its place, its name, `still
+  running after` its time -- and again at 60 s, 2, 4 and 8 min, then every
+  10 min, by the clock that draws a running step on a terminal; nothing
+  at a step's start, and a step that ends in time is its finished line
+  alone (CLI-126, decision 0028).
 - *(Added 2026-12-28, block outcomewords, for the coordinator's intake:)*
   **how something came out is said in the command-line standard's one
   vocabulary of outcomes** -- its words, their meanings and the rules are

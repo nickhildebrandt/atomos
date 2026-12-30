@@ -16,7 +16,10 @@
 //! their places on it: what the reader sees is one route, numbered from one.
 //!
 //! Where nothing is drawn -- a pipe, a log -- a finished step is still its
-//! line, and nothing else is: no indicator, no line redrawn.
+//! line, and nothing else is: no indicator, no line redrawn. A step that
+//! still runs after thirty seconds says so there, and again at each later
+//! bound, by the clock that draws a running step on a terminal: the
+//! board's, which keeps a running step's time either way.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -86,8 +89,9 @@ enum Phase {
     Waiting,
     Running {
         since: Instant,
-        /// Its line on the board, where one is drawn.
-        bar: Option<Id>,
+        /// Its line on the board: drawn on a terminal, and where nothing is
+        /// drawn the time the board keeps for a log's bounds.
+        bar: Id,
         /// What it is doing now, under it: there once anything is logged.
         doing: Option<Id>,
     },
@@ -156,17 +160,16 @@ impl Shared {
             return;
         };
         let Some(Step {
-            phase:
-                Phase::Running {
-                    bar: Some(bar),
-                    doing,
-                    ..
-                },
+            phase: Phase::Running { bar, doing, .. },
             ..
         }) = state.steps.get_mut(index)
         else {
             return;
         };
+        // Where nothing is drawn, nothing shows it.
+        if !board.drawn() {
+            return;
+        }
         // Its first line: escaped already, it holds nothing that would move
         // the cursor.
         let line = text.lines().next().unwrap_or_default().trim();
@@ -195,7 +198,7 @@ impl Route {
                 planned: false,
                 held: Vec::new(),
                 running: Vec::new(),
-                started: Instant::now(),
+                started: output.board().now(),
             }),
         });
         output.follow(&shared);
@@ -255,6 +258,21 @@ impl Route {
             self.output
                 .emit(&line(look, &state, index, self.output.drawn_width()));
         }
+        // A step begun before the route was known runs on with its place on
+        // it, drawn and said alike: one route, numbered from one.
+        for &index in &state.running {
+            if let Some(Step {
+                phase: Phase::Running { bar, .. },
+                ..
+            }) = state.steps.get(index)
+            {
+                self.output.board().update(*bar, |shown| {
+                    if let Line::Step { place, .. } = shown {
+                        *place = Look::new(false).place(index, Some(total));
+                    }
+                });
+            }
+        }
     }
 
     /// A step begins.
@@ -264,22 +282,21 @@ impl Route {
             return;
         }
         let total = state.planned.then_some(state.steps.len());
-        let since = Instant::now();
+        let since = self.output.board().now();
         let Some(step) = state.steps.get_mut(index) else {
             return;
         };
         // The place plain: the board puts the colour on.
-        let bar = self.output.drawn().then(|| {
-            self.output.board().add(
-                Line::Step {
-                    place: Look::new(false).place(index, total),
-                    name: step.name.clone(),
-                    since,
-                    bytes: None,
-                },
-                None,
-            )
-        });
+        let bar = self.output.board().add(
+            Line::Step {
+                place: Look::new(false).place(index, total),
+                name: step.name.clone(),
+                since,
+                bytes: None,
+                passed: 0,
+            },
+            None,
+        );
         step.phase = Phase::Running {
             since,
             bar,
@@ -292,7 +309,7 @@ impl Route {
     pub fn bytes(&self, index: usize, done: u64, total: u64) {
         let state = self.shared.state();
         let Some(Step {
-            phase: Phase::Running { bar: Some(bar), .. },
+            phase: Phase::Running { bar, .. },
             ..
         }) = state.steps.get(index)
         else {
@@ -323,10 +340,11 @@ impl Route {
         };
         let (since, took) = match std::mem::replace(&mut step.phase, Phase::Waiting) {
             Phase::Running { since, bar, doing } => {
-                for line in bar.iter().chain(&doing) {
-                    self.output.board().remove(*line);
+                let board = self.output.board();
+                for line in std::iter::once(bar).chain(doing) {
+                    board.remove(line);
                 }
-                (Some(since), since.elapsed())
+                (Some(since), board.now().saturating_duration_since(since))
             }
             _ => (None, Duration::ZERO),
         };
@@ -431,7 +449,8 @@ impl Route {
     /// How long the route has taken so far.
     #[must_use]
     pub fn elapsed(&self) -> Duration {
-        self.shared.state().started.elapsed()
+        let started = self.shared.state().started;
+        self.output.board().now().saturating_duration_since(started)
     }
 
     /// Every step that has ended so far and did not fail, in the route's
@@ -469,8 +488,9 @@ impl Drop for Route {
         let mut state = self.shared.state();
         if let Some(track) = self.shared.track {
             let started = state.started;
+            let took = self.output.board().now().saturating_duration_since(started);
             self.output
-                .timed(|timeline| timeline.route((&self.shared.title, track), started));
+                .timed(|timeline| timeline.route((&self.shared.title, track), (started, took)));
         }
         if !state.planned {
             let (look, width) = (self.output.look(), self.output.drawn_width());
@@ -480,7 +500,7 @@ impl Drop for Route {
         }
         for step in &mut state.steps {
             if let Phase::Running { bar, doing, .. } = &step.phase {
-                for line in bar.iter().chain(doing) {
+                for line in std::iter::once(bar).chain(doing) {
                     self.output.board().remove(*line);
                 }
             }
@@ -574,7 +594,7 @@ mod tests {
 
     use super::{Ended, Phase, Timing};
     use crate::board::Line;
-    use crate::board::tests::screen;
+    use crate::board::tests::{Hand, MOMENT, bound, screen, turned};
     use crate::outcome::StepOutcome;
     use crate::{Kept, Output, Sink, Timed};
 
@@ -658,7 +678,7 @@ mod tests {
         assert_eq!(Phase::Waiting.outcome(), None);
         let running = Phase::Running {
             since: Instant::now(),
-            bar: None,
+            bar: crate::board::tests::id(0),
             doing: None,
         };
         assert_eq!(running.outcome(), None);
@@ -819,7 +839,7 @@ mod tests {
         let (bar, doing) = {
             let state = route.shared.state();
             let Phase::Running {
-                bar: Some(bar),
+                bar,
                 doing: Some(doing),
                 ..
             } = &state.steps[step].phase
@@ -924,5 +944,289 @@ mod tests {
                 proptest::prop_assert_eq!(read.join(" "), name.clone(), "at {}", width);
             }
         }
+    }
+
+    /// A display where nothing is drawn -- a pipe, a CI's log -- on a clock
+    /// of the test's own, and what it keeps.
+    fn logged_by_hand(verbose: bool) -> (Output, Kept, Hand) {
+        let kept = Kept::new();
+        let (clock, hand) = Hand::new();
+        let output = Output::clocked(
+            verbose,
+            false,
+            false,
+            &Sink::Kept(kept.clone()),
+            crate::tests::columns(80),
+            clock,
+        );
+        (output, kept, hand)
+    }
+
+    /// Each line said, as what stands before its time and its time: the
+    /// line split at its last gap of two spaces or more, the time empty for
+    /// a line without one.
+    fn read(kept: &Kept) -> Vec<(String, String)> {
+        kept.status()
+            .lines()
+            .map(|line| match line.rsplit_once("  ") {
+                Some((before, time)) => (before.trim_end().to_owned(), time.to_owned()),
+                None => (line.to_owned(), String::new()),
+            })
+            .collect()
+    }
+
+    /// What a log says of a route of one step that runs for `ran` and logs
+    /// nothing, with `--verbose` or without.
+    fn said_of_one_step(ran: Duration, verbose: bool) -> Vec<(String, String)> {
+        let (output, kept, hand) = logged_by_hand(verbose);
+        let route = output.route("Build gw");
+        let step = route.add("Build OpenZFS 2.4.5 for the kernel 6.12");
+        route.plan();
+        route.begin(step);
+        turned(output.board(), &hand, ran);
+        route.end(step, Ended::Done);
+        assert_eq!(
+            kept.answered(),
+            "",
+            "nothing on standard output: it is status"
+        );
+        read(&kept)
+    }
+
+    /// The lines of a log a route of one step says: its title, the step's
+    /// line at each time in `running`, and its finished line with `took`.
+    fn of_one_step(running: &[&str], took: &str) -> Vec<(String, String)> {
+        let name = "Build OpenZFS 2.4.5 for the kernel 6.12";
+        std::iter::once(("Build gw \u{b7} 1 step".to_owned(), String::new()))
+            .chain(running.iter().map(|time| {
+                (
+                    format!("   [1/1] {name}"),
+                    format!("still running after {time}"),
+                )
+            }))
+            .chain(std::iter::once((
+                format!(" \u{2713} [1/1] {name}"),
+                took.to_owned(),
+            )))
+            .collect()
+    }
+
+    /// Verifies: REQ-CLI-290. Technique: boundary. Oracle: specification
+    /// (decision 0028, 2026-12-30; CLI-126).
+    ///
+    /// Where nothing is drawn, a step that ends within thirty seconds is
+    /// its finished line alone, and so is one that ends at thirty seconds,
+    /// the bound: only a step still running after it is said before its
+    /// end.
+    #[test]
+    fn a_step_that_ends_by_thirty_seconds_is_its_finished_line_alone() {
+        assert_eq!(
+            said_of_one_step(Duration::from_secs(29), false),
+            of_one_step(&[], "29.0 s")
+        );
+        assert_eq!(
+            said_of_one_step(Duration::from_secs(30), false),
+            of_one_step(&[], "30.0 s")
+        );
+    }
+
+    /// Verifies: REQ-CLI-290. Technique: boundary. Oracle: specification.
+    ///
+    /// A step of five minutes is said at thirty seconds, one, two and four
+    /// minutes, by its place, its name whole and how long it has run, on a
+    /// log's line of a hundred columns; one of twenty-five minutes at eight
+    /// and eighteen too.
+    #[test]
+    fn a_long_step_is_said_at_each_bound_it_runs_past() {
+        let five = said_of_one_step(Duration::from_mins(5), false);
+        assert_eq!(
+            five,
+            of_one_step(
+                &["30.0 s", "1 min 00 s", "2 min 00 s", "4 min 00 s"],
+                "5 min 00 s"
+            )
+        );
+        assert_eq!(
+            said_of_one_step(Duration::from_mins(25), false),
+            of_one_step(
+                &[
+                    "30.0 s",
+                    "1 min 00 s",
+                    "2 min 00 s",
+                    "4 min 00 s",
+                    "8 min 00 s",
+                    "18 min 00 s"
+                ],
+                "25 min 00 s"
+            )
+        );
+    }
+
+    /// Verifies: REQ-CLI-290. Technique: scenario. Oracle: specification.
+    ///
+    /// Two steps after each other: each is said by its own time, from its
+    /// own start -- the second's first line thirty seconds after it began,
+    /// not after the first did -- and the first, ending at a minute, its
+    /// second bound, says its end alone there.
+    #[test]
+    fn two_steps_after_each_other_are_each_said_by_their_own_time() {
+        let (output, kept, hand) = logged_by_hand(false);
+        let route = output.route("Build gw");
+        let first = route.add("Build OpenZFS 2.4.5");
+        let second = route.add("Build the kernel 6.12");
+        route.plan();
+        route.begin(first);
+        turned(output.board(), &hand, bound(1));
+        route.end(first, Ended::Done);
+        route.begin(second);
+        turned(output.board(), &hand, bound(1) + bound(2));
+        route.end(second, Ended::Done);
+        let line = |name: &str, time: &str| (name.to_owned(), time.to_owned());
+        assert_eq!(
+            read(&kept),
+            [
+                line("Build gw \u{b7} 2 steps", ""),
+                line("   [1/2] Build OpenZFS 2.4.5", "still running after 30.0 s"),
+                line(" \u{2713} [1/2] Build OpenZFS 2.4.5", "1 min 00 s"),
+                line(
+                    "   [2/2] Build the kernel 6.12",
+                    "still running after 30.0 s"
+                ),
+                line(
+                    "   [2/2] Build the kernel 6.12",
+                    "still running after 1 min 00 s"
+                ),
+                line(" \u{2713} [2/2] Build the kernel 6.12", "2 min 00 s"),
+            ]
+        );
+        let status = kept.status();
+        let still = status.lines().nth(1).expect("the first step's line");
+        assert_eq!(still.len(), crate::look::PLAIN_WIDTH, "a log's width");
+    }
+
+    /// Verifies: REQ-CLI-290. Technique: partition. Oracle: specification
+    /// (clarity round 50, A50-1: OpenZFS's configure logs nothing for
+    /// minutes under `-v`).
+    ///
+    /// Under `--verbose` a step that logs nothing is said as it is without.
+    #[test]
+    fn under_verbose_a_step_that_logs_nothing_is_said_as_without() {
+        assert_eq!(
+            said_of_one_step(Duration::from_mins(5), true),
+            said_of_one_step(Duration::from_mins(5), false)
+        );
+    }
+
+    /// Verifies: REQ-CLI-290. Technique: partition. Oracle: specification
+    /// (clarity round 50, A50-1).
+    ///
+    /// Under `--verbose` the clock, not what the step logs, says it still
+    /// runs: a step that logged a line at fifteen seconds is said at thirty
+    /// all the same, counted from its start; the logged line is laid out by
+    /// the same clock.
+    #[test]
+    fn under_verbose_a_step_that_logged_is_still_said_by_its_start() {
+        let (output, kept, hand) = logged_by_hand(true);
+        let route = output.route("Build gw");
+        let step = route.add("Build OpenZFS 2.4.5");
+        route.plan();
+        route.begin(step);
+        hand.set(bound(0) / 2);
+        output.logged(
+            crate::log::Level::Info,
+            "sandbox",
+            &crate::log::Record::of("checking for kernel interfaces"),
+        );
+        turned(output.board(), &hand, bound(0) + MOMENT);
+        route.end(step, Ended::Done);
+        let status = kept.status();
+        let lines: Vec<&str> = status.lines().collect();
+        assert_eq!(lines.len(), 4, "{status}");
+        assert!(lines[1].trim_start().starts_with("15.000"), "{status}");
+        assert!(
+            lines[1].ends_with("checking for kernel interfaces"),
+            "{status}"
+        );
+        assert!(
+            lines[2].ends_with(" still running after 30.0 s"),
+            "{status}"
+        );
+        assert!(lines[3].ends_with(" 30.0 s"), "{status}");
+    }
+
+    /// Verifies: REQ-CLI-290. Technique: scenario. Oracle: specification.
+    ///
+    /// Two steps that run at once are each said at their own bounds, in the
+    /// order of their times: the second, begun at five minutes while the
+    /// first waits for its eighth, at its own first three before it; and
+    /// the clock next turns at the sooner of their bounds.
+    #[test]
+    fn steps_that_run_at_once_are_each_said_at_their_own_bounds() {
+        let (output, kept, hand) = logged_by_hand(false);
+        let route = output.route("Build gw");
+        let first = route.add("Build OpenZFS 2.4.5");
+        let second = route.add("Fetch the firmware");
+        route.plan();
+        route.begin(first);
+        turned(output.board(), &hand, bound(3) + bound(1));
+        route.begin(second);
+        turned(output.board(), &hand, bound(4) + bound(0));
+        assert_eq!(
+            output.board().turn(),
+            bound(0),
+            "the second's four minutes, at 9 min, before the first's eighteen"
+        );
+        route.end(first, Ended::Done);
+        route.end(second, Ended::Done);
+        let line = |name: &str, time: &str| (name.to_owned(), time.to_owned());
+        let still = |name: &str, time: &str| line(name, &format!("still running after {time}"));
+        assert_eq!(
+            read(&kept),
+            [
+                line("Build gw \u{b7} 2 steps", ""),
+                still("   [1/2] Build OpenZFS 2.4.5", "30.0 s"),
+                still("   [1/2] Build OpenZFS 2.4.5", "1 min 00 s"),
+                still("   [1/2] Build OpenZFS 2.4.5", "2 min 00 s"),
+                still("   [1/2] Build OpenZFS 2.4.5", "4 min 00 s"),
+                still("   [2/2] Fetch the firmware", "30.0 s"),
+                still("   [2/2] Fetch the firmware", "1 min 00 s"),
+                still("   [2/2] Fetch the firmware", "2 min 00 s"),
+                still("   [1/2] Build OpenZFS 2.4.5", "8 min 00 s"),
+                line(" \u{2713} [1/2] Build OpenZFS 2.4.5", "8 min 30 s"),
+                line(" \u{2713} [2/2] Fetch the firmware", "3 min 30 s"),
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CLI-290. Technique: state-transition. Oracle:
+    /// specification (decision 0028: one route, numbered from one).
+    ///
+    /// A step begun before the route is known is said by the place it has
+    /// then, `[1]` -- before the route's title, which is not known yet --
+    /// and once the route is planned by its place on it, as its end is.
+    #[test]
+    fn a_step_begun_before_the_plan_is_said_by_its_place_on_the_route_once_known() {
+        let (output, kept, hand) = logged_by_hand(false);
+        let route = output.route("Build gw");
+        let reading = route.add("Read configuration");
+        route.begin(reading);
+        turned(output.board(), &hand, bound(0) + MOMENT);
+        route.add("Derive build plan");
+        route.plan();
+        turned(output.board(), &hand, bound(1) + MOMENT);
+        route.end(reading, Ended::Done);
+        let line = |name: &str, time: &str| (name.to_owned(), time.to_owned());
+        assert_eq!(
+            read(&kept),
+            [
+                line("   [1] Read configuration", "still running after 30.0 s"),
+                line("Build gw \u{b7} 2 steps", ""),
+                line(
+                    "   [1/2] Read configuration",
+                    "still running after 1 min 00 s"
+                ),
+                line(" \u{2713} [1/2] Read configuration", "1 min 00 s"),
+            ]
+        );
     }
 }
