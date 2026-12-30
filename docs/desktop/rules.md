@@ -556,11 +556,13 @@ part; R4.7 is withdrawn.)*
     There is no markup, no language of its own, no build script and no
     procedural macro (CONTRIBUTING §5d rule 46); `row![]` and `column![]`
     are `macro_rules!` over arrays. No message enum is required. The views
-    are written as scopes over selected values; fine-grained signals are
-    built beside them on the Calculator and taken only if they are 10 % or
-    more better in counted work per input (0393 point 6). Whichever is
-    taken is the one surface every app writes; rules 1, 3 to 5 and 7 to
-    13 hold for either.
+    are driven by fine-grained signals, whose bindings write the property
+    they feed: weighed against scopes over selected values by counted work
+    per input on two throw-away forms before any port, signals were taken
+    (0393 point 6, amended 2026-12-30). They are the one surface every app
+    writes: the block that builds them into the runtime (roadmap M22.500)
+    removes the scope surface for authors and restates rules 2 and 6 for
+    signals; rules 1, 3 to 5 and 7 to 13 hold for them.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
