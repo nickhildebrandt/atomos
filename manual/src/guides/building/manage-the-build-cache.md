@@ -86,13 +86,10 @@ cache stays over a bound for that, and what each bound took.
 
 The cache knows a record by its bytes, so a record whose time you change, or
 that you restore from a backup or check out again, keeps what it was built
-from. A record you move
-or archive elsewhere does not: its root is where the build wrote it. Tell
-the cache where it is now, before the next build collects it:
-
-```text
-$ atomos cache keep archive/gw.manifest.json
-```
+from. A record you move or archive elsewhere does not: its root is where
+the build wrote it. Tell the cache where it is now, before the next build
+collects it: `atomos cache keep archive/gw.manifest.json` for a record moved
+to `archive/`.
 
 Or copy it first and keep the copy, then delete the original. The same
 keeps the feeds of a scan's report, the file `atomos scan --json` wrote, for
@@ -108,15 +105,26 @@ takes what only they reached. A build service that writes every build to a
 new directory keeps every record, and so every closure, until it deletes
 them. To collect now, without waiting for a build:
 
-```text
+```console
 $ atomos cache prune
+┌─ Cache pruned ─[..]
+│ Cache   [..]/.cache/atomos [..]
+│ Pruned  nothing freed; 0 B kept [..]
+└─[..]
 ```
+
+It names the cache it collected and what that freed and kept -- here a
+cache no build has filled yet.
 
 `--cache-size` collects down to a size, for this once. To empty the cache of
 everything no running build holds:
 
-```text
+```console
 $ atomos cache clean
+┌─ Cache cleaned ─[..]
+│ Cache   [..]/.cache/atomos [..]
+│ Pruned  nothing freed; 0 B kept [..]
+└─[..]
 ```
 
 The next build then fetches and builds everything again.
