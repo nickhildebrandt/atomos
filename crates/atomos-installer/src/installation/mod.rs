@@ -150,6 +150,12 @@ pub struct Here<'a> {
     pub root: &'a Path,
     /// What its processor answers of itself, as CPUID says.
     pub processor: Processor,
+    /// Where the kernel's command line it started with is read, `None`
+    /// where nothing hands it: [`atomos_hardware::vulnerability::COMMAND_LINE`]
+    /// where the whole of `/proc` is seen, or the copy atomos Setup's unit
+    /// is handed, whose `ProcSubset=pid` hides it
+    /// ([`atomos_hardware::vulnerability::COMMAND_LINE_HANDED`]).
+    pub command_line: Option<&'a Path>,
     /// Where its firmware's variables would be.
     pub efivars: &'a Path,
     /// Its mount table.
@@ -692,10 +698,12 @@ pub fn hardware_held(
         ));
         return Ok(());
     }
-    let inventory = atomos_hardware::inventory::Inventory::of(here.root, &here.processor).said(
-        "reading this machine's hardware, which the image is held to before anything is \
-             written: nothing has been written",
-    )?;
+    let inventory =
+        atomos_hardware::inventory::Inventory::of(here.root, here.command_line, &here.processor)
+            .said(
+                "reading this machine's hardware, which the image is held to before anything is \
+         written: nothing has been written",
+            )?;
     let judgement = atomos_hardware::judged::judged(
         &image.needs.requirements,
         Some(&image.needs.image),

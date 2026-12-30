@@ -39,6 +39,9 @@ atomos-installer = { workspace = true }
 atomos-mounts = { workspace = true }
 # How every atomos program shows what it does (§6b).
 atomos-output = { workspace = true }
+# The credentials directory systemd hands its unit, where the kernel's
+# command line its ProcSubset=pid hides is handed to it.
+atomos-secret = { workspace = true }
 # The settings on the ESP, as the installation hands them to the front end.
 atomos-settings = { workspace = true }
 # The erasure of what a disk holds confirmed by the machine's name typed
