@@ -216,6 +216,8 @@ struct Parts {
     fsck_fat: Vec<u8>,
     bless_boot: Vec<u8>,
     shared: Vec<u8>,
+    cryptsetup: Vec<u8>,
+    mkfs_btrfs: Vec<u8>,
 }
 
 /// The package whose dependency is the kernel an image of the release gets.
@@ -264,6 +266,15 @@ const SHARED: (&str, &str) = (
 /// The package `fsck.fat` is in, and where in it.
 const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
 
+/// The packages `cryptsetup` and `mkfs.btrfs` are in, and where in each:
+/// the guest that lays a btrfs over LUKS on a disk of its own, as a root
+/// is laid, and asks `atomos install` what it says of that disk
+/// ([`admission`]).
+const CRYPTSETUP: (&str, &str) = ("cryptsetup-bin", "usr/sbin/cryptsetup");
+
+/// See [`CRYPTSETUP`].
+const MKFS_BTRFS: (&str, &str) = ("btrfs-progs", "usr/sbin/mkfs.btrfs");
+
 /// The package of the static `busybox` the guests' scripts run on, and its
 /// path in it: a guest's tool, never a part of an image atomos builds,
 /// whose initramfs carries no shell (D-20261224-1352).
@@ -283,8 +294,10 @@ const BUSYBOX: (&str, &str) = ("busybox-static", "usr/bin/busybox");
 /// to SCSI disks', as an image's are; the simulated radios' with what
 /// they need, for the guest that reads them ([`radios::FOR_RADIOS`]); and
 /// `NVMe`'s, the chipset's AHCI's and virtio's SCSI controller's, for the
-/// guest whose udev names its disks ([`serial_paths`]).
-const MODULES: [&str; 53] = [
+/// guest whose udev names its disks ([`serial_paths`]); and dm-crypt's,
+/// the kernel's ciphers for programs and btrfs with what it needs, for the
+/// guest that lays a btrfs over LUKS ([`CRYPTSETUP`]).
+const MODULES: [&str; 59] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -338,6 +351,12 @@ const MODULES: [&str; 53] = [
     "drivers/ata/libahci.ko.xz",
     "drivers/ata/ahci.ko.xz",
     "drivers/scsi/virtio_scsi.ko.xz",
+    "drivers/md/dm-crypt.ko.xz",
+    "crypto/algif_skcipher.ko.xz",
+    "crypto/xor.ko.xz",
+    "lib/raid6/raid6_pq.ko.xz",
+    "lib/libcrc32c.ko.xz",
+    "fs/btrfs/btrfs.ko.xz",
 ];
 
 /// The most a release file or an index is fetched at: the main suite's index
@@ -419,7 +438,6 @@ impl Parts {
             )
             .remove("busybox")
             .unwrap_or_default();
-
         let one = |(package, path): (&str, &str)| {
             archive
                 .files(
@@ -433,6 +451,8 @@ impl Parts {
         };
         let bless_boot = one(BLESS_BOOT);
         let shared = one(SHARED);
+        let cryptsetup = one(CRYPTSETUP);
+        let mkfs_btrfs = one(MKFS_BTRFS);
 
         Self {
             kernel,
@@ -444,6 +464,8 @@ impl Parts {
             fsck_fat,
             bless_boot,
             shared,
+            cryptsetup,
+            mkfs_btrfs,
         }
     }
 
@@ -720,6 +742,12 @@ fn the_parts_a_machine_here_boots_are_debians_and_kept_by_their_packages_hash() 
         parts.busybox.starts_with(b"\x7fELF"),
         "busybox is no program"
     );
+    for (program, bytes) in [
+        ("cryptsetup", &parts.cryptsetup),
+        ("mkfs.btrfs", &parts.mkfs_btrfs),
+    ] {
+        assert!(bytes.starts_with(b"\x7fELF"), "{program} is no program");
+    }
 
     // Kept by the hash of the package each came out of, one version each,
     // and the same bytes when asked again.
@@ -752,6 +780,7 @@ fn the_parts_a_machine_here_boots_are_debians_and_kept_by_their_packages_hash() 
     assert!(again.kernel == parts.kernel && again.modules == parts.modules);
     assert!(again.stub == parts.stub && again.busybox == parts.busybox);
     assert!(again.loader == parts.loader);
+    assert!(again.cryptsetup == parts.cryptsetup && again.mkfs_btrfs == parts.mkfs_btrfs);
     // And what an initramfs carries for its disks, read out of the modules
     // themselves: dm-verity after what it needs, and the disk's driver by
     // the devices it is for.
