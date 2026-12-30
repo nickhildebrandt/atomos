@@ -848,7 +848,7 @@ fn the_lotl_s_signers_are_pinned_as_the_file_says() {
         .filter(|line| !line.starts_with('#'))
         .zip(&pinned)
     {
-        let hex = hex::encode(digest);
+        let hex = atomos_hexadecimal::encode(digest);
         assert!(line.starts_with(&hex), "{line}");
     }
     let signer = lotl().signature.signer;
@@ -871,7 +871,7 @@ fn the_lotl_s_signers_are_the_ones_the_official_journal_publishes() {
     ))
     .expect("the fixture");
     assert_eq!(
-        hex::encode(atomos_cryptography::digest::content(&bytes)),
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes)),
         "8454f850d2d3622e24d17a01e08ea32bbfe671eb514f6eb86dfd685a0ac8cae8"
     );
     let text = String::from_utf8(bytes).expect("UTF-8");
@@ -964,7 +964,7 @@ fn a_list_is_current_only_while_its_signer_s_certificate_is_valid() {
     let named = format!(
         "{} (SHA-256 {})",
         signer.subject(),
-        hex::encode(signer.fingerprint().expect("a fingerprint"))
+        atomos_hexadecimal::encode(signer.fingerprint().expect("a fingerprint"))
     );
     assert!(lotl.current(Instant(from), None).is_ok());
     assert!(lotl.current(Instant(until), None).is_ok());

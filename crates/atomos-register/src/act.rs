@@ -51,7 +51,7 @@ use atomos_cryptography::base64;
 use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 use atomos_vault::administrator::{self, Day, Malformed, PrivateKey, PublicKey, Schemed};
 
-use crate::identity::{Id, Subject, hexadecimal};
+use crate::identity::{Id, Subject};
 
 /// Its first line: the format's name alone, as no number of a form is
 /// written before 1.0 (Q-535).
@@ -218,13 +218,13 @@ impl ActId {
     /// The id `written` says: 64 lowercase hexadecimal digits.
     #[must_use]
     pub fn read(written: &str) -> Option<Self> {
-        hexadecimal(written).map(Self)
+        atomos_hexadecimal::decode(written).ok().map(Self)
     }
 }
 
 impl fmt::Display for ActId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&hex::encode(self.0))
+        formatter.write_str(&atomos_hexadecimal::encode(self.0))
     }
 }
 
@@ -237,22 +237,13 @@ impl Person {
     /// The person `written` says: 32 lowercase hexadecimal digits.
     #[must_use]
     pub fn read(written: &str) -> Option<Self> {
-        if written.len() != 32
-            || !written
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        {
-            return None;
-        }
-        let mut bytes = [0; 16];
-        hex::decode_to_slice(written, &mut bytes).ok()?;
-        Some(Self(bytes))
+        atomos_hexadecimal::decode(written).ok().map(Self)
     }
 }
 
 impl fmt::Display for Person {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&hex::encode(self.0))
+        formatter.write_str(&atomos_hexadecimal::encode(self.0))
     }
 }
 
@@ -456,7 +447,7 @@ fn admitted(text: &mut String, admission: &Admission) {
     }
     let _ = writeln!(text, "role {}", admission.role.word());
     for key in &admission.keys {
-        let _ = writeln!(text, "key {}", hex::encode(key));
+        let _ = writeln!(text, "key {}", atomos_hexadecimal::encode(key));
     }
 }
 
@@ -649,7 +640,9 @@ fn admission(lines: &mut Lines<'_>) -> Result<Admission, Error> {
     )?;
     let mut keys: Vec<[u8; 32]> = Vec::new();
     let expected = "a key bound to it, `key <64 hexadecimal digits>`, none twice";
-    while let Some(key) = lines.optional("key", expected, hexadecimal)? {
+    while let Some(key) = lines.optional("key", expected, |text| {
+        atomos_hexadecimal::decode(text).ok()
+    })? {
         if keys.contains(&key) || keys.len() == KEYS {
             return Err(Error::Line {
                 line: lines.next,

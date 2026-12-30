@@ -87,7 +87,7 @@ impl std::fmt::Display for Read {
         write!(
             formatter,
             "{}@{}",
-            hex::encode(&self.bytes),
+            atomos_hexadecimal::encode(&self.bytes),
             self.after.as_micros()
         )
     }

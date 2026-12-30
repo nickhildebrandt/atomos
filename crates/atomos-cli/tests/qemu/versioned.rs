@@ -79,7 +79,7 @@ fn the_report_says_the_root_hash_of_the_signed_command_line_as_its_sandboxed_rep
         Some(report.root_hash),
         root_hash(&update.installed),
         "the root hash the report says, {}",
-        hex::encode(report.root_hash)
+        atomos_hexadecimal::encode(report.root_hash)
     );
     assert_eq!(
         Some(report.version.clone()),

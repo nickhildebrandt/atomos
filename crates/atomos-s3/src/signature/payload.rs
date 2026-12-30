@@ -104,15 +104,7 @@ impl ContentSha256 {
             b"STREAMING-AWS4-ECDSA-P256-SHA256-PAYLOAD"
             | b"STREAMING-AWS4-ECDSA-P256-SHA256-PAYLOAD-TRAILER" => Ok(Self::Ecdsa),
             _ => {
-                if text.len() != 2 * digest::SHA256
-                    || !text
-                        .iter()
-                        .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
-                {
-                    return Err(Malformed);
-                }
-                let mut bytes = [0; digest::SHA256];
-                hex::decode_to_slice(text, &mut bytes).map_err(|_| Malformed)?;
+                let bytes = atomos_hexadecimal::decode(text).map_err(|_| Malformed)?;
                 Ok(Self::Digest(bytes))
             }
         }

@@ -28,6 +28,9 @@ atomos-cargo-workspace = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.
 atomos-error = { workspace = true }
+# A digest the rule computes, said in the hexadecimal a row writes it in,
+# through the one hexadecimal of the workspace (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # A test target's path, made lexically normal as every crate makes a path
 # (§5d rule 28): a leaf.
 atomos-lexical-path = { workspace = true }
@@ -55,9 +58,6 @@ atomos-uri = { workspace = true }
 # settings is held to (R1.8), read by atomos's one XML reader (decision
 # 0248): a leaf.
 atomos-xml = { workspace = true }
-# A digest the rule computes, said in the hexadecimal a row writes it in,
-# through the one hexadecimal of the workspace (decision 0053).
-hex = { workspace = true }
 # The calendar a debt's last day is read and counted in: the workspace's
 # one calendar, in place of one written here.
 jiff = { workspace = true }

@@ -25,7 +25,7 @@ atomos-brake = { workspace = true }
 atomos-config = { workspace = true }
 # An identifier written as RFC 9562 writes a UUID: its bytes in hexadecimal
 # by the one writer of hexadecimal (decision 0053).
-hex = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

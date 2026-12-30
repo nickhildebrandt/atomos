@@ -471,7 +471,7 @@ mod tests {
     ];
 
     fn bytes(text: &str) -> Vec<u8> {
-        hex::decode(text).expect("hexadecimal")
+        atomos_hexadecimal::decode_either_case::<Vec<u8>>(text).expect("hexadecimal")
     }
 
     /// Verifies: OS-6, REQ-CRYPTO-275. Technique: boundary. Oracle: specification.
@@ -783,7 +783,7 @@ mod tests {
             .cipher_update_vec(&data, &mut wrapped)
             .expect("wrapped");
         assert_eq!(
-            hex::encode_upper(&wrapped),
+            atomos_hexadecimal::encode_upper(&wrapped),
             "64E8C3F9CE0F5BA263E9777905818A2A93C8191E7D6E8AE7"
         );
     }

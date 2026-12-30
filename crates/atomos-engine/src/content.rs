@@ -589,8 +589,8 @@ mod tests {
     fn a_release_s_content_is_its_tree_whatever_its_archive() {
         let members = release("glibc-21db70b");
         let held = content(&gzip(&written(&members))).expect("a release");
-        assert_eq!(hex::encode(held.tree), TREE);
-        assert_eq!(hex::encode(held.sha256), CANONICAL);
+        assert_eq!(atomos_hexadecimal::encode(held.tree), TREE);
+        assert_eq!(atomos_hexadecimal::encode(held.sha256), CANONICAL);
         // Another top directory, the members reversed, a global header and
         // xz: the same content.
         let mut reversed = release("glibc-21db70be62061aceded28ef1aa62606fde934463");
@@ -977,7 +977,10 @@ mod tests {
         let made = include_bytes!("../tests/fixtures/release/git-archive-1.0.tar.gz");
         let held = content(made).expect("git archive's own");
         assert_eq!(
-            (hex::encode(held.tree), hex::encode(held.sha256)),
+            (
+                atomos_hexadecimal::encode(held.tree),
+                atomos_hexadecimal::encode(held.sha256)
+            ),
             (TREE.to_owned(), CANONICAL.to_owned())
         );
     }
@@ -1008,7 +1011,7 @@ mod tests {
         ];
         let held = content(&gzip(&tar(&members))).expect("taken");
         assert_eq!(
-            hex::encode(held.tree),
+            atomos_hexadecimal::encode(held.tree),
             "bca639536ebbcdf135d513305dfcd5e077b07ac3"
         );
     }

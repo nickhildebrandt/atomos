@@ -112,7 +112,7 @@ impl Held {
 pub fn sha256_of(read: &mut dyn std::io::Read) -> Result<String, std::io::Error> {
     let mut digest = atomos_cryptography::digest::Hashing::content();
     digest.update_from(read)?;
-    Ok(hex::encode(digest.finish()))
+    Ok(atomos_hexadecimal::encode(digest.finish()))
 }
 
 #[cfg(test)]
@@ -137,7 +137,7 @@ mod tests {
         assert_eq!(held.bytes, 16);
         assert_eq!(
             held.sha256,
-            hex::encode(atomos_cryptography::digest::content(b"MZ, systemd-boot"))
+            atomos_hexadecimal::encode(atomos_cryptography::digest::content(b"MZ, systemd-boot"))
         );
         // Another file put at its name: what was opened is read.
         let other = at.join("other");

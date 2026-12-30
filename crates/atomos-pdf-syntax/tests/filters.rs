@@ -898,7 +898,7 @@ fn each_filter_is_recognised_by_its_name_and_abbreviation() {
 #[test]
 fn a_chain_runs_its_filters_in_order_each_with_its_parameters() {
     let inner = deflated(&[0, 1, 2, 3]);
-    let data = format!("{}>", hex::encode(&inner));
+    let data = format!("{}>", atomos_hexadecimal::encode(&inner));
     let (decoded, codes) = decode(
         "/Filter [/Crypt /AHx /Fl] /DecodeParms [null null << /Predictor 12 /Columns 3 >>]",
         data.as_bytes(),
@@ -1385,7 +1385,7 @@ proptest! {
     fn every_encoding_decodes_back_to_its_input(
         data in prop::collection::vec(any::<u8>(), 0..2048),
     ) {
-        let hexadecimal = format!("{}>", hex::encode(&data));
+        let hexadecimal = format!("{}>", atomos_hexadecimal::encode(&data));
         for (dictionary, encoded) in [
             ("/Filter /AHx", hexadecimal.into_bytes()),
             ("/Filter /A85", ascii85(&data)),

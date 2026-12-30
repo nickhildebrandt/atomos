@@ -134,7 +134,7 @@ pub(super) fn verified(
 ) -> Result<Hashed, Error> {
     let mut hasher = atomos_cryptography::digest::Hashing::content();
     hashed_prefix(file, wanted.size, &mut hasher, path)?;
-    let found = hex::encode(hasher.finish());
+    let found = atomos_hexadecimal::encode(hasher.finish());
     if found != wanted.sha256 {
         return Ok(Hashed::Other(found));
     }
@@ -219,7 +219,7 @@ pub(super) fn held(wanted: &Wanted) -> Option<File> {
     let fits = metadata.is_file()
         && metadata.len() == wanted.size
         && hasher.update_from(&mut file).is_ok()
-        && hex::encode(hasher.finish()) == wanted.sha256;
+        && atomos_hexadecimal::encode(hasher.finish()) == wanted.sha256;
     if !fits {
         if let Ok(Some(_lock)) = locked(wanted)
             && still_named(&file, &wanted.into)
@@ -321,7 +321,7 @@ mod tests {
     }
 
     fn wanted_of(directory: &Path, content: &[u8]) -> Wanted {
-        let sha256 = hex::encode(atomos_cryptography::digest::content(content));
+        let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::content(content));
         Wanted {
             sources: vec!["http://archive.test/a.deb".to_owned()],
             into: directory.join(format!("{sha256}.deb")),
@@ -392,9 +392,9 @@ mod tests {
         std::fs::write(partial(&wanted, 4), &content[4..]).expect("the second");
         assert_eq!(
             joined(&wanted, &spans, &lock).expect("joined"),
-            Hashed::Other(hex::encode(atomos_cryptography::digest::content(
-                b"abcd456789"
-            )))
+            Hashed::Other(atomos_hexadecimal::encode(
+                atomos_cryptography::digest::content(b"abcd456789")
+            ))
         );
         assert!(!present(&wanted) && progress(&wanted) == 0);
         // A range shorter than it is, or not there: said with its path.
@@ -521,8 +521,8 @@ mod tests {
         let mut file = File::open(&path).expect("opened");
         hashed_prefix(&mut file, 4, &mut hasher, &path).expect("the first four bytes");
         assert_eq!(
-            hex::encode(hasher.finish()),
-            hex::encode(atomos_cryptography::digest::content(b"0123"))
+            atomos_hexadecimal::encode(hasher.finish()),
+            atomos_hexadecimal::encode(atomos_cryptography::digest::content(b"0123"))
         );
         // Shorter than it was when it was looked at.
         let mut hasher = atomos_cryptography::digest::Hashing::content();

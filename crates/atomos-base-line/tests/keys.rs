@@ -636,7 +636,7 @@ fn a_changed_key_names_each_part_that_changed_with_both_digests() {
         .map(ToString::to_string)
         .collect();
     let part = |name: &str, keyed: &Keyed| {
-        hex::encode(
+        atomos_hexadecimal::encode(
             keyed
                 .key()
                 .parts()

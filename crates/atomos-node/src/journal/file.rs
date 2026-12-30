@@ -886,8 +886,8 @@ mod tests {
             assert_eq!(file.entries(), said.len() as u64);
             for (index, (seqnum, realtime, monotonic, count, message)) in said.iter().enumerate() {
                 let read = file.entry(index as u64).expect("an entry");
-                assert_eq!(hex::encode(read.sequence), sequence);
-                assert_eq!(hex::encode(read.boot_id), BOOT);
+                assert_eq!(atomos_hexadecimal::encode(read.sequence), sequence);
+                assert_eq!(atomos_hexadecimal::encode(read.boot_id), BOOT);
                 assert_eq!(
                     (
                         read.seqnum,
@@ -1007,7 +1007,7 @@ mod tests {
         online[16] = 1;
         assert!(opened(&online).written());
         assert_eq!(
-            hex::encode(opened(ACTIVE).id().0),
+            atomos_hexadecimal::encode(opened(ACTIVE).id().0),
             "3ce75642ab594a20adde176d606950a7"
         );
     }

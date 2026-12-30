@@ -292,7 +292,7 @@ impl Manifest {
             self.machine,
             self.version,
             self.requires.as_deref().unwrap_or(NO_REQUIREMENT),
-            hex::encode(self.root_hash)
+            atomos_hexadecimal::encode(self.root_hash)
         );
         for part in Part::ALL {
             let held = self.held(part);
@@ -301,7 +301,7 @@ impl Manifest {
                 "{} {} {}",
                 part.word(),
                 held.bytes,
-                hex::encode(held.sha256)
+                atomos_hexadecimal::encode(held.sha256)
             );
         }
         text.push_str(&self.requirements.lines());

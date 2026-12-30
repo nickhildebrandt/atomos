@@ -754,7 +754,11 @@ fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them
     )]
     std::thread::sleep(std::time::Duration::from_millis(50));
     let second = sensed();
-    assert_eq!(hex::encode(first.boot), BOOT, "the boot as told");
+    assert_eq!(
+        atomos_hexadecimal::encode(first.boot),
+        BOOT,
+        "the boot as told"
+    );
     assert_eq!(first.boot, second.boot, "one boot");
     let (Some(then), Some(now)) = (first.tpm, second.tpm) else {
         panic!("no TPM clock: {first:?} {second:?}");

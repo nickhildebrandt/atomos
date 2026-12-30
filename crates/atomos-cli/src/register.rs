@@ -913,15 +913,11 @@ fn admission(
         .transpose()?;
     let mut keys: Vec<[u8; 32]> = Vec::new();
     for written in admitting.keys {
-        let mut key = [0; 32];
-        anyhow::ensure!(
-            written.len() == 64
-                && written
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-                && hex::decode_to_slice(written, &mut key).is_ok(),
-            "--key-sha256 {written:?} is no key's SHA-256: 64 lowercase hexadecimal digits"
-        );
+        let key: [u8; 32] = atomos_hexadecimal::decode(written).map_err(|_| {
+            anyhow::anyhow!(
+                "--key-sha256 {written:?} is no key's SHA-256: 64 lowercase hexadecimal digits"
+            )
+        })?;
         anyhow::ensure!(
             !keys.contains(&key),
             "--key-sha256 {written} is given twice"

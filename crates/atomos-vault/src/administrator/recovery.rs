@@ -594,7 +594,7 @@ mod tests {
         let seed = code
             .seed(&scope, atomos_recovery::KeyName::SshEd25519)
             .expect("a seed");
-        let hex = hex::encode(seed.expose_secret());
+        let hex = atomos_hexadecimal::encode(seed.expose_secret());
         for part in hex.as_bytes().chunks(8) {
             let part = std::str::from_utf8(part).expect("hexadecimal");
             assert!(!text.contains(part), "a part of the seed in {text}");

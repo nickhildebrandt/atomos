@@ -117,7 +117,7 @@ fn the_linker_is_pointed_at_links_to_the_sysroot_s_libraries_and_nothing_else() 
         zfs,
         format!(
             "libzfs-{}.so",
-            hex::encode(sha256("usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0"))
+            atomos_hexadecimal::encode(sha256("usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0"))
         )
     );
     assert_eq!(lines[0], format!("cargo:rerun-if-env-changed={VARIABLE}"));

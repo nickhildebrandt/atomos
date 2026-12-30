@@ -340,7 +340,7 @@ fn picture(workspace: &Path, entry: Entry) -> Result<Picture, String> {
         width: pixels.width,
         height: pixels.height,
         png,
-        digest: hex::encode(digest),
+        digest: atomos_hexadecimal::encode(digest),
         entry,
     })
 }

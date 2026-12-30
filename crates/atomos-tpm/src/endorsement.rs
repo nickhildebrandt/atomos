@@ -367,7 +367,7 @@ fn judged(found: &NvFound, index: u32, what: &'static str) -> Result<Option<Depa
             command: "TPM2_NV_ReadPublic",
             answer: format!(
                 "a public area of {index:#010x} whose Name is not {}",
-                hex::encode(&found.name)
+                atomos_hexadecimal::encode(&found.name)
             ),
         }
         .into());
@@ -665,7 +665,7 @@ mod tests {
                 command: "TPM2_NV_ReadPublic",
                 answer: format!(
                     "a public area of 0x01c0000c whose Name is not {}",
-                    hex::encode(maker.name())
+                    atomos_hexadecimal::encode(maker.name())
                 ),
             }))
         );

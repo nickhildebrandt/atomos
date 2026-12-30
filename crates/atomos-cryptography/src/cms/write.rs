@@ -504,7 +504,7 @@ mod tests {
         };
         let draft = Draft::new(Content::Detached(b"x"), vec![signer], &[], Attributes::None)
             .expect("a draft");
-        let written = hex::encode(draft.finish(&[b"s"]).expect("written"));
+        let written = atomos_hexadecimal::encode(draft.finish(&[b"s"]).expect("written"));
         // ContentInfo, id-signedData, [0], SignedData: version 3, the set
         // of SHA-384 without parameters, id-data detached, and the one
         // SignerInfo: version 3, [0] the identifier, SHA-384,

@@ -79,7 +79,8 @@ fn fingerprint(pem: &[u8]) -> Option<String> {
         .strip_suffix("-----END PUBLIC KEY-----")?;
     let der =
         atomos_cryptography::base64::decode(&body.split_whitespace().collect::<String>()).ok()?;
-    (!der.is_empty()).then(|| hex::encode(atomos_cryptography::digest::content(&der)))
+    (!der.is_empty())
+        .then(|| atomos_hexadecimal::encode(atomos_cryptography::digest::content(&der)))
 }
 
 /// A release, read and held to its sums.
@@ -241,7 +242,7 @@ pub(super) fn release(directory: &Path) -> Result<Release, Error> {
         let digest = listed.get(&name).cloned();
         let size = if let Some(digest) = &digest {
             let bytes = std::fs::read(&path).map_err(failed("reading", &path))?;
-            let found = hex::encode(atomos_cryptography::digest::content(&bytes));
+            let found = atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes));
             if found != *digest {
                 return Err(refused(format!(
                     "{name} is not the file SHA256SUMS lists: its SHA-256 is {found}, not {digest}"
@@ -381,9 +382,9 @@ pub(crate) mod tests {
         let mut sums = String::new();
         for (name, contents) in files {
             std::fs::write(directory.path().join(name), contents).expect("written");
-            sums.push_str(&hex::encode(atomos_cryptography::digest::content(
-                contents.as_bytes(),
-            )));
+            sums.push_str(&atomos_hexadecimal::encode(
+                atomos_cryptography::digest::content(contents.as_bytes()),
+            ));
             sums.push_str("  ");
             sums.push_str(name);
             sums.push('\n');

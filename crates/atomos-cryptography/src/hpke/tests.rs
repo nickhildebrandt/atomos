@@ -62,7 +62,7 @@ fn field(block: &[(String, String)], name: &str) -> Vec<u8> {
         .iter()
         .find(|(field, _)| field == name)
         .unwrap_or_else(|| panic!("no field {name}"));
-    hex::decode(value).expect("hexadecimal")
+    atomos_hexadecimal::decode_either_case(value).expect("hexadecimal")
 }
 
 /// The secret box of `bytes`.

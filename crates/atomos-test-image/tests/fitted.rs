@@ -126,7 +126,7 @@ fn every_test_image_keeps_its_approved_bytes() {
         let _ = writeln!(
             said,
             "{name}\t{}",
-            hex::encode(atomos_cryptography::digest::content(&image))
+            atomos_hexadecimal::encode(atomos_cryptography::digest::content(&image))
         );
     }
     atomos_testkit::golden::held(

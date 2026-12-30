@@ -380,7 +380,7 @@ mod tests {
             size: SIZE,
         };
         assert_eq!(
-            hex::encode(public.name()),
+            atomos_hexadecimal::encode(public.name()),
             "000bf485b556b50018e4212c5af58d99f80643e7cd46ecb55cb138bd9ffbd53e9a88"
         );
         // And the minimum's own is the same layout at its handle.

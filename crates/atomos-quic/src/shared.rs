@@ -146,7 +146,7 @@ impl fmt::Debug for ConnectionId {
 
 impl fmt::Display for ConnectionId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&hex::encode(&**self))
+        f.write_str(&atomos_hexadecimal::encode(&**self))
     }
 }
 

@@ -26,6 +26,8 @@ kind = "own"
 atomos-cryptography = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A BSSID written as the lookup takes it.
+atomos-hexadecimal = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }
@@ -66,8 +68,6 @@ atomos-uri = { workspace = true }
 atomos-varlink = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-# A BSSID written as the lookup takes it.
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

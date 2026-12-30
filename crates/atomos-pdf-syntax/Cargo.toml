@@ -53,6 +53,8 @@ atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # An error the parse gate meets said whole, its causes under it (§5d rule
 # 39).
 atomos-error = { workspace = true }
+# Bytes written as hexadecimal digits: the one place (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The corpus files the parse-level gate reads, pinned by their digests and
 # laid into the lab's store by the stage before the gate reads them
 # offline, by the lab's one reading of the laid store (decision 0254
@@ -61,8 +63,6 @@ atomos-pdf-lab = { workspace = true }
 # A bound on reading counted in the reading thread's own time, in the
 # categories of §7 (§5d rules 35 and 45).
 atomos-testkit = { workspace = true }
-# Bytes written as hexadecimal digits: the one place (decision 0053).
-hex = { workspace = true }
 # Any bytes read without a panic, and the round trips of §7.
 proptest = { workspace = true }
 

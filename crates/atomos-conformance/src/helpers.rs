@@ -9,17 +9,17 @@
 //! - [`BUILD_SCRIPTS`], §5d rule 8: code two build scripts share is in
 //!   atomos-epoch -- no `fn` and no `const` but `main` is defined at the top
 //!   level of two build scripts.
-//! - [`WRITTEN_ONCE`], §5d rule 28: bytes become hexadecimal through the
-//!   `hex` crate (decision 0053) -- a string that is one byte as two digits
-//!   and nothing else, `{byte:02x}`, or a table of the sixteen digits, is a
-//!   copy of it, in tests too; a byte inside a wider format (a hardware
-//!   address, `%XX`, `\xNN`) is that format's --, the kernel's mount
-//!   table is named by atomos-mounts alone, and the kernel's randomness is
-//!   drawn through decision 0074's two sources -- the typed
-//!   `random::Source` holds every reader of it -- and no `RandomState` is
-//!   made only to hash random bits out of -- `RandomState::new()` or `::default()` with a
-//!   method called on it at once; a state kept, a table's keys against
-//!   floods, and every `HashMap::new()` pass by construction.
+//! - [`WRITTEN_ONCE`], §5d rule 28: bytes become hexadecimal through
+//!   atomos-hexadecimal (decision 0053) -- a string that is one byte as two
+//!   digits and nothing else, `{byte:02x}`, or a table of the sixteen digits,
+//!   is a copy of it, in tests too; a byte inside a wider format (a hardware
+//!   address, `%XX`, `\xNN`) is that format's --, the kernel's mount table is
+//!   named by atomos-mounts alone, and the kernel's randomness is drawn
+//!   through decision 0074's two sources -- the typed `random::Source` holds
+//!   every reader of it -- and no `RandomState` is made only to hash random
+//!   bits out of -- `RandomState::new()` or `::default()` with a method called
+//!   on it at once; a state kept, a table's keys against floods, and every
+//!   `HashMap::new()` pass by construction.
 //! - [`RECORD`], §5d rule 32: a build's record has one writer, atomos-engine's
 //!   manifest module -- a key only the record has, written as a JSON key in
 //!   a string or before a `json!`'s colon anywhere else, is a record written
@@ -497,8 +497,9 @@ fn written_once(tree: &Tree) -> Vec<Finding> {
                     lexeme,
                     WRITTEN_ONCE_ID,
                     format!(
-                        "writes bytes as hexadecimal by hand, \"{text}\": hex::encode, or \
-                         hex::encode_upper -- the hex crate is the one place (decision 0053)"
+                        "writes bytes as hexadecimal by hand, \"{text}\": \
+                         atomos_hexadecimal::encode, or atomos_hexadecimal::encode_upper -- \
+                         atomos-hexadecimal is the one place (decision 0053)"
                     ),
                 ));
             }
@@ -796,10 +797,10 @@ pub(crate) const BUILD_SCRIPTS: Rule = Rule {
 pub(crate) const WRITTEN_ONCE: Rule = Rule {
     id: WRITTEN_ONCE_ID,
     paragraph: "\u{a7}5d rule 28",
-    holds: "bytes become hexadecimal through the hex crate, the kernel's mount table is named \
-            by atomos-mounts alone, and the kernel's randomness is drawn through its named \
-            sources",
-    // A construction (decision 0279): the hex crate, atomos-mounts and
+    holds: "bytes become hexadecimal through atomos-hexadecimal, the kernel's mount table is \
+            named by atomos-mounts alone, and the kernel's randomness is drawn through its \
+            named sources",
+    // A construction (decision 0279): atomos-hexadecimal, atomos-mounts and
     // decision 0074's two sources of randomness are the one place of each,
     // and this holds every other source to them.
     // Measurement 0182: a literal's copy has no construction; its positive
@@ -1259,8 +1260,9 @@ mod tests {
             said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[0].tree()),
             [
                 "crates/atomos-alpha/src/lib.rs:1:36: writes bytes as hexadecimal by hand, \
-                 \"{byte:02x}\": hex::encode, or hex::encode_upper -- the hex crate is the one \
-                 place (decision 0053) (C-HELPERS-3, \u{a7}5d rule 28)"
+                 \"{byte:02x}\": atomos_hexadecimal::encode, or \
+                 atomos_hexadecimal::encode_upper -- atomos-hexadecimal is the one place \
+                 (decision 0053) (C-HELPERS-3, \u{a7}5d rule 28)"
             ]
         );
         assert_eq!(

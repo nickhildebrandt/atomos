@@ -297,8 +297,8 @@ pub fn hash_held(part: &'static str, held: Held, digest: [u8; 32]) -> Result<(),
     if digest != held.sha256 {
         return Err(Unheld::Hash {
             part,
-            came: hex::encode(digest),
-            said: hex::encode(held.sha256),
+            came: atomos_hexadecimal::encode(digest),
+            said: atomos_hexadecimal::encode(held.sha256),
         });
     }
     Ok(())

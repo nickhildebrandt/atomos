@@ -122,7 +122,7 @@ pub(super) fn verity() -> Value {
                 ("position", Value::from(position)),
                 ("number", Value::from(position + 1)),
                 ("kind", Value::from(kind)),
-                ("hash", Value::from(hex::encode(digest))),
+                ("hash", Value::from(atomos_hexadecimal::encode(digest))),
             ]));
             if level + 1 < height {
                 let (x1, y1) = centre(level, position, height);
@@ -145,7 +145,7 @@ pub(super) fn verity() -> Value {
     let root = levels
         .last()
         .and_then(|level| level.first())
-        .map_or_else(String::new, hex::encode);
+        .map_or_else(String::new, atomos_hexadecimal::encode);
     object([
         ("nodes", Value::from(nodes)),
         ("edges", Value::from(edges)),
@@ -613,7 +613,7 @@ mod tests {
         // The root is the SHA-256 of its two children's digests, as site.js
         // computes it, and each block the SHA-256 of its text.
         let digest = |index: usize| {
-            hex::decode(filled(
+            atomos_hexadecimal::decode::<Vec<u8>>(filled(
                 &format!("{{{{ v.nodes[{index}].hash }}}}"),
                 tree.clone(),
             ))
@@ -623,7 +623,7 @@ mod tests {
             filled("{{ v.root }} {{ v.nodes[0].hash }}", tree.clone()),
             format!(
                 "{0} {0}",
-                hex::encode(atomos_cryptography::digest::content(
+                atomos_hexadecimal::encode(atomos_cryptography::digest::content(
                     &[digest(1), digest(2)].concat()
                 ))
             )

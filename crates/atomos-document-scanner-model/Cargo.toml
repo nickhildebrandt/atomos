@@ -33,7 +33,7 @@ atomos-archive-methods = { workspace = true }
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
 atomos-gettext = { workspace = true }
 # A PDF's identifier written in hexadecimal (§5d rule 28).
-hex = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 # A scanned PNG decoded, and a page saved as PNG: the memory-safe decoder
 # and encoder glycin's loaders use (decision 0235).
 png = { workspace = true }

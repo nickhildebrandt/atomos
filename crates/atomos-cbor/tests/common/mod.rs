@@ -32,7 +32,7 @@ pub(crate) const fn not_in(form: Form, departure: Departure) -> Fault {
 
 /// The bytes `hexadecimal` writes, spaces between them allowed.
 pub(crate) fn bytes(hexadecimal: &str) -> Vec<u8> {
-    hex::decode(hexadecimal.replace(' ', "")).expect("hexadecimal")
+    atomos_hexadecimal::decode::<Vec<u8>>(hexadecimal.replace(' ', "")).expect("hexadecimal")
 }
 
 /// The integer `value`.

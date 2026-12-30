@@ -35,6 +35,9 @@ name = "network"
 # are made with (decisions 0074 and 0261): the one cryptography the crate
 # has.
 atomos-cryptography = { workspace = true }
+# A connection ID shown as a person reads it, in hexadecimal (decision
+# 0053); the tests' expected packets written the same way.
+atomos-hexadecimal = { workspace = true }
 # The keys of the Retry tokens' seal and of the reset tokens' MAC, wiped
 # when they go (decision 0156).
 atomos-secret = { workspace = true }
@@ -46,9 +49,6 @@ atomos-syscall-process = { workspace = true }
 # The buffers a datagram and a stream's data are shared in without a copy,
 # as quinn-proto hands them (the adoption's record).
 bytes = { workspace = true }
-# A connection ID shown as a person reads it, in hexadecimal (decision
-# 0053); the tests' expected packets written the same way.
-hex = { workspace = true }
 # The table of an endpoint's connections, each by a handle that stays its
 # own while it lives (the adoption's record).
 slab = { workspace = true }

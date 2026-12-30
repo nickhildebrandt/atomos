@@ -26,11 +26,11 @@ atomos-archive-methods = { workspace = true }
 # it was downloaded, in data/character-database/sources.tsv (§4: OpenSSL's,
 # the one cryptography library).
 atomos-cryptography = { workspace = true }
+# A digest written as sources.tsv writes it (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # The property tests' one configuration, which keeps their failing cases
 # beside them (§5d rule 51).
 atomos-testkit = { workspace = true }
-# A digest written as sources.tsv writes it (decision 0053).
-hex = { workspace = true }
 # The escaped form held to its grammar over any bytes, and the columns to
 # their sum over any text (§7).
 proptest = { workspace = true }

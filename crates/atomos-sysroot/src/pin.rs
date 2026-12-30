@@ -147,11 +147,19 @@ impl Pin {
     pub fn text(&self) -> String {
         let mut text = String::from(HEADER);
         let _ = writeln!(text, "component {} {}", self.component, self.version);
-        let _ = writeln!(text, "key {}", hex::encode(self.step_address));
+        let _ = writeln!(
+            text,
+            "key {}",
+            atomos_hexadecimal::encode(self.step_address)
+        );
         for (path, entry) in &self.entries {
             let _ = match entry {
                 Entry::File { mode, sha256 } => {
-                    writeln!(text, "file {path} {mode:04o} {}", hex::encode(sha256))
+                    writeln!(
+                        text,
+                        "file {path} {mode:04o} {}",
+                        atomos_hexadecimal::encode(sha256)
+                    )
                 }
                 Entry::Link { target } => writeln!(text, "link {path} {target}"),
             };
@@ -266,15 +274,7 @@ fn entry(line: usize, said: &str) -> Result<(String, Entry), Malformed> {
 /// `said`, 32 bytes in 64 lower-case hexadecimal digits: or the error that
 /// names it as not `what`.
 fn digest(line: usize, said: &str, what: &'static str) -> Result<[u8; 32], Malformed> {
-    Some(said)
-        .filter(|digits| {
-            digits
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        })
-        .and_then(|digits| hex::decode(digits).ok())
-        .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
-        .ok_or_else(|| mistaken(line, said, what))
+    atomos_hexadecimal::decode(said).map_err(|_| mistaken(line, said, what))
 }
 
 /// `said`, held to `holds`: or the error that names it as not `what`.

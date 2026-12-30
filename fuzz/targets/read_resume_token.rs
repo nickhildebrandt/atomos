@@ -55,7 +55,7 @@ fn token_of(packed: &[u8]) -> String {
     format!(
         "1-{checksum:x}-{:x}-{}",
         packed.len(),
-        hex::encode(&compressed)
+        atomos_hexadecimal::encode(&compressed)
     )
 }
 

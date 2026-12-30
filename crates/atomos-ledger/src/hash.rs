@@ -146,15 +146,15 @@ mod tests {
         // RFC 6962's reference leaves, as transparency-dev/merkle's
         // testonly/constants.go holds them.
         assert_eq!(
-            hex::encode(leaf(b"")),
+            atomos_hexadecimal::encode(leaf(b"")),
             "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
         );
         assert_eq!(
-            hex::encode(leaf(&[0x00])),
+            atomos_hexadecimal::encode(leaf(&[0x00])),
             "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
         );
         assert_eq!(
-            hex::encode(node(&leaf(b""), &leaf(&[0x00]))),
+            atomos_hexadecimal::encode(node(&leaf(b""), &leaf(&[0x00]))),
             "fac54203e7cc696cf0dfcb42c92a1d9dbaf70ad9e621f4bd8d98662f00e3c125"
         );
         // A node is no leaf over the same bytes.

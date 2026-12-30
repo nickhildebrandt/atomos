@@ -161,7 +161,9 @@ impl UnlockKey {
     /// key of this length.
     pub fn fingerprint(&self) -> Result<String, Error> {
         let derived = self.derived_under(FINGERPRINT_LABEL, "the unlock key's fingerprint")?;
-        Ok(hex::encode(&derived.expose_secret()[..FINGERPRINT]))
+        Ok(atomos_hexadecimal::encode(
+            &derived.expose_secret()[..FINGERPRINT],
+        ))
     }
 
     /// The key itself, as it is sealed to the TPM: read, as every secret
@@ -235,7 +237,7 @@ mod tests {
         let wrapping = key.wrapping().expect("derived");
         assert_eq!(WRAPPING_LABEL, b"atomos vault wrapping");
         assert_eq!(
-            hex::encode(wrapping.expose_secret()),
+            atomos_hexadecimal::encode(wrapping.expose_secret()),
             "79d1dc30ce193653460e2c86d3f890e9be9c2513c57afbdccb59e0d7d15173bf"
         );
     }
@@ -251,7 +253,7 @@ mod tests {
         let combined = UnlockKey::combined(&kernel, &[9; SOURCE]).expect("derived");
         assert_eq!(DEVICE_LABEL, b"atomos device key");
         assert_eq!(
-            hex::encode(combined.expose_secret()),
+            atomos_hexadecimal::encode(combined.expose_secret()),
             "5eec8d2cf3e163d5dedc5c8db9814ad5a6e1ad9ccbef8d9874bf9457523d9aff"
         );
     }

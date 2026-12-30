@@ -818,8 +818,8 @@ pub fn recall(
     if found != *state {
         return Err(
             differs(&said.releases, recorded, &snapshot).unwrap_or_else(|| Error::OtherState {
-                found: hex::encode(found),
-                recorded: hex::encode(state),
+                found: atomos_hexadecimal::encode(found),
+                recorded: atomos_hexadecimal::encode(state),
             }),
         );
     }

@@ -361,7 +361,7 @@ pub enum Error {
     #[error(
         "{version}, signed by {signer}, is not written: the velocity brake holds it until an \
          approval names its acts (`atomos approve {}`)",
-        hex::encode(blocked.statement)
+        atomos_hexadecimal::encode(blocked.statement)
     )]
     Blocked {
         /// It.
@@ -1241,8 +1241,8 @@ pub fn starts_its_system(uki: &[u8], manifest: &Manifest) -> Result<(), Error> {
     let said = crate::release::root_hash(uki);
     if said != Some(manifest.root_hash) {
         return Err(Error::RootHash {
-            said: said.map_or_else(|| "none".to_owned(), hex::encode),
-            named: hex::encode(manifest.root_hash),
+            said: said.map_or_else(|| "none".to_owned(), atomos_hexadecimal::encode),
+            named: atomos_hexadecimal::encode(manifest.root_hash),
         });
     }
     let stated = crate::release::Stated::of_uki(uki);
@@ -1257,8 +1257,8 @@ pub fn starts_its_system(uki: &[u8], manifest: &Manifest) -> Result<(), Error> {
     let carried = stated.and_then(|stated| stated.declaration);
     if carried != Some(declared) {
         return Err(Error::Understated {
-            said: carried.map_or_else(|| "none".to_owned(), hex::encode),
-            named: hex::encode(declared),
+            said: carried.map_or_else(|| "none".to_owned(), atomos_hexadecimal::encode),
+            named: atomos_hexadecimal::encode(declared),
         });
     }
     Ok(())

@@ -81,9 +81,7 @@ pub fn lotl_signers() -> Signers {
 /// hexadecimal digits; `None` for a comment, an empty line or a line amiss.
 fn pinned(line: &str) -> Option<[u8; 32]> {
     let word = line.split(' ').next()?;
-    let mut digest = [0; 32];
-    hex::decode_to_slice(word, &mut digest).ok()?;
-    Some(digest)
+    atomos_hexadecimal::decode(word).ok()
 }
 
 /// The namespaces a list's reader tells apart.
@@ -388,7 +386,7 @@ impl List {
             Ok(format!(
                 "{} (SHA-256 {})",
                 signer.subject(),
-                hex::encode(signer.fingerprint().map_err(refused)?)
+                atomos_hexadecimal::encode(signer.fingerprint().map_err(refused)?)
             ))
         };
         let from = Instant(signer.not_before().map_err(refused)?);
@@ -824,7 +822,7 @@ mod tests {
         let whole = "d2064fdd70f6982dcc516b86d9d5c56aea939417c624b2e478c0b29de54f8474";
         assert_eq!(
             pinned(&format!("{whole} 1000 Citizen CA"))
-                .map(hex::encode)
+                .map(atomos_hexadecimal::encode)
                 .as_deref(),
             Some(whole)
         );

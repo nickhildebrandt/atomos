@@ -15,15 +15,15 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A content's bytes written as the rule language's hexadecimal runs by the
+# one hexadecimal codec (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # A rule's addresses held as the one vocabulary's prefixes, their sets
 # covered by its arithmetic (decision 0364).
 atomos-ip-address = { workspace = true }
 # A refusal's place, line and column, in the one place type every reader
 # of a text format names (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
-# A content's bytes written as the rule language's hexadecimal runs by the
-# one hexadecimal codec (decision 0053).
-hex = { workspace = true }
 # Every refusal an error of the one form (§5d rule 22).
 thiserror = { workspace = true }
 

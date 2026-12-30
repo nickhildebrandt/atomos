@@ -37,7 +37,7 @@ fn fixture(name: &str, pin: &str) -> Vec<u8> {
     );
     let bytes = std::fs::read(&path).expect("the fixture is there");
     assert_eq!(
-        hex::encode(atomos_cryptography::digest::content(&bytes)),
+        atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes)),
         pin,
         "{path} is not the file kept"
     );

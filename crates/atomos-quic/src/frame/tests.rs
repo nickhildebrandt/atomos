@@ -447,7 +447,7 @@ fn a_frame_of_an_unknown_type_is_a_frame_encoding_error_naming_it() {
 #[test]
 fn a_frame_type_in_more_bytes_than_it_needs_is_a_protocol_violation() {
     for payload in ["4001", "80000001", "c000000000000001", "401e"] {
-        let refused = refusal(hex::decode(payload).expect("hexadecimal"));
+        let refused = refusal(atomos_hexadecimal::decode(payload).expect("hexadecimal"));
         assert_eq!(
             refused.code,
             TransportErrorCode::PROTOCOL_VIOLATION,
@@ -681,7 +681,8 @@ fn held_to_the_grammar(payload: Vec<u8>) -> Result<(), TestCaseError> {
 
 /// The one frame `payload` holds, which the reader must read whole.
 fn the_frame(payload: &str) -> Frame {
-    let mut read = frames(hex::decode(payload.replace(' ', "")).expect("hexadecimal"));
+    let mut read =
+        frames(atomos_hexadecimal::decode(payload.replace(' ', "")).expect("hexadecimal"));
     assert_eq!(read.len(), 1, "{payload}: one frame");
     read.remove(0)
 }
@@ -748,7 +749,7 @@ fn a_datagram_frame_with_and_without_its_length_reads_back_its_data() {
     for (length, written) in [(false, "30616263"), (true, "3103616263")] {
         let mut buffer = Vec::new();
         datagram.encode(length, &mut buffer);
-        assert_eq!(hex::encode(&buffer), written);
+        assert_eq!(atomos_hexadecimal::encode(&buffer), written);
         assert_eq!(datagram.size(length), buffer.len());
         match frames(buffer).as_slice() {
             [Frame::Datagram(read)] => assert_eq!(read.data, datagram.data),
@@ -773,7 +774,8 @@ fn a_frame_ending_inside_its_length_its_id_or_its_token_is_refused() {
         ),
         (short_token, FrameType::NEW_CONNECTION_ID),
     ] {
-        let refused = refusal(hex::decode(payload.replace(' ', "")).expect("hexadecimal"));
+        let refused =
+            refusal(atomos_hexadecimal::decode(payload.replace(' ', "")).expect("hexadecimal"));
         assert_eq!(
             refused.code,
             TransportErrorCode::FRAME_ENCODING_ERROR,

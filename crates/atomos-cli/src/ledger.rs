@@ -670,7 +670,7 @@ fn verified(root: &Path, replica: &Replica, held: bool) -> String {
          checkpoint's, {trusted} (decision 0349).\n",
         root.display(),
         entries(checkpoint.size),
-        hex::encode(checkpoint.root)
+        atomos_hexadecimal::encode(checkpoint.root)
     );
     let last = if replica.entries().is_empty() {
         "no entry was judged against it yet".to_owned()
@@ -685,7 +685,7 @@ fn verified(root: &Path, replica: &Replica, held: bool) -> String {
         "Who may sign is the admission register's (decision 0379): {last}, and the register \
          here holds {}, its root {}.",
         acts(register.size),
-        hex::encode(register.root)
+        atomos_hexadecimal::encode(register.root)
     );
     match state.published() {
         Some(version) => {

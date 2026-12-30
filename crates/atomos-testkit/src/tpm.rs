@@ -159,7 +159,7 @@ impl Emulator {
             "tpm2_pcrextend",
             &[&format!(
                 "{pcr}:sha256={}",
-                hex::encode(atomos_cryptography::digest::standard(
+                atomos_hexadecimal::encode(atomos_cryptography::digest::standard(
                     atomos_cryptography::digest::Standard::TcgPcClientEvent,
                     event
                 ))
@@ -328,8 +328,8 @@ impl PolicyKey {
         let signature = self.signature_under(approved, reference, directory);
         format!(
             "{{\"sha256\":[{{\"pcrs\":[11],\"pkfp\":\"{}\",\"pol\":\"{}\",\"sig\":\"{}\"}}]}}",
-            hex::encode(fingerprint),
-            hex::encode(approved),
+            atomos_hexadecimal::encode(fingerprint),
+            atomos_hexadecimal::encode(approved),
             atomos_cryptography::base64::encode(&signature)
         )
         .into_bytes()

@@ -264,7 +264,7 @@ fn file_line(machine: &Machine, release: &str, name: &str) -> String {
             let Ok(bytes) = std::fs::read(machine.path(&path)) else {
                 continue;
             };
-            let digest = hex::encode(atomos_cryptography::digest::content(&bytes));
+            let digest = atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes));
             return format!("{name}\t{path}\t{}\t{digest}\n", bytes.len());
         }
     }

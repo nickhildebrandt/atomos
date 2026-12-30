@@ -93,8 +93,10 @@ fn exercise(data: &[u8]) {
     // M8.29): the root hash and the salt this reader read.
     let words = words_of(&root);
     assert_eq!(
-        atomos_image::verity::rooted(&words)
-            .map(|(hash, salt)| (hex::encode(hash), hex::encode(salt))),
+        atomos_image::verity::rooted(&words).map(|(hash, salt)| (
+            atomos_hexadecimal::encode(hash),
+            atomos_hexadecimal::encode(salt)
+        )),
         Some((root.root_hash().to_owned(), root.salt().to_owned())),
         "a root Setup reads as another"
     );

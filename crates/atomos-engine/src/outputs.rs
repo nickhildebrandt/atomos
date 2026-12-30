@@ -51,7 +51,7 @@ pub fn write(
         let mut file = outputs.open().map_err(Error::Open)?;
         let mut hashing = atomos_cryptography::digest::HashingWriter::new(&mut file);
         hashing.write_all(uki).map_err(Error::Write)?;
-        let sha256 = hex::encode(hashing.finish());
+        let sha256 = atomos_hexadecimal::encode(hashing.finish());
         file.flush().map_err(Error::Write)?;
         Ok(manifest::Output {
             format: "uki",
@@ -101,7 +101,7 @@ mod tests {
         assert_eq!(written.format, "uki");
         assert_eq!(
             written.sha256,
-            hex::encode(atomos_cryptography::digest::content(b"MZ uki"))
+            atomos_hexadecimal::encode(atomos_cryptography::digest::content(b"MZ uki"))
         );
         assert_eq!(written.bytes, 6);
     }

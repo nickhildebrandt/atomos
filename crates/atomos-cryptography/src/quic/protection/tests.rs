@@ -8,7 +8,7 @@ use atomos_secret::Bytes;
 use super::{Suite, TAG_LENGTH, TrafficSecret, Unopened, first_byte_bits};
 
 fn hex(text: &str) -> Vec<u8> {
-    hex::decode(text).expect("hex")
+    atomos_hexadecimal::decode::<Vec<u8>>(text).expect("hex")
 }
 
 /// RFC 9001 appendix A.5's application write secret.
