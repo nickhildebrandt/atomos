@@ -180,7 +180,7 @@ connection's states; the readers' fuzz targets are in `fuzz/README.md`.
 - `quinn-proto:src/connection/datagrams.rs` -> `src/connection/datagrams/tests.rs`
 - `quinn-proto:src/connection/mod.rs` -> `src/connection/tests.rs`, `src/tests.rs`
 - `quinn-proto:src/connection/mtud.rs` -> `src/connection/mtud/tests.rs` -- `mtu_discovery_with_peer_max_udp_payload_size_during_search_panics`: a peer's maximum learnt during a search restarts the search below it, where upstream panicked in debug builds
-- `quinn-proto:src/connection/pacing.rs` -> `src/connection/pacing/tests.rs`
+- `quinn-proto:src/connection/pacing.rs` -> `src/connection/pacing/tests.rs`, `src/congestion/cubic/tests.rs` -- the burst derived from the window and the round trip held in CUBIC's tests, as CUBIC sets it
 - `quinn-proto:src/connection/paths.rs` -> `src/connection/paths/tests.rs`
 - `quinn-proto:src/connection/send_buffer.rs` -> `src/connection/send_buffer/tests.rs`
 - `quinn-proto:src/connection/spaces.rs` -> `src/connection/spaces/tests.rs`
@@ -289,8 +289,13 @@ changed`.
 - own -> `src/config/tests.rs`
 - `quinn-proto:src/config/transport.rs` -> `src/config/transport.rs` -- no 0-RTT, qlog or BBR, path MTU discovery off on the link, and the settings nothing sets removed: the link has no early data, the transport returns what it sees to its caller, and CUBIC is the controller
 - `quinn-proto:src/congestion/cubic.rs` -> `src/congestion/cubic/mod.rs` -- the window's arithmetic saturating, the recovery's start asked by one method, `into_any` and the metrics gone: no value overflows, and only qlog read the metrics
+- `quinn-proto:src/connection/pacing.rs` -> `src/congestion/cubic/mod.rs` -- the bounds of a burst, which CUBIC sets as it sets its pacing: the controller paces its window (05-quicbbr)
 - `quinn-proto:src/congestion/cubic.rs` -> `src/congestion/cubic/tests.rs` -- each test renamed for what it verifies: CONTRIBUTING §7
-- `quinn-proto:src/congestion.rs` -> `src/congestion/mod.rs` -- BBR, NewReno, `metrics`, `ControllerMetrics` and `into_any` removed: CUBIC is the controller, nothing selects another, and only qlog read the metrics
+- `quinn-proto:src/connection/pacing.rs` -> `src/congestion/cubic/tests.rs` -- the pacer's tests of a burst derived from the window and the round trip, held where CUBIC sets it: the controller paces its window (05-quicbbr)
+- own -> `src/congestion/delivery/mod.rs`
+- own -> `src/congestion/delivery/tests.rs`
+- `quinn-proto:src/congestion.rs` -> `src/congestion/mod.rs` -- BBR, NewReno, `metrics`, `ControllerMetrics` and `into_any` removed, each packet sent told, one congestion event per acknowledgement or loss timeout, and the pacing a controller sets: CUBIC is the controller, nothing selects another, only qlog read the metrics, and a model-based controller reads what a loss-based one does not (05-quicbbr)
+- own -> `src/congestion/tests.rs`
 - `quinn-proto:src/connection/ack_frequency.rs` -> `src/connection/ack_frequency/mod.rs` -- the sequence number saturating at `VarInt::MAX` in place of an assertion: no state of a connection reaches a panic
 - `quinn-proto:src/connection/ack_frequency.rs` -> `src/connection/ack_frequency/tests.rs` -- each test renamed for what it verifies: CONTRIBUTING §7
 - `quinn-proto:src/connection/assembler.rs` -> `src/connection/assembler/mod.rs` -- its storage written anew, blocks of 4,096 bytes with arrival bitmaps bounded by the receive window, in place of a heap of chunks bounded by their count: it holds any arrangement of a stream's data within the window granted (REQ-QUIC-4)
@@ -303,13 +308,13 @@ changed`.
 - `quinn-proto:src/connection/mod.rs` -> `src/connection/mod.rs` -- split along its seams into the transmission, reception, recovery, handshake and migration of its child modules, without 0-RTT, qlog, tracing or the deprecated `initiate_key_update`, `ConnectionError` named `Lost`: the file is cut by concern, and what the link never uses is gone
 - `quinn-proto:src/connection/mtud.rs` -> `src/connection/mtud/mod.rs` -- the debug assertions on the peer's maximum replaced by a restart of the search below it, tracing gone: a peer's transport parameters reach no panic
 - `quinn-proto:src/connection/mtud.rs` -> `src/connection/mtud/tests.rs` -- each test renamed for what it verifies, and the peer's maximum learnt during a search restarting the search where upstream's test held a panic of debug builds: CONTRIBUTING §7, and no peer's parameters reach a panic
-- `quinn-proto:src/connection/pacing.rs` -> `src/connection/pacing/mod.rs` -- a zero window and an earlier timestamp answered without an assertion or a log line, the window converted checked: no state of a connection reaches a panic
-- `quinn-proto:src/connection/pacing.rs` -> `src/connection/pacing/tests.rs` -- each test renamed for what it verifies: CONTRIBUTING §7
+- `quinn-proto:src/connection/pacing.rs` -> `src/connection/pacing/mod.rs` -- the rate and the burst the congestion controller's, no longer derived here from its window, and an earlier timestamp answered without an assertion or a log line: the controller paces its window (05-quicbbr), and no state of a connection reaches a panic
+- `quinn-proto:src/connection/pacing.rs` -> `src/connection/pacing/tests.rs` -- each test renamed for what it verifies, the rate and the burst the controller's: CONTRIBUTING §7, and the controller paces its window (05-quicbbr)
 - `quinn-proto:src/connection/packet_builder.rs` -> `src/connection/packet_builder.rs` -- without 0-RTT or tracing spans, a packet whose protection cannot be laid ending its connection: the link has no early data, and no panic is reachable
 - `quinn-proto:src/connection/packet_crypto.rs` -> `src/connection/packet_crypto.rs` -- without 0-RTT or tracing: the link's provider has no early data
 - `quinn-proto:src/connection/paths.rs` -> `src/connection/paths/mod.rs` -- the qlog recovery metrics and tracing gone: the transport returns what it sees to its caller (decision 0256)
 - `quinn-proto:src/connection/paths.rs` -> `src/connection/paths/tests.rs` -- its test renamed for what it verifies: CONTRIBUTING §7
-- `quinn-proto:src/connection/mod.rs` -> `src/connection/reception.rs` -- the reception of packets and frames split out, what a peer's bytes reach ending in a transport error or a drop: the file is cut along its seams, and no peer's bytes reach a panic
+- `quinn-proto:src/connection/mod.rs` -> `src/connection/reception.rs` -- the reception of packets and frames split out, what a peer's bytes reach ending in a transport error or a drop, a Retry taken as no acknowledgement of the first Initial, the client's congestion control and loss recovery reset by it instead: the file is cut along its seams, no peer's bytes reach a panic, and RFC 9002 section 6.3 asks it
 - `quinn-proto:src/connection/mod.rs` -> `src/connection/recovery.rs` -- loss detection split out: the file is cut along its seams
 - `quinn-proto:src/connection/send_buffer.rs` -> `src/connection/send_buffer/mod.rs` -- the offsets clamped to the buffer's bounds and counted from `base_offset`, the write's chunk sources gone: no offset underflows, and a write takes a slice
 - `quinn-proto:src/connection/send_buffer.rs` -> `src/connection/send_buffer/tests.rs` -- each test renamed for what it verifies: CONTRIBUTING §7

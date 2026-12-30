@@ -2300,7 +2300,7 @@ pub(super) mod tests {
     /// begins every record, whose image keeps the packages `kept` -- and
     /// besides them those the removal of its tooling took out, `removed`,
     /// which its packages still name.
-    pub(super) fn recorded_keeping(image: &Path, kept: &[&str], removed: &[&str]) {
+    pub(in crate::testing) fn recorded_keeping(image: &Path, kept: &[&str], removed: &[&str]) {
         let package = |name: &&str| atomos_engine::manifest::Package {
             name: (*name).to_owned(),
             version: "1".to_owned(),
@@ -2324,7 +2324,8 @@ pub(super) mod tests {
     }
 
     /// What every image keeps of what `testd` is linked against.
-    pub(super) const KEEPING: [&str; 4] = ["libc6", "libgcc-s1", "libssl3t64", "libzstd1"];
+    pub(in crate::testing) const KEEPING: [&str; 4] =
+        ["libc6", "libgcc-s1", "libssl3t64", "libzstd1"];
 
     /// Verifies: REQ-TESTIMAGE-11. Technique: partition. Oracle: specification.
     #[test]

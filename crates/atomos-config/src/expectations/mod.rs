@@ -73,7 +73,7 @@ pub mod wire;
 mod wireguard;
 pub mod world;
 
-use atomos_test_world::answer::Takes;
+use atomos_test_world::answer::{Overrun, Takes};
 
 use self::unit_files::{AddedUnit, DropIn, Section};
 use crate::schema::Config;
@@ -385,6 +385,9 @@ pub enum Check {
         /// What it takes besides: on a member of a site's cluster, this
         /// server's voter, as k3s is the workload's (decision 0148).
         takes: Takes,
+        /// What the test daemon watches its attacker for while it is asked,
+        /// to end it at its first sight of it outside its bound's reach.
+        overrun: Overrun,
         /// Argument vector, without a shell.
         argv: Vec<String>,
     },
@@ -610,9 +613,10 @@ pub enum Check {
     },
     /// Under a flood of SYNs from forged sources at this TCP port of this
     /// machine's address on a network the internet reaches into, the SYN
-    /// proxy answers them -- its SYN-ACK offers no window, which a listening
-    /// socket's does, and the window scale `scale` -- and keeps no client of
-    /// the prober's own out.
+    /// proxy answers them -- its SYN-ACK offers the one byte of window the
+    /// firewall writes ([`crate::filtering::PROXIED_WINDOW`]), where a
+    /// listening socket's offers its receive window, and the window scale
+    /// `scale` -- and keeps no client of the prober's own out.
     Synproxied {
         /// The network asked from, and the one whose address is asked.
         network: String,

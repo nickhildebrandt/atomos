@@ -1464,6 +1464,7 @@ cargo xtask bench ... --scenario office-cold # one alone
 cargo xtask bench --synthetic 4 --into /srv/work/synthetic4  # the synthetic project
 cargo xtask bench --measure-synthetic target/release/atomos --into /srv/work/synthetic  # its growth
 cargo xtask bench --count-validate . --into /srv/work/count  # validate's instructions
+cargo xtask bench --count-engine . --into /srv/work/engine   # the template engine's
 cargo xtask bench base .                     # the base the release tier compares with, and why
 ```
 
@@ -1480,6 +1481,20 @@ again for every machine, a table scanned again for every name.
 `--count-validate <checkout>` asks it alone of a checkout whose
 `target/release` holds the programs a release ships, and exits 0 within
 the bound and 1 beyond it.
+
+Beside it the bench counts the candidate's template engine, atomos-jinja
+(roadmap M0.166, measurement 0517): the instructions one render executes
+of each of three templates -- the firewall's ruleset, NetworkManager's
+settings and the website's start page in its layout -- pinned, with their
+contexts, in the release tool `atomos-manual-build`, which renders them
+when asked `engine render --template <name> --times <n>`. Each template
+is counted at 20 renders and at 40, and the difference divided by 20 is
+one render's count, the program's start falling out; each is judged by
+its row, `engine-instructions-firewall`, `-networkmanager` and
+`-site-page`. The inputs are pinned so that only a change of the engine
+moves the count, never one of the ruleset, the settings or the site.
+`--count-engine <checkout>` asks it alone, and exits 0 where every count
+is within its bound and 1 where one is beyond it.
 
 Each version is a checkout whose `target/release` holds the programs a
 release ships. Each builds **its own** examples -- before 1.0 no version is

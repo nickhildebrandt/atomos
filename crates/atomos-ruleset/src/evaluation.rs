@@ -501,6 +501,15 @@ impl Evaluation {
             }
         }
         self.fixed = fixed;
+        if let Some((line, written)) = own_way_write_read(&self.tables) {
+            return Err(Unmodelled::Construct {
+                line,
+                what: format!(
+                    "the window read on the way of what the machine sends after the rule at line \
+                     {written} writes it"
+                ),
+            });
+        }
         Ok(())
     }
 
@@ -549,6 +558,14 @@ impl Evaluation {
                     cut.intervals
                         .push((Dimension::Mark, Interval::of((*mark).into())));
                 }
+            }
+            // A TCP header's window, written: the value it takes from there
+            // on is an atom of its own.
+            Term::Statement(Statement::Window(window)) => {
+                cut.intervals
+                    .push((Dimension::Protocol, Interval::of(protocols::TCP)));
+                cut.intervals
+                    .push((Dimension::Window, Interval::of((*window).into())));
             }
             _ => {}
         }
@@ -1189,6 +1206,24 @@ impl Evaluation {
                     next.push((rest, assumed));
                 }
             }
+            // nftables gives the write the dependency of its header, `meta
+            // l4proto tcp`, a test of the rule: what is not TCP ends the rule
+            // there.
+            Statement::Window(window) => {
+                let tcp = space.covering(Dimension::Protocol, &[Interval::of(protocols::TCP)]);
+                let other = class
+                    .clone()
+                    .narrowed(Dimension::Protocol, &tcp.complement());
+                let written = class.narrowed(Dimension::Protocol, &tcp);
+                if !written.is_empty() {
+                    let window =
+                        space.covering(Dimension::Window, &[Interval::of((*window).into())]);
+                    still.push((written.set(Dimension::Window, window), assumed.clone()));
+                }
+                if !other.is_empty() {
+                    next.push((other, assumed));
+                }
+            }
             Statement::Counter
             | Statement::Log
             | Statement::Timeout(_)
@@ -1442,15 +1477,156 @@ fn checked_term(
     Ok(())
 }
 
+/// Whether a rule reads the window after a rule writes it on the way of what
+/// the machine sends -- the output hook's chains, in the order of their
+/// priorities, then the postrouting hook's -- and where: the line of the
+/// read that comes first in the ruleset's text, and of a write before it.
+/// The evaluation follows what arrives; what the machine sends it never
+/// runs through a chain, so a write there decides nothing it follows, and
+/// a later read of the window would decide by a value it never sees.
+/// Chains of one hook and priority are taken in either order, as the
+/// kernel's is the order they were added in. A read that no packet the
+/// write changed can reach is none: one whose rule, before it, tests a
+/// field nothing changes on the way for values none of which the writing
+/// rule's own test of that field, before the write, lets through ([`apart`])
+/// -- the firewall's answers of two ports, each its own rule.
+fn own_way_write_read(tables: &[Table]) -> Option<(usize, usize)> {
+    // Each term's place on the way -- the hook and the priority, the chain,
+    // the rule and the term within it -- and the terms before it.
+    type Place<'r> = ((u8, i32), (usize, usize), (usize, usize), &'r Rule);
+    let mut writes: Vec<Place<'_>> = Vec::new();
+    let mut reads: Vec<Place<'_>> = Vec::new();
+    // Whether a translation may change an address or a port between two
+    // chains: once a chain of type `nat` is there, on any hook, the kernel
+    // translates a connection's packets at its own places on every hook,
+    // whatever the chain's priority.
+    let translating = tables
+        .iter()
+        .flat_map(|table| &table.chains)
+        .any(|chain| chain.base.is_some_and(|base| base.kind == ChainKind::Nat));
+    for (table, declared) in tables.iter().enumerate() {
+        for (index, chain) in declared.chains.iter().enumerate() {
+            let rank = match chain.base.map(|base| (base.hook, base.priority)) {
+                Some((Hook::Output, priority)) => (0, priority),
+                Some((Hook::Postrouting, priority)) => (1, priority),
+                _ => continue,
+            };
+            for (number, rule) in chain.rules.iter().enumerate() {
+                for (at, term) in rule.terms.iter().enumerate() {
+                    let place = (rank, (table, index), (number, at), rule);
+                    if matches!(term, Term::Statement(Statement::Window(_))) {
+                        writes.push(place);
+                    } else if reads_the_window(term) {
+                        reads.push(place);
+                    }
+                }
+            }
+        }
+    }
+    reads.iter().find_map(|(rank, chain, (number, at), rule)| {
+        writes
+            .iter()
+            .find(|(written, by, (writer, write), writing)| {
+                let (later, translated) = if by == chain {
+                    ((writer, write) < (number, at), false)
+                } else {
+                    (written <= rank, translating)
+                };
+                later && !apart(&writing.terms[..*write], &rule.terms[..*at], translated)
+            })
+            .map(|(.., writing)| (rule.line, writing.line))
+    })
+}
+
+/// Whether no packet that passed the tests `passed` can pass the tests
+/// `asked` further on its way out: both test one field for values, no
+/// value is in both, and the field is one nothing changes between them --
+/// the family, the protocol and the ICMP type, and the addresses and ports
+/// where no translation is on the way between (`translated` says one may
+/// be: the two are in two chains, and a chain of type `nat` is anywhere);
+/// never the window, which a rule writes, an interface, which a new route
+/// may change, or a connection's field, which the tracker may.
+fn apart(passed: &[Term], asked: &[Term], translated: bool) -> bool {
+    let steady = |field: Field| match field {
+        Field::Family | Field::Protocol | Field::IcmpType | Field::Icmpv6Type => true,
+        Field::Ipv4Source
+        | Field::Ipv4Destination
+        | Field::Ipv6Source
+        | Field::Ipv6Destination
+        | Field::TcpSourcePort
+        | Field::TcpDestinationPort
+        | Field::UdpSourcePort
+        | Field::UdpDestinationPort
+        | Field::TransportDestinationPort => !translated,
+        Field::InputInterface
+        | Field::OutputInterface
+        | Field::HardwareSource
+        | Field::TcpWindow
+        | Field::ConnectionState
+        | Field::ConnectionDirection
+        | Field::OriginalDestinationPort
+        | Field::SocketUser => false,
+    };
+    let tested = |terms: &[Term]| -> Vec<(Field, Vec<Interval>)> {
+        terms
+            .iter()
+            .filter_map(|term| match term {
+                Term::Match(Match::Field {
+                    field,
+                    negated: false,
+                    values: Values::Intervals(intervals),
+                }) if steady(*field) => Some((*field, intervals.clone())),
+                _ => None,
+            })
+            .collect()
+    };
+    let asked = tested(asked);
+    tested(passed).iter().any(|(field, passed)| {
+        asked.iter().any(|(other, asked)| {
+            other == field
+                && passed.iter().all(|one| {
+                    asked
+                        .iter()
+                        .all(|two| one.last < two.first || two.last < one.first)
+                })
+        })
+    })
+}
+
+/// Whether `term` reads the window a TCP segment announces: by its name,
+/// or by the bits of the transport header it lies in, 112 to 127.
+fn reads_the_window(term: &Term) -> bool {
+    term_fields(term).contains(&Field::TcpWindow)
+        || matches!(
+            term,
+            Term::Match(Match::Carried { offset, length, .. })
+                if *offset < 128 && offset.saturating_add(*length) > 112
+        )
+}
+
+/// The fields `term` reads.
+fn term_fields(term: &Term) -> &[Field] {
+    match term {
+        Term::Match(
+            Match::Field { field, .. }
+            | Match::Update { key: field, .. }
+            | Match::Member { field, .. },
+        ) => std::slice::from_ref(field),
+        Term::Match(Match::Concatenation { fields, .. }) => fields,
+        _ => &[],
+    }
+}
+
 /// Whether `term` may stand in a chain hung at `base`, and why not: what it
 /// reads there to read -- a connection's field only after the connection
 /// tracker, on the prerouting hook as on the output hook, a fragment's
 /// offset only before the kernel reassembles fragments and a transport
 /// header only after, the outgoing interface only after the routing
 /// decision, the routing table asked of the interface a packet came in on
-/// or of the way back to its source only where a packet comes in --
-/// `notrack` only before the tracker, a drop only where the evaluation
-/// follows every packet, and the SYN proxy only on the input hook.
+/// or of the way back to its source only where a packet comes in -- and
+/// writes a transport header only after the reassembly too, `notrack` only
+/// before the tracker, a drop only where the evaluation follows every
+/// packet, and the SYN proxy only on the input hook.
 fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled> {
     let refused = |what: &str| {
         Err(Unmodelled::Construct {
@@ -1466,13 +1642,7 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
     let before_the_tracker = prerouting_below(TRACKER)
         || base.is_some_and(|base| base.hook == Hook::Output && base.priority < TRACKER);
     let leaving = base.is_some_and(|base| matches!(base.hook, Hook::Output | Hook::Postrouting));
-    let fields: &[Field] = match term {
-        Term::Match(Match::Field { field, .. } | Match::Update { key: field, .. }) => {
-            std::slice::from_ref(field)
-        }
-        Term::Match(Match::Concatenation { fields, .. }) => fields,
-        _ => &[],
-    };
+    let fields = term_fields(term);
     let reads_the_transport = fields.iter().any(|field| reads_the_transport(*field))
         || matches!(
             term,
@@ -1485,6 +1655,9 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
     // a chain there may see fragments, and may see them reassembled.
     if prerouting_below(REASSEMBLY + 1) && reads_the_transport {
         return refused("a transport header read before the kernel reassembles fragments");
+    }
+    if prerouting_below(REASSEMBLY + 1) && matches!(term, Term::Statement(Statement::Window(_))) {
+        return refused("a transport header written before the kernel reassembles fragments");
     }
     if base.is_some_and(|base| base.hook == Hook::Prerouting)
         && fields.contains(&Field::OutputInterface)
@@ -1510,6 +1683,13 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
         ),
         Term::Verdict(Verdict::Drop) if base.is_some_and(|base| !may_drop(base)) => {
             refused(DROP_UNFOLLOWED)
+        }
+        // The kernel runs such a chain for a connection's first packet
+        // alone, at its own hook's priority; the evaluation for every one.
+        Term::Statement(Statement::Window(_))
+            if base.is_some_and(|base| base.kind == ChainKind::Nat) =>
+        {
+            refused("a window written in a chain of type nat")
         }
         Term::Verdict(Verdict::Synproxy)
             if base
