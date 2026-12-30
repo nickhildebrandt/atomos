@@ -2,9 +2,9 @@
 
 //! A release unpacked into a directory of the build, its one top directory
 //! stripped: the recipe's own release into [`atomos_recipe::plan::SOURCE`],
-//! and a release beside it where its plan's `Unpack` step says. A pinned
-//! crate is none of these: the sandbox lays it unpacked, by
-//! `atomos_ecosystem::cargo`'s one unpacking of a crate.
+//! where its plan's `Unpack` step says. A pinned crate is no release: the
+//! sandbox lays it unpacked, by `atomos_ecosystem::cargo`'s one unpacking
+//! of a crate.
 //!
 //! The archive is a tar, compressed by gzip, xz, bzip2 or Zstandard, told
 //! by the stream's own magic bytes and never by the file's name -- the
@@ -401,8 +401,8 @@ fn written(
 }
 
 /// `into` made where it is not there, and held to being a directory --
-/// never a link, as one an earlier release laid where a release beside it
-/// is unpacked would be.
+/// never a link, as one an earlier release laid where a later one is
+/// unpacked would be.
 fn own_directory(into: &Path) -> Result<(), Refused> {
     std::fs::create_dir_all(into).map_err(unlaid(into))?;
     let directory = std::fs::symlink_metadata(into).map_err(unlaid(into))?;

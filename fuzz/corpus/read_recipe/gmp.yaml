@@ -1,7 +1,6 @@
 # GNU MP 6.3.0, the arbitrary-precision integer library under MPFR and
 # MPC (TSV needed_by: mpfr4, mpclib3 -> atomos-calculator through
-# atomos-multiprecision, decision 0131; Giac, decision 0204; GCC 16.2
-# itself as a host library, gcc/doc/install.texi:438 at gcc-16.2.0).
+# atomos-multiprecision, decision 0131; Giac, decision 0204).
 # atomos-multiprecision binds the C API only (raw.rs's #[link(name =
 # "gmp")]); no consumer needs libgmpxx -- Giac's configure.ac takes it
 # when present and builds without it -- so the C++ interface stays off,
@@ -28,7 +27,8 @@
 # Compiler: GCC (the coordinator's ruling 4 of 2026-12-24, D-20261224-0014
 # and -0016): GMP's NEWS warns that it "triggers mis-compilation bugs in
 # clang for many platforms, such as ... x86 (32-bit and 64-bit)"
-# (NEWS:182-184).
+# (NEWS:182-184). The GCC is the build environment's, Debian stable's
+# (D-20261227-0946): no GCC is built.
 #
 # make install lays the Texinfo manual (doc/Makefile.am:35, info_TEXINFOS)
 # with no switch or target of the release's own that leaves it out:

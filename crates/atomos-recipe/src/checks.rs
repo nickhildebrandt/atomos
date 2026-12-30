@@ -50,10 +50,9 @@ impl Log {
     #[must_use]
     pub fn of(build: &Build) -> Option<Self> {
         match build {
-            Build::Autotools(_) if build.read() => Some(Self::Autoconf),
+            Build::Autotools(_) => Some(Self::Autoconf),
             Build::Meson(_) => Some(Self::Meson),
-            Build::Autotools(_)
-            | Build::Kernel(_)
+            Build::Kernel(_)
             | Build::Make(_)
             | Build::Makefile(_)
             | Build::Cmake(_)

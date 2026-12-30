@@ -96,7 +96,6 @@ fn exercise(data: &[u8], (lists, line): &(Vec<(&str, ComponentList)>, Vec<Recipe
     };
     let compilers = Compilers {
         clang: [3; 32],
-        gcc: [4; 32],
         rust: Some([5; 32]),
     };
     let reached = match closure(&recipe, line) {
