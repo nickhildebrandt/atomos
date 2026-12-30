@@ -16,6 +16,10 @@
 # own polls are listed apart, in ci/polls.tsv (C-CODE-44). The list only
 # shrinks. Each row's last day and roadmap row (until:, row:) stand before
 # its why, the columns every list of debts has.
+# The rows granted by Q-713 (waitclasses, 2026-12-27; the owner's
+# D-20261227-1526-3) are kept pauses of tests no check saw before C-TEST-44
+# asked each its class (§5d rule 44): each ends by 2027-03-22. A wait whose
+# event could be waited on was mended, not listed.
 # columns:	path	function	[sites:]	why
 # subjects:	path: path	function: item in path
 crates/atomos-ci/tests/run.rs	with_its_log	sites: 1	until: 2027-03-22	row: M0.171	the run's look at the changed log while the stage still runs, before the stage is let go; the event it should wait on instead: the run's own word of each look -- a look that finds no log opens nothing, so no watch of the file tells it -- which the run does not give yet
@@ -108,3 +112,12 @@ crates/atomos-testkit/src/listening.rs	tests::a_process_is_signalled_with_what_i
 crates/atomos-testkit/src/run.rs	tests::a_program_started_orphanless_ends_with_the_thread_that_started_it	sites: 1	until: 2027-03-22	row: M0.171	a poll of the child's name until setpriv has executed sleep; the event is the program's own word on a pipe once it runs
 crates/atomos-testkit/src/timed.rs	reached_within	sites: 1	until: 2027-03-22	row: M0.171	a poll of what the serial line said until its marker is in it; the event is the reader thread's word on a channel as it appends a line
 crates/atomos-testkit/tests/qemu/setup_entry.rs	chosen_at_the_menu	sites: 2	until: 2027-03-22	row: M0.171	systemd-boot's menu on the serial line, read again every 200 ms; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once | the menu's move to the entry below, given 500 ms before the key that starts it; the event it should wait on instead: the menu redrawn with that entry highlighted, on the serial line
+crates/atomos-cli/tests/acceptance/mirrored.rs	typed_once_read	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	what a password agent asked for typed a second after its question, the passphrase and the serial line's answer, since no line says the agent reads; the event: the agent's own line that it reads
+crates/atomos-cli/tests/qemu/clocked.rs	a_second_s_pause	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	the time service's status asked over ssh every second until it shows what a case waits for; the event: the time service's own line of its change on the guest's console
+crates/atomos-cli/tests/qemu/clocked.rs	slewed_after_a_pause	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	the time service's state asked over ssh every second until its filter takes the jump; the event: the service's line of the jump on the guest's console
+crates/atomos-cli/tests/qemu/clocked.rs	saved_and_moved	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	systemd's clock file read over ssh every two seconds until it holds one of this boot; the event: the time service's line that it saved the clock, on the guest's console
+crates/atomos-desktop-testkit/src/display.rs	listening	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	whether a program accepts asked again until it listens; the event: the program's readiness word, or its socket made by the kit and handed to it listening
+crates/atomos-pipewire/tests/common/daemon.rs	Daemon::listening	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	whether the daemon's sockets accept asked again until they listen; the event: the sockets made by the test and handed to the daemon listening (socket activation)
+crates/atomos-testkit/src/listening.rs	started_by	sites: 1	until: 2027-03-22	row: M0.171	granted: Q-713	a server's socket list asked again until it listens on its port; the event: the server's readiness word, or its socket handed to it listening
+crates/atomos-testkit/src/screen.rs	click	sites: 3	until: 2027-03-22	row: M0.171	granted: Q-713	QMP's input events paced so that the guest's compositor reads one before the next; the event: the compositor's own word that it took the event
+crates/atomos-testkit/src/screen.rs	drag	sites: 4	until: 2027-03-22	row: M0.171	granted: Q-713	QMP's input events paced so that the guest's compositor reads one before the next; the event: the compositor's own word that it took the event

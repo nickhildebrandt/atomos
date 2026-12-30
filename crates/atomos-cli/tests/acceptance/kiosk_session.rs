@@ -462,7 +462,7 @@ pub(crate) fn no_key_leads_out(kiosk: &OneProgram, before: &Running) {
             .unwrap_or_else(|error| panic!("{chord:?}: {}", atomos_error::said(&error)));
         #[expect(
             clippy::disallowed_methods,
-            reason = "the time a chord is given to lead somewhere: a step not taken says nothing, so its absence is read after a span"
+            reason = "test subject: the time a chord is given to lead somewhere: a step not taken says nothing, so its absence is read after a span"
         )]
         std::thread::sleep(Duration::from_secs(2));
         assert_eq!(&running(kiosk), before, "{chord:?} led somewhere");
