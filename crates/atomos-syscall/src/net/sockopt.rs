@@ -25,7 +25,7 @@ use crate::raw;
 pub enum Timeout {
     /// `SO_RCVTIMEO`: how long a receive, or an accept, waits.
     Recv,
-    /// `SO_SNDTIMEO`: how long a send waits.
+    /// `SO_SNDTIMEO`: how long a send, or a connect, waits.
     Send,
 }
 
@@ -888,6 +888,65 @@ mod tests {
     use crate::event::{PollFd, PollFlags};
     use crate::net::{AddressFamily, RecvFlags, SocketType};
     use crate::time::Timespec;
+
+    /// A bound no test outlives, handed to the code under test so that
+    /// only the event it waits for ends its wait.
+    const CENTURY: Duration = Duration::from_hours(100 * 365 * 24);
+
+    /// State transition, oracle unix(7) and connect(2): a connect to a
+    /// listener whose queue is full waits in connect(2) -- as
+    /// `proc_pid_syscall(5)` says, never in a pause of its own -- and room
+    /// made in the queue, only then, wakes it: its bound a century, so that
+    /// nothing but the room ends the wait, and the test receives its end
+    /// within an answer's time. The room is made as the kernel makes it
+    /// for an `accept(2)`: the listener's `peer_wait` woken, here by a
+    /// longer backlog (`unix_listen`, `net/unix/af_unix.c`), which takes no
+    /// grant of a test's own server. The socket then carries no timeout,
+    /// and a connect to a socket nothing listens on is refused at once
+    /// (`ECONNREFUSED`, as a client that waits for its server reads it).
+    #[test]
+    fn a_connect_to_a_full_queue_is_woken_by_the_room_made_in_it() {
+        let answer = atomos_testkit::timeout::Timeout::Answer.duration();
+        let (address, listener) = listening("woken", 0);
+        let _queued =
+            super::connect_unix_stream_within(&address, answer).expect("one waits in the queue");
+        let closed = address.clone();
+        let (named, name) = std::sync::mpsc::channel();
+        let (told, ended) = std::sync::mpsc::channel();
+        let connecting = std::thread::spawn(move || {
+            named
+                .send(crate::thread::gettid().expect("its ID"))
+                .expect("the test listens");
+            told.send(super::connect_unix_stream_within(&address, CENTURY))
+                .expect("the test listens");
+        });
+        let task = atomos_testkit::blocked::Task::of_this_process(
+            name.recv_timeout(answer).expect("named"),
+        );
+        let connect = "connect"
+            .parse::<crate::seccomp::SystemCall>()
+            .expect("a call of the kernel's table")
+            .number();
+        let waiting = task.until(answer, |now| {
+            matches!(now, atomos_testkit::blocked::Call::In { number, .. } if number == connect)
+        });
+        assert!(
+            waiting.is_ok(),
+            "the connect waits in connect(2): {waiting:?}"
+        );
+        crate::net::listen(&listener, 1).expect("a longer queue");
+        let socket = ended
+            .recv_timeout(answer)
+            .expect("woken by the room made, never by its bound")
+            .expect("connected once the queue had room");
+        assert_eq!(super::socket_timeout(&socket, Timeout::Send), Ok(None));
+        connecting.join().expect("the connect ended");
+        drop(listener);
+        assert_eq!(
+            super::connect_unix_stream_within(&closed, answer).map(drop),
+            Err(Errno::CONNREFUSED)
+        );
+    }
 
     #[test]
     fn a_tcp_socket_sends_at_once_where_it_is_told_to() {

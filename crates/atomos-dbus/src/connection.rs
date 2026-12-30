@@ -8,10 +8,15 @@
 //!
 //! **Every wait is bounded.** Opening, sending, a call's answer and a
 //! receive each take how long they may wait, and the socket is never
-//! waited on beyond it: the socket does not block, and the connection
-//! waits on it with `poll(2)` for what remains -- made again with what is
-//! left where a signal interrupts it -- so no socket timeout is set and
-//! none is restarted wrongly. One wait has no bound, by design: a program
+//! waited on beyond it. Connecting waits in `connect(2)` itself while the
+//! listener's queue is full, by atomos-syscall's one bounded connect
+//! (`atomos_syscall::net::sockopt::connect_unix_stream_within`): bounded by
+//! `SO_SNDTIMEO`, which is taken off once connected (decision 0136 point
+//! 2 as amended 2026-12-30). From then on the socket does not block, and
+//! the connection waits on it with `poll(2)` for what remains -- made
+//! again with what is left where a signal interrupts it -- so no socket
+//! timeout is left set and none is restarted wrongly. One wait has no
+//! bound, by design: a program
 //! that starts before its bus waits for the bus's socket to listen
 //! ([`Connection::open_when_listening`]) until an event says it may, and
 //! for nothing else (decision 0032 as amended 2026-12-28); a clock there
@@ -61,7 +66,8 @@ use atomos_namespace::ReverseDomainName;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall::io::retry_on_intr;
-use atomos_syscall::net::{AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, SocketType};
+use atomos_syscall::net::sockopt::connect_unix_stream_within;
+use atomos_syscall::net::{RecvFlags, SendFlags, SocketAddrUnix};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
@@ -95,10 +101,6 @@ pub const QUEUED_BYTES: usize = 16 << 20;
 
 /// The most descriptors those messages may carry, beyond the first's.
 pub const QUEUED_FDS: usize = 256;
-
-/// The longest the connection waits between two attempts to connect to a
-/// socket whose queue of connections is full.
-const LONGEST_BACKOFF: Duration = Duration::from_millis(100);
 
 /// Why the connection could not be opened, or failed.
 #[derive(Debug, thiserror::Error)]
@@ -1126,38 +1128,34 @@ fn connected_when_listening(
     }
 }
 
-/// A socket connected to `unix` before `deadline`: tried again, after a
-/// growing pause, while its queue of connections is full.
+/// A socket connected to `unix` before `deadline`, then made not to
+/// block: while the listener's queue of connections is full, the connect
+/// waits in `connect(2)` until an `accept(2)` makes room, or the deadline
+/// passes ([`Errno::TIMEDOUT`]) -- atomos-syscall's one bounded connect,
+/// whose socket carries no timeout once connected (decision 0136 point 2
+/// as amended 2026-12-30). A socket nothing listens on is refused at once
+/// (`ENOENT`, `ECONNREFUSED`), which [`connected_when_listening`] waits
+/// out by its watch.
 fn connect(unix: &SocketAddrUnix, deadline: Deadline) -> Result<OwnedFd, Errno> {
-    let socket = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
+    let socket = OwnedFd::from(connect_unix_stream_within(unix, deadline.left())?);
     atomos_syscall::fs::fcntl_setfl(&socket, OFlags::NONBLOCK)?;
-    let mut pause = Duration::from_millis(1);
-    loop {
-        match retry_on_intr(|| atomos_syscall::net::connect(&socket, unix)) {
-            Err(Errno::AGAIN) if deadline.left() > Duration::ZERO => {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/polls.tsv): a poll of the listener's queue of connections, full; the event \
-                              would be a blocking connect(2), which the kernel wakes when the \
-                              queue has room, bounded by SO_SNDTIMEO"
-                )]
-                std::thread::sleep(pause.min(deadline.left()));
-                pause = (pause * 2).min(LONGEST_BACKOFF);
-            }
-            connected => return connected.map(|()| socket),
-        }
-    }
+    Ok(socket)
 }
 
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
     use std::os::fd::OwnedFd;
-    use std::os::unix::net::UnixStream;
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::time::{Duration, Instant};
 
+    use atomos_syscall::fs::OFlags;
+    use atomos_syscall::net::SocketAddrUnix;
+    use atomos_syscall::net::sockopt::{Timeout, socket_timeout};
     use atomos_syscall_process::Errno;
 
-    use super::{Credentials, Deadline, Error, NAME_HAS_NO_OWNER, Wire, peer_closed};
+    use super::{Credentials, Deadline, Error, NAME_HAS_NO_OWNER, Wire, connect, peer_closed};
+    use crate::listening;
     use crate::message::Message;
     use crate::signature::Type;
     use crate::value::{Array, Value};
@@ -1172,6 +1170,62 @@ mod tests {
     /// A wait an answer is given.
     fn soon() -> Deadline {
         Deadline::after(atomos_testkit::timeout::Timeout::Answer.duration())
+    }
+
+    /// State transition, oracle unix(7): the socket a connect hands the
+    /// wire is connected, does not block and carries no send timeout; a
+    /// socket nothing listens on is refused at once, by its name not there
+    /// (`ENOENT`) or by its file with no listener behind it
+    /// (`ECONNREFUSED`) -- each what [`super::connected_when_listening`]
+    /// waits out by its watch, as a bus that is not up yet -- and a full
+    /// queue is neither.
+    #[test]
+    fn a_connect_hands_the_wire_a_socket_that_does_not_block_and_says_what_does_not_listen() {
+        // In a shallow directory, for the length of the socket's path
+        // (§5d rule 31).
+        let directory =
+            atomos_testkit::shallow::directory("dbus-connect").expect("a directory of its own");
+        let path = directory.path().join("bus");
+        let unix = SocketAddrUnix::new(&path).expect("a socket's path");
+        assert_eq!(connect(&unix, soon()).map(drop), Err(Errno::NOENT));
+        let listener = UnixListener::bind(&path).expect("listening");
+        let socket = connect(&unix, soon()).expect("connected");
+        assert!(
+            atomos_syscall::fs::fcntl_getfl(&socket)
+                .expect("its flags")
+                .contains(OFlags::NONBLOCK),
+            "the wire's socket does not block"
+        );
+        assert_eq!(socket_timeout(&socket, Timeout::Send), Ok(None));
+        drop(listener);
+        assert_eq!(connect(&unix, soon()).map(drop), Err(Errno::CONNREFUSED));
+        assert!(listening::not_listening(Errno::NOENT));
+        assert!(listening::not_listening(Errno::CONNREFUSED));
+        assert!(!listening::not_listening(Errno::TIMEDOUT));
+    }
+
+    /// Boundary value, oracle unix(7) and the module's promise that the
+    /// one unbounded wait is for a socket to listen: a listener whose
+    /// queue stays full listens, so a program that waits for its bus is not
+    /// told to wait for it, and its try ends at its bound, timed out.
+    #[test]
+    fn a_bus_whose_queue_stays_full_is_no_bus_waited_for_and_times_out() {
+        // In a shallow directory, for the length of the socket's path
+        // (§5d rule 31).
+        let directory =
+            atomos_testkit::shallow::directory("dbus-full").expect("a directory of its own");
+        let path = directory.path().join("bus");
+        let (_listener, _queued) = atomos_testkit::listening::full(&path);
+        let within = Duration::from_millis(30);
+        let mut told = Vec::new();
+        let began = Instant::now();
+        let tried = super::connected_when_listening(&path, within, &mut |why| told.push(why));
+        assert!(
+            matches!(tried, Err(super::Unconnected::Tried(Errno::TIMEDOUT))),
+            "timed out"
+        );
+        assert!(began.elapsed() >= within, "{:?}", began.elapsed());
+        assert!(told.is_empty(), "{told:?}");
     }
 
     #[cfg(feature = "harness")]

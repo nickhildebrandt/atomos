@@ -1224,3 +1224,6 @@ crates/atomos-output/src/route.rs	Duration::from_secs(29)	how long a step runs, 
 crates/atomos-output/src/route.rs	Duration::from_secs(30)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
 crates/atomos-output/src/route.rs	Duration::from_mins(5)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
 crates/atomos-output/src/route.rs	Duration::from_mins(25)	how long a step runs, on a clock of the test's own that no wall clock reads: one of the four times the brief longsteps names (Do 4)
+crates/atomos-dbus/src/connection.rs	Duration::from_millis(30)	the bound of a try at a bus whose queue stays full, whose end the try is expected to return at, timed out
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_hours(100 * 365 * 24)	a bound the code under test keeps, a century, so that only the room made in the queue ends its wait
+crates/atomos-scand/src/usb_scanners.rs	Duration::from_hours(100 * 365 * 24)	a bound the code under test keeps, a century, so that only the word that the interfaces were let go ends the wait
