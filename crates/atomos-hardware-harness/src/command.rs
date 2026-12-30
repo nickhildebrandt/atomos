@@ -94,6 +94,12 @@ pub enum Claim {
     ClickedAtOnce,
     /// GNOME Files resized as Files is, recorded beside it.
     FilesResizeReference,
+    /// The apps' motions run at the display rate, each over its kind's
+    /// duration, their first frames within two refreshes of the keys.
+    AppMotion,
+    /// A click after a drag reaches a button: the Calculator dragged by its
+    /// header bar, its menu's button clicked where the drag took it.
+    ClickAfterDrag,
     /// Closing the lid sleeps the machine, and opening it wakes it.
     Lid,
     /// The machine's camera is there and bound to its driver.
@@ -145,7 +151,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 35] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -162,6 +168,8 @@ impl Claim {
         Self::FilesResizeReference,
         Self::TypedAtOnce,
         Self::ClickedAtOnce,
+        Self::AppMotion,
+        Self::ClickAfterDrag,
         Self::Lid,
         Self::Camera,
         Self::Sound,
@@ -201,6 +209,8 @@ impl Claim {
             Self::FilesResizeReference => "files-resize-reference",
             Self::TypedAtOnce => crate::claims::at_once::Way::Typed.word(),
             Self::ClickedAtOnce => crate::claims::at_once::Way::Clicked.word(),
+            Self::AppMotion => "app-motion",
+            Self::ClickAfterDrag => "click-after-drag",
             Self::Lid => "lid",
             Self::Camera => "camera",
             Self::Sound => "sound",
@@ -223,6 +233,35 @@ impl Claim {
 }
 
 impl Claim {
+    /// Whether the claim acts in the session of whoever sits at the
+    /// machine -- injects input, or starts its apps anew -- so that it runs
+    /// only after the seat was quiet ([`crate::guard::unquiet`]): the
+    /// claims of decision 0263's amendment of 2026-12-24. Those added
+    /// since that inject input are not held to it yet (decision 0263:
+    /// open, the coordinator's).
+    #[must_use]
+    pub const fn acts_in_the_session(self) -> bool {
+        matches!(
+            self,
+            Self::Gpu
+                | Self::PointerLatency
+                | Self::TouchpadLatency
+                | Self::Overview
+                | Self::WindowSwitcher
+                | Self::AppMotion
+                | Self::ClickAfterDrag
+                | Self::Lid
+        )
+    }
+
+    /// Whether the claim starts the person's apps anew, which loses what
+    /// is unsaved in them, so that it runs on a marked test machine alone
+    /// ([`crate::guard::unmarked`]).
+    #[must_use]
+    pub const fn starts_apps_anew(self) -> bool {
+        matches!(self, Self::AppMotion | Self::ClickAfterDrag)
+    }
+
     /// The measures a trend of the claim is drawn by, the first the record
     /// holds of them put first ([`crate::record::Record::led_by`]): its
     /// bounded number -- the slowest resume, the 95th percentile, the
@@ -242,8 +281,10 @@ impl Claim {
             Self::Overview
             | Self::WindowSwitcher
             | Self::FilesResize
-            | Self::FilesResizeReference => &["dropped"],
+            | Self::FilesResizeReference
+            | Self::AppMotion => &["dropped"],
             Self::TypedAtOnce | Self::ClickedAtOnce => &["window-after-asked"],
+            Self::ClickAfterDrag => &["unanswered-clicks"],
             Self::Lid => &["resume"],
             Self::Camera => &["capture-nodes"],
             Self::Sound | Self::RollbackTrial => &[],
@@ -692,6 +733,29 @@ mod tests {
         assert_eq!(read(&words("list")), Ok(Asked::List));
     }
 
+    /// The claims that act in a person's session -- that inject input or
+    /// start apps anew -- run after a quiet seat; the two that start apps
+    /// anew, on a marked test machine alone.
+    #[test]
+    fn the_claims_that_act_in_a_session_are_guarded() {
+        // The claims by their words; `data/guards` holds them for the
+        // controller too (`guard`'s test).
+        const ACTING: &str = "gpu pointer-latency touchpad-latency overview window-switcher app-motion click-after-drag lid";
+        const RESTARTING: &str = "app-motion click-after-drag";
+        let acting: Vec<&str> = Claim::ALL
+            .into_iter()
+            .filter(|claim| claim.acts_in_the_session())
+            .map(Claim::word)
+            .collect();
+        assert_eq!(acting.join(" "), ACTING);
+        let restarting: Vec<&str> = Claim::ALL
+            .into_iter()
+            .filter(|claim| claim.starts_apps_anew())
+            .map(Claim::word)
+            .collect();
+        assert_eq!(restarting.join(" "), RESTARTING);
+    }
+
     #[test]
     fn a_capture_is_asked_by_its_topic_with_its_numbers_and_one_alone() {
         for topic in crate::capture::Topic::ALL {
@@ -828,6 +892,17 @@ mod tests {
                 claim: Claim::PointerLatency,
                 settings: Settings {
                     samples: Some(200),
+                    ..Settings::default()
+                },
+                root: None
+            })
+        );
+        assert_eq!(
+            read(&words("app-motion --samples 3")),
+            Ok(Asked::Claim {
+                claim: Claim::AppMotion,
+                settings: Settings {
+                    samples: Some(3),
                     ..Settings::default()
                 },
                 root: None
