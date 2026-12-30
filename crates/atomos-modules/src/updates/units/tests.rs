@@ -283,11 +283,6 @@ fn words(argv: &[&str]) -> Vec<String> {
     argv.iter().map(|word| (*word).to_owned()).collect()
 }
 
-/// The words of `script` run by `/bin/sh`.
-fn shell(script: &str) -> Vec<String> {
-    words(&["/bin/sh", "-c", script])
-}
-
 /// A command run as the unit is, inside its confinement.
 fn inside(argv: Vec<String>) -> (String, Vec<String>) {
     (String::new(), argv)
@@ -1625,10 +1620,7 @@ fn the_velocity_brake_s_clocks_are_read_by_a_unit_of_their_own_before_each_pass(
     assert_eq!(
         ran,
         [
-            inside(shell(&atomos_brake::clock::sense_commands(
-                directory,
-                "\"$ATOMOS_BOOT\""
-            ))),
+            inside(words(&[PROGRAM, "brake", "clock"])),
             inside(words(&[PROGRAM, "brake", "anchor"])),
         ]
     );

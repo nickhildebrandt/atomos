@@ -263,6 +263,25 @@ pub const BINDINGS: &[Binding] = &[
         macros: Macros::Unsigned,
         precondition: "ZF-1",
     },
+    // tpm2-tss's ESAPI, its TCTI loader, its marshalling and its response
+    // codes, which atomos-cryptography alone depends on (decisions 0074 and
+    // 0422): one binding, since their headers share TPM 2.0's types.
+    Binding {
+        path: bindings::TSS2.path,
+        library: "tpm2-tss",
+        licence: "under the BSD-2-Clause licence",
+        source: Source::Package {
+            package: "libtss2-dev",
+            release: "tpm2-tss 4.1",
+            headers: "/usr/include/tss2",
+        },
+        defines: &[],
+        opaque: &[],
+        renamed: &[],
+        enumerators: Enumerators::Prefixed,
+        macros: Macros::Unsigned,
+        precondition: "TS-1",
+    },
     // The C library's functions the `libc` crate does not declare, in the
     // crate that binds glibc's (decision 0422 §1.3): `vsnprintf`, which the
     // binding crates' log handlers format a library's line with (§5.5).
