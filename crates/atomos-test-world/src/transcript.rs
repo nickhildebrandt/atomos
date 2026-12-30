@@ -76,6 +76,9 @@ pub fn lines(text: &str) -> impl Iterator<Item = &str> {
 pub struct Transcript {
     /// Every line of every whole record, each followed by a line feed.
     said: String,
+    /// Where in `said` each start of the daemon's lines begins: at each
+    /// record numbered 1.
+    started: Vec<usize>,
     /// The record begun after them and not yet whole, where one is.
     begun: Option<Begun>,
 }
@@ -96,6 +99,25 @@ impl Transcript {
     #[must_use]
     pub fn said(&self) -> &str {
         &self.said
+    }
+
+    /// The lines of each start of the daemon's, in order, each followed by
+    /// a line feed: [`Self::said`] parted where a record numbered 1 begins
+    /// a start of its own ([`record`]) -- the daemon of a boot of the
+    /// machine's, one after the other.
+    #[must_use]
+    pub fn starts(&self) -> Vec<&str> {
+        let ends = self
+            .started
+            .iter()
+            .skip(1)
+            .copied()
+            .chain([self.said.len()]);
+        self.started
+            .iter()
+            .zip(ends)
+            .map(|(&from, to)| self.said.get(from..to).unwrap_or_default())
+            .collect()
     }
 
     /// The record begun and not yet whole, where one is: on a machine that
@@ -197,6 +219,7 @@ pub enum Torn {
 /// of -- each by where it is.
 pub fn read(bytes: &[u8]) -> Result<Transcript, Torn> {
     let mut said = String::new();
+    let mut started = Vec::new();
     let mut last = 0_u64;
     let mut at = 0_usize;
     while at < bytes.len() {
@@ -204,6 +227,7 @@ pub fn read(bytes: &[u8]) -> Result<Transcript, Torn> {
         let Some((number, length, head)) = head(rest).map_err(|()| Torn::Unframed { at })? else {
             return Ok(Transcript {
                 said,
+                started,
                 begun: Some(Begun {
                     at,
                     there: rest.len(),
@@ -224,6 +248,7 @@ pub fn read(bytes: &[u8]) -> Result<Transcript, Torn> {
             None => {
                 return Ok(Transcript {
                     said,
+                    started,
                     begun: Some(Begun {
                         at,
                         there: rest.len(),
@@ -238,12 +263,19 @@ pub fn read(bytes: &[u8]) -> Result<Transcript, Torn> {
             .and_then(|line| std::str::from_utf8(line).ok())
             .filter(|line| !line.contains('\n'))
             .ok_or(Torn::Untext { number, at })?;
+        if number == 1 {
+            started.push(said.len());
+        }
         said.push_str(line);
         said.push('\n');
         last = number;
         at += end + 1;
     }
-    Ok(Transcript { said, begun: None })
+    Ok(Transcript {
+        said,
+        started,
+        begun: None,
+    })
 }
 
 /// The head of the record `rest` begins with: its number, its length, and
@@ -378,12 +410,21 @@ mod tests {
     #[test]
     fn a_new_start_of_the_daemon_numbers_its_records_from_one_again() {
         // A reboot's daemon, appended to the same file. Oracle: both starts'
-        // lines, in order.
+        // lines, in order, and each start's alone, parted where its first
+        // record is.
         let transcript =
             transcribed(1, &["TESTD round 1", SUMMARY]) + &transcribed(1, &["TESTD rebooted"]);
+        let read = read(transcript.as_bytes()).expect("whole");
         assert_eq!(
-            read(transcript.as_bytes()).expect("whole").said(),
+            read.said(),
             format!("TESTD round 1\n{SUMMARY}\nTESTD rebooted\n")
+        );
+        assert_eq!(
+            read.starts(),
+            vec![
+                format!("TESTD round 1\n{SUMMARY}\n").as_str(),
+                "TESTD rebooted\n"
+            ]
         );
     }
 
@@ -555,6 +596,7 @@ mod tests {
     fn an_empty_transcript_says_nothing_and_is_whole() {
         let read = read(b"").expect("whole");
         assert_eq!(read.said(), "");
+        assert_eq!(read.starts(), Vec::<&str>::new(), "no start");
         assert_eq!(read.ended(), Ok(String::new()));
     }
 
@@ -566,7 +608,8 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Technique: property over generated transcripts of several starts.
-        /// Oracle: what was written is what is read, line for line.
+        /// Oracle: what was written is what is read, line for line, and
+        /// each start that said a line is a start of its own.
         #[test]
         fn every_transcript_reads_back_as_the_lines_it_was_written_from(
             starts in proptest::collection::vec(proptest::collection::vec(a_line(), 0..6), 0..4)
@@ -576,7 +619,14 @@ mod tests {
                 .map(|start| transcribed(1, &start.iter().map(String::as_str).collect::<Vec<_>>()))
                 .collect();
             let expected: String = starts.iter().flatten().flat_map(|line| [line.as_str(), "\n"]).collect();
-            prop_assert_eq!(read(transcript.as_bytes()).and_then(super::Transcript::ended), Ok(expected));
+            let parted: Vec<String> = starts
+                .iter()
+                .filter(|start| !start.is_empty())
+                .map(|start| start.iter().flat_map(|line| [line.as_str(), "\n"]).collect())
+                .collect();
+            let read_back = read(transcript.as_bytes()).expect("whole");
+            prop_assert_eq!(read_back.starts(), parted.iter().map(String::as_str).collect::<Vec<_>>());
+            prop_assert_eq!(read_back.ended(), Ok(expected));
         }
 
         /// Technique: fault injection, property: one byte of a generated

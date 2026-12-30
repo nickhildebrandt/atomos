@@ -907,10 +907,10 @@ fn disturbed_by(
 }
 
 /// What the image's daemon said of marking its journal, where `line` is
-/// its answer: `TESTD marked`, and after a tab why not.
+/// its answer, a line it said on its own line: `TESTD marked`, and after a
+/// tab why not.
 fn marked(line: &str) -> Option<Result<(), String>> {
-    const MARKED: &str = "TESTD marked";
-    let rest = line[line.find(MARKED)? + MARKED.len()..].trim_end_matches('\r');
+    let rest = line.strip_prefix("TESTD marked")?;
     if rest.is_empty() {
         return Some(Ok(()));
     }
@@ -1415,7 +1415,7 @@ mod tests {
     /// format of docs/boot/testd.md.
     #[test]
     fn the_journal_s_mark_is_read_from_its_line() {
-        assert_eq!(super::marked("[ 9.1] TESTD marked\r"), Some(Ok(())));
+        assert_eq!(super::marked("TESTD marked"), Some(Ok(())));
         assert_eq!(
             super::marked("TESTD marked\tjournalctl said no"),
             Some(Err("journalctl said no".to_owned()))

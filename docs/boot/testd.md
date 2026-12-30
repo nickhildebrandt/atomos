@@ -1166,8 +1166,10 @@ processor away -- less the daemon's own control group's `usage_usec`
 | `memory <unit> <bytes>` | as every claim had been answered, each service's and scope's proportional set size: every process of the control group named `<unit>` and of the groups below it, each process's `Pss:` of `/proc/<pid>/smaps_rollup`, so that a page several share is counted a share to each; by the units' names, a unit the hierarchy holds twice summed; the test's own slice (`atomos-test.slice`: the daemon, and what a test stands up beside the image -- its radios, its access points -- which the shipped image never holds), a group whose processes have no mappings, and a group systemd removed while it was read left out |
 | `nothing<TAB><why>` | in place of every other line, where a reading failed: a measurement partly there is none |
 
-A reader holds each of these to its form: the start, the one a gate
-judges, read whole or the readings are none; readiness and the memory each
+A reader holds each of these to its form: a reading is a line of the
+transcript that begins with `TESTD measured `, its values whole numbers
+with nothing after them; the start, the one a gate judges, read whole or
+the readings are none; readiness and the memory each
 refused on its own where a line of theirs does not read, so that a broken
 line costs what it held, not the start. A transcript that does not read
 ([above](#its-transcript)) is no reading at all.
@@ -1736,9 +1738,10 @@ TESTD coverage stubborn.service unrecorded<TAB>the service does not exit on SIGT
 
 (each `<TAB>` a tab; each line of the tracefile and each reason escaped as
 a field of the claims file is.) The count lets `atomos test` tell an
-answer whole from one that lost a line on the console, or whose line's end
-another writer of the console cut off onto a line of its own -- where a path
-cut short would still read as a path. What no coverage is
+answer whole from one a line of which is missing or not the one written
+-- where a path cut short would still read as a path. A line of the
+answer is one of the daemon's transcript that begins with
+`TESTD coverage `. What no coverage is
 recorded of, and the sentence each says:
 
 | The service | Said |

@@ -1319,6 +1319,12 @@ fn a_machine_that_halted_is_given_up_at_once_saying_so() {
     drop(running);
 }
 
+/// The daemon's transcript, never asked where the console says its unit
+/// failed, or says no end at all.
+fn unasked() -> Result<Vec<String>, String> {
+    panic!("the transcript is asked only for a clean end no order explains")
+}
+
 /// Requirement: a wait on a machine whose test daemon was killed or
 /// failed ends at once, naming systemd's line and the kernel's last kill
 /// for memory before it -- never a wait of its whole patience on a
@@ -1368,7 +1374,8 @@ fn a_machine_whose_daemon_ended_is_given_up_at_once_saying_why() {
     assert_eq!(
         super::daemon_ended(
             "x\nsystemd[1]: atomos-testd.service: Failed with result 'exit-code'.\n",
-            &[]
+            &[],
+            unasked
         )
         .as_deref(),
         Some(
@@ -1380,7 +1387,8 @@ fn a_machine_whose_daemon_ended_is_given_up_at_once_saying_why() {
     assert_eq!(
         super::daemon_ended(
             "systemd[1]: atomos-testd.service: Failed with result 'lost'.\n",
-            &[]
+            &[],
+            unasked
         )
         .as_deref(),
         Some(
@@ -1388,7 +1396,10 @@ fn a_machine_whose_daemon_ended_is_given_up_at_once_saying_why() {
                  atomos-testd.service: Failed with result 'lost'."
         )
     );
-    assert_eq!(super::daemon_ended("TESTD summary 3 2 1\n", &[]), None);
+    assert_eq!(
+        super::daemon_ended("TESTD summary 3 2 1\n", &[], unasked),
+        None
+    );
 }
 
 /// Requirement: a reboot the test ordered whose machine never comes back

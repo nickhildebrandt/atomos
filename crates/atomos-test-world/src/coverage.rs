@@ -21,16 +21,15 @@
 //! coverage and why. Each line of the tracefile and each reason is escaped as
 //! a field of the claims file is ([`crate::escape`]), so that no path or
 //! function's name breaks the line. Its count lets a reader tell an answer
-//! whole from one that lost a line on the way, or a line's end another
-//! writer of the console cut off and put on a line of its own -- what a
+//! whole from one a line of which is missing or not the one written -- a
+//! line the daemon's writer left out, say (`TESTD unsent`) -- what a
 //! tracefile cannot afford as an answer to one claim can, where a path cut
 //! short would still read as a path.
 //!
-//! Each line stands anywhere on a line of a serial console, after what the
-//! journal put before it, and may end in the carriage return a console
-//! adds; it is read from the first `TESTD coverage ` on it. The daemon that
-//! writes it and `atomos test`, which reads it, hold it by this one
-//! definition (§5d rule 28).
+//! Each line is one the daemon said on its own line, read whole as its
+//! record carried it ([`crate::transcript`]): a line of the answer begins with
+//! `TESTD coverage `. The daemon that writes it and `atomos test`, which
+//! reads it, hold it by this one definition (§5d rule 28).
 
 /// The word a coverage run asks a service's coverage by, on the daemon's
 /// line, and that begins each line of its answer after
@@ -211,14 +210,15 @@ enum Said<'a> {
     Unrecorded(String),
 }
 
-/// The answer for `unit` in `console`, what a serial console said since it
-/// was asked: its lines read in order up to the first that ends it, every
-/// other line passed over -- or none, where nothing has ended it yet.
+/// The answer for `unit` in `answered`, what the daemon said on its line
+/// since it was asked: its lines read in order up to the first that ends
+/// it, every other line passed over -- or none, where nothing has ended it
+/// yet.
 #[must_use]
-pub fn read(console: &str, unit: &str) -> Option<Answered> {
+pub fn read(answered: &str, unit: &str) -> Option<Answered> {
     let mut tracefile = String::new();
     let mut heard = Length::default();
-    for line in console.split('\n') {
+    for line in answered.split('\n') {
         match said(line, unit) {
             None => {}
             Some(Said::Line(text)) => {
@@ -238,12 +238,11 @@ pub fn read(console: &str, unit: &str) -> Option<Answered> {
     None
 }
 
-/// `line` of a console, read as a line of the answer for `unit`, where it
-/// is one.
+/// `line` the daemon said, read as a line of the answer for `unit`, where
+/// it is one.
 fn said<'a>(line: &'a str, unit: &str) -> Option<Said<'a>> {
-    let line = line.trim_end_matches('\r');
     let begins = format!("{}{WORD} {unit} ", crate::answer::PREFIX);
-    let rest = &line[line.find(&begins)? + begins.len()..];
+    let rest = line.strip_prefix(&begins)?;
     if let Some(text) = rest.strip_prefix(LINE) {
         Some(Said::Line(crate::unescape(text)))
     } else if let Some(count) = rest.strip_prefix(RECORDED) {
@@ -296,37 +295,42 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_is_read_after_the_journal_s_words_and_among_others_lines() {
-        // Technique: equivalence partitions of a console line: one of the
-        // journal's prefixes and a console's carriage return, another
-        // unit's answer between, another writer's line between. Oracle: the
-        // tracefile written, read back the same.
-        let mut console = String::from("[ 30.1] atomos-testd[1]: TESTD round 2\r\n");
+    fn an_answer_is_read_among_the_daemon_s_other_lines() {
+        // Technique: equivalence partitions of the daemon's lines: its
+        // round's, another unit's answer between, another answer between.
+        // Oracle: the tracefile written, read back the same.
+        let mut said = String::from("TESTD round 2\n");
         let lines = recorded("a.service", "SF:/srv/a\tb.js\nDA:1,0\nend_of_record\n");
-        console.push_str("[ 30.2] atomos-testd[1]: ");
-        console.push_str(&lines[0]);
-        console.push_str("\r\n");
-        console.push_str(&unrecorded("b.service", "Python is not measured yet"));
-        console.push('\n');
-        console.push_str("[   31.0] kernel: something else\n");
+        said.push_str(&lines[0]);
+        said.push('\n');
+        said.push_str(&unrecorded("b.service", "Python is not measured yet"));
+        said.push('\n');
+        said.push_str("TESTD ok system:hostname/live [hostname:4]\n");
         for line in &lines[1..] {
-            console.push_str(line);
-            console.push('\n');
+            said.push_str(line);
+            said.push('\n');
         }
         assert_eq!(
-            read(&console, "a.service"),
+            read(&said, "a.service"),
             Some(Answered::Recorded(
                 "SF:/srv/a\tb.js\nDA:1,0\nend_of_record\n".to_owned()
             ))
         );
         assert_eq!(
-            read(&console, "b.service"),
+            read(&said, "b.service"),
             Some(Answered::Unrecorded(
                 "Python is not measured yet".to_owned()
             ))
         );
-        assert_eq!(read(&console, "c.service"), None, "never asked");
-        assert_eq!(read(&console[..40], "a.service"), None, "not ended yet");
+        assert_eq!(read(&said, "c.service"), None, "never asked");
+        assert_eq!(read(&said[..40], "a.service"), None, "not ended yet");
+        // A line is the answer's where it begins with its words: the same
+        // words after the journal's, as a console showed them, are none.
+        let journal = format!(
+            "[ 30.2] atomos-testd[1]: {}\n",
+            lines.join("\n[ 30.2] atomos-testd[1]: ")
+        );
+        assert_eq!(read(&journal, "a.service"), None);
     }
 
     /// The count of 3 lines and 27 bytes, which a whole answer matches.
@@ -338,8 +342,8 @@ mod tests {
     #[test]
     fn a_tracefile_that_lost_gained_or_cut_a_line_is_garbled_never_taken() {
         // Technique: equivalence partitions of the count against what was
-        // heard: a line short, a line long, a line's end cut off onto
-        // another writer's line, a count cut, a count of no numbers.
+        // heard: a line short, a line long, a line whose end is not the
+        // one written, a count cut, a count of no numbers.
         // Oracle: the count the writer gives, 3 lines of 27 bytes, which
         // only a whole answer matches.
         let lines = recorded("a.service", "SF:/a\nDA:1,1\nend_of_record\n");
@@ -376,27 +380,27 @@ mod tests {
                 },
             })
         );
-        // `DA:1,1` cut after `DA:1,` by the kernel's line, its `1` put on a
-        // line of its own after it.
-        let cut_off = format!(
-            "{}\n{}[ 3.1] kernel: x\n1\n{}\n{}\n",
+        // A line whose end is not the one written: `DA:1,1` heard as
+        // `DA:1,` with other words after it, its `1` on a line of its own.
+        let ended_otherwise = format!(
+            "{}\n{}other words\n1\n{}\n{}\n",
             lines[0],
             &lines[1][..lines[1].len() - 1],
             lines[2],
             lines[3]
         );
         assert_eq!(
-            read(&cut_off, "a.service"),
+            read(&ended_otherwise, "a.service"),
             Some(Answered::Garbled {
                 said: SAID,
                 heard: Length {
                     lines: 3,
-                    bytes: 42
+                    bytes: 37
                 },
             }),
-            "{cut_off}"
+            "{ended_otherwise}"
         );
-        for count in ["1[ 3.1] kernel", "3", "3 x", "3 +26", " 26"] {
+        for count in ["3x", "3", "3 x", "3 +26", " 26"] {
             let cut = format!("{}\nTESTD coverage a.service recorded {count}\n", lines[0]);
             assert_eq!(
                 read(&cut, "a.service"),
@@ -462,10 +466,10 @@ mod tests {
             // carriage returns among them. Oracle: what was written, read
             // back as itself.
             let tracefile: String = texts.iter().flat_map(|text| [text.as_str(), "\n"]).collect();
-            let console = recorded("p.service", &tracefile).join("\n");
-            prop_assert_eq!(read(&console, "p.service"), Some(Answered::Recorded(tracefile)));
-            let console = unrecorded("p.service", &why);
-            prop_assert_eq!(read(&console, "p.service"), Some(Answered::Unrecorded(why)));
+            let said = recorded("p.service", &tracefile).join("\n");
+            prop_assert_eq!(read(&said, "p.service"), Some(Answered::Recorded(tracefile)));
+            let said = unrecorded("p.service", &why);
+            prop_assert_eq!(read(&said, "p.service"), Some(Answered::Unrecorded(why)));
         }
 
         #[test]

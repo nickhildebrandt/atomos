@@ -910,12 +910,7 @@ impl Running {
     /// The transcript is torn, or cut by QEMU's end: naming the file, the
     /// record and how.
     fn transcribed(&self, ended: bool) -> Result<String, Error> {
-        let (file, from) = &self.transcript;
-        let bytes = std::fs::read(file).unwrap_or_default();
-        let since = bytes
-            .get(usize::try_from(*from).unwrap_or(usize::MAX)..)
-            .unwrap_or_default();
-        atomos_test_world::transcript::read(since)
+        self.transcript_read()
             .and_then(|read| {
                 if ended {
                     read.ended()
@@ -923,14 +918,45 @@ impl Running {
                     Ok(read.said().to_owned())
                 }
             })
-            .map_err(|torn| {
-                anyhow!(
-                    "{}: {}, its test daemon's transcript from byte {from}: {}",
-                    self.name,
-                    file.display(),
-                    said(&torn)
-                )
-            })
+            .map_err(|torn| self.torn(&torn))
+    }
+
+    /// Each start's lines of its daemon on its transcript since this start
+    /// of QEMU, in order: a start a boot the daemon ran in
+    /// ([`atomos_test_world::transcript::Transcript::starts`]).
+    ///
+    /// # Errors
+    ///
+    /// The transcript is torn: naming the file, the record and how.
+    fn daemon_starts(&self) -> Result<Vec<String>, Error> {
+        self.transcript_read()
+            .map(|read| read.starts().into_iter().map(str::to_owned).collect())
+            .map_err(|torn| self.torn(&torn))
+    }
+
+    /// Its daemon's transcript since this start of QEMU, read.
+    fn transcript_read(
+        &self,
+    ) -> Result<atomos_test_world::transcript::Transcript, atomos_test_world::transcript::Torn>
+    {
+        let (file, from) = &self.transcript;
+        let bytes = std::fs::read(file).unwrap_or_default();
+        let since = bytes
+            .get(usize::try_from(*from).unwrap_or(usize::MAX)..)
+            .unwrap_or_default();
+        atomos_test_world::transcript::read(since)
+    }
+
+    /// Its daemon's transcript torn as `torn` says, in words naming the
+    /// file and where it was read from.
+    fn torn(&self, torn: &atomos_test_world::transcript::Torn) -> Error {
+        let (file, from) = &self.transcript;
+        anyhow!(
+            "{}: {}, its test daemon's transcript from byte {from}: {}",
+            self.name,
+            file.display(),
+            said(torn)
+        )
     }
 
     /// Wait until `enough` is true of what its daemon said, and answer what
@@ -1065,7 +1091,13 @@ impl Running {
                     self.serial.display()
                 );
             }
-            if let Some(ended) = daemon_ended(&console, &self.ordered.borrow()) {
+            // Whether the daemon summed up is read on its transcript, and
+            // only where the console shows a clean end no order explains.
+            let daemon = || {
+                self.daemon_starts()
+                    .map_err(|torn| atomos_error::said(torn.as_ref()))
+            };
+            if let Some(ended) = daemon_ended(&console, &self.ordered.borrow(), daemon) {
                 bail!(
                     "{}'s test daemon ended before {waiting_for}: {ended}{}\nall it said is in {}",
                     self.name,

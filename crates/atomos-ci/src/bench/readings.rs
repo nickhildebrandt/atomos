@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the machine under test said coming up took it, read from its
-//! console: the readings its daemon says just before its first summary
-//! (docs/boot/testd.md "What coming up took", roadmap M0.44), which the
-//! bench's image scenarios compare.
+//! daemon's own line: the readings its daemon says just before its first
+//! summary (docs/boot/testd.md "What coming up took", roadmap M0.44), which
+//! the bench's image scenarios compare.
 //!
 //! ```text
 //! TESTD measured started 9104882051 4180000000
@@ -13,26 +13,25 @@
 //! TESTD measured memory user@1000.service 214958080
 //! ```
 //!
-//! A line is read from the first [`MARK`] on it: a serial console puts what
-//! the kernel and systemd say where it comes, and a line may begin with
-//! another writer's text. Where another writer broke into a line after its
-//! last value, its text begins with `[` -- the kernel's stamp -- and the
-//! value is what came before it, as an answer's is (docs/boot/testd.md, "A
-//! line another writer broke into"). Any other text after a value, a value
-//! that is no whole number, a reading twice, fewer or more `memory` lines
-//! than `units` says, a moment whose processor time is none, or readiness
-//! whose clock comes before the start's, and that reading is refused: a
-//! measurement partly there, or one no machine could have taken, is none.
+//! A reading is a line that begins with [`MARK`], whole as the daemon said
+//! it: its transcript has one writer, the daemon, and carries each line in
+//! a record of its own ([`atomos_test_world::transcript`]), so no other
+//! writer's words stand in one (roadmap M0.648). Any text after a value, a
+//! value that is no whole number, a reading twice, fewer or more `memory`
+//! lines than `units` says, a moment whose processor time is none, or
+//! readiness whose clock comes before the start's, and that reading is
+//! refused: a measurement partly there, or one no machine could have
+//! taken, is none.
 //!
 //! The start is the one reading a gate judges: where it is refused, so are
 //! the readings, and the run is the bench's to fail. Readiness and the
-//! memory are said alone, and each is refused on its own -- a line broken
-//! into whose reading cannot be told spoils both -- so that another
-//! writer's line in the middle of forty `memory` lines costs the memory,
-//! not the run. Readiness's processor time is not held to the start's: the
-//! machine's busy time is counted in ticks and the daemon's own exactly, so
-//! that where the daemon did nearly all the work between the two, their
-//! difference may fall below nothing by a tick.
+//! memory are said alone, and each is refused on its own -- a line whose
+//! reading cannot be told spoils both -- so that one `memory` line of forty
+//! that does not read costs the memory, not the run. Readiness's
+//! processor time is not held to the start's: the machine's busy time is
+//! counted in ticks and the daemon's own exactly, so that where the daemon
+//! did nearly all the work between the two, their difference may fall
+//! below nothing by a tick.
 
 /// What begins every line of the readings.
 pub const MARK: &str = "TESTD measured ";
@@ -80,7 +79,7 @@ impl Readings {
     }
 }
 
-/// Why a console's readings were not taken.
+/// Why a daemon's readings were not taken.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unread {
     /// The machine said why it measured nothing.
@@ -117,33 +116,21 @@ fn whole(text: &str) -> Option<u64> {
     digits.then(|| text.parse().ok()).flatten()
 }
 
-/// A whole number at the start of `text`, where what follows it is nothing
-/// or another writer's text.
-fn value(text: &str) -> Option<u64> {
-    let digits = text.bytes().take_while(u8::is_ascii_digit).count();
-    let rest = &text[digits..];
-    if !(rest.is_empty() || rest.starts_with('[')) {
-        return None;
-    }
-    whole(&text[..digits])
-}
-
 /// A moment, `<clock> <processor>`.
 fn moment(text: &str) -> Option<Moment> {
     let (clock, processor) = text.split_once(' ')?;
     Some(Moment {
         clock: whole(clock)?,
-        processor: value(processor)?,
+        processor: whole(processor)?,
     })
 }
 
-/// A unit's name as systemd writes one: no space, no control character, and
-/// no `[`, which only another writer's text begins with.
+/// A unit's name as systemd writes one: no space and no control character.
 fn unit(text: &str) -> Option<&str> {
     let named = !text.is_empty()
         && text
             .chars()
-            .all(|character| !character.is_control() && character != ' ' && character != '[');
+            .all(|character| !character.is_control() && character != ' ');
     named.then_some(text)
 }
 
@@ -170,10 +157,10 @@ fn line(rest: &str) -> Option<Line<'_>> {
     match word {
         "started" => Some(Line::Started(moment(rest)?)),
         "ready" => Some(Line::Ready(moment(rest)?)),
-        "units" => Some(Line::Units(value(rest)?)),
+        "units" => Some(Line::Units(whole(rest)?)),
         "memory" => {
             let (name, bytes) = rest.split_once(' ')?;
-            Some(Line::Memory(unit(name)?, value(bytes)?))
+            Some(Line::Memory(unit(name)?, whole(bytes)?))
         }
         _ => None,
     }
@@ -191,9 +178,9 @@ enum Part {
 }
 
 /// The reading the line after a [`MARK`], `rest`, is part of, where its
-/// first word -- up to a space or another writer's `[` -- says one.
+/// first word says one.
 fn part(rest: &str) -> Option<Part> {
-    match rest.split([' ', '[']).next() {
+    match rest.split(' ').next() {
         Some("started") => Some(Part::Started),
         Some("ready") => Some(Part::Ready),
         Some("units" | "memory") => Some(Part::Memory),
@@ -283,19 +270,22 @@ impl Gathered {
     }
 }
 
-/// The readings `console`'s text says.
+/// The readings the daemon `said` on its line -- its records' lines
+/// ([`atomos_test_world::transcript::Transcript::said`]).
 ///
 /// # Errors
 ///
 /// Why the start, and so the readings, were not taken: the machine's own
 /// reason, the start missing, twice or not read, or without processor time.
-pub fn read(console: &str) -> Result<Readings, Unread> {
+pub fn read(said: &str) -> Result<Readings, Unread> {
     let mut gathered = Gathered::default();
-    for text in console.lines() {
-        let Some(at) = text.find(MARK) else {
-            continue;
-        };
-        gathered.taken(text[at + MARK.len()..].trim_end_matches('\r'))?;
+    // Each line as the daemon said it, ended by a line feed alone: a
+    // carriage return before it is part of the line.
+    for rest in said
+        .split_terminator('\n')
+        .filter_map(|line| line.strip_prefix(MARK))
+    {
+        gathered.taken(rest)?;
     }
     let started = spent(gathered.started, "started")?;
     let ready = match gathered.ready_spoilt {
@@ -327,7 +317,7 @@ pub fn read(console: &str) -> Result<Readings, Unread> {
 
 #[cfg(test)]
 mod tests {
-    //! The console's readings held to docs/boot/testd.md's grammar.
+    //! The daemon's readings held to docs/boot/testd.md's grammar.
 
     use proptest::prelude::*;
 
@@ -399,41 +389,77 @@ mod tests {
 
     /// Verifies: REQ-CI-802. Technique: decision-table. Oracle: specification.
     #[test]
-    fn a_console_s_other_writers_are_read_past() {
-        // Technique: decision table, the writers a serial console mixes
-        // in -- a line of its own, one broken into after a last value, a
-        // carriage return, an answer -- against what is read. Oracle: the
-        // module's rules -- from the first mark on a line, another
-        // writer's `[` after a last value taken off.
-        let whole = "[    3.1] kernel: a line of its own\n\
-                     login: TESTD measured started 1000000000 500000000[    4.2] loop0: detected\n\
-                     TESTD measured ready 2000000000 1000000000\r\n\
-                     TESTD ok system:hostname/live [hostname:4]\n\
-                     TESTD measured units 1\n\
-                     TESTD measured memory a.service 4096\n";
-        let readings = read(whole).expect("read past the others");
+    fn a_reading_is_a_line_the_daemon_said_whole_and_nothing_else() {
+        // Technique: decision table, lines with what is no reading of the
+        // daemon's around and in them -- another of its lines, one that
+        // only holds the mark, a value with another writer's words after
+        // it as a serial console glued them (the kernel's line in the
+        // middle of the daemon's, foldtrainf's mem runs of 2026-12-27) --
+        // against what is read. Oracle: the module's rules -- a reading
+        // is a line that begins with the mark, its values whole numbers;
+        // a value with anything after it is none, never the digits
+        // before it (roadmap M0.648).
+        let said = "TESTD round 1\n\
+                    TESTD ok system:hostname/live [hostname:4]\n\
+                    TESTD measured started 1000000000 500000000\n\
+                    login: TESTD measured started 1 1\n\
+                    TESTD measured ready 2000000000 1000000000\n\
+                    TESTD measured units 1\n\
+                    TESTD measured memory a.service 4096\n";
+        let readings = read(said).expect("read");
         assert_eq!(readings.started, at(1_000_000_000, 500_000_000));
         assert_eq!(readings.ready, Ok(at(2_000_000_000, 1_000_000_000)));
         assert_eq!(readings.memory, Ok(vec![("a.service".to_owned(), 4096)]));
+        // The breaker: the kernel's line after the start's last value, as
+        // a console carried it, is no processor time of 41 nanoseconds.
+        assert_eq!(
+            read(
+                "TESTD measured started 9104882051 41[  12.3] 32-bit emulation disabled\n\
+                 TESTD measured ready 14203117530 9870000000\n\
+                 TESTD measured units 0\n"
+            ),
+            Err(Unread::Malformed(
+                "started 9104882051 41[  12.3] 32-bit emulation disabled".to_owned()
+            ))
+        );
+        // And after a unit's bytes or readiness's: refused, not read.
+        let glued = read(
+            "TESTD measured started 1 1\n\
+             TESTD measured ready 2 2[ 4.2] loop0: detected\n\
+             TESTD measured units 1\n\
+             TESTD measured memory a.service 4096\r\n",
+        )
+        .expect("the start");
+        assert_eq!(
+            glued.ready,
+            Err(Unread::Malformed(
+                "ready 2 2[ 4.2] loop0: detected".to_owned()
+            ))
+        );
+        assert_eq!(
+            glued.memory,
+            Err(Unread::Malformed("memory a.service 4096\r".to_owned()))
+        );
     }
 
-    /// What a console says: the readings' refusal, or why readiness and
+    /// What a daemon says: the readings' refusal, or why readiness and
     /// the memory, each, were refused.
     type Said = Result<(Result<Moment, Unread>, Result<Vec<(String, u64)>, Unread>), Unread>;
 
-    /// `console` as [`Said`].
-    fn said(console: &str) -> Said {
-        read(console).map(|readings| (readings.ready, readings.memory))
+    /// `said` as [`Said`].
+    fn said(said: &str) -> Said {
+        read(said).map(|readings| (readings.ready, readings.memory))
     }
 
     /// Verifies: REQ-CI-802. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_broken_start_refuses_the_readings() {
         // Technique: decision table, each way a machine misreports its
-        // start or a console mangles it. Oracle: the module's rules -- the
-        // start, the gated reading, read whole or the readings are none.
+        // start or says it so that it does not read. Oracle: the module's
+        // rules -- the start, the gated reading, read whole or the readings
+        // are none.
         let rest = "TESTD measured ready 2 2\nTESTD measured units 0\n";
-        for (console, refused) in [
+        for (lines, refused) in [
             (
                 format!("{rest}TESTD measured nothing\t/proc/stat could not be read\n"),
                 Unread::Nothing("/proc/stat could not be read".to_owned()),
@@ -453,11 +479,11 @@ mod tests {
                 Unread::Malformed("started 1 1 s".to_owned()),
             ),
             (
-                format!("TESTD measured started[  116.5] loop0: detected\n{rest}"),
-                Unread::Malformed("started[  116.5] loop0: detected".to_owned()),
+                format!("TESTD measured started 1 1[  116.5] loop0: detected\n{rest}"),
+                Unread::Malformed("started 1 1[  116.5] loop0: detected".to_owned()),
             ),
         ] {
-            assert_eq!(said(&console), Err(refused), "{console:?}");
+            assert_eq!(said(&lines), Err(refused), "{lines:?}");
         }
     }
 
@@ -465,15 +491,15 @@ mod tests {
     #[test]
     fn a_broken_readiness_is_refused_alone() {
         // Technique: decision table, each way a machine misreports its
-        // readiness or a console mangles it, against why it is refused.
-        // Oracle: the module's rules -- readiness, said alone, refused on
-        // its own, its clock held to the start's and its processor time
-        // not.
+        // readiness or says it so that it does not read, against why it is
+        // refused. Oracle: the module's rules -- readiness, said alone,
+        // refused on its own, its clock held to the start's and its
+        // processor time not.
         let started = "TESTD measured started 1 1\n";
         let ready = "TESTD measured ready 2 2\n";
         let none = "TESTD measured units 0\n";
         let malformed = |line: &str| Unread::Malformed(line.to_owned());
-        for (console, expected) in [
+        for (lines, expected) in [
             (
                 format!("{started}{none}"),
                 (Err(Unread::Missing("ready")), Ok(Vec::new())),
@@ -507,7 +533,7 @@ mod tests {
                 (Err(malformed("ready 1 1 s")), Ok(Vec::new())),
             ),
         ] {
-            assert_eq!(said(&console), Ok(expected), "{console:?}");
+            assert_eq!(said(&lines), Ok(expected), "{lines:?}");
         }
     }
 
@@ -515,15 +541,15 @@ mod tests {
     #[test]
     fn a_broken_memory_is_refused_alone_and_an_untold_line_spoils_both() {
         // Technique: decision table, each way a machine misreports its
-        // memory or a console mangles it, against which reading is
-        // refused and why. Oracle: the module's rules -- the memory, said
-        // alone, refused on its own, a line whose reading cannot be told
-        // spoiling readiness too.
+        // memory or says it so that it does not read, against which reading
+        // is refused and why. Oracle: the module's rules -- the memory,
+        // said alone, refused on its own, a line whose reading cannot be
+        // told spoiling readiness too.
         let started = "TESTD measured started 1 1\n";
         let ready = "TESTD measured ready 2 2\n";
         let none = "TESTD measured units 0\n";
         let malformed = |line: &str| Unread::Malformed(line.to_owned());
-        for (console, expected) in [
+        for (lines, expected) in [
             (
                 format!("{started}{ready}"),
                 (Ok(at(2, 2)), Err(Unread::Missing("units"))),
@@ -581,7 +607,7 @@ mod tests {
                 ),
             ),
         ] {
-            assert_eq!(said(&console), Ok(expected), "{console:?}");
+            assert_eq!(said(&lines), Ok(expected), "{lines:?}");
         }
         let both =
             read(&format!("{started}{ready}{none}TESTD measured speed 1\n")).expect("the start");
@@ -616,18 +642,18 @@ mod tests {
 
         /// Verifies: REQ-CI-802. Technique: property. Oracle: specification.
         #[test]
-        fn a_console_without_the_mark_holds_no_readings(console in ".{0,400}") {
+        fn a_line_without_the_mark_holds_no_readings(said in ".{0,400}") {
             // Technique: property over arbitrary text (the fuzz target
             // read_bench_readings goes further). Oracle: the module's rule
             // -- a reading is a line with the mark -- so that text without
             // it says none, the start first.
             // Taken out until none is left: one taken out of the middle of
             // another leaves a mark of the two halves.
-            let mut console = console;
-            while console.contains(MARK) {
-                console = console.replace(MARK, "");
+            let mut said = said;
+            while said.contains(MARK) {
+                said = said.replace(MARK, "");
             }
-            prop_assert_eq!(read(&console), Err(Unread::Missing("started")));
+            prop_assert_eq!(read(&said), Err(Unread::Missing("started")));
         }
     }
 }

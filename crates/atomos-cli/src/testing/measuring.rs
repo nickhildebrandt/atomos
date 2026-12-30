@@ -39,7 +39,7 @@ use super::disturbing::Disturbance;
 
 /// How long the daemon has to answer one service's coverage: the service's
 /// stop -- systemd's own default gives one 90 seconds before it kills it --
-/// its runtime's files converted, and the tracefile said on the console.
+/// its runtime's files converted, and the tracefile said on its line.
 pub(crate) const ANSWERING: Duration = Duration::from_mins(5);
 
 /// What a coverage run measures of one machine: each service of its own,
@@ -265,12 +265,11 @@ pub(crate) fn of_the_project(
             return Err(match said {
                 Some(said) => format!(
                     "its answer came as {} lines of {} bytes where it said {} of {}, a line of \
-                     it lost or cut on the console",
+                     it missing or not the one written",
                     heard.lines, heard.bytes, said.lines, said.bytes
                 ),
                 None => format!(
-                    "its answer came with {} lines and a count another writer of the console \
-                     cut",
+                    "its answer came with {} lines and a count that does not read",
                     heard.lines
                 ),
             });
@@ -690,8 +689,8 @@ mod tests {
                         bytes: 20,
                     },
                 }),
-                "its answer came as 2 lines of 20 bytes where it said 3 of 27, a line of it lost \
-                 or cut on the console"
+                "its answer came as 2 lines of 20 bytes where it said 3 of 27, a line of it \
+                 missing or not the one written"
                     .to_owned(),
             ),
             (
@@ -702,8 +701,7 @@ mod tests {
                         bytes: 20,
                     },
                 }),
-                "its answer came with 2 lines and a count another writer of the console cut"
-                    .to_owned(),
+                "its answer came with 2 lines and a count that does not read".to_owned(),
             ),
             (
                 Ok(Answered::Unrecorded(
