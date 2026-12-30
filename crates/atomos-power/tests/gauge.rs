@@ -79,6 +79,7 @@ fn the_test_laptop_at_rest_on_mains_says_no_time_and_no_limit() {
     common::copied("hp-elitebook-650-g10", root.path());
     let reading = tree_reading(root.path());
     assert_eq!(reading.flow, Flow::Neither);
+    assert!(!reading.drains);
     let store = reading.store.expect("its energy");
     assert_eq!(
         (store.unit, store.now, store.full, store.target),
@@ -88,6 +89,58 @@ fn the_test_laptop_at_rest_on_mains_says_no_time_and_no_limit() {
     assert_eq!(gauge.read(&reading, at(0)), Gauged::UNKNOWN);
     // At rest nothing is waited for.
     assert_eq!(gauge.trusted(), None);
+}
+
+/// Verifies: R21.4 and REQ-POWER-23 -- the time to empty is the time the
+/// machine still runs on its batteries. Technique: example, the test
+/// laptop's own lines with its battery discharging beside its adapter
+/// online, and the same battery discharged by its firmware down to an
+/// 80 % limit. Oracle: decision 0448 -- a charger too weak for the load
+/// leaves the machine on battery, and the time is said; a firmware's own
+/// discharge to its limit does not, and none is said, while the flow
+/// stays the battery's own, so that the service still looks each minute.
+#[test]
+fn a_time_to_empty_is_said_beside_a_weak_charger_and_not_down_to_a_limit() {
+    let root = common::directory();
+    common::copied("hp-elitebook-650-g10", root.path());
+    let place = "class/power_supply/BAT0/uevent";
+    // The laptop's lines, discharging at 6.5 W: 33.663 Wh less the
+    // 0.847925 Wh (2.5 % of 33.917 Wh, rounded up) at which it reads 2 %,
+    // 32.815075 Wh, last 18,174.5 s, cut to the whole second.
+    let captured = common::read(root.path(), place);
+    common::write(
+        root.path(),
+        place,
+        &captured
+            .replace("STATUS=Not charging", "STATUS=Discharging")
+            .replace("POWER_NOW=0", "POWER_NOW=6500000"),
+    );
+    let reading = tree_reading(root.path());
+    assert_eq!((reading.flow, reading.drains), (Flow::Discharging, true));
+    assert_eq!(
+        gauged(root.path()).to_empty.map(|time| time.as_secs()),
+        Some(18_174)
+    );
+    // Its firmware discharges it to a limit of 80 %, the adapter online:
+    // the charge flows out, the machine does not run on it.
+    control(root.path(), "BAT0", "charge_control_end_threshold", "80\n");
+    let reading = tree_reading(root.path());
+    assert_eq!((reading.flow, reading.drains), (Flow::Discharging, false));
+    assert_eq!(
+        gauged(root.path()),
+        Gauged {
+            limit: Some(80),
+            ..Gauged::UNKNOWN
+        }
+    );
+    // The adapter gone, nothing else powers it: the time again.
+    common::write(
+        root.path(),
+        "class/power_supply/AC/uevent",
+        "POWER_SUPPLY_NAME=AC\nPOWER_SUPPLY_TYPE=Mains\nPOWER_SUPPLY_ONLINE=0\n",
+    );
+    assert!(tree_reading(root.path()).drains);
+    assert!(gauged(root.path()).to_empty.is_some());
 }
 
 /// Verifies: R21.4. Technique: example per way a battery says its rate.
@@ -893,6 +946,7 @@ proptest! {
         prop_assert!(!reading.held || reading.flow == Flow::Neither);
         let gauged = Gauge::new(Duration::ZERO).read(&reading, at(0));
         prop_assert!(gauged.to_empty.is_none() || reading.flow == Flow::Discharging);
+        prop_assert!(gauged.to_empty.is_none() || reading.drains);
         prop_assert!(gauged.to_full.is_none() || reading.flow == Flow::Charging);
     }
 }

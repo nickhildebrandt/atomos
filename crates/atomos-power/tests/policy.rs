@@ -33,11 +33,13 @@ fn supply() -> impl Strategy<Value = Supply> {
         Just(Supply::MAINS),
         (
             any::<bool>(),
+            any::<bool>(),
             proptest::option::of(0_u8..=100),
             any::<bool>()
         )
-            .prop_map(|(mains, percent, charging)| Supply {
+            .prop_map(|(mains, outside, percent, charging)| Supply {
                 mains,
+                outside,
                 battery: Some(Charge { percent, charging }),
             }),
     ]

@@ -10,7 +10,9 @@
 //! together says a percentage of at most a hundred, low only on battery;
 //! its fuel gauge a limit below a hundred, a battery held at it only
 //! where none charges or discharges, a time to empty only while one
-//! discharges and a time to full only while one charges.
+//! discharges and the machine runs on them -- the gauge's reading of a
+//! drained battery the supply's own, on battery exactly where it says so
+//! (decision 0448) -- and a time to full only while one charges.
 //!
 //! Checksums: none.
 
@@ -60,10 +62,14 @@ fn exercise(data: &[u8]) {
         supply.on_battery() && percent.is_some_and(|percent| percent <= LOW)
     );
     let reading = Reading::of(&sources);
+    // One fact, said twice (decision 0448): the machine runs on its
+    // batteries exactly where the gauge reads one of them drained.
+    assert_eq!(reading.drains, !supply.mains);
     assert!(reading.limit.is_none_or(|limit| limit < 100));
     assert!(!reading.held || reading.flow == Flow::Neither);
     let gauged = Gauge::new(Duration::ZERO).read(&reading, Moment::BOOT);
     assert!(gauged.to_empty.is_none() || reading.flow == Flow::Discharging);
+    assert!(gauged.to_empty.is_none() || reading.drains);
     assert!(gauged.to_full.is_none() || reading.flow == Flow::Charging);
 }
 

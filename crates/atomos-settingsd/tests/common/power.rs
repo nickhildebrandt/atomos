@@ -69,6 +69,7 @@ pub(crate) fn saving(percent: u8) -> Value {
 fn stated(chosen: Profile, mains: bool, percent: u8, charging: bool) -> Value {
     let supply = Supply {
         mains,
+        outside: mains,
         battery: Some(Battery {
             percent: Some(percent),
             charging,

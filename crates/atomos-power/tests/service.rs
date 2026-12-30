@@ -341,6 +341,7 @@ fn a_person_s_choice_is_written_kept_and_sent_to_every_subscriber() {
             "poweringOff": false,
             "degraded": [],
             "mains": true,
+            "outside": true,
             "battery": {"percent": 64, "charging": true, "held": false},
             "unmet": [],
         })
@@ -1908,21 +1909,39 @@ fn said_at(journal: &str, line: &str) -> usize {
         .unwrap_or_else(|| panic!("not said: {line}\n{journal}"))
 }
 
-/// What the service says as it holds a battery at `percent`, held `hold`.
+/// What the service says of the machine on battery, nothing from outside
+/// online, as it holds its battery at `percent`, held `hold`.
 fn held_line(percent: u8, hold: &str) -> String {
+    held_line_of(ON_BATTERY, percent, hold)
+}
+
+/// What the service says of the machine on battery as `supply` says it,
+/// as it holds its battery at `percent`, held `hold`.
+fn held_line_of(supply: &str, percent: u8, hold: &str) -> String {
     format!(
-        "<2>atomos-power: on battery, the battery at {percent} %: the battery is empty, and the \
-         machine is powered off in {hold} unless power is connected\n"
+        "<2>atomos-power: {supply} {percent} %: the battery is empty, and the machine is powered \
+         off in {hold} unless it comes on mains\n"
     )
 }
 
-/// What the service says as it powers a battery at `percent` off.
+/// What the service says as it powers a battery at `percent` off, the
+/// machine on battery, nothing from outside online.
 fn now_line(percent: u8) -> String {
+    now_line_of(ON_BATTERY, percent)
+}
+
+/// What the service says as it powers a battery at `percent` off, the
+/// machine on battery as `supply` says it.
+fn now_line_of(supply: &str, percent: u8) -> String {
     format!(
-        "<2>atomos-power: on battery, the battery at {percent} %, the battery empty: the machine \
-         is powered off now\n"
+        "<2>atomos-power: {supply} {percent} %, the battery empty: the machine is powered off \
+         now\n"
     )
 }
+
+/// How the service says the machine on battery, nothing from outside
+/// online, up to its battery's percentage.
+const ON_BATTERY: &str = "on battery, the battery at";
 
 /// The call the manager is made: `StartUnit` of `poweroff.target`,
 /// `replace-irreversibly`, on its object.
@@ -1974,6 +1993,59 @@ fn an_empty_battery_powers_the_machine_off_with_nobody_signed_in_said_before() {
         &format!("<6>atomos-power: systemd took the power-off as {JOB}\n"),
     );
     assert!(held < now && now < took, "{journal}");
+}
+
+/// Verifies: REQ-POWER-23, REQ-POWER-24 through the whole service -- a
+/// charger too weak for the load, online while the battery discharges,
+/// gives the battery's row, the low battery's hold at 20 % and the
+/// power-off at 2 %, and the state says the charger beside the fact.
+/// Technique: scenario over the sysfs tree, the manager played. Oracle:
+/// decision 0448 and the service's journal (REQ-POWER-18).
+#[test]
+fn a_battery_draining_beside_a_weak_charger_is_held_low_and_powered_off() {
+    let manager = Manager::start(&[Answer::Job]);
+    let mut service = served(
+        |sysfs| {
+            common::intel_laptop(sysfs);
+            common::mains(sysfs, true);
+            common::battery(sysfs, "BAT0", "Discharging", 25_000_000);
+        },
+        emptying(Duration::from_millis(100), Timeout::Answer.duration()),
+        manager.address(),
+    );
+    let mut subscriber = service.client();
+    let first = asked(&mut subscriber, &call("Subscribe", &json!({}), true));
+    assert_eq!(
+        (&state(&first)["mains"], &state(&first)["outside"]),
+        (&json!(false), &json!(true))
+    );
+    assert_eq!(state(&first)["defaults"], false);
+    // Balanced's row on battery, which leans to saving.
+    assert_eq!(preference(&service.sysfs()), "balance_power");
+    common::battery(&service.sysfs(), "BAT0", "Discharging", 10_000_000);
+    service.announce();
+    let low = received(&mut subscriber);
+    assert_eq!(state(&low)["lowBattery"], true);
+    assert_eq!(state(&low)["profile"], "power-saver");
+    assert_eq!(state(&low)["outside"], true);
+    // At 2 %, the power-off's own threshold.
+    common::battery(&service.sysfs(), "BAT0", "Discharging", 1_000_000);
+    service.announce();
+    let held = received(&mut subscriber);
+    assert_eq!(state(&held)["poweringOff"], true);
+    assert_eq!(state(&held)["mains"], false);
+    assert_eq!(manager.called(), start_of_poweroff());
+    let (_, journal) = service.stopped();
+    let weak = "on battery though a supply from outside is online, the battery at";
+    let low = said_at(
+        &journal,
+        &format!(
+            "<5>atomos-power: {weak} 20 %: power-saver is held until the machine is on mains\n"
+        ),
+    );
+    let held = said_at(&journal, &held_line_of(weak, 2, "0.1 s"));
+    let now = said_at(&journal, &now_line_of(weak, 2));
+    assert!(low < held && held < now, "{journal}");
 }
 
 #[test]
