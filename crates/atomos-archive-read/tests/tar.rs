@@ -990,6 +990,48 @@ fn a_global_header_is_handed_over_unapplied() {
     );
 }
 
+/// Verifies: REQ-DEP-289. Technique: partition. Oracle: specification.
+///
+/// A global header whose records are comments alone applies nothing to
+/// the members after it; one with any other record -- first or after a
+/// comment -- names that record's keyword; a member of another kind,
+/// its own pax records whatever they are, names none (POSIX `pax`,
+/// "pax Extended Header": a comment is ignored by every reader).
+#[test]
+fn a_global_header_applies_a_record_but_a_comment() {
+    let global = |lines: &[&str]| {
+        let records: String = lines.iter().map(|line| record(line)).collect();
+        [
+            block(b"pax_global_header", b'g', records.len() as u64),
+            padded(records.as_bytes()),
+            block(b"after", b'0', 0),
+        ]
+        .concat()
+    };
+    let commit = "comment=21db70be62061aceded28ef1aa62606fde934463";
+    for (lines, applied) in [
+        (&[commit][..], None),
+        (&[commit, "comment=again"][..], None),
+        (&["path=elsewhere"][..], Some("path")),
+        (&[commit, "uname=nobody0"][..], Some("uname")),
+        (&["size=99", "path=elsewhere"][..], Some("size")),
+    ] {
+        let read = read(&global(lines));
+        assert_eq!(read[0].0.applied_global_record(), applied, "{lines:?}");
+        assert_eq!(read[1].0.applied_global_record(), None);
+    }
+    let own = record("path=elsewhere");
+    let member = [
+        block(b"PaxHeaders/x", b'x', own.len() as u64),
+        padded(own.as_bytes()),
+        block(b"x", b'0', 0),
+    ]
+    .concat();
+    let read = read(&member);
+    assert_eq!(read[0].0.name, b"elsewhere");
+    assert_eq!(read[0].0.applied_global_record(), None);
+}
+
 #[test]
 fn every_kind_of_member_reads_as_its_flag_says() {
     for (flag, kind) in [
@@ -1286,7 +1328,7 @@ fn a_refused_size_names_every_kind_of_member_in_words() {
         (Kind::Fifo, "FIFO"),
         (Kind::Contiguous, "contiguous file"),
         (Kind::GlobalHeader, "global header"),
-        (Kind::Other(b'V'), "member"),
+        (Kind::Other(b'V'), "member of the type flag `V`"),
     ] {
         assert_eq!(
             atomos_error::said(&Error::SizedWithoutData {
