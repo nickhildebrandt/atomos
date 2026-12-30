@@ -15139,7 +15139,12 @@ A lower layer ordered after, or requiring, a higher one is a defect: the
 network waits for nothing a person has to type.
 
 **Enforcement:** the type: the unit builder writes `Slice=` from a
-`Layer` and from nothing else; and
+`Layer` and from nothing else but the units a shutdown waits for
+(`AtShutdown::Awaited`), in systemd's own `system.slice`, which no
+shutdown stops -- the builder refuses `Awaited` for any unit but
+`atomos-consoles-halted.service` (decision 0152 §2 as amended 2026-12-28,
+the coordinator's ruling of that day) and the loader of its enforced
+profile, which it requires (§2 as amended 2026-12-30, the coordinator's ruling of 2026-12-30 14:45); and
 `every_service_says_the_slice_of_the_layer_decision_0152_assigns_it` holds
 every service of every golden case to the slice of the layer the decision
 assigns it, by an oracle written from the decision; the claims `layers:floor`,

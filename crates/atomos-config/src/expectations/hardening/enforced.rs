@@ -13,6 +13,7 @@ use atomos_program_manifest::facts::{PARSER, PARSER_NAME, POLICY_REMOVE};
 use super::{enforced_on, parser_on, profiles_loader_unit};
 use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
 use crate::schema::Config;
+use crate::schema::desktop::CONSOLES_HALTED_UNIT;
 
 /// Where a breaker lays a unit in the place of the image's, above
 /// `/etc/systemd/system` in systemd's search path (`systemd.unit(5)`), gone
@@ -43,6 +44,15 @@ const ONCE_A_BOOT: [&str; 1] = [crate::schema::vault::BARRIER_UNIT];
 ///   once a boot (`StartLimitBurst=1`, the device vault's two) starts again.
 ///   A unit of [`ONCE_A_BOOT`] is neither stopped nor started again: its
 ///   profile alone is taken away and loaded again.
+///   None of the unit that puts a desktop's consoles back on its screen as
+///   a failure halts it (decision 0269 point 3): it runs only as the
+///   machine halts, where no running machine's claim is asked, and the one
+///   loader loads its profile at the start, beside the others, or as the
+///   halt starts the unit where no other enforced unit started the loader
+///   before -- its profile enforced is the halting desktop's QEMU claim's,
+///   as its confinement is (`hardening:confined/` alone), and started on a
+///   running machine to be broken, it would put the consoles on a person's
+///   screen.
 /// - `hardening:apparmor/loaded_before/<unit>`: the unit starts after the
 ///   loader (STD-SEC-77's confinement half: a service starts only once
 ///   what confines it is loaded), as systemd holds it; broken by a copy of
@@ -76,15 +86,17 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
                 ),
             )
         };
-        out.push(Expectation {
-            breaker: Breaker::Commands { breaks, mends },
-            id: format!("hardening:apparmor/enforced/{profile}"),
-            level: Level::Two,
-            origin: Origin::defaulted("hardening"),
-            check: Check::ProfileEnforced {
-                profile: profile.clone(),
-            },
-        });
+        if unit != CONSOLES_HALTED_UNIT {
+            out.push(Expectation {
+                breaker: Breaker::Commands { breaks, mends },
+                id: format!("hardening:apparmor/enforced/{profile}"),
+                level: Level::Two,
+                origin: Origin::defaulted("hardening"),
+                check: Check::ProfileEnforced {
+                    profile: profile.clone(),
+                },
+            });
+        }
         out.push(Expectation {
             breaker: Breaker::Commands {
                 breaks: format!(
