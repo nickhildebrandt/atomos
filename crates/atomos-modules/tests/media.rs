@@ -470,6 +470,28 @@ fn each_sound_unit_keeps_the_walls_it_had_as_a_unit_of_the_person_s_manager_but_
     }
 }
 
+/// Requirement (rulebook R22.64, REQ-BOOT-231): each unit of the sound
+/// stack, run as the person, opens as many files as every program of the
+/// session that must go on -- the server passes a buffer to every client
+/// -- above what the apps can leave in flight on the person's count, as it
+/// did as a unit of the person's own manager. Technique: every unit of
+/// the stack, read back whole. Oracle: systemd.exec(5) (`LimitNOFILE=`).
+#[test]
+fn each_sound_unit_opens_as_many_files_as_the_session_s_own_programs() {
+    let image = common::build(DESKTOP, &Recording::default());
+    let limit = format!(
+        "LimitNOFILE={}",
+        atomos_modules::systemd::person::SESSION_FILES
+    );
+    for file in sound_unit_files(ada(DESKTOP)) {
+        let unit = text(&image, &file);
+        assert!(
+            unit.lines().any(|said| said == limit),
+            "{limit} in {file}:\n{unit}"
+        );
+    }
+}
+
 #[test]
 fn the_place_of_wireplumber_s_state_is_made_the_person_s_before_her_login() {
     // Requirement: a place a unit binds is made, the person's, before the

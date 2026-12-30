@@ -72,6 +72,99 @@ pub const DIRECTORY: &str = atomos_config::expectations::PERSON_UNITS;
 /// The target every graphical session of the person's binds.
 const GRAPHICAL: &str = "graphical-session.target";
 
+/// The soft limit of open files an app starts with: systemd's own for every
+/// service, and `select(2)`'s `FD_SETSIZE`, which a library that still
+/// watches by it cannot pass. An app that needs more raises it itself, up
+/// to [`APP_FILES`].
+pub const APP_FILES_AT_START: u32 = 1024;
+
+/// The most files an app may open, its hard limit (rulebook R22.64): what
+/// Chromium, the app that asks most, raises its soft limit to (16,384 for
+/// one of its processes, 8,192 for its browser; measurement 0497), so that
+/// no app has less than it asks.
+///
+/// The bound is what an app can leave in flight, too. The kernel counts the
+/// descriptors a user's processes have sent over Unix sockets and nobody
+/// has received yet, one count for all of the user's processes and every
+/// user namespace that maps them to the same ID, and refuses a sender
+/// whose own soft limit that count has passed (`ETOOMANYREFS`, unix(7)).
+/// An app runs as the person, as every program of the session does, so
+/// one that sends descriptors into a socket nobody reads can stop each of
+/// the person's programs whose soft limit lies below the count from
+/// passing one: a window's buffers, a keymap, a file a portal hands. A
+/// sender is let through while the count is at most its own soft limit,
+/// so an app can bring it to [`APP_FILES`] and one message more,
+/// [`APPS_IN_FLIGHT`], and no further; a second app adds nothing once the
+/// first is there, as each is let through only below its own limit
+/// (measured: one at 16,384 held 16,445, a second and a third none).
+pub const APP_FILES: u32 = 16_384;
+
+/// The most descriptors the apps can leave in flight together: their
+/// limit and one message of the most descriptors a message carries
+/// (`SCM_MAX_FD`), which the last send let through adds.
+pub const APPS_IN_FLIGHT: u32 = APP_FILES + MESSAGE_DESCRIPTORS;
+
+/// The most descriptors one message carries over a Unix socket, the
+/// kernel's `SCM_MAX_FD` (unix(7)): written again here, as a module links
+/// no system-call crate (§5), and held equal to the one system-call
+/// crate's `MAX_DESCRIPTORS` by the tests.
+pub const MESSAGE_DESCRIPTORS: u32 = 253;
+
+/// The most descriptors a broker of the session -- the compositor, and the
+/// bus -- leaves unread over all its connections together: written again
+/// here, as a module links no system-call crate (§5), and held equal to the
+/// one system-call crate's `IN_FLIGHT_BOUND` by the tests. What a broker
+/// passes a connection that never reads stays on the broker's count, the
+/// person's (measurement 0497, case G), so the session's limit stands above
+/// the apps' hoard and two brokers' bound together. The compositor holds
+/// it (`atomos_wayland::clients::passing`); the bus, on no image yet, holds
+/// it once its one wait is epoll's, which alone tells a connection's
+/// reading (roadmap M22.108, rulebook R22.64).
+pub const BROKER_IN_FLIGHT: u32 = 16_384;
+
+/// The soft and hard limit of open files of every program of the person's
+/// session that must go on whatever the apps leave in flight (rulebook
+/// R22.64): the shell's parts, the clipboard history, the session manager,
+/// the session's infrastructure and the sound server's daemons, units of
+/// the system's manager run as the person ([`crate::media::sound_units`])
+/// -- every unit of the person's that is no app, but the compositor, whose
+/// own is larger still, and the host-spawn service, whose shells are the
+/// person's own programs and hold an app's. Above [`APPS_IN_FLIGHT`] and what the
+/// compositor and the bus may carry for clients that never read,
+/// [`BROKER_IN_FLIGHT`] each, so that each of them passes its descriptors
+/// while the apps hold all they can; 65,536, the most the atomos bus takes
+/// for itself (decision 0228). Not the session bus's today: that is
+/// Debian's `dbus-daemon`, from `dbus-user-session` until the atomos bus
+/// serves the session (row M22.39), whose unit no writer here lays, and
+/// which raises its own soft limit to its hard one, 524,288 (measurement
+/// 0497), but bounds nothing it passes a connection that never reads
+/// (rulebook R22.64, what is left). Within the person's service manager's
+/// own hard limit, `PERSON_MANAGER_FILES`.
+pub const SESSION_FILES: u32 = {
+    let files = 65_536;
+    assert!(
+        files > APPS_IN_FLIGHT + 2 * BROKER_IN_FLIGHT,
+        "the session passes descriptors above the apps' hoard and what the brokers carry"
+    );
+    assert!(
+        files <= PERSON_MANAGER_FILES,
+        "within the person's service manager's hard limit"
+    );
+    files
+};
+
+/// The hard limit of open files of a person's service manager, and so the
+/// most any unit of it may be given: systemd's for every service, 512 Ki
+/// (`HIGH_RLIMIT_NOFILE`), which `user@.service` keeps. Where the apps and
+/// the session's units move out of the person's manager to system units
+/// with `User=` (decision D-20261223-0802, row M12.1), the bound they meet
+/// is the system manager's `DefaultLimitNOFILE=`'s hard half, the same
+/// 512 Ki by systemd's default, and this constant is to name that one then:
+/// the order [`SESSION_FILES`] asserts holds against whichever manager
+/// starts the units, and a hard limit lowered below it fails the build
+/// here, not the session.
+const PERSON_MANAGER_FILES: u32 = 512 << 10;
+
 /// What an app and a service of the session's infrastructure lay on
 /// themselves: all an unprivileged process may -- no new privileges, which
 /// every filter after it needs, then no other personality, no realtime
@@ -150,6 +243,49 @@ pub const HOST_SPAWN_CONFINEMENT: &[(&str, &str)] = &[
     ("UMask", "0077"),
     ("KeyringMode", "private"),
 ];
+
+/// Why an app's files are bounded: a comment line each, above its
+/// `LimitNOFILE=`.
+const APP_FILES_SAID: &[&str] = &[
+    "What an app may open, and so what it can leave in flight over Unix",
+    "sockets, which the kernel counts for all of the person's programs: below",
+    "what the session's own programs may, so that they go on passing",
+    "descriptors whatever an app holds (rulebook R22.64).",
+];
+
+/// Why a program of the session that must go on may open more: a comment
+/// line each, above its `LimitNOFILE=`.
+const SESSION_FILES_SAID: &[&str] = &[
+    "Above what every app can leave in flight over Unix sockets, which the",
+    "kernel counts for all of the person's programs: so that this one goes on",
+    "passing descriptors whatever an app holds (rulebook R22.64).",
+];
+
+/// The limits of open files of an app, and of what else starts the
+/// person's own programs as an app does, with their reason:
+/// [`APP_FILES_AT_START`] and [`APP_FILES`].
+fn app_files(service: &mut written::Part) {
+    for line in APP_FILES_SAID {
+        service.comment(*line);
+    }
+    service.directive("LimitNOFILE", format!("{APP_FILES_AT_START}:{APP_FILES}"));
+}
+
+/// The limits of open files of the host-spawn service: an app's, as the
+/// shells it starts, which inherit them, are the person's own programs.
+fn host_spawn_files(service: &mut written::Part) {
+    service.comment("The shells it starts inherit these, as an app's own programs.");
+    app_files(service);
+}
+
+/// The limit of open files of a program of the session that must go on,
+/// with its reason: [`SESSION_FILES`].
+fn session_files(service: &mut written::Part) {
+    for line in SESSION_FILES_SAID {
+        service.comment(*line);
+    }
+    service.directive("LimitNOFILE", SESSION_FILES.to_string());
+}
 
 /// Why an app unit is never started again once it ended: a comment line
 /// each, above its `Restart=`.
@@ -321,6 +457,7 @@ impl Unit {
                 }
                 service.directive("Restart", "no");
                 baseline_of(&mut service, program);
+                app_files(&mut service);
             }
             Self::Infrastructure {
                 bus_name,
@@ -354,6 +491,7 @@ impl Unit {
                     // lay: a socket of any other family refused.
                     service.directive("RestrictAddressFamilies", "AF_UNIX");
                 }
+                session_files(&mut service);
                 if *unswapped {
                     // Limits an unprivileged manager sets as well: the
                     // memory controller is the person's manager's to use
@@ -375,6 +513,7 @@ impl Unit {
                 for (directive, value) in HOST_SPAWN_CONFINEMENT {
                     service.directive(*directive, *value);
                 }
+                host_spawn_files(&mut service);
             }
             Self::Session { .. } => {
                 about.directive("BindsTo", GRAPHICAL);
@@ -614,7 +753,12 @@ mod tests {
                  Slice=app.slice\n\
                  # Never started again once it ended: an app the person closed stays\n\
                  # closed, and an end by a fault is said in the journal by its manager.\n\
-                 Restart=no\n{WHOLE}"
+                 Restart=no\n{WHOLE}\
+                 # What an app may open, and so what it can leave in flight over Unix\n\
+                 # sockets, which the kernel counts for all of the person's programs: below\n\
+                 # what the session's own programs may, so that they go on passing\n\
+                 # descriptors whatever an app holds (rulebook R22.64).\n\
+                 LimitNOFILE=1024:16384\n"
             )
         );
         assert_eq!(app.started_with(), None);
@@ -645,7 +789,12 @@ mod tests {
                  [Service]\nType=dbus\nBusName=de.ts13.Alarms\n\
                  ExecStart=/usr/lib/atomos/atomos-clocks-alarms\n{TOLD}\
                  # Where the broker looks.\nSlice=session.slice\nRestart=on-failure\n\
-                 {WHOLE}\n[Install]\nWantedBy=graphical-session.target\n\
+                 {WHOLE}\
+                 # Above what every app can leave in flight over Unix sockets, which the\n\
+                 # kernel counts for all of the person's programs: so that this one goes on\n\
+                 # passing descriptors whatever an app holds (rulebook R22.64).\n\
+                 LimitNOFILE=65536\n\n\
+                 [Install]\nWantedBy=graphical-session.target\n\
                  X-AtomosStartedBecause=Where the broker looks.\n"
             )
         );
@@ -659,6 +808,26 @@ mod tests {
                 Place::path("/usr/lib/systemd/user/alarms.service"),
                 Place::path("/usr/lib/systemd/user/graphical-session.target.wants/alarms.service"),
             ]
+        );
+    }
+
+    /// Verifies: REQ-BOOT-231, R22.64. Technique: partition. Oracle:
+    /// systemd.service(5) and systemd.exec(5).
+    ///
+    /// A host-spawn service says what it is for, lays the confinement of a
+    /// unit without a namespace of its own (DQ-23, roadmap M22.24), and
+    /// holds the shells it starts to an app's limits of open files, as
+    /// they are the person's own programs. One unit, read back whole.
+    #[test]
+    fn a_host_spawn_service_is_written_as_what_it_is_for() {
+        // The figures written again here are the one system-call crate's.
+        assert_eq!(
+            usize::try_from(super::MESSAGE_DESCRIPTORS).expect("a usize"),
+            atomos_syscall::net::MAX_DESCRIPTORS
+        );
+        assert_eq!(
+            usize::try_from(super::BROKER_IN_FLIGHT).expect("a usize"),
+            atomos_syscall::net::IN_FLIGHT_BOUND
         );
         let spawn = Unit::HostSpawn {
             name: "spawn".to_owned(),
@@ -679,7 +848,13 @@ mod tests {
              RestrictAddressFamilies=AF_UNIX\nMemoryDenyWriteExecute=yes\n\
              SystemCallFilter=@system-service memfd_secret\nSystemCallFilter=~@privileged @resources\n\
              SystemCallErrorNumber=EPERM\nRestrictNamespaces=yes\nUMask=0077\n\
-             KeyringMode=private\n"
+             KeyringMode=private\n\
+             # The shells it starts inherit these, as an app's own programs.\n\
+             # What an app may open, and so what it can leave in flight over Unix\n\
+             # sockets, which the kernel counts for all of the person's programs: below\n\
+             # what the session's own programs may, so that they go on passing\n\
+             # descriptors whatever an app holds (rulebook R22.64).\n\
+             LimitNOFILE=1024:16384\n"
             )
         );
         // Started by its name alone: nothing links it to a target.
@@ -754,7 +929,12 @@ mod tests {
                  Restart=no\n\
                  NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n{}\
                  SystemCallArchitectures=native\n\
-                 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n",
+                 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
+                 # What an app may open, and so what it can leave in flight over Unix\n\
+                 # sockets, which the kernel counts for all of the person's programs: below\n\
+                 # what the session's own programs may, so that they go on passing\n\
+                 # descriptors whatever an app holds (rulebook R22.64).\n\
+                 LimitNOFILE=1024:16384\n",
                 left_out()
             )
         );
@@ -792,6 +972,10 @@ mod tests {
                  SystemCallArchitectures=native\n\
                  UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
                  RestrictAddressFamilies=AF_UNIX\n\
+                 # Above what every app can leave in flight over Unix sockets, which the\n\
+                 # kernel counts for all of the person's programs: so that this one goes on\n\
+                 # passing descriptors whatever an app holds (rulebook R22.64).\n\
+                 LimitNOFILE=65536\n\
                  MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0\n\n\
                  [Install]\nWantedBy=graphical-session.target\n\
                  X-AtomosStartedBecause=The person's index of names, kept up.\n",
@@ -826,7 +1010,11 @@ mod tests {
              NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
              RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
              UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
-             RestrictAddressFamilies=AF_UNIX\n\n\
+             RestrictAddressFamilies=AF_UNIX\n\
+             # Above what every app can leave in flight over Unix sockets, which the\n\
+             # kernel counts for all of the person's programs: so that this one goes on\n\
+             # passing descriptors whatever an app holds (rulebook R22.64).\n\
+             LimitNOFILE=65536\n\n\
              [Install]\nWantedBy=graphical-session.target\n"
             )
         );

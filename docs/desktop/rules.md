@@ -3471,6 +3471,97 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md); [0239](../decisions/0239-every-app-is-activatable-by-its-own-unit.md) | in force | performance.resource-utilisation | major | test: scenario |
+- **R22.64** *(block inflightdescriptors, 2026-12-28)* No app of the
+  person's stops the session's programs from passing descriptors. The
+  kernel counts the descriptors a user's processes sent over Unix sockets
+  and nobody read yet, one count for every process of the user and every
+  user namespace that maps the same ID, and refuses a sender the count has
+  passed its own soft limit of open files (`ETOOMANYREFS`, unix(7)); one
+  process brings it to its hard limit and one message's 253 at the most,
+  and others add nothing ([measurement
+  0497](../measurements/0497-descriptors-in-flight-per-kernel-user.md)).
+  So an app's unit holds its open files at `LimitNOFILE=1024:16384` --
+  Chromium, the largest asker measured, raises its own soft limit to
+  16,384 and takes its hard limit where that is lower -- and every
+  program of the session that must go on passing descriptors -- the
+  session manager, the shell's parts, the clipboard history, the person's
+  service units, the sound server's -- runs at 65,536, above 16,384 and
+  253; the compositor at more again; and the Console's host, whose shells
+  are the person's own programs, at an app's. The unit writer states each
+  limit from its constant, and asserts the order when it is built.
+
+  What a broker passes, a peer that never reads would leave on the
+  broker's own count: the compositor writes a message carrying
+  descriptors to a client only while at most one message's worth, 253,
+  passed it stays unread there (`atomos_syscall::net::Unread`, read with
+  `SIOCOUTQ`); only while the client's holder -- its process, or its
+  sandboxed app's instance, whose processes count together, as for its
+  connections -- holds at most 1,024 so over all its connections, served
+  and ended alike; and only while the clients of its part hold at most
+  theirs: the apps 10,818, the shell's roles 5,566 -- every role's two
+  sockets at a message's worth --, together 16,384 (the coordinator's
+  ruling of 2026-12-30 16:50). A message held back waits in the
+  compositor's own queue for that client, 16 at most, past which that
+  client alone is ended, whatever its sends wait for. A part's bound
+  reached is put down to that part's holder that holds the most, its
+  connection that holds the most ended, and said in the journal with how
+  many it held -- the program that holds the descriptors, named as far as
+  the compositor can read it --; never to another holder, and to none
+  where that holder holds it all in connections ended before: their
+  sockets are kept, what they hold counted, until their peers read or
+  closed, and their places among their holder's connections with them.
+  A holder at its own bound waits alone. A client is seen to have read as
+  each turn begins, before its requests are answered, so that a client
+  answered at every turn is seen all the same.
+
+  So what holds: one process, or one sandboxed instance over any number of
+  processes and connections, leaves at most 1,024 unread on the
+  compositor's count, and the other apps pass on beside it; no app's
+  hoard touches the roles' part, so that the shell's parts, the lock
+  screen among them, are passed what they ask and never ended for what
+  waits by any app's hoard -- only by their own unread past theirs. What
+  does not: ten holders hoarding at once -- a program that forks, each
+  child a process of its own, or ten instances of an app -- fill the
+  apps' part, and then every app's sends wait until they read or close,
+  an app with more than 16 waiting ended; until each app counts as one
+  holder whatever its processes (M22.313) and runs as a kernel user of
+  its own (M22.3).
+
+  The kernel's own refusal of the compositor, where other programs of
+  the person hold the count, ends no client by itself: its flush keeps what it could not pass for that
+  client until the count falls, unless more than the display queues for
+  one, 1 MiB or 64 descriptors, waits meanwhile. The bus is to hold the
+  same bound of its own:
+  with an app's most, 16,637, the two brokers' 16,384 each stay below
+  65,536, so that the session's programs are never refused. Its wait for
+  a connection's reading is an edge of the kernel's -- the peer's read of
+  a socket that has room changes nothing `poll(2)` reports (measurement
+  0497, case I: `poll(2)` asked for room answers at once, 96,697 times in
+  0.1 s, while 200 descriptors lie unread; epoll's `EPOLLET` is told once
+  at each read) -- so it comes with the broker's one wait on epoll (roadmap
+  M22.108); atomos-bus is on no image before it.
+
+  Left: a limit keeps no app from another: until each app runs as a
+  kernel user of its own (M22.3), an app that hoards stops another app's
+  passing as well -- another app's window, whose buffers are descriptors,
+  among it. The bus's own bound, above, until M22.108. Debian's
+  `dbus-daemon`, the person's session bus until
+  atomos-bus replaces it (decision 0228), raises its own soft limit to its
+  hard one, 524,288, so that an app's hoard of its own does not stop it;
+  but it has neither bound: an app's connection that never reads makes it
+  carry what it passes there on the person's count, up to its 524,288 and
+  past the session's 65,536 (measurement 0497). Which program holds a
+  refused sender's count the kernel does not say: it keeps one count for
+  the user (`user_struct`'s `unix_inflight`), and no interface reads a
+  process's share -- `/proc/<pid>/fdinfo` tells nothing of a socket's
+  queue, and `sock_diag` (`UNIX_DIAG_RQLEN`) a socket's queued bytes
+  alone, no descriptors; so a refused app is told nothing more than
+  `ETOOMANYREFS`, and only the compositor names the client it puts a
+  bound down to.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0152](../decisions/0152-layer-isolation.md); [0497](../measurements/0497-descriptors-in-flight-per-kernel-user.md); M22.3 | in force | reliability.availability | major | test: boundary, fault-injection |
 
 **Tests**
 
@@ -4345,4 +4436,5 @@ cleared -- so that the target's later tests do not pay for it.
 | R21.1-R21.9 | §7 | the desktop shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording, the apps' providers, the overview and the window switcher, the search's ranking from use, the quick settings' tiles and buttons |
 | R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number; on the library, media in the confined helper and frames through the external-buffer surface |
 | R22.61 | §12 | the screen lock no key switches off (decision 0340) |
+| R22.64 | §11d | an app's open files held below the session's programs', and what the compositor passes held to what its clients read, per holder (1,024) and with the shell's roles' part apart (the bus's with M22.108), so that no app stops the session's programs passing descriptors (`ETOOMANYREFS`, measurement 0497); ten holders at once fill the apps' part, app against app until M22.313 and M22.3 |
 | R23.1-R23.16 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, written on change on the library, the interaction review; the test kit's checks that hold them |

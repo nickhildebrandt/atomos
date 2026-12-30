@@ -72,6 +72,18 @@ pub fn directory(topic: &str) -> Result<tempfile::TempDir, std::io::Error> {
     directory_in(&tempfile::env::temp_dir(), topic)
 }
 
+/// The system's temporary directory itself, which every test of the
+/// person's on the machine shares: for what they share, as the lock the
+/// tests run as a kernel user of their own take one at a time
+/// ([`crate::kernel_user`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the system's temporary directory, by the rule that names it (§5d rule 31)"
+)]
+pub(crate) fn temporary() -> std::path::PathBuf {
+    tempfile::env::temp_dir()
+}
+
 /// [`directory`], in `base`.
 fn directory_in(base: &Path, topic: &str) -> Result<tempfile::TempDir, std::io::Error> {
     assert!(

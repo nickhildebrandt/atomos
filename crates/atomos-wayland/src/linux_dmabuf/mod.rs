@@ -383,8 +383,29 @@ where
 /// `scanout` names where it names any -- flagged `scanout`, on the main
 /// device, whose GPU drives the display too, as one GPU does on the
 /// machines atomos runs on -- and one tranche of every row on it, sampled
-/// there.
-fn send_feedback(feedback: &ZwpLinuxDmabufFeedbackV1, served: &Served, scanout: Option<&[u8]>) {
+/// there. The table is a descriptor: where the client holds a message's
+/// worth passed it unread, the feedback waits whole for its reading
+/// ([`crate::clients::passing`]).
+fn send_feedback(
+    feedback: &ZwpLinuxDmabufFeedbackV1,
+    served: &Arc<Served>,
+    scanout: Option<&[u8]>,
+) {
+    let later = || {
+        let (feedback, served) = (feedback.clone(), Arc::clone(served));
+        let scanout = scanout.map(<[u8]>::to_vec);
+        Some(
+            Box::new(move || feedback_told(&feedback, &served, scanout.as_deref()))
+                as crate::clients::passing::Later,
+        )
+    };
+    if crate::clients::passing::passes_now(feedback.client(), 1, later) {
+        feedback_told(feedback, served, scanout);
+    }
+}
+
+/// [`send_feedback`]'s events, sent.
+fn feedback_told(feedback: &ZwpLinuxDmabufFeedbackV1, served: &Served, scanout: Option<&[u8]>) {
     feedback.format_table(served.table.file().as_fd(), served.table.size());
     feedback.main_device(served.main_device.clone());
     if let Some(indices) = scanout.filter(|indices| !indices.is_empty()) {

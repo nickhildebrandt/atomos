@@ -44,6 +44,13 @@ bitflags! {
         /// as the file is added, never by a change.
         const EXCLUSIVE = libc::EPOLLEXCLUSIVE as u32;
 
+        /// `EPOLLET`: told once each time the kernel wakes the descriptor's
+        /// waiters -- for a Unix stream socket watched for [`Self::OUT`],
+        /// each time its peer's reading lets go of what it sent while a
+        /// quarter of its send buffer or less is unread -- not for as long
+        /// as it is ready.
+        const EDGE = libc::EPOLLET.cast_unsigned();
+
         // What the kernel answers keeps every bit it set.
         const _ = !0;
     }
@@ -260,6 +267,38 @@ mod tests {
         let mut read = vec![0; written];
         theirs.read_exact(&mut read).expect("read");
         assert_eq!(super::wait(&epoll, &mut events, Some(&LOOK)), Ok(1));
+    }
+
+    /// Verifies: R22.64. Technique: state transition. Oracle:
+    /// epoll(7), "edge-triggered"; unix(7).
+    ///
+    /// A Unix stream socket watched for `OUT` by its edge, with a message
+    /// unread: told once as it is watched, then not while its peer reads
+    /// nothing, though it stays writable, and once more as the peer reads.
+    #[test]
+    fn a_socket_watched_by_its_edge_is_told_once_each_time_its_peer_reads() {
+        use std::io::Read as _;
+        use std::os::unix::net::UnixStream;
+
+        let epoll = super::create().expect("an instance");
+        let (mut ours, mut theirs) = UnixStream::pair().expect("a socket pair");
+        ours.write_all(b"unread").expect("written");
+        let edge = Event {
+            flags: EventFlags::OUT | EventFlags::EDGE,
+            data: 5,
+        };
+        super::add(&epoll, &ours, edge).expect("added");
+        let mut events = Events::with_capacity(1);
+        assert_eq!(super::wait(&epoll, &mut events, Some(&LOOK)), Ok(1));
+        assert_eq!(super::wait(&epoll, &mut events, Some(&LOOK)), Ok(0));
+        let mut read = [0; 6];
+        theirs.read_exact(&mut read).expect("read");
+        assert_eq!(super::wait(&epoll, &mut events, Some(&LOOK)), Ok(1));
+        assert_eq!(
+            events.iter().map(|event| event.data).collect::<Vec<_>>(),
+            [5]
+        );
+        assert_eq!(super::wait(&epoll, &mut events, Some(&LOOK)), Ok(0));
     }
 
     #[test]

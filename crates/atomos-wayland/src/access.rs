@@ -212,6 +212,9 @@ pub struct ClientAccess {
     /// Whether one of its buffers was shown without its writers waited
     /// for ([`crate::compositor::Unready`]), said once.
     dmabuf_unready: AtomicBool,
+    /// What it holds of the descriptors passed it, and what waits for it
+    /// (rulebook R22.64).
+    passing: crate::clients::passing::Passing,
 }
 
 impl ClientAccess {
@@ -227,7 +230,15 @@ impl ClientAccess {
             dmabuf_refused: AtomicBool::new(false),
             shut: AtomicBool::new(false),
             dmabuf_unready: AtomicBool::new(false),
+            passing: crate::clients::passing::Passing::new(),
         }
+    }
+
+    /// What it holds of the descriptors passed it, and what waits for it
+    /// ([`crate::clients::passing`]).
+    #[must_use]
+    pub(crate) fn passing(&self) -> &crate::clients::passing::Passing {
+        &self.passing
     }
 
     /// The client, connected by `process`: the pidfd the kernel named as

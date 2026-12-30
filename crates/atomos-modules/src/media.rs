@@ -365,6 +365,10 @@ pub fn sound_units(person: &str, uid: u32) -> Vec<Service> {
             // each, WirePlumber too, as a sandboxed app (docs/modules/media.md).
             program.private_ipc = true;
             program.refused_calls = vec![SystemCalls::Privileged];
+            // The server passes a buffer to every client: it, and the
+            // clients of it, go on passing descriptors whatever the apps
+            // leave in flight on the person's count (rulebook R22.64).
+            program.limits.files = Some(crate::systemd::person::SESSION_FILES);
             program.persons_own = Some(PersonsOwn {
                 uid,
                 home: atomos_config::schema::home_of(person),
