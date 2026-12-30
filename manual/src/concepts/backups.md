@@ -221,8 +221,7 @@ backups yet: see the limit below.
   what the configuration declares on it, what the project's services keep,
   the journal and k3s's data. Of what an earlier atomos sent of that state,
   a hub thins the older backups by `backup.keep` but keeps the newest of
-  each, until it ages what a machine no longer sends (planned, roadmap
-  M10.12); the machine's own earlier snapshots of it stay where they are.
+  each; the machine's own earlier snapshots of it stay where they are.
   The hub judges a machine's backups current by what the machine says it
   sends at each pull, says what it keeps of anything else without counting
   it as a backup that stopped, and says in its journal, once, each dataset
