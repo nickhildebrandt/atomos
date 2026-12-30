@@ -21,8 +21,13 @@
 //!   no grant, but the whole tree's measure, which only falls. And the
 //!   core ([`CORE`]), held to every line and on no list.
 //!
+//! - **The property tests**, which the measurement leaves out by their
+//!   names, each a name no other test holds ([`properties`], C-TESTCODE-23).
+//!
 //! What a run measured is judged against them by the driver
 //! (`atomos_ci::coverage`).
+
+pub mod properties;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;

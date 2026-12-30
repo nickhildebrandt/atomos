@@ -317,6 +317,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "shares" => shares(rest, output),
         "coverage" => crate::coverage::main(rest, output),
         crate::after_landing::TASK => crate::after_landing::main(rest, output),
+        crate::coverage::properties::TASK => crate::coverage::properties::main(rest, output),
         "withhold" => withhold(rest, output),
         "setup" => setup(rest, output),
         "fold" => crate::fold::task(rest, output),
