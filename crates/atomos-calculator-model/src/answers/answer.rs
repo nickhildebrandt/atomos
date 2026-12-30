@@ -5,8 +5,18 @@
 //! expression itself; `!` and the word of the error's kind
 //! ([`Kind::word`]). The Calculator's side reads what a helper wrote that
 //! read the person's expression: the reader is held to its bounds.
+//!
+//! Before its first answer the helper says once that it is ready
+//! ([`READY`]): it has taken its channel and confined itself, and reads
+//! its questions now. The Calculator's side counts a question's wait from
+//! that word, so that the helper's start -- a program run, mostly a wait
+//! for a processor on a loaded machine -- is never taken for a slow
+//! answer ([`super::answerer`]).
 
 use crate::error::Kind;
+
+/// The helper's word that it is ready, its first datagram: `+`.
+pub const READY: &[u8] = b"+";
 
 /// The bytes of an answer at most: a value of the search's 256 output
 /// digits, its exponent and its signs, written in characters of three
@@ -31,6 +41,9 @@ pub enum Malformed {
     /// The word of no error's kind.
     #[error("an error's kind of no word: {0:?}")]
     Kind(String),
+    /// A first datagram that is not the helper's word that it is ready.
+    #[error("a first word that is not the helper's readiness")]
+    Unready,
 }
 
 /// An answer.
@@ -83,10 +96,41 @@ pub fn read(input: &[u8]) -> Result<Answer, Malformed> {
         .ok_or_else(|| Malformed::Kind(word.to_owned()))
 }
 
+/// The helper's first datagram read: its word that it is ready.
+///
+/// # Errors
+///
+/// [`Malformed::Unready`] for anything else.
+pub fn ready(input: &[u8]) -> Result<(), Malformed> {
+    if input == READY {
+        Ok(())
+    } else {
+        Err(Malformed::Unready)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Answer, MAXIMUM_ANSWER, Malformed, read};
+    use super::{Answer, MAXIMUM_ANSWER, Malformed, READY, read, ready};
     use crate::error::Kind;
+
+    /// Verifies: R18.2. Technique: partition (the word itself; an answer,
+    /// a word with a byte more, nothing). Oracle: specification (the
+    /// helper's first datagram, `+`, and nothing else).
+    #[test]
+    fn the_helper_s_readiness_is_its_word_alone() {
+        assert_eq!(ready(READY), Ok(()));
+        assert_eq!(ready(b"+"), Ok(()));
+        for other in [
+            Answer::Value("4".to_owned()).bytes(),
+            b"++".to_vec(),
+            Vec::new(),
+        ] {
+            assert_eq!(ready(&other), Err(Malformed::Unready), "{other:?}");
+        }
+        // The word is no answer: an answer's reader refuses it.
+        assert_eq!(read(READY), Err(Malformed::Unmarked));
+    }
 
     /// Verifies: R18.2. Technique: partition (each answer, each way one
     /// does not read). Oracle: specification (the datagram's form above;
