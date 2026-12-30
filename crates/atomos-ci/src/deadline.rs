@@ -1264,140 +1264,181 @@ mod tests {
     /// The deadline of the coverage step that program's hang ran under.
     const COVERAGE_STEP: Duration = seconds(14_918);
 
-    // Requirement: 0144 point 4 as amended 2026-12-26 (roadmap M0.465), "a
-    // program the tree never ran in the tier is ended at half an hour".
-    // Technique: scenario (the hang that held atomos-build12 68 minutes)
-    // and partition (no run anywhere; the machine's runs shorter than a
-    // third of it; the machine's only runs hung). Oracle: the row's text.
+    // Requirement: 0144 point 4 as amended 2026-12-26 (roadmap M0.465):
+    // "a program the tree never ran in the tier is ended at half an hour,
+    // or at three times the most the machine's runs of it took where that
+    // is more", "its deadline is the tree's alone" where it ran there,
+    // "never past its step's deadline", and the floor. Technique: decision
+    // table over the tree's runs in the tier, the runs kept elsewhere and
+    // the step's deadline, with boundaries (three times the most at, a
+    // fraction past, and well past half an hour; a step below, at and past
+    // it, and below the floor) and scenarios: the hang that held
+    // atomos-build12 68 minutes, and the coverage histories the build VMs
+    // kept on 2026-12-29 (measurement 0537) -- the turn's model only hung
+    // (atomos-build23), the volume's passed in 137 to 754 s, the turn's
+    // share passed in 46 and 69 s. Oracle: the rule's text, worked by hand.
     #[test]
-    fn a_program_never_measured_in_its_tree_is_given_half_an_hour() {
-        let unmeasured = Deadline {
-            within: Duration::from_mins(30),
-            basis: Basis::Unmeasured,
-        };
-        assert_eq!(of_program(&[], &[], COVERAGE_STEP, STEP), unmeasured);
-        assert_eq!(
-            of_program(&[], &ended(&BUILD12), COVERAGE_STEP, STEP),
-            unmeasured
-        );
-        let hung = [Timed {
-            seconds: 14_918.0,
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a decision table of 20 rows, one tuple each"
+    )]
+    fn a_program_s_deadline_follows_the_rule_by_table() {
+        let hung = |seconds| Timed {
+            seconds,
             hung: true,
-        }];
-        assert_eq!(of_program(&[], &hung, COVERAGE_STEP, STEP), unmeasured);
-        // Seconds that are no time say nothing of how long it takes.
-        let no_time = ended(&[f64::NAN, f64::INFINITY, -900.0]);
-        assert_eq!(of_program(&[], &no_time, COVERAGE_STEP, STEP), unmeasured);
-    }
-
-    // Requirement: 0144 point 4, "its deadline is the tree's alone": a
-    // program measured here is held to its own runs, which the machine's,
-    // longer or shorter, never move. Technique: partition over the
-    // machine's runs. Oracle: the rule's text, worked by hand.
-    #[test]
-    fn a_program_measured_in_its_tree_is_held_to_its_own_runs() {
-        let own = ended(&[200.0]);
-        let measured = Deadline {
-            within: seconds(600),
-            basis: Basis::Measured { runs: 1 },
         };
-        for machine in [vec![], ended(&[5_000.0]), ended(&[1.0])] {
-            assert_eq!(of_program(&own, &machine, COVERAGE_STEP, STEP), measured);
-        }
-        // Its own hang holds it down, as the rule does.
-        let hung = [
-            Timed {
-                seconds: 100.0,
-                hung: false,
-            },
-            Timed {
-                seconds: 1_800.0,
-                hung: true,
-            },
-        ];
-        assert_eq!(
-            of_program(&hung, &ended(&[5_000.0]), COVERAGE_STEP, STEP),
-            Deadline {
-                within: seconds(1_800),
-                basis: Basis::Hung,
-            }
-        );
-    }
-
-    // Requirement: M0.465, "or at three times the most the machine's runs
-    // of it took where that is more". Technique: boundary (three times the
-    // most at, a second past and well past half an hour) and the most of
-    // every run, not the last five's. Oracle: the row's text.
-    #[test]
-    fn the_machine_s_longer_runs_lengthen_a_program_s_half_hour() {
-        let half_an_hour = Deadline {
-            within: Duration::from_mins(30),
-            basis: Basis::Unmeasured,
-        };
-        assert_eq!(
-            of_program(&[], &ended(&[600.0]), COVERAGE_STEP, STEP),
-            half_an_hour
-        );
-        assert_eq!(
-            of_program(&[], &ended(&[600.4]), COVERAGE_STEP, STEP),
-            Deadline {
-                within: seconds(1_801),
-                basis: Basis::Elsewhere { runs: 1 },
-            }
-        );
+        let deadline = |within, basis| Deadline { within, basis };
+        let half_an_hour = deadline(Duration::from_mins(30), Basis::Unmeasured);
+        let mut own_hang = ended(&[100.0]);
+        own_hang.push(hung(1_800.0));
         let mut machine = ended(&[700.0]);
         machine.extend(ended(&[10.0; 5]));
-        machine.push(Timed {
-            seconds: 9_000.0,
-            hung: true,
-        });
-        assert_eq!(
-            of_program(&[], &machine, COVERAGE_STEP, STEP),
-            Deadline {
-                within: seconds(2_100),
-                basis: Basis::Elsewhere { runs: 6 },
-            }
-        );
-    }
-
-    // Requirement: M0.465, "never past its step's deadline", and the
-    // floor. Technique: boundary (the machine's three times past the step;
-    // a step below half an hour, at it, and below the floor). Oracle: the
-    // row's text and 0144 point 4's floor.
-    #[test]
-    fn a_program_never_measured_here_is_given_no_more_than_its_step() {
-        // Three times the most past any time, too.
-        for most in [6_000.0, 1e308] {
-            assert_eq!(
-                of_program(&[], &ended(&[most]), COVERAGE_STEP, STEP),
-                Deadline {
-                    within: COVERAGE_STEP,
-                    basis: Basis::Step,
-                },
-                "{most}"
-            );
+        machine.push(hung(9_000.0));
+        let rows = [
+            (
+                "never run anywhere",
+                vec![],
+                vec![],
+                COVERAGE_STEP,
+                half_an_hour,
+            ),
+            (
+                "the machine's runs below a third of half an hour",
+                vec![],
+                ended(&BUILD12),
+                COVERAGE_STEP,
+                half_an_hour,
+            ),
+            (
+                "the machine's only run hung",
+                vec![],
+                vec![hung(14_918.0)],
+                COVERAGE_STEP,
+                half_an_hour,
+            ),
+            (
+                "the turn's model only hung elsewhere",
+                vec![],
+                vec![hung(1_800.1)],
+                COVERAGE_STEP,
+                half_an_hour,
+            ),
+            (
+                "seconds that are no time",
+                vec![],
+                ended(&[f64::NAN, f64::INFINITY, -900.0]),
+                COVERAGE_STEP,
+                half_an_hour,
+            ),
+            (
+                "three times the most at half an hour",
+                vec![],
+                ended(&[600.0]),
+                COVERAGE_STEP,
+                half_an_hour,
+            ),
+            (
+                "three times the most a fraction past it",
+                vec![],
+                ended(&[600.4]),
+                COVERAGE_STEP,
+                deadline(seconds(1_801), Basis::Elsewhere { runs: 1 }),
+            ),
+            (
+                "the most of every run elsewhere, not the last five's, a hang not counted",
+                vec![],
+                machine,
+                COVERAGE_STEP,
+                deadline(seconds(2_100), Basis::Elsewhere { runs: 6 }),
+            ),
+            (
+                "the volume's model passed elsewhere",
+                vec![],
+                ended(&[137.0, 412.5, 754.0]),
+                COVERAGE_STEP,
+                deadline(seconds(2_262), Basis::Elsewhere { runs: 3 }),
+            ),
+            (
+                "three times the most past the step",
+                vec![],
+                ended(&[6_000.0]),
+                COVERAGE_STEP,
+                deadline(COVERAGE_STEP, Basis::Step),
+            ),
+            (
+                "three times the most past any time",
+                vec![],
+                ended(&[1e308]),
+                COVERAGE_STEP,
+                deadline(COVERAGE_STEP, Basis::Step),
+            ),
+            (
+                "the volume's three times past a smaller step",
+                vec![],
+                ended(&[754.0]),
+                seconds(2_000),
+                deadline(seconds(2_000), Basis::Step),
+            ),
+            (
+                "a step below half an hour",
+                vec![],
+                vec![],
+                seconds(900),
+                deadline(seconds(900), Basis::Step),
+            ),
+            (
+                "a step of half an hour",
+                vec![],
+                vec![],
+                seconds(1_800),
+                half_an_hour,
+            ),
+            (
+                "a step below the floor",
+                vec![],
+                ended(&[90.0]),
+                seconds(60),
+                deadline(STEP.floor, Basis::Floor),
+            ),
+            (
+                "the tree's own run, the machine's none",
+                ended(&[200.0]),
+                vec![],
+                COVERAGE_STEP,
+                deadline(seconds(600), Basis::Measured { runs: 1 }),
+            ),
+            (
+                "the tree's own run, the machine's longer",
+                ended(&[200.0]),
+                ended(&[5_000.0]),
+                COVERAGE_STEP,
+                deadline(seconds(600), Basis::Measured { runs: 1 }),
+            ),
+            (
+                "the tree's own run, the machine's shorter",
+                ended(&[200.0]),
+                ended(&[1.0]),
+                COVERAGE_STEP,
+                deadline(seconds(600), Basis::Measured { runs: 1 }),
+            ),
+            (
+                "the tree's own hang holds it down",
+                own_hang,
+                ended(&[5_000.0]),
+                COVERAGE_STEP,
+                deadline(seconds(1_800), Basis::Hung),
+            ),
+            (
+                "the turn's own share runs, below the floor",
+                ended(&[69.4, 46.0]),
+                vec![hung(1_800.1)],
+                COVERAGE_STEP,
+                deadline(STEP.floor, Basis::Floor),
+            ),
+        ];
+        for (row, own, elsewhere, step, expected) in rows {
+            assert_eq!(of_program(&own, &elsewhere, step, STEP), expected, "{row}");
         }
-        assert_eq!(
-            of_program(&[], &[], seconds(900), STEP),
-            Deadline {
-                within: seconds(900),
-                basis: Basis::Step,
-            }
-        );
-        assert_eq!(
-            of_program(&[], &[], seconds(1_800), STEP),
-            Deadline {
-                within: seconds(1_800),
-                basis: Basis::Unmeasured,
-            }
-        );
-        assert_eq!(
-            of_program(&[], &ended(&[90.0]), seconds(60), STEP),
-            Deadline {
-                within: STEP.floor,
-                basis: Basis::Floor,
-            }
-        );
     }
 
     // Requirement: measurement 0194's replay, a command that checks the

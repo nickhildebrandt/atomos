@@ -29,9 +29,11 @@ fn this_test() -> String {
         .to_owned()
 }
 
-/// Whether this process is a test's child, which runs seeds 0 to 63, saying
-/// each, those the variable plants failing or panicking, and panics with
-/// the failure said whole.
+/// Whether this process is a test's child, which runs seeds 0 to 63 --
+/// the share of them the build measured for coverage runs, and the planted
+/// ones kept beside it ([`simulation::simulate`]) -- saying each, those the
+/// variable plants failing or panicking, and panics with the failure said
+/// whole.
 #[expect(
     clippy::print_stdout,
     reason = "the child's words to the test that started it, which reads them back from its standard output"
@@ -42,7 +44,17 @@ fn is_the_child() -> bool {
     };
     let planted = planted.to_string_lossy().into_owned();
     let planted: Vec<&str> = planted.split(',').filter(|seed| !seed.is_empty()).collect();
-    let counted = simulation::simulate(0..64, |seed| {
+    let kept: Vec<Seed> = planted
+        .iter()
+        .map(|seed| {
+            Seed(
+                seed.trim_start_matches('p')
+                    .parse()
+                    .expect("a planted seed"),
+            )
+        })
+        .collect();
+    let counted = simulation::simulate(0..64, &kept, |seed| {
         println!("simulated seed {seed}");
         assert!(
             !planted.contains(&format!("p{seed}").as_str()),
@@ -151,8 +163,10 @@ fn every_seed_runs_unless_the_variable_names_one() {
     let (output, mut ran, said) = child("", None);
     assert!(output.status.success(), "{said}");
     ran.sort_unstable();
-    assert_eq!(ran, (0..64).collect::<Vec<_>>());
-    assert!(said.contains("counted 64"), "{said}");
+    // Every seed, or the share the build measured for coverage runs.
+    let every: Vec<u64> = simulation::seeds_run(0..64).collect();
+    assert_eq!(ran, every);
+    assert!(said.contains(&format!("counted {}", every.len())), "{said}");
     let (alone, ran, said) = child("", Some("5"));
     assert!(alone.status.success(), "{said}");
     assert_eq!(ran, [5]);

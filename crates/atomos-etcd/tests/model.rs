@@ -72,7 +72,10 @@
 //! [`MOST_FAULTS`] faults of the kinds a seed enables, the publications'
 //! moments and the trials' verdicts -- half of them over by [`SETTLED`].
 //! A failure names its seed and the commit; `ATOMOS_SIMULATION_SEED` set
-//! to the seed runs it alone again.
+//! to the seed runs it alone again. The build measured for coverage runs a
+//! drawn share of both on one thread, each rule taken away's first breach
+//! kept among it ([`simulation::explore`]): coverage needs the lines they
+//! reach, and the plain build explores every case.
 //!
 //! A pause the lease does not outlast -- a server frozen for longer than
 //! what is left of the turn's half hour between its admission and its
@@ -163,7 +166,7 @@ use atomos_etcd::turn::{
 };
 use atomos_etcd::{Error, Etcd, Expected, Keys, Then};
 use atomos_testkit::simulation::{
-    self, Clock, Draws, Failure, Fault, Schedule, Seed, Space, orders,
+    self, Clock, Draws, Explored, Failure, Fault, Schedule, Seed, Space, orders,
 };
 
 use common::voters::id;
@@ -395,12 +398,23 @@ impl Machine {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct World {
     machines: [Machine; MEMBERS],
-    /// The turn: its holder and its lease.
-    turn: Option<(Vec<u8>, usize)>,
+    /// The turn, where a member holds it.
+    turn: Option<Turn>,
     /// The turn as the tick began, for the half-written mutant.
-    turn_before: Option<(Vec<u8>, usize)>,
-    /// Each lease granted: the tick it runs out at.
-    leases: Vec<u32>,
+    turn_before: Option<Turn>,
+}
+
+/// The turn as etcd keeps it: its holder, by its place, and the tick the
+/// lease it is put under runs out at.
+///
+/// A lease is named to the units by the tick it runs out at: two grants
+/// that run out at one tick are one lease to everything the model asks of
+/// it, so that two states that differ only in a grant no turn is put under
+/// are one state, followed once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct Turn {
+    holder: usize,
+    ends: u32,
 }
 
 /// What a run explores: the faults, the publications' beginnings and
@@ -433,6 +447,18 @@ fn whose(member: usize) -> Vec<u8> {
     format!("{:x}", id(member)).into_bytes()
 }
 
+/// The member whose turn's value `value` is ([`whose`]).
+///
+/// # Panics
+///
+/// Where it is no member's: the shipped units put their own member's value
+/// alone.
+fn holder(value: &[u8]) -> usize {
+    (0..MEMBERS)
+        .find(|&member| whose(member) == value)
+        .expect("a member's own value put")
+}
+
 /// One run: a mutant on a scenario.
 struct Run<'a> {
     mutant: Mutant,
@@ -445,6 +471,9 @@ struct Run<'a> {
     excused: Cell<u32>,
     /// The faults as they hold at a tick, read once a tick.
     holding: Cell<Option<Holding>>,
+    /// Every order of each number of units that look in one tick, made
+    /// once a run: [`orders`] of it, at its place.
+    orders: RefCell<Vec<Vec<Vec<usize>>>>,
 }
 
 /// What the faults hold at a tick: each kind's members, and the members a
@@ -480,6 +509,7 @@ impl<'a> Run<'a> {
             excusing: true,
             excused: Cell::new(0),
             holding: Cell::new(None),
+            orders: RefCell::new(Vec::new()),
         }
     }
 
@@ -576,16 +606,19 @@ impl<'a> Run<'a> {
             machines: std::array::from_fn(|_| Machine::running()),
             turn: None,
             turn_before: None,
-            leases: Vec::new(),
         }
     }
 
     /// Runs from the start to the horizon, every order of the units that
-    /// look in one tick followed: the first property broken, if any.
-    fn run(&self) -> Result<(), Broken> {
+    /// look in one tick followed: how many states it followed -- each
+    /// state at each tick it was stepped from, a stretch in which nothing
+    /// is under way one -- or the first property broken.
+    fn run(&self) -> Result<usize, Broken> {
         let mut states = vec![Self::start()];
         let mut tick = 0;
+        let mut followed = 0;
         while tick < HORIZON {
+            followed += states.len();
             if let [state] = states.as_mut_slice()
                 && let Some(until) = self.idle_until(state, tick)
             {
@@ -617,7 +650,7 @@ impl<'a> Run<'a> {
         for state in &states {
             self.ended(state)?;
         }
-        Ok(())
+        Ok(followed)
     }
 
     /// Where nothing of `state` is under way after `tick` -- every machine
@@ -648,7 +681,7 @@ impl<'a> Run<'a> {
         let starts = (0..PUBLISHED)
             .filter(|&member| state.machines[member].publication == Course::None)
             .map(|member| self.scenario.starts[member]);
-        let lease = state.turn.iter().map(|(_, lease)| state.leases[*lease]);
+        let lease = state.turn.map(|turn| turn.ends);
         let next = faults
             .chain(starts)
             .chain(lease)
@@ -663,9 +696,9 @@ impl<'a> Run<'a> {
     /// said nothing changes but the members' views.
     fn passed(&self, state: &mut World, tick: u32, until: u32) {
         let ticks = until - tick;
-        let reached: Vec<[bool; MEMBERS]> = (0..MEMBERS)
-            .map(|from| std::array::from_fn(|to| self.reach(state, from, to, until)))
-            .collect();
+        let reached: [[bool; MEMBERS]; MEMBERS] = std::array::from_fn(|from| {
+            std::array::from_fn(|to| self.reach(state, from, to, until))
+        });
         for (member, machine) in state.machines.iter_mut().enumerate() {
             if machine.answered {
                 for to in 0..MEMBERS {
@@ -681,7 +714,7 @@ impl<'a> Run<'a> {
 
     /// The states one tick leads to from `state`, pushed onto `after`.
     fn ticked(&self, mut state: World, tick: u32, after: &mut Vec<World>) {
-        state.turn_before.clone_from(&state.turn);
+        state.turn_before = state.turn;
         self.powered(&mut state, tick);
         self.begun(&mut state, tick);
         let lookers = self.lookers(&state, tick);
@@ -694,9 +727,12 @@ impl<'a> Run<'a> {
             return;
         }
         let first = after.len();
-        for order in orders(lookers.len()) {
+        let mut made = self.orders.borrow_mut();
+        let have = made.len();
+        made.extend((have..=lookers.len()).map(orders));
+        for order in &made[lookers.len()] {
             let mut ordered = state.clone();
-            for index in order {
+            for &index in order {
                 ordered = self.looking(ordered, lookers[index], tick);
             }
             self.settled(&mut ordered, tick);
@@ -889,10 +925,7 @@ impl<'a> Run<'a> {
                     Looked::Bound(Err(_)) => {
                         let _ = asking.waiting.given_back(&seen);
                         let mut state = cell.borrow_mut();
-                        let elsewhere = state
-                            .turn
-                            .as_ref()
-                            .is_some_and(|(holder, _)| *holder != whose(member));
+                        let elsewhere = state.turn.is_some_and(|turn| turn.holder != member);
                         let machine = &mut state.machines[member];
                         // Whatever it held of the turn it gave back.
                         machine.renewed = false;
@@ -959,15 +992,14 @@ impl<'a> Run<'a> {
     /// The end of `tick`: a lease run out, each member's view of the
     /// others, and the restarts whose etcd answers again.
     fn settled(&self, state: &mut World, tick: u32) {
-        if let Some((_, lease)) = state.turn
-            && state.leases[lease] <= tick
+        if let Some(turn) = state.turn
+            && turn.ends <= tick
             && self.quorate(state, tick)
         {
             state.turn = None;
         }
-        let reached: Vec<[bool; MEMBERS]> = (0..MEMBERS)
-            .map(|from| std::array::from_fn(|to| self.reach(state, from, to, tick)))
-            .collect();
+        let reached: [[bool; MEMBERS]; MEMBERS] =
+            std::array::from_fn(|from| std::array::from_fn(|to| self.reach(state, from, to, tick)));
         for member in 0..MEMBERS {
             let answering = self.answering(state, member, tick);
             let machine = &mut state.machines[member];
@@ -1118,20 +1150,14 @@ impl<'a> Run<'a> {
     /// Property 5 at `tick`: the turn is each renewed member's.
     fn renewed_held(state: &World, tick: u32) -> Result<(), Broken> {
         for (member, machine) in state.machines.iter().enumerate() {
-            let own = state
-                .turn
-                .as_ref()
-                .is_some_and(|(holder, _)| *holder == whose(member));
+            let own = state.turn.is_some_and(|turn| turn.holder == member);
             if machine.renewed && !own {
                 return Err(Broken {
                     property: 5,
                     tick,
                     what: format!(
                         "member {member} renewed the turn, and it is {:?}",
-                        state
-                            .turn
-                            .as_ref()
-                            .map(|(holder, _)| String::from_utf8_lossy(holder))
+                        state.turn.map(|turn| turn.holder)
                     ),
                 });
             }
@@ -1158,10 +1184,10 @@ impl<'a> Run<'a> {
                 what,
             })
         };
-        if let Some((holder, _)) = &state.turn {
+        if let Some(turn) = state.turn {
             return broken(format!(
-                "the turn held by {} at the horizon",
-                String::from_utf8_lossy(holder)
+                "the turn held by member {} at the horizon",
+                turn.holder
             ));
         }
         for (member, machine) in state.machines.iter().enumerate() {
@@ -1279,15 +1305,13 @@ impl Etcd for OwnMember<'_> {
 impl Keys for OwnMember<'_> {
     fn granted(&self, seconds: u64) -> Result<i64, Error> {
         self.uncommitted()?;
-        let mut state = self.state.borrow_mut();
         let ticks = u32::try_from(seconds.div_ceil(LOOKED_AGAIN.as_secs())).expect("small");
         let ends = if self.run.mutant == Mutant::Leaseless {
             u32::MAX
         } else {
             self.tick + ticks
         };
-        state.leases.push(ends);
-        Ok(i64::try_from(state.leases.len() - 1).expect("small"))
+        Ok(i64::from(ends))
     }
 
     fn compared(&self, _: &str, expected: &Expected, then: &Then) -> Result<Transacted, Error> {
@@ -1304,15 +1328,15 @@ impl Keys for OwnMember<'_> {
         } else {
             &state.turn
         };
-        let held = compared_with.as_ref().map(|(value, _)| value.clone());
+        let held = compared_with.map(|turn| turn.holder);
         let holds = match expected {
             Expected::Absent => held.is_none(),
-            Expected::Holding(value) => held.as_ref() == Some(value),
+            Expected::Holding(value) => held == Some(holder(value)),
         };
         if !holds {
             return Ok(Transacted {
                 succeeded: false,
-                value: held,
+                value: held.map(whose),
             });
         }
         // The renewal's put and the rejoin's delete, compared as they are
@@ -1328,10 +1352,10 @@ impl Keys for OwnMember<'_> {
             });
         }
         state.turn = match then {
-            Then::Put { value, lease } => Some((
-                value.clone(),
-                usize::try_from(*lease).expect("a lease granted"),
-            )),
+            Then::Put { value, lease } => Some(Turn {
+                holder: holder(value),
+                ends: u32::try_from(*lease).expect("a lease granted"),
+            }),
             Then::Delete => None,
         };
         Ok(Transacted {
@@ -1461,15 +1485,16 @@ fn late_start() -> Scenario {
     )
 }
 
-/// Explores every scenario under `mutant`, on every core: how many runs,
-/// or the first property broken -- the first in the scenarios' order --
-/// and the scenario that broke it.
-fn explore(mutant: Mutant) -> Result<usize, (Broken, Scenario)> {
+/// Explores the scenarios this build runs under `mutant`
+/// ([`simulation::explore`]: every one on every core, or in the build
+/// measured for coverage a drawn share with each of `kept`, on one thread):
+/// how many ran, of how many, and how many states they followed together;
+/// or the first property broken -- the first in the scenarios' order -- the
+/// scenario's index and the scenario.
+fn explore(mutant: Mutant, kept: &[usize]) -> Result<Explored, (Broken, usize, Scenario)> {
     let scenarios = scenarios();
-    simulation::first_failure(&scenarios, |scenario| {
-        Run::of(mutant, scenario).run().map(|()| 1)
-    })
-    .map_err(|(index, broken)| (broken, scenarios[index].clone()))
+    simulation::explore(&scenarios, kept, |scenario| Run::of(mutant, scenario).run())
+        .map_err(|(index, broken)| (broken, index, scenarios[index].clone()))
 }
 
 /// How many scenarios the exhaustive exploration runs: the faultless run
@@ -1503,15 +1528,16 @@ fn drawn(seed: Seed) -> Scenario {
     }
 }
 
-/// Runs the scenario of each seed of [`SEEDS`] under `mutant` -- or the
-/// one `ATOMOS_SIMULATION_SEED` names -- on every core: how many seeds
+/// Runs the scenario of each seed of [`SEEDS`] this build runs
+/// ([`simulation::seeds_run`]) under `mutant` -- or the one
+/// `ATOMOS_SIMULATION_SEED` names -- on the build's threads: how many seeds
 /// ran, or the first seed whose run broke a property.
 fn simulated(mutant: Mutant) -> Result<usize, Failure<Found>> {
-    simulation::simulate(SEEDS, |seed| {
+    simulation::simulate(SEEDS, &[], |seed| {
         let scenario = drawn(seed);
         Run::of(mutant, &scenario)
             .run()
-            .map(|()| 1)
+            .map(|_| 1)
             .map_err(|broken| Found {
                 broken,
                 scenario: Box::new(scenario.clone()),
@@ -1519,29 +1545,38 @@ fn simulated(mutant: Mutant) -> Result<usize, Failure<Found>> {
     })
 }
 
-/// Each rule taken away, and the property the exhaustive exploration
-/// finds it breaks first.
-const MUTANTS: [(Mutant, u8); 8] = [
-    (Mutant::Turnless, 1),
-    (Mutant::HalfWritten, 1),
-    (Mutant::NoLook, 2),
-    (Mutant::Unadmitted, 1),
-    (Mutant::UnadmittedFallback, 2),
-    (Mutant::Leaseless, 4),
-    (Mutant::Renewless, 5),
-    (Mutant::Ungiven, 3),
+/// Each rule taken away, the property the exhaustive exploration finds it
+/// breaks first, and the scenario it breaks it in first, by its index in
+/// the scenarios' order: the case the build measured for coverage keeps
+/// among its share, so that it finds the same first breach
+/// ([`simulation::explore`]).
+const MUTANTS: [(Mutant, u8, usize); 8] = [
+    (Mutant::Turnless, 1, 0),
+    (Mutant::HalfWritten, 1, 0),
+    (Mutant::NoLook, 2, 1),
+    (Mutant::Unadmitted, 1, 0),
+    (Mutant::UnadmittedFallback, 2, 77_488),
+    (Mutant::Leaseless, 4, 580),
+    (Mutant::Renewless, 5, 124_564),
+    (Mutant::Ungiven, 3, 0),
 ];
 
 /// Verifies: REQ-UPDATE-248, REQ-UPDATE-249, REQ-UPDATE-231, REQ-UPDATE-232, REQ-UPDATE-238, REQ-UPDATE-239. Technique: exhaustive, fault-injection. Oracle: invariant.
 #[test]
 fn the_shipped_turn_keeps_every_property_through_every_fault() {
-    let runs = explore(Mutant::Shipped).unwrap_or_else(|(broken, scenario)| {
+    let explored = explore(Mutant::Shipped, &[]).unwrap_or_else(|(broken, index, scenario)| {
         panic!(
-            "property {}: {} at tick {}, under {scenario:?}",
+            "property {}: {} at tick {}, under scenario {index}, {scenario:?}",
             broken.property, broken.what, broken.tick
         )
     });
-    assert_eq!(runs, EXPLORED);
+    assert_eq!(explored.of, EXPLORED, "{explored}");
+    assert_eq!(explored.ran, simulation::explored(EXPLORED, &[]).len());
+    assert!(
+        explored.counted >= explored.ran,
+        "{explored}: {} states",
+        explored.counted
+    );
 }
 
 /// Verifies: REQ-UPDATE-248, REQ-UPDATE-249, REQ-UPDATE-231, REQ-UPDATE-232, REQ-UPDATE-238, REQ-UPDATE-239. Technique: property, fault-injection. Oracle: invariant.
@@ -1552,7 +1587,8 @@ fn the_shipped_turn_keeps_every_property_through_every_drawn_schedule() {
     let seeds = if std::env::var_os(simulation::SEED_VARIABLE).is_some() {
         1
     } else {
-        SEEDS.end - SEEDS.start
+        let run = simulation::seeds_run(SEEDS);
+        run.end - run.start
     };
     assert_eq!(ran, usize::try_from(seeds).expect("small"));
 }
@@ -1560,16 +1596,17 @@ fn the_shipped_turn_keeps_every_property_through_every_drawn_schedule() {
 /// Verifies: REQ-UPDATE-248, REQ-UPDATE-249, REQ-UPDATE-231, REQ-UPDATE-232, REQ-UPDATE-238, REQ-UPDATE-239. Technique: exhaustive, fault-injection. Oracle: invariant.
 #[test]
 fn every_rule_taken_away_breaks_what_it_protects() {
-    for (mutant, property) in MUTANTS {
-        match explore(mutant) {
-            Ok(runs) => panic!("{mutant:?} broke nothing in {runs} runs"),
-            Err((broken, scenario)) => assert_eq!(
-                broken.property, property,
-                "{mutant:?}: {} at tick {} under {scenario:?}",
-                broken.what, broken.tick
-            ),
-        }
-    }
+    // Each mutant's first breach, all of them found before any is compared,
+    // so that a model changed says every breach that moved at once; a
+    // mutant that breaks nothing fails at once.
+    let found: Vec<(Mutant, u8, usize)> = MUTANTS
+        .iter()
+        .map(|&(mutant, _, first)| match explore(mutant, &[first]) {
+            Ok(explored) => panic!("{mutant:?} broke nothing in {explored}"),
+            Err((broken, index, _)) => (mutant, broken.property, index),
+        })
+        .collect();
+    assert_eq!(found, MUTANTS);
 }
 
 /// The known violation written out (`docs/specification/updates.md`,
@@ -1603,7 +1640,7 @@ fn the_known_violation_is_a_voter_down_whose_k3s_answers_again_before_its_stop()
     // covers it -- no other rule.
     let scenario = returned_before_its_stop();
     let run = Run::of(Mutant::Shipped, &scenario);
-    assert_eq!(run.run(), Ok(()));
+    assert_eq!(run.run().map(|_| ()), Ok(()));
     assert!(run.excused.get() > 0, "the violation was not met");
     // Not passed over, it breaks the first property as member 1 stops,
     // member 0 still starting.
@@ -1619,7 +1656,7 @@ fn the_known_violation_is_a_voter_down_whose_k3s_answers_again_before_its_stop()
     let mut held = returned_before_its_stop();
     held.faults.faults[0].ends = Some(200);
     let run = Run::of(Mutant::Shipped, &held);
-    assert_eq!(run.run(), Ok(()));
+    assert_eq!(run.run().map(|_| ()), Ok(()));
     assert_eq!(run.excused.get(), 0);
 }
 
@@ -1637,7 +1674,7 @@ fn the_known_violation_s_pass_covers_no_look_after_a_clean_stop() {
     let mut scenario = returned_before_its_stop();
     scenario.faults.faults[0].ends = Some(132);
     let shipped = Run::of(Mutant::Shipped, &scenario);
-    assert_eq!(shipped.run(), Ok(()));
+    assert_eq!(shipped.run().map(|_| ()), Ok(()));
     assert_eq!(shipped.excused.get(), 0);
     assert_eq!(
         Run::of(Mutant::StaleStop, &scenario)
@@ -1676,7 +1713,7 @@ fn the_turn_outlasts_a_pause_of_its_holder_whose_stop_precedes_the_next_look_aft
         };
         // Its etcd stops after the ticks of its stop left once it resumes.
         let stops = START + 1 + pause + STOPPING - 1;
-        let held = Run::of(Mutant::Shipped, &scenario).run();
+        let held = Run::of(Mutant::Shipped, &scenario).run().map(|_| ());
         if stops <= second {
             assert_eq!(held, Ok(()), "a pause of {pause} ticks");
         } else {
