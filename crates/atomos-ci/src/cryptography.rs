@@ -27,7 +27,7 @@ use atomos_conformance::cryptography::{
 };
 
 use crate::deps::metadata::{self, Metadata};
-use crate::process::{self, Program};
+use crate::process::Program;
 use crate::repository;
 use crate::run::Outcome;
 
@@ -132,7 +132,8 @@ fn resolved(root: &Path, cargo: &Program, stop: &Arc<AtomicBool>) -> Resolved {
     for workspace in WORKSPACES {
         let said = match metadata::asked(&root.join(workspace), project(workspace), &cargo, None) {
             Ok(said) => said,
-            Err(metadata::Error::Asked(process::Error::Stopped { .. })) => {
+            // Asked to end: by the job's stop, or by the driver's signal.
+            Err(metadata::Error::Asked(error)) if error.asked() => {
                 return Resolved::Stopped;
             }
             Err(error) => return Resolved::Failed(atomos_error::said(&error)),

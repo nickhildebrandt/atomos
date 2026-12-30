@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use crate::process::{self, Program};
+use crate::process::Program;
 use crate::run::Outcome;
 
 /// The manual's configuration, from the repository's root.
@@ -71,7 +71,9 @@ fn styled(root: &Path, vale: &str, stop: Arc<AtomicBool>) -> (Vec<String>, Outco
             );
             return (vec![format!("  FAIL  {why}")], Outcome::Failed(why));
         }
-        Err(process::Error::Stopped { .. }) => {
+        // Asked to end: by the job's stop, or by the driver's signal
+        // ([`crate::process::Error::asked`]).
+        Err(error) if error.asked() => {
             return (
                 vec!["        Vale was ended: the job was asked to end".to_owned()],
                 Outcome::Cancelled,
