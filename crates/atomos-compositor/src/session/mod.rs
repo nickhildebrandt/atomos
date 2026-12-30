@@ -477,7 +477,24 @@ impl<S: Screen> Session<S> {
     /// When the Wayland display, the keymap's file, the clients' deadline
     /// or the read backs' thread cannot be made, the clock cannot be read,
     /// or the seat's devices cannot be read.
-    pub fn new(mut screen: S, keyboard: Keyboard, seat: Option<Seat>) -> Result<Self, Error> {
+    pub fn new(screen: S, keyboard: Keyboard, seat: Option<Seat>) -> Result<Self, Error> {
+        Self::on_machine(screen, keyboard, seat, Machine::of_this_process())
+    }
+
+    /// A session as [`Self::new`] makes it, what the machine took of its
+    /// clients' dispatches read from `machine`: this process's, its
+    /// processors' times as its manager handed them
+    /// ([`Machine::of_this_process_handed`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`].
+    pub fn on_machine(
+        mut screen: S,
+        keyboard: Keyboard,
+        seat: Option<Seat>,
+        machine: Machine,
+    ) -> Result<Self, Error> {
         let display = Display::<Desktop>::new()?;
         let readbacks = Readbacks::new(screen.renderer())?;
         let shown = screen.heads();
@@ -489,7 +506,7 @@ impl<S: Screen> Session<S> {
         let desktop = Desktop::new(&display.handle(), outputs, keymap, typing, cursor::load());
         let mut session = Self {
             display,
-            clients: Clients::new()?,
+            clients: Clients::on_machine(machine)?,
             desktop,
             input: Input::new(keyboard),
             seat,
