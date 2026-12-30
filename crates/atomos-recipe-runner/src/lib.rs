@@ -23,7 +23,9 @@
 //!   of either;
 //! - a program ([`Step::Run`], [`Step::Capture`]) is started by its path
 //!   with the plan's variables and no other ([`variables`]), no shell, in
-//!   the step's directory -- by the sandbox, whose door it is ([`Start`]);
+//!   the step's directory -- by the sandbox, whose door it is ([`Start`]) --,
+//!   its jobs taken from the run's job server, which the sandbox binds at
+//!   [`JOBSERVER`] and names to every program ([`makeflags`]);
 //! - every other step is carried out here, in Rust: a file made empty or
 //!   written, a file the build left installed, a link made, a configuring
 //!   script held to taking every option asked, the build system's record
@@ -55,7 +57,6 @@
 //!     certificate: None,
 //!     variables: &[],
 //!     steps: &steps,
-//!     jobs: 2,
 //! };
 //! let mut started = Vec::new();
 //! let mut door = |program: Program<'_>| -> Result<Ended, std::io::Error> {
@@ -134,6 +135,26 @@ pub const HOME: &str = "/tmp/home";
 /// official Rust, then the official LLVM, then the environment's.
 pub const PATH: &str = "/opt/rust/bin:/opt/llvm/bin:/usr/bin";
 
+/// Where a build finds the run's job server: the named pipe of its pool of
+/// tokens, bound here by the sandbox (roadmap M15.122) -- one path in every
+/// build, so that what a build is told of it is the same in every build,
+/// on every machine.
+pub const JOBSERVER: &str = "/run/jobserver";
+
+/// What every program of a build is told of the job server, in `MAKEFLAGS`,
+/// by the sandbox that binds it, over whatever the plan says:
+/// GNU make 4.4's named form, [`JOBSERVER`] (its manual, "Sharing Job Slots
+/// with GNU make"), and no count -- make takes its jobs from the pool, as
+/// ninja from 1.13 (the line's, a `run` input of every meson recipe), cargo
+/// and rustc read it, each running one job on the token its recipe holds
+/// and taking every other from the pool: how many come makes no other
+/// bytes. A build that counts its jobs itself is to be given a fixed
+/// number of its plan instead (roadmap M15.122, a block of its own).
+#[must_use]
+pub fn makeflags() -> String {
+    format!("--jobserver-auth=fifo:{JOBSERVER}")
+}
+
 /// A program a step starts, as the sandbox's door is asked to start it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Program<'a> {
@@ -187,9 +208,6 @@ pub struct Order<'a> {
     pub variables: &'a [(String, String)],
     /// The plan's steps, in order.
     pub steps: &'a [Step],
-    /// How many programs a build may run at once: the facility's, given to
-    /// make and cargo, never the plan's (it makes no other bytes).
-    pub jobs: u32,
 }
 
 /// Why a plan did not carry out.
@@ -332,16 +350,15 @@ pub enum Cause {
 }
 
 /// Every variable a program of `order` sees, in order: the facility's --
-/// [`PATH`], [`HOME`], the parallelism, the locale and the zone -- where the
-/// plan names none of the same name, then the plan's own, in its order.
+/// [`PATH`], [`HOME`], the locale and the zone -- where the plan names none
+/// of the same name, then the plan's own, in its order. The job server
+/// ([`makeflags`]) is none of them: the sandbox that binds it tells every
+/// program of it, over whatever the plan says.
 #[must_use]
 pub fn variables(order: &Order<'_>) -> Vec<(String, String)> {
-    let jobs = order.jobs.max(1).to_string();
     let facility = [
         ("PATH", PATH.to_owned()),
         ("HOME", HOME.to_owned()),
-        ("MAKEFLAGS", format!("-j{jobs}")),
-        ("CARGO_BUILD_JOBS", jobs),
         ("LC_ALL", "C.UTF-8".to_owned()),
         ("TZ", "UTC".to_owned()),
     ];
@@ -596,6 +613,16 @@ fn read(path: &Path) -> Result<String, Cause> {
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::digest::framed;
+
+    /// Requirement: every program of a build is told the run's job server
+    /// by one path, in GNU make 4.4's named form, with no count (roadmap
+    /// M15.122). Technique: example-based. Oracle: GNU make's manual,
+    /// "Sharing Job Slots with GNU make": `--jobserver-auth=fifo:PATH`.
+    #[test]
+    fn the_job_server_is_told_by_its_one_path_and_no_count() {
+        assert_eq!(super::makeflags(), "--jobserver-auth=fifo:/run/jobserver");
+        assert_eq!(super::JOBSERVER, "/run/jobserver");
+    }
 
     /// Requirement: a file installed that cannot be given its mode is
     /// named for that, with its path and the system's cause under it

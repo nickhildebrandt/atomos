@@ -123,8 +123,8 @@ use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::process::{WaitId, WaitIdOptions};
 
 use self::error::{OrUnavailable, unavailable};
-use self::handoff::{Handed, Ids, Shape, decoded, encoded, framed, handed, handed_on};
-use self::locks::{in_use, lock_file};
+use self::handoff::{Beside, Handed, Ids, Shape, decoded, encoded, framed, handed, handed_on};
+use self::locks::{claim, in_use, lock_file};
 use self::mounts::{mount_the_system, place, place_making};
 use self::probe::Machine;
 use self::said::recipe_said;
@@ -201,10 +201,11 @@ const STATUS: &str = "status";
 /// as its command line says it ([`action::ended_with_it`]).
 const LEFT: &str = "left";
 const READY: &str = "ready";
-/// The lock a sandbox holds for as long as it exists, in its own directory;
+/// The lock a sandbox holds for as long as it exists, in its own directory
+/// -- the run's job server in its own too ([`crate::jobs::Pool::own`]) --;
 /// and the one beside them all that is held while a directory is claimed or
 /// cleared.
-const LOCK: &str = "lock";
+pub(crate) const LOCK: &str = "lock";
 
 /// Where the files a step installs are handed to its programs, beside the
 /// tree, and where that goes in the tree: this build's alone, filled from the
@@ -266,6 +267,10 @@ pub struct Sandbox {
     /// This build's own directory: the tree, and the files the two halves
     /// share.
     work: PathBuf,
+    /// The directory it lies in, beside every other build's: where the
+    /// run's job server has a directory of its own, held as a build's is
+    /// and never bound into a sandbox ([`crate::jobs::of_the_run`]).
+    beside: PathBuf,
     /// The program that becomes the inside of the sandbox — this binary, under
     /// another name, because only our own code can be trusted to be what runs
     /// between `unshare` and `pivot_root`.
@@ -697,7 +702,9 @@ impl Sandbox {
     /// **What a build that was killed left behind is cleared here too**: every
     /// directory beside this one whose lock nobody holds belongs to a build
     /// that no longer exists -- one killed together with its warden, or
-    /// whose warden is taking it away still. Clearing it may take a
+    /// whose warden is taking it away still -- or to the job server of a
+    /// run that no longer does, whose directory is held as a build's is
+    /// ([`crate::jobs::Pool::own`]). Clearing it may take a
     /// namespace, because its tree holds files owned by ids that only exist
     /// inside one, through the sandbox's warden (`warden.rs`).
     ///
@@ -731,6 +738,7 @@ impl Sandbox {
         let helper = helper.into();
         let mut sandbox = Self {
             work,
+            beside: beside.clone(),
             name: helper.clone().into_os_string(),
             helper,
             sentinel: sentinel.into(),
@@ -943,7 +951,7 @@ impl Sandbox {
     fn enter(
         &self,
         shape: Shape,
-        order: Option<&realise::Ordered>,
+        beside: Beside<'_>,
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<(), Error> {
@@ -1027,7 +1035,7 @@ impl Sandbox {
         let (told, spoken) = told_to_go_on(
             told_here,
             matches!(mapped, Ok(Mapping::Mapped)),
-            encoded(shape, commands, order).expose_secret(),
+            encoded(shape, commands, beside).expose_secret(),
         );
         // Ended, and not yet reaped: forgotten first, so that an id the set
         // holds is never one the kernel has given to another process.
@@ -1053,7 +1061,7 @@ impl Sandbox {
         // got that far" without one of them being guessed at.
         // A plan carried out is no command of these: its runner says which
         // step failed in the status it writes.
-        let program = match order {
+        let program = match beside.order {
             Some(_) => "the plan".to_owned(),
             None => commands
                 .first()
@@ -1251,8 +1259,12 @@ impl Sandbox {
         )
         .map_err(at)?;
         std::fs::create_dir_all(self.work.join(HANDED.0)).map_err(at)?;
-        let (gone, left) =
-            self.through_the_pipe((shape, &at), None, commands, (environment, Some(bound)))?;
+        let (gone, left) = self.through_the_pipe(
+            (shape, &at),
+            Beside::default(),
+            commands,
+            (environment, Some(bound)),
+        )?;
         // The tree on disk is the image as it was before the programs ran:
         // what they changed is on the run's tmpfs, which is gone with it,
         // and reaches the tree on disk as what modules change does, staged
@@ -1347,12 +1359,21 @@ impl Sandbox {
         };
         self.take_away(&place)?;
         let _ = std::fs::remove_file(self.work.join(HELD));
+        // A token of the run's job server, held from the build's start to
+        // its end: its programs run their first job on it and take every
+        // other from the same pool, its pipe alone bound into the sandbox
+        // (roadmap M15.122).
+        let pool = crate::jobs::of_the_run(&self.beside)?;
+        let _token = pool.take()?;
         let read = recipe::laid(&place, recipe, bound)
             .map_err(at)
             .and_then(|()| {
                 self.through_the_pipe(
                     (Shape::Recipe, &in_work),
-                    None,
+                    Beside {
+                        order: None,
+                        jobserver: Some(pool.path()),
+                    },
                     commands,
                     (environment, Some(bound)),
                 )
@@ -1383,7 +1404,7 @@ impl Sandbox {
     fn through_the_pipe(
         &self,
         (shape, at): (Shape, &dyn Fn(std::io::Error) -> Error),
-        order: Option<&realise::Ordered>,
+        beside: Beside<'_>,
         commands: &[Vec<String>],
         (environment, bound): (&BTreeMap<String, String>, Option<Room>),
     ) -> Result<crate::layer::Record, Error> {
@@ -1394,7 +1415,7 @@ impl Sandbox {
             let reading = scope.spawn(atomos_journal::event::inherited(|| {
                 read_back(&pipe, &ended)
             }));
-            let entered = self.enter(shape, order, commands, environment);
+            let entered = self.enter(shape, beside, commands, environment);
             ended.store(true, std::sync::atomic::Ordering::Release);
             (
                 entered,
@@ -1549,39 +1570,6 @@ impl Drop for Sandbox {
         }
         // `_held` is let go after this, by name, as it is dropped.
     }
-}
-
-/// A directory of its own in `beside`, and the lock that says it is taken.
-fn claim(beside: &Path) -> Result<(PathBuf, Locked), Error> {
-    let at = |source| Error::Io {
-        path: beside.display().to_string(),
-        source,
-    };
-    // Named by the process and a count: unique among the living because the
-    // process is, and a name a dead process left is simply skipped.
-    let pid = std::process::id();
-    let mut count = 0u32;
-    let work = loop {
-        let candidate = beside.join(format!("{pid}-{count}"));
-        match std::fs::create_dir(&candidate) {
-            Ok(()) => break candidate,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => count += 1,
-            Err(error) => return Err(at(error)),
-        }
-    };
-    // The person building's alone: the tree in it holds files of the
-    // subordinate ids, set-user-ID ones among them, and another account of
-    // the machine that could reach one could run it as that id.
-    std::fs::set_permissions(&work, std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .map_err(at)?;
-    let held = Locked::try_exclusive(lock_file(&work.join(LOCK), &work)?).map_err(|error| {
-        at(std::io::Error::other(format!(
-            "{} was locked the moment it was made: {}",
-            work.display(),
-            said(&error)
-        )))
-    })?;
-    Ok((work, held))
 }
 
 /// Say something to the build that started this sandbox, which it says as
@@ -2318,6 +2306,11 @@ fn runner(work: &Path, handed: &Handed<handoff::Commands>) -> Result<(), Error> 
     // build machine (roadmap M24.72).
     if recipe {
         hermetic::the_machine_laid(work, &merged)?;
+    }
+    // A recipe's build takes its jobs from the run's job server, found at
+    // one path in every build (roadmap M15.122).
+    if let Some(jobserver) = &handed.jobserver {
+        recipe::the_jobserver_bound(jobserver, &merged)?;
     }
     become_the_root(&merged)?;
     if recipe {

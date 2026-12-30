@@ -11,9 +11,11 @@
 //! for the toolchain. It is ordered and its cycles named by the one
 //! dependency model's engine (decision 0159), and run by its one list
 //! scheduler (roadmap M3.109): the longest way to the end first (HLFET),
-//! as many at once as the job server's tokens allow, each node holding its
-//! grant of them from its start to its end. No second graph and no second
-//! scheduler: the image's actions join this graph (roadmap M15.79).
+//! each started as a token of the run's job server comes for it
+//! ([`crate::jobs`], roadmap M15.122), and holding it from its start to its
+//! end -- the token its build's make, ninja or cargo runs its first job on,
+//! every other job of it taken from the same pool. No second graph and no
+//! second scheduler: the image's actions join this graph (roadmap M15.79).
 //!
 //! **What is stale is built.** A node's key is worked out once what it
 //! reads is built -- its inputs' artefacts, by their output or their
@@ -58,7 +60,7 @@
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 
-use atomos_graph::{Capacity, Direction, Graph, Relation, Strength, TOKENS};
+use atomos_graph::{Capacity, Direction, Graph, Relation, Resources, Strength, TOKENS};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_recipe::artefact::{self, Artefact};
 use atomos_recipe::key::{self, Compilers, Digest, Digests, Environment, Given, Issued};
@@ -70,12 +72,6 @@ use atomos_recipe::{Line, Recipe};
 
 use crate::sandbox::{Access, Crate, Laid, Realisation, Realised, Release};
 use crate::store::Cache;
-
-/// The tokens one node holds while it runs, and the parallelism its build
-/// is given: a static grant, as basebuildplan §2.1 gives every tool that
-/// does not speak the job server, until the engine hands out tokens of one
-/// job server across every build (roadmap M15.122).
-pub const GRANT: u32 = 8;
 
 /// A node of the line's graph.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -136,8 +132,11 @@ pub struct Grounds<'a> {
     pub llvm: &'a Rootfs,
     /// The digest of the code that carries a plan out.
     pub protocol: [u8; 32],
-    /// The tokens there are: how many programs may run at once.
-    pub jobs: u32,
+    /// The run's job server ([`crate::jobs::of_the_run`], the one every
+    /// build of the run shares -- a test's a pool of its own count): a node
+    /// starts as a token of it comes, and every program of its build takes
+    /// its jobs from it.
+    pub pool: &'a crate::jobs::Pool,
     /// The certificate a kernel's modules are trusted by, issued before
     /// the build (roadmap M24.11); none where the run is given none, and
     /// then a kernel is refused unkeyed, by its name.
@@ -173,6 +172,12 @@ pub enum Failure {
     /// An input that names no recipe of the line.
     #[error("{0} is no recipe of the line")]
     Unknown(String),
+    /// No token of the run's job server could be had.
+    #[error("the line's recipes could not be given their jobs")]
+    Jobs(#[source] crate::jobs::Error),
+    /// The run could not wait for its recipes' ends.
+    #[error("the line's run could not wait for its recipes' ends")]
+    Unwaited(#[source] atomos_syscall_process::Errno),
     /// A node was not made.
     #[error("{item} was not made")]
     Unmade {
@@ -263,15 +268,6 @@ impl Node<'_> {
             Self::Toolchain => Item::Toolchain,
             Self::Recipe(recipe) => Item::Recipe(recipe.name.to_string()),
             Self::Proof(proof) => Item::Proof(proof.name.to_owned()),
-        }
-    }
-
-    /// The tokens the node holds while it runs: a build's `grant`; a
-    /// proof's one, since it compiles and runs one program at a time.
-    const fn tokens(self, grant: u64) -> u64 {
-        match self {
-            Self::Proof(_) => 1,
-            Self::Toolchain | Self::Recipe(_) => grant,
         }
     }
 }
@@ -456,17 +452,19 @@ pub type Built = BTreeMap<Item, Made>;
 /// recipes are served only, refused. `releases` has a recipe's releases:
 /// its own first, then those beside it and its crates.
 ///
-/// The toolchain, the root every recipe is built in, is made first; then
-/// the list starts each recipe once what it reads is made, and the run
-/// waits for as many ends as it started. The list starts every node of a
-/// graph [`planned`] found acyclic, each node's grant no more than there
-/// is: a run that ends without a failure has made every node.
+/// The toolchain, the root every recipe is built in, is made first, on a
+/// token of the run's job server; then the list starts each recipe once
+/// what it reads is made and a token has come for it, the most urgent
+/// first, and the run waits for as many ends as it started. The list
+/// starts every node of a graph [`planned`] found acyclic: a run that ends
+/// without a failure has made every node.
 ///
 /// # Errors
 ///
-/// [`Failure`] for the first recipe that failed -- what was started
-/// finishes first, and nothing more starts -- or, where every recipe was
-/// made, for the first proof that failed: the builds go on beside a proof.
+/// [`Failure`] for the first recipe that failed, or for a job server that
+/// gave no token -- what was started finishes first, and nothing more
+/// starts -- or, where every recipe was made, for the first proof that
+/// failed: the builds go on beside a proof.
 pub fn run(
     planned: &Planned<'_>,
     grounds: &Grounds<'_>,
@@ -481,82 +479,42 @@ pub fn run(
         releases,
         realise,
     };
-    let toolchain = job.toolchain()?;
+    let pool = grounds.pool;
+    let toolchain = {
+        let _token = pool.take().map_err(Failure::Jobs)?;
+        job.toolchain()?
+    };
     let graph = &planned.graph;
     let levels = planned.levels();
-    let grant = u64::from(GRANT.min(grounds.jobs.max(1)));
-    let resources = graph
-        .resources(
-            [Capacity {
-                resource: TOKENS,
-                amount: u64::from(grounds.jobs.max(1)),
-            }],
-            |node| [graph[node].tokens(grant)],
-        )
-        // No node asks more than there is: its grant is at most `jobs`.
-        .unwrap_or_default();
+    // What a node holds of the pool is a token that has come for it -- a
+    // proof's one, as it compiles and runs one program at a time: the list
+    // orders, the job server admits.
     let mut list = graph.scheduler(
         |_| true,
         Direction::Dependencies,
         |node| std::cmp::Reverse(levels.get(node.index()).copied().unwrap_or(0)),
-        resources,
+        Resources::unlimited(),
     );
     let mut built: Built = BTreeMap::from([(Item::Toolchain, toolchain.clone())]);
     let mut failure: Option<Failure> = None;
     // The first proof that failed: the builds go on beside it.
     let mut unproved: Option<Failure> = None;
-    // Each recipe's end, as its thread says it: the node the list started,
-    // and what it made.
-    let ended: Ended<'_> = (std::sync::Mutex::new(Vec::new()), std::sync::Condvar::new());
-    std::thread::scope(|scope| {
+    // Each node's end, as its thread says it -- the node the list
+    // started, and what it made --, and the descriptor it makes ready
+    // after: what a wait for a token and a wait for an end both watch.
+    let ended: Ended<'_> = std::sync::Mutex::new(Vec::new());
+    let woken = atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::NONBLOCK)
+        .map(std::fs::File::from)
+        .map_err(Failure::Unwaited)?;
+    // A failed wait ends the loop at once; what was started still ends,
+    // and the scope joins it.
+    let waited = std::thread::scope(|scope| -> Result<(), Failure> {
         let mut out = 0_usize;
         loop {
-            while failure.is_none()
-                && let Some(started) = list.start()
-            {
-                let node = graph[started.node()];
-                let Some((read, work)) = Work::of(node) else {
-                    // The toolchain, made before the list ran.
-                    list.finish(started);
-                    continue;
-                };
-                let made: Vec<(String, Made)> = read
-                    .into_iter()
-                    .filter_map(|named| {
-                        built
-                            .get(&Item::Recipe(named.clone()))
-                            .map(|made| (named, made.clone()))
-                    })
-                    .collect();
-                let (ended, toolchain) = (&ended, &toolchain);
-                out += 1;
-                scope.spawn(atomos_journal::event::inherited(move || {
-                    let result =
-                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match work {
-                            Work::Recipe(recipe) => job.recipe(recipe, toolchain, &made),
-                            Work::Proof(proof) => job.proof(proof, toolchain, &made),
-                        }))
-                        .unwrap_or_else(|_| {
-                            Err(Failure::Unmade {
-                                item: node.item(),
-                                cause: Box::new(Unmade::Ended),
-                            })
-                        });
-                    let mut said =
-                        (ended.0.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
-                    said.push((started, node, result));
-                    ended.1.notify_one();
-                }));
-            }
-            if out == 0 {
-                break;
-            }
+            heard_out(&woken);
             let heard = std::mem::take(
-                &mut *(ended.1)
-                    .wait_while(
-                        (ended.0.lock()).unwrap_or_else(std::sync::PoisonError::into_inner),
-                        |said| said.is_empty(),
-                    )
+                &mut *ended
+                    .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner),
             );
             for (started, node, made) in heard {
@@ -574,9 +532,66 @@ pub fn run(
                     }
                 }
             }
+            // A node is ready, and the list holds no resource back: it
+            // starts as soon as a token comes.
+            if failure.is_none()
+                && list.ready().next().is_some()
+                && let crate::jobs::Taken::Token(token) =
+                    pool.take_or_woken(&woken).map_err(Failure::Jobs)?
+                && let Some(started) = list.start()
+            {
+                let node = graph[started.node()];
+                let Some((read, work)) = Work::of(node) else {
+                    // The toolchain, made before the list ran.
+                    list.finish(started);
+                    continue;
+                };
+                let made: Vec<(String, Made)> = read
+                    .into_iter()
+                    .filter_map(|named| {
+                        built
+                            .get(&Item::Recipe(named.clone()))
+                            .map(|made| (named, made.clone()))
+                    })
+                    .collect();
+                let (ended, toolchain, woken) = (&ended, &toolchain, &woken);
+                out += 1;
+                scope.spawn(atomos_journal::event::inherited(move || {
+                    let result = work.made(job, node, toolchain, &made);
+                    // Given back before the end is said, so that the token
+                    // is free when the run hears of it.
+                    drop(token);
+                    (ended.lock())
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push((started, node, result));
+                    // An eventfd's counter takes every write short of its
+                    // most, which no count of nodes reaches.
+                    let _ = std::io::Write::write_all(&mut &*woken, &1_u64.to_ne_bytes());
+                }));
+                continue;
+            }
+            if out == 0 {
+                break;
+            }
+            // Nothing to start until a node ends -- or, woken while
+            // waiting for a token, the end that woke it is heard first.
+            let mut waits = [atomos_syscall::event::PollFd::new(
+                &woken,
+                atomos_syscall::event::PollFlags::IN,
+            )];
+            atomos_syscall::event::poll(&mut waits, None).map_err(Failure::Unwaited)?;
         }
+        Ok(())
     });
-    failure.or(unproved).map_or(Ok(built), Err)
+    failure.or(unproved).map_or(waited.map(|()| built), Err)
+}
+
+/// What `woken` has counted, read out: every end it said is heard by the
+/// look at the ends that follows.
+fn heard_out(woken: &std::fs::File) {
+    let mut count = [0_u8; 8];
+    // Nought counted is a read refused without waiting: nothing to hear.
+    let _ = std::io::Read::read(&mut &*woken, &mut count);
 }
 
 /// What a node the list started is made by: a recipe's build, or a
@@ -608,14 +623,32 @@ impl<'a> Work<'a> {
             )),
         }
     }
+
+    /// What `job` makes of it, `node`, on `toolchain` with `made`, what it
+    /// reads -- an unwound build as [`Unmade::Ended`].
+    fn made(
+        self,
+        job: Job<'_>,
+        node: Node<'_>,
+        toolchain: &Made,
+        made: &[(String, Made)],
+    ) -> Result<Made, Failure> {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match self {
+            Self::Recipe(recipe) => job.recipe(recipe, toolchain, made),
+            Self::Proof(proof) => job.proof(proof, toolchain, made),
+        }))
+        .unwrap_or_else(|_| {
+            Err(Failure::Unmade {
+                item: node.item(),
+                cause: Box::new(Unmade::Ended),
+            })
+        })
+    }
 }
 
 /// Where each node's thread says it ended: the node the list started,
 /// the node and what it made -- an unwound build as [`Unmade::Ended`].
-type Ended<'a> = (
-    std::sync::Mutex<Vec<(atomos_graph::Running, Node<'a>, Result<Made, Failure>)>>,
-    std::sync::Condvar,
-);
+type Ended<'a> = std::sync::Mutex<Vec<(atomos_graph::Running, Node<'a>, Result<Made, Failure>)>>;
 
 /// What a build is handed beside its releases by their SHA-256.
 struct Beside<'a> {
@@ -717,7 +750,7 @@ impl<'a> Job<'a> {
                     certificate: None,
                     crates: &[],
                     laid: &laid,
-                    jobs: GRANT.min(self.grounds.jobs.max(1)),
+                    pool: self.grounds.pool,
                 })
                 .map_err(|error| unbuilt(title, error))?;
                 // What the pass left is the next one's: its places, the
@@ -817,7 +850,7 @@ impl<'a> Job<'a> {
                 certificate: handed.certificate,
                 crates: &crates,
                 laid: &laid,
-                jobs: GRANT.min(self.grounds.jobs.max(1)),
+                pool: self.grounds.pool,
             })
             .map_err(|error| unbuilt(recipe.name.as_str(), error))?;
             Ok(joined(&realised))
@@ -904,8 +937,9 @@ impl<'a> Job<'a> {
                     access: Access::Over,
                 })
             };
-            // One program at a time, as the one token the proof holds.
-            let jobs = 1;
+            // One program at a time, on the one token the proof holds: its
+            // plan runs no program that takes more of the run's job server.
+            let pool = self.grounds.pool;
             let title = format!("{item}, compiled");
             let compiling: Vec<Laid<'_>> = [
                 Laid {
@@ -931,7 +965,7 @@ impl<'a> Job<'a> {
                 certificate: None,
                 crates: &[],
                 laid: &compiling,
-                jobs,
+                pool,
             })
             .map_err(|error| unbuilt(&title, error))?
             .destination;
@@ -952,7 +986,7 @@ impl<'a> Job<'a> {
                 certificate: None,
                 crates: &[],
                 laid: &running,
-                jobs,
+                pool,
             })
             .map_err(|error| unbuilt(&title, error))?;
             Ok(Rootfs::new())
