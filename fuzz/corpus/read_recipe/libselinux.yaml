@@ -1,0 +1,155 @@
+# libselinux 3.12.2, the SELinux project's library libselinux.so.1
+# (roadmap M24.104; D-20261229-2247, the owner's choice of SELinux), from
+# the userspace release the project signs. systemd loads it by dlopen
+# (src/shared/selinux-util.c:128-167@v263) to load the policy as PID 1,
+# before any unit, and to label what it creates (lsmchoice §6); its file
+# contexts' expressions are matched by PCRE2, the 8-bit library
+# (Makefile:30-38).
+#
+# The library alone: none of the project's programs is laid on an image
+# (load_policy, setfiles, restorecon, secilc, semodule and setenforce are
+# other parts of the release, not built; getenforce, setenforce and the
+# rest of utils/, which the top Makefile makes beside the library with no
+# switch to leave them out, Makefile:1,57-60, are left out). PID 1 loads
+# the policy; nothing on a machine loads one again.
+#
+# What it reads (read at this tag): /etc/selinux/, and since 3.12 (3.11
+# has none) a second root, /usr/lib/selinux/ (src/selinux_internal.h:106-
+# 116, src/selinux_config.c:65-67). The configuration and every context
+# file are taken from /etc/selinux/ first, and from /usr/lib/selinux/
+# where the first is missing or unreadable (EACCES; src/selinux_config.c:
+# 94-114,577-633); the binary policy is searched by version first, each
+# version in both roots, so a newer policy.N under /usr/lib/selinux/ wins
+# over an older one under /etc/selinux/ (src/load_policy.c:135-166). The
+# list is a C definition, SELINUXFALLBACKDIRS, which no variable of the
+# Makefile sets, so the release's default stands, and 06-selinuxlabels'
+# image check states /usr/lib/selinux/ empty or the same tree as
+# /etc/selinux/ -- its config alone would not do.
+#
+# libsepol is not loaded: libselinux opens it only to take a policy newer
+# than the kernel down to the kernel's version (src/load_policy.c:78-127,
+# 191-226), and no image lays it (libsepol.yaml). Its headers are an input
+# of the build (src/load_policy.c:15-16), and the static library is what
+# utils/sefcontext_compile links (utils/Makefile:56).
+#
+# Left out of the library by its own switches, as nothing atomos runs
+# calls them (systemd's 36 functions, src/shared/selinux-util.c:132-167
+# @v263, are none of them): the client of mcstransd's translations,
+# a socket no atomos machine serves (DISABLE_SETRANS, stubs that return
+# the context as it is); booleans, of which atomos's policy has none
+# (DISABLE_BOOL, stubs that fail); and the X server's label backend
+# (DISABLE_X11); and rpm_execcon, the exec wrapper rpm calls (DISABLE_RPM,
+# src/setexecfilecon.c:62-73).
+#
+# Its version script names symbols the library does not define on
+# x86-64: matchpathcon_filespec_add64, the shim of 32-bit systems
+# (src/libselinux.map:258, src/matchpathcon.c:298-318), and rpm_execcon
+# once DISABLE_RPM takes it out. GNU ld lets that pass; LLD, the line's
+# linker (the root's link line, M24.89), refuses the release's script
+# with or without DISABLE_RPM, and the release's own answer is its
+# variable EXTRA_LD_FLAGS saying --undefined-version
+# (src/Makefile:10-11,169), which the recipe gives (read on build VMs,
+# 2026-12-30: LLD 19.1.7 refuses without it and links with it, GNU ld
+# 2.44 links either way; measurement 0562).
+name: libselinux
+version: 3.12.2
+tag: v3.12.2
+released: 2026-12-29T10:10:24Z
+licence:
+  expression: libselinux-1.0
+  verified_in: [LICENSE:1-21]
+source:
+  url: https://github.com/SELinuxProject/selinux/releases/download/v3.12.2/libselinux-3.12.2.tar.gz
+  sha256: 1c04b757daeca0d8fdd0977a2c42c8405a42ce05ee37dc2fb38697966dcb65d3
+  size: 373655
+  signature:
+    url: https://github.com/SELinuxProject/selinux/releases/download/v3.12.2/libselinux-3.12.2.tar.gz.asc
+    over: file
+    key:
+      # The release key libsepol's recipe names, and why that copy.
+      file: selinux.asc
+      sha256: ffae174451ba70f29378842ead9773329bcec37b593b8e6ca9f37072725af857
+watch:
+  github: SELinuxProject/selinux
+  fixes_in: point
+build:
+  makefile:
+    directories:
+      - variable: PREFIX
+        directory: prefix
+        verified_in: ["src/Makefile:14-15", "include/Makefile:2-3", "utils/Makefile:2-3", "man/Makefile:3-4"]
+      - variable: LIBDIR
+        directory: libdir
+        verified_in: ["src/Makefile:15,192-200"]
+      # Else /lib, where the library would leave the line's directory.
+      - variable: SHLIBDIR
+        directory: libdir
+        verified_in: ["src/Makefile:16,197-200"]
+    install:
+      targets: [install]
+      verified_in: ["Makefile:57-60", "include/Makefile:7-9", "src/Makefile:192-200"]
+    switches:
+      - variable: DISABLE_SETRANS
+        value: "y"
+        verified_in: ["Makefile:4,16-18,28", "src/setrans_client.c:26,488-513"]
+        reason: {decision: D-20261223-0556-4}
+      - variable: DISABLE_BOOL
+        value: "y"
+        verified_in: ["Makefile:19-21", "src/booleans.c:8,372-420"]
+        reason: {decision: D-20261223-0556-4}
+      - variable: DISABLE_X11
+        value: "y"
+        verified_in: ["Makefile:22-24,28", "src/Makefile:142-144", "src/label.c:27-31"]
+        reason: {decision: D-20261223-0556-4}
+      - variable: DISABLE_RPM
+        value: "y"
+        verified_in: ["Makefile:5,13-14,28", "src/setexecfilecon.c:62-73"]
+        reason: {decision: D-20261223-0556-4}
+      - variable: EXTRA_LD_FLAGS
+        value: "--undefined-version"
+        verified_in: ["src/Makefile:10-11,169", "src/libselinux.map:258", "src/matchpathcon.c:298-318"]
+        reason: {row: M24.89}
+inputs:
+  - link: libsepol
+    verified_in: ["src/load_policy.c:15-16", "utils/Makefile:56", "src/libselinux.pc.in:10"]
+  - link: pcre2
+    verified_in: ["Makefile:30-38", "src/Makefile:168-170"]
+profile:
+  # Tuning row (M24.55): its departure is its row; its level is its
+  # project's release as it is. The profile's -fstack-protector-strong,
+  # given after the release's flags, would take the place of the
+  # release's -fstack-protector-all, leaving unguarded every function with
+  # no array and no local whose address is taken -- in a library PID 1
+  # loads. The stricter side stands (D-20261227-1526-6; the coordinator's
+  # ruling of 2026-12-30 18:50 on the review's finding 3): the profile's
+  # flag is removed and the release's -all guards every function, its
+  # cost measured (measurement 0562).
+  departures:
+    - remove: -fstack-protector-strong
+      measurement: 562
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace; its
+  # warnings (-Werror among them) make no code and are not named.
+  release:
+    flags: [-O, -fstack-protector-all, --param=ssp-buffer-size=4, -fexceptions, -fasynchronous-unwind-tables]
+    verified_in: ["src/Makefile:78,90-91"]
+outputs:
+  runtime:
+    - file: /usr/lib/libselinux.so.1
+      mode: "0644"
+  development:
+    - link: /usr/lib/libselinux.so
+      target: libselinux.so.1
+    - directory: /usr/include/selinux
+    - file: /usr/lib/libselinux.a
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libselinux.pc
+      mode: "0644"
+    # Documentation, installed unconditionally; never shipped
+    # (D-20261223-0309).
+    - directory: /usr/share/man
+  left_out:
+    # getenforce, setenforce, selinuxenabled and the rest of utils/: none
+    # of the project's programs is laid on an image.
+    - path: /usr/sbin
+      reason: {decision: D-20261229-2247}

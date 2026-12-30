@@ -22,6 +22,7 @@ gsl (critical path 2), after the toolchain
 kvazaar (critical path 2), after the toolchain
 lame (critical path 2), after the toolchain
 libcap-ng (critical path 2), after the toolchain
+libsepol (critical path 2), after the toolchain
 libtheora (critical path 2), after the toolchain, libogg
 libvorbis (critical path 2), after the toolchain, libogg
 libvpx (critical path 2), after the toolchain
@@ -31,6 +32,7 @@ ncurses (critical path 2), after the toolchain
 openh264 (critical path 2), after the toolchain
 openssl (critical path 2), after the toolchain
 opus (critical path 2), after the toolchain
+pcre2 (critical path 2), after the toolchain
 svt-av1 (critical path 2), after the toolchain
 systemd (critical path 2), after the toolchain
 vulkan-headers (critical path 2), after the toolchain
@@ -49,11 +51,11 @@ libcap (critical path 1), after the toolchain
 libgcrypt (critical path 1), after the toolchain
 libpsl (critical path 1), after the toolchain
 libseccomp (critical path 1), after the toolchain
+libselinux (critical path 1), after the toolchain, libsepol, pcre2
 libtirpc (critical path 1), after the toolchain
 libxcrypt (critical path 1), after the toolchain
 linux (critical path 1), after the toolchain
 lz4 (critical path 1), after the toolchain
-pcre2 (critical path 1), after the toolchain
 util-linux (critical path 1), after the toolchain, libcap-ng, ncurses
 vulkan-loader (critical path 1), after the toolchain, vulkan-headers
 xz (critical path 1), after the toolchain

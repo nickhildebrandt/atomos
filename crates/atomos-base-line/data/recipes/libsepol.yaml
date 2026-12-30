@@ -1,0 +1,108 @@
+# libsepol 3.12.2, the SELinux project's policy library (roadmap M24.104;
+# D-20261229-2247, the owner's choice of SELinux), from the userspace
+# release the project signs -- built for its headers alone, which
+# libselinux's build includes (libselinux's src/load_policy.c:15-16), and
+# for nothing an image lays.
+#
+# What an image needs of it: nothing. libselinux opens libsepol only to
+# write a binary policy newer than the running kernel takes down to the
+# kernel's version before it loads it (libselinux's
+# src/load_policy.c:78-127,191-226: dlopen("libsepol.so.2"), used where
+# `vers > kernvers`); without it the search starts at the kernel's own
+# version and loads the newest policy file at or below it
+# (src/load_policy.c:129-161). atomos writes the one policy an image
+# carries at a version the line's kernel takes (lsmchoice §13 point 3), so
+# no image lays libsepol, and the policy the kernel loads is the image's
+# own bytes, never one rewritten at boot -- as long as no libsepol.so.2 of
+# any source lies on the image, which libselinux would load (a claim of
+# every image that ships libselinux, brief 06-selinuxbase3; this recipe
+# lays none). So the shared library is not built (DISABLE_SHARED), and
+# neither is CIL: atomos compiles its policy itself, from its typed model,
+# whose printed form CIL is (D-20261229-2247: its own compiler, `secilc`
+# only as the oracle in a test guest -- docs/build/selinux-oracle.md,
+# which builds the release's libsepol with CIL there and only there).
+#
+# Built from the release's top: only its Makefile installs the headers
+# (include/Makefile), and it makes the programs (utils/) beside the
+# library with no variable to leave them out (Makefile:5-7,13-17). They
+# are left out of every image, as the man pages are kept with the
+# development part.
+name: libsepol
+version: 3.12.2
+tag: v3.12.2
+released: 2026-12-29T10:10:25Z
+licence:
+  # The library's files LGPL-2.1-or-later, the CIL compiler's (cil/) the
+  # FreeBSD licence with its views clause.
+  expression: LGPL-2.1-or-later AND BSD-2-Clause-Views
+  verified_in: [LICENSE:1-2, src/policydb.c:23-27, cil/src/cil.c:1-27]
+source:
+  url: https://github.com/SELinuxProject/selinux/releases/download/v3.12.2/libsepol-3.12.2.tar.gz
+  sha256: 42c93c36dec41acd72061b4fe39671076e4388378af2ec50017065e9fefdfbce
+  size: 693940
+  signature:
+    url: https://github.com/SELinuxProject/selinux/releases/download/v3.12.2/libsepol-3.12.2.tar.gz.asc
+    over: file
+    key:
+      # Petr Lautrbach's release key, primary
+      # 68D21823342A13683AEB3E4EFB4C685B5DC1C13E, signing by its subkey
+      # 7200EB2C3F5E488463C0CE9ECDCAE8C927C6BE31: the key of the account
+      # that published the release (github.com/bachradsusi.gpg), the same
+      # primary keyserver.ubuntu.com and keys.openpgp.org carry -- whose
+      # copies still end the subkeys' bindings on 2026-11-04, before the
+      # release was signed; the account's copy renews them to 2027-11-04
+      # and is the one carried (read 2026-12-30).
+      file: selinux.asc
+      sha256: ffae174451ba70f29378842ead9773329bcec37b593b8e6ca9f37072725af857
+watch:
+  github: SELinuxProject/selinux
+  fixes_in: point
+build:
+  makefile:
+    directories:
+      - variable: PREFIX
+        directory: prefix
+        verified_in: ["src/Makefile:2-4", "include/Makefile:2-3", "utils/Makefile:2-3", "man/Makefile:3-4"]
+      - variable: LIBDIR
+        directory: libdir
+        verified_in: ["src/Makefile:4,92-96"]
+    install:
+      targets: [install]
+      verified_in: ["Makefile:13-17", "include/Makefile:8-14", "src/Makefile:92-96"]
+    switches:
+      # No shared library: no image loads one (above).
+      - variable: DISABLE_SHARED
+        value: "y"
+        verified_in: ["src/Makefile:50-53,97-101"]
+        reason: {decision: D-20261223-0556-4}
+      # No CIL compiler in the library: atomos compiles its policy itself.
+      - variable: DISABLE_CIL
+        value: "y"
+        verified_in: ["Makefile:1-3", "src/Makefile:26-30,67-84"]
+        reason: {decision: D-20261229-2247}
+profile:
+  # Tuning row (M24.55): its project's release as it is; no measurement
+  # has been made for it.
+  kept: "its project's release flags, its src/Makefile's -O2 and -fno-semantic-interposition, taken as they are; no measurement has been made for this recipe, which no image lays"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace; its
+  # warnings (-Werror among them) make no code and are not named.
+  release:
+    flags: [-O2, -fno-semantic-interposition]
+    verified_in: ["src/Makefile:22"]
+outputs:
+  runtime: []
+  development:
+    - directory: /usr/include/sepol
+    - file: /usr/lib/libsepol.a
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libsepol.pc
+      mode: "0644"
+    # Documentation, installed unconditionally; never shipped
+    # (D-20261223-0309).
+    - directory: /usr/share/man
+  left_out:
+    # chkcon and the sepol_* programs, which utils/ makes beside the
+    # library: none of the project's programs is laid on an image.
+    - path: /usr/bin
+      reason: {decision: D-20261229-2247}

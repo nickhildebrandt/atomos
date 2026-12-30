@@ -2657,6 +2657,74 @@ output development file /usr/share/man/man3/seccomp_transaction_start.3 0644
 output development file /usr/share/man/man3/seccomp_version.3 0644
 output left out /usr/lib/libseccomp.la
 effective /effective/switches read from /source/config.log, autoconf's config.log
+== libselinux 3.12.2 (v3.12.2, makefile build)
+tuning: departs -- remove -fstack-protector-strong by measurement 0562
+release flags -O -fstack-protector-all --param=ssp-buffer-size=4 -fexceptions -fasynchronous-unwind-tables -- src/Makefile:78,90-91@v3.12.2
+switch DISABLE_SETRANS=y -- Makefile:4,16-18,28@v3.12.2 src/setrans_client.c:26,488-513@v3.12.2 -- decision D-20261223-0556-4 -- held: DISABLE_SETRANS y
+switch DISABLE_BOOL=y -- Makefile:19-21@v3.12.2 src/booleans.c:8,372-420@v3.12.2 -- decision D-20261223-0556-4 -- held: DISABLE_BOOL y
+switch DISABLE_X11=y -- Makefile:22-24,28@v3.12.2 src/Makefile:142-144@v3.12.2 src/label.c:27-31@v3.12.2 -- decision D-20261223-0556-4 -- held: DISABLE_X11 y
+switch DISABLE_RPM=y -- Makefile:5,13-14,28@v3.12.2 src/setexecfilecon.c:62-73@v3.12.2 -- decision D-20261223-0556-4 -- held: DISABLE_RPM y
+switch EXTRA_LD_FLAGS=--undefined-version -- src/Makefile:10-11,169@v3.12.2 src/libselinux.map:258@v3.12.2 src/matchpathcon.c:298-318@v3.12.2 -- row M24.89 -- held: EXTRA_LD_FLAGS --undefined-version
+environment SOURCE_DATE_EPOCH=1798539024
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O -fstack-protector-all --param=ssp-buffer-size=4 -fexceptions -fasynchronous-unwind-tables -g -D_FORTIFY_SOURCE=3 -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libsepol/usr/include -I/inputs/pcre2/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -O -fstack-protector-all --param=ssp-buffer-size=4 -fexceptions -fasynchronous-unwind-tables -g -D_FORTIFY_SOURCE=3 -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libsepol/usr/include -I/inputs/pcre2/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libsepol/usr/lib -L/inputs/pcre2/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/libsepol/usr/lib/pkgconfig:/inputs/libsepol/usr/share/pkgconfig:/inputs/pcre2/usr/lib/pkgconfig:/inputs/pcre2/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/libsepol/usr:/inputs/pcre2/usr
+environment LC_ALL=C
+capture in /source: make --print-data-base --dry-run '--eval=atomos-record: ;' atomos-record CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib SHLIBDIR=/usr/lib DISABLE_SETRANS=y DISABLE_BOOL=y DISABLE_X11=y DISABLE_RPM=y EXTRA_LD_FLAGS=--undefined-version into /effective/make-database
+hold /effective/make-database, GNU make's data base, to the switches asked, and keep what it took as /effective/switches:
+    PREFIX /usr
+    LIBDIR /usr/lib
+    SHLIBDIR /usr/lib
+    DISABLE_SETRANS y
+    DISABLE_BOOL y
+    DISABLE_X11 y
+    DISABLE_RPM y
+    EXTRA_LD_FLAGS --undefined-version
+run in /source: make CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib SHLIBDIR=/usr/lib DISABLE_SETRANS=y DISABLE_BOOL=y DISABLE_X11=y DISABLE_RPM=y EXTRA_LD_FLAGS=--undefined-version
+run in /source: make install CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib SHLIBDIR=/usr/lib DISABLE_SETRANS=y DISABLE_BOOL=y DISABLE_X11=y DISABLE_RPM=y EXTRA_LD_FLAGS=--undefined-version DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libselinux.so.1 0644
+output development link /usr/lib/libselinux.so -> libselinux.so.1
+output development directory /usr/include/selinux
+output development file /usr/lib/libselinux.a 0644
+output development file /usr/lib/pkgconfig/libselinux.pc 0644
+output development directory /usr/share/man
+output left out /usr/sbin
+effective /effective/switches read from /effective/make-database, GNU make's data base
+== libsepol 3.12.2 (v3.12.2, makefile build)
+tuning: kept -- its project's release flags, its src/Makefile's -O2 and -fno-semantic-interposition, taken as they are; no measurement has been made for this recipe, which no image lays
+release flags -O2 -fno-semantic-interposition -- src/Makefile:22@v3.12.2
+switch DISABLE_SHARED=y -- src/Makefile:50-53,97-101@v3.12.2 -- decision D-20261223-0556-4 -- held: DISABLE_SHARED y
+switch DISABLE_CIL=y -- Makefile:1-3@v3.12.2 src/Makefile:26-30,67-84@v3.12.2 -- decision D-20261229-2247 -- held: DISABLE_CIL y
+environment SOURCE_DATE_EPOCH=1798539025
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -fno-semantic-interposition -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -fno-semantic-interposition -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
+environment LC_ALL=C
+capture in /source: make --print-data-base --dry-run '--eval=atomos-record: ;' atomos-record CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib DISABLE_SHARED=y DISABLE_CIL=y into /effective/make-database
+hold /effective/make-database, GNU make's data base, to the switches asked, and keep what it took as /effective/switches:
+    PREFIX /usr
+    LIBDIR /usr/lib
+    DISABLE_SHARED y
+    DISABLE_CIL y
+run in /source: make CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib DISABLE_SHARED=y DISABLE_CIL=y
+run in /source: make install CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib DISABLE_SHARED=y DISABLE_CIL=y DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output development directory /usr/include/sepol
+output development file /usr/lib/libsepol.a 0644
+output development file /usr/lib/pkgconfig/libsepol.pc 0644
+output development directory /usr/share/man
+output left out /usr/bin
+effective /effective/switches read from /effective/make-database, GNU make's data base
 == libtheora 1.2.0 (v1.2.0, autotools build)
 tuning: kept -- its project's release: its configure's own -O for every compiler but GCC, Clang among them, taken as it is; no measurement has been made for this recipe
 release flags -O -- configure.ac:180-209@v1.2.0 configure:14758-14768@v1.2.0 configure:14785-14790@v1.2.0 configure:14802@v1.2.0
@@ -4411,6 +4479,7 @@ switch -Dpcre2=enabled -- meson_options.txt:544-545@v263 -- row M24.78 -- held: 
 switch -Dpolkit=enabled -- meson_options.txt:482-483@v263 meson.build:1299-1307@v263 src/login/logind-polkit.c:8-29@v263 -- decision 0293 -- held: polkit enabled
 switch -Dreport=enabled -- meson_options.txt:251-252@v263 meson.build:1710@v263 -- decision D-20261223-1738 -- held: report enabled
 switch -Dseccomp=enabled -- meson_options.txt:484-485@v263 -- row M24.78 -- held: seccomp enabled
+switch -Dselinux=enabled -- meson_options.txt:486-487@v263 meson.build:1270-1277@v263 src/core/selinux-setup.c:15-93@v263 -- decision D-20261229-2247 -- held: selinux enabled
 switch -Dsleep=enabled -- meson_options.txt:257-258@v263 -- row M24.78 -- held: sleep enabled
 switch -Dtpm2=enabled -- meson_options.txt:552-553@v263 meson.build:1474-1477@v263 -- row M24.78 -- held: tpm2 enabled
 switch -Dxkbcommon=enabled -- meson_options.txt:562-563@v263 -- row M24.78 -- held: xkbcommon enabled
@@ -4463,7 +4532,7 @@ environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-str
 environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment PKG_CONFIG_LIBDIR=
-run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dmode=release -Dexperimental=disabled -Dsplit-bin=true -Dinitrd=false -Dcompat-sysv-interfaces=false -Ddefault-user-shell=/bin/sh -Dinstall-sysconfdir=false -Dstatus-unit-format-default=description -Dsysupdated=disabled -Dbinfmt=false -Dcoredump=false -Denvironment-d=false -Dfirstboot=false -Dhibernate=false -Dhostnamed=false -Dkernel-install=false -Dldconfig=false -Dmachined=false -Dnetworkd=false -Dnss-myhostname=false -Doomd=false -Dportabled=false -Dquotacheck=false -Dstoragetm=false -Dsysext=false -Dsysinstall=false -Dtimesyncd=false -Duserdb=false -Dutmp=false -Dvarlink-monitord=false -Dxdg-autostart=false -Dima=false -Dipe=false -Dsmack=false -Didn=false -Dresolve=true -Dmountfsd=true -Dnsresourced=true -Dacl=enabled -Dapparmor=enabled -Dblkid=enabled -Dbootloader=enabled -Dbpf-framework=enabled -Dkmod=enabled -Dlibcrypt=enabled -Dlibmount=enabled -Dmeasure=enabled -Dnss-resolve=enabled -Dopenssl=enabled -Dpam=enabled -Dpcre2=enabled -Dpolkit=enabled -Dreport=enabled -Dseccomp=enabled -Dsleep=enabled -Dtpm2=enabled -Dxkbcommon=enabled -Dzstd=enabled -Ddefault-compression=zstd -Ddns-over-tls=false -Ddefault-mdns=resolve -Ddefault-llmnr=no -Ddns-servers= -Dvmlinux-h=disabled -Dsbat-distro= -Dbashcompletiondir=no -Dzshcompletiondir=no -Drpmmacrosdir=no -Dsshconfdir=no -Dsshdconfdir=no -Dshellprofiledir=no -Ddbus-interfaces-dir=no -Dadm-gid=4 -Daudio-gid=29 -Dcdrom-gid=24 -Dclock-gid=16 -Ddialout-gid=20 -Ddisk-gid=6 -Dempower-gid=14 -Dinput-gid=17 -Dkmem-gid=15 -Dkvm-gid=18 -Dlp-gid=7 -Drender-gid=19 -Dsgx-gid=23 -Dtape-gid=26 -Dtty-gid=5 -Dusers-gid=100 -Dutmp-gid=43 -Dvideo-gid=44 -Dwheel-gid=11 -Dsystem-alloc-uid-min=100 -Dsystem-uid-max=999 -Dsystem-alloc-gid-min=100 -Dsystem-gid-max=999 -Dsystemd-journal-gid=921 -Dsystemd-resolve-uid=127 -Dtests=false
+run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dmode=release -Dexperimental=disabled -Dsplit-bin=true -Dinitrd=false -Dcompat-sysv-interfaces=false -Ddefault-user-shell=/bin/sh -Dinstall-sysconfdir=false -Dstatus-unit-format-default=description -Dsysupdated=disabled -Dbinfmt=false -Dcoredump=false -Denvironment-d=false -Dfirstboot=false -Dhibernate=false -Dhostnamed=false -Dkernel-install=false -Dldconfig=false -Dmachined=false -Dnetworkd=false -Dnss-myhostname=false -Doomd=false -Dportabled=false -Dquotacheck=false -Dstoragetm=false -Dsysext=false -Dsysinstall=false -Dtimesyncd=false -Duserdb=false -Dutmp=false -Dvarlink-monitord=false -Dxdg-autostart=false -Dima=false -Dipe=false -Dsmack=false -Didn=false -Dresolve=true -Dmountfsd=true -Dnsresourced=true -Dacl=enabled -Dapparmor=enabled -Dblkid=enabled -Dbootloader=enabled -Dbpf-framework=enabled -Dkmod=enabled -Dlibcrypt=enabled -Dlibmount=enabled -Dmeasure=enabled -Dnss-resolve=enabled -Dopenssl=enabled -Dpam=enabled -Dpcre2=enabled -Dpolkit=enabled -Dreport=enabled -Dseccomp=enabled -Dselinux=enabled -Dsleep=enabled -Dtpm2=enabled -Dxkbcommon=enabled -Dzstd=enabled -Ddefault-compression=zstd -Ddns-over-tls=false -Ddefault-mdns=resolve -Ddefault-llmnr=no -Ddns-servers= -Dvmlinux-h=disabled -Dsbat-distro= -Dbashcompletiondir=no -Dzshcompletiondir=no -Drpmmacrosdir=no -Dsshconfdir=no -Dsshdconfdir=no -Dshellprofiledir=no -Ddbus-interfaces-dir=no -Dadm-gid=4 -Daudio-gid=29 -Dcdrom-gid=24 -Dclock-gid=16 -Ddialout-gid=20 -Ddisk-gid=6 -Dempower-gid=14 -Dinput-gid=17 -Dkmem-gid=15 -Dkvm-gid=18 -Dlp-gid=7 -Drender-gid=19 -Dsgx-gid=23 -Dtape-gid=26 -Dtty-gid=5 -Dusers-gid=100 -Dutmp-gid=43 -Dvideo-gid=44 -Dwheel-gid=11 -Dsystem-alloc-uid-min=100 -Dsystem-uid-max=999 -Dsystem-alloc-gid-min=100 -Dsystem-gid-max=999 -Dsystemd-journal-gid=921 -Dsystemd-resolve-uid=127 -Dtests=false
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
     buildtype release
     auto_features disabled
@@ -4521,6 +4590,7 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     polkit enabled
     report enabled
     seccomp enabled
+    selinux enabled
     sleep enabled
     tpm2 enabled
     xkbcommon enabled

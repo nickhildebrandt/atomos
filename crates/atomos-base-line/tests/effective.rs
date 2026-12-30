@@ -480,6 +480,68 @@ fn zstd_s_make_database_holds_every_variable_its_recipe_gives() {
     );
 }
 
+/// Verifies: 0300. Technique: partition. Oracle: reference.
+///
+/// `SELinux`'s two libraries were built as their recipes ask: libsepol for
+/// its headers and static library alone, without its CIL compiler, whose
+/// oracle is a guest of its own (docs/build/selinux-oracle.md), and
+/// libselinux without the clients of translations, booleans and the X
+/// server's labels that nothing atomos runs calls (D-20261229-2247,
+/// D-20261223-0556-4). Its inputs: integration over the data base `make
+/// --print-data-base` printed with each plan's variables, the userspace
+/// release 3.12.2 in the plan's places on build VMs (atomos-build2,
+/// libselinux's on atomos-build7, 2026-12-30, Clang 19.1.7, brief
+/// selinuxrecipes), each variable given
+/// a class of its own, and the class of a variable never given: the CIL
+/// compiler built after all. What decides: the upstream records
+/// themselves, and GNU make's origins.
+#[test]
+fn selinux_s_libraries_make_databases_hold_every_variable_their_recipes_give() {
+    for (recipe, given) in [
+        (
+            "libsepol",
+            &[
+                ("PREFIX", "/usr"),
+                ("LIBDIR", "/usr/lib"),
+                ("DISABLE_SHARED", "y"),
+                ("DISABLE_CIL", "y"),
+            ][..],
+        ),
+        (
+            "libselinux",
+            &[
+                ("PREFIX", "/usr"),
+                ("LIBDIR", "/usr/lib"),
+                ("SHLIBDIR", "/usr/lib"),
+                ("DISABLE_SETRANS", "y"),
+                ("DISABLE_BOOL", "y"),
+                ("DISABLE_X11", "y"),
+                ("DISABLE_RPM", "y"),
+                ("EXTRA_LD_FLAGS", "--undefined-version"),
+            ][..],
+        ),
+    ] {
+        let build = line_build(recipe);
+        let database = record(&format!("{recipe}/make-database"));
+        let effective = line_held(&build, &database).expect("taken as asked");
+        for (variable, value) in given {
+            assert_eq!(
+                effective.entries.get(*variable).map(String::as_str),
+                Some(*value),
+                "{recipe}: {variable}"
+            );
+        }
+    }
+    let build = line_build("libsepol");
+    let database = record("libsepol/make-database");
+    let compiler = database.replace("# command line\nDISABLE_CIL = y\n", "");
+    assert_ne!(compiler, database, "the fixture's lines");
+    assert_eq!(
+        differences(line_held(&build, &compiler)),
+        ["DISABLE_CIL=y: requested y, effective absent from GNU make's data base"]
+    );
+}
+
 /// Configure's settings that no conditional or definition records are held
 /// where they are recorded -- libxcrypt's valued switch
 /// `--enable-hashes=yescrypt` by its output variable, libtool's
@@ -654,7 +716,8 @@ fn a_run_check_against_a_library_laid_noexec_is_refused() {
 
 /// Requirement: systemd's build took every switch its recipe asks -- what
 /// it keeps on purpose (polkit for logind's console switch, decision 0293;
-/// the BPF framework that makes the walls hold, archreview-r29; `AppArmor`,
+/// the BPF framework that makes the walls hold, archreview-r29; `SELinux`,
+/// whose policy PID 1 loads before any unit, D-20261229-2247; `AppArmor`,
 /// Q-576; resolved for multicast DNS alone, Q-574; PID 1's metrics,
 /// D-20261223-1738) and what it leaves out, its tests among them
 /// (D-20261225-0414-8) -- and no option of the build is
@@ -664,26 +727,21 @@ fn a_run_check_against_a_library_laid_noexec_is_refused() {
 /// `/etc` (brief systemdrecipe, item 1;
 /// archreview-r30 and r38 addenda). Technique: integration over the
 /// records the plan's own `meson setup` wrote, systemd v263 on a build VM
-/// (atomos-build11, 2026-12-24, Clang 19, meson 1.7.0), under the plan's
-/// former `--buildtype=plain`: the hold, which now holds the plan's
-/// `--buildtype=release` as well (M24.55; review of fix round 1, finding
-/// 1), refuses that record for its build type and its tests, which it
-/// built (`-Dtests=false` came on 2026-12-28), alone, and a record of the
-/// release comes with the recipe's next build; error guessing -- the
-/// record of a build that dropped polkit. Oracle: the upstream records
-/// themselves, and meson's documented `auto_features`.
+/// (atomos-build2, 2026-12-30, Clang 19.1.7, meson 1.7.0; libselinux the
+/// line's recipe built, brief selinuxrecipes), under the plan's
+/// `--buildtype=release` and `-Dtests=false`, every switch held; error
+/// guessing -- the record of a build that dropped polkit. Oracle: the
+/// upstream records themselves, and meson's documented `auto_features`.
 #[test]
 fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
     let build = line_build("systemd");
     let text = record("systemd/intro-buildoptions.json");
-    let plain = "--buildtype=release: requested release, effective plain";
-    let tests = "-Dtests=false: requested false, effective true";
-    assert_eq!(differences(line_held(&build, &text)), [plain, tests]);
-    let effective = Format::Meson.read(&text).expect("the record");
+    let effective = line_held(&build, &text).expect("taken as asked");
     for (option, value) in [
         ("auto_features", "disabled"),
         ("polkit", "enabled"),
         ("bpf-framework", "enabled"),
+        ("selinux", "enabled"),
         ("apparmor", "enabled"),
         ("report", "enabled"),
         ("resolve", "true"),
@@ -728,11 +786,7 @@ fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
     assert_ne!(dropped, text, "the record names polkit as meson writes it");
     assert_eq!(
         differences(line_held(&build, &dropped)),
-        [
-            plain,
-            "-Dpolkit=enabled: requested enabled, effective disabled",
-            tests
-        ]
+        ["-Dpolkit=enabled: requested enabled, effective disabled"]
     );
     // Every run-check of its configuration ran its program.
     let log = record("systemd/meson-log.txt");

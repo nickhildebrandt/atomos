@@ -23,6 +23,11 @@ use proptest::prelude::*;
 #[path = "recipes/go.rs"]
 mod go;
 
+/// The oracle of atomos's CIL compiler, `secilc`, built in its guest from
+/// the release the line's `SELinux` recipes pin.
+#[path = "recipes/oracle.rs"]
+mod oracle;
+
 /// The crate's directory.
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
 
@@ -2883,6 +2888,8 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("libogg".to_owned(), 1_750_089_751),
             ("libpsl".to_owned(), 1_786_727_419),
             ("libseccomp".to_owned(), 1_795_206_333),
+            ("libselinux".to_owned(), 1_798_539_024),
+            ("libsepol".to_owned(), 1_798_539_025),
             ("libtheora".to_owned(), 1_743_228_496),
             ("libtirpc".to_owned(), 1_789_309_279),
             ("libva".to_owned(), 1_783_498_558),

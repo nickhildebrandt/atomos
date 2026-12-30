@@ -3,8 +3,10 @@
 # needed_by, checked): GLib's GRegex (libpcre2-8), GtkSourceView 5
 # (libpcre2-8), nginx (libpcre2-8), and grep's -P (--enable-perl-regexp,
 # the 8-bit library) as long as grep is the interim build before atomos's
-# own commands replace it (D-20261223-0251); libselinux is gone. Every one
-# takes the 8-bit library, so the 16- and 32-bit ones are not built.
+# own commands replace it (D-20261223-0251); and libselinux, whose file
+# contexts' expressions it matches (libselinux's Makefile:30-38@v3.12.2;
+# SELinux is atomos's mandatory access control, D-20261229-2247). Every
+# one takes the 8-bit library, so the 16- and 32-bit ones are not built.
 #
 # Built with CMake, as the coordinator's brief and the TSV name it. The
 # release's README describes autotools as its build on Unix-like systems
