@@ -63,7 +63,7 @@ const PATTERNS: [&str; 9] = [
     "atomos-*/tests/fixtures/translation/*.po",
     "atomos-*/ATTRIBUTION.md",
     "atomos-wayland-protocols/protocols/*.xml",
-    "atomos-s3/model/*.json",
+    "atomos-s3/data/model/*.json",
     "atomos-trusted-list/tests/fixtures/lists/*.xml",
     "atomos-terminal-text/data/character-database/NormalizationTest.txt",
     "atomos-desktop-testkit/tests/golden/positions/*.txt",

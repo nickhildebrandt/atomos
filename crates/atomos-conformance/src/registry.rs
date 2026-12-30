@@ -29,13 +29,14 @@
 //! ([`crate::rule_ids`]), where their books are.
 //!
 //! The registry is one list: the ids of [`crate::RULES`] and
-//! [`crate::CHANGE_RULES`], whose checks this crate holds, and those of
+//! [`crate::CHANGE_RULES`], whose checks this crate holds, of
+//! [`crate::PENDING`], whose checks it holds and no stage runs yet, and those of
 //! [`STATED`], the rules a book states with an id that no check of this
 //! crate holds yet ([`IDS`]). The functions are `const`, so that the crate
 //! holds that list to them when it compiles: a rule whose id is out of
 //! form, or one an earlier entry has, is no rule the build makes.
 
-use crate::{CHANGE_RULES, RULES};
+use crate::{CHANGE_RULES, PENDING, RULES};
 
 /// The rules a book states with an id that no check of this crate holds:
 /// decision 0264's conditions of the composition model, each by its id in
@@ -83,10 +84,11 @@ pub(crate) const STATED: &[&str] = &[
 ];
 
 /// The ids of the registry: the rules over one tree, the rules over a
-/// change, then the rules a book states -- the one list the ids are unique
-/// across (decision 0279, section 1).
-pub(crate) const IDS: [&str; RULES.len() + CHANGE_RULES.len() + STATED.len()] = {
-    let mut ids = [""; RULES.len() + CHANGE_RULES.len() + STATED.len()];
+/// change, the rules that wait for their roadmap row ([`PENDING`]), then
+/// the rules a book states -- the one list the ids are unique across
+/// (decision 0279, section 1).
+pub(crate) const IDS: [&str; RULES.len() + CHANGE_RULES.len() + PENDING.len() + STATED.len()] = {
+    let mut ids = [""; RULES.len() + CHANGE_RULES.len() + PENDING.len() + STATED.len()];
     let mut index = 0;
     while index < RULES.len() {
         ids[index] = RULES[index].id;
@@ -96,8 +98,12 @@ pub(crate) const IDS: [&str; RULES.len() + CHANGE_RULES.len() + STATED.len()] = 
         ids[index] = CHANGE_RULES[index - RULES.len()].id;
         index += 1;
     }
+    while index < RULES.len() + CHANGE_RULES.len() + PENDING.len() {
+        ids[index] = PENDING[index - RULES.len() - CHANGE_RULES.len()].rule.id;
+        index += 1;
+    }
     while index < ids.len() {
-        ids[index] = STATED[index - RULES.len() - CHANGE_RULES.len()];
+        ids[index] = STATED[index - RULES.len() - CHANGE_RULES.len() - PENDING.len()];
         index += 1;
     }
     ids
@@ -231,7 +237,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{IDS, STATED, doubled, malformed, registered, well_formed};
-    use crate::{CHANGE_RULES, RULES};
+    use crate::{CHANGE_RULES, PENDING, RULES};
 
     /// Verifies: REQ-CI-592. Technique: equivalence partitioning, a case of
     /// each form and of each way out of it. Oracle: specification
@@ -300,23 +306,25 @@ mod tests {
         assert_eq!(doubled(&[]), None);
     }
 
-    /// Verifies: REQ-CI-592. Technique: exhaustive over the three lists.
+    /// Verifies: REQ-CI-592. Technique: exhaustive over the four lists.
     /// Oracle: specification (decision 0279, section 1: one registry of
     /// ids): the ids the crate holds to the grammar are those of every rule
-    /// over one tree, over a change and stated by a book, each once and in
-    /// the lists' order, and an id is registered exactly when it is one.
+    /// over one tree, over a change, waiting for its row and stated by a
+    /// book, each once and in the lists' order, and an id is registered
+    /// exactly when it is one.
     #[test]
     fn the_registry_s_ids_are_the_three_lists_rules() {
         let expected: Vec<&str> = RULES
             .iter()
             .map(|rule| rule.id)
             .chain(CHANGE_RULES.iter().map(|rule| rule.id))
+            .chain(PENDING.iter().map(|pending| pending.rule.id))
             .chain(STATED.iter().copied())
             .collect();
         assert_eq!(IDS.to_vec(), expected);
-        let stated = IDS.len() - STATED.len();
+        let over_a_change = IDS.len() - STATED.len() - PENDING.len();
         assert_eq!(
-            IDS[stated - 8..stated],
+            IDS[over_a_change - 8..over_a_change],
             [
                 "C-LISTS-1",
                 "C-LISTS-2",
@@ -328,7 +336,8 @@ mod tests {
                 "C-LEGACY-2"
             ]
         );
-        assert_eq!(IDS[stated], "C-COMPOSITION-1");
+        assert_eq!(IDS[over_a_change], "C-TREE-2", "the first rule that waits");
+        assert_eq!(IDS[IDS.len() - STATED.len()], "C-COMPOSITION-1");
         assert!(IDS.iter().all(|id| registered(id)));
         for id in ["C-COMPOSITION-12", "C-LISTS-4", "R6.6", "C-UNSAFE-1 ", ""] {
             assert!(!registered(id), "{id:?} registered");

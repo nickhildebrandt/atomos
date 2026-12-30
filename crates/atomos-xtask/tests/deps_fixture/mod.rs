@@ -35,11 +35,70 @@ const PASSING: &str = "#!/bin/bash\nlocked=()\n[ \"$1\" != --locked ] || { locke
 
 /// A member's manifest: `name`, at `place` of the domain table (§5d rule
 /// 2), described by `sentence`, atomos's own
-/// code (C-ORIGIN-1), with `more` after its declaration.
+/// code (C-ORIGIN-1), with `more` after its declaration, and the
+/// workspace's lints inherited (C-LINTS-2).
 fn member(name: &str, place: &str, sentence: &str, more: &str) -> String {
     format!(
-        "[package]\nname = \"{name}\"\nversion.workspace = true\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\ndescription = \"{sentence}\"\n\n[package.metadata.atomos]\ndomain = \"{place}\"\n\n[package.metadata.atomos.origin]\nkind = \"own\"\n{more}"
+        "[package]\nname = \"{name}\"\nversion.workspace = true\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\ndescription = \"{sentence}\"\n\n[package.metadata.atomos]\ndomain = \"{place}\"\n\n[package.metadata.atomos.origin]\nkind = \"own\"\n{more}\n[lints]\nworkspace = true\n"
     )
+}
+
+/// The crates of atomos whose files the stages' rules read in the
+/// fixture, each a member by the smallest manifest (C-CRATES-6: every
+/// entry under `crates/` lies in a member's folder): its name, its place
+/// and its sentence.
+const PARTS: &[(&str, &str, &str)] = &[
+    ("atomos-config", "config", "The configuration."),
+    ("atomos-desktop-kit", "desktop/libraries", "The app kit."),
+    ("atomos-dyndns", "network", "The address's record."),
+    ("atomos-engine", "build", "The planner."),
+    ("atomos-keyring", "machine", "The open vault."),
+    ("atomos-login", "desktop/session/login", "The login daemon."),
+    ("atomos-modules", "build", "The modules."),
+    (
+        "atomos-program-manifest",
+        "foundation",
+        "The programs' manifests.",
+    ),
+    ("atomos-programs", "foundation", "The programs."),
+    (
+        "atomos-terminal-text",
+        "foundation",
+        "Text as a terminal shows it.",
+    ),
+    (
+        "atomos-wayland-protocols",
+        "desktop/libraries",
+        "The protocols.",
+    ),
+];
+
+/// The library's root of a member described by `sentence`, its example
+/// beside its `//!` (\u{a7}5d rule 5).
+fn root_of(sentence: &str) -> String {
+    format!(
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! {sentence}\n//!\n//! ```\n//! \
+         assert_eq!(1 + 1, 2);\n//! ```\n\n#![forbid(unsafe_code)]\n"
+    )
+}
+
+/// Each of [`PARTS`] written into the workspace at `root` by its smallest
+/// manifest and its library's root, which a test's own files beside them
+/// may replace.
+fn made_members(root: &Path) {
+    for (name, place, sentence) in PARTS {
+        let crate_root = root.join("crates").join(name);
+        std::fs::create_dir_all(crate_root.join("src")).expect("made");
+        std::fs::write(
+            crate_root.join("Cargo.toml"),
+            member(name, place, sentence, ""),
+        )
+        .expect("written");
+        let library = crate_root.join("src/lib.rs");
+        if !library.exists() {
+            std::fs::write(library, root_of(sentence)).expect("written");
+        }
+    }
 }
 
 /// The workspace's `deny.toml`: the licence rule's list word for word, as
@@ -82,9 +141,20 @@ fn test_kinds(root: &Path) {
         &[
             "atomos-alpha",
             "atomos-cli",
+            "atomos-config",
+            "atomos-desktop-kit",
+            "atomos-dyndns",
+            "atomos-engine",
             "atomos-epoch",
             "atomos-hardware",
+            "atomos-keyring",
+            "atomos-login",
+            "atomos-modules",
+            "atomos-program-manifest",
+            "atomos-programs",
+            "atomos-terminal-text",
             "atomos-wayland",
+            "atomos-wayland-protocols",
             "atomos-wayland-server",
         ]
         .map(|name| {
@@ -147,11 +217,11 @@ pub(crate) fn workspace(root: &Path) {
         ("deny.toml", &deny()),
         (
             "CONTRIBUTING.md",
-            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-hardware` | The processor's level. |\n| `atomos-secret` | The secrets. |\n| `atomos-wayland` | The protocol. |\n| `atomos-wayland-server` | The server's wire. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n| `performance.time-behaviour`, `performance.capacity` | a | b |\n| `performance.resource-utilisation` | a | b |\n| `compatibility` | a | b |\n| `interaction` | a | b |\n| `reliability` | a | b |\n| `security` | a | b |\n| `maintainability` | a | b |\n| `flexibility` | a | b |\n| `safety` | a | b |\n| `integrity` | a | b |\n| `concurrency` | a | b |\n| `endurance` | a | b |\n| `localisation` | a | b |\n| `reproducibility` | a | b |\n",
+            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-config` | The configuration. |\n| `atomos-desktop-kit` | The app kit. |\n| `atomos-dyndns` | The address's record. |\n| `atomos-engine` | The planner. |\n| `atomos-epoch` | The epochs. |\n| `atomos-hardware` | The processor's level. |\n| `atomos-keyring` | The open vault. |\n| `atomos-login` | The login daemon. |\n| `atomos-modules` | The modules. |\n| `atomos-program-manifest` | The programs' manifests. |\n| `atomos-programs` | The programs. |\n| `atomos-secret` | The secrets. |\n| `atomos-terminal-text` | Text as a terminal shows it. |\n| `atomos-wayland` | The protocol. |\n| `atomos-wayland-protocols` | The protocols. |\n| `atomos-wayland-server` | The server's wire. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n| `performance.time-behaviour`, `performance.capacity` | a | b |\n| `performance.resource-utilisation` | a | b |\n| `compatibility` | a | b |\n| `interaction` | a | b |\n| `reliability` | a | b |\n| `security` | a | b |\n| `maintainability` | a | b |\n| `flexibility` | a | b |\n| `safety` | a | b |\n| `integrity` | a | b |\n| `concurrency` | a | b |\n| `endurance` | a | b |\n| `localisation` | a | b |\n| `reproducibility` | a | b |\n",
         ),
         (
             "Cargo.toml",
-            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-hardware\", \"crates/atomos-secret\", \"crates/atomos-wayland\", \"crates/atomos-wayland-server\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n\n[profile.dev]\ndebug = \"line-tables-only\"\n",
+            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-config\", \"crates/atomos-desktop-kit\", \"crates/atomos-dyndns\", \"crates/atomos-engine\", \"crates/atomos-epoch\", \"crates/atomos-hardware\", \"crates/atomos-keyring\", \"crates/atomos-login\", \"crates/atomos-modules\", \"crates/atomos-program-manifest\", \"crates/atomos-programs\", \"crates/atomos-secret\", \"crates/atomos-terminal-text\", \"crates/atomos-wayland\", \"crates/atomos-wayland-protocols\", \"crates/atomos-wayland-server\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n\n[workspace.lints.rust]\nunsafe_code = \"forbid\"\n\n[profile.dev]\ndebug = \"line-tables-only\"\n",
         ),
         (
             "crates/atomos-alpha/Cargo.toml",
@@ -190,7 +260,7 @@ pub(crate) fn workspace(root: &Path) {
         // The table of programs the release set takes the Desktop's from:
         // none, for the fixture builds no image.
         (
-            "crates/atomos-programs/programs.tsv",
+            "crates/atomos-programs/data/programs.tsv",
             "# The fixture's programs: none an image carries.\n",
         ),
         ("fuzz/Cargo.toml", crate::conformant_fixture::FUZZ),
@@ -201,10 +271,14 @@ pub(crate) fn workspace(root: &Path) {
         (
             "ci/dependency-direction.tsv",
             "# The fixture's crates, none depending on another.\n# kind: data\n\
-             # columns:\tcrate\t[links:]\twhy\natomos-alpha\ta leaf\natomos-cli\ta leaf\n\
-             atomos-epoch\ta leaf\natomos-hardware\ta leaf\natomos-secret\ta leaf\n\
-             atomos-wayland\ta leaf\natomos-wayland-server\ta leaf\n\
-             atomos-xtask\ta leaf\n",
+             # columns:\tcrate\t[links:]\twhy\natomos-alpha\ta leaf\natomos-cli\ta leaf\natomos-config\ta leaf\n\
+             atomos-desktop-kit\ta leaf\natomos-dyndns\ta leaf\n\
+             atomos-engine\ta leaf\natomos-epoch\ta leaf\natomos-hardware\ta leaf\n\
+             atomos-keyring\ta leaf\natomos-login\ta leaf\natomos-modules\ta leaf\n\
+             atomos-program-manifest\ta leaf\natomos-programs\ta leaf\n\
+             atomos-secret\ta leaf\natomos-terminal-text\ta leaf\n\
+             atomos-wayland\ta leaf\natomos-wayland-protocols\ta leaf\n\
+             atomos-wayland-server\ta leaf\natomos-xtask\ta leaf\n",
         ),
         // No crate links the program's library (\u{a7}5d rule 4): the list of
         // older edges, its header alone.
@@ -220,6 +294,7 @@ pub(crate) fn workspace(root: &Path) {
     }
     hardware(root);
     wayland(root);
+    made_members(root);
     test_kinds(root);
     locked(root);
     features(root);

@@ -21,7 +21,7 @@
 # regenerate`, atomos_ci::release::set): the command line, the package the
 # Debian package is (decision 0069); the programs the one table of programs
 # puts beside it and the atomos Desktop's, each with its profile
-# (crates/atomos-programs/programs.tsv); and the tools the release is made
+# (crates/atomos-programs/data/programs.tsv); and the tools the release is made
 # with (each package that declares host = "release-tool"). `cargo xtask
 # release programs` builds exactly this set, and the deps stage fails a
 # commit whose file is not what the driver derives: so the set read here
@@ -67,7 +67,7 @@ release_set() {
 #
 #   . ci/release-flags.sh; release_tested_programs <checkout>
 release_tested_programs() {
-    local table="$1/crates/atomos-programs/programs.tsv" program package directory profile set
+    local table="$1/crates/atomos-programs/data/programs.tsv" program package directory profile set
     if [ ! -r "$table" ]; then
         echo "release_tested_programs: the table of programs $table cannot be read" >&2
         return 1

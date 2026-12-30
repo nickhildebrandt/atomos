@@ -172,7 +172,7 @@ impl Repository {
             // The table of programs the release set takes the Desktop's
             // from: none, for the fixture builds no image.
             (
-                "crates/atomos-programs/programs.tsv",
+                "crates/atomos-programs/data/programs.tsv",
                 "# The fixture's programs: none an image carries.\n",
             ),
             (
