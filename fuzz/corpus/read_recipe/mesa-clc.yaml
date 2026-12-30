@@ -87,6 +87,8 @@ inputs:
     verified_in: ["meson.build:2085-2103"]
   - link: spirv-tools
     verified_in: ["meson.build:2105-2114"]
+  - run: ninja
+    verified_in: ["meson.build:4-9"]
 profile:
   # Tuning row (M24.55): meson's release configuration, the plan's
   # buildtype release, under which Mesa's own b_ndebug=if-release

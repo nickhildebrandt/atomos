@@ -914,7 +914,8 @@ fn setting(
     results: &Path,
     distances: BTreeMap<String, usize>,
 ) -> Result<Setting, Error> {
-    let machine = crate::machine::measured(&crate::machine::Told::from_environment())?;
+    let machine =
+        crate::machine::measured(&atomos_syscall_process::machine::Told::from_environment())?;
     let history = crate::history::Places::from_environment().directory(&machine.key)?;
     let times = root
         .join("target/test-times")

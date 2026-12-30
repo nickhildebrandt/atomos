@@ -159,6 +159,8 @@ inputs:
     verified_in: ["meson.build:1877-1882"]
   - run: mesa-clc
     verified_in: ["meson.build:1047-1050"]
+  - run: ninja
+    verified_in: ["meson.build:4-9"]
 profile:
   # Tuning row (M24.55): meson's release configuration, the plan's
   # buildtype release -- optimization 3, and its own b_ndebug=if-release
