@@ -32,6 +32,31 @@ atomos links it. Every file atomos changed carries, as section 2(a) of that
 licence asks, a notice that it was changed and the date; the list below
 marks each changed file.
 
+## What atomos changed
+
+It is fish 4.10.0's `fallback` crate under atomos's name, its items named by
+atomos's rules (C-NAMES-1), each renamed item in `## Names`; its errors
+typed (§6); and what else changed, each file's line in `## Files` says.
+
+## Changes taken
+
+- `fish-shell` issue 2652 -> `src/lib.rs` -- the emoji presentation selector VS16 counted as width 1 so sums work
+- `fish-shell` issue 4539 -> `src/lib.rs` -- the width of emoji made configurable, since terminals disagree on it
+- `fish-shell` issue 8275 -> `src/lib.rs` -- the Fitzpatrick emoji modifiers counted as width 0
+
+## Upstream tests
+
+- `fish-shell:crates/fallback/src/lib.rs` -> `src/lib.rs` -- its unit tests, kept beside the code they test; a renamed one in `## Names`
+- `fish-shell` documentation examples: 0 -- upstream has none in these files
+
+## Names
+
+- `fish-shell:crates/fallback/src/lib.rs` `fish_wcswidth_canonicalizing` -> `src/lib.rs` `fish_wcswidth_canonicalising`
+
+## Not taken
+
+None.
+
 ## Files
 
-- `fish-shell:crates/fallback/src/lib.rs` -> `src/lib.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:crates/fallback/src/lib.rs` -> `src/lib.rs` -- unchanged but for names and format

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/threads/debounce.rs`; its test's wait bound one
+//! of the Shell's named test bounds.
+
 use super::ThreadPool;
 use crate::fd_monitor::FdEventSignaller;
 use crate::fd_readable_set;

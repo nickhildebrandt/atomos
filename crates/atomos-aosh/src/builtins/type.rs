@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/type.rs`; its names by atomos's rules,
+//! the message catalogue's look-up cut, English only, its panic cut, its search
+//! split by concern and tests added.
+//!
 //! The `type` builtin: how each name would be read as a command -- a
 //! function, a builtin, an implicit `cd` or a program of `PATH`
 //! (`doc_src/cmds/type.rst`).

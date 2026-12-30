@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29: the module is
 // split by what it holds (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/history/mod.rs`; the history module split into a
+//! store, an item and a search, and the module documented.
+//!
 //! The history of commands, shared by every session of one person:
 //!
 //! 1. Its file is only appended to: what is written is never changed.

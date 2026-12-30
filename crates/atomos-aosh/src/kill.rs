@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/kill.rs`; a poisoned lock taken over, its items
+//! documented and its tests named by what they show.
+//!
 //! The killring.
 //!
 //! Works like the killring in emacs and readline. The killring is cut and paste with a memory of

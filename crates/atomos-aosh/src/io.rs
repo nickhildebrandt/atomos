@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/io.rs`; the streams' error fields named by
+//! atomos's rules.
+
 use crate::{
     builtins::{STATUS_CMD_ERROR, STATUS_CMD_OK, STATUS_READ_TOO_MUCH},
     fd_monitor::{Callback, FdMonitor, FdMonitorItemId},
@@ -606,7 +609,8 @@ impl IoChain {
                             }
                             // If opening a file fails, insert a closed FD instead of the file redirection
                             // and return false. This lets execution potentially recover and at least gives
-                            // the shell a chance to gracefully regain control of the shell (see #7038).
+                            // the shell a chance to gracefully regain control of the shell (see
+                            // fish-shell issue 7038).
                             if spec.mode != RedirectionMode::TryInput {
                                 self.push(Arc::new(IoClose::new(spec.fd)));
                                 have_error = true;

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/printf/src/printf_impl.rs`; wide strings
+//! always formatted, the standard `matches!` in place of the `assert_matches`
+//! crate and its examples' crate paths renamed.
+
 /** Rust printf implementation, based on musl. */
 use super::arg::Arg;
 use super::fmt_fp::format_float;

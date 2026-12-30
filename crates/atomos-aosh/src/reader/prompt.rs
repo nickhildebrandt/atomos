@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/reader.rs`; split from the reader by
+//! concern, its items documented and its tests added.
+//!
 //! The prompts and the terminal's title: running `fish_prompt`,
 //! `fish_right_prompt`, `fish_mode_prompt` and `fish_title`.
 
@@ -107,7 +110,7 @@ pub fn reader_write_title(
     out.reset_text_face();
 
     if reset_cursor_position && written {
-        // Put the cursor back at the beginning of the line (fish issue 2453).
+        // Put the cursor back at the beginning of the line (fish-shell issue 2453).
         out.write_bytes(b"\r");
     }
 }
@@ -207,16 +210,16 @@ impl Reader<'_> {
         }
 
         // Write the screen title. Do not reset the cursor position: exec_prompt is called when there
-        // may still be output on the line from the previous command (#2499) and we need our PROMPT_SP
-        // hack to work.
+        // may still be output on the line from the previous command (fish-shell issue 2499) and we
+        // need our PROMPT_SP hack to work.
         reader_write_title(L!(""), self.parser, false);
 
         // Reap jobs but do NOT trigger a repaint.
         // This is to prevent infinite loops in case a job from the prompt triggers a repaint.
-        // See #9796.
+        // See fish-shell issue 9796.
         job_reap(self.parser, true, None);
 
-        // Some prompt may have requested an exit (#8033).
+        // Some prompt may have requested an exit (fish-shell issue 8033).
         let exit_current_script = self.parser.libdata().exit_current_script;
         self.exit_loop_requested |= exit_current_script;
         self.parser.libdata_mut().exit_current_script = false;

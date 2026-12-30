@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/iothreads.rs`; its items documented and a
+//! test of the signaller added.
+//!
 //! A thread pool for handling operations related to the interactive reader
 //! which might block, such as file I/O or completions.
 

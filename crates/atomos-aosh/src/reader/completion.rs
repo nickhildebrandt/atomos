@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/reader.rs`; the tab completion split from
+//! the reader, its long functions split into helpers, without `unwrap`, and
+//! tested.
+//!
 //! Tab completion: computing completions and applying one to the command line.
 
 use std::{borrow::Cow, cell::LazyCell, ops::Range};
@@ -44,7 +48,8 @@ pub(super) fn try_expand_wildcard(
     /// If expansion would exceed this many results, beep and do nothing.
     const TAB_COMPLETE_WILDCARD_MAX_EXPANSION: usize = 256;
 
-    // Hacky from #8593: only expand if there are wildcards in the "current path component."
+    // Hacky from fish-shell issue 8593: only expand if there are wildcards in the "current path
+    // component."
     // Find the "current path component" by looking for an unescaped slash before and after
     // our position.
     // This is quite naive; for example it mishandles brackets.
@@ -369,7 +374,7 @@ impl CompletionApplication<'_> {
 
             // If the token is reported as unquoted, but ends with a (unescaped) quote, and we can
             // modify the command line, then delete the trailing quote so that we can insert within
-            // the quotes instead of after them. See issue #552.
+            // the quotes instead of after them. See fish-shell issue 552.
             if quote.is_none() && !append_only && cursor_pos > 0 {
                 // The entire token is reported as unquoted...see if the last character is an
                 // unescaped quote.
@@ -496,7 +501,7 @@ impl Reader<'_> {
         token_range.end += cmdsub_range.start;
 
         // Check if we have a wildcard within this string; if so we first attempt to expand the
-        // wildcard; if that succeeds we don't then apply user completions (#8593).
+        // wildcard; if that succeeds we don't then apply user completions (fish-shell issue 8593).
         let mut wc_expanded = WString::new();
         match try_expand_wildcard(
             self.parser,
@@ -969,7 +974,7 @@ mod tests {
         validate(parser, "foo^", "bar", replaces_token, false, "bar ^");
         validate(parser, "'foo^", "bar", replaces_token, false, "bar ^");
 
-        // See #6130.
+        // See fish-shell issue 6130.
         validate(parser, ": (:^ ''", "", plain, false, ": (: ^''");
 
         // Completion inside quotes should not escape.
@@ -982,7 +987,8 @@ mod tests {
             "'fobar baz^o'",
         );
 
-        // Regression test for the case where the cursor is just before the closing quote (#12981).
+        // Regression test for the case where the cursor is just before the closing quote
+        // (fish-shell issue 12981).
         validate(
             parser,
             "'foo^'",

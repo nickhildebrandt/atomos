@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/bind.rs`; split by concern without
+//! `unwrap`, `assert!` or `panic!`, its names by atomos's rules and its tests
+//! added.
+//!
 //! The `bind` builtin: adds, lists and erases key bindings by mode and
 //! level (preset or user), and lists the named keys, the special input
 //! functions and the modes (`doc_src/cmds/bind.rst`).

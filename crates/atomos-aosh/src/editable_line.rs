@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/editable_line.rs`; its fields kept private behind
+//! accessors, its names by atomos's rules and its items documented.
+//!
 //! The editable command line: its text, its syntax highlighting, its cursor and the undo and redo
 //! history of its edits. It is a module of its own because the reader's command line and the
 //! pager's search field both are such a line, and the abbreviation tests apply edits the same way.

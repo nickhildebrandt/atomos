@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/re.rs`; its items documented and its tests named
+//! by what they show.
+//!
 //! Helpers for the regular expressions of PCRE2 the Shell builds: a
 //! pattern anchored at both ends, and a text as the code units PCRE2's
 //! 32-bit interface reads.

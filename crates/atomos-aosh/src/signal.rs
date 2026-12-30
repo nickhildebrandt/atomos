@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/signal.rs`; the message catalogue's look-up and
+//! every other platform's code cut; English only.
+
 use crate::event::{enqueue_signal, is_signal_observed};
 use crate::prelude::*;
 use crate::reader::{signal_safe_reader_handle_sigint, signal_safe_reader_set_exit_signal};
@@ -62,7 +65,7 @@ pub fn signal_check_cancel() -> i32 {
 }
 
 /// The single signal handler. By centralizing signal handling we ensure that we can never install
-/// the "wrong" signal handler (see #5969).
+/// the "wrong" signal handler (see fish-shell issue 5969).
 extern "C" fn fish_signal_handler(
     sig: i32,
     _info: *mut libc::siginfo_t,
@@ -272,7 +275,7 @@ pub static SIGNALS_TO_DEFAULT: LazyLock<libc::sigset_t> = LazyLock::new(|| {
     unsafe { set.assume_init() }
 });
 
-/// Ensure we did not inherit any blocked signals. See issue #3964.
+/// Ensure we did not inherit any blocked signals. See fish-shell issue 3964.
 pub fn signal_unblock_all() {
     sigprocmask(SigmaskHow::SIG_SETMASK, Some(&SigSet::empty()), None).unwrap();
 }
