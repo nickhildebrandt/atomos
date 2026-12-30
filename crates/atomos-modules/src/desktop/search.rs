@@ -15,7 +15,6 @@ use super::{
     FEED_MEMORY, FEEDS, FEEDS_PER_PERSON, ID, SEARCH_BUS_FILE, SEARCH_BUS_NAME, SEARCH_ENTRY,
     SEARCH_FEED_NAME, SEARCH_FEED_SOCKET, SEARCH_UNIT_NAME,
 };
-use crate::account::{self, Account};
 use crate::systemd::person::{self, Starter, Unit};
 use crate::systemd::{self, Accepting, Address, Answers, Service};
 use crate::systemfile::{self, SystemFile};
@@ -141,10 +140,6 @@ pub fn search_entry() -> String {
 /// the system's, and the search service's, a unit of `person`'s service
 /// manager.
 pub(super) fn search_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::SEARCH_FEED),
-    )?;
     systemd::install(build.image, ID, &search_feed())?;
     person::install(
         build.image,

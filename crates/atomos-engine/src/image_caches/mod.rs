@@ -52,7 +52,7 @@ pub mod catalogue;
 mod mime;
 mod view;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 // Every unit with `ConditionNeedsUpdate=` an image may hold, with why its
 // work is in the image once the stamps say it is done: the list the image's
@@ -113,12 +113,6 @@ const ACCOUNTS: [&str; 3] = [
     "/usr/lib/sysusers.d",
 ];
 
-/// The image's users.
-const PASSWD: &str = "/etc/passwd";
-
-/// The image's groups.
-const GROUP: &str = "/etc/group";
-
 /// Why the caches could not be made.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -166,6 +160,10 @@ pub enum Error {
         /// What is there.
         path: String,
     },
+    /// The image's account databases, which the accounts a `sysusers.d`
+    /// file names are held to, do not read.
+    #[error("the image's account databases do not read; correct or remove the line")]
+    Accounts(#[source] Box<atomos_accounts::tables::Unread>),
     /// An account a `sysusers.d` file names that the image does not hold,
     /// which `systemd-sysusers` would make at a start but for the stamps.
     #[error(
@@ -313,40 +311,6 @@ fn needing_updates(tree: &Rootfs) -> Result<Vec<(String, String)>, Error> {
     Ok(found)
 }
 
-/// An image's accounts: its users by name, and its groups by name with
-/// their members.
-type Accounts = (BTreeSet<String>, BTreeMap<String, BTreeSet<String>>);
-
-/// The accounts the image holds, by name: `/etc/passwd`'s users, and
-/// `/etc/group`'s groups with their members.
-fn accounts(tree: &Rootfs) -> Result<Accounts, Error> {
-    let view = View::of(tree, &[PASSWD.to_owned(), GROUP.to_owned()], &[])?;
-    let lines = |path: &str| -> Vec<Vec<String>> {
-        String::from_utf8_lossy(view.read(path).unwrap_or_default())
-            .lines()
-            .map(|line| line.split(':').map(str::to_owned).collect())
-            .collect()
-    };
-    let users = lines(PASSWD)
-        .into_iter()
-        .filter_map(|fields| fields.into_iter().next())
-        .collect();
-    let groups = lines(GROUP)
-        .into_iter()
-        .filter_map(|fields| {
-            let members = fields.get(3).map_or_default(|members| {
-                members
-                    .split(',')
-                    .filter(|member| !member.is_empty())
-                    .map(str::to_owned)
-                    .collect()
-            });
-            Some((fields.into_iter().next()?, members))
-        })
-        .collect();
-    Ok((users, groups))
-}
-
 /// The fields of a line of a `sysusers.d` file: split at blanks, a field
 /// in double or single quotes whole, as `extract_first_word` reads them.
 fn fields(line: &str) -> Vec<String> {
@@ -373,8 +337,8 @@ fn fields(line: &str) -> Vec<String> {
 /// stamps keep from running. A file is read as systemd reads the
 /// directories -- a name in an earlier one hides the same name in a later
 /// one, a link to `/dev/null` masks it -- and its lines that make an
-/// account (`u`, `g`, `m`) are each held to `/etc/passwd` and `/etc/group`;
-/// `r` makes none.
+/// account (`u`, `g`, `m`) are each held to `/etc/passwd` and `/etc/group`,
+/// as their one reader reads them (decision 0290); `r` makes none.
 fn every_account_is_made(tree: &Rootfs) -> Result<(), Error> {
     let directories = ACCOUNTS.map(str::to_owned);
     let view = View::of(tree, &[], &directories)?;
@@ -391,7 +355,11 @@ fn every_account_is_made(tree: &Rootfs) -> Result<(), Error> {
             }
         }
     }
-    let (users, groups) = accounts(tree)?;
+    let accounts = tree
+        .accounts()
+        .map_err(|unread| Error::Accounts(Box::new(unread)))?;
+    let user = |name: &str| accounts.user(name).is_some();
+    let group = |name: &str| accounts.group(name).is_some();
     for path in files.values() {
         let Some(text) = view.read(path) else {
             continue;
@@ -416,18 +384,17 @@ fn every_account_is_made(tree: &Rootfs) -> Result<(), Error> {
                     // A user of no group named by its id gets a group of
                     // its own name.
                     let own_group = !field(2).contains(':');
-                    let made =
-                        users.contains(field(1)) && (!own_group || groups.contains_key(field(1)));
+                    let made = user(field(1)) && (!own_group || group(field(1)));
                     (field(1), !made)
                 }
-                Some('g') => (field(1), !groups.contains_key(field(1))),
+                Some('g') => (field(1), !group(field(1))),
                 // A member it would make too, where it is missing.
                 Some('m') => (
                     field(1),
-                    !(users.contains(field(1))
-                        && groups
-                            .get(field(2))
-                            .is_some_and(|members| members.contains(field(1)))),
+                    !(user(field(1))
+                        && accounts
+                            .group(field(2))
+                            .is_some_and(|entry| entry.members().any(|member| member == field(1)))),
                 ),
                 Some('r') => continue,
                 _ => return Err(unread("a line systemd-sysusers does not read")),
@@ -1116,6 +1083,25 @@ pub(crate) mod tests {
         tree.write("/etc/group", b"wheel:x:0:\n", 0o644)
             .expect("written");
         made(&mut tree).expect("made");
+        // Databases with a line that is no entry are refused whole: an
+        // account the C library reads past is neither made nor missing.
+        let mut tree = finished();
+        accounts(&mut tree);
+        sysusers(
+            &mut tree,
+            "/usr/lib/sysusers.d/root.conf",
+            "u root 0 \"Super User\" /root\n",
+        );
+        tree.write("/etc/passwd", b"root:x:0:0:root:/root\n", 0o644)
+            .expect("written");
+        let refused = made(&mut tree).expect_err("refused");
+        assert!(
+            matches!(&refused, Error::Accounts(unread) if matches!(
+                **unread,
+                atomos_accounts::tables::Unread::Entry { file: atomos_accounts::tables::PASSWD, .. }
+            )),
+            "{refused:?}"
+        );
         // A file of another kind beside them is no configuration.
         let mut tree = finished();
         sysusers(&mut tree, "/usr/lib/sysusers.d/README", "u polkitd -\n");
