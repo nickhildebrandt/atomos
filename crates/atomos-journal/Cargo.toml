@@ -34,6 +34,11 @@ thiserror = { workspace = true }
 # A file's identity and an entry's sequence and boot, as journalctl prints
 # them, in the reader's tests.
 atomos-hexadecimal = { workspace = true }
+# A native datagram an entry is said in, read back by the one reader of
+# its framing, the Journal Export Format's, in the entry's tests; and
+# journalctl's export of what journald took, in its oracles' (roadmap
+# M7.114).
+atomos-journal-export = { workspace = true }
 # Journal files journald wrote (systemd 257.13), which the reader is held
 # to; and the harness's named durations (§5d rule 35): how long journald,
 # started by the oracle, has to come up.
