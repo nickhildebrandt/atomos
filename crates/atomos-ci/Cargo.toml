@@ -153,6 +153,10 @@ atomos-syscall-process = { workspace = true }
 # value on a line -- the one form of another's text (§6b) -- and read back:
 # a pure leaf, so that the driver still builds while the product does not.
 atomos-terminal-text = { workspace = true }
+# Where a QEMU test's workspaces lie, said to a script by `cargo xtask
+# workspaces` from the one place the harness makes them by (roadmap
+# M0.550): a leaf on atomos-checksum.
+atomos-test-workspaces = { workspace = true }
 # The answer line every test daemon says of a claim, read by its one
 # definition: the claims a run's machine tests kept in their records,
 # counted and held to their consoles (`cargo xtask claims`, roadmap
