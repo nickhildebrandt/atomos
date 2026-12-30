@@ -18,6 +18,8 @@ mod conformant_fixture;
 mod deps_fixture;
 #[path = "ci/fixture_texts.rs"]
 mod fixture_texts;
+#[path = "ci/inputs.rs"]
+mod inputs;
 #[path = "ci/judging.rs"]
 mod judging;
 #[path = "ci/landing.rs"]
@@ -105,11 +107,13 @@ case " $FIXTURE_KEEPS " in *" $stage "*)
     mkdir -p "$ATOMOS_CI_HISTORY" && printf '1\tcommit\ta\t1.0\tok\t%s\n' "$stage" >> "$ATOMOS_CI_HISTORY/acceptance-commit.tsv" ;;
 esac
 if [ "$stage" = clippy ] && [ -n "$FIXTURE_FAIL_AFTER$FIXTURE_FAIL_AFTER_ENDED" ]; then
-    # Failed once the file named is there or the run's events say the job
-    # named ended, within a minute: 3000 looks of 20 ms, 3 where it never came.
+    # Failed once each of what is named holds -- the file named is there,
+    # the run's events say the job named ended -- within a minute: 3000
+    # looks of 20 ms, 3 where it never came.
     for _ in $(seq 3000); do
-        { [ -e "$FIXTURE_FAIL_AFTER" ] || grep -qsF "{\"event\":\"ended\",\"job\":\"$FIXTURE_FAIL_AFTER_ENDED\"" \
-            "$ATOMOS_CI_RUN/events.jsonl"; } && { echo "  FAIL  clippy: as the test asked"; exit 1; }
+        { [ -z "$FIXTURE_FAIL_AFTER" ] || [ -e "$FIXTURE_FAIL_AFTER" ]; } \
+            && { [ -z "$FIXTURE_FAIL_AFTER_ENDED" ] || grep -qsF "{\"event\":\"ended\",\"job\":\"$FIXTURE_FAIL_AFTER_ENDED\"" \
+                "$ATOMOS_CI_RUN/events.jsonl"; } && { echo "  FAIL  clippy: as the test asked"; exit 1; }
         sleep 0.02
     done
     exit 3
@@ -1334,150 +1338,43 @@ fn a_skip_ends_in_four_and_in_one_where_the_run_is_strict() {
     );
 }
 
-/// Verifies: REQ-CI-601. Technique: partition (each writer mode, the empty
-/// value at its boundary). Oracle: specification (CONTRIBUTING §5d rule 32:
-/// a golden is blessed by a person's command, never by a gate).
-/// A stage that would write what it judges under a caller's writer mode
-/// still fails on a planted difference, and the golden stays as planted.
-#[test]
-fn a_writer_mode_of_the_caller_s_reaches_no_job_and_a_planted_difference_still_fails() {
-    for (name, value) in [
-        ("ATOMOS_BLESS", "1"),
-        ("ATOMOS_BLESS", ""),
-        ("ATOMOS_COVERAGE_GAPS", "write"),
-    ] {
-        let fixture = Fixture::new(TOOLS);
-        fixture.write("ci/golden.txt", "kept\n");
-        fixture.told(&[("JUDGES", "clippy")]);
-        let said = fixture.xtask(&["ci", "clippy"], &[(name, value)]);
-        assert_eq!(said.code, Some(1), "{name}={value:?}: {said:?}");
-        let all = said.all();
-        assert!(all.contains("FAIL  clippy: the golden differs"), "{all}");
-        assert!(
-            all.contains(&format!("{name}  handed to no job: ")),
-            "{all}"
-        );
-        assert_eq!(
-            std::fs::read_to_string(fixture.root().join("ci/golden.txt")).expect("read"),
-            "kept\n",
-            "{name}={value:?}"
-        );
-    }
-}
-
-/// Verifies: REQ-CI-601. Technique: partition (an input, a writer mode,
-/// another variable of the project's own). Oracle: specification (the
-/// driver's list of inputs, `atomos_ci::inputs::INPUTS`).
-/// A job's variables of the project's own are exactly the caller's inputs
-/// and what the driver hands every job itself; the plan says each of the
-/// caller's.
-#[test]
-fn a_job_is_handed_the_caller_s_inputs_and_the_driver_s_own_and_nothing_else() {
-    let fixture = Fixture::new(TOOLS);
-    fixture.told(&[("LISTS", "clippy")]);
-    let said = fixture.xtask(
-        &["ci", "clippy"],
-        &[
-            ("ATOMOS_PROPTEST_CASES", "16"),
-            ("ATOMOS_CACHE_SIZE", "80GB"),
-            ("ATOMOS_BLESS", "1"),
-        ],
-    );
-    assert_eq!(said.code, Some(0), "{said:?}");
-    let all = said.all();
-    // The advisories' copy is the driver's own too, handed where the
-    // machine holds a current one (`atomos_ci::snapshot`, whose own tests
-    // hold it): left out here, as a machine has it or not.
-    let own: Vec<&str> = all
-        .lines()
-        .find_map(|line| line.strip_prefix("the job's own: "))
-        .unwrap_or_else(|| panic!("the job's own variables said: {all}"))
-        .split_whitespace()
-        .filter(|name| *name != "ATOMOS_CI_ADVISORY_DB")
-        .collect();
-    assert_eq!(
-        own,
-        [
-            "ATOMOS_CI_DIVISION",
-            "ATOMOS_CI_DRIVER",
-            "ATOMOS_CI_EXPORTED",
-            "ATOMOS_CI_HISTORY",
-            "ATOMOS_CI_JOBSERVER",
-            "ATOMOS_CI_JOB_CORES",
-            "ATOMOS_CI_KEPT",
-            "ATOMOS_CI_LEFT_OUT",
-            "ATOMOS_CI_LEFT_OUT_ROWS",
-            "ATOMOS_CI_PART",
-            "ATOMOS_CI_RECORDS",
-            "ATOMOS_CI_RUN",
-            "ATOMOS_CI_SKIPS",
-            "ATOMOS_CI_STRICT",
-            "ATOMOS_CI_TIER",
-            "ATOMOS_CI_TREE",
-            "ATOMOS_FIXTURE_DIRTY",
-            "ATOMOS_FIXTURE_REVISION",
-            "ATOMOS_PROPTEST_CASES"
-        ],
-        "{all}"
-    );
-    for line in [
-        "ATOMOS_PROPTEST_CASES=16  how many cases each property test tries in a stage of \
-         ci/legacy.sh (default: 256)",
-        "set for a machine given more time, or less, for the property tests",
-        "ATOMOS_BLESS  handed to no job: a test it reaches would write its golden and pass",
-        "ATOMOS_CACHE_SIZE  handed to no job: no input of a run's",
-    ] {
-        assert!(all.contains(line), "{line}: {all}");
-    }
-}
-
-/// Verifies: REQ-CI-601. Technique: state transition (the list of gaps
-/// written by the one command that writes it, refused with anything a gate
-/// runs). Oracle: specification (the brief's "a person's explicit command
-/// outside the gate").
-#[test]
-fn the_list_of_gaps_is_written_by_the_coverage_stage_named_alone_and_by_no_gate() {
-    let fixture = Fixture::new(TOOLS);
-    fixture.write("ci/golden.txt", "kept\n");
-    fixture.told(&[("JUDGES", "coverage")]);
-    let plan = fixture.xtask(&["ci", "--plan", "coverage", "--write-gaps"], &[]);
-    assert_eq!(plan.code, Some(0), "{plan:?}");
-    assert!(
-        plan.output
-            .contains("ATOMOS_COVERAGE_GAPS=write bash ci/legacy.sh coverage"),
-        "{plan:?}"
-    );
-    let said = fixture.xtask(&["ci", "coverage", "--write-gaps"], &[]);
-    assert_eq!(said.code, Some(0), "{said:?}");
-    assert_eq!(
-        std::fs::read_to_string(fixture.root().join("ci/golden.txt")).expect("read"),
-        "made\n"
-    );
-    for refused in [
-        &["ci", "--write-gaps", "--tier", "feature"][..],
-        &["ci", "--write-gaps", "--tier", "feature", "coverage"],
-        &["ci", "--write-gaps", "coverage", "deps"],
-        &["ci", "--write-gaps"],
-        &["ci", "commit", "message", "--write-gaps"],
-    ] {
-        let said = fixture.xtask(refused, &[]);
-        assert_eq!(said.code, Some(3), "{refused:?}: {said:?}");
-        assert!(
-            said.errors.contains(
-                "--write-gaps writes the list of gaps from the coverage stage named alone"
-            ),
-            "{said:?}"
-        );
-    }
-}
+/// A `cargo` that runs the test's own, `@CARGO@`, and once a `cargo
+/// clippy` has ended makes the file `@ENDED@` -- deaf to the driver's
+/// request to end from then on, so that the file never stands for a job
+/// the driver ended. The driver's other cargo calls, the contract's
+/// `cargo metadata`, make none.
+const ENDING: &str = "#!/bin/bash\n\
+    \"@CARGO@\" \"$@\"\n\
+    status=$?\n\
+    trap '' TERM\n\
+    if [ \"$1\" = clippy ]; then : >\"@ENDED@\"; fi\n\
+    exit \"$status\"\n";
 
 #[test]
 fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
     let fixture = Fixture::new(TOOLS);
     fixture.audited();
-    // Failed after the stage's own job ended: one cancelled keeps no stage.
-    fixture.told(&[("FAIL_AFTER_ENDED", "clippy/sanitizer-targets")]);
-    let said = fixture.xtask(&["ci", "clippy", "contract"], &[]);
+    // The script's clippy fails once the stage's other jobs have ended --
+    // the protocol code's own cargo in a directory of its own, and the
+    // sanitizers' targets' check: they run side by side, and a stage is
+    // kept only once each of its jobs ended; one cancelled keeps none.
+    let ended = fixture.directory.path().join("protocol-checked");
+    let cargo = fixture.directory.path().join("ending-cargo");
+    let own = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    atomos_testkit::executable::write(
+        &cargo,
+        ENDING
+            .replace("@CARGO@", &own)
+            .replace("@ENDED@", &ended.display().to_string()),
+        0o755,
+    );
+    let ended = ended.display().to_string();
+    fixture.told(&[
+        ("FAIL_AFTER", ended.as_str()),
+        ("FAIL_AFTER_ENDED", "clippy/sanitizer-targets"),
+    ]);
+    let cargo = cargo.display().to_string();
+    let said = fixture.xtask(&["ci", "clippy", "contract"], &[("CARGO", cargo.as_str())]);
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(all.contains("FAIL  clippy: as the test asked"), "{all}");
@@ -2178,11 +2075,13 @@ fn sleeping(
             .flatten()
             .flatten()
             .any(|run| {
-                ["contract-cryptography.log", "contract-suites.log"]
-                    .iter()
-                    .all(|log| {
-                        std::fs::metadata(run.path().join(log)).is_ok_and(|log| log.len() > 0)
-                    })
+                [
+                    "contract-cryptography.log",
+                    "contract-suites.log",
+                    "contract-obsolete.log",
+                ]
+                .iter()
+                .all(|log| std::fs::metadata(run.path().join(log)).is_ok_and(|log| log.len() > 0))
             })
     });
     let [stage, child]: [String; 2] = read
