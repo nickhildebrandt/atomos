@@ -1,0 +1,31 @@
+[package]
+name = "atomos-journal-export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "systemd's Journal Export Format, read by one reader in both its forms -- journalctl's, the address first, and journald's forwarded, the address last -- an entry a machine's stop cut short kept by its whole fields; and a datagram of journald's native protocol read back as the one entry it holds"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Why a datagram is not one entry's whole fields, as an error of the crate's
+# own (§5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The testkit's one configuration of a property test, its failing cases kept
+# beside it (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The reader held to any input, to every cut of an export and to every
+# export written whole (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
