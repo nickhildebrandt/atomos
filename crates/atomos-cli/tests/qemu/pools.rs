@@ -4,17 +4,18 @@
 //! its early datasets opened before the vault and the rest after (Q-399);
 //! the OpenZFS its build signed loaded under Secure Boot (M19.2); its power
 //! cut and its own pool imported again without force (M19.51); a dataset
-//! its pool lost said and held, never made again (M19.68); a pool
-//! another host left imported refused (M19.52); a reboot asked while the
-//! pool is created (M19.58); a pool whose GUID cannot be kept let go, and
-//! kept at the next start (M0.358); a mirror started without a member,
-//! imported degraded and healed once it is back (Q-296); a RAIDZ2 short of
-//! a disk, absent two, absent all and back (M0.358); the journal kept
-//! on the pool across a restart of journald (Q-136); and a router's kept
-//! places, its leases and its threat zones, through a reboot; and each
-//! kind of call the backup's programs make of `zfs` answered by its OpenZFS
-//! as recorded (Q-454). And block cloning off, blocks cloned before still
-//! read and freed (Q-510, as amended on 2026-12-24). And the server's
+//! its pool lost said and held, never made again (M19.68); a pool another
+//! host left imported refused (M19.52); a reboot asked while the pool is
+//! created (M19.58); a pool whose GUID cannot be kept let go, and kept at
+//! the next start (M0.358); a mirror started without a member, imported
+//! degraded and healed once it is back (Q-296); a RAIDZ2 short of a disk,
+//! absent two, absent all and back (M0.358); the journal kept on the pool
+//! across a restart of journald (Q-136); and a router's kept places, its
+//! leases and its threat zones, through a reboot; and each kind of call the
+//! backup's programs make of `zfs` answered by its OpenZFS as recorded
+//! (Q-454). And a disk of a pool imported said in use by the refusal of a
+//! serial no disk has (M8.64). And block cloning off, blocks cloned before
+//! still read and freed (Q-510, as amended on 2026-12-24). And the server's
 //! attack round, on a start of its own (decision 0152). And its power cut
 //! at a write of its dataset said synced, which it keeps, and at a file of
 //! its ESP put back, which it keeps only synced under its name (Q-335).
@@ -61,7 +62,7 @@ use crate::acceptance::pooled::{
     LOADED, ORDINARY, a_move_s_place_taken_between_is_refused_on_openzfs,
     answers_the_backup_s_calls_as_openzfs_was_recorded, copies_measured,
     drafts::draft_writes_measured, imports_its_own_pool_after_its_power_is_cut,
-    its_pool_created_during_a_stop_is_whole_or_made_anew,
+    installer_s_refusal_held_where_zfs_is, its_pool_created_during_a_stop_is_whole_or_made_anew,
     keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep,
     keeps_its_journal_on_the_pool_across_a_restart,
     keeps_its_journal_on_the_pool_once_its_place_is_back,
@@ -325,6 +326,19 @@ fn a_pool_cut_off_at_a_write_said_synced_keeps_it_whole_and_imports_without_forc
          {SEED_VARIABLE}={seed} draws it again"
     );
     keeps_each_write_said_through_a_cut_at_it(&workspace(), further);
+}
+
+/// Verifies: M8.64. Technique: example. Oracle: observation.
+#[test]
+fn a_disk_of_a_pool_imported_is_said_in_use_by_the_refusal_of_a_serial_no_disk_has() {
+    // Roadmap M8.64, the setupserials review's finding 1 and the
+    // coordinator's ruling 1 (a): the refusal of a serial no disk has
+    // offers only a disk the admission would write over, as its exclusive
+    // open finds it -- a disk of a ZFS pool imported, which no mount table
+    // names, said in use; a disk beside it, free. The installer's own test,
+    // handed to the pooled machine and run there as root.
+    let _machines = qemu::declared(pooled(1, ORDINARY.memory));
+    installer_s_refusal_held_where_zfs_is(&workspace());
 }
 
 #[test]
