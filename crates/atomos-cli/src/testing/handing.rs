@@ -516,7 +516,7 @@ pub(super) fn vault_handed<'a>(
 /// and holds no key but the clock's -- and, standing
 /// for that provider, the secret the machine keeps its domain with, in the
 /// run's directory, which only this user reads -- each packed, as the
-/// prober reads what it is handed ([`atomos_test_world::handed`]).
+/// prober reads what it is handed ([`atomos_test_handed`]).
 pub(super) fn handed(
     run: &Path,
     carried: &Carried,
@@ -799,10 +799,7 @@ mod tests {
                 .iter()
                 .find(|(handed, _)| *handed == name)
                 .expect("handed");
-            assert_eq!(
-                file,
-                &run.join(atomos_test_world::handed::packed_name(name))
-            );
+            assert_eq!(file, &run.join(atomos_test_handed::packed_name(name)));
             std::fs::read_to_string(run.join(name)).expect("read")
         };
         assert_eq!(holds("claims"), "the claims\n");

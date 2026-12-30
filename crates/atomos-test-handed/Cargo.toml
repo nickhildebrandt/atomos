@@ -1,0 +1,34 @@
+[package]
+name = "atomos-test-handed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What a test hands a machine through QEMU's firmware configuration, packed by Zstandard on the host and unpacked in the machine within its bounds: the packed file's name and the bounds both sides read from one place"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Unpacked by the workspace's one decoder of Zstandard, Debian's libzstd
+# (decision 0039), as the prober reads a page of it at a cost that grows
+# with every page before it; its bzip2 not asked for. A crate of its own,
+# apart from atomos-test-world's line formats, so that the build program,
+# which reads those formats, links no C library for it (decision 0200).
+atomos-archive-decoder = { features = ["zstd"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A text packed as the host packs it, read back.
+atomos-archive-encoder = { features = ["zstd"], workspace = true }
+
+[lints]
+workspace = true
