@@ -184,6 +184,7 @@ fn held(
             deadline,
             opening: &atomos_ci::evidence::Opening::of(&plan, "-", None),
             record: None,
+            repeat_via: None,
         },
     )
 }
@@ -675,6 +676,44 @@ fn a_test_job_comes_out_as_its_judging_says() {
     );
 }
 
+/// Verifies: REQ-CI-6133. Technique: scenario -- a failed test job whose
+/// judging wrote a judgement with a failed test and its command. Oracle:
+/// the repeat line -- the job's end carries each failed test with its
+/// command as the judgement wrote it, which the run's summary says, and
+/// the job comes out as its program failed.
+#[test]
+fn a_failed_test_is_carried_beside_its_failed_job_with_its_command() {
+    use atomos_ci::verdict::program::{Failed, Judgement};
+    use atomos_ci::verdict::rerun::Repeat;
+    let failed = Failed {
+        krate: Some("atomos-files".to_owned()),
+        program: "window".to_owned(),
+        test: Some("closes".to_owned()),
+        repeat: Repeat::Command(
+            "cargo xtask rerun /t/ci/1-2 closes --job affected/legacy".to_owned(),
+        ),
+    };
+    let judgement = Judgement {
+        found: true,
+        quarantined: None,
+        failed: vec![failed.clone()],
+        foreign: Vec::new(),
+        not_started: Vec::new(),
+    };
+    let (_directory, _run, done) = affected_judged(
+        &atomos_json::to_string(&judgement).expect("said"),
+        true,
+        Timeout::Start.duration(),
+        false,
+    );
+    assert_eq!(
+        done[0].outcome,
+        Outcome::Failed("it ended with status 1".to_owned())
+    );
+    assert_eq!(done[0].failed, [failed]);
+    assert_eq!(done[0].not_started, Vec::<String>::new());
+}
+
 /// Verifies: REQ-CI-801. Technique: scenario -- a failed test job whose
 /// judging found one of its reds the base's. Oracle: the rule that a red
 /// of the base is said and counted and never makes a job green -- the job
@@ -716,6 +755,7 @@ fn a_red_of_the_base_is_carried_beside_its_failed_job() {
 #[test]
 fn a_program_the_run_never_started_is_carried_beside_its_failed_job() {
     use atomos_ci::verdict::program::{Failed, Judgement};
+    use atomos_ci::verdict::rerun::{NEVER_STARTED, Repeat};
     let judgement = Judgement {
         found: true,
         quarantined: None,
@@ -726,11 +766,13 @@ fn a_program_the_run_never_started_is_carried_beside_its_failed_job() {
                 krate: Some("atomos-etcd".to_owned()),
                 program: "model".to_owned(),
                 test: None,
+                repeat: Repeat::Unrepeatable(NEVER_STARTED.to_owned()),
             },
             Failed {
                 krate: None,
                 program: "/w/deps/oracle-04".to_owned(),
                 test: None,
+                repeat: Repeat::Unrepeatable(NEVER_STARTED.to_owned()),
             },
         ],
     };
@@ -891,6 +933,22 @@ fn verdict_over(log: &str) -> atomos_ci::verdict::Verdict {
     })
 }
 
+/// The tests whose failure fails the job `verdict` judged, each with how it
+/// is repeated -- of a run no longer there, by no command: what a reader of
+/// a red names them by is all these tests read.
+fn failures_judged(
+    verdict: &atomos_ci::verdict::Verdict,
+) -> Vec<atomos_ci::verdict::program::Failed> {
+    verdict.failed(&atomos_ci::verdict::rerun::Repeater::new(
+        atomos_ci::verdict::rerun::Repeating {
+            run: Path::new("/nonexistent/ci/1-2"),
+            root: Path::new("/nonexistent"),
+            job: "affected/legacy",
+            via: None,
+        },
+    ))
+}
+
 /// Verifies: REQ-CI-6115, REQ-CI-653. Technique: scenario -- the fixture's
 /// `affected` stage failing its test `closes`, run in a child of the test's
 /// own as a job's test program runs, its standard streams read as the
@@ -947,8 +1005,7 @@ fn a_fixture_s_red_is_the_test_s_to_read_and_its_job_s_log_holds_its_pass() {
     // The fixture's red, the test's to read.
     assert!(kept.contains("test closes ... FAILED\n"), "{kept}");
     let fixture = verdict_over(&kept);
-    let failed: Vec<(Option<String>, String, Option<String>)> = fixture
-        .failed()
+    let failed: Vec<(Option<String>, String, Option<String>)> = failures_judged(&fixture)
         .into_iter()
         .map(|failed| (failed.krate, failed.program, failed.test))
         .collect();
@@ -972,6 +1029,6 @@ fn a_fixture_s_red_is_the_test_s_to_read_and_its_job_s_log_holds_its_pass() {
     assert!(read.failed.is_empty(), "{log}");
     assert!(read.findings.is_empty(), "{log}");
     let job = verdict_over(&log);
-    assert!(job.failed().is_empty(), "{log}");
+    assert!(failures_judged(&job).is_empty(), "{log}");
     assert!(!job.found, "{log}");
 }

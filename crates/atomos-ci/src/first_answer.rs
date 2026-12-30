@@ -42,12 +42,14 @@
 //!    that ended the run is one the quarantine holds, the run has no answer
 //!    yet: every program runs again, as stage 2 runs them, to its end
 //!    ([`answer_of`]). Each red test is said with the command that repeats
-//!    it, on this machine, where its programs are
-//!    ([`crate::verdict::rerun::line`]): the run is kept as every run of
-//!    the driver is, `target/ci/<run>/`, its log and its programs' starts.
+//!    it, on this machine, where its programs are, as a stage's verdict
+//!    says it ([`crate::verdict::rerun::Repeater::repeated`], in the one
+//!    form [`crate::verdict::rerun::line`]), or why none does: the run is
+//!    kept as every run of the driver is, `target/ci/<run>/`, its log and
+//!    its programs' starts.
 //!    A test program past its deadline is red with the test it was running
 //!    named but no such command, which finds a test by its result line --
-//!    01-repeatline's to give.
+//!    roadmap M0.689's to give.
 //!
 //! It ends with one verdict line on standard output, which names what to
 //! run next -- stage 2 ([`STAGE_TWO`]) after a green one -- and the
@@ -674,12 +676,20 @@ pub fn held(tests: &[Judged]) -> Vec<String> {
 
 /// The failed tests of `tests` -- a judged job's, as [`verdict::judged`]
 /// judged them -- each said with what it was judged and the command that
-/// repeats it from the run `run`, whose directory is `directory`, in the
-/// repository at `root`: `--program` where its run's logs name it in more
-/// than one program. A test in quarantine fails nothing, and is passed
-/// over; a program that failed naming no test is said with its log.
+/// repeats it from the run whose directory is `directory`, in the
+/// repository at `root`, as a stage's verdict says it
+/// ([`rerun::Repeater::repeated`]): `--program` where its run's log names
+/// it in more than one program, or why no command repeats it. A test in
+/// quarantine fails nothing, and is passed over; a program that failed
+/// naming no test is said with its log.
 #[must_use]
-pub fn said_failed(tests: &[Judged], run: &str, directory: &Path, root: &Path) -> Vec<String> {
+pub fn said_failed(tests: &[Judged], directory: &Path, root: &Path) -> Vec<String> {
+    let repeater = rerun::Repeater::new(rerun::Repeating {
+        run: directory,
+        root,
+        job: TASK,
+        via: None,
+    });
     tests
         .iter()
         .filter(|test| test.outcome == "failed" && test.class != Some(Class::Quarantined))
@@ -700,19 +710,13 @@ pub fn said_failed(tests: &[Judged], run: &str, directory: &Path, root: &Path) -
                     directory.join(format!("{NAME}.log")).display()
                 );
             };
-            let chosen = matches!(
-                rerun::start_of(directory, root, name, None),
-                Err(rerun::Unfound::Programs { .. })
-            )
-            .then(|| {
-                test.target
-                    .as_ref()
-                    .map_or_else(|| test.file.clone(), ToString::to_string)
-            });
+            let repeat = match repeater.repeated(Some(name), &test.file, test.target.as_ref()) {
+                rerun::Repeat::Command(command) => format!("repeat it: {command}"),
+                unrepeatable @ rerun::Repeat::Unrepeatable(_) => unrepeatable.to_string(),
+            };
             format!(
-                "{name} of {crate_name} ({}){class}\n  repeat it: {}",
-                test.program(),
-                rerun::line(run, name, chosen.as_deref())
+                "{name} of {crate_name} ({}){class}\n  {repeat}",
+                test.program()
             )
         })
         .collect()
@@ -963,9 +967,6 @@ fn tested(
             Vec::new()
         }
     };
-    let run = directory
-        .file_name()
-        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
     let log = directory.join(format!("{NAME}.log"));
     // The tests the quarantine held, in the run that ended at its red and
     // in the whole one after it.
@@ -1053,7 +1054,7 @@ fn tested(
         if let Some(answer) = answer_of(
             !setting.ends_at_red,
             (
-                said_failed(&verdict.tests, &run, directory, root),
+                said_failed(&verdict.tests, directory, root),
                 carried.clone(),
             ),
             (passed, tally),
@@ -1698,21 +1699,56 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-6128. Technique: partition of the tests a judged
-    /// run holds -- one broken, a program failed naming none, one the
-    /// quarantine holds, one passed. Oracle: REQ-CI-6128: each red said
-    /// with its class and the command that repeats it, `--program` only
-    /// where the run's logs name the test in more than one program; one in
-    /// quarantine, or passed, is no red.
+    /// Verifies: REQ-CI-6128, REQ-CI-6133. Technique: partition of the
+    /// tests a judged run holds -- one broken whose program is the run's
+    /// build, one whose program is gone since, a program failed naming
+    /// none, one the quarantine holds, one passed. Oracle: REQ-CI-6128 and
+    /// the repeat line: each red said with its class and the command that
+    /// repeats it, as a stage's verdict says it -- the run by its path, its
+    /// job, `--program` only where the run's log names the test in more
+    /// than one program -- or why none does; one in quarantine, or passed,
+    /// is no red.
     #[test]
     fn each_red_test_is_said_with_its_class_and_its_repetition() {
         let run = tempfile::tempdir().expect("a directory of the test's own");
+        let program = run.path().join("a-1");
+        atomos_testkit::executable::write(&program, "#!/bin/sh\nexit 101\n", 0o755);
+        let gone = run.path().join("b-1");
+        std::fs::write(
+            run.path().join("first-answer.log"),
+            format!(
+                "     Running {}\ntest a::broken ... FAILED\n     Running {}\ntest b::lost ... \
+                 FAILED\n",
+                program.display(),
+                gone.display()
+            ),
+        )
+        .expect("written");
+        std::fs::create_dir(run.path().join("programs")).expect("made");
+        let recorded: String = [&program, &gone]
+            .iter()
+            .map(|file| {
+                crate::programs::recorded::Recorded::new(
+                    file.display().to_string(),
+                    Vec::new(),
+                    run.path().display().to_string(),
+                    BTreeMap::new(),
+                )
+                .line()
+            })
+            .collect();
+        std::fs::write(run.path().join("programs/1-a-0.recorded"), recorded).expect("written");
+        let mut broken = judged("a::broken", "a", Some(Class::Broken), None);
+        broken.file = program.display().to_string();
+        let mut lost = judged("b::lost", "b", Some(Class::Broken), None);
+        lost.file = gone.display().to_string();
         let mut unnamed = judged("-", "a", Some(Class::Unnamed), None);
         unnamed.test = None;
         let mut passed = judged("a::passed", "a", None, None);
         passed.outcome = "passed".to_owned();
         let tests = [
-            judged("a::broken", "a", Some(Class::Broken), None),
+            broken,
+            lost,
             unnamed,
             judged(
                 "a::held",
@@ -1723,11 +1759,21 @@ mod tests {
             passed,
         ];
         assert_eq!(
-            super::said_failed(&tests, "r1", run.path(), run.path()),
+            super::said_failed(&tests, run.path(), run.path()),
             [
-                "a::broken of a (/t/a-1), broken: failed 3 of 6 runs\n  repeat it: cargo xtask \
-                 rerun r1 a::broken"
-                    .to_owned(),
+                format!(
+                    "a::broken of a ({}), broken: failed 3 of 6 runs\n  repeat it: cargo xtask \
+                     rerun {} a::broken --job first-answer",
+                    program.display(),
+                    run.path().display()
+                ),
+                format!(
+                    "b::lost of b ({}), broken: failed 3 of 6 runs\n  repeated by no command: {} \
+                     is gone: its build directory was cleaned since the run, and no command \
+                     repeats the run's own build",
+                    gone.display(),
+                    gone.display()
+                ),
                 format!(
                     "/t/a-1 of a failed naming no test, unnamed: failed 3 of 6 runs; its log: {}",
                     run.path().join("first-answer.log").display()
