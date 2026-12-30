@@ -1909,6 +1909,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
+ "atomos-tpm",
  "atomos-varlink",
  "atomos-version",
  "serde",

@@ -30,6 +30,13 @@
 //!   lists none of its processes here. How a system service that sees no
 //!   other user's `/proc` tells the login screen, a unit of its own, from
 //!   every other process of its account.
+//! - [`Rule::SystemUnit`] judges a process of a system unit in the
+//!   system's slice ([`unit::system_group`]), whichever account it runs
+//!   as: listed by that unit's own group, root's as a session unit's is.
+//!   How a system service that sees no other user's `/proc` tells another
+//!   system service of an account of its own -- the person's credential
+//!   store, to which the login daemon hands their store key -- from every
+//!   other process.
 //! - [`Rule::ActiveLocalSession`] judges a process of the person in front
 //!   of the machine: its session, as polkitd places a subject
 //!   ([`placed_session`]), in the foreground of a seat and opened at the
@@ -103,7 +110,7 @@ pub(crate) fn named(rules: &[Rule<'_>]) -> Result<(), Refusal> {
         .iter()
         .flat_map(|rule| match rule {
             Rule::PersonUnit(unit) => vec![unit.slice, unit.name],
-            Rule::SessionUnit(unit) => vec![*unit],
+            Rule::SessionUnit(unit) | Rule::SystemUnit(unit) => vec![*unit],
             _ => Vec::new(),
         })
         .find(|word| !one_component(word));
@@ -153,6 +160,9 @@ pub(crate) fn judge(
             }
             Rule::SessionUnit(unit) => {
                 in_session_unit(uid, number(&mut pid, &mut process)?, roots, unit)?
+            }
+            Rule::SystemUnit(unit) => {
+                in_system_unit(uid, number(&mut pid, &mut process)?, roots, unit)?
             }
             Rule::ActiveLocalSession => in_front(uid, number(&mut pid, &mut process)?, roots)?,
             Rule::ActiveLocalUser => Answer::by(fronted(uid, roots)?, || unfronted(uid)),
@@ -324,6 +334,18 @@ fn in_session_unit(uid: u32, pid: u32, roots: &Roots, unit: &str) -> Result<Answ
         .join(unit::session_group(uid, unit).trim_start_matches('/'));
     Ok(Answer::by(listed_in(&group, uid, unit, pid)?, || {
         format!("not in {unit} of user {uid}'s session slice")
+    }))
+}
+
+/// Whether process `pid`, run as user `uid`, is of the system unit `unit`
+/// in the system's slice, as the unit's own group lists its processes: a
+/// unit that does not run has no group, and lists nobody.
+fn in_system_unit(uid: u32, pid: u32, roots: &Roots, unit: &str) -> Result<Answer, Refusal> {
+    let group = roots
+        .groups
+        .join(unit::system_group(unit).trim_start_matches('/'));
+    Ok(Answer::by(listed_in(&group, uid, unit, pid)?, || {
+        format!("not in the system's {unit}")
     }))
 }
 
