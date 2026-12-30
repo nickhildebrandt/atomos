@@ -2199,15 +2199,11 @@ mod tests {
             .into_iter()
             .find(|coding| std::ffi::OsStr::new(coding.word()) == word)
             .expect("a coding");
-        // SplitMix64's output, whose every byte is as good as random.
-        let mut state = 0_u64;
+        // The workspace's one seeded stream, SplitMix64, whose every byte is
+        // as good as random.
+        let mut stream = atomos_syscall_process::random::Seeded::new(0);
         let noise: Vec<u8> = (0..LARGEST_REQUEST)
-            .map(|_| {
-                state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
-                let mut mixed = (state ^ (state >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-                mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-                (mixed ^ (mixed >> 31)).to_le_bytes()[7]
-            })
+            .map(|_| stream.draw().to_le_bytes()[7])
             .collect();
         let url = "https://127.0.0.1:1/v1/logs";
         let mut https = Https {

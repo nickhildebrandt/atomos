@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use atomos_event_loop::{DeadlineKey, Deadlines, EventLoop, TimeoutAction, Timer};
 use atomos_statistics::Sample;
+use atomos_syscall_process::random::Seeded;
 
 /// How far ahead a deadline is drawn: the reactor's longest phase, a
 /// minute.
@@ -40,29 +41,15 @@ const TIMERS: [usize; 3] = [100, 1_000, 10_000];
 /// The firings a round of the loop's measurement takes at least.
 const FIRINGS: usize = 50_000;
 
-/// Deadlines drawn by xorshift64 (Marsaglia, "Xorshift RNGs", JSS 8, 2003):
-/// the same sequence in every run.
-struct Draw(u64);
-
-impl Draw {
-    /// The next number of the sequence below `bound`.
-    fn below(&mut self, bound: u64) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0 % bound
-    }
-
-    /// The next index below `count`.
-    fn index(&mut self, count: usize) -> usize {
-        let bound = u64::try_from(count).expect("a count of 64 bits");
-        usize::try_from(self.below(bound)).expect("below a count")
-    }
+/// The index of an entry of `count` drawn from `draw`.
+fn index(draw: &mut Seeded, count: usize) -> usize {
+    let most = u64::try_from(count - 1).expect("a count of 64 bits");
+    usize::try_from(draw.up_to(most)).expect("below a count")
 }
 
 /// A deadline drawn within [`HORIZON`] of `now`.
-fn drawn(draw: &mut Draw, now: Instant) -> Instant {
-    now + Duration::from_nanos(draw.below(HORIZON))
+fn drawn(draw: &mut Seeded, now: Instant) -> Instant {
+    now + Duration::from_nanos(draw.up_to(HORIZON - 1))
 }
 
 /// The nanoseconds an operation of a round took: `took` over `operations`.
@@ -87,7 +74,7 @@ struct Round {
 /// One round at `size` entries held, its deadlines drawn from `seed`.
 fn round(size: usize, seed: u64) -> Round {
     let origin = Instant::now();
-    let mut draw = Draw(seed | 1);
+    let mut draw = Seeded::new(seed);
     let mut now = origin;
     let mut deadlines = Deadlines::new();
     let mut held: Vec<DeadlineKey> = (0..size)
@@ -107,9 +94,7 @@ fn round(size: usize, seed: u64) -> Round {
             .map(|(value, &at)| deadlines.insert(at, value))
             .collect();
         inserting += started.elapsed();
-        for index in (1..keys.len()).rev() {
-            keys.swap(index, draw.index(index + 1));
-        }
+        draw.shuffle(&mut keys);
         let started = Instant::now();
         for &key in &keys {
             black_box(deadlines.cancel(key));
@@ -121,7 +106,7 @@ fn round(size: usize, seed: u64) -> Round {
     let mut rearming = Duration::ZERO;
     for _ in 0..repetitions {
         let picks: Vec<(usize, Instant)> = (0..size)
-            .map(|_| (draw.index(size), drawn(&mut draw, now)))
+            .map(|_| (index(&mut draw, size), drawn(&mut draw, now)))
             .collect();
         let started = Instant::now();
         for &(index, at) in &picks {

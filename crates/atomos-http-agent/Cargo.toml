@@ -52,6 +52,9 @@ atomos-device-simulator = { workspace = true }
 atomos-error = { workspace = true }
 # The eSCL scanner the links' tests ask, on those interfaces.
 atomos-escl-simulator = { workspace = true }
+# The workspace's one seeded stream, which a test's incompressible body is
+# drawn from (§5d rule 28).
+atomos-syscall-process = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
 # An interface of IPP over USB as a channel of whole packets: the link the
