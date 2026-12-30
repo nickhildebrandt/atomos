@@ -128,7 +128,9 @@ pub fn service() -> Service {
 ///
 /// [`Error::Tree`] naming a file that could not be written;
 /// [`Error::Unsupported`] where `step` does not install the TPM Software
-/// Stack, without which decision 0065's barrier measures nothing.
+/// Stack, without which decision 0065's barrier measures nothing, or does
+/// not carry where the barrier's halt says why
+/// ([`crate::systemd::Halted::carried`], decision 0269 point 3).
 pub fn install(image: &mut Rootfs, step: &Step, admissions: &Admissions) -> Result<(), Error> {
     if admissions.is_empty() {
         return Ok(());
@@ -165,12 +167,14 @@ mod tests {
     /// Where the units are.
     const UNITS: &str = "/etc/systemd/system";
 
-    /// The step a module installs the signer by: its libraries installed.
+    /// The step a module installs the signer by: its libraries installed,
+    /// on a machine without a desktop, whose barrier's halt says why on its
+    /// consoles.
     fn step() -> Step {
-        crate::apt::installing(
+        crate::systemd::Halted::OnItsConsoles.carry(crate::apt::installing(
             Step::new(super::ID, "Install the signer", crate::limits::INSTALLS),
             LINKS.iter().copied(),
-        )
+        ))
     }
 
     /// The image `admissions` render.
@@ -329,6 +333,25 @@ mod tests {
             atomos_error::said(&refused).contains("libtss2"),
             "{refused:?}"
         );
+    }
+
+    /// Verifies: decision 0269 point 3 (as amended 2026-12-28). Technique:
+    /// partition. Oracle: specification. A step with the stack that does not
+    /// carry where the barrier's halt says why is refused, as its errors say.
+    #[test]
+    fn a_step_that_does_not_say_where_the_halt_says_why_is_refused() {
+        let mut image = Rootfs::new();
+        let refused = install(
+            &mut image,
+            &crate::apt::installing(
+                Step::new(super::ID, "Install the signer", crate::limits::INSTALLS),
+                LINKS.iter().copied(),
+            ),
+            &admitted(),
+        )
+        .expect_err("refused");
+        let said = atomos_error::said(&refused);
+        assert!(said.contains("where the halt says why"), "{said}");
     }
 
     /// Verifies: REQ-TPM-10. Technique: fault-injection. Oracle: specification.

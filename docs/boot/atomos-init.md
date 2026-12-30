@@ -782,11 +782,17 @@ unit runs it -- or as any process but the machine's first, it does one
 thing --
 `atomos-init consoles-onto-the-screen` maps the consoles as above and
 says so, `0`; a mapping the kernel refuses is said, `1`; any other line
-is refused, `2` -- and the unit `atomos-consoles.service` runs it, as
-root with no capability. The unit is started by a drop-in over
+is refused, `2` -- and two units run it, as root with no capability,
+each started for one reason, so that its start says why and it asks
+nobody: `atomos-consoles.service`, started by a drop-in over
 `emergency.service` and `rescue.service`, before what they say, and over
 atomos Setup's `atomos-setup.service`, before its program, and by the
-desktop's session once it failed for good (`OnFailure=`).
+desktop's session once it failed for good (`OnFailure=`), which a
+shutdown ends -- a session that fails as an ordinary power-off stops it
+puts nothing on the screen; and `atomos-consoles-halted.service`, started
+by every unit whose failure halts the machine (`OnFailure=`), which a
+shutdown waits for, so that the consoles are on the screen before the
+machine stops (the coordinator's ruling (b') of 2026-12-29).
 
 Its second word holds a console. A compositor's session holds no terminal
 ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),

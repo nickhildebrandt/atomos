@@ -969,6 +969,12 @@ vault's unlock key, which the start has before the vault is open.
   for the early unit alone, never for the vault, which needs its datasets
   first; a key the vault derives waits for the vault opened
   (`atomos-vault-opened.service`), as every unit given a secret of it does.
+  Where the early units' failure halts the machine (decision 0152 §7), on
+  a desktop, whose kernel line keeps the consoles off the screen, both put
+  them back on it first (`OnFailure=atomos-consoles-halted.service`,
+  [decision 0269](../decisions/0269-the-start-flow-a-compositor-per-session-joined-by-one-handover-frame.md) point 3): the step that makes the pools carries where
+  a halt says why (`where a halt says why`, the
+  [unit module](systemd-unit.md)'s `Halted`).
 
 So the order at boot is: the pool imported, the early key opened, its
 datasets' key loaded and the datasets mounted, the vault opened, the pool's
