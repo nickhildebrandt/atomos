@@ -149,9 +149,10 @@ pub struct Plan {
     pub environment: Vec<(String, String)>,
     /// The steps, in order.
     pub steps: Vec<Step>,
-    /// What it declares it installs: what an action's result is held to.
-    /// None where the build installs nothing into [`DESTINATION`], and for
-    /// a toolchain's pass of a recipe whose later pass declares them.
+    /// What it declares it installs into [`DESTINATION`]: what an action's
+    /// result is held to. None for the toolchain's proof, which installs
+    /// nothing, and for a toolchain's pass of a recipe whose later pass
+    /// declares them.
     pub outputs: Outputs,
     /// Its effective switches: the record its build system writes of what
     /// the build took, which the plan holds and reads, what it read kept in
@@ -290,14 +291,6 @@ pub enum Step {
         /// a recipe's key changes with what its build is held to.
         asked: Vec<Requested>,
     },
-    /// A release beside the recipe's own, unpacked into a directory of the
-    /// source tree, its top directory stripped.
-    Unpack {
-        /// The release's file, by its name.
-        file: String,
-        /// The directory.
-        into: String,
-    },
     /// A configuring script held to taking every option asked, read from
     /// its own text before it runs ([`super::options::taken`]): for one
     /// that refuses no unknown option.
@@ -432,7 +425,6 @@ impl fmt::Display for Step {
                 }
                 Ok(())
             }
-            Self::Unpack { file, into } => write!(formatter, "unpack {file} into {into}"),
             Self::Install { from, to, mode } => write!(formatter, "install {from} as {to} {mode}"),
             Self::Link { path, target } => write!(formatter, "link {path} -> {target}"),
             Self::SeparateDebug => write!(
@@ -553,22 +545,6 @@ fn run(directory: &str, command: &[&str]) -> Step {
     }
 }
 
-/// The machines a build is configured for, by their GNU names, where they
-/// are not one: a pass of the toolchain's bootstrap (autoconf's `--build`,
-/// `--host` and `--target`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Machines {
-    /// The machine the build runs on.
-    pub build: &'static str,
-    /// The machine what it makes runs on.
-    pub host: &'static str,
-    /// The machine the code a compiler or a linker makes runs on. Every
-    /// pass names it: GCC's top-level configure, given none, leaves the
-    /// target's prefix empty and takes the build machine's own `cc`, `as`
-    /// and `ar` for the target's libraries (`config/acx.m4:116-117`).
-    pub target: &'static str,
-}
-
 /// A root a build is compiled and linked against in place of the
 /// environment's: the toolchain's destination, for its passes built by the
 /// official Clang ([`super::toolchain`]).
@@ -599,37 +575,16 @@ pub struct Root<'a> {
     pub components: &'a [Word],
 }
 
-/// Where a build is placed: an image's recipe, built for the machine it
-/// runs on and installed into [`DESTINATION`] in the line's layout
-/// ([`Placement::IMAGE`]), or a pass of the toolchain ([`super::toolchain`]),
-/// which says each of these itself.
+/// Where a build is placed: every build is for the machine it runs on and
+/// installs into [`DESTINATION`] in the line's layout, with its recipe's
+/// own switches, the line's compile line and its recipe's compiler. An
+/// image's recipe is placed so and no more ([`Placement::IMAGE`]); a pass
+/// of the toolchain ([`super::toolchain`]) says its own switches, its
+/// variables and, for the runtime built by the official Clang, the root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Placement<'a> {
-    /// The prefix it is configured for; the line's layout in full where it
-    /// is empty.
-    pub prefix: &'a str,
-    /// What it installs into (`DESTDIR`); none where it installs into its
-    /// prefix itself.
-    pub destination: Option<&'a str>,
-    /// The machines, named where the toolchain builds: for its tools, which
-    /// run on the build machine and make code for the target, and for its
-    /// sysroot and destination, built for the target.
-    pub machines: Option<Machines>,
-    /// Whether the recipe's own switches are passed.
-    pub own: bool,
     /// The switches passed after the recipe's own.
     pub switches: &'a [Switch],
-    /// The targets it makes, where they are not the Makefile's default.
-    pub make: Option<&'a Targets>,
-    /// The targets it installs by, where they are not `install`.
-    pub install: Option<&'a Targets>,
-    /// Whether the line's compile line reaches it: what is shipped, or
-    /// built against what is.
-    pub profile: bool,
-    /// Whether `CC` and `CXX` name the recipe's compiler: not for a build
-    /// for the target, whose configure takes the tools' compiler by its
-    /// `--host` (`<target>-gcc`).
-    pub compiler: bool,
     /// Variables it sees before the plan's own.
     pub environment: &'a [(&'a str, &'a str)],
     /// The root it is compiled and linked against; none for the
@@ -638,27 +593,12 @@ pub struct Placement<'a> {
 }
 
 impl Placement<'_> {
-    /// An image's recipe: the line's layout, into [`DESTINATION`], its own
-    /// switches, with the profile and its compiler.
+    /// An image's recipe: nothing beside its own.
     pub const IMAGE: Placement<'static> = Placement {
-        prefix: "",
-        destination: Some(DESTINATION),
-        machines: None,
-        own: true,
         switches: &[],
-        make: None,
-        install: None,
-        profile: true,
-        compiler: true,
         environment: &[],
         root: None,
     };
-
-    /// Whether what it builds goes into [`DESTINATION`]: what a recipe's
-    /// outputs declare.
-    fn shipped(&self) -> bool {
-        self.destination == Some(DESTINATION)
-    }
 }
 
 /// The plan of `recipe` in `line`, for an image.
@@ -672,12 +612,9 @@ pub fn plan(recipe: &Recipe, line: &Line) -> Plan {
 pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
     let language = recipe.language();
     let applied = line.profile.applied(language, &recipe.profile);
-    let own: &[Switch] = if placement.own {
-        recipe.build.switches()
-    } else {
-        &[]
-    };
-    let passed: Vec<&Switch> = own.iter().chain(placement.switches).collect();
+    let passed: Vec<&Switch> = (recipe.build.switches().iter())
+        .chain(placement.switches)
+        .collect();
     let given = Given {
         recipe,
         line,
@@ -696,19 +633,11 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         .iter()
         .map(|input| format!("{INPUTS}/{}", input.recipe))
         .collect();
-    if placement.profile && language == Language::C && !recipe.build.kernel_s_own() {
+    if language == Language::C && !recipe.build.kernel_s_own() {
         environment.extend(compile_line(recipe, line, &applied, &places, placement));
     }
     environment.extend(searched(line, &places));
-    let mut steps: Vec<Step> = recipe
-        .build
-        .beside()
-        .iter()
-        .map(|beside| Step::Unpack {
-            file: beside.source.url.file().to_owned(),
-            into: format!("{SOURCE}/{}", beside.directory),
-        })
-        .collect();
+    let mut steps: Vec<Step> = Vec::new();
     steps.extend(match &recipe.build {
         Build::Autotools(autotools) => configured(&given, autotools),
         Build::Meson(_) => meson(&given),
@@ -737,37 +666,26 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
             go_steps(&given, go)
         }
     });
-    // Only what goes into the destination is the recipe's outputs: a pass
-    // of the toolchain for its tools or its sysroot installs elsewhere and
-    // ships nothing.
-    let shipped = placement.shipped();
-    if shipped {
-        steps.extend(installed(recipe));
-    }
+    steps.extend(installed(recipe));
     // What an image ships, but the kernel's, whose configuration says its
     // own debug information: a Rust library linked from cargo's static
     // archive keeps what the standard library was built with, which cargo's
     // `strip = "symbols"` never reaches (zlib-rs's libz.so.1: 5.5 MB in
     // M24.2's evidence build).
-    if shipped && !recipe.build.kernel_s_own() {
+    if !recipe.build.kernel_s_own() {
         steps.push(Step::SeparateDebug);
     }
     Plan {
         environment,
         steps,
-        outputs: if shipped {
-            recipe.outputs.clone()
-        } else {
-            Outputs::default()
-        },
+        outputs: recipe.outputs.clone(),
         effective: given.record,
     }
 }
 
 /// What every build of `recipe` placed as `placement` sees before the
 /// variables of its kind: the placement's own, the release's moment, and
-/// the recipe's compilers where the placement names them. Returns the
-/// variables in that order.
+/// the recipe's compilers. Returns the variables in that order.
 fn seen_first(recipe: &Recipe, placement: &Placement<'_>) -> Vec<(String, String)> {
     let mut environment: Vec<(String, String)> = placement
         .environment
@@ -786,7 +704,7 @@ fn seen_first(recipe: &Recipe, placement: &Placement<'_>) -> Vec<(String, String
     // Every C and C++ compile of a recipe -- a cargo build's build scripts
     // and their `cc` crate too -- by its compiler; the kernel's Makefile
     // takes its own on each make line.
-    if placement.compiler && !recipe.build.kernel_s_own() {
+    if !recipe.build.kernel_s_own() {
         environment.push(("CC".to_owned(), recipe.compiler.c().to_owned()));
         environment.push(("CXX".to_owned(), recipe.compiler.cxx().to_owned()));
     }
@@ -902,8 +820,7 @@ struct Given<'a> {
     line: &'a Line,
     placement: &'a Placement<'a>,
     applied: &'a [(Phase, String)],
-    /// The switches passed: the recipe's own where the placement passes
-    /// them, then the placement's.
+    /// The switches passed: the recipe's own, then the placement's.
     passed: Vec<&'a Switch>,
     /// Each of them as its build system spells it.
     switches: Vec<&'a str>,
@@ -912,16 +829,12 @@ struct Given<'a> {
 
 impl Given<'_> {
     /// The step that holds the build's record to every switch the recipe
-    /// asks -- its own where they are passed, and the placement's after
-    /// them; none where nothing reads its record ([`Build::read`]).
+    /// asks -- its own, and the placement's after them; none where nothing
+    /// reads its record ([`Build::read`]).
     fn hold(&self) -> Option<Step> {
         let record = self.record.as_ref()?;
         let format = record.format;
-        let mut asked = if self.placement.own {
-            Requested::all(&self.recipe.build, &self.line.layout)
-        } else {
-            Vec::new()
-        };
+        let mut asked = Requested::all(&self.recipe.build, &self.line.layout);
         asked.extend(
             (self.placement.switches.iter()).filter_map(|switch| switch.held().ok().cloned()),
         );
@@ -942,22 +855,9 @@ impl Given<'_> {
             .map_or_default(|record| record.path.clone())
     }
 
-    /// The prefix the build is configured for: the placement's, or the
-    /// line's layout's where it names none.
+    /// The prefix the build is configured for: the line's layout's.
     fn prefix(&self) -> &str {
-        if self.placement.prefix.is_empty() {
-            self.line.layout.prefix
-        } else {
-            self.placement.prefix
-        }
-    }
-
-    /// `DESTDIR=` the placement's destination, as make takes it, if it has
-    /// one.
-    fn destdir(&self) -> Option<String> {
-        self.placement
-            .destination
-            .map(|destination| format!("DESTDIR={destination}"))
+        self.line.layout.prefix
     }
 
     /// `first`, then the switches: a configuration's command.
@@ -965,6 +865,11 @@ impl Given<'_> {
         let first: Vec<&str> = first.iter().map(String::as_str).collect();
         run(SOURCE, &[first.as_slice(), &self.switches].concat())
     }
+}
+
+/// `DESTDIR=` the destination, as make takes it.
+fn destdir() -> String {
+    format!("DESTDIR={DESTINATION}")
 }
 
 /// The settings of `applied` that go to `phase`, apart by spaces.
@@ -981,12 +886,10 @@ fn joined(applied: &[(Phase, String)], phase: Phase) -> String {
 /// project demands it, after a bootstrap where the release carries no
 /// script; an option the release lacks fatal where its record is read, or
 /// the script held to taking each switch where it refuses no unknown one
-/// (Dickey's) -- its record held, make, and make's install, each
-/// with the placement's targets where it names them, else the install
-/// targets the recipe names.
+/// (Dickey's) -- its record held, make, and make's install by the install
+/// targets the recipe names, else `install`.
 fn configured(given: &Given<'_>, autotools: &Autotools) -> Vec<Step> {
     let layout = &given.line.layout;
-    let placement = given.placement;
     let directory = configured_in(autotools);
     let mut steps = Vec::new();
     if let Some(bootstrap) = autotools.bootstrap() {
@@ -1005,16 +908,12 @@ fn configured(given: &Given<'_>, autotools: &Autotools) -> Vec<Step> {
             "./configure".to_owned()
         },
         format!("--prefix={}", given.prefix()),
+        format!("--libdir={}", layout.libraries),
+        format!("--sysconfdir={}", layout.configuration),
+        format!("--localstatedir={}", layout.state),
     ];
-    if placement.prefix.is_empty() {
-        configure.extend([
-            format!("--libdir={}", layout.libraries),
-            format!("--sysconfdir={}", layout.configuration),
-            format!("--localstatedir={}", layout.state),
-        ]);
-        if autotools.takes_runstatedir() {
-            configure.push(format!("--runstatedir={}", layout.runtime));
-        }
+    if autotools.takes_runstatedir() {
+        configure.push(format!("--runstatedir={}", layout.runtime));
     }
     if autotools.dickey().is_some() {
         // A script that refuses no unknown option is held to taking each
@@ -1025,56 +924,33 @@ fn configured(given: &Given<'_>, autotools: &Autotools) -> Vec<Step> {
                 .filter_map(|switch| options::option(switch.toggle()))
                 .collect(),
         });
-    } else if given.recipe.build.read() {
-        // An option the release lacks fails, where its record is read: a
-        // build whose configure hands every option to the configure of
-        // each of its directories (GCC's, binutils') warns of each one a
-        // directory lacks, and fails on none.
+    } else {
+        // An option the release lacks fails: its record is read.
         configure.push("--enable-option-checking=fatal".to_owned());
     }
     if autotools.builddir().is_some() {
         configure.push("--disable-builddir".to_owned());
     }
-    if let Some(machines) = placement.machines {
-        configure.push(format!("--build={}", machines.build));
-        configure.push(format!("--host={}", machines.host));
-        configure.push(format!("--target={}", machines.target));
-    }
     configure.extend(given.switches.iter().map(|switch| (*switch).to_owned()));
-    configure.extend(
-        autotools
-            .baseline()
-            .map(|baseline| format!("--with-{}={}", baseline.with, given.line.baseline.word())),
-    );
     steps.push(Step::Run {
         directory: directory.to_owned(),
         command: configure,
     });
     steps.extend(given.hold());
-    steps.push(made_by(directory, placement.make, None, None));
-    steps.push(made_by(
-        directory,
-        placement.install.or(autotools.install()),
-        Some("install"),
-        given.destdir(),
-    ));
+    steps.push(run(directory, &["make"]));
+    steps.push(made_by(directory, autotools.install()));
     steps
 }
 
-/// make in `directory`: the targets given, or else `default` (none: the
-/// Makefile's own), and a variable after them.
-fn made_by(
-    directory: &str,
-    targets: Option<&Targets>,
-    default: Option<&str>,
-    variable: Option<String>,
-) -> Step {
+/// make's install in `directory`: the targets given, or else `install`,
+/// into the destination.
+fn made_by(directory: &str, targets: Option<&Targets>) -> Step {
     let mut command = vec!["make".to_owned()];
     match targets {
         Some(targets) => command.extend(targets.targets.iter().map(ToString::to_string)),
-        None => command.extend(default.map(str::to_owned)),
+        None => command.push("install".to_owned()),
     }
-    command.extend(variable);
+    command.push(destdir());
     Step::Run {
         directory: directory.to_owned(),
         command,
@@ -1214,7 +1090,7 @@ fn made(given: &Given<'_>, make: &super::system::Make) -> Vec<Step> {
     steps.extend(given.hold());
     steps.push(run(SOURCE, &["make"]));
     let targets: Vec<&str> = make.install().targets.iter().map(Word::as_str).collect();
-    let destdir = given.destdir().unwrap_or_default();
+    let destdir = destdir();
     steps.push(run(
         SOURCE,
         &[&["make"], targets.as_slice(), &[destdir.as_str()]].concat(),
@@ -1252,7 +1128,7 @@ fn variables(given: &Given<'_>, makefile: &Makefile) -> Vec<Step> {
         command: with(makefile.targets().map_or_else(Vec::new, words)),
     });
     let mut install = with(words(makefile.install()));
-    install.extend(given.destdir());
+    install.push(destdir());
     steps.push(Step::Run {
         directory: SOURCE.to_owned(),
         command: install,
@@ -1677,10 +1553,9 @@ fn tests_apart(own: &Kernel, modules: &str, version: &str) -> Vec<Step> {
 }
 
 /// The kernel's user-space interface installed by its own Makefile, for
-/// the line's architecture by the recipe's compiler, under the placement's
-/// destination and prefix.
+/// the line's architecture by the recipe's compiler, under the destination
+/// and the prefix.
 fn headers(given: &Given<'_>) -> Vec<Step> {
-    let destination = given.placement.destination.unwrap_or_default();
     vec![run(
         SOURCE,
         &[
@@ -1688,7 +1563,7 @@ fn headers(given: &Given<'_>) -> Vec<Step> {
             &format!("ARCH={ARCHITECTURE}"),
             given.recipe.compiler.kernel(),
             "headers_install",
-            &format!("INSTALL_HDR_PATH={destination}{}", given.prefix()),
+            &format!("INSTALL_HDR_PATH={DESTINATION}{}", given.prefix()),
         ],
     )]
 }

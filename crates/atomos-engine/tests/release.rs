@@ -131,7 +131,7 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
             evidence: Some(evidence),
             certificate: Some(&signer),
         };
-        let verified = verify(&source, ("v1.0", Some(&released())), &bytes, given, now).expect(how);
+        let verified = verify(&source, ("v1.0", &released()), &bytes, given, now).expect(how);
         assert_eq!(verified.signers.len(), 1, "{how}");
         // The signer's key does not end: nothing for the watch to name.
         assert_eq!(verified.ends, [None], "{how}");
@@ -143,7 +143,7 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
         };
         assert!(
             matches!(
-                verify(&source, ("v1.0", Some(&released())), &bytes, wrong_key, now),
+                verify(&source, ("v1.0", &released()), &bytes, wrong_key, now),
                 Err(Unverified::Key { .. })
             ),
             "{how}"
@@ -153,7 +153,7 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
         changed[0] ^= 1;
         assert!(
             matches!(
-                verify(&source, ("v1.0", Some(&released())), &changed, given, now),
+                verify(&source, ("v1.0", &released()), &changed, given, now),
                 Err(Unverified::NotPinned { .. })
             ),
             "{how}"
@@ -165,7 +165,7 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
         };
         assert!(
             matches!(
-                verify(&source, ("v1.0", Some(&released())), &bytes, missing, now),
+                verify(&source, ("v1.0", &released()), &bytes, missing, now),
                 Err(Unverified::Missing { .. })
             ),
             "{how}"
@@ -175,7 +175,7 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
             ..given
         };
         assert!(matches!(
-            verify(&source, ("v1.0", Some(&released())), &bytes, keyless, now),
+            verify(&source, ("v1.0", &released()), &bytes, keyless, now),
             Err(Unverified::Missing { kind: "key", .. })
         ));
     }
@@ -190,7 +190,7 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
     assert!(matches!(
         verify(
             &fixture_source(file, how),
-            ("v1.0", Some(&released())),
+            ("v1.0", &released()),
             &fixture(file),
             given,
             now
@@ -221,7 +221,7 @@ fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
         let evidence = fixture(signature);
         let refused = verify(
             &source,
-            ("v1.0", Some(&released())),
+            ("v1.0", &released()),
             &bytes,
             presented(&evidence, &both),
             now,
@@ -240,7 +240,7 @@ fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
     let evidence = fixture("release-1.0.tar.gz.asc");
     let verified = verify(
         &source,
-        ("v1.0", Some(&released())),
+        ("v1.0", &released()),
         &bytes,
         presented(&evidence, &alone),
         now,
@@ -260,13 +260,8 @@ fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
 fn every_key_the_line_carries_is_its_recipe_s_pinned_certificate_alone() {
     let mut recipes = atomos_base_line::recipes().expect("the line's recipes");
     recipes.extend(atomos_base_line::toolchain_recipes().expect("the toolchain's recipes"));
-    // Every source a recipe builds from: its own, and each release unpacked
-    // beside it (GCC's GMP, MPFR and MPC).
-    let sources = recipes.iter().flat_map(|recipe| {
-        std::iter::once(&recipe.source)
-            .chain(recipe.build.beside().iter().map(|beside| &beside.source))
-    });
-    for source in sources {
+    // Every source a recipe builds from: its own.
+    for source in recipes.iter().map(|recipe| &recipe.source) {
         let key = match &source.authentication {
             Authentication::Signature { key, .. } | Authentication::Checksums { key, .. } => key,
             // A signed tag's key; the tag object's own proof is
@@ -316,7 +311,7 @@ fn a_branch_s_commit_is_taken_on_its_content_whatever_its_archive() {
     let check = |file: &[u8], source: &Source| {
         verify(
             source,
-            ("v1.0", Some(&released())),
+            ("v1.0", &released()),
             file,
             Evidence::default(),
             SystemTime::now(),
@@ -367,7 +362,7 @@ fn the_evidence_says_what_the_recipe_pins_or_is_refused() {
     );
     let verified = verify(
         &unsigned,
-        ("v1.0", Some(&released())),
+        ("v1.0", &released()),
         &bytes,
         Evidence::default(),
         now,
@@ -390,13 +385,13 @@ fn the_evidence_says_what_the_recipe_pins_or_is_refused() {
         certificate: Some(&signer),
     };
     assert!(matches!(
-        verify(&renamed, ("v1.0", Some(&released())), &bytes, given, now),
+        verify(&renamed, ("v1.0", &released()), &bytes, given, now),
         Err(Unverified::Disagrees { .. })
     ));
     assert!(matches!(
         verify(
             &listed,
-            ("v1.0", Some(&released())),
+            ("v1.0", &released()),
             &bytes,
             Evidence {
                 evidence: Some(&vec![b'x'; 70_000]),
@@ -484,13 +479,7 @@ signature:
                    and was not made by it";
     for now in [at(ends - 86_400), at(ends + 86_400)] {
         assert_eq!(
-            said(verify(
-                &source,
-                ("R_2_11_0", Some(&released)),
-                bytes,
-                given,
-                now
-            )),
+            said(verify(&source, ("R_2_11_0", &released), bytes, given, now)),
             trusted
         );
     }
@@ -575,7 +564,7 @@ fn a_tag_object_changed_after_its_signature_or_no_text_is_refused() {
         matches!(
             verify(
                 &tagged(&forged, names[1]),
-                ("v1.0", Some(&released())),
+                ("v1.0", &released()),
                 &bytes,
                 presented(&forged, &signer),
                 now,
@@ -590,7 +579,7 @@ fn a_tag_object_changed_after_its_signature_or_no_text_is_refused() {
     disagrees(
         verify(
             &tagged(&binary, names[1]),
-            ("v1.0", Some(&released())),
+            ("v1.0", &released()),
             &bytes,
             presented(&binary, &signer),
             now,
@@ -616,7 +605,7 @@ fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
     disagrees(
         verify(
             &tagged(&object, names[1]),
-            ("v2.0", Some(&released())),
+            ("v2.0", &released()),
             &bytes,
             presented(&object, &signer),
             now,
@@ -626,7 +615,7 @@ fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
     disagrees(
         verify(
             &tagged(&object, names[0]),
-            ("v1.0", Some(&released())),
+            ("v1.0", &released()),
             &bytes,
             presented(&object, &signer),
             now,
@@ -641,7 +630,7 @@ fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
     disagrees(
         verify(
             &tagged(bare, names[1]),
-            ("v1.0", Some(&released())),
+            ("v1.0", &released()),
             &bytes,
             presented(bare, &signer),
             now,
@@ -651,7 +640,7 @@ fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
     disagrees(
         verify(
             &tagged(&object, names[1]),
-            ("v1.0", Some(&released())),
+            ("v1.0", &released()),
             &bytes,
             presented(bare, &signer),
             now,
@@ -667,7 +656,7 @@ fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
     disagrees(
         verify(
             &plain,
-            ("v1.0", Some(&released())),
+            ("v1.0", &released()),
             &fixture("release-1.0.tag.names"),
             presented(&signature, &signer),
             now,
@@ -699,7 +688,7 @@ fn a_stream_appended_to_a_release_signed_decompressed_is_refused() {
         assert!(
             verify(
                 &alone,
-                ("v1.0", Some(&released())),
+                ("v1.0", &released()),
                 &fixture(file),
                 presented(&signature, &signer),
                 now
@@ -714,7 +703,7 @@ fn a_stream_appended_to_a_release_signed_decompressed_is_refused() {
             matches!(
                 verify(
                     &longer,
-                    ("v1.0", Some(&released())),
+                    ("v1.0", &released()),
                     &appended,
                     presented(&signature, &signer),
                     now
@@ -737,8 +726,7 @@ fn moment(text: &str) -> Moment {
 /// upstream release is refused, and so is one younger, in every signed
 /// kind alike -- a list of checksums too (the coordinator's ruling of
 /// 2026-12-24, 10:40: equality for every signed kind) -- an unsigned one
-/// stands on its citation, and a release beside a recipe's own, which has
-/// no moment of its own, is held to no date (M24.4). Technique: boundary
+/// stands on its citation. Technique: boundary
 /// value analysis, one second either side of the signed moment, for each
 /// signed kind. Oracle:
 /// the signature's creation time (RFC 9580 section 5.2.3.11), the instant
@@ -754,17 +742,11 @@ fn a_recipe_dated_otherwise_than_its_project_s_signature_is_refused() {
             evidence: Some(&evidence),
             certificate: Some(&signer),
         };
-        let at = |text| verify(&source, ("v1.0", Some(&moment(text))), &bytes, given, now);
+        let at = |text| verify(&source, ("v1.0", &moment(text)), &bytes, given, now);
         assert!(at(SIGNED_AT).is_ok(), "{how}");
         let says = format!("and its signatures say {SIGNED_SECONDS}");
         disagrees(at("2026-12-23T03:43:50Z"), &says);
         disagrees(at("2026-12-23T03:43:52Z"), &says);
-        // A release beside a recipe's own (GMP beside GCC) has no moment of
-        // its own: held to its pin and its signature, and to no date.
-        assert!(
-            verify(&source, ("v1.0", None), &bytes, given, now).is_ok(),
-            "{how}: beside"
-        );
     }
     // An unsigned source has no signed moment: its recipe's stands on the
     // announcement it cites.
@@ -777,7 +759,7 @@ fn a_recipe_dated_otherwise_than_its_project_s_signature_is_refused() {
     assert!(
         verify(
             &unsigned,
-            ("v1.0", Some(&moment("1970-01-01T00:00:00Z"))),
+            ("v1.0", &moment("1970-01-01T00:00:00Z")),
             &bytes,
             Evidence::default(),
             now
@@ -805,7 +787,7 @@ fn a_list_of_checksums_changed_after_its_signature_is_refused() {
     changed[at] = b'R';
     let refused = verify(
         &fixture_source(file, &how),
-        ("v1.0", Some(&released())),
+        ("v1.0", &released()),
         &fixture(file),
         presented(&changed, &signer),
         SystemTime::now(),
@@ -874,7 +856,7 @@ const FIXTURES_CARRIED: atomos_engine::facility::Carried = atomos_engine::facili
     tags: fixtures_carried,
 };
 
-/// A build system that unpacks no release beside the recipe's own.
+/// A build system of the recipe's own release alone.
 const ALONE: &str = "autotools:\n  switches: []\n";
 
 /// Each fixture release and each kind's evidence, at its address.
@@ -925,36 +907,21 @@ fn refused_saying(
     assert!(refused.0.contains(says), "{says}: {}", refused.0);
 }
 
-/// Requirement: a recipe's build is handed its releases -- its own first,
-/// then each release beside it -- each held to its pin and to its project's
-/// word in each of the ways a project signs one, a release beside its
-/// recipe's own to no date (M24.4; the facility's `releases`). Technique:
-/// one positive per kind, with a release beside it signed over its
-/// decompressed bytes. Oracle: the fixtures signed by gpg
-/// (`make-fixtures.sh`).
+/// Requirement: a recipe's build is handed its release, held to its pin
+/// and to its project's word in each of the ways a project signs one
+/// (M24.4; the facility's `releases`). Technique: one positive per kind.
+/// Oracle: the fixtures signed by gpg (`make-fixtures.sh`).
 #[test]
-fn a_recipe_s_releases_come_its_own_first_then_those_beside_it() {
+fn a_recipe_s_release_is_handed_held_to_its_pin_and_its_word() {
     let answers = kinds_answered();
-    let beside = format!(
-        "autotools:\n  beside:\n    - directory: other\n      licence:\n        expression: \
-         MIT\n        verified_in: [\"COPYING:1\"]\n      source:\n        url: \
-         https://example.org/release-1.0.tar.xz\n        sha256: {}\n        size: {}\n        \
-         signature:\n          url: https://example.org/a.tar.sign\n          over: \
-         decompressed\n          key:\n            file: signer.asc\n            sha256: {}\n      \
-         verified_in: [\"README:1\"]\n",
-        Sha256::of(&fixture("release-1.0.tar.xz")),
-        fixture("release-1.0.tar.xz").len(),
-        pin("signer.asc")
-    );
     for (file, how, _) in the_four_kinds() {
-        let recipe = fixture_recipe(fixture_source(file, &how), &beside);
+        let recipe = fixture_recipe(fixture_source(file, &how), ALONE);
         let (_kept, cache) = fresh_store();
         let had = releases_from(&cache, &recipe, FIXTURES_CARRIED, &answers)
             .unwrap_or_else(|refusal| panic!("{how}: {}", refusal.0));
         let names: Vec<&str> = had.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, [file, "release-1.0.tar.xz"], "{how}");
+        assert_eq!(names, [file], "{how}");
         assert_eq!(had[0].1, fixture(file), "{how}");
-        assert_eq!(had[1].1, fixture("release-1.0.tar.xz"), "{how}");
     }
 }
 
@@ -1413,7 +1380,7 @@ fn a_forge_s_archive_is_held_to_the_commit_and_date_its_source_names() {
     let checked = |file: &[u8], how: &str| {
         verify(
             &source_of("k3s.tar.gz", file, how),
-            ("v1", Some(&moment("2026-12-10T20:42:59Z"))),
+            ("v1", &moment("2026-12-10T20:42:59Z")),
             file,
             Evidence::default(),
             SystemTime::now(),

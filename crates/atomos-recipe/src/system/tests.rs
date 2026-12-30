@@ -134,7 +134,7 @@ fn each_kind_spells_each_switch_as_its_build_system_takes_it() {
 #[test]
 fn cargo_and_go_spell_their_own_switches_as_their_tools_take_them() {
     let cargo = build("cargo:\n  directory: x\n").expect("cargo");
-    // Every kind but the headers and an unread autotools build is read.
+    // Every kind but the headers is read.
     assert!(cargo.read());
     assert_eq!(
         cargo.spelled(&Toggle::Disable(word("default"))),
@@ -664,51 +664,41 @@ fn the_build_type_and_the_flags_are_no_switch_s_and_the_release_s_options_are_me
     }
 }
 
-/// Requirement: an autotools build of the toolchain says how its
-/// project builds it -- a cache variable on configure's command line,
-/// a directory apart, the option of the line's level, releases beside
-/// it, the autoconf of an older configure, and why its record is unread
-/// -- and the kernel's headers take no switch (brief gnupart, item 1).
+/// Requirement: an autotools build says how its project builds it -- a
+/// cache variable on configure's command line, a directory apart, the
+/// autoconf of an older configure -- its record is always read, and the
+/// kernel's headers take no switch (brief gnupart, item 1; brief
+/// toolchaindebian, item 3: GCC's and binutils' fields went with them).
 /// Technique: equivalence partitioning of each field, valid and not.
-/// Oracle: autoconf's manual ("Setting Output Variables"), GCC's
-/// installation manual, glibc's `INSTALL`.
+/// Oracle: autoconf's manual ("Setting Output Variables"), glibc's
+/// `INSTALL`.
 #[test]
 fn a_toolchain_build_says_how_its_project_builds_it() {
     let reason = "      verified_in: [a:1]\n      reason: {row: M24.5}\n";
     let built = build(&format!(
-        "autotools:\n  unread: \"one record per directory\"\n  apart:\n    verified_in: \
-         [INSTALL:1]\n  baseline:\n    with: arch\n    verified_in: [install.texi:2]\n  \
-         autoconf:\n    version: \"2.69\"\n    verified_in: [configure:3]\n  switches:\n    \
-         - variable: libc_cv_slibdir\n      value: /usr/lib\n{reason}"
+        "autotools:\n  apart:\n    verified_in: [INSTALL:1]\n  autoconf:\n    version: \
+         \"2.69\"\n    verified_in: [configure:3]\n  switches:\n    - variable: \
+         libc_cv_slibdir\n      value: /usr/lib\n      output: libc_cv_slibdir\n{reason}"
     ))
     .expect("a toolchain build");
     let Build::Autotools(autotools) = &built else {
         panic!("an autotools build: {built:?}");
     };
-    assert_eq!(autotools.unread(), Some("one record per directory"));
     assert_eq!(autotools.apart().map(|cited| cited.iter().count()), Some(1));
-    assert_eq!(
-        autotools.baseline().map(|option| option.with.as_str()),
-        Some("arch")
-    );
     assert!(!autotools.takes_runstatedir());
-    assert!(!built.read() && built.beside().is_empty() && !built.kernel_s_own());
+    assert!(built.read() && !built.kernel_s_own());
     let switch = &built.switches()[0];
     assert_eq!(switch.spelled(), "libc_cv_slibdir=/usr/lib");
     assert_eq!(switch.toggle().name().as_str(), "libc_cv_slibdir");
     assert_eq!(switch.toggle().kind(), "variable");
-    assert_eq!(
-        switch.held().map_err(|unheld| atomos_error::said(unheld)),
-        Err("the build's record is unread, as its recipe says why".to_owned())
-    );
-    // A read autotools build takes runstatedir and is read.
+    assert!(switch.held().is_ok());
+    // A plain autotools build takes runstatedir and is read.
     let read = build("autotools: {}\n").expect("a read build");
     assert!(read.read());
     let Build::Autotools(plain) = &read else {
         panic!("an autotools build: {read:?}");
     };
     assert!(plain.takes_runstatedir() && plain.apart().is_none());
-    assert!(plain.baseline().is_none() && plain.unread().is_none());
     // The kernel's headers: its own make, no switch, no record.
     let headers = build("headers: {}\n").expect("headers");
     assert_eq!(headers.kind(), "headers");
@@ -724,11 +714,12 @@ fn a_toolchain_build_says_how_its_project_builds_it() {
             "1a: a configure variable's name is a letter or _",
         ),
         (
-            format!(
-                "autotools:\n  unread: x\n  switches:\n    - enable: a\n{reason}      \
-                 define: HAVE_A\n"
-            ),
-            "the build's record is unread",
+            "autotools:\n  unread: x\n".to_owned(),
+            "unknown field `unread`",
+        ),
+        (
+            "autotools:\n  baseline:\n    with: arch\n    verified_in: [a:1]\n".to_owned(),
+            "unknown field `baseline`",
         ),
         (
             "autotools:\n  autoconf:\n    version: \"2.72\"\n    verified_in: [a:1]\n".to_owned(),
@@ -739,10 +730,6 @@ fn a_toolchain_build_says_how_its_project_builds_it() {
             "no switch a meson build",
         ),
         ("headers:\n  switches: []\n".to_owned(), "unknown field"),
-        (
-            "autotools:\n  unread: \" \"\n".to_owned(),
-            "whose record is unread says why",
-        ),
     ] {
         let refused = build(&text).expect_err(&text);
         assert!(

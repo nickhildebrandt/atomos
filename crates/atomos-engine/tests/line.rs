@@ -73,6 +73,7 @@ fn grounds<'a>(environment: &'a Rootfs, llvm: &'a Rootfs) -> Grounds<'a> {
             output: [1; 32],
             description: [2; 32],
         },
+        packages: &[("gcc-14", "14.2.0-19")],
         clang: [3; 32],
         rust: [4; 32],
         llvm,
@@ -135,8 +136,8 @@ struct Handed {
 /// A stand-in for the sandbox: each plan it was asked to realise, by its
 /// title, what it was handed, and what it makes of each -- a recipe of
 /// `recipes` what it declares, with `salted`'s salt where it names it and
-/// `effective` as its record of its switches; a toolchain's pass its
-/// carried places as given and `passes_make` in its destination; and
+/// `effective` as its record of its switches; a toolchain's pass
+/// `passes_make` in its destination; and
 /// `debug_linked`'s debug information, a file and a hard link to it -- or
 /// refuses where `failing` names it, or unwinds where `unwinding` does.
 struct Builder<'a> {
@@ -174,10 +175,6 @@ impl<'a> Builder<'a> {
         self.asked.lock().expect("the record").clone()
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
-    )]
     fn realise(&self, realisation: &Realisation<'_>) -> Result<Realised, sandbox::Error> {
         self.asked
             .lock()
@@ -210,17 +207,6 @@ impl<'a> Builder<'a> {
                 status: "step 1 of the plan failed".to_owned(),
             });
         }
-        // As the sandbox reads them back: a carried place apart from the
-        // destination and the debug information, which come back as such.
-        let carried = (realisation.laid.iter())
-            .filter(|laid| {
-                laid.access == Access::Carried && !["/destination", "/debug"].contains(&laid.path)
-            })
-            .map(|laid| {
-                let tree = Rootfs::seeded(laid.tree.entries().clone()).expect("a tree");
-                (laid.path.to_owned(), tree)
-            })
-            .collect();
         let recipe =
             (self.recipes.iter()).find(|recipe| recipe.name.as_str() == realisation.recipe);
         let destination = if let Some(recipe) = recipe {
@@ -254,7 +240,6 @@ impl<'a> Builder<'a> {
             destination,
             debug,
             effective: recipe.and(self.effective).map(<[u8]>::to_vec),
-            carried,
         })
     }
 }
@@ -707,7 +692,7 @@ fn a_line_that_is_no_graph_is_refused() {
 }
 
 /// Roadmap M24.4 (requirement: each node's build is handed its releases --
-/// its recipe's own first, then those beside it -- a toolchain's pass its
+/// its recipe's own first, then its crates -- a toolchain's pass its
 /// recipe's and a plan of no recipe none, and each input it reads laid
 /// where its key says: one it links against not to be run; technique:
 /// the requirement's own scenario, a recipe given a `link` input; oracle:
@@ -726,7 +711,7 @@ fn each_build_is_handed_its_releases_and_its_inputs_where_they_are_read() {
     let released = |recipe: &Recipe| -> Result<line::Releases, Unmade> {
         Ok(vec![
             (format!("{}.tar.gz", recipe.name), b"own".to_vec()),
-            ("beside.tar.xz".to_owned(), b"beside".to_vec()),
+            ("crate.crate".to_owned(), b"a crate".to_vec()),
         ])
     };
     run_line_releasing(&written, &cache(directory.path()), &builder, &released)
@@ -738,7 +723,7 @@ fn each_build_is_handed_its_releases_and_its_inputs_where_they_are_read() {
         Some("curl.tar.gz"),
         "its own first"
     );
-    assert_eq!(curl.releases, ["curl.tar.gz", "beside.tar.xz"]);
+    assert_eq!(curl.releases, ["curl.tar.gz", "crate.crate"]);
     assert!(
         curl.laid
             .contains(&("/inputs/zstd".to_owned(), Access::Linked)),
@@ -763,12 +748,12 @@ fn each_build_is_handed_its_releases_and_its_inputs_where_they_are_read() {
             continue;
         }
         let handed = builder.handed_to(&title);
-        match title.split_once(", ") {
+        match title.split_once(": ") {
             Some((recipe, _)) => {
                 passes += 1;
                 let own = format!("{recipe}.tar.gz");
                 assert_eq!(handed.release.as_deref(), Some(own.as_str()), "{title}");
-                assert_eq!(handed.releases, [own.as_str(), "beside.tar.xz"], "{title}");
+                assert_eq!(handed.releases, [own.as_str(), "crate.crate"], "{title}");
             }
             None => assert_eq!(
                 (handed.release, handed.releases),
@@ -783,7 +768,7 @@ fn each_build_is_handed_its_releases_and_its_inputs_where_they_are_read() {
 /// Roadmap M24.5 (requirement: the toolchain's root is held to naming
 /// nothing of the environment it was built in before the store keeps it --
 /// a root of the line's own files kept, one that names the environment's
-/// tools refused, named by its file, and no recipe built in it; technique:
+/// libraries refused, named by its file, and no recipe built in it; technique:
 /// equivalence partitioning; oracle: the failure's node, cause and path,
 /// and the stand-in's record).
 #[test]
@@ -805,7 +790,10 @@ fn a_toolchain_that_names_its_environment_is_refused_before_it_is_kept() {
 
     let directory = tempfile::tempdir().expect("a directory");
     let mut builder = Builder::new(&written.recipes);
-    builder.passes_make = vec![("/usr/lib/gcc/specs", b"-L/tools/lib -rpath /tools/lib")];
+    builder.passes_make = vec![(
+        "/usr/lib/gcc/specs",
+        b"-L/usr/lib/x86_64-linux-gnu -rpath /usr/lib/x86_64-linux-gnu",
+    )];
     match run_line(&written, &cache(directory.path()), &builder) {
         Err(Failure::Unmade {
             item: Item::Toolchain,

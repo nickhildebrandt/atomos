@@ -280,6 +280,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         crate::first_answer::TASK => crate::first_answer::main(rest, output),
         crate::verdict::program::TASK => crate::verdict::program::main(rest, output),
         "recipes" => crate::recipes::main(rest, output),
+        crate::compilers::TASK => crate::compilers::main(rest, output),
         "claims" => crate::claims::main(rest, output),
         JOB => job(rest, output),
         "gating" => gating(rest, output),
@@ -356,6 +357,10 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    with its QEMU tests' records the phase that grew named\n\
     \x20 recipes warm <atomos> <examples> <shared> <history> <tier>, recipes held <shared>\n\
     \x20                    the acceptance tests' recipes built before them, and held after\n\
+    \x20 compilers <reference> <tree>...\n\
+    \x20                    whether compilers made the same files of the same sources: each\n\
+    \x20                    tree held to the reference's byte for byte, an ELF file's sections\n\
+    \x20                    that differ named; 0 the same, 1 one differs, 2 unreadable\n\
     \x20 claims counted <records> <ran>\n\
     \x20                    the claims a run's machine tests judged, counted by kind, and\n\
     \x20                    each test whose record does not keep its machines' answers named\n\

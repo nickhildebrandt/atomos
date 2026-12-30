@@ -9,8 +9,8 @@
 //! (`atomos_engine::sandbox`, decision 0056; one id, a read-only root,
 //! roadmap M24.6), once the sandbox's root is the programs' own:
 //!
-//! - the recipe's release, every release unpacked beside it and every
-//!   crate a cargo build compiles, laid read-only under [`RELEASES`] by the
+//! - the recipe's release and every crate a cargo build compiles, laid
+//!   read-only under [`RELEASES`] by the
 //!   sandbox, are unpacked where the plan builds from them ([`unpack`]):
 //!   the release into [`SOURCE`], a crate into its directory below
 //!   [`CRATES`] with the checksum cargo's directory source holds it to;
@@ -103,8 +103,8 @@ pub fn protocol() -> [u8; 32] {
     atomos_cryptography::digest::framed("atomos recipe protocol", &[&epoch::PROTOCOL])
 }
 
-/// Where the sandbox lays the releases a plan unpacks -- the recipe's own,
-/// those beside it and every crate -- read-only, each by its file's name.
+/// Where the sandbox lays the releases a plan unpacks -- the recipe's own
+/// and every crate -- read-only, each by its file's name.
 pub const RELEASES: &str = "/releases";
 
 /// The name under [`RELEASES`] of a file a build is handed by its
@@ -490,7 +490,6 @@ fn taken(
             let kept = made_for(root, SWITCHES)?;
             std::fs::write(&kept, effective.to_string()).map_err(unwritten(&kept))
         }
-        Step::Unpack { file, into } => Ok(laid(&at(RELEASES).join(file), file, &at(into))?),
         Step::Certificate { path } => {
             let certificate = certificate.ok_or(Cause::Uncertified)?;
             let bytes = held(root, &certificate)?;

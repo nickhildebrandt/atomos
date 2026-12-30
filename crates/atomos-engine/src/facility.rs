@@ -242,9 +242,9 @@ pub struct Carried {
 }
 
 /// The files `recipe`'s build unpacks, each by its file's name: its own
-/// release first, then each release beside it, then each crate its cargo
-/// build compiles. A release comes as [`source`]'s does -- from the source
-/// store where it is kept and holds, or fetched by `files` and held to its
+/// release first, then each crate its cargo build compiles. A release
+/// comes as [`source`]'s does -- from the source store where it is kept
+/// and holds, or fetched by `files` and held to its
 /// pin and to its project's word by the one verifier ([`crate::release`])
 /// before the store keeps it; a branch's commit, pinned by its content and
 /// not by an archive its host makes anew each time, is fetched by
@@ -267,20 +267,10 @@ pub fn releases(
         cache,
         fetching,
         &recipe.source,
-        (recipe.tag.as_str(), Some(&recipe.released)),
+        (recipe.tag.as_str(), &recipe.released),
         carried,
         now,
     )?];
-    for beside in recipe.build.beside() {
-        had.push(release(
-            cache,
-            fetching,
-            &beside.source,
-            (recipe.tag.as_str(), None),
-            carried,
-            now,
-        )?);
-    }
     if let atomos_recipe::system::Build::Cargo(cargo) = &recipe.build {
         for each in cargo.crates() {
             let url = each.url();
@@ -313,13 +303,13 @@ const LARGEST_CRATE: u64 = 256 << 20;
 const LARGEST_BRANCH: u64 = 1 << 30;
 
 /// `source`'s file and its name, held to its pin and verified with what
-/// its kind asks for -- `dated` the recipe's tag and, for its own release,
-/// the moment it says -- before the store keeps it.
+/// its kind asks for -- `dated` the recipe's tag and the moment it says --
+/// before the store keeps it.
 fn release(
     cache: &Cache,
     (download, files): (&Download<'_>, &dyn crate::pool::Fetcher),
     source: &atomos_recipe::source::Source,
-    dated: (&str, Option<&atomos_recipe::value::Moment>),
+    dated: (&str, &atomos_recipe::value::Moment),
     carried: Carried,
     now: SystemTime,
 ) -> Result<(String, Vec<u8>), Refusal> {
