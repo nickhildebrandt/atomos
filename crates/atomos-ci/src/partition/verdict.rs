@@ -59,7 +59,7 @@ pub fn judged(runs: &[Evidence], tree: &str) -> Verdict {
 /// - every run names its record of the images its tests built, found
 ///   beside its events whole, and the images of every run are one build of
 ///   each thing they share, as the images of one run of the whole stage
-///   are (decision 0318, [`images_judged`]).
+///   are (decision 0318, `images_judged`).
 pub fn parts_judged(opened: &[(&Read, &Opening)], verdict: &mut Verdict) {
     let images = images_judged(opened, &mut verdict.reds);
     let mut parted: Vec<(&Read, &Opening, (usize, usize))> = Vec::new();
