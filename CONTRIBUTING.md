@@ -1235,7 +1235,8 @@ granted file and every grant to a lift, and what each lift names to what its
 file is granted -- Clippy lifts a lint for all an attribute stands on, so
 that a lift granted `pidfd_spawn` would let `Command::new` and
 `libc::system` through beside it, and the rule finds each such path,
-however imported -- and the rows of the C library to
+however imported, and each method called on a value by a name its file is
+not granted under every row of that name -- and the rows of the C library to
 the functions they name by a test of `atomos-syscall` that lifts each by
 name. What no path can refuse is held by two rules of the `lint` stage, over
 every Rust file of `crates/` and `fuzz/`. C-PROCESS-3 (§3 transient units), a positive
@@ -10967,14 +10968,26 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     `lint` stage's rule of this paragraph (`atomos_conformance::owners`)
     fails a file that is not what the tables generate, a lift of
     `clippy::disallowed_*` in a file no row of its kind grants, a grant
-    whose file lifts nothing -- a ledger's at the ledger's row --, and a path inside an item that lifts
-    `disallowed_methods` or `disallowed_types` that names a row's function
+    whose file lifts nothing -- a ledger's at the ledger's row --, a path inside a lift of
+    `disallowed_methods` or `disallowed_types` -- the item, statement,
+    expression, arm or field's value its attribute stands on, as Clippy
+    reads it, or the innermost of these that holds a macro whose tokens
+    name the lint, and what is handed to a macro of the file's own that
+    writes a lift -- that names a row's function
     or type the row does not grant the file (Clippy lifts a lint for all an
     attribute stands on, not for one path: the path is read through the
     file's imports and the names `[workspace.dependencies]` gives a crate,
     `gtk` for `gtk4`, a type also by a path that goes on to its items and
     at its crate's root, and the tester's machine is held to the three
-    programs §15.9 names), and the ways around
+    programs §15.9 names), a method called on a value inside such a lift
+    by the name of a type's or a trait's function of a `method` row that
+    a value of the file's crate can reach -- not a function of a crate of
+    the workspace that takes no receiver, nor one of a crate the crate's
+    graph in `Cargo.lock` lacks; Clippy resolves the value's type, a
+    syntax tree does not -- that no row of
+    that name grants the file, or that some grant and others do not (a
+    file granted `UnixListener::accept` that calls `.accept()`), until
+    it is written by its path (`UnixListener::accept(&listener)`), and the ways around
     the refusals: a lift or
     lowering of the group that holds them (`clippy::style`, `clippy::all`,
     `warnings`), a lint named by a macro's variable, a Clippy configuration

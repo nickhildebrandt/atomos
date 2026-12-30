@@ -659,7 +659,8 @@ mod tests {
                 let ours = client.local_addr().expect("the client's port");
                 drop(client);
                 let connection = loop {
-                    let (connection, peer) = listener.accept().expect("a connection");
+                    let (connection, peer) =
+                        std::net::TcpListener::accept(&listener).expect("a connection");
                     if peer == ours {
                         break connection;
                     }

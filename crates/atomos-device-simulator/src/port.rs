@@ -175,7 +175,7 @@ mod tests {
     )]
     fn spoken_to(listening: &TcpListener, at: SocketAddr, byte: u8) {
         let mut client = TcpStream::connect(at).expect("connected");
-        let (mut accepted, _) = listening.accept().expect("accepted");
+        let (mut accepted, _) = TcpListener::accept(listening).expect("accepted");
         client.write_all(&[byte]).expect("written");
         let mut read = [0_u8; 1];
         accepted.read_exact(&mut read).expect("read");
@@ -242,7 +242,7 @@ mod tests {
             let at = listening.local_addr().expect("its address");
             {
                 let _client = TcpStream::connect(at).expect("connected");
-                let (accepted, _) = listening.accept().expect("accepted");
+                let (accepted, _) = TcpListener::accept(&listening).expect("accepted");
                 drop(accepted);
             }
             let kept = Kept::beside(at).expect("kept");
@@ -281,7 +281,11 @@ mod tests {
         let waiting = listening.try_clone().expect("a copy of its descriptor");
         let (told, ended) = std::sync::mpsc::channel();
         let accepting = std::thread::spawn(move || {
-            let _ = told.send(waiting.accept().map(drop).map_err(|error| error.kind()));
+            let _ = told.send(
+                TcpListener::accept(&waiting)
+                    .map(drop)
+                    .map_err(|error| error.kind()),
+            );
         });
         let kept = Kept::beside(at).expect("kept");
         shut(&listening).expect("shut");

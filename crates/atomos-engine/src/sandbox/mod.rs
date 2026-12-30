@@ -1189,10 +1189,8 @@ impl Sandbox {
 
         // Until this run is through, the tree on disk is not known to be the
         // image: a run that fails part of the way has it written whole again.
-        let mut kept = self
-            .kept
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut kept =
+            std::sync::Mutex::lock(&self.kept).unwrap_or_else(std::sync::PoisonError::into_inner);
         let since = kept.take().and_then(|mark| image.since(mark));
         let root = self.work.join(ROOT);
         let manifest = if let Some(changed) = &since {
@@ -1307,10 +1305,8 @@ impl Sandbox {
         self.warded()?;
         // One run at a time in this directory, as [`Self::run`]'s: they share
         // what the two halves name their files.
-        let _one = self
-            .kept
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _one =
+            std::sync::Mutex::lock(&self.kept).unwrap_or_else(std::sync::PoisonError::into_inner);
         let place = self.work.join(recipe::PLACE);
         let at = |source| Error::Io {
             path: place.display().to_string(),

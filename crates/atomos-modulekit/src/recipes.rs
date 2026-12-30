@@ -482,11 +482,13 @@ mod tests {
             if self.refusing {
                 return Err(Refusal(format!("refused under {grant}")));
             }
-            self.ran.lock().expect("nothing else holds it").push((
-                grant.holder(),
-                grant.commands().to_vec(),
-                grant.variables().clone(),
-            ));
+            Mutex::lock(&self.ran)
+                .expect("nothing else holds it")
+                .push((
+                    grant.holder(),
+                    grant.commands().to_vec(),
+                    grant.variables().clone(),
+                ));
             Ok(())
         }
 

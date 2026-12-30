@@ -54,7 +54,7 @@ impl Fake {
         let listener = UnixListener::bind(&socket).expect("bound");
         let (tell, heard) = mpsc::channel();
         std::thread::spawn(move || {
-            for stream in listener.incoming() {
+            for stream in UnixListener::incoming(&listener) {
                 let Ok(stream) = stream else { return };
                 answer(stream, &tell);
             }
