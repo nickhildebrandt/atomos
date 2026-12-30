@@ -769,7 +769,6 @@ crates/atomos-init/src/main.rs	replace writable_layer_shown -> Result<(), Unshow
 crates/atomos-init/src/main.rs	replace || with && in free_the_initramfs	1	1394:39	2026-12-11	d2e9486d
 crates/atomos-init/src/sys.rs	replace consoles_onto_the_screen -> String with "xyzzy".into()	1	297:5	2026-12-31	d2e9486d
 crates/atomos-init/src/sys.rs	replace consoles_onto_the_screen -> String with String::new()	1	297:5	2026-12-31	d2e9486d
-crates/atomos-init/src/sys.rs	replace device_mapper -> Result<(), io::Error> with Ok(())	1	239:5	2026-12-31	d2e9486d
 crates/atomos-init/src/sys.rs	replace mount_inert -> Result<(), io::Error> with Ok(())	1	103:5	2026-12-31	d2e9486d
 crates/atomos-init/src/sys.rs	replace mount_pseudo -> Result<(), io::Error> with Ok(())	1	74:5	2026-12-31	d2e9486d
 crates/atomos-init/src/sys.rs	replace mount_readonly -> Result<(), io::Error> with Ok(())	1	122:5	2026-12-31	d2e9486d

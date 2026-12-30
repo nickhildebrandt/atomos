@@ -1368,30 +1368,21 @@ fn verified_root(
     }
     let slot = machine_id::slot_holding(&drivers, root, seen)
         .map_err(|error| Failure::new("finding the system's slot", error))?;
-    let table = root.table(
-        &slot.system.to_string_lossy(),
-        &slot.verity.to_string_lossy(),
-    );
     let name = atomos_init::verity::NAME;
-    for (kind, mut request, doing) in [
+    let device = atomos_init::verity::device::made(
+        name,
+        root,
         (
-            atomos_syscall::device_mapper::Command::DevCreate,
-            atomos_init::verity::create(name, &root.identifier()),
-            "making the verified root's device",
+            &slot.system.to_string_lossy(),
+            &slot.verity.to_string_lossy(),
         ),
-        (
-            atomos_syscall::device_mapper::Command::TableLoad,
-            atomos_init::verity::load(name, root.sectors(), &table),
-            "loading its table",
-        ),
-        (
-            atomos_syscall::device_mapper::Command::DevSuspend,
-            atomos_init::verity::resume(name),
-            "starting it",
-        ),
-    ] {
-        sys::device_mapper(kind, &mut request).map_err(|error| Failure::new(doing, error))?;
-    }
+    )
+    .map_err(|error| {
+        Failure::new(
+            format!("{} the verified root's device", error.doing),
+            error.source,
+        )
+    })?;
     say(
         Priority::Info,
         &format!(
@@ -1400,22 +1391,7 @@ fn verified_root(
             root.root_hash()
         ),
     );
-    let device = mapped(Path::new(machine_id::MACHINE), name)
-        .ok_or_else(|| Failure::new("finding the verified root's device", name))?;
     Ok((device, slot))
-}
-
-/// The device the device-mapper made under `name`, as `dev` shows it below
-/// `machine`, the root under which the kernel shows `sys` and `dev`:
-/// [`machine_id::MACHINE`] but in a test.
-fn mapped(machine: &Path, name: &str) -> Option<PathBuf> {
-    std::fs::read_dir(machine.join("sys/block"))
-        .ok()?
-        .flatten()
-        .find_map(|block| {
-            let named = std::fs::read_to_string(block.path().join("dm/name")).ok()?;
-            (named.trim() == name).then(|| machine.join("dev").join(block.file_name()))
-        })
 }
 
 /// Whether anything is at `path`, a link not followed: what the initramfs
@@ -1617,7 +1593,7 @@ fn hand_over() -> Result<(), Failure> {
 mod tests {
     use atomos_journal::{Priority, Said};
 
-    use super::{answered, found, identity, lay, mapped};
+    use super::{answered, found, identity, lay};
 
     /// What [`super::as_a_program`] answers, its message by name: the status,
     /// and what it says -- nothing where it says nothing.
@@ -2122,40 +2098,6 @@ mod tests {
             "laid without its set-group-ID bit"
         );
         assert_eq!(mode("usr/lib/atomos"), 0o755, "the root's own, kept");
-    }
-
-    /// Verifies: REQ-BOOT-54, REQ-BOOT-191. Technique: equivalence
-    /// partitioning over the kernel's block devices -- a disk that is no
-    /// device-mapper's, a mapped device of another name, the one named --
-    /// and a name none bears. Oracle: the kernel's sysfs ABI
-    /// (Documentation/ABI/testing/sysfs-block-dm): a mapped device's name is
-    /// `dm/name` below its directory in `/sys/block`, and its node in `/dev`
-    /// bears the directory's name.
-    #[test]
-    fn the_verified_root_s_device_is_the_one_the_device_mapper_names() {
-        let machine = atomos_testkit::shallow::directory("init-mapped").expect("a directory");
-        let root = machine.path();
-        for (block, name) in [
-            ("vda", None),
-            ("dm-0", Some("ATOMOS-VERITY-0f0f\n")),
-            ("dm-1", Some("ATOMOS-VERITY-abcd\n")),
-        ] {
-            let at = root.join("sys/block").join(block);
-            std::fs::create_dir_all(at.join("dm")).expect("made");
-            if let Some(name) = name {
-                std::fs::write(at.join("dm/name"), name).expect("written");
-            }
-        }
-        assert_eq!(
-            mapped(root, "ATOMOS-VERITY-abcd"),
-            Some(root.join("dev/dm-1"))
-        );
-        assert_eq!(
-            mapped(root, "ATOMOS-VERITY-0f0f"),
-            Some(root.join("dev/dm-0"))
-        );
-        assert_eq!(mapped(root, "ATOMOS-VERITY-beef"), None);
-        assert_eq!(mapped(&root.join("none"), "ATOMOS-VERITY-abcd"), None);
     }
 
     /// Verifies: REQ-BOOT-254. Technique: equivalence partitioning over
