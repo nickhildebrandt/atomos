@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/ast.rs`; the error macros made methods, the
+//! message catalogue's look-up cut; English only.
+//!
 //! The parser that builds the syntax tree: a token stream with a lookahead of three
 //! tokens, and the `Populator`, which fills each node's fields from it, recovers from
 //! errors and reports them. A module of its own because the tree's types in the parent
@@ -799,7 +802,7 @@ impl<'s> Populator<'s> {
 
             // Now try parsing a node.
             if let Some(node) = self.try_parse::<Contents>() {
-                // #7201: Minimise reallocations of contents vector
+                // fish-shell issue 7201: Minimise reallocations of contents vector
                 // Empirically, 99.97% of cases are 16 elements or fewer,
                 // with 75% being empty, so this works out best.
                 if contents.is_empty() {

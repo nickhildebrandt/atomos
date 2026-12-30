@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/wcstringutil/src/lib.rs`; the Cygwin
+//! executable suffix's stripping cut.
+//!
 //! Helper functions for working with wcstring.
 
 use atomos_aosh_fallback::{fish_wcwidth, lowercase, lowercase_rev, wcscasecmp, wcscasecmp_fuzzy};
@@ -106,7 +109,7 @@ pub fn subsequence_in_string(needle: &wstr, haystack: &wstr) -> bool {
 
 /// Case-insensitive string search, modeled after std::string::find().
 /// \param fuzzy indicates this is being used for fuzzy matching and case insensitivity is
-/// expanded to include symbolic characters (#3584).
+/// expanded to include symbolic characters (fish-shell issue 3584).
 /// Return the offset of the first case-insensitive matching instance of `needle` within
 /// `haystack`, or `string::npos()` if no results were found.
 pub fn ifind(haystack: &wstr, needle: &wstr, fuzzy: bool /* = false */) -> Option<usize> {
@@ -117,7 +120,7 @@ pub fn ifind(haystack: &wstr, needle: &wstr, fuzzy: bool /* = false */) -> Optio
         .as_char_slice()
         .windows(needle.len())
         .position(|window| {
-            // In fuzzy matching treat treat `-` and `_` as equal (#3584).
+            // In fuzzy matching treat treat `-` and `_` as equal (fish-shell issue 3584).
             fn fuzzy_canonicalize(c: char) -> char {
                 if c == '_' { '-' } else { c }
             }
@@ -301,7 +304,7 @@ impl StringFuzzyMatch {
         // Combine our type and our case fold into a single number, such that better matches are
         // smaller. Treat 'exact' types the same as 'prefix' types; this is because we do not
         // prefer exact matches to prefix matches when presenting completions to the user.
-        // Treat smartcase the same as samecase; see #3978.
+        // Treat smartcase the same as samecase; see fish-shell issue 3978.
         let effective_type = if self.typ == ContainType::Exact {
             ContainType::Prefix
         } else {

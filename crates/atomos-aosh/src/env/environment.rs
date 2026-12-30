@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-
+//! Follows `fish-shell`: `src/env/environment.rs`; the start split into
+//! functions it tests, the message catalogue's look-up cut and its names by
+//! atomos's rules.
+//!
 //! The parser's variables as the rest of the Shell sees them: an
 //! [`EnvStack`] to read, set, erase, push and pop scopes, a snapshot of one
 //! for a thread, and the start, which imports the inherited environment
@@ -137,7 +140,7 @@ pub trait Environment {
     /// Returns PWD with a terminating slash.
     fn get_pwd_slash(&self) -> WString {
         // Return "/" if PWD is missing.
-        // See https://github.com/fish-shell/fish-shell/issues/5080
+        // See fish-shell issue 5080.
         let Some(var) = self.get_unless_empty(L!("PWD")) else {
             return WString::from("/");
         };
@@ -316,8 +319,8 @@ impl EnvStack {
             path_make_canonical(value);
         }
 
-        // Hacky stuff around PATH and CDPATH: #3914.
-        // Not MANPATH; see #4158.
+        // Hacky stuff around PATH and CDPATH: fish-shell issue 3914.
+        // Not MANPATH; see fish-shell issue 4158.
         // Replace empties with dot. Note we ignore pathvar here.
         if key == "PATH" || key == "CDPATH" {
             // Split on colons.
@@ -672,8 +675,8 @@ pub static INHERITED_VARS: OnceLock<HashMap<WString, WString>> = OnceLock::new()
 
 /// Imports the inherited environment `inherited` into `vars` as global
 /// exported variables, but the electric ones and `fish_user_paths`; the
-/// first entry of a name wins (#2784). Returns every entry, by name, as it
-/// was inherited.
+/// first entry of a name wins (fish-shell issue 2784). Returns every entry,
+/// by name, as it was inherited.
 fn import_environment(
     vars: &EnvStack,
     inherited: Vec<(OsString, OsString)>,
@@ -731,8 +734,8 @@ fn shell_level(interactive: bool, inherited: Option<&wstr>) -> Option<WString> {
 }
 
 /// Sets `$PWD`: the inherited one where it is absolute and names the
-/// working directory (#5647, #7636), else the working directory as
-/// `getcwd` says it.
+/// working directory (fish-shell issue 5647 and fish-shell issue 7636),
+/// else the working directory as `getcwd` says it.
 fn set_pwd(vars: &EnvStack, inherited: &wstr, global_exported_mode: EnvSetMode) {
     if inherited.as_char_slice().first() == Some(&'/') && paths_are_same_file(inherited, L!(".")) {
         vars.set_one(L!("PWD"), global_exported_mode, inherited.to_owned());
@@ -743,11 +746,11 @@ fn set_pwd(vars: &EnvStack, inherited: &wstr, global_exported_mode: EnvSetMode) 
 
 /// Imports what the universal variables hold that the start reads: an
 /// inherited global no longer shadows an exported universal variable of
-/// the same value (#5258, #5348), and every `_fish_abbr_*` universal
-/// variable becomes an abbreviation.
+/// the same value (fish-shell issue 5258 and fish-shell issue 5348), and
+/// every `_fish_abbr_*` universal variable becomes an abbreviation.
 fn import_universal(vars: &EnvStack, global_exported_mode: EnvSetMode) {
-    // Do not import variables that have the same name and value as
-    // an exported universal variable. See issues #5258 and #5348.
+    // Do not import variables that have the same name and value as an exported
+    // universal variable. See fish-shell issue 5258 and fish-shell issue 5348.
     let globals_to_skip: Vec<WString> = uvars()
         .get_table()
         .iter()
@@ -862,8 +865,8 @@ pub fn env_init(paths: &ConfigPaths, no_config: bool) {
 
     // initialize the PWD variable if necessary
     // Note we may inherit a virtual PWD that doesn't match what getcwd would return; respect that
-    // if and only if it matches getcwd (#5647). Note we treat PWD as read-only so it was not set in
-    // vars.
+    // if and only if it matches getcwd (fish-shell issue 5647). Note we treat PWD as read-only so
+    // it was not set in vars.
     let inherited_pwd = std::env::var_os("PWD").map(osstr2wcstring);
     set_pwd(
         vars,
@@ -1391,7 +1394,7 @@ mod tests {
         /// Verifies: REQ-SHELL-319. Technique: partition. Oracle:
         /// fish 4.10.0's manual, the language page ("Exporting variables": the inherited
         /// environment is imported as global exported variables; the first
-        /// entry of a name wins, #2784; electric variables and
+        /// entry of a name wins, fish-shell issue 2784; electric variables and
         /// `fish_user_paths` are not imported).
         #[test]
         fn the_inherited_environment_is_imported_but_electric_names() {
@@ -1682,9 +1685,9 @@ mod tests {
         }
 
         /// Verifies: REQ-SHELL-409. Technique: decision-table. Oracle:
-        /// fish's #5258 and #5348 (an inherited global equal in value to an
-        /// exported universal variable of its name is not kept; one of
-        /// another value is).
+        /// fish-shell issue 5258 and fish-shell issue 5348 (an inherited
+        /// global equal in value to an exported universal variable of its
+        /// name is not kept; one of another value is).
         #[test]
         fn an_inherited_global_equal_to_an_exported_universal_one_is_dropped() {
             let _serial = serial();

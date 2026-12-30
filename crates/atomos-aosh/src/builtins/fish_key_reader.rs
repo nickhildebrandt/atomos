@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/fish_key_reader.rs`; a builtin alone
+//! without the separate program's start, split by concern without `unwrap` or
+//! `panic!`, the terminal's modes restored, the message catalogue's look-up cut
+//! and its tests added.
+//!
 //! The `fish_key_reader` builtin (`doc_src/cmds/fish_key_reader.rst`): it
 //! reads keys from the terminal on standard input and prints, for each, the
 //! `bind` command that binds it. Unlike `xxd` or `od -tx1z` it names the

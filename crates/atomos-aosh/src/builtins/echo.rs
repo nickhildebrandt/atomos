@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/echo.rs`; the option reader without its
+//! `panic!` arms, no `unwrap`, its names by atomos's rules and its tests added.
+//!
 //! The `echo` builtin: writes its arguments, separated by spaces and ended
 //! by a newline, and with `-e` its backslash escapes interpreted
 //! (`doc_src/cmds/echo.rst`).
@@ -164,7 +167,8 @@ pub fn echo(_parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) -
                         parse_numeric_sequence(chars.clone())
                     {
                         consumed = digits_consumed;
-                        // The narrow_val is a literal byte that we want to output (#1894).
+                        // The narrow_val is a literal byte that we want to output
+                        // (fish-shell issue 1894).
                         encode_byte_to_char(narrow_val)
                     } else {
                         consumed = 0;

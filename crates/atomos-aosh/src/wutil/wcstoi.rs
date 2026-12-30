@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/wutil/wcstoi.rs`; kept as upstream wrote it.
+
 pub use super::Error;
 use crate::prelude::*;
 use num_traits::{NumCast, PrimInt};

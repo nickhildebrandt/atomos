@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/reader.rs`; the text-editing commands
+//! split from the reader into a function per group of commands, and tested.
+//!
 //! The readline commands that edit the command line's text and move through it
 //! by characters, words, tokens and jumps (fish's `doc_src/cmds/bind.rst`):
 //! killing, yanking, deleting, changing case, transposing, selecting, undoing,
@@ -72,7 +75,8 @@ impl Reader<'_> {
                 let end = position;
                 let mut begin = position;
 
-                begin -= 1; // make sure we delete at least one character (see issue #580)
+                // make sure we delete at least one character (see fish-shell issue 580)
+                begin -= 1;
 
                 // Delete until we hit a newline, or the beginning of the string.
                 while begin != 0 && text.as_char_slice()[begin] != '\n' {

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/complete.rs`; the completions of no command's
+//! rules split from complete.rs; Cygwin's and Android's cases and the message
+//! catalogue cut.
+//!
 //! The completions that come from no command's rules: commands (executables,
 //! functions, builtins and directories) with their descriptions,
 //! abbreviations, variable names after a `$` and account names after a `~`
@@ -283,7 +287,7 @@ impl Completer<'_, '_> {
             let mut desc = WString::new();
             if self.flags.descriptions() {
                 // $history can be huge, don't put all of it in the completion description; see
-                // #6288.
+                // fish-shell issue 6288.
                 if env_name == "history" {
                     let history = History::new(history_id(self.ctx.vars()));
                     let items = (1..history.size().min(64)).map_while(|i| history.item_at_index(i));

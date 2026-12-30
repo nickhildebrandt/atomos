@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/return.rs`; its panic cut, the refused
+//! value named after `--`, its items documented and tests added.
+//!
 //! The `return` builtin: ends the innermost function, or the script
 //! outside of one, with a status (`doc_src/cmds/return.rst`), and the
 //! reading of its argument, which `exit` shares.

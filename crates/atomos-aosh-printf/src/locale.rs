@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/printf/src/locale.rs`; kept as upstream wrote
+//! it.
+
 /// The numeric locale. Note this is a pure value type.
+
 #[derive(Debug, Clone, Copy)]
 pub struct Locale {
     /// The decimal point. Only single-char decimal points are supported.

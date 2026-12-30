@@ -25,7 +25,7 @@ nothing of atomos, whose own licence, Apache-2.0, cannot be joined with it
 changed carries a notice that it was changed and the date; the list below
 marks each changed file.
 
-## Its own licence
+### Its own licence
 
 The binding is dual-licensed under the Unlicense and the MIT licence
 ("You may use this code under the terms of either license", its `COPYING`);
@@ -33,6 +33,28 @@ its `LICENSE-MIT`, `UNLICENSE` and `COPYING` are kept word for word beside
 this file ("Copyright (c) 2017 Andrew Gallant"). atomos takes it under the
 MIT licence and conveys it as part of the atomos Shell under GPL-2.0-only,
 which MIT permits, the notice travelling with it.
+
+## What atomos changed
+
+It is fish's fork of rust-pcre2 under atomos's name: the 32-bit library
+alone, which the Shell's regular expressions use; its `bytes` module and its
+8- and 16-bit declarations are not taken; `pcre2-sys`'s binding is a module
+of the crate; and what else changed, each file's line in `## Files` says.
+
+## Changes taken
+
+None.
+
+## Upstream tests
+
+- `rust-pcre2:pcre2-sys/src/tests.rs` -> `src/sys/tests.rs` -- its unit tests, kept beside the code they test; a renamed one in `## Names`
+- `rust-pcre2:src/pool.rs` -> `src/pool.rs` -- its unit tests, kept beside the code they test; a renamed one in `## Names`
+- `rust-pcre2:src/utf32.rs` -> `src/utf32.rs` -- its unit tests, kept beside the code they test; a renamed one in `## Names`
+- `rust-pcre2` documentation examples: 7 -- kept in the files that carry them
+
+## Names
+
+None.
 
 ## Not taken
 
@@ -55,16 +77,16 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 
 ## Files
 
-- `rust-pcre2:COPYING` -> `COPYING`
-- `rust-pcre2:LICENSE-MIT` -> `LICENSE-MIT`
-- `rust-pcre2:UNLICENSE` -> `UNLICENSE`
-- `rust-pcre2:pcre2-sys/build.rs` -> `build.rs` -- changed for atomos, the change notice in the file
-- `rust-pcre2:src/error.rs` -> `src/error.rs` -- changed for atomos, the change notice in the file
-- `rust-pcre2:src/ffi.rs` -> `src/ffi.rs` -- changed for atomos, the change notice in the file
-- `rust-pcre2:src/lib.rs` -> `src/lib.rs` -- changed for atomos, the change notice in the file
-- `rust-pcre2:src/pool.rs` -> `src/pool.rs` -- changed for atomos, the change notice in the file
-- `rust-pcre2:src/regex_impl.rs` -> `src/regex_impl.rs` -- changed for atomos, the change notice in the file
-- `rust-pcre2:pcre2-sys/src/bindings.rs` -> `src/sys/bindings.rs` -- changed for atomos, the change notice in the file
-- `rust-pcre2:pcre2-sys/src/lib.rs` -> `src/sys/mod.rs` -- changed for atomos, the change notice in the file
-- `rust-pcre2:pcre2-sys/src/tests.rs` -> `src/sys/tests.rs` -- changed for atomos, the change notice in the file
-- `rust-pcre2:src/utf32.rs` -> `src/utf32.rs` -- changed for atomos, the change notice in the file
+- `rust-pcre2:COPYING` -> `COPYING` -- unchanged, digest `e8e010edc29075f5e1be3e4d4b9113c65e2d189e37ad52b68b49be8d361d1228`
+- `rust-pcre2:LICENSE-MIT` -> `LICENSE-MIT` -- unchanged, digest `8207de9b092b8117e075180993b64206b80b4790de501bbfd9bf954f9f2e5aca`
+- `rust-pcre2:UNLICENSE` -> `UNLICENSE` -- unchanged, digest `d0bf49b69d60e1c32b3c1f9c054c2074b2d5311c7dd4fa62a24de6fe9bafcd53`
+- `rust-pcre2:pcre2-sys/build.rs` -> `build.rs` -- the static build from bundled sources, its options and the 8-bit library cut, the base line's libpcre2-32 found by pkg-config alone: PCRE2 is linked dynamically and never built from bundled sources (CONTRIBUTING §3, decision 0300), and the Shell matches its text in 32-bit code units
+- `rust-pcre2:pcre2-sys/src/bindings.rs` -> `src/sys/bindings.rs` -- unchanged but for format
+- `rust-pcre2:pcre2-sys/src/lib.rs` -> `src/sys/mod.rs` -- unchanged but for names
+- `rust-pcre2:pcre2-sys/src/tests.rs` -> `src/sys/tests.rs` -- the test moved from the 8-bit to the 32-bit library, its pattern and subject as UTF-32 code units: the 32-bit library is the one linked
+- `rust-pcre2:src/error.rs` -> `src/error.rs` -- the error message read through the 32-bit library and decoded with a replacement character in place of `expect`: the 32-bit library is the one linked, and there is no `expect` outside tests
+- `rust-pcre2:src/ffi.rs` -> `src/ffi.rs` -- the 8-bit code unit's `CodeUnitWidth8` and `name_table_entry_8` cut: the Shell matches UTF-32 text alone, so only the 32-bit library is linked
+- `rust-pcre2:src/lib.rs` -> `src/lib.rs` -- the `bytes` module and the `utf32` feature's gate cut and the `pcre2-sys` binding taken in as the `sys` module: the Shell matches UTF-32 text alone, so only the 32-bit code unit is built and linked
+- `rust-pcre2:src/pool.rs` -> `src/pool.rs` -- unchanged but for format
+- `rust-pcre2:src/regex_impl.rs` -> `src/regex_impl.rs` -- the debug log of a failed JIT compilation cut: the crate drops the `log` dependency, and without the JIT the interpreter matches the same
+- `rust-pcre2:src/utf32.rs` -> `src/utf32.rs` -- unchanged but for format

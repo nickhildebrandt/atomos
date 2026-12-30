@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29: the 32-bit
 // library, the one linked.
+//! Follows `rust-pcre2`: `pcre2-sys/src/tests.rs`; the test of the 32-bit
+//! library, the one linked.
+
 use std::ptr;
 
 use super::bindings::*;

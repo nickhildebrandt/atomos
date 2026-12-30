@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/input/decode.rs`; its sequence readers split by
+//! kind, the background colour read by atomos's own module and its tests named
+//! by what they show.
+//!
 //! Decoding what the terminal sends: UTF-8 text, and the control sequences of keys (CSI, SS3,
 //! the kitty keyboard protocol and legacy forms, ECMA-48 and doc_src/terminal-compatibility.rst)
 //! and of the terminal's answers (OSC 11, DCS for XTVERSION and XTGETTCAP).
@@ -622,8 +626,8 @@ fn kitty_key(
     // something like "capslock-shift-delete" because delete is not affected by capslock.
     //
     // Normally, we could consume shift by translating to the shifted key.
-    // While capslock is on however, we don't get a shifted key, see
-    // https://github.com/kovidgoyal/kitty/issues/8493.
+    // While capslock is on however, we don't get a shifted key, see kitty issue
+    // 8493 (<https://github.com/kovidgoyal/kitty/issues/8493>).
     //
     // Do it by trying to find out ourselves whether the key is affected by capslock.
     //

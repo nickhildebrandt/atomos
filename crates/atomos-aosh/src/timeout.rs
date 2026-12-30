@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
+//! atomos's own.
+//!
 //! The bounds the Shell's tests put on what they wait for, each named for
 //! what is waited for: a test never writes a wait's bound as a literal
 //! duration of its own (CONTRIBUTING §5d rule 35, C-TEST-35), so that every

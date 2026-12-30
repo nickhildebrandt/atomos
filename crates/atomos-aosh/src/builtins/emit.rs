@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/emit.rs`; the guard against an empty
+//! argument list cut, its names by atomos's rules and its test added.
+//!
 //! The `emit` builtin: fires a generic event, which the functions that
 //! handle it receive with its arguments (`doc_src/cmds/emit.rst`).
 

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/reader/reader.rs`; the readline command dispatch
+//! split from the reader, its long match split into a function per group of
+//! commands, without `unwrap`, and tested.
+//!
 //! The readline commands, each bound to a key by `bind` (fish's
 //! `doc_src/cmds/bind.rst`), applied to the reader's state: the dispatch, and
 //! the commands of the history, the pager, the completion and the screen. The
@@ -424,7 +428,7 @@ impl Reader<'_> {
 
                     // Don't go into an infinite loop of repainting.
                     // This can happen e.g. if a variable triggers a repaint,
-                    // and the variable is set inside the prompt (#7324).
+                    // and the variable is set inside the prompt (fish-shell issue 7324).
                     // builtin commandline will refuse to enqueue these.
                     self.exec_prompt(false, false);
                     if !self.mode_prompt_buff.is_empty() {

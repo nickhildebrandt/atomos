@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/job_group.rs`; the crates it uses named as atomos
+//! names them.
+
 use crate::global_safety::RelaxedAtomicBool;
 use crate::prelude::*;
 use crate::proc::{JobGroupRef, Pid};
@@ -157,8 +160,9 @@ impl JobGroup {
 /// Basic thread-safe sorted vector of job ids currently in use.
 ///
 /// In the C++ codebase, this is deliberately leaked to avoid destructor ordering issues - see
-/// #6539. Rust automatically "leaks" all `static` variables (does not call their `Drop` impls)
-/// because of the inherent difficulty in doing that correctly (i.e. what we ran into).
+/// fish-shell issue 6539. Rust automatically "leaks" all `static` variables (does not call their
+/// `Drop` impls) because of the inherent difficulty in doing that correctly (i.e. what we ran
+/// into).
 static CONSUMED_JOB_IDS: Mutex<Vec<JobId>> = Mutex::new(Vec::new());
 
 impl JobId {
@@ -173,8 +177,9 @@ impl JobId {
     fn acquire() -> JobId {
         let mut consumed_job_ids = CONSUMED_JOB_IDS.lock().expect("Poisoned mutex!");
 
-        // The new job ID should be greater than the largest currently used id (#6053). The job ids
-        // in CONSUMED_JOB_IDS are sorted in ascending order, so we just have to check the last.
+        // The new job ID should be greater than the largest currently used id (fish-shell issue
+        // 6053). The job ids in CONSUMED_JOB_IDS are sorted in ascending order, so we just have
+        // to check the last.
         let job_id = consumed_job_ids
             .last()
             .map_or(JobId(1.try_into().unwrap()), JobId::next);

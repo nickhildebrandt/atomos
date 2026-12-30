@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/shared/error.rs`; the message
+//! catalogue's look-up cut, English only; its names by atomos's rules, its
+//! items documented and tests added.
+//!
 //! The error a builtin reports: its message, the command and subcommand
 //! it is said for, and the trailers a person may be shown -- where in the
 //! script it happened and the `help` page to read -- with the texts the

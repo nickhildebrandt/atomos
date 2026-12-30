@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/path.rs`; its names by atomos's rules,
+//! its option reading and filter checks split by concern, its items documented
+//! and tests added.
+//!
 //! The `path` builtin: its subcommands take paths as text (`basename`,
 //! `dirname`, `extension`, `change-extension`, `normalize`, `sort`) or look
 //! them up in the file system (`filter`, `is`, `mtime`, `resolve`), reading

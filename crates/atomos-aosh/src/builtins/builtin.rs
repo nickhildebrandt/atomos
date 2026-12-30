@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/builtin.rs`; the message catalogue's
+//! look-up and the `panic!` arm cut, its names by atomos's rules and its tests
+//! added.
+//!
 //! The `builtin` builtin's options: the names of the builtins, and whether
 //! one exists (`doc_src/cmds/builtin.rst`). Running a builtin by name,
 //! `builtin NAME`, is the parser's, which reads `builtin` as a decoration.

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/tokenizer.rs`; the message catalogue's look-up
+//! cut, English only; its reader split by token kind and its tests split by
+//! concern.
+//!
 //! The tokenizer of the Shell's language: it splits a script into its tokens -- words,
 //! operators, redirections, separators, braces and comments -- each with its range in the
 //! source and, where the text is malformed, the error and where it stands. A module of its own
@@ -1054,7 +1058,8 @@ pub fn comment_end(s: &wstr, mut pos: usize) -> usize {
 }
 
 /// Tests if this character can be a part of a string. Hash (#) starts a comment if it's the first
-/// character in a token; otherwise it is considered a string character. See issue #953.
+/// character in a token; otherwise it is considered a string character. See
+/// fish-shell issue 953.
 #[must_use]
 pub fn tok_is_string_character(c: char, next: Option<char>) -> bool {
     match c {

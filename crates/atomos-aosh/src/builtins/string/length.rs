@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/builtins/string/length.rs`; its names by atomos's
+//! rules, its two counts in one loop, its items documented and its tests by
+//! what they show.
+//!
 //! `string length`: each input's length in characters, or with
 //! `--visible` each line's width on a terminal.
 

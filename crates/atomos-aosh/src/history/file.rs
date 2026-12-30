@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29: the file is
 // read into memory, not mapped (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `src/history/file.rs`; the file read whole rather than
+//! mapped into memory, its items documented and its tests added.
+//!
 //! The history file loaded: its bytes, read whole under the lock
 //! `crate::fs` takes, the offsets of its items, and an item written in its
 //! format. A module of its own because it is the file as a whole, apart
