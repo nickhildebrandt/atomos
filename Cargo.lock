@@ -654,6 +654,7 @@ dependencies = [
  "atomos-example-operation",
  "atomos-frametrace",
  "atomos-gettext",
+ "atomos-graph",
  "atomos-hexadecimal",
  "atomos-image-names",
  "atomos-intake",
