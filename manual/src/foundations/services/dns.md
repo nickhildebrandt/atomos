@@ -194,7 +194,7 @@ instead.
 
 - Every atomos machine that provides a network answers its clients' names
   with NLnet Labs' Unbound, on the network's own address and for that
-  network alone, as [Add a network and a service](../../get-started/network-and-service.md)
+  network alone, as [Add a network and SSH](../../get-started/network-and-service.md)
   shows.
 - Unbound forwards what it cannot answer to the resolvers the project
   names, each over DNS over TLS on port 853 and proven by its certificate,

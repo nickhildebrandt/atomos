@@ -68,6 +68,17 @@ every page is a numbered chapter in one of them (Q-503):
   chapter.
 - **The reference is nested by the build**: each command's page under its
   command, `atomos vault set` under `atomos vault`.
+- **A command is linked by the build**: a page names a command as code,
+  `atomos build` or `atomos validate gw --expectations`, and the build
+  links it to the page of the command its words begin with. No page
+  writes a link to a command's page: the pages are generated, and the
+  link checker of the sources finds no file there.
+- **A task is two links from the first page**: a written tutorial,
+  how-to or troubleshooting page is linked from a page the first page
+  links -- a guide from *Guides*, which lists every written guide by its
+  task, a tutorial from a page of *Start here*. The build refuses a
+  written task page the first page does not reach by two links of the
+  pages' text.
 
 The build refuses a sidebar that breaks any of these.
 
