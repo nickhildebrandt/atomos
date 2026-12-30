@@ -89,8 +89,10 @@
 //!   row, then under the round's. So a program a spent budget left behind
 //!   comes before those that ran.
 //! - A run whose budget ended its rounds passes and says its numbers,
-//!   and the rows that had no round ([`cut_said`]): eleven rows that do not
-//!   fit a change's budget are named, never answered by a raised bound. In
+//!   and how many of its rows had no round and which ([`cut_said`]), as
+//!   its note in the summary and the run's events
+//!   ([`crate::inputs::NOTE`]): eleven rows that do not fit a change's
+//!   budget are named, never answered by a raised bound. In
 //!   a run over every crate's programs (stage 3), a program run fewer than
 //!   [`record::FLOOR`] times over the last seven days fails the stage, once
 //!   the count spans them.
@@ -212,6 +214,10 @@ pub fn main(arguments: &[String], output: &atomos_output::Output) -> ExitCode {
 /// Why the stage could not run.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// What a pass its budget cut did not reach could not be said as its
+    /// note ([`crate::inputs::NOTE`]).
+    #[error("what the rounds did not reach could not be said as the job's note")]
+    Unnoted(#[source] std::io::Error),
     /// The change has no base to compare with.
     #[error("the change has no base to compare with")]
     Baseless(#[from] crate::base::Baseless),
@@ -1306,32 +1312,15 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
     let (cargo, target) = (Program::cargo(), target(root));
     let logs = target.join("flakes");
     pruned(&logs);
-    let stamp = jiff::Timestamp::now()
-        .strftime("%Y%m%dT%H%M%SZ")
-        .to_string();
-    let out = logs.join(&stamp);
-    std::fs::create_dir_all(&out).map_err(|source| Error::Made {
-        path: out.clone(),
-        source,
-    })?;
+    let (stamp, out) = run_directory(&logs)?;
     let every = built_timed(&cargo, root, &scope, &target, say)?;
     // What every program the stage starts is handed, listed or run.
     let placed = crate::admission::placed(root, &every.linked, &|name| std::env::var_os(name))?;
     let machine_bound = machine_bound(root)?;
     // The list is held to every program of the crates built, before the
     // scope's programs, and a run's alone, are chosen from them.
-    let findings = stale(&every.units, &machine_bound, &mut |unit| {
-        listed(unit, &placed, &every.told).map_err(|error| atomos_error::said(&error))
-    });
-    if !findings.is_empty() {
-        for finding in &findings {
-            say(&format!("  FAIL  flakes: {finding}"));
-        }
-        return Ok(Outcome::Failed(format!(
-            "flakes: {} row(s) of {} the programs do not bear out",
-            findings.len(),
-            bound::LIST
-        )));
+    if let Some(failed) = unborne(&every, &placed, &machine_bound, say) {
+        return Ok(failed);
     }
     let units = narrowed(scoped(every.units, &scope, say), programs.as_deref())?;
     let today = crate::verdict::today();
@@ -1391,13 +1380,73 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
     ended?;
     kept_for_rerun(&within.run, &setting, &ran.failures)?;
     let weekly = Weekly::of(&kept, &units, today, scope == Scope::Every);
-    Ok(judged(
+    let entries = honoured(root, within.base.as_deref(), say);
+    let outcome = judged(
         &ran,
         &setting,
-        (&honoured(root, within.base.as_deref(), say), today),
+        (&entries, today),
         (&weekly, &within.run),
         say,
-    ))
+    );
+    noted_if_cut(&ran, &setting, outcome)
+}
+
+/// The run's stamp, now, and the directory under `logs` its records are
+/// kept in, made.
+fn run_directory(logs: &Path) -> Result<(String, PathBuf), Error> {
+    let stamp = jiff::Timestamp::now()
+        .strftime("%Y%m%dT%H%M%SZ")
+        .to_string();
+    let out = logs.join(&stamp);
+    std::fs::create_dir_all(&out).map_err(|source| Error::Made {
+        path: out.clone(),
+        source,
+    })?;
+    Ok((stamp, out))
+}
+
+/// The stage failed, where a row of the list the machine bounds
+/// ([`bound::LIST`], `machine_bound`) is one the programs `every` built, handed
+/// what `placed` hands them, do not bear out ([`stale`]): each said to
+/// `say`. None where every row is borne out.
+fn unborne(
+    every: &Built,
+    placed: &[(&'static str, std::ffi::OsString)],
+    machine_bound: &Listed,
+    say: &mut dyn FnMut(&str),
+) -> Option<Outcome> {
+    let findings = stale(&every.units, machine_bound, &mut |unit| {
+        listed(unit, placed, &every.told).map_err(|error| atomos_error::said(&error))
+    });
+    if findings.is_empty() {
+        return None;
+    }
+    for finding in &findings {
+        say(&format!("  FAIL  flakes: {finding}"));
+    }
+    Some(Outcome::Failed(format!(
+        "flakes: {} row(s) of {} the programs do not bear out",
+        findings.len(),
+        bound::LIST
+    )))
+}
+
+/// `outcome`, the rounds `ran` as `setting` asked came to, its budget's cut
+/// said as the job's note where it passed ([`cut_said`],
+/// [`crate::inputs::NOTE`]): never read as a pass over every row.
+///
+/// # Errors
+///
+/// Where the note could not be said.
+fn noted_if_cut(
+    ran: &rounds::Ran,
+    setting: &Setting<'_>,
+    outcome: Outcome,
+) -> Result<Outcome, Error> {
+    if ran.cut.is_some() && outcome.succeeded() {
+        crate::inputs::note_said(&cut_said(setting, rounds_run(ran))).map_err(Error::Unnoted)?;
+    }
+    Ok(outcome)
 }
 
 /// The quarantine's rows the run at `root`, its base `base`, honours: those
@@ -1823,30 +1872,38 @@ pub fn rows_without_round(setting: &Setting<'_>, run: u32) -> Vec<usize> {
         .collect()
 }
 
-/// What a run of `setting` its budget cut after `run` rounds says: that
-/// they did not fit, and the rows that had no round
-/// ([`rows_without_round`]) -- the figure a change's eleven rows over its
-/// budget are named by, never a raised bound (the coordinator,
-/// 2026-12-30). The run passes all the same (the coordinator's ruling of
-/// 2026-12-25 on a spent budget).
+/// What a run of `setting` its budget cut after `run` rounds says: how
+/// many of its rows had no round, and which ([`rows_without_round`]) --
+/// the figure a change's eleven rows over its budget are named by, never
+/// a raised bound (the coordinator, 2026-12-30) -- and that the rounds did
+/// not fit the budget. The run passes all the same (the coordinator's
+/// ruling of 2026-12-25 on a spent budget), and its line of the summary
+/// and its end in the run's events carry this as its note
+/// ([`crate::inputs::NOTE`]), so that nobody reads it as every row's
+/// round passed.
 #[must_use]
 pub fn cut_said(setting: &Setting<'_>, run: u32) -> String {
     let unrun: Vec<String> = rows_without_round(setting, run)
         .iter()
         .map(ToString::to_string)
         .collect();
-    [
+    let budget = setting.budget.as_secs() / 60;
+    if unrun.is_empty() {
+        format!("the rounds did not fit the budget of {budget} min, every row had its round")
+    } else {
         format!(
-            "flakes: the rounds did not fit the budget of {} min",
-            setting.budget.as_secs() / 60
-        ),
-        if unrun.is_empty() {
-            String::new()
-        } else {
-            format!(": rows {} had no round", unrun.join(" "))
-        },
-    ]
-    .concat()
+            "{} of {} rows had no round: rows {}; the rounds did not fit the budget of {budget} min",
+            unrun.len(),
+            setting.rows.len(),
+            unrun.join(" ")
+        )
+    }
+}
+
+/// The rounds `ran` took, the one the budget ended among them where any of
+/// its programs started.
+fn rounds_run(ran: &rounds::Ran) -> u32 {
+    ran.whole + u32::from(ran.cut.is_some_and(|(_, started)| started > 0))
 }
 
 /// What the rounds `ran` as `setting` asked came to, each line said to
@@ -1861,9 +1918,7 @@ fn judged(
     (weekly, directory): (&Weekly, &Path),
     say: &mut dyn FnMut(&str),
 ) -> Outcome {
-    // The rounds that ran, the one the budget ended among them where any
-    // of its programs started.
-    let run = ran.whole + u32::from(ran.cut.is_some_and(|(_, started)| started > 0));
+    let run = rounds_run(ran);
     let (held, failures) = held(setting, ran, entries, today);
     for line in &held {
         say(&format!("  QUARANTINED  {line}"));
@@ -1884,7 +1939,7 @@ fn judged(
         say(&format!("flakes: {line}"));
     }
     if ran.cut.is_some() {
-        say(&cut_said(setting, run));
+        say(&format!("flakes: {}", cut_said(setting, run)));
     }
     let below = below_floor(setting.units, weekly, today);
     for line in &below {

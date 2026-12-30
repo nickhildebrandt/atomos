@@ -13410,8 +13410,9 @@ asks no branch by its name:
   change no crate's own files hold (the lock, the toolchain, `ci/`), or one
   that adds or edits no test, repeats nothing there, and says so. A run its
   budget cuts passes, as the ruling of 2026-12-25 on a spent budget has
-  it, and says the rows that had no round: eleven rows that do not fit are
-  named by that figure, never answered by a raised bound. A block's new
+  it, and says how many of its rows had no round and which, as its note in
+  the summary and the run's events (`ATOMOS_CI_NOTE`): eleven rows that do
+  not fit are named by that figure, never answered by a raised bound. A block's new
   flake is found in the block's own gate, as a commit queue repeats the
   tests a change touches before it lands.
 - **Stage 3** repeats every crate's test programs, 42 rounds
