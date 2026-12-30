@@ -767,7 +767,8 @@ mod tests {
     /// profile directory of the `target` root the sweep sweeps, so that
     /// its size counts toward the root's limit and what it built ages out
     /// as the rest of the root's does: the test programs', the flakes
-    /// rounds', and clippy's two passes beside cargo's own.
+    /// rounds', and clippy's three directories of its own beside cargo's
+    /// own.
     #[test]
     fn every_build_directory_the_plan_names_is_swept_with_the_target_root() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -778,6 +779,7 @@ mod tests {
             crate::plan::FLAKES,
             crate::plan::CLIPPY_PRODUCT,
             crate::plan::CLIPPY_FUZZ,
+            crate::plan::CLIPPY_PANICS,
         ];
         for build in named {
             let profile = root.join(build).join("debug");
