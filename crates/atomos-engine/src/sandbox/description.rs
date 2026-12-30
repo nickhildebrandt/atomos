@@ -575,8 +575,8 @@ mod tests {
         assert_eq!(inside("setgroups", "deny\n"), "deny");
     }
 
-    /// Verifies: REQ-BUILD-724. Technique: scenario. Oracle: FIPS 180-4's
-    /// SHA-256 of the empty message.
+    /// Verifies: REQ-BUILD-724. Technique: scenario. Oracle: the empty
+    /// message's SHA-256 (FIPS 180-4), a value no FIPS prints.
     #[test]
     fn a_description_s_digest_is_the_sha_256_of_its_record() {
         assert_eq!(

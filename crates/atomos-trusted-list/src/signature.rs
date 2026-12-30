@@ -134,8 +134,8 @@ pub enum Error {
     Value,
 }
 
-/// The signature algorithm `uri` names (RFC 6931, sections 2.3.2, 2.3.6
-/// and 2.3.10; RFC 9231).
+/// The signature algorithm `uri` names (RFC 9231, sections 2.3.2 to 2.3.4, 2.3.6
+/// and 2.3.10).
 fn algorithm(uri: &str) -> Option<Algorithm> {
     Some(match uri {
         "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256" => Algorithm::Pkcs1(Sha2::Sha256),
@@ -151,7 +151,7 @@ fn algorithm(uri: &str) -> Option<Algorithm> {
     })
 }
 
-/// The digest `uri` names (RFC 6931, sections 2.1.3 and 2.1.4; XML
+/// The digest `uri` names (RFC 9231, section 2.1.3; XML
 /// Encryption 1.0, section 5.7.2).
 fn digest(uri: &str) -> Option<Sha2> {
     match uri {

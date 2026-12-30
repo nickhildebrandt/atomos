@@ -1556,7 +1556,7 @@ pub(crate) mod tests {
     #[test]
 
     fn a_digest_is_sha256_as_hexadecimal_and_a_build_is_dated_and_versioned_in_utc() {
-        // FIPS 180-2's first example.
+        // FIPS 180-2's first example (FIPS 180-4 prints none).
         assert_eq!(
             digest(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"

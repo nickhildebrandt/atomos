@@ -183,7 +183,7 @@ kept accordingly.
 - [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110), *HTTP Semantics*
 - [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112), *HTTP/1.1*, and
   [RFC 9113](https://www.rfc-editor.org/rfc/rfc9113), *HTTP/2*
-- [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446), *The Transport Layer
+- [RFC 9846](https://www.rfc-editor.org/rfc/rfc9846), *The Transport Layer
   Security (TLS) Protocol Version 1.3*
 - [RFC 6797](https://www.rfc-editor.org/rfc/rfc6797), *HTTP Strict Transport
   Security (HSTS)*

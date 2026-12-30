@@ -8,7 +8,7 @@
 //! certificate names the TPM's maker and the chip; no archive may hold it
 //! (decision 0263's capture). It is read the way `tpm2_createek` reads it:
 //! `TPM2_CreatePrimary` under `TPM_RH_ENDORSEMENT` with the default
-//! template -- the TCG EK Credential Profile 2.5's L-1 (RSA 2048) and L-2
+//! template -- the TCG EK Credential Profile 2.7's L-1 (RSA 2048) and L-2
 //! (NIST P-256), as `atomos-attestation` writes them -- gives the same key
 //! every time, persisted or not; the object is flushed at once, and nothing
 //! of the TPM is written. The storage root key's public half is the file

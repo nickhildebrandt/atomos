@@ -128,7 +128,7 @@ pub enum Error {
         why: String,
     },
     /// The socket ended without the peer's `close_notify`: what was read
-    /// may be cut short anywhere (RFC 8446 section 6.1).
+    /// may be cut short anywhere (RFC 9846 section 6.1).
     #[error("the TLS connection ended without the peer's close_notify")]
     Truncated,
     /// The socket failed under the session.

@@ -25,7 +25,11 @@ recommended servers has the strict level has a minimum of its own
 ([amendment of 2026-12-29](#amendment-2026-12-29-block-highestexchange-what-atomos-itself-fetches-approved-in-the-product));
 [0291](0291-one-device-identity-admitted-once-proven-at-every-contact.md) (2026-12-24, D-20261224-1337, recorded 2026-12-30:
 a second named TLS profile, the link profile, for the link between two
-atomos devices alone)
+atomos devices alone);
+the coordinator's ruling of 2026-12-29 16:17 on norms-r1 (D1) -- atomos's
+TLS profile is the application profile RFC 9846 section 9.1 allows, so no
+`TLS_AES_128_GCM_SHA256` and no `secp256r1` where it serves
+([amendment of 2026-12-30](#amendment-2026-12-30-block-normeditions2-the-edition-of-rfc-9846-and-the-application-profile))
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155), in what it says of chrony:** chrony is in no image and no test. Its two rows below -- the NTS key exchange held to X25519 and the NTS client a named exception, both for GnuTLS without ML-KEM -- end: the time service's NTS client (`tls::NtsClient`) and server (`tls::NtsServer`) are OpenSSL's, offer and agree the hybrid X25519MLKEM768 first, and `time:nts_audited` holds the server to it as every TLS server of atomos's is held. The rows stay as the record of 2026-12-13; the one exception left outside OpenSSL is the kiosk's Chromium.
 
@@ -542,3 +546,49 @@ atomos knows (`atomos_config::schema::dns::KNOWN`, Quad9's, Cloudflare's
 and Google's fourteen addresses) agrees `X25519MLKEM768` and none
 `SecP384r1MLKEM1024`; DNS4EU's agree neither, and stay refused.
 
+
+## Amendment (2026-12-30, block normeditions2): the edition of RFC 9846, and the application profile
+
+**The edition.** RFC 9846 (July 2026) obsoletes RFC 8446 as TLS 1.3's
+specification, and atomos cites the newest edition (block normeditions).
+This record cites RFC 8446 by its section once: item 4's "RFC 8446 section
+4.1.4" (the `HelloRetryRequest`) is RFC 9846 section 4.2.4, "Hello Retry
+Request". The citation is left as written: it describes the reader of the
+wire that is gone since 2026-12-23 (item 4's own note), so the move
+changes nothing built.
+
+**The application profile, RFC 9846 section 9.1.** Unless a standard
+profiling the application says otherwise, section 9.1 asks every
+TLS-compliant application to implement the suite `TLS_AES_128_GCM_SHA256`,
+to support signatures with `rsa_pkcs1_sha256`, `rsa_pss_rsae_sha256` and
+`ecdsa_secp256r1_sha256`, and to support key exchange with `secp256r1`
+(NIST P-256). By the coordinator's ruling of 2026-12-29 16:17 on norms-r1
+(D1), atomos's TLS profile is the application profile the clause allows:
+[Q-411](../QUESTIONS.md#settled) (D-20261213-0000-11) as amended by
+D-20261227-1555-8 and D-20261227-2253-12 (the amendment of 2026-12-28
+above), with EX-2 of the cryptography standard and REQ-SIGN-93 for the
+certificates. This was decided before; it is now written against the
+clause, and no code changes.
+
+- **Where atomos serves** (`TLS_OWN`, `TLS_SERVING`, and the site links'
+  `LINK`): TLS 1.3 alone; `SecP384r1MLKEM1024` and `X25519MLKEM768` alone;
+  the 256-bit suites alone, `TLS_AES_256_GCM_SHA384` and
+  `TLS_CHACHA20_POLY1305_SHA256` (`policy::TLS13_SUITES`; the link
+  `TLS_AES_256_GCM_SHA384` alone); certificates of ECDSA P-384 signed with
+  SHA-384. So a server of atomos's agrees neither `TLS_AES_128_GCM_SHA256`
+  nor `secp256r1`, and signs with none of `rsa_pkcs1_sha256`,
+  `rsa_pss_rsae_sha256` and `ecdsa_secp256r1_sha256`. The one way
+  `secp256r1` is agreed is a site's declared exception,
+  `classical_key_agreement` (or `tls_1_2`, which holds it), which lists it
+  after the hybrids.
+- **Where atomos asks** (`TLS_FOREIGN`, since the amendment of
+  2026-12-28): the same suites and the hybrids alone, so a client of
+  atomos's offers neither `TLS_AES_128_GCM_SHA256` nor `secp256r1`, but
+  where a declared exception or the product's approval (`approved`)
+  allows a classical key agreement, which lists `secp256r1` after the
+  hybrids. The signature schemes the clients offer are still OpenSSL's
+  defaults, which hold all three of section 9.1's; they are not part of
+  this departure.
+
+What it costs: a device whose TLS speaks only AES-128, such as an old
+phone, cannot reach any service a project serves.

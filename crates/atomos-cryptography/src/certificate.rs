@@ -478,7 +478,7 @@ pub enum Algorithm {
     /// RSASSA-PKCS1-v1_5 (RFC 8017, section 8.2) over the digest.
     Pkcs1(Sha2),
     /// RSASSA-PSS (RFC 8017, section 8.1) over the digest, MGF1 over the
-    /// same digest and a salt as long as it (RFC 6931, section 2.3.10).
+    /// same digest and a salt as long as it (RFC 9231, section 2.3.10).
     Pss(Sha2),
     /// ECDSA (FIPS 186-5) over the digest, the signature written as its
     /// two integers, `r` then `s`, each as long as the curve's order (RFC

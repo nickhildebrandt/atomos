@@ -3,7 +3,7 @@
 //! The fuzz targets' way past the binder of the link's pre-shared key
 //! (CONTRIBUTING §7, "A reader behind an outer layer is fuzzed past it"):
 //! the binder a starting end holding a contact key writes into its
-//! `ClientHello` (RFC 8446 section 4.2.11.2), made for any `ClientHello`, so
+//! `ClientHello` (RFC 9846 section 4.3.11.2), made for any `ClientHello`, so
 //! that a target holding a contact key of its own binds what the fuzzer
 //! made and the answering end reads it behind the binder. The key stays
 //! inside this crate: what leaves is the binder, which anybody holding the
@@ -38,10 +38,10 @@ pub const IDENTITY: &[u8] = super::handshake::IDENTITY;
 /// The binder of the link of `contact` over `truncated`: a `ClientHello`'s
 /// handshake message, its type and length first, up to the end of its
 /// pre-shared key extension's identities -- its binders left out, its
-/// lengths counting them (RFC 8446 section 4.2.11.2). It is the HMAC,
+/// lengths counting them (RFC 9846 section 4.3.11.2). It is the HMAC,
 /// under the finished key of the external binder key the link's
 /// pre-shared key makes, of the transcript's hash, by the hash of the
-/// link's suite (RFC 8446 section 7.1): as long as that hash.
+/// link's suite (RFC 9846 section 7.1): as long as that hash.
 ///
 /// # Errors
 ///
@@ -159,7 +159,7 @@ mod tests {
     /// Technique: differential, against OpenSSL's starting and answering
     /// ends. Oracle: the identity OpenSSL's starting end offers before its
     /// one binder is [`IDENTITY`], and its answering end refuses a binder
-    /// that does not hold with `decrypt_error` (RFC 8446 section 6.2, 51).
+    /// that does not hold with `decrypt_error` (RFC 9846 section 6.2, 51).
     #[test]
     fn the_link_offers_the_identity_named_and_a_binder_not_held_is_a_decrypt_error() {
         let key = contact(7);

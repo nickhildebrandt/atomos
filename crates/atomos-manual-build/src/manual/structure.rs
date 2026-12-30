@@ -811,7 +811,7 @@ mod tests {
             None
         );
         assert_eq!(
-            chapter_named("chapter 4 of RFC 8446, then chapter 5."),
+            chapter_named("chapter 4 of RFC 9846, then chapter 5."),
             Some("chapter 5".to_owned())
         );
         assert_eq!(chapter_named("chapter"), None);

@@ -176,7 +176,8 @@ mod tests {
 
     #[test]
     fn the_sha256_of_nothing_is_the_standard_s() {
-        // Oracle: FIPS 180-4's digest of the empty message.
+        // Oracle: the empty message's SHA-256 (FIPS 180-4), a value no FIPS
+        // prints.
         assert_eq!(
             sha256_of(&mut &b""[..]).expect("read"),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

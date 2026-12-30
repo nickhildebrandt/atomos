@@ -994,7 +994,7 @@ mod tests {
     /// a query is told nothing: what comes after its own closure, read off
     /// the socket itself, is the end of the connection, no `close_notify`
     /// before it. One whose conversation ended whole reads the resolver's
-    /// closure. Oracle: the ruling, and RFC 8446 section 6.1.
+    /// closure. Oracle: the ruling, and RFC 9846 section 6.1.
     #[test]
     fn a_resolver_over_tls_closes_after_a_whole_conversation_and_never_after_a_cut_one() {
         let (zone, server, authority) = certified_for("dns.quad9.net");

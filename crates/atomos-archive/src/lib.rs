@@ -11,7 +11,7 @@
 //!   no absolute name, no zero byte, within its bounds -- for every reader
 //!   and extractor of either format (decision 0135 §7 as amended
 //!   2026-12-27).
-//! - [`tar`]: written as POSIX.1-2001's ustar, with a pax header before a
+//! - [`tar`]: written as POSIX.1-2024's ustar, with a pax header before a
 //!   member only where ustar cannot hold what it is; the kinds of member
 //!   and the header's layout.
 //! - [`zip`]: PKWARE's APPNOTE 6.3.10, written deflated or stored, in

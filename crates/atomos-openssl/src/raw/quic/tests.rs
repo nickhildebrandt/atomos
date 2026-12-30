@@ -235,7 +235,7 @@ fn a_key_not_the_server_s_fails_its_binder_with_decrypt_error() {
     assert_eq!(
         failed.alert,
         Some(51),
-        "decrypt_error (RFC 8446 section 6.2)"
+        "decrypt_error (RFC 9846 section 6.2)"
     );
     assert!(
         failed.to_string().contains("alert 51"),

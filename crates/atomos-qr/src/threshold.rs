@@ -57,7 +57,7 @@ pub(crate) enum Threshold {
 
 /// The raster of `image`: a pixel black where it is darker than the
 /// `threshold` of its surroundings -- or, where `inverted`, lighter, the
-/// image's luminance read reversed (section 6.2), so that a symbol light
+/// image's luminance read reversed (section 5.2), so that a symbol light
 /// on dark is found as one dark on light.
 ///
 /// A block's black point is the mean of its pixels where they hold an

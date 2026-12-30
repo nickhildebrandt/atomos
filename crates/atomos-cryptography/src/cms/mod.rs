@@ -396,7 +396,8 @@ mod tests {
     }
 
     /// Verifies: REQ-SIGN-198. Technique: partition. Oracle: specification.
-    /// FIPS 180-4's digests of "abc" (its examples, B.1, D.1).
+    /// FIPS 180-2's digests of "abc" (its examples B.1, D.1 and C.1; 180-4
+    /// prints none).
     #[test]
     fn a_digest_is_the_one_its_identifier_names() {
         for (digest, starts) in [

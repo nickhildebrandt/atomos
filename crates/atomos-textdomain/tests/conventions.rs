@@ -7,7 +7,7 @@
 //! there (`LOCPATH`, `LC_ALL`), and what the binding reads held to what the
 //! source states -- `decimal_point` and `thousands_sep` of its
 //! `LC_NUMERIC`, `week` and `first_weekday` of its `LC_TIME`, each followed
-//! through its `copy` lines (POSIX.1-2017 "Locale Definition"; glibc's
+//! through its `copy` lines (POSIX.1-2024 "Locale Definition"; glibc's
 //! `locales(5)`).
 
 use std::path::Path;
@@ -125,7 +125,7 @@ fn again(name: &str, set: &[(&str, &std::ffi::OsStr)]) {
 
 #[test]
 fn the_environment_names_the_locale_its_conventions_are_read_from() {
-    // LC_ALL names the locale before every other variable (POSIX.1-2017
+    // LC_ALL names the locale before every other variable (POSIX.1-2024
     // 8.2): the C library's own C locale, and one it does not have, which
     // leaves a program in C.
     if held_again() {

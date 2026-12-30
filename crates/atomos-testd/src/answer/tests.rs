@@ -1954,8 +1954,9 @@ fn the_ingress_program_is_asked_of_the_kernel_through_its_own_module() {
 
 #[test]
 fn a_value_and_content_are_said_by_sha_256_as_fips_180_4_gives_it() {
-    // Technique: known-answer test. Oracle: FIPS 180-4's example "abc"
-    // (NIST's SHA-256 example values) and the digest of nothing.
+    // Technique: known-answer test. Oracle: FIPS 180-2's example "abc" (B.1;
+    // 180-4 prints none, pointing to NIST's example values) and the digest of
+    // nothing.
     let abc: [u8; 32] = [
         0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea, 0x41, 0x41, 0x40, 0xde, 0x5d, 0xae, 0x22,
         0x23, 0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c, 0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00,

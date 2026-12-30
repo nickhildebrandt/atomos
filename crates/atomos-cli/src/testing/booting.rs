@@ -1957,7 +1957,7 @@ mod tests {
     /// held to the record only where every one is the main world's -- the
     /// same bytes, the main world's own boot with no record, and an image of
     /// other bytes. Technique: partition. Oracle: FIPS 180-2's test vector
-    /// for "abc", and the record's own lines.
+    /// for "abc" (FIPS 180-4 prints none), and the record's own lines.
     #[test]
     fn a_boot_is_named_by_its_images_digests_and_held_to_the_record_only_of_the_same() {
         let abc = [

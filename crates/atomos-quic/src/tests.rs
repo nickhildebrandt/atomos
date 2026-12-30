@@ -1120,7 +1120,7 @@ mod handshake {
     /// Verifies: REQ-QUIC-8. Technique: scenario. Oracle: relation.
     ///
     /// Both ends of a connection export the same keying material for the same
-    /// label and context (RFC 8446 section 7.5).
+    /// label and context (RFC 9846 section 7.5).
     #[test]
     fn both_ends_export_the_same_keying_material_for_the_same_label_and_context() {
         const LABEL: &str = "test_label";
@@ -2733,7 +2733,7 @@ mod errors_values_and_events {
     /// the value and the meaning RFC 9000 section 20.1 gives it, where it
     /// is one of its codes; from 0x0100 to 0x01ff as `CRYPTO_ERROR` and the
     /// TLS alert of a failed handshake, its low byte (RFC 9001 section
-    /// 4.8), by the alert's name and meaning where RFC 8446 section 6
+    /// 4.8), by the alert's name and meaning where RFC 9846 section 6
     /// defines it and by its number otherwise; and any other by its value,
     /// as a code no RFC defines.
     #[test]
@@ -2765,12 +2765,12 @@ mod errors_values_and_events {
             (
                 0x101,
                 "CRYPTO_ERROR(1)",
-                "CRYPTO_ERROR (0x101, the TLS handshake failed with alert 1, which RFC 8446 does not define)".to_owned(),
+                "CRYPTO_ERROR (0x101, the TLS handshake failed with alert 1, which RFC 9846 does not define)".to_owned(),
             ),
             (
                 0x1ff,
                 "CRYPTO_ERROR(255)",
-                "CRYPTO_ERROR (0x1ff, the TLS handshake failed with alert 255, which RFC 8446 does not define)".to_owned(),
+                "CRYPTO_ERROR (0x1ff, the TLS handshake failed with alert 255, which RFC 9846 does not define)".to_owned(),
             ),
             (0x200, "Code(0x200)", undefined(0x200)),
         ] {
@@ -2826,7 +2826,7 @@ mod errors_values_and_events {
 
     /// Verifies: REQ-QUIC-1, REQ-QUIC-16. Technique: partition. Oracle: specification.
     ///
-    /// Every TLS alert RFC 8446 section 6 defines, carried in
+    /// Every TLS alert RFC 9846 section 6 defines, carried in
     /// `CRYPTO_ERROR`, shows as its name and reads as its name and a
     /// meaning of its own, never as a bare number.
     #[test]
@@ -2877,7 +2877,7 @@ mod errors_values_and_events {
                 meanings.push(meaning.to_owned());
             } else {
                 assert_eq!(format!("{code:?}"), format!("CRYPTO_ERROR({alert})"));
-                assert!(said.ends_with("which RFC 8446 does not define)"), "{said}");
+                assert!(said.ends_with("which RFC 9846 does not define)"), "{said}");
             }
         }
         assert_eq!(meanings.len(), ALERTS.len());

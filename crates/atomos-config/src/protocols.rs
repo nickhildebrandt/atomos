@@ -416,7 +416,7 @@ pub static CATALOGUE: &[ApplicationProtocol] = &[
     ApplicationProtocol {
         name: "dhcpv6",
         title: "DHCPv6",
-        standard: "RFC 8415",
+        standard: "RFC 9915",
         family: Family::Infrastructure,
         assignment: Assignment::Ports(&[Port::udp(547)]),
         registered: &[

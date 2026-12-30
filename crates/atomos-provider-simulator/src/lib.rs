@@ -85,7 +85,7 @@ const LOOKING: Duration = Duration::from_millis(100);
 /// How the provider has the machine prove who it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Proof {
-    /// The account and the password, as they are (RFC 1334).
+    /// The account and the password, as they are (RFC 1334, PAP's one definition).
     Pap,
     /// PAP and nothing else: a concentrator that insists on it, asking for
     /// PAP again whatever the machine suggests instead -- the line a

@@ -114,7 +114,7 @@ fn every_probe_of_transparency_dev_s_holds_where_it_should_and_fails_where_forge
 }
 
 /// RFC 6962's reference leaves and the root of each tree they make, as
-/// transparency-dev/merkle's testonly/constants.go holds them.
+/// transparency-dev/merkle's testonly/constants.go holds them; RFC 9162 hashes them alike.
 const LEAVES: [&str; 8] = [
     "",
     "00",

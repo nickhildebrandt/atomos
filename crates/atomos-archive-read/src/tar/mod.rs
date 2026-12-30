@@ -2,7 +2,7 @@
 
 //! atomos's own.
 //!
-//! tar archives (POSIX.1-2001's `pax` and `ustar` interchange formats, and
+//! tar archives (POSIX.1-2024's `pax` and `ustar` interchange formats, and
 //! GNU's extensions to them), read one member at a time from a stream.
 //!
 //! What a member is, is what the formats say it is: a pax header's `path`,

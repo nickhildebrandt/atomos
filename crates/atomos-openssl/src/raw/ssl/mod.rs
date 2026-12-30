@@ -1364,7 +1364,7 @@ impl SslRef {
 
     /// `SSL_export_keying_material()` (`openssl/tls1.h`): fills `out` with keys
     /// from the connection's exporter, under `label` and, where one is given,
-    /// `context` (`SSL_export_keying_material`; RFC 8446 section 7.5,
+    /// `context` (`SSL_export_keying_material`; RFC 9846 section 7.5,
     /// RFC 5705): the same bytes at both ends of the connection and nowhere
     /// else.
     ///
@@ -1797,7 +1797,7 @@ impl<S: Read + Write> Read for SslStream<S> {
     ///
     /// A stream that ends without that close is an error of the kind
     /// `UnexpectedEof` ([`Error::Truncated`]): what was read may be cut
-    /// short, at any byte of a record or between two (RFC 8446 section
+    /// short, at any byte of a record or between two (RFC 9846 section
     /// 6.1), so it is never read as complete here. A reader that may take
     /// such an end, because the protocol above says by itself where its
     /// message ended, decides so on that error (RFC 9112 section 9.8 for

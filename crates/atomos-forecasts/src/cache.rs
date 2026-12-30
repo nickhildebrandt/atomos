@@ -1476,7 +1476,7 @@ mod tests {
         );
         assert_eq!(said(br"{}"), "kept.forecast is missing");
         // A Last-Modified is read at the moment its forecast was fetched:
-        // RFC 850's `26` is 2026 then.
+        // the `26` of HTTP's RFC 850 form (RFC 9110 section 5.6.7) is 2026 then.
         let mut rfc_850 = held.clone();
         rfc_850.modified = Some("Monday, 21-Dec-26 01:07:01 GMT".to_owned());
         assert_eq!(read(&rfc_850.json()).expect("read back"), rfc_850);

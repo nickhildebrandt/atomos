@@ -613,7 +613,7 @@ pub(super) mod tests {
     /// speak with each other, the policy's `TLS_OWN` -- TLS 1.3 alone, and
     /// no exception (D-20261222-2056-2, D-20261227-1555-8) -- and so refuses
     /// a machine that answers with TLS 1.2 before its key is judged. Technique: one server of TLS 1.2 alone,
-    /// OpenSSL's own. Oracle: RFC 8446 appendix D -- a client whose oldest
+    /// OpenSSL's own. Oracle: RFC 9846 appendix E -- a client whose oldest
     /// version is newer than the server's ends with `protocol_version`.
     #[test]
     fn the_administrator_s_client_refuses_a_machine_that_speaks_tls_1_2() {

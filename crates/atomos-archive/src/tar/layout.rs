@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Where a tar header block holds what: POSIX.1-2001's ustar header (`pax`'s
+//! Where a tar header block holds what: POSIX.1-2024's ustar header (`pax`'s
 //! "ustar Interchange Format"), and GNU's format where it puts other fields
 //! in ustar's prefix. The one statement of the layout, which this crate's
 //! writer and `atomos-archive-read`'s reader both go by.

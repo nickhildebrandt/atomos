@@ -296,7 +296,9 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
     (
         "docs/specification/sources.md",
         "# Sources\n\n| Source | Newest amendment | Status | Yields |\n| --- | --- | --- | --- |\n\
-         | CONTRIBUTING §5 | - | in force | none: the fixture's crates, no requirement |\n",
+         | CONTRIBUTING §5 | - | in force | none: the fixture's crates, no requirement |\n\n\
+         ## Cited standards\n\n| Standard | Edition | State | Checked |\n| --- | --- | --- | --- |\n\
+         | RFC 9846 | 2026-07 | current | 2026-12-01 |\n",
     ),
     (
         "docs/modules/ssh.md",
