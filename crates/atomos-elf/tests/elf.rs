@@ -485,8 +485,43 @@ fn readelf_and_the_reader_agree_on_every_section() {
             );
             sections += 1;
         }
+        let whole: Vec<atomos_elf::Named<'_>> = (theirs.iter())
+            .filter(|(name, kind, ..)| !name.is_empty() && kind != "NOBITS")
+            .map(|(name, _, offset, size)| (name.as_bytes(), &bytes[*offset..*offset + *size]))
+            .collect();
+        assert_eq!(atomos_elf::sections(&bytes), Ok(whole), "{path}");
     }
     assert!(sections > 0, "no section read");
+}
+
+/// Requirement: every section that holds bytes in the file is read with
+/// its name, in the order of its headers, a `NOBITS` one passed by, and
+/// what is no object refused as by every reader -- what tells two builds
+/// of one source apart section by section (`cargo xtask compilers`, the
+/// coordinator's ruling of 2026-12-29 23:12 on toolchaindebian).
+/// Technique: example, breaker. Oracle: the writer's own sections.
+#[test]
+fn every_section_with_bytes_is_read_in_its_order() {
+    let mut object = atomos_testkit::elf::Builder::relocatable();
+    object
+        .section(".text", atomos_testkit::elf::SHT_PROGBITS, &[0x90, 0xc3])
+        .section(".bss", atomos_testkit::elf::SHT_NOBITS, &[0; 16])
+        .section(".data", atomos_testkit::elf::SHT_PROGBITS, b"held");
+    let bytes = object.bytes();
+    let read = atomos_elf::sections(&bytes).expect("an object's sections");
+    assert_eq!(
+        read,
+        [
+            (&b".text"[..], &[0x90, 0xc3][..]),
+            (b".data", b"held"),
+            (b".shstrtab", b"\0.text\0.bss\0.data\0.shstrtab\0"),
+        ]
+    );
+    assert_eq!(
+        atomos_elf::sections(&bytes[..0x20]).map(drop),
+        atomos_elf::section(&bytes[..0x20], b".text").map(drop)
+    );
+    assert!(atomos_elf::sections(&bytes[..0x20]).is_err());
 }
 
 #[test]
