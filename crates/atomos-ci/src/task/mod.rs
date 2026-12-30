@@ -145,6 +145,8 @@
 //!   and `intrusion-rules ...` -- handed to `atomos-manual-build`, which links
 //!   the product the driver does not.
 
+mod readiness;
+
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -169,6 +171,7 @@ use crate::run::{self, Done, Outcome, Setting};
 use crate::snapshot::{self, Snapshots};
 use crate::times::{self, STAGES};
 use crate::tools;
+use readiness::{Readiness, ready};
 
 /// A usage error's status.
 pub const USAGE: u8 = 3;
@@ -1106,6 +1109,9 @@ fn ran_again(
         &Setting {
             directory: &place,
             opening: &opening,
+            // Held once, before the first run's first job: no line of the
+            // run again's.
+            sysroot: None,
             ..*setting
         },
     )
@@ -1148,39 +1154,6 @@ fn unread_by_either(mut first: Vec<String>, again: Vec<String>) -> Vec<String> {
         }
     }
     first
-}
-
-/// Whether the jobs of `plan` may start in the workspace at `root`: every
-/// tool they need is there, from the list of the repository at `root`,
-/// every program the oracle groups run comes from a package the list
-/// brings, and atomos's sysroot is laid where one of them compiles against
-/// it -- each lack said on `output`, before any job: never a missing tool or
-/// a sysroot not laid found halfway through a run, and a machine set up
-/// from the list alone runs every group.
-fn ready(plan: &Plan, root: &Path, output: &Output) -> Result<bool, Error> {
-    let listed = tools::read_file(&root.join(tools::LIST))?;
-    let planned: Vec<Stage> = plan.jobs.iter().map(|job| job.stage).collect();
-    let missing = tools::missing(root, &listed, &planned);
-    if !missing.is_empty() {
-        output.error(&tools::said_missing(&missing));
-        return Ok(false);
-    }
-    let undeclared = oracle_tools::undeclared_here(root, &listed, &planned)?;
-    if !undeclared.is_empty() {
-        output.error(&oracle_tools::said(&undeclared));
-        return Ok(false);
-    }
-    // atomos's sysroot, before any job that compiles against it: checked by
-    // its own crate's program, and laid where it is not its pins, by the
-    // program that links the facility.
-    if planned.iter().any(|stage| stage.compiles()) && !laid(root, false, output)? {
-        output.error(
-            "the sysroot is not laid, so the run starts no job: its check or its laying said why, \
-             above",
-        );
-        return Ok(false);
-    }
-    Ok(true)
 }
 
 /// On a machine the continuous mutation job shares, the run's claim on
@@ -1341,19 +1314,15 @@ fn once(
     } else {
         None
     };
-    if !ready(plan, root, output)? {
+    // The change's base, worked out once ([`based`]).
+    let change = ChangeBase::asked(root);
+    let Readiness::Ready(sysroot) = ready(plan, root, change.handed(), output)? else {
         return Ok((ExitCode::FAILURE, None));
-    }
+    };
     // The snapshots the planned stages judge against, refreshed first in
     // the release tier (decision 0200, Q3), then found as they are.
     let places = snapshot::Places::from_environment();
-    if plan.tier == Tier::Release
-        && let Err(error) = refreshed(plan, root, &places, output)
-    {
-        output.error(&format!(
-            "the release tier refreshes its snapshots first: {}",
-            atomos_error::said(&error)
-        ));
+    if !refreshed_first(plan, root, &places, output) {
         return Ok((ExitCode::FAILURE, None));
     }
     let snapshots = Snapshots::found(&places, jiff::Timestamp::now());
@@ -1409,7 +1378,7 @@ fn once(
     // The change's base, said once and handed to the jobs that compare with
     // it, and what the run leaves out by ci/obsolete.tsv against it; the
     // run opens its events naming it (decision 0424 point 1).
-    let (left, base) = based(root, plan, output, &mut environment)?;
+    let (left, base) = based(root, plan, &change, output, &mut environment)?;
     let opening = opened(plan, &tree, &mut environment).based(base);
     environment.extend(snapshots.environment());
     // The index's files Cargo and the tools read, written out once for the
@@ -1443,6 +1412,7 @@ fn once(
         deadline: &deadline_of,
         opening: &opening,
         record: record.as_deref(),
+        sysroot: sysroot.as_ref(),
     };
     let ran = run::execute(plan, &setting).map_err(Error::Run)?;
     crate::obsolete::written(&directory, plan, &left).map_err(Error::Run)?;
@@ -1457,6 +1427,8 @@ fn once(
     said.notes.extend(before.map(str::to_owned));
     said.notes.extend(anew);
     said.notes.extend(again);
+    said.notes
+        .extend(sysroot.as_ref().map(crate::sysroot::Held::said));
     times::kept_whole(plan, &ran.done, &history, &tree, (took, &said, ran_under))?;
     let signal = interrupted.load(Ordering::SeqCst);
     let status = summarised(
@@ -1600,17 +1572,48 @@ fn quieted(
     }
 }
 
-/// The change's base in the repository at `root` -- the caller's
-/// `ATOMOS_AFFECTED_BASE` where it names one ([`base::resolved`]) -- its
-/// commit, in full, which the run's events open with (decision 0424 point
-/// 1), none where it names no commit. Where a job of `plan` compares with
-/// it, it is said once, and its commit handed to the jobs in
-/// `environment`, so that each compares with the one said, however
-/// develop moves meanwhile; none where nothing is before, and none where
-/// there is no base, which each job that compares fails on, saying it
-/// again. With it, what the run leaves out by ci/obsolete.tsv
-/// (CONTRIBUTING §9), judged against the same base and handed in
-/// `environment` too.
+/// The change's base as the caller's `ATOMOS_AFFECTED_BASE` names it,
+/// worked out once for the run: the sysroot is laid for what the bindings'
+/// job reads against it ([`ready`]), and every job that compares is handed
+/// it ([`based`]).
+struct ChangeBase {
+    /// The caller's name of it, where it gives one.
+    named: Option<String>,
+    /// What the name, or Git's history where there is none, resolved to
+    /// ([`base::resolved`]).
+    resolved: Result<base::Base, base::Baseless>,
+}
+
+impl ChangeBase {
+    /// The change's base in the repository at `root`, as this process's
+    /// environment names it.
+    fn asked(root: &Path) -> Self {
+        let named = std::env::var(base::VARIABLE).ok();
+        let resolved = base::resolved(root, named.as_deref());
+        Self { named, resolved }
+    }
+
+    /// The base a job that compares is handed: its commit, or the name
+    /// where it resolved to none.
+    fn handed(&self) -> Option<&str> {
+        self.resolved
+            .as_ref()
+            .ok()
+            .and_then(base::Base::commit)
+            .or(self.named.as_deref())
+    }
+}
+
+/// The change's base in the repository at `root` -- `change`, resolved once for
+/// the run from the caller's `ATOMOS_AFFECTED_BASE` where it names one
+/// ([`base::resolved`]) -- its commit, in full, which the run's events open
+/// with (decision 0424 point 1), none where it names no commit. Where a job of
+/// `plan` compares with it, it is said once, and its commit handed to the jobs
+/// in `environment`, so that each compares with the one said, however develop
+/// moves meanwhile; none where nothing is before, and none where there is no
+/// base, which each job that compares fails on, saying it again. With it, what
+/// the run leaves out by ci/obsolete.tsv (CONTRIBUTING §9), judged against the
+/// same base and handed in `environment` too.
 ///
 /// # Errors
 ///
@@ -1618,18 +1621,18 @@ fn quieted(
 fn based(
     root: &Path,
     plan: &Plan,
+    change: &ChangeBase,
     output: &Output,
     environment: &mut Vec<(String, String)>,
 ) -> Result<(Vec<atomos_conformance::obsolete::Left>, Option<String>), Error> {
-    let named = std::env::var(base::VARIABLE).ok();
-    let resolved = base::resolved(root, named.as_deref());
-    let commit = resolved
+    let commit = change
+        .resolved
         .as_ref()
         .ok()
         .and_then(base::Base::commit)
         .map(str::to_owned);
     let handed = if plan.jobs.iter().any(|job| job.compares(plan.tier)) {
-        match &resolved {
+        match &change.resolved {
             Ok(base) => output.note(&format!("the change's base: {base}")),
             Err(baseless) => output.error(&baseless.reported()),
         }
@@ -1637,7 +1640,7 @@ fn based(
     } else {
         None
     };
-    let left = crate::obsolete::for_run(root, plan, handed.as_deref().or(named.as_deref()))?;
+    let left = crate::obsolete::for_run(root, plan, handed.as_deref().or(change.named.as_deref()))?;
     environment.extend(handed.map(|commit| (base::VARIABLE.to_owned(), commit)));
     environment.extend(crate::obsolete::environment(&left));
     Ok((left, commit))
@@ -2402,6 +2405,25 @@ fn unnamed_said(runs: &Path, unnamed: &[PathBuf]) -> String {
     )
 }
 
+/// Whether the snapshots at `places` may be found as they are: in the
+/// release tier, once [`refreshed`] refreshed them, given the checkout at
+/// `root` (decision 0200, Q3); why not said on `output`.
+fn refreshed_first(plan: &Plan, root: &Path, places: &snapshot::Places, output: &Output) -> bool {
+    if plan.tier != Tier::Release {
+        return true;
+    }
+    match refreshed(plan, root, places, output) {
+        Ok(()) => true,
+        Err(error) => {
+            output.error(&format!(
+                "the release tier refreshes its snapshots first: {}",
+                atomos_error::said(&error)
+            ));
+            false
+        }
+    }
+}
+
 /// The snapshots `plan`'s stages judge against refreshed, given the
 /// checkout at `root`, whose adopted crates and pinned release the
 /// advisories' refresh records; what each refresh said noted.
@@ -2730,7 +2752,11 @@ pub fn read_setup(arguments: &[String]) -> Result<(bool, Option<Vec<Stage>>), Mi
 /// Whether the sysroot of the workspace at `root` is its pins, where the
 /// workspace has one: as [`crate::sysroot::checking`] finds it, or else --
 /// unless `check`, which only looks -- once [`crate::sysroot::laying`] laid
-/// it, said as [`crate::sysroot::laid`] says it.
+/// it, said as [`crate::sysroot::laid`] says it: the setup's, at a
+/// terminal, its laying in the driver's own group, so that the `Ctrl-C` of
+/// the one who watches it reaches it too, and without a deadline. A run
+/// holds the check and the laying within their deadlines, which a signal it
+/// notes ends as well ([`crate::sysroot::held`]).
 ///
 /// # Errors
 ///
@@ -2754,9 +2780,10 @@ fn laid(root: &Path, check: bool, output: &Output) -> Result<bool, Error> {
 /// reasons of [`setup_failures`] -- the repository's merge drivers, the
 /// host's tools, a list that declares every tool --, then the sysroot not
 /// laid (`laid`), asked only where a stage set up `compiles` and nothing
-/// else failed: a stage that compiles nothing, such as stage 1's, never
-/// needs a sysroot, and one that compiles is refused without it. Empty
-/// where the setup is whole.
+/// else failed: a stage that compiles is refused without it, and stage
+/// 1's, which compiles nothing, reads it only where a change moves a
+/// binding generated from it, which the run lays it for before its first
+/// job ([`Plan::reads_the_sysroot`]). Empty where the setup is whole.
 ///
 /// # Errors
 ///
