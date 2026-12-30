@@ -15,34 +15,39 @@
 //! once. Moved adaptive pixels, and the extended template of 12 adaptive
 //! pixels (section 6.2.5.3), go pixel by pixel.
 
-use atomos_budget::{Budget, Stop};
+use atomos_budget::{HeldVec, Stop};
 use atomos_ccitt::{Coding, Parameters, RowSink};
 
-use super::{AdaptivePixel, RegionSegmentInfo, Template, read_region_segment_info, signed};
+use super::{
+    AdaptivePixel, RegionSegmentInfo, Template, read_adaptive_pixel, read_region_segment_info,
+};
 use crate::arithmetic_decoder::{ArithmeticDecoder, Context, Registers, Stream};
 use crate::bitmap::{Bitmap, WORD_BITS, WORD_SHIFT, Word};
 use crate::error::Error;
-use crate::fuel;
-use crate::held::Held;
-use crate::reader::Reader;
+use crate::fuel::{self, Fuel};
+use crate::segment_reader::SegmentReader;
 
 /// Decodes a generic region segment's data into `bitmap`.
 ///
 /// # Errors
 ///
 /// [`Error::Truncated`] when the arithmetic data is exhausted before the
-/// region's last row, [`Error::Stopped`] when the budget refuses.
+/// region's last row, or `cut` short of its stated length and read past
+/// its end: the rows decoded from the data stand, the row the decoder
+/// read past the end in is cleared. [`Error::Stopped`] when the budget
+/// refuses.
 pub(crate) fn decode(
     header: &GenericRegionHeader<'_>,
+    cut: bool,
     bitmap: &mut Bitmap,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<(), Error> {
     if header.mmr {
         decode_bitmap_mmr(bitmap, header.data, budget)?;
         return Ok(());
     }
 
-    let mut decoder = ArithmeticDecoder::new(header.data);
+    let mut decoder = ArithmeticDecoder::new(header.data).cut_short(cut);
     let mut contexts = contexts(header.template.context_bits(), budget)?;
     let typical_prediction = header.typical_prediction;
 
@@ -73,8 +78,8 @@ pub(crate) fn decode(
 /// # Errors
 ///
 /// [`Error::Stopped`] when the budget refuses them.
-pub(crate) fn contexts(bits: u32, budget: &Budget) -> Result<Held<Context>, Error> {
-    Ok(Held::filled(budget, 1 << bits, Context::default())?)
+pub(crate) fn contexts(bits: u32, budget: &Fuel<'_>) -> Result<HeldVec<Context>, Error> {
+    Ok(HeldVec::filled(budget, 1 << bits, Context::default())?)
 }
 
 /// A generic region segment's header (section 7.4.6.1) and its data.
@@ -134,7 +139,7 @@ const EXTENDED_TEMPLATE_BITS: [u32; 12] = [1, 13, 9, 14, 12, 5, 2, 3, 11, 4, 15,
 /// decoded, [`Error::RegionSize`] for a row count above the height, and
 /// what the region segment information field refuses.
 pub(crate) fn read<'a>(
-    reader: &mut Reader<'a>,
+    reader: &mut SegmentReader<'a>,
     had_unknown_length: bool,
 ) -> Result<GenericRegionHeader<'a>, Error> {
     let mut region_info = read_region_segment_info(reader)?;
@@ -199,7 +204,7 @@ pub(crate) fn read<'a>(
 ///
 /// What [`read_adaptive_pixel`] refuses.
 pub(crate) fn read_adaptive_pixels(
-    reader: &mut Reader<'_>,
+    reader: &mut SegmentReader<'_>,
     template: Template,
 ) -> Result<[AdaptivePixel; 4], Error> {
     let mut pixels = [AdaptivePixel::default(); 4];
@@ -212,16 +217,22 @@ pub(crate) fn read_adaptive_pixels(
 }
 
 /// Where the rows of an MMR region go: each row's colour changes filled
-/// into the bitmap's words, one unit of work a row at least.
+/// into the bitmap's words, each row charged a quarter of its pixels'
+/// work and a row's.
 struct MmrSink<'a> {
     bitmap: &'a mut Bitmap,
     row: u32,
-    budget: &'a Budget,
+    budget: &'a Fuel<'a>,
 }
 
 impl RowSink for MmrSink<'_> {
     fn row(&mut self, changes: &[u32]) -> Result<(), Stop> {
-        fuel::spend_rows(self.budget, self.bitmap.width, 1)?;
+        // MMR fills a row from its runs at about 1.5 ns a pixel, a fifth of
+        // what the arithmetic decoder takes (an A4 page of 8.7 megapixels in
+        // 13 ms); a row is charged a quarter of its pixels, the margin of a
+        // slower machine's.
+        self.budget
+            .charge(fuel::rows(self.bitmap.width.div_ceil(4), 1))?;
         let width = self.bitmap.width;
         let stride = self.bitmap.stride as usize;
         let start = self.row as usize * stride;
@@ -262,18 +273,34 @@ fn fill_span(row: &mut [Word], start: u32, end: u32) {
     }
 }
 
-/// Decodes MMR-coded `data` (section 6.2.6, a Group 4 picture of the
-/// bitmap's width and height) into `bitmap`, and returns the bytes it
-/// read. Data that breaks off leaves the rows decoded before, and counts
-/// as read whole, as PDF readers decode it.
+/// Refuses a region whose data were cut short and read past their end
+/// in its last row, clearing that row: its pixels may be decoded from the
+/// filler past the end instead of the segment's data.
 ///
 /// # Errors
 ///
-/// [`Error::Stopped`] when the budget refuses.
+/// [`Error::Truncated`] where `past_cut`.
+pub(crate) fn refuse_past_cut(past_cut: bool, bitmap: &mut Bitmap) -> Result<(), Error> {
+    if past_cut {
+        bitmap.clear_rows_from((bitmap.height as usize).saturating_sub(1));
+        return Err(Error::Truncated);
+    }
+    Ok(())
+}
+
+/// Decodes MMR-coded `data` (section 6.2.6, a Group 4 picture of the
+/// bitmap's width and height) into `bitmap`, and returns the bytes it
+/// read. Data that break off leave the rows decoded before in `bitmap`.
+///
+/// # Errors
+///
+/// [`Error::Truncated`] when the data end inside a row or before the
+/// bitmap's last row, [`Error::MmrCode`] for a pattern that is no code
+/// where it stands, [`Error::Stopped`] when the budget refuses.
 pub(crate) fn decode_bitmap_mmr(
     bitmap: &mut Bitmap,
     data: &[u8],
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<usize, Error> {
     if bitmap.height == 0 {
         return Ok(0);
@@ -289,21 +316,25 @@ pub(crate) fn decode_bitmap_mmr(
         end_of_block: true,
         damaged_rows_before_error: 0,
     };
+    let height = bitmap.height;
     let mut sink = MmrSink {
         bitmap,
         row: 0,
         budget,
     };
 
-    match atomos_ccitt::decode(data, &parameters, &mut sink, budget) {
-        Ok(decoded) => Ok(decoded.consumed),
-        Err(atomos_ccitt::Error::Stopped(stop)) => Err(stop.into()),
-        Err(_) => Ok(data.len()),
-    }
+    let error = match atomos_ccitt::decode(data, &parameters, &mut sink, budget) {
+        Ok(extent) if !extent.truncated && extent.rows >= height => return Ok(extent.consumed),
+        // Data that end inside a row or before the last.
+        Ok(_) | Err(atomos_ccitt::Error::Truncated) => Error::Truncated,
+        Err(atomos_ccitt::Error::InvalidCode | atomos_ccitt::Error::DamagedRows) => Error::MmrCode,
+        Err(atomos_ccitt::Error::Stopped(stop)) => Error::Stopped(stop),
+    };
+    Err(error)
 }
 
-/// Decodes a region row by row, one unit of work a row at least: the
-/// pixel-by-pixel procedure of section 6.2.5.7. Each pixel's context is
+/// Decodes a region row by row, each row charged its pixels' work and a
+/// row's: the pixel-by-pixel procedure of section 6.2.5.7. Each pixel's context is
 /// `gatherer`'s template's with its adaptive pixels moved, or, given
 /// `extended`, the extended template 0's with those twelve.
 ///
@@ -318,13 +349,21 @@ fn decode_pixel_by_pixel(
     gatherer: &mut ContextGatherer<'_>,
     typical_context: Option<usize>,
     extended: Option<&[AdaptivePixel; 12]>,
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<(), Error> {
     let width = bitmap.width;
     let mut typical = false;
+    let price = match (extended, gatherer.template) {
+        (Some(_), _) => fuel::GATHERED_EXTENDED,
+        (None, Template::Template0) => fuel::GATHERED_TEMPLATE0,
+        (None, _) => 1,
+    };
 
     for y in 0..bitmap.height {
-        fuel::spend_rows(budget, width, 1)?;
+        budget.charge(fuel::rows(width, 1).saturating_mul(price))?;
+        if decoder.past_cut() {
+            bitmap.clear_rows_from((y as usize).saturating_sub(1));
+        }
         decoder.ensure_data()?;
 
         if let Some(context) = typical_context {
@@ -350,7 +389,7 @@ fn decode_pixel_by_pixel(
         }
     }
 
-    Ok(())
+    refuse_past_cut(decoder.past_cut(), bitmap)
 }
 
 /// The context of the extended template 0 (section 6.2.5.3, Figure 3a)
@@ -403,7 +442,7 @@ pub(crate) fn decode_bitmap_arithmetic_coding(
     template: Template,
     typical_prediction: bool,
     adaptive_pixels: &[AdaptivePixel; 4],
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<(), Error> {
     if bitmap.width == 0 || bitmap.height == 0 {
         return Ok(());
@@ -708,7 +747,7 @@ fn decode_bitmap_extended_template(
     contexts: &mut [Context],
     typical_prediction: bool,
     adaptive_pixels: &[AdaptivePixel; 12],
-    budget: &Budget,
+    budget: &Fuel<'_>,
 ) -> Result<(), Error> {
     let nominal = Template::Template0.nominal_adaptive_pixels();
     let mut gatherer = ContextGatherer::new(Template::Template0, &nominal);
@@ -724,23 +763,6 @@ fn decode_bitmap_extended_template(
         Some(adaptive_pixels),
         budget,
     )
-}
-
-/// An adaptive pixel's two signed bytes (section 7.4.6.3).
-///
-/// # Errors
-///
-/// [`Error::Truncated`] when the data ends in it,
-/// [`Error::AdaptivePixel`] for a place at or after the pixel decoded.
-fn read_adaptive_pixel(reader: &mut Reader<'_>) -> Result<AdaptivePixel, Error> {
-    let x = signed(reader.read_byte().ok_or(Error::Truncated)?);
-    let y = signed(reader.read_byte().ok_or(Error::Truncated)?);
-
-    if y > 0 || (y == 0 && x >= 0) {
-        return Err(Error::AdaptivePixel);
-    }
-
-    Ok(AdaptivePixel { x: i16::from(x), y })
 }
 
 /// The context SLTP is decoded in (Figures 8 to 11).
@@ -870,7 +892,7 @@ struct DefaultRegion<'a, 'b> {
     registers: &'a mut Registers,
     stream: &'a mut Stream<'b>,
     typical_context: Option<usize>,
-    budget: &'a Budget,
+    budget: &'a Fuel<'a>,
 }
 
 impl DefaultRegion<'_, '_> {
@@ -891,7 +913,10 @@ impl DefaultRegion<'_, '_> {
         let mut typical = false;
 
         for y in 0..bitmap.height as usize {
-            fuel::spend_rows(self.budget, width, 1)?;
+            self.budget.charge(fuel::rows(width, 1))?;
+            if self.stream.past_cut() {
+                bitmap.clear_rows_from(y.saturating_sub(1));
+            }
             self.stream.ensure_data()?;
 
             if let Some(context) = self.typical_context {
@@ -936,7 +961,7 @@ impl DefaultRegion<'_, '_> {
             }
         }
 
-        Ok(())
+        refuse_past_cut(self.stream.past_cut(), bitmap)
     }
 
     /// Decodes the `pixels` pixels of a word.
@@ -1052,7 +1077,38 @@ impl DefaultRegion<'_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use super::RowWindow;
+    use atomos_budget::{Budget, Limits};
+
+    use super::{RowWindow, decode_bitmap_mmr};
+    use crate::bitmap::Bitmap;
+    use crate::error::Error;
+    use crate::fuel::Fuel;
+
+    /// Verifies: REQ-PDF-25. Technique: fault-injection (MMR data for 8 by
+    /// 2 pixels: two white rows, a code each; no byte; one row and the data
+    /// ending; nothing but zero bits; an extension code where a mode's
+    /// begins). Oracle: specification (T.6: a white row against a white
+    /// reference is the one-bit code V0; data that end before the last row
+    /// are cut, zeros at the data's end too; T.4 table 4's extension code
+    /// `0000001xxx` is no mode a Group 4 picture decodes).
+    #[test]
+    fn mmr_data_short_or_broken_are_refused_by_their_condition() {
+        let budget = Budget::new(Limits::UNLIMITED);
+        let fuel = Fuel::new(&budget);
+        let decode = |data: &[u8]| {
+            let mut bitmap = Bitmap::new(8, 2, &fuel).expect("a bitmap");
+            decode_bitmap_mmr(&mut bitmap, data, &fuel)
+        };
+        assert_eq!(decode(&[0xC0]), Ok(1));
+        assert_eq!(decode(&[]), Err(Error::Truncated));
+        assert_eq!(decode(&[0x80]), Err(Error::Truncated));
+        assert_eq!(decode(&[0; 8]), Err(Error::Truncated));
+        assert_eq!(decode(&[0x03, 0xFF]), Err(Error::MmrCode));
+        assert_eq!(
+            Error::MmrCode.to_string(),
+            "the MMR-coded data hold a pattern that is no code where it stands"
+        );
+    }
 
     /// Verifies: REQ-PDF-20. Technique: partition. Oracle: specification.
     /// (Template 2's row two above, its pixels -1 to 1 of section 6.2.5.3
