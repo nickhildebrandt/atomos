@@ -42,7 +42,7 @@ mod redial {
         if !preferred {
             assert!(harness.fire(Timer::Offers));
         }
-        harness.discovered(&confirmation(AC, SESSION, &uniq, &[]));
+        harness.discovered(&confirmation(AC, SESSION.get(), &uniq, &[]));
     }
 
     #[test]
@@ -50,7 +50,7 @@ mod redial {
         let mut harness = Harness::confirmed(settings());
         let mut waits = Vec::new();
         for _ in 0..8 {
-            harness.discovered(&termination(AC, SESSION));
+            harness.discovered(&termination(AC, SESSION.get()));
             let (failure, redial) = harness.ended().expect("ended");
             assert_eq!(failure, Failure::EndedByConcentrator);
             waits.push(redial.expect("a redial"));
@@ -83,7 +83,7 @@ mod redial {
         let sent = harness.discovery.len();
         harness.control(LCP, code::TERMINATE_REQUEST, 0x77, b"night \x07");
         assert_eq!(harness.last(LCP), (code::TERMINATE_ACK, 0x77, Vec::new()));
-        harness.discovered(&termination(AC, SESSION));
+        harness.discovered(&termination(AC, SESSION.get()));
         let (failure, redial) = harness.ended().expect("ended");
         assert_eq!(
             failure,
@@ -107,13 +107,13 @@ mod redial {
         // ending so soon is a failure, waited for.
         let mut harness = authenticated();
         ipv4_up(&mut harness);
-        harness.discovered(&termination(AC, SESSION));
+        harness.discovered(&termination(AC, SESSION.get()));
         assert_eq!(
             harness.ended(),
             Some((Failure::EndedByConcentrator, Some(Duration::ZERO)))
         );
         again(&mut harness, true);
-        harness.discovered(&termination(AC, SESSION));
+        harness.discovered(&termination(AC, SESSION.get()));
         let (_, redial) = harness.ended().expect("ended");
         assert!(spread(
             redial.expect("a redial"),
@@ -134,9 +134,9 @@ mod redial {
     fn a_stable_session_renewed_clears_the_counts_as_any_stable_session_does() {
         let mut harness = Harness::confirmed(settings());
         // Two endings before any session carried IP: at once, then waited.
-        harness.discovered(&termination(AC, SESSION));
+        harness.discovered(&termination(AC, SESSION.get()));
         again(&mut harness, false);
-        harness.discovered(&termination(AC, SESSION));
+        harness.discovered(&termination(AC, SESSION.get()));
         let (_, redial) = harness.ended().expect("ended");
         assert!(redial.is_some_and(|redial| redial > Duration::ZERO));
         again(&mut harness, false);
@@ -151,10 +151,10 @@ mod redial {
         let uniq = harness.host_uniq();
         harness.discovered(&offer(AC, &uniq, &[]));
         let uniq = harness.host_uniq();
-        harness.discovered(&confirmation(AC, SESSION, &uniq, &[]));
+        harness.discovered(&confirmation(AC, SESSION.get(), &uniq, &[]));
         // An ending of the next session within its first minute: at once,
         // the counts begun anew.
-        harness.discovered(&termination(AC, SESSION));
+        harness.discovered(&termination(AC, SESSION.get()));
         assert_eq!(
             harness.ended(),
             Some((Failure::EndedByConcentrator, Some(Duration::ZERO)))
@@ -196,7 +196,10 @@ mod redial {
         harness.control(LCP, code::TERMINATE_ACK, 0, b"");
         assert_eq!(harness.ended(), Some((Failure::Stopped, None)));
         let (to, code, session, _) = harness.discovery_sent().pop().expect("a PADT");
-        assert_eq!((to, code, session), (AC, super::Code::Termination, SESSION));
+        assert_eq!(
+            (to, code, session),
+            (AC, super::Code::Termination, SESSION.get())
+        );
         assert_eq!(harness.armed, BTreeMap::new());
         // Stopped while the concentrator never answers the Terminate-Request.
         let mut harness = Harness::confirmed(settings());
@@ -205,7 +208,7 @@ mod redial {
         assert_eq!(harness.ended(), Some((Failure::Stopped, None)));
         // Waiting to dial again.
         let mut harness = Harness::confirmed(settings());
-        harness.discovered(&termination(AC, SESSION));
+        harness.discovered(&termination(AC, SESSION.get()));
         harness.feed(Event::Stop);
         assert_eq!(harness.ended(), Some((Failure::Stopped, None)));
         assert_eq!(harness.armed_for(Timer::Redial), None);
@@ -315,8 +318,8 @@ mod renewal {
         );
         // Waiting to dial again.
         let mut harness = Harness::confirmed(settings());
-        harness.discovered(&termination(AC, SESSION));
-        harness.discovered(&termination(AC, SESSION));
+        harness.discovered(&termination(AC, SESSION.get()));
+        harness.discovered(&termination(AC, SESSION.get()));
         let sent = harness.discovery.len();
         harness.feed(Event::Renew);
         assert_eq!(harness.armed_for(Timer::Redial), None);
@@ -338,7 +341,7 @@ mod renewal {
         harness.wait(Duration::from_millis(400));
         harness.discovered(&offer(AC, &uniq, &[]));
         assert!(harness.fire(Timer::Offers));
-        harness.discovered(&confirmation(AC, SESSION, &uniq, &[]));
+        harness.discovered(&confirmation(AC, SESSION.get(), &uniq, &[]));
         assert!(matches!(
             harness.facts.last(),
             Some(Fact::Discovered(established)) if established.round_trip == Duration::from_millis(400)
@@ -364,14 +367,14 @@ mod renewal {
     fn a_padt_ends_the_session_in_every_phase() {
         // LCP negotiating.
         let mut harness = Harness::confirmed(settings());
-        harness.discovered(&termination(AC, SESSION));
+        harness.discovered(&termination(AC, SESSION.get()));
         assert_eq!(
             harness.ended().map(|(failure, _)| failure),
             Some(Failure::EndedByConcentrator)
         );
         // Waiting for the method.
         let mut harness = Harness::established(settings(), Some(super::CHAP_MD5));
-        harness.discovered(&termination(AC, SESSION));
+        harness.discovered(&termination(AC, SESSION.get()));
         assert_eq!(
             harness.ended().map(|(failure, _)| failure),
             Some(Failure::EndedByConcentrator)
@@ -379,7 +382,7 @@ mod renewal {
         assert_eq!(harness.armed_for(Timer::Authentication), None);
         // In the network phase.
         let mut harness = authenticated();
-        harness.discovered(&termination(AC, SESSION));
+        harness.discovered(&termination(AC, SESSION.get()));
         assert_eq!(
             harness.ended().map(|(failure, _)| failure),
             Some(Failure::EndedByConcentrator)
@@ -398,7 +401,12 @@ mod renewal {
             &option_written(1, &[2, 0, 0, 0xff, 0xfe, 0, 0, 0xfe]),
         );
         assert_eq!(harness.last(LCP).0, code::PROTOCOL_REJECT);
-        harness.control(LCP, code::PROTOCOL_REJECT, 0x70, &IPCP.to_be_bytes());
+        harness.control(
+            LCP,
+            code::PROTOCOL_REJECT,
+            0x70,
+            &IPCP.number().to_be_bytes(),
+        );
         assert_eq!(harness.last(LCP).0, code::TERMINATE_REQUEST);
         harness.control(LCP, code::TERMINATE_ACK, 0, b"");
         let (failure, redial) = harness.ended().expect("ended");
