@@ -63,6 +63,8 @@ Type=exec
 Slice=base-agent.slice
 StandardError=journal+console
 StandardOutput=journal+console
+TTYPath=/dev/console
+StandardInput=tty
 # By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-setup
@@ -77,7 +79,7 @@ RuntimeDirectoryPreserve=yes
 RuntimeDirectoryMode=0700
 ReadWritePaths=/sys/firmware/efi/efivars
 ReadOnlyPaths=/efi /usr/lib/atomos/installation /usr/lib/atomos/secure-boot-db.pem
-RuntimeMaxSec=2h
+RuntimeMaxSec=151min
 
 # Decided by atomos, not by the service (§12).
 IPAddressDeny=any
@@ -88,6 +90,7 @@ DeviceAllow=block-virtblk rw
 DeviceAllow=block-blkext rw
 DeviceAllow=block-mmc rw
 DeviceAllow=block-device-mapper r
+DeviceAllow=/dev/console rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

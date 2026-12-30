@@ -185,6 +185,11 @@ impl Walls<'_> {
                 admitted.push(directive);
             }
         }
+        // The console a person answers on, which systemd opens as the
+        // program's standard input within the unit's own device policy.
+        if self.program.standard_input == crate::Input::Console {
+            lines.push(Line::directive("DeviceAllow", "/dev/console rw"));
+        }
         if self.program.private_devices {
             lines.push(Line::directive("PrivateDevices", "yes"));
         }

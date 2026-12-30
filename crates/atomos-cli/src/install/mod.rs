@@ -265,7 +265,10 @@ pub(crate) fn install(
         yes,
         cache: asked.cache,
         output,
+        ask: &atomos_tui::confirm,
+        version: String::new(),
     };
+    let signers = signers_in(&crate::install::finished::db_certificate(place, asked.keys));
     // Every disk admitted before the build, and before the operator is
     // asked: a refusal of any one comes while nothing has been written, and
     // what was admitted is what is written.
@@ -282,6 +285,7 @@ pub(crate) fn install(
                 files,
                 another,
                 reader: atomos_installer::serial::Reader::under_yes(yes),
+                signers: signers.as_ref(),
             },
         ),
         &mut front,
@@ -296,6 +300,7 @@ pub(crate) fn install(
     // machine, as the build recorded it.
     let (uki, slot) = crate::slot::read(&built)?;
     let needs = crate::doctor::needs(&built)?;
+    slot.in_its_slot().version.clone_into(&mut front.version);
     let installed = atomos_installer::installation::installed(
         &Image {
             declared: &declared,
@@ -344,6 +349,11 @@ struct Command<'a> {
     cache: Option<&'a PathBuf>,
     /// Where it says what it does.
     output: &'a Output,
+    /// How the operator confirms an erasure: the question, and the word
+    /// that confirms it ([`atomos_tui::confirm`], at the terminal).
+    ask: &'a dyn Fn(&str, &str) -> Result<bool, atomos_tui::Error>,
+    /// The version installed, once it is built.
+    version: String,
 }
 
 impl FrontEnd for Command<'_> {
@@ -360,16 +370,52 @@ impl FrontEnd for Command<'_> {
         Ok(())
     }
 
+    /// The one erasure's questions, as atomos Setup asks them
+    /// ([`atomos_installer::erasure::confirmed`]): blank disks go on, and
+    /// each disk that holds anything is written over only once its word is
+    /// typed out at the terminal -- or `--yes` answered them in advance. A
+    /// file standing for a disk is the operator's own output, written as
+    /// it is.
     fn confirmed(
         &mut self,
         machine: &str,
         targets: &[Target],
     ) -> Result<(), atomos_installer::Error> {
-        if targets.iter().any(|target| target.device) && !self.yes {
-            confirmed(machine, targets, self.output, &atomos_tui::confirm)
-                .map_err(|error| atomos_installer::Error::FrontEnd(error.into()))?;
+        use atomos_installer::erasure::{Answer, Asking, Found, Question};
+        let devices: Vec<Target> = targets
+            .iter()
+            .filter(|target| target.device)
+            .cloned()
+            .collect();
+        for unidentified in unidentified(&devices) {
+            self.output.note(&unidentified);
         }
-        Ok(())
+        let ask = |question: &Question| {
+            let asked = question.to_string();
+            match self
+                .output
+                .suspended(|| (self.ask)(&asked, question.word.typed()))
+            {
+                Ok(true) => Ok(Answer::Typed),
+                Ok(false) => Ok(Answer::Other),
+                Err(atomos_tui::Error::Unattended(_)) => Ok(Answer::Nobody),
+                Err(error) => Err(atomos_installer::Error::FrontEnd(Box::new(error))),
+            }
+        };
+        let keeping = format!(
+            "to keep {machine}'s data, start {machine} from its disks; `atomos publish` brings it \
+             a new version where {machine} runs a receiver of versions"
+        );
+        atomos_installer::erasure::confirmed(
+            &Found::of(machine, &devices),
+            self.output,
+            &Asking {
+                program: "atomos install",
+                version: &self.version,
+                keeping: &keeping,
+                ask: (!self.yes).then_some(&ask),
+            },
+        )
     }
 
     fn staging(&mut self) -> Result<(PathBuf, &'static str), atomos_installer::Error> {
@@ -574,61 +620,43 @@ fn named_disks(named: &[String]) -> Result<BTreeMap<String, PathBuf>, Error> {
     Ok(out)
 }
 
-/// The machine's name typed out, after every disk to be written over is said
-/// by name (Q-139) ([`overwritten`]), as `ask` asks it
-/// ([`atomos_tui::confirm`], at the terminal).
-fn confirmed(
-    hostname: &str,
-    targets: &[Target],
-    output: &Output,
-    ask: &dyn Fn(&str, &str) -> Result<bool, atomos_tui::Error>,
-) -> Result<(), Error> {
-    typed_by(&overwritten(hostname, targets), hostname, output, ask)
+/// The project's certificates, read from its db certificate at `path`,
+/// which tell its installations on the disks
+/// (`atomos_installer::contents::Holds::of_this`): none where its keys are
+/// not here or do not read, and then no disk holds this machine's
+/// installation -- each is asked for as anything else a disk holds.
+fn signers_in(path: &Path) -> Option<atomos_image::signed_data::Vouching> {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| atomos_image::signed_data::Vouching::read_pem(&text).ok())
 }
 
-/// What installing `hostname` onto `targets` is confirmed by: every disk
-/// written over said by its path, what it is and the disk it is installed
-/// as; and each that no serial identifies said so, as the disk `--disk`
-/// names it alone, with every serial shown of it.
-fn overwritten(hostname: &str, targets: &[Target]) -> String {
-    use std::fmt::Write as _;
-    let disks = targets
+/// What is said of each disk of `targets` that no serial identifies,
+/// before what it holds is: that it is the disk only as `--disk` names it,
+/// with every serial shown of it (R19-7).
+fn unidentified(targets: &[Target]) -> Vec<String> {
+    targets
         .iter()
-        .map(|target| {
-            format!(
-                "{} ({}), the disk {} of the pool {}",
-                target.path.display(),
-                target.said,
-                target.serial,
-                target.pool
-            )
+        .filter_map(|target| {
+            let atomos_installer::serial::Identification::Unidentified { shown } =
+                &target.identification
+            else {
+                return None;
+            };
+            let (path, serial) = (target.path.display(), &target.serial);
+            Some(if shown.is_empty() {
+                format!(
+                    "No serial identifies {path}: it is the disk {serial} only as --disk names it."
+                )
+            } else {
+                format!(
+                    "No serial identifies {path} as the disk {serial}: it is that disk only as \
+                     --disk names it, and {}.",
+                    shown.join("; ")
+                )
+            })
         })
-        .collect::<Vec<_>>()
-        .join("; ");
-    let mut question = format!("Everything on {disks} will be overwritten to install {hostname}.");
-    for target in targets {
-        let atomos_installer::serial::Identification::Unidentified { shown } =
-            &target.identification
-        else {
-            continue;
-        };
-        let (path, serial) = (target.path.display(), &target.serial);
-        // Written into a string, which cannot fail.
-        let _ = if shown.is_empty() {
-            write!(
-                question,
-                " No serial identifies {path}: it is the disk {serial} only as --disk names it."
-            )
-        } else {
-            write!(
-                question,
-                " No serial identifies {path} as the disk {serial}: it is that disk only as \
-                 --disk names it, and {}.",
-                shown.join("; ")
-            )
-        };
-    }
-    question
+        .collect()
 }
 
 /// `question` asked at the terminal, and confirmed by typing the machine's
@@ -655,58 +683,137 @@ fn typed_by(
 mod tests {
     use super::named_disks;
 
-    #[test]
-    fn every_disk_written_over_is_said_and_the_machine_s_name_typed_in_full_alone_confirms_it() {
-        // Requirement: Q-139, every disk to be written over said by name
-        // before the machine's name is typed, and nothing written unless it
-        // is. Technique: partition -- the name, another word, an empty
-        // line, the end of input, a name of another machine. Oracle: the
-        // question asked, and what was refused.
-        let target = atomos_installer::install::Target {
+    /// A disk of the pool `data` at `/dev/sdx`, by the serial `S1`, a
+    /// device where `device` says so and a file where not, holding
+    /// `holds`.
+    fn target(
+        device: bool,
+        holds: atomos_installer::contents::Holds,
+    ) -> atomos_installer::install::Target {
+        atomos_installer::install::Target {
             pool: "data".to_owned(),
             member: 1,
             partition: atomos_image::gpt::Guid::from_bytes([1; 16]),
-            serial: "S3Z8NB0KA12345".to_owned(),
+            serial: "S1".to_owned(),
             identification: atomos_installer::serial::Identification::BySerial,
             path: std::path::PathBuf::from("/dev/sdx"),
             bytes: 64 << 30,
             sector: atomos_image::sector::Size::Bytes512,
-            device: true,
+            device,
             numbers: (8, 0),
             said: "a test's, 64.0 GiB".to_owned(),
-            holds: atomos_installer::contents::Holds::Nothing,
-        };
+            holds,
+        }
+    }
+
+    #[test]
+    fn atomos_install_asks_the_one_erasure_s_questions_and_its_old_question_is_gone() {
+        // Requirement: the coordinator's ruling of 2026-12-30 on the
+        // independent review of realuse-r4-1, decision 5 -- `atomos install`
+        // asks the same questions through the same code as atomos Setup, one
+        // act with one confirmation: a blank disk is asked nothing; a disk
+        // that holds anything is written over only once its word -- here
+        // its serial, never the machine's name a habit types -- is typed;
+        // `--yes` answers in advance; a file standing for a disk is the
+        // operator's own output. Technique: decision table over what the
+        // disk holds, device or file, `--yes`, and the line typed. Oracle:
+        // the questions asked and what was refused.
+        use atomos_installer::contents::Holds;
+        use atomos_installer::installation::FrontEnd as _;
         let output = atomos_output::Output::new(false);
-        for (typed, confirms) in [
-            ("gw\n", true),
-            ("no\n", false),
-            ("\n", false),
-            ("", false),
-            ("gw01\n", false),
+        for (device, holds, yes, typed, asked, confirms) in [
+            (true, Holds::Nothing, false, "gw", false, true),
+            (true, Holds::Partitions, false, "S1", true, true),
+            (true, Holds::Partitions, false, "gw", true, false),
+            (true, Holds::Partitions, false, "", true, false),
+            (true, Holds::Partitions, true, "", false, true),
+            (false, Holds::Partitions, false, "", false, true),
         ] {
-            let (reader, mut writer) = std::io::pipe().expect("a pipe");
-            std::io::Write::write_all(&mut writer, typed.as_bytes()).expect("typed");
-            drop(writer);
-            let asked = std::cell::RefCell::new(String::new());
+            let questions = std::cell::RefCell::new(Vec::new());
             let ask = |question: &str, word: &str| {
-                asked.replace(question.to_owned());
-                atomos_tui::confirm_from(question, word, std::os::fd::AsFd::as_fd(&reader))
+                questions
+                    .borrow_mut()
+                    .push((question.to_owned(), word.to_owned()));
+                Ok(word == typed)
             };
-            let said = super::confirmed("gw", std::slice::from_ref(&target), &output, &ask);
-            assert_eq!(
-                asked.borrow().as_str(),
-                "Everything on /dev/sdx (a test's, 64.0 GiB), the disk \
-                 S3Z8NB0KA12345 of the pool data will be overwritten to install gw."
-            );
-            match said {
-                Ok(()) => assert!(confirms, "{typed:?} confirmed it"),
-                Err(error) => {
-                    let said = atomos_error::said(error.as_ref());
-                    assert!(!confirms, "{typed:?}: {said}");
-                    assert_eq!(said, "not confirmed, and nothing has been written");
-                }
+            let mut front = super::Command {
+                yes,
+                cache: None,
+                output: &output,
+                ask: &ask,
+                version: "20261230t0800z".to_owned(),
+            };
+            let said = front.confirmed("gw", &[target(device, holds.clone())]);
+            let case = format!("{device} {holds:?} {yes} {typed:?}");
+            assert_eq!(said.is_ok(), confirms, "{case}");
+            if let Err(error) = said {
+                assert!(
+                    atomos_error::said(&error).ends_with(
+                        "which only S1 typed out confirms, and it was not typed \
+                         (`erasure-unconfirmed`)"
+                    ),
+                    "{case}: {}",
+                    atomos_error::said(&error)
+                );
+            }
+            let questions = questions.into_inner();
+            assert_eq!(!questions.is_empty(), asked, "{case}");
+            if let Some((question, word)) = questions.first() {
+                assert_eq!(
+                    question,
+                    "Installing gw anew erases everything on /dev/sdx; anything but its serial, \
+                     S1, or Enter alone, writes nothing."
+                );
+                assert_eq!(word, "S1");
             }
         }
+        // Nobody at the terminal: nothing written.
+        let unattended =
+            |question: &str, _: &str| Err(atomos_tui::Error::Unattended(question.to_owned()));
+        let mut front = super::Command {
+            yes: false,
+            cache: None,
+            output: &output,
+            ask: &unattended,
+            version: String::new(),
+        };
+        let refused = front
+            .confirmed("gw", &[target(true, Holds::Partitions)])
+            .expect_err("nobody");
+        assert!(
+            atomos_error::said(&refused).contains("there is no terminal or console to ask on"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        // A terminal that cannot be read is said as it is.
+        let unreadable = |_: &str, _: &str| -> Result<bool, atomos_tui::Error> {
+            Err(atomos_tui::Error::NotText("the confirmation".to_owned()))
+        };
+        front.ask = &unreadable;
+        assert_eq!(
+            atomos_error::said(
+                &front
+                    .confirmed("gw", &[target(true, Holds::Partitions)])
+                    .expect_err("unread")
+            ),
+            "the confirmation is not UTF-8 text"
+        );
+    }
+
+    #[test]
+    fn the_project_s_certificates_are_read_from_its_keys_or_there_are_none() {
+        // Requirement: the independent review of realuse-r4-1, finding 1 --
+        // `atomos install` tells this project's installations by the
+        // project's db certificate; none where it is not there or does not
+        // read. Technique: partition -- the certificate, none, no
+        // certificate in the file. Oracle: the test project's key.
+        let directory = tempfile::tempdir().expect("a directory");
+        let certificate = directory.path().join("secure-boot-db.crt");
+        assert!(super::signers_in(&certificate).is_none());
+        std::fs::write(&certificate, "not a certificate").expect("written");
+        assert!(super::signers_in(&certificate).is_none());
+        std::fs::write(&certificate, atomos_testkit::secure_boot::PROJECT.pem()).expect("written");
+        assert!(super::signers_in(&certificate).is_some());
     }
 
     #[test]
@@ -752,6 +859,8 @@ mod tests {
             yes: true,
             cache: Some(&cache),
             output: &output,
+            ask: &atomos_tui::confirm,
+            version: String::new(),
         };
         let said = atomos_error::said(&front.staging().expect_err("no cache"));
         assert!(
@@ -811,11 +920,12 @@ mod tests {
     }
 
     #[test]
-    fn a_disk_no_serial_identifies_is_said_so_where_it_is_confirmed() {
-        // R19-7 and the coordinator's rule: the confirmation says plainly
-        // that no serial identifies a disk installed as `--disk` names it,
-        // with every serial shown of it; a disk its serial identifies is
-        // said as before. The oracle is the specification's wording.
+    fn a_disk_no_serial_identifies_is_said_so_before_it_is_confirmed() {
+        // R19-7 and the coordinator's rule: before the erasure's questions,
+        // `atomos install` says plainly that no serial identifies a disk
+        // installed as `--disk` names it, with every serial shown of it; a
+        // disk its serial identifies is said nothing of here. The oracle is
+        // the specification's wording.
         use atomos_installer::serial::Identification;
         let target = |member: u32, identification| atomos_installer::install::Target {
             pool: "data".to_owned(),
@@ -845,13 +955,13 @@ mod tests {
             ),
         ];
         assert_eq!(
-            super::overwritten("box", &targets),
-            "Everything on /dev/vd1 (vd1: 1.0 GiB), the disk S1 of the pool data; /dev/vd2 (vd2: \
-             1.0 GiB), the disk S2 of the pool data; /dev/vd3 (vd3: 1.0 GiB), the disk S3 of the \
-             pool data will be overwritten to install box. No serial identifies /dev/vd2: it is \
-             the disk S2 only as --disk names it. No serial identifies /dev/vd3 as the disk S3: \
-             it is that disk only as --disk names it, and its USB bridge shows the serial B; udev \
-             names it ata-M_X in /dev/disk/by-id."
+            super::unidentified(&targets),
+            [
+                "No serial identifies /dev/vd2: it is the disk S2 only as --disk names it.",
+                "No serial identifies /dev/vd3 as the disk S3: it is that disk only as --disk \
+                 names it, and its USB bridge shows the serial B; udev names it ata-M_X in \
+                 /dev/disk/by-id.",
+            ]
         );
     }
 

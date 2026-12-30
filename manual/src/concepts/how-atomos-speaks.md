@@ -130,8 +130,9 @@ Writing over a disk cannot be undone, so a person confirms it.
 `atomos installer write` asks you to type the disk's name. Under `--yes`,
 the name is the option's value, written with an equals sign: `--yes=sdb`.
 If the name is that of another disk, or no name is given, nothing is
-written. `atomos install` asks for the machine's name instead and takes
-`--yes` alone. Every other command refuses a name, and so does
+written. `atomos install` asks for a word of each disk that holds
+anything instead -- the name of the machine found on it, or its serial --
+asks nothing of a blank disk, and takes `--yes` alone. Every other command refuses a name, and so does
 `atomos installer write` where it writes a file, since nothing would check
 it. [How a machine is installed](how-a-machine-is-installed.md) explains
 what each shows before it writes.

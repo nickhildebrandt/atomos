@@ -57,7 +57,9 @@ CLI](../../manual/src/concepts/how-a-machine-is-installed.md#the-installer-mediu
 > mediumsetup, finding 1, (a)): a medium never begins an installation by
 > itself. Its menu waits for a choice -- `timeout menu-force` -- and the
 > person's choice of a machine there is the consent to write over the
-> disks its settings name. `LoaderEntryOneShot` does not choose under
+> disks its settings name (*amended 2026-12-30*, below: over the blank
+> ones alone; anything a disk holds is written over only after its word
+> is typed out). `LoaderEntryOneShot` does not choose under
 > `menu-force` -- it highlights the entry, and the menu still waits (seen in
 > QEMU on 2026-12-27) -- so a test chooses as a person does: Enter on the
 > entry the variable highlights.
@@ -81,6 +83,29 @@ CLI](../../manual/src/concepts/how-a-machine-is-installed.md#the-installer-mediu
 > dialogue's (05-setupfindings), and until it lands a disk that can be
 > taken out is not said to be one -- a gap roadmap M8.50 names under its
 > Waits. The paragraph below says so in place.
+
+> **Amended 2026-12-30** (the block setupkeepsdata; ruling 3 of the
+> coordinator, 2026-12-29 17:55 -- for another machine's disk, the
+> confirming word is the name of the machine found on the disk, and where
+> none can be read, the disk's serial -- and the evening ruling of
+> 2026-12-29, that nobody confirms another's erasure by the habit of
+> typing the machine they install; roadmap M8.50 as amended 2026-12-29
+> and 2026-12-30): the choice of a machine in the medium's menu is the
+> consent to write over the disks its settings name only where they are
+> blank -- no table, no format's signature, the first and last mebibyte
+> noughts. Anything a disk holds is written over only after its word is
+> typed out at the console, one question per word: the name of the
+> machine found on the disk -- the chosen machine's own on its own
+> installation -- or the disk's serial where no name can be read; on the
+> chosen machine's own installation the update that keeps its data is
+> offered first. `atomos install` asks the same questions through the same
+> code (`atomos_installer::erasure`), and its own question, the name of
+> the machine it installs typed whatever the disks held, goes: one act has
+> one confirmation. Blank disks are installed without a question, each disk
+> that holds anything is asked for by the found machine's name or its
+> serial, `--yes` still answers in advance, and files standing for disks
+> are not asked, as before. The paragraphs above and below say so in
+> place.
 
 ## Context
 
@@ -257,7 +282,9 @@ serial is looked for on the disk, then upwards, and no further than the USB
 device, so that a hub's serial is never said as the stick's. `atomos
 install` confirms as before, by typing the name of the machine it
 installs after every disk it writes over is said (*amended 2026-12-22*,
-above: and under `--yes` by `--yes=<machine>`): it writes one machine
+above: and under `--yes` by `--yes=<machine>`; *amended 2026-12-30*,
+above: a blank disk unasked, and each disk that holds anything by the
+name of the machine found on it, or its serial, as atomos Setup asks): it writes one machine
 onto the disks that machine's configuration names, where the medium is
 written onto whatever stick is named.
 
