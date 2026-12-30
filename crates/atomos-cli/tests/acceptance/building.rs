@@ -1051,14 +1051,19 @@ pub(crate) fn signed_with((project, keys): (&Path, &Path), fitted: &[u8]) -> Vec
     .unwrap_or_else(|why| panic!("the test's PCR policy key: {why}"));
     let fitted = atomos_engine::deliver::with_policy(fitted, &policy)
         .unwrap_or_else(|why| panic!("the test image, given its policy: {why}"));
-    let key = project.join("secure-boot-db.key");
+    signed_by_db(project, fitted)
+}
+
+/// `image` signed as it is with the db key in `keys` -- the one way the
+/// tests sign a UKI -- which [`enrolled_firmware`] trusts.
+pub(crate) fn signed_by_db(keys: &Path, image: Vec<u8>) -> Vec<u8> {
     let signer = atomos_engine::secure_boot::Signer::new(
-        &std::fs::read_to_string(&key).expect("the db key"),
-        &std::fs::read_to_string(project.join("secure-boot-db.crt")).expect("its certificate"),
+        &std::fs::read_to_string(keys.join("secure-boot-db.key")).expect("the db key"),
+        &std::fs::read_to_string(keys.join("secure-boot-db.crt")).expect("its certificate"),
     )
     .unwrap_or_else(|why| panic!("the db key: {why}"));
     signer
-        .sign(fitted)
+        .sign(image)
         .unwrap_or_else(|why| panic!("the test image, signed: {why}"))
 }
 

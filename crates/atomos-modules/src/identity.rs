@@ -18,6 +18,11 @@
 //! says), `PRETTY_NAME` the two together, `IMAGE_ID` the configuration's
 //! name, `HOME_URL` where atomos is described and `BUG_REPORT_URL` where a
 //! defect of it is reported, the project's one contact address (Q-420).
+//! `IMAGE_ID` is the image's own file's alone: the build writes the UKI's
+//! `.osrel` from this file without it and with `ID=atomos`, the one sort
+//! key of every machine's boot entries, so that a renamed machine starts
+//! its newest version (`atomos_engine::deliver::SORT_KEY`, decision 0067
+//! amended 2026-12-30).
 //! Nothing of what the packages' base said about itself is kept -- no
 //! `ID_LIKE`, no codename, no Debian line: the image is atomos's, whatever
 //! it was assembled from. *(Amended

@@ -220,20 +220,39 @@ pub fn setup_line(line: &[u8]) -> Vec<u8> {
     .concat()
 }
 
-/// The key of an `os-release` line, `release`'s: what goes before its `=`,
-/// without the blanks around it.
-fn key_of(line: &[u8]) -> &[u8] {
-    line.split(|byte| *byte == b'=')
-        .next()
-        .unwrap_or_default()
-        .trim_ascii()
+/// The one sort key of every atomos image's system in systemd-boot's menu:
+/// the system's ID, `atomos` ([`atomos_config::os_release::NAME`]), the
+/// same for every machine and every version, so that the version alone
+/// decides which system starts first -- the newest, and the one before it
+/// next.
+///
+/// Never the machine's name, the image's `IMAGE_ID`, which systemd-boot
+/// would take first (`bootspec_pick_name_version_sort_key`) and compares
+/// before the version (`boot_entry_compare`): a machine renamed to a name
+/// later in the alphabet would start its old version before its new one
+/// for ever, as the test laptop's did (the escape ledger's ESC-21).
+pub const SORT_KEY: &str = atomos_config::os_release::NAME;
+
+/// The system's `os-release` in its UKI, the `.osrel` of its profile: the
+/// image's own, `release`, as systemd-boot reads it, without every line it
+/// takes a sort key from ([`atomos_image::boot_entries::unkeyed`]), and
+/// `ID=` [`SORT_KEY`] after it -- the one sort key, whatever the image's
+/// says. The image's own file keeps its `IMAGE_ID`, the machine's name, for
+/// whoever on the running system asks which machine it is; its `ID` is
+/// [`SORT_KEY`] already, the `identity` module's. Its name, the menu's
+/// title, is the image's `PRETTY_NAME=`, `atomos <release>`.
+fn system_release(release: &[u8]) -> Vec<u8> {
+    let mut said = atomos_image::boot_entries::unkeyed(release);
+    said.extend_from_slice(format!("ID={SORT_KEY}\n").as_bytes());
+    said
 }
 
 /// atomos Setup's `os-release`, the `.osrel` of its profile: the image's
 /// own, `release`, without the fields systemd-boot takes an entry's sort
-/// key from -- `IMAGE_ID=`, else `ID=`. Its name, the menu's title, is the
-/// image's `PRETTY_NAME=` and `NAME=`, which the `identity` module writes
-/// into every image (M24.56): nothing is added.
+/// key from -- `IMAGE_ID=`, else `ID=` -- as it reads them
+/// ([`atomos_image::boot_entries::unkeyed`]). Its name, the menu's title,
+/// is the image's `PRETTY_NAME=` and `NAME=`, which the `identity` module
+/// writes into every image (M24.56): nothing is added.
 ///
 /// systemd-boot starts the first entry of its menu where nothing names
 /// another, and sorts an entry without a sort key after every entry with
@@ -245,17 +264,7 @@ fn key_of(line: &[u8]) -> &[u8] {
 /// `@setup`, and then compares the system's ID, without the counts, with
 /// the file's name Setup's entry keeps, with them -- the later of the two.
 fn setup_release(release: &[u8]) -> Vec<u8> {
-    let mut said = Vec::with_capacity(release.len());
-    for line in release
-        .split(|byte| *byte == b'\n')
-        .filter(|line| !line.trim_ascii().is_empty())
-    {
-        if !matches!(key_of(line), b"IMAGE_ID" | b"ID") {
-            said.extend_from_slice(line);
-            said.push(b'\n');
-        }
-    }
-    said
+    atomos_image::boot_entries::unkeyed(release)
 }
 
 /// atomos Setup's sections, in place of the base's: its `os-release`, made
@@ -712,11 +721,12 @@ pub struct Ingredients {
     /// `modules.softdep` and `modules.alias` of them.
     modules: Vec<(String, Vec<u8>)>,
     /// What the image says it is, its version and declaration among it as
-    /// the build stamped them ([`stated`]): the UKI's `.osrel`, the same
-    /// bytes as the verified root's `/usr/lib/os-release`, which the boot
-    /// menu names and ranks an entry by -- its `IMAGE_VERSION`, the first
-    /// field systemd-boot takes a version from (decision 0078, amended
-    /// 2026-12-23).
+    /// the build stamped them ([`stated`]): the verified root's
+    /// `/usr/lib/os-release`, of which the UKI's `.osrel` is made
+    /// (`system_release`), which the boot menu names and ranks an entry by
+    /// -- its `IMAGE_VERSION`, the first field systemd-boot takes a version
+    /// from (decision 0078, amended 2026-12-23), after the one sort key
+    /// every image's system has ([`SORT_KEY`]).
     os_release: Vec<u8>,
     /// Each vendor's microcode, as the early loader names it.
     microcode: Vec<(&'static str, Vec<u8>)>,
@@ -1113,13 +1123,16 @@ pub fn bootable(
     )
 }
 
-/// A UKI laid out from `stub`: the sections `measured`, in order, the public
-/// half of `policy` in `.pcrpkey` where there is one, the kernel and
-/// initramfs of `booted`, and every image's two profiles (decision 0260):
-/// the system's, with PCR 11 as the stub will measure the image started in
-/// it signed with `policy`, in `.pcrsig`, and atomos Setup's, its command
-/// line `setup` ([`setup_line`]) and its `os-release` made from the one
-/// `measured` carries (without its sort key). With a policy, laid out
+/// A UKI laid out from `stub`: the sections `measured`, in order -- their
+/// `os-release` the system's, with the one sort key (`system_release`) --
+/// the public half of `policy` in `.pcrpkey` where there is one, the kernel
+/// and initramfs of `booted`, and every image's two profiles (decision
+/// 0260): the system's, with PCR 11 as the stub will measure the image
+/// started in it signed with `policy`, in `.pcrsig`, and atomos Setup's,
+/// its command line `setup` ([`setup_line`]) and its `os-release` made from
+/// the one `measured` carries (without its sort key). The same `os-release`
+/// laid out again gives the same bytes: a UKI given a policy
+/// ([`with_policy`]) ranks as it did without. With a policy, laid out
 /// twice, the second time with the signature: `.pcrsig` is the one section
 /// the stub does not measure, so what was signed is what the image with it
 /// measures (decision 0065). Without one, neither section: what a test
@@ -1147,14 +1160,19 @@ pub fn laid_out(
     let release = measured
         .iter()
         .find(|payload| payload.section == Section::OsRelease)
-        .map(|payload| setup_release(payload.data));
-    let setup = setup_sections(release.as_deref(), setup);
+        .map(|payload| payload.data);
+    let system = release.map(system_release);
+    let setup_release = release.map(setup_release);
+    let setup = setup_sections(setup_release.as_deref(), setup);
     let laid = |signature: Option<&[u8]>| -> Result<Vec<u8>, Error> {
         let mut payloads: Vec<Payload<'_>> = measured
             .iter()
             .map(|payload| Payload {
                 section: payload.section,
-                data: payload.data,
+                data: match (payload.section, &system) {
+                    (Section::OsRelease, Some(system)) => system.as_slice(),
+                    _ => payload.data,
+                },
             })
             .collect();
         payloads.extend(public.as_deref().map(|data| Payload {
@@ -1555,8 +1573,8 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, Unresolvable};
 
     use super::{
-        Booted, CLUSTER_COMMAND_LINE, DESKTOP_COMMAND_LINE, KERNEL_COMMAND_LINE, Unmet, cmdline,
-        directory, file, needed, setup_release,
+        Booted, CLUSTER_COMMAND_LINE, DESKTOP_COMMAND_LINE, KERNEL_COMMAND_LINE, SORT_KEY, Unmet,
+        cmdline, directory, file, needed, setup_release, system_release,
     };
 
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
@@ -1875,12 +1893,26 @@ mod tests {
         ));
     }
 
+    /// The sort key systemd-boot ranks the entry of a UKI by whose `.osrel`
+    /// says `release`, `NAME=atomos` after it so that it names the system:
+    /// read by the one model of its menu.
+    fn ranked_by(release: &[u8]) -> Option<String> {
+        let release = [release, b"NAME=atomos\n"].concat();
+        let uki =
+            atomos_testkit::uki::with_release(std::str::from_utf8(&release).expect("text"), "");
+        atomos_image::boot_entries::of_uki("atomos_1.efi", &uki)
+            .into_iter()
+            .next()
+            .and_then(|entry| entry.sort_key)
+    }
+
+    /// Verifies: REQ-BOOT-18. Technique: partition. Oracle: specification.
     #[test]
     fn setup_s_release_has_no_sort_key_and_adds_nothing_to_the_image_s() {
         // systemd-boot sorts an entry without a sort key -- IMAGE_ID=,
         // else ID= -- after every entry with one, so Setup's never comes
-        // before a system's; the rest of the image's release stays, its
-        // name the menu shows Setup's entry by.
+        // before a system's; the rest of the image's release stays, as
+        // systemd-boot reads it, its name the menu shows Setup's entry by.
         let release = b"# Written by atomos\nPRETTY_NAME=\"the version after\"\n\
                         NAME=\"atomos\"\nID=atomos\nVERSION_ID=0.1.0\n\
                         \n IMAGE_ID = flipped\nIMAGE_VERSION=1\n";
@@ -1902,6 +1934,39 @@ mod tests {
                 String::from_utf8(setup_release(release)).expect("text"),
                 said
             );
+            assert_eq!(ranked_by(&setup_release(release)), None);
+        }
+    }
+
+    /// Verifies: REQ-BOOT-257. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_system_s_release_is_sorted_by_atomos_whatever_the_image_s_says() {
+        // The image's release as systemd-boot reads it, every line it takes
+        // a sort key from left out -- the machine's name among them, an
+        // `IMAGE_ID` after a carriage return too -- and `ID=atomos` after
+        // it: the one sort key. `IMAGE_ID =x`, no sort key to systemd-boot
+        // but one to `bootctl`, goes too; a comment stays.
+        let release = b"# Written by atomos\nNAME=\"atomos\"\nID=atomos\nPRETTY_NAME=\
+                        \"atomos 0.1.0\"\nIMAGE_ID=qa-hp650g10\r IMAGE_ID =x\n#IMAGE_ID=y\n\
+                        IMAGE_VERSION=20261229t2352z\n";
+        let system = system_release(release);
+        assert_eq!(
+            String::from_utf8(system.clone()).expect("text"),
+            "# Written by atomos\nNAME=\"atomos\"\nPRETTY_NAME=\"atomos 0.1.0\"\n\
+             #IMAGE_ID=y\nIMAGE_VERSION=20261229t2352z\nID=atomos\n"
+        );
+        assert_eq!(SORT_KEY, atomos_config::os_release::NAME);
+        for release in [
+            &release[..],
+            b"",
+            b"IMAGE_ID=laptop\n",
+            b"ID=debian\nIMAGE_ID=\n",
+            b"IMAGE_ID=a\0IMAGE_ID=b\n",
+        ] {
+            let system = system_release(release);
+            assert_eq!(ranked_by(&system).as_deref(), Some(SORT_KEY), "{release:?}");
+            // Laid out again, as a UKI given a policy is: the same bytes.
+            assert_eq!(system_release(&system), system);
         }
     }
 

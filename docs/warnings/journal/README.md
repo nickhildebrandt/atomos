@@ -882,6 +882,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`update-below-minimum`](#update-below-minimum) | `atomos-update` | An update is refused below the minimum version |
 | [`update-older`](#update-older) | `atomos-update` | An update is refused as older than the version that runs |
 | [`update-unsuited`](#update-unsuited) | `atomos-update` | An update is refused as it does not suit the machine |
+| [`update-ranked-behind`](#update-ranked-behind) | `atomos-update` | An update is refused as the boot loader would not start it first |
 | [`update-not-taken`](#update-not-taken) | `atomos-update` | A push is not taken |
 | [`update-taken-up`](#update-taken-up) | `atomos-update` | A push took its system up where one cut short left it |
 | [`update-not-taken-up`](#update-not-taken-up) | `atomos-update` | What a push cut short left could not be taken up |
@@ -11494,6 +11495,18 @@ The version pushed needs more of the machine's hardware than it has, or is taken
 ### What to do
 
 Push the version it is taken from first, and mark it good; or give the machine what the version needs.
+
+## update-ranked-behind
+
+**An update is refused as the boot loader would not start it first.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=93c93bd90cb144e9816b3795039a1a75`
+
+### What it says
+
+systemd-boot ranks its entries by their sort key before their version, and would rank the system of the version pushed after an entry already on the machine -- the version that runs, or the pushed image's own atomos Setup -- or would make no entry of it at all: put in place, it would never start by itself. Nothing is written, and the version that runs stays. The entry names the entry ranked before it and both sort keys.
+
+### What to do
+
+Where the version that runs is sorted by another key than `atomos`, install the machine anew with atomos Setup from a medium of the version pushed; otherwise push an image built by atomos, whose system is sorted by `atomos`.
 
 ## update-not-taken
 
