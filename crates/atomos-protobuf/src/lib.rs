@@ -551,16 +551,6 @@ impl<'a> Field<'a> {
         Ok(self.run()?.0.to_vec())
     }
 
-    /// The field's run as bytes of the input itself, copied nowhere: what a
-    /// caller takes a secret by, straight into the box it is kept in.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Mistyped`] where the field is no length-delimited run.
-    pub fn borrowed(&self) -> Result<&'a [u8], Error> {
-        Ok(self.run()?.0)
-    }
-
     /// The field's run and where it begins.
     fn run(&self) -> Result<(&'a [u8], usize), Error> {
         match self.payload {
@@ -677,7 +667,6 @@ mod tests {
         let text = fields.next_field().expect("read").expect("a field");
         assert_eq!(text.text("the text"), Ok("text".to_owned()));
         assert_eq!(text.bytes(), Ok(b"text".to_vec()));
-        assert_eq!(text.borrowed(), Ok(&b"text"[..]));
         let inner = fields.next_field().expect("read").expect("a field");
         let mut message = inner.message("the inner message").expect("a run");
         assert_eq!(message.start(), 20);
@@ -734,7 +723,7 @@ mod tests {
             )
         );
         assert!(matches!(
-            four.borrowed(),
+            four.bytes(),
             Err(Error::Mistyped { number: 4, .. })
         ));
         assert!(matches!(
@@ -918,7 +907,7 @@ mod tests {
                 proptest::prop_assert_eq!((varint.number(), varint.varint()), (*number, Ok(*value)));
                 let delimited = fields.next_field().expect("read").expect("a field");
                 proptest::prop_assert_eq!(delimited.number(), *number);
-                proptest::prop_assert_eq!(delimited.borrowed(), Ok(run.as_slice()));
+                proptest::prop_assert_eq!(delimited.bytes(), Ok(run.clone()));
             }
             proptest::prop_assert!(fields.next_field().expect("the end").is_none());
         }

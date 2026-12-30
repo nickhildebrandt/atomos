@@ -25,14 +25,21 @@ the common `ar` archive by `atomos-archive`, and the CRC-16 computed by
 `atomos-protobuf` (decision
 [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md),
 moved from atomos-node's OTLP, decision 0122 §4) reads and writes
-protocol buffers' binary wire format for every caller: the KMS v2
-plugin's requests and answers (REQ-KMS-6, REQ-KMS-7) and OTLP's records.
-What a message is -- its fields, a field given twice, a field it does not
-know -- is each caller's, held to its own requirements. The KMS plugin
-reads what an API server sends through it, and a seed it reads wrongly
-is a Secret opened wrongly, so its level is critical (decision 0259,
-section 6). Its reading is fuzzed through the targets `read_kms_request`,
-`read_otlp_request` and `read_otlp_answer` (CONTRIBUTING §7).
+protocol buffers' binary wire format for every caller: OTLP's records
+and the telemetry receiver's answers, and, once atomos's gRPC component
+stands, the messages the CSI drivers and the device plugin of decision
+0386 exchange with the kubelet. What a message is -- its fields, a field
+given twice, a field it does not know -- is each caller's, held to its
+own requirements. The journal's entries are shipped written in it: an
+entry written wrongly is acknowledged and the journal's cursor moves past
+it, so the shipped journal is silently corrupt (REQ-OBSERVE-155), and its
+level is critical (decision 0259, section 6), as it was while the KMS
+plugin (struck, decision 0384 as amended 2026-12-30) was its other
+caller; the receiver's answer, from outside the machine, is read in it.
+Its reading is fuzzed by its own target, `read_protobuf_message`, which
+reads any bytes field by field and writes a message read whole again to
+the same fields, and through OTLP's, `read_otlp_request`,
+`read_otlp_answer` and `read_otlp_metrics` (CONTRIBUTING §7).
 
 `atomos-jpeg` (decision [0247](../decisions/0247-the-decode-helper.md)
 §6 and decision

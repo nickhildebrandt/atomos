@@ -256,13 +256,8 @@ crates/atomos-ecosystem/src/address.rs	Where an entry of a lock is fetched from:
 crates/atomos-ecosystem/src/npm.rs	npm's package-lock.json, read within its bounds and pinned -- read from outside (M0.17)
 crates/atomos-engine/src/ecosystem.rs	A project's packages fetched through the one cache, held to their hashes and laid where npm reads them offline -- read from outside (M0.17)
 # A reader of what comes from outside (M0.17): protocol buffers' wire,
-# which OTLP's answers and KMS v2's requests are read with (decision 0384),
-# and the KMS v2 plugin, whose sealing keeps every Secret of a cluster's
-# etcd (roadmap M5.36).
+# which OTLP's answers are read with (decision 0384).
 crates/atomos-protobuf/src/lib.rs	Protocol buffers' wire format, read field by field within what remains of each message -- read from outside (M0.17)
-crates/atomos-kms/src/message.rs	KMS v2's messages as an API server sends and takes them, read as proto3 reads them within the plugin's bound -- read from outside (M0.17)
-crates/atomos-kms/src/key.rs	A cluster's name, a key's generation and the key ID made of them and bytes derived of the key, which keeps two keys' sealings apart
-crates/atomos-kms/src/plugin.rs	The plugin's calls: a seed sealed under a key derived of the key encryption key and bound to its key ID and cluster, opened only under them
 
 # The planner of migrations (roadmap M16.2): what a fleet's rollout does,
 # in what order, and whether it runs by itself -- a wrong edge, phase or

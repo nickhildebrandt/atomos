@@ -13,7 +13,11 @@ run in the workload's layer, below the machine's own services (decision
 0152's rule). The first named founds the cluster and the
 others join it, in whatever order they boot. Its certificate authorities
 are the site's own, kept in the project's vault and laid down before
-k3s's first start.
+k3s's first start. Every member holds them whole, with the service
+accounts' key, the token and k3s's own key of the Secrets in etcd, so
+root on one member holds the cluster until their rotation (roadmap
+M5.217) is built ([decision 0148, "What one
+member's root holds"](../decisions/0148-k3s-the-cluster-of-a-site.md#what-one-members-root-holds)).
 
 ```text
   the project's vault                 atomos-k3s-authorities.service     k3s.service
