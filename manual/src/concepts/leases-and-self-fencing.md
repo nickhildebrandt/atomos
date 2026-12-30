@@ -191,10 +191,10 @@ sites release their parts of the failed site's restore key against. A
 site that loses the majority stops its movable services when its standing
 runs out, by the same self-fence as a holder.
 
-With two sites there is no majority. An administrator switches by command,
-with four eyes where the project has several administrators, and the
-command says it cannot check that the other site is off. A project of two
-sites that wants the switch made by itself adds a third, which may be
+With two sites there is no majority. An administrator who holds `full`
+switches by command, and the command says it cannot check that the other
+site is off. A project of two sites that wants the switch made by itself
+adds a third, which may be
 small but is an ordinary site, with a cluster of its own: atomos offers no
 member that only votes.
 

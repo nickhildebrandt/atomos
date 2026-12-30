@@ -958,9 +958,10 @@ acknowledge:
 - **S-ACK-5. What cannot work is an error and never acknowledgeable**;
   neither is what is about the operation rather than the file -- the
   archive's answer, the cache, a recovery key's use, a test that did not
-  run: it is recorded, signed with the run's record, and shown. Four eyes
-  in operation are an approval between administrators, never an
-  acknowledgement.
+  run: it is recorded, signed with the run's record, and shown. What
+  closes an operational event is the signed word of one administrator who
+  holds `full`, in the event's own record, never an acknowledgement
+  ([decision 0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md)).
 - **S-ACK-6. An acknowledgement nothing raises is refused**, an error at
   its line.
 - **S-ACK-7. Each file acknowledges what is raised at its own lines**: the

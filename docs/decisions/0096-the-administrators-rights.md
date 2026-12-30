@@ -4,7 +4,10 @@
 §12, §13 · **Amended by:**
 [0229](0229-ssh-keys-are-declared-and-outside-the-home.md);
 [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
-(`sshd` takes administrators' keys from the register, not from key files)
+(`sshd` takes administrators' keys from the register, not from key files);
+[0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27 (no
+co-signer, no four eyes; an unlock a full administrator's act, as Q-486 as
+amended says)
 
 > **Amended 2026-12-23** (the owner, 2026-12-23 05:55 and 07:45,
 > D-20261223-0745): the diagnostics principal and its program removed. A
@@ -57,6 +60,31 @@
 > plane, from the image's administrator list -- and not from key files.
 > The list's grants, scopes, suspensions and removals are acts of the
 > register.
+
+> **Amended 2026-12-27** by [decision
+> 0418](0418-every-act-on-its-actor-s-permission-alone.md) (the owner,
+> voice, about 19:12, D-20261227-1912): **the four-eyes rules are
+> withdrawn, and there is no co-signer.** Adding, re-appointing and
+> removing another administrator, however many remain, and an unlock each
+> take effect on the signature of one administrator who holds the right
+> they use -- `full` for the list -- and a second administrator is added
+> without the recovery key. Identity's disabling of a person stays braked,
+> never leaving fewer than two administrator keys on record (Q-483 and
+> Q-645). **An unlock is a full administrator's act**, as Q-486 as
+> amended on 2026-12-20 says (D-20261218-0000-3): the `lock` right locks a
+> device and no longer unlocks it, which the table below still says. The
+> velocity brake asks this catalogue no longer whether a co-signer may
+> consent: it asks only whether the actor holds the right used, and
+> `Project::cosigns` and `Grants::cosigns` lose their meaning as a
+> co-signer's test (their removal or rename is the removal blocks'). The
+> floor of administrator keys on record (Q-645, D-20261223-0248) is no
+> four-eyes rule and stands. Below, the paragraph **Changes are an
+> owner's, with consent where the brake asks it** and its two sub-points,
+> the Alternative's "Four eyes, the brake's hard block and notification
+> protect instead" -- now the brake's hard block for every actor without
+> `full`, the alarm and the record of every critical act, and
+> notification -- and the Consequence "the brake's co-signing reads them"
+> are superseded by this note.
 
 ## Context
 
