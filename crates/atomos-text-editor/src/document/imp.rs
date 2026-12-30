@@ -63,6 +63,11 @@ pub struct Document {
     /// Whether the file was changed by another program since it was read.
     #[property(get, explicit_notify)]
     pub(super) externally_modified: Cell<bool>,
+    /// Whether a save by hand was refused since then, for it would have
+    /// written over the other program's change: the person's text is not
+    /// in the file. Never without `externally_modified`.
+    #[property(get, explicit_notify)]
+    pub(super) overwrite_refused: Cell<bool>,
     /// Whether the text is only the part an earlier read in part took in,
     /// the draft and the file gone since it: a read again found nothing.
     #[property(get, explicit_notify)]
@@ -88,11 +93,15 @@ pub struct Document {
     pub(super) withheld_language: RefCell<Option<sourceview5::Language>>,
     /// The watch on the file, while the document has a native one.
     pub(super) monitor: RefCell<Option<gio::FileMonitor>>,
-    /// The file's entity tag when it was last read or written.
-    pub(super) etag: RefCell<Option<String>>,
-    /// How many queries of the entity tag were started, so that one that
-    /// ends after the file was read again is ignored.
-    pub(super) etag_queries: Cell<u64>,
+    /// The file's stamp (its entity tag, size, device and inode) when it was
+    /// last read or written, or the one the session listed with a restored
+    /// draft: what the watch and a save that names no file compare the file
+    /// with.
+    #[property(get, explicit_notify)]
+    pub(super) stamp: RefCell<Option<String>>,
+    /// How many queries of the stamp were started, so that one that ends
+    /// after the file was read again is ignored.
+    pub(super) stamp_queries: Cell<u64>,
     /// Whether a draft is being written, and whether another is due after.
     pub(super) drafting: Cell<bool>,
     /// Whether the text changed while a draft was being written.
@@ -139,6 +148,7 @@ impl Default for Document {
             reads: Cell::new(0),
             was_restored: Cell::new(false),
             externally_modified: Cell::new(false),
+            overwrite_refused: Cell::new(false),
             remnant: Cell::new(false),
             failure: RefCell::new(None),
             suggest_admin: Cell::new(false),
@@ -148,8 +158,8 @@ impl Default for Document {
             large_file_mode: Cell::new(None),
             withheld_language: RefCell::new(None),
             monitor: RefCell::new(None),
-            etag: RefCell::new(None),
-            etag_queries: Cell::new(0),
+            stamp: RefCell::new(None),
+            stamp_queries: Cell::new(0),
             drafting: Cell::new(false),
             draft_again: Cell::new(false),
             discards: Cell::new(0),

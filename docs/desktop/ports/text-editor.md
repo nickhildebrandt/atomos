@@ -139,9 +139,10 @@ module with bounded sizes:
 - the windows, whether in front, the folder each pane shows, and their
   pages (file URI, draft identifier, the document's character set, the
   language a person chose, the selection, which page is shown);
-- the drafts: identifier, title, the URI of the file they belong to, when
-  they were stashed, and whether the draft holds only the part a read in
-  part took in of a file gone since (a remnant, item 19);
+- the drafts: identifier, title, the URI of the file they belong to, that
+  file's stamp as the person last read or saved it (item 7), when they
+  were stashed, and whether the draft holds only the part a read in part
+  took in of a file gone since (a remnant, item 19);
 - the recent documents: URI, last visit, cursor position, the language a
   person chose, a spelling language (unused while spell checking is
   dropped), at most 1000, newest first.
@@ -214,7 +215,8 @@ outlives the session's own switches (item 48). No earlier format is read
 - Saves go through `GtkSourceFileSaver::new_with_target`, which moves the
   document's location only on success (item 31), with
   `IGNORE_MODIFICATION_TIME | IGNORE_INVALID_CHARS` as upstream (items 6,
-  7).
+  7); a save that names no file is refused where another program changed
+  the file since its read or last save (item 7).
 - The large-file mode (roadmap M12.22, measurement 0202) replaces
   upstream's `IS_LARGE_FILE` (a file of 1 MiB or more, its highlighting
   off). Every read weighs the text (`Document::weigh`): a document of
@@ -411,11 +413,12 @@ noted:
   bar. `GtkInfoBar` is deprecated; the info bar is a `GtkRevealer` around an
   `AdwViewStack` of wrap boxes styled `info-bar` (`data/style.css`), one for each
   state upstream relabels its bars for: could not open (with Retry and Open
-  As Administrator), invalid characters, changed on disk, draft restored,
-  draft changes restored. Each bar is an `AdwWrapBox`, laid out as
-  `AdwBanner` lays out its title and button (rulebook R23.7): its words and
-  buttons side by side where they fit, the buttons below the words where
-  they do not, one above the other where they do not fit side by side
+  As Administrator), invalid characters, changed on disk (once a save by
+  hand was refused over the change, with a sentence that says so and Save
+  a Copy, item 7), draft restored, draft changes restored. Each bar is an
+  `AdwWrapBox`, laid out as `AdwBanner` lays out its title and button
+  (rulebook R23.7): its words and buttons side by side where they fit, the
+  buttons below the words where they do not, one above the other where they do not fit side by side
   either, and each button's label wrapping where it alone is wider than
   the window. Upstream's `GtkInfoBar` keeps its buttons beside its words
   in a row that cannot wrap; so did the port until 2026-12-26, when the
@@ -815,9 +818,48 @@ departs from upstream.
 6. **D** saves pass `IGNORE_INVALID_CHARS`: characters the encoding cannot
    hold are escaped. Kept (`Document::write_to`); recommendation: refuse
    and offer UTF-8.
-7. **D** saves pass `IGNORE_MODIFICATION_TIME`. Kept
-   (`Document::write_to`); recommendation: keep it, the info bar warns
-   first (items 8-12 fixed).
+7. **F** (first listed as D) saves pass `IGNORE_MODIFICATION_TIME`, so a
+   Save wrote over a file another program changed without a word: the info
+   bar's one act, Discard Changes and Reload, drops the person's text, so a
+   person who wants to keep it presses Save, the very act the bar was to
+   warn of (clarity rounds 35, 37 and 46) -- data lost, not a design. Port:
+   a save that names no file -- Save, the Save of the question before
+   closing, a save by itself -- asks the one check of every read, by the
+   file's stamp -- its entity tag, its size, and a local file's device and
+   inode, so that a file put in its place with the same time and size is
+   told too (`Document::changed_elsewhere`) --, and where another program
+   changed
+   the file it writes and edits nothing: the text stays modified, and the
+   file is marked changed elsewhere. A save by hand refused so is said
+   before any other state of the info bar: its state of a file changed
+   elsewhere adds that the changes were not saved and offers Save a Copy
+   beside Discard Changes and Reload (`Document::overwrite_refused`,
+   `Page::update_info_bar`), as no failure (`Page::saved`); the question
+   before closing then keeps the window open on that page. A file the
+   person names in Save As, its own name included, is written: GTK's file
+   chooser asks before it replaces one, which is their word. A file gone
+   since is written anew by a save by hand, as upstream, and not by itself;
+   a file that cannot be asked is not written by hand, the error said in
+   the save's alert; one whose file system answers that it cannot be asked
+   at all is read and saved without a stamp, as before. A read that showed
+   some bytes as escapes keeps the file's stamp and starts the watch as any
+   read does (it kept neither, so that the check found every such file
+   changed). A draft restored over its file is held to the same word: the
+   session lists each draft with its file's stamp as the person last read
+   or saved it (`Draft::stamp`), the read of the draft compares the file
+   with it (`Document::read_draft`), and a file changed while the program
+   was closed -- a package update over a configuration file -- is told as
+   one changed while it is open, Save refused over it, and in no second
+   dialog; a draft listed without a stamp, its file there, counts as
+   changed (upstream took the file as it found it at the restore, so that
+   Save wrote over the update). The session format gained the field and
+   no reader of its old form (before 1.0): a draft a session written before
+   lists without it is read without a stamp, its file told changed. The flag stays
+   (`Document::write_to`): GtkSourceView's own check compares a
+   modification time only its loader keeps, so it would refuse a changed
+   file the loader read and pass one read in an encoding a person chose.
+   GtkSourceView's saver refuses by default, and Kate asks first ("Possible
+   Data Loss"); upstream passes the flag on every save.
 8. **F** a draft write pauses the change watch and clears its state, so the
    banner vanishes. Port: draft writes do not touch the watch
    (`Document::write_draft_once`).
