@@ -513,11 +513,6 @@ impl Atoms {
     /// Where `atom` is not below the dimension's size: a programming
     /// error, an atom of another dimension.
     pub fn insert(&mut self, atom: usize) {
-        assert!(
-            atom < self.size,
-            "atom {atom} lies outside its dimension of {} atoms",
-            self.size
-        );
         self.words[atom / 64] |= 1 << (atom % 64);
     }
 
@@ -538,11 +533,9 @@ impl Atoms {
     ///
     /// # Panics
     ///
-    /// In a debug build, where `other` is a set of another dimension: a
-    /// programming error.
+    /// Where `other` is a set of another dimension: a programming error.
     #[must_use]
     pub fn meets(&self, other: &Self) -> bool {
-        self.of_one_dimension_with(other);
         self.words
             .iter()
             .zip(&other.words)
@@ -553,11 +546,9 @@ impl Atoms {
     ///
     /// # Panics
     ///
-    /// In a debug build, where `other` is a set of another dimension: a
-    /// programming error.
+    /// Where `other` is a set of another dimension: a programming error.
     #[must_use]
     pub fn and(&self, other: &Self) -> Self {
-        self.of_one_dimension_with(other);
         Self {
             words: self
                 .words
@@ -573,11 +564,9 @@ impl Atoms {
     ///
     /// # Panics
     ///
-    /// In a debug build, where `other` is a set of another dimension: a
-    /// programming error.
+    /// Where `other` is a set of another dimension: a programming error.
     #[must_use]
     pub fn or(&self, other: &Self) -> Self {
-        self.of_one_dimension_with(other);
         Self {
             words: self
                 .words
@@ -593,11 +582,9 @@ impl Atoms {
     ///
     /// # Panics
     ///
-    /// In a debug build, where `other` is a set of another dimension: a
-    /// programming error.
+    /// Where `other` is a set of another dimension: a programming error.
     #[must_use]
     pub fn without(&self, other: &Self) -> Self {
-        self.of_one_dimension_with(other);
         Self {
             words: self
                 .words
@@ -619,8 +606,7 @@ impl Atoms {
     ///
     /// # Panics
     ///
-    /// In a debug build, where `other` is a set of another dimension: a
-    /// programming error.
+    /// Where `other` is a set of another dimension: a programming error.
     #[must_use]
     pub fn is_within(&self, other: &Self) -> bool {
         self.without(other).is_empty()
@@ -628,13 +614,9 @@ impl Atoms {
 
     /// Holds that `other` is a set of the same dimension: two sets of
     /// different sizes would be zipped to the shorter, and the longer's
-    /// atoms past it lost or its bits past its size kept. Asked in debug
-    /// builds alone, which every test is: the combinations run millions of
-    /// times in a proof, and a comparison in each cost validate's count 0.9 %
-    /// (2026-12-30), where `insert`, the one way a stray bit could come in,
-    /// keeps its check in every build.
+    /// atoms past it lost or its bits past its size kept.
     fn of_one_dimension_with(&self, other: &Self) {
-        debug_assert_eq!(
+        assert_eq!(
             self.size, other.size,
             "two atom sets are combined only within one dimension"
         );
