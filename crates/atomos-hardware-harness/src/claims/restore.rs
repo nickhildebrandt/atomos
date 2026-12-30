@@ -20,9 +20,12 @@
 //! costs the timed writing nothing.
 //!
 //! What is read back past the page cache comes from the medium. ZFS
-//! answers `O_DIRECT` past its ARC only from OpenZFS 2.3 on, and reads
-//! through it before; the claim does not ask which version answered, and
-//! the test laptop's file system is no ZFS.
+//! answers `O_DIRECT` past its ARC only from OpenZFS 2.3 on, and only
+//! where Direct I/O is on: an atomos pool has it off (roadmap M19.60,
+//! `zfs_dio_enabled=0`), where the read goes through the ARC and what it
+//! still holds of the write is read from memory, so the claim does not yet
+//! measure a pool's medium (roadmap M19.74). The claim does not ask which
+//! file system answered, and the test laptop's work disk is no ZFS.
 //!
 //! The file never takes the room the file system needs: it is written to
 //! at most what leaves [`KEPT_FREE`] of the file system free, and the claim
