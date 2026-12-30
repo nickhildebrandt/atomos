@@ -6,7 +6,8 @@ coordinator's intake (the standardscli block; R12-3); amended 2026-12-24
 getopt_long, and the rules that named clap name `atomos-arguments`' model;
 amended 2026-12-26 (roadmap M3.43, M3.113): the verb `confirm` in place of
 `acknowledge`, and the recovery key's blank sheet a flag of the commands
-that show its words ·
+that show its words; amended 2026-12-30 (D-20261229-2331, roadmap
+M3.371): the command line's tree written ·
 **Amends:**
 [0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md)'s `install`
 clause: `--yes=<machine>` (CLI-056);
@@ -57,6 +58,67 @@ decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft
 > [decision 0060](0060-the-administrators-keys.md)'s blank sheet is no
 > act of its own: `--blank-sheet-output <file>`, one definition (CLI-035),
 > of each command that shows a recovery key's words writes it before them.
+
+> **Amended 2026-12-30** (the coordinator's ruling D-20261229-2331, under
+> the owner's delegation of 2026-12-29 21:52 -- no heap of commands, one
+> simple and understandable command line, its structure and spelling left
+> to the coordinator; with D-20261229-2312-7, D-20261229-2312-8,
+> D-20261229-2306-2, the rulings of 2026-12-29 23:31 and 23:52 on the
+> noun `disk`, D-20261229-2353, D-20261229-2358-4, D-20261230-0028 and
+> D-20261230-0533, each told to the owner, who may object; the study
+> clistructure; roadmap M3.371): **the command line's tree is written.**
+> The lists were closed, but no rule said when a word may enter them, and
+> the queued blocks planned 53 top-level words, 27 program names of
+> atomos's own beside `atomos` and up to nine commands for one act. Eight
+> rules hold the tree now, in the standard's part "The tree, as ruled":
+> R1 one name, CLI-174; R2 one grammar, CLI-001 and CLI-010 as they stand;
+> R3 a noun names a thing, CLI-175; R4 values are preferences, CLI-176;
+> R5 one live view, CLI-177; R6 areas, listed as usable and as carried,
+> and `--help --json`, CLI-178; R7 a wrong word answered with the nearest
+> names, never aliased, CLI-179; R8 one verb for one act, CLI-180. Their
+> ids follow the command-parity record's CLI-100 to CLI-173, which is
+> handed and not on this tree, so that neither takes the other's. The
+> top-level list ruled is sixteen verbs -- `init`, `format`, `validate`,
+> `diff`, `build`, `test`, `run`, `scan`, `publish`, `install`, `set`,
+> `status`, `logs`, `login`, `update`, `completion` (`set` confirmed by
+> the coordinator on 2026-12-30); `approve` leaves with
+> 01-onepermbrake (D-20261227-1912), `doctor` with M17.53, the top-level
+> `restore` with M3.41 (`backup restore`, `backup accept`). The apps'
+> commands are `atomos <noun>`, each its app's own program, which `atomos`
+> reaches by replacing itself with it (CONTRIBUTING §15.21); trash-cli's
+> names are not shipped; `atomos drive` is the drive service's command, and
+> every disk of a machine, sticks included, is the one noun `disk`, a
+> person's verbs and the machine's never the same; the command-parity
+> record, handed and not on this tree, is amended so where it lands (its
+> point 6: these names; its point 7: a command reached as `atomos <noun>`,
+> not laid in `/usr/bin`). Every image carries the
+> root `atomos`; the Project and Fleet areas, `login` and `status`'s `-m`
+> and `-p` are a program of their own, carried by configuration
+> (D-20261230-0533; [decision 0302](0302-what-a-machine-says-of-itself.md)
+> as amended the same day). `publish` hands a version of the project to its
+> machines, through the plane where there is one (D-20261229-2152-3,
+> D-20261229-1913); how it reaches a machine where there is none -- over
+> SSH (D-20261230-0028) or by a receiver of atomos's own -- is open, the
+> owner's question sshc-1, and 05-updatehandin waits for it; `update`
+> keeps one sense everywhere, the newest version allowed for this
+> installation, and on a machine takes a signed release from a file,
+> `--release <FILE>` (D-20261229-2358-4; `--from` is no noun, CLI-025;
+> the word confirmed by the coordinator, 2026-12-30). CLI-092 reads "the same tree" as
+> one tree, listed by what each place carries; the model is the one source
+> of `--help`, completion and the manual's command reference.
+> **What the tree test holds stays the grammar.** The book's tables
+> `Top-level verb`, `Noun`, `Verb` and `Kind` are held equal to the tree
+> test's constants and the grammar to them (point 2), so the ruled words
+> stand in tables of their own, and each enters the held tables, the
+> constants and the end of its gap rows in the commit of the block that
+> builds its command -- the block each ruled row names in its last column
+> (format: 03-yamlformat; status: 04-machinecli; the nouns of the disk:
+> 05-diskacts and 07-diskcommand; and so on, row by row). The gaps list
+> gains no row (Q-501). The words the briefs left open are spelt there;
+> three the coordinator confirmed on 2026-12-30 (decisions-r31 N1): the
+> purge of a removed disk is `disk wipe`, the project's own fields are
+> written by a sixteenth top-level verb, `set`, and `update`'s file is
+> named by `--release`.
 
 ## Context
 

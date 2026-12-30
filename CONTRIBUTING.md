@@ -15927,12 +15927,12 @@ templates; the configuration is never rendered.
 
 ## §15 Exceptions
 
-There are exactly **thirteen** granted exceptions, and all thirteen are named
+There are exactly **fourteen** granted exceptions, and all fourteen are named
 here — under the numbers they were granted with, so that what cites one by
 its number still finds it; the second, the eighth, the tenth and the
 fourteenth places are withdrawn ones. The fourth was withdrawn and is
-granted again, the eleventh and the nineteenth are granted and not
-built yet, the twelfth is built and leaves with atomos Setup (M8.24),
+granted again, the eleventh, the nineteenth and the twenty-first are
+granted and not built yet, the twelfth is built and leaves with atomos Setup (M8.24),
 and the fifth narrowed to dpkg when apt left:
 
 1. **The `raw` modules of `atomos-syscall`, `atomos-graphics`,
@@ -16357,6 +16357,48 @@ and the fifth narrowed to dpkg when apt left:
     was root's rule in `tmpfiles.d` applying the places before a home a
     filesystem holds was mounted, and following a link the person laid.
 
+21. **`atomos` may start its own command programs** (the owner,
+    2026-12-23 06:59, D-20261223-0659-4: "Commands may start programs
+    where they need it; exceptions and restrictions are determined for
+    each program individually"; the restrictions below are the
+    coordinator's, D-20261229-2331 and D-20261230-0533, told to the
+    owner). One name
+    reaches every command (CLI-174), while each program stays carried and
+    confined as its own: an app's command comes with its app, so a server
+    carries no PDF or media engine, and a program's own privilege -- the
+    credentials command's group, the environments' command (§15.19) --
+    stays its own; the project and fleet program, with the Project and
+    Fleet areas, `login` and `status`'s `-m` and `-p`, comes only where
+    the configuration lays it (decision 0302 as amended 2026-12-30). The
+    root replaces itself with the program -- `execve`, no child, no second
+    process on the terminal -- only when its first word is a noun the
+    image's program table lists with the role `command`, a word of the
+    Project and Fleet areas, `login`, or `status` with `-m` or `-p`, by
+    the index the build writes from the
+    programs' models, one row per noun and verb naming its program. The
+    program is opened as a descriptor beneath `/usr/libexec/atomos/commands/`
+    on the verified `/usr`, by `openat2` with `RESOLVE_BENEATH` and
+    `RESOLVE_NO_SYMLINKS`, and executed from that descriptor (`execveat`
+    with `AT_EMPTY_PATH`, `atomos-syscall`'s exec): never along `PATH`,
+    never a project's or a person's file. The environment is passed whole
+    as received, the global flags as the program reads them, and its exit
+    status and signals are the program's. One module of the root makes the
+    one call, and the conformance rule C-PROCESS-2's list of starters gains
+    that place with its breaker. On a foreign system no app command is
+    shipped and the root starts only the project and fleet program, which
+    the archive carries beside it; where it lies there and how the root
+    opens it, 04-commanddispatch names to the coordinator before building
+    that part, and this text says it then. Granted and not built yet:
+    04-commanddispatch builds it (roadmap M17.46 and M3.371 name the two
+    programs). The risk is a program started in `atomos`'s place with its
+    caller's environment and terminal; it is held by the one fixed place on
+    the verified `/usr`, the descriptor opened beneath it with no link
+    followed, and the table naming what may be started. The alternatives
+    were 27 programs under names of their own beside `atomos` (CLI-174
+    refuses them) or one program linking every app's engines, which would
+    put the PDF and media engines on every machine and take each command's
+    own privilege away.
+
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner
 grants it. Until then, the rule applies.
@@ -16366,8 +16408,9 @@ grants it. Until then, the rule applies.
 **Enforcement:** the `unsafe` stage and the owner table, `ci/owners.tsv`
 (§7a rule 17), whose grants the `lint` stage holds, carry exactly these
 entries and no others -- the sixteenth's none since its start of the
-greeter ended (block greeterunit), and the nineteenth's two files come
-with the blocks that write them -- and more that are test
+greeter ended (block greeterunit), the nineteenth's two files come
+with the blocks that write them, and the twenty-first's one with
+04-commanddispatch -- and more that are test
 environment, never on a build path: `atomos-testkit/src/qemu/mod.rs` starts QEMU for the
 acceptance tests, `atomos-testkit/src/run.rs` runs a program a test runs
 to its end -- `atomos` as a reader of the manual runs it -- and ends its

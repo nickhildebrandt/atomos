@@ -73,7 +73,7 @@ every snapshot of the last hour, one for each quarter of an hour of the
 last day, and one for each day of the last fourteen. The local history
 reaches two weeks back, for data that was damaged rather than lost.
 
-`atomos validate` and `atomos plan` print, for each workload with such a
+`atomos validate` prints, for each workload with such a
 volume, the most it can lose and how long it is away for each disruption,
 and `atomos status` the values achieved: the age of the newest complete
 copy on each machine and the time the last send took. An alert is raised
